@@ -1,12 +1,11 @@
 package com.xdp.scm_inv.sdk.dto;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -53,7 +52,7 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     String unitBase;
 
     @Schema(description = "Giá tiêu chuẩn")
-    Double standardCost;
+    BigDecimal standardCost;
 
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
@@ -78,14 +77,14 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     String unit;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @Schema(description = "Đơn giá vốn vật tư")
-    Double unitCost;
+    BigDecimal unitCost;
 
     // Don gia tai thoi diem
     @Schema(description = "Unit giá vốn at time")
-    Double unitCostAtTime;
+    BigDecimal unitCostAtTime;
 
     // So tien chenh lech (Kiem ke)
     @Schema(description = "Different số tiền/giá trị")
@@ -126,7 +125,7 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, String lotCode,
                              String itemCode, String itemName, String pricingMethod, String unitBase,
                              String siteCode, String warehouseCode, String locationCode, String locationType, String refCode, String refType, String unit,
-                             Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
+                             BigDecimal quantity, BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
                              Instant expiredDate, String reason, String action,
                              Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -160,7 +159,7 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, String lotCode,
                              String itemCode, String itemName, String pricingMethod, String unitBase,
                              String siteCode, String warehouseCode, String locationCode, String locationType, String refCode, String refType, String unit,
-                             Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
+                             BigDecimal quantity, BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
                              Instant expiredDate, String reason, String action, BigDecimal adjustDiffAmount, BigDecimal totalAmount,
                              Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -198,7 +197,7 @@ public class LotTransactionDTO extends BaseTransactionDTO {
             String itemCode,
             String siteCode,
             String warehouseCode,
-            Double quantity
+            BigDecimal quantity
     ) {
         this.lotCode = lotCode;
         this.unit = unit;
@@ -215,7 +214,7 @@ public class LotTransactionDTO extends BaseTransactionDTO {
             String itemCode,
             String siteCode,
             String warehouseCode,
-            Double quantity
+            BigDecimal quantity
     ) {
         this.lotCode = lotCode;
         this.invTransactionId = invTransactionId;
@@ -229,17 +228,17 @@ public class LotTransactionDTO extends BaseTransactionDTO {
 
     public static LotTransactionDTO create(
             RequestContext context, Long invHeaderId, String transCode, String transaction,
-            InvTransactionDTO invTransaction, LotMasterDTO lotMasterDTO, Double quantity
+            InvTransactionDTO invTransaction, LotMasterDTO lotMasterDTO, BigDecimal quantity
     ) {
         boolean isAdjustTransaction =
                 ApplicationConstants.TransactionType.ADJ_IN.getValue().equals(transaction)
                         || ApplicationConstants.TransactionType.ADJ_OUT.getValue().equals(transaction);
 
-        double unitCost = isAdjustTransaction
+        BigDecimal unitCost = isAdjustTransaction
                 ? (invTransaction.getUnitCost() != null
                 ? invTransaction.getUnitCost()
-                : lotMasterDTO.getUnitCost())
-                : lotMasterDTO.getUnitCost();
+                : (lotMasterDTO.getUnitCost() != null ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO))
+                : (lotMasterDTO.getUnitCost() != null ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO);
 
         Instant now = context.getRequestTime();
 
@@ -269,9 +268,9 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     }
 
     public void updateTotalAmount() {
-        Double quantity = Optional.ofNullable(this.getQuantity()).orElse(0.0);
-        Double unitCost = Optional.ofNullable(this.getUnitCost()).orElse(0.0);
-        this.setTotalAmount(BigDecimal.valueOf(quantity * unitCost));
+        BigDecimal quantity = Optional.ofNullable(this.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal unitCost = Optional.ofNullable(this.getUnitCost()).orElse(BigDecimal.ZERO);
+        this.setTotalAmount(quantity.multiply(unitCost));
     }
 
     public String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto) {

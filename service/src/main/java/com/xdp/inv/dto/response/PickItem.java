@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.response;
 
-import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
 import java.time.Instant;
 
 public interface PickItem {
@@ -9,15 +9,15 @@ public interface PickItem {
 
     String getLotCode();
 
-    Double getQuantity();
+    BigDecimal getQuantity();
 
-    Double getPick();
+    BigDecimal getPick();
 
     String getUnit();
 
     String getPricingMethod();
 
-    Double getUnitCost();
+    BigDecimal getUnitCost();
 
     Instant getExpiredDate();
 

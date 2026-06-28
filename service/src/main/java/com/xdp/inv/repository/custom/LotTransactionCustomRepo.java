@@ -21,6 +21,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
@@ -378,7 +379,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 psDelete.addBatch();
                 count++;
 
-                 if (count % batchSize == 0) {
+                if (count % batchSize == 0) {
                     psDelete.executeBatch();
                 }
             }
@@ -485,7 +486,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setItemName(rs.getString("item_name"));
         dto.setPricingMethod(rs.getString("pricing_method"));
         dto.setUnitBase(rs.getString("unit_base"));
-        dto.setStandardCost(rs.getDouble("standard_cost"));
+        dto.setStandardCost(rs.getBigDecimal("standard_cost"));
         dto.setSiteCode(rs.getString("site_code"));
         dto.setWarehouseCode(rs.getString("warehouse_code"));
         dto.setLocationCode(rs.getString("location_code"));
@@ -493,9 +494,9 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setRefCode(rs.getString("ref_code"));
         dto.setRefType(rs.getString("ref_type"));
         dto.setUnit(rs.getString("unit"));
-        dto.setQuantity(rs.getDouble("quantity"));
-        dto.setUnitCost(rs.getDouble("unit_cost"));
-        dto.setUnitCostAtTime(rs.getDouble("unit_cost_at_time"));
+        dto.setQuantity(rs.getBigDecimal("quantity"));
+        dto.setUnitCost(rs.getBigDecimal("unit_cost"));
+        dto.setUnitCostAtTime(rs.getBigDecimal("unit_cost_at_time"));
         dto.setTransCode(rs.getString("trans_code"));
 
         dto.setExpiredDate(toInstant(rs, "expired_date"));
@@ -528,8 +529,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 .locationCode(rs.getString("to_location_code"))
                                 .locationType(rs.getString("to_location_type"))
                                 .unit(rs.getString("to_unit"))
-                                .quantity(Optional.ofNullable(dto.getQuantity()).orElse(0D))
-                                .unitCost(Optional.ofNullable(dto.getUnitCost()).orElse(0D))
+                                .quantity(Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO))
+                                .unitCost(Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO))
                                 .build();
 
                 dto.setLotTransactionTransferDTO(lotTransactionTransferDTO);

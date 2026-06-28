@@ -6,6 +6,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
+
 @Setter
 @Getter
 @SuperBuilder
@@ -29,18 +31,18 @@ public class InfoExchangeDTO {
 
     @Builder.Default
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    double available = 0.0;
+    BigDecimal available = BigDecimal.ZERO;
 
     @Builder.Default
     @Schema(description = "Tổng số lượng")
-    double totalQuantity = 0.0;
+    BigDecimal totalQuantity = BigDecimal.ZERO;
 
     @Schema(description = "Tỷ lệ/tỷ giá")
-    Double rate;
+    BigDecimal rate;
 
     @Builder.Default
     @JsonProperty("isBase")
     @Schema(description = "Is base")
-    boolean isBase = false;
+    Boolean base = false;
 
 }

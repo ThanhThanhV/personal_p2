@@ -203,7 +203,7 @@ public class GRCalculationHandler
                             ApplicationConstants.Command.INCREASE.name()
                     ));
 
-            // Group by unit + itemId + siteId
+            // Group by unit + itemCode + siteCode
             String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, tranDTO);
 
             // Gom group theo key

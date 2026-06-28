@@ -13,6 +13,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -62,21 +63,21 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
 
     // PO sau quy sau khi quy doi item.unit
     @Column(nullable = false)
-    Double poQuantity;
+    BigDecimal poQuantity;
 
     // GR da duoc quy doi
     @Column(nullable = false)
-    Double grQuantity;
+    BigDecimal grQuantity;
 
     // INV-GR da quy doi
     @Column(nullable = false)
-    Double invQuantity;
+    BigDecimal invQuantity;
 
     // So PO con treo o kho theo cong thuc hien tai
     // Vi sao khong dung grQuantity de tinh, vi invQuantity co the dung =< grQuantity, neu dung grQuantity se bi lech so
     // balanceQuantity = poQuantity - invQuantity
     @Column(nullable = false)
-    Double quantity;
+    BigDecimal quantity;
 
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
@@ -101,10 +102,10 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             ItemDTO itemDTO,
             String siteCode,
             String warehouseCode,
-            double poQuantity,
-            double grQuantity,
-            double invQuantity,
-            double quantity
+            BigDecimal poQuantity,
+            BigDecimal grQuantity,
+            BigDecimal invQuantity,
+            BigDecimal quantity
     ) {
         return PoReceivingBalance.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -135,10 +136,10 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             ItemDTO itemDTO,
             String siteCode,
             String warehouseCode,
-            double poQuantity,
-            double grQuantity,
-            double invQuantity,
-            double quantity
+            BigDecimal poQuantity,
+            BigDecimal grQuantity,
+            BigDecimal invQuantity,
+            BigDecimal quantity
     ) {
         this.setPoHeaderCode(dto.getPoHeaderCode());
         this.setItemCode(itemDTO.getCode());

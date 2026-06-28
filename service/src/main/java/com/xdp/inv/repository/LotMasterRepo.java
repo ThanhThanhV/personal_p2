@@ -752,11 +752,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
                 )
                 AND ('#' IN :lotCodes OR lot.code IN :lotCodes)
-                AND (-1 IN :lotIds OR lot.id IN :lotIds)
-                AND (-1 IN :siteIds OR lot.siteId IN :siteIds)
-                AND (-1 IN :warehouseIds OR lot.warehouseId IN :warehouseIds)
-                AND (-1 IN :itemIds OR lot.itemId IN :itemIds)
-                AND (-1 IN :locationIds OR lot.locationId IN :locationIds)
+                AND ('#' IN :siteCodes OR lot.siteCode IN :siteCodes)
+                AND ('#' IN :warehouseCodes OR lot.warehouseCode IN :warehouseCodes)
+                AND ('#' IN :locationCodes OR lot.locationCode IN :locationCodes)
+                AND ('#' IN :itemCodes OR lot.itemCode IN :itemCodes)
                 AND (lot.status = :status)
             ORDER BY lot.expiredDate ASC
             """)
@@ -764,11 +763,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("cid") Long cid,
             @Param("keyword") String keyword,
             @Param("lotCodes") Set<String> lotCodes,
-            @Param("lotIds") Set<Long> lotIds,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("warehouseIds") Set<Long> warehouseIds,
-            @Param("itemIds") Set<Long> itemIds,
-            @Param("locationIds") Set<Long> locationIds,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
+            @Param("locationCodes") Set<String> locationCodes,
+            @Param("itemCodes") Set<String> itemCodes,
             @Param("status") Integer status,
             Pageable pageable
     );

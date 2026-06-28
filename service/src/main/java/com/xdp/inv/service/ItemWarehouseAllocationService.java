@@ -5,6 +5,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -37,8 +38,6 @@ import java.util.stream.Stream;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemWarehouseAllocationService {
 
-    static final double EPS = 1e-6;
-
     final ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     final ItemWarehouseRepo itemWarehouseRepo;
     final LotTransactionRepo lotTransactionRepo;
@@ -52,12 +51,8 @@ public class ItemWarehouseAllocationService {
     final ItemExchangeService itemExchangeService;
     final ConfigService configService;
 
-    private static double nvl(Double v) {
-        return v == null ? 0d : v;
-    }
-
-    private boolean isZero(double val) {
-        return Math.abs(val) < EPS;
+    private boolean isZero(BigDecimal val) {
+        return val == null || val.abs().compareTo(ApplicationConstants.EPSILON) < 0;
     }
 
     record AllocationData(
@@ -69,7 +64,7 @@ public class ItemWarehouseAllocationService {
             Map<String, LotMasterDTO> lotMasterDTOMap,
             Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap,
             Map<Long, List<LotTransaction>> lotTransactionGroupMap,
-            Map<Long, Double> lotQuantityMap,
+            Map<Long, BigDecimal> lotQuantityMap,
             List<LotTransaction> lotTransactions
     ) {
     }
@@ -114,7 +109,7 @@ public class ItemWarehouseAllocationService {
                 .loadItemSiteMap(cid, itemCodes, siteCodes, isCompany);
 
         Map<Long, List<LotTransaction>> lotTransactionGroupMap = new HashMap<>();
-        Map<Long, Double> lotQuantityMap = new HashMap<>();
+        Map<Long, BigDecimal> lotQuantityMap = new HashMap<>();
         List<LotTransaction> lotTransactions = new ArrayList<>();
 
         try (Stream<LotTransaction> s = lotTransactionRepo.findByCompanyIdAndInvTransactionIdIn(cid, transIds)) {
@@ -125,8 +120,8 @@ public class ItemWarehouseAllocationService {
                 lotTransactions.add(lot);
                 lotTransactionGroupMap.computeIfAbsent(lot.getInvTransactionId(), k -> new ArrayList<>()).add(lot);
 
-                double qty = nvl(lot.getQuantity());
-                lotQuantityMap.merge(lot.getInvTransactionId(), qty, Double::sum);
+                BigDecimal qty = MapUtils.safe(lot.getQuantity());
+                lotQuantityMap.merge(lot.getInvTransactionId(), qty, BigDecimal::add);
             });
         }
 
@@ -184,11 +179,16 @@ public class ItemWarehouseAllocationService {
             List<LotTransaction> lotTrans =
                     data.lotTransactionGroupMap().get(tran.getId());
 
-            double qty = ObjectUtils.isEmpty(lotTrans)
-                    ? nvl(tran.getQuantity())
-                    : lotTrans.stream().mapToDouble(x -> nvl(x.getQuantity())).sum();
+            BigDecimal qty = ObjectUtils.isEmpty(lotTrans)
+                    ? MapUtils.safe(tran.getQuantity())
+                    : lotTrans.stream()
+                    .map(LotTransaction::getQuantity)
+                    .map(MapUtils::safe)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-            if (nvl(itemWarehouse.getAvailable()) < qty) {
+            BigDecimal available = MapUtils.safe(itemWarehouse.getAvailable());
+
+            if (available.compareTo(qty) < 0) {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
             }
 
@@ -261,7 +261,7 @@ public class ItemWarehouseAllocationService {
 
             ItemDTO itemDTO = itemDTOMap.get(dto.getItemCode());
 
-            double qty = convertToBase(
+            BigDecimal qty = convertToBase(
                     context,
                     dto.getQuantity(),
                     dto.getUnit(),
@@ -269,7 +269,7 @@ public class ItemWarehouseAllocationService {
                     itemDTO
             );
 
-            if (nvl(itemWarehouse.getAvailable()) < qty) {
+            if (MapUtils.safe(itemWarehouse.getAvailable()).compareTo(qty) < 0) {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
             }
 
@@ -350,10 +350,10 @@ public class ItemWarehouseAllocationService {
             }
 
             // So luong ban dau
-            double reserved = nvl(allocation.getReservedQuantity());
-            double remaining = nvl(allocation.getRemainingQuantity());
+            BigDecimal reserved = MapUtils.safe(allocation.getReservedQuantity());
+            BigDecimal remaining = MapUtils.safe(allocation.getRemainingQuantity());
 
-            if (remaining - reserved < 0) {
+            if (remaining.subtract(reserved).compareTo(BigDecimal.ZERO) < 0) {
                 throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_enough);
             }
 
@@ -402,16 +402,16 @@ public class ItemWarehouseAllocationService {
                 continue;
             }
 
-            double qty = nvl(dto.getQuantity());
-            double remaining = nvl(so.getRemainingQuantity());
+            BigDecimal qty = MapUtils.safe(dto.getQuantity());
+            BigDecimal remaining = MapUtils.safe(so.getRemainingQuantity());
 
-            if (qty > remaining + EPS) {
+            if (qty.compareTo(remaining.add(ApplicationConstants.EPSILON)) > 0) {
                 throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_enough);
             }
 
             // consume SO
-            so.setRemainingQuantity(remaining - qty);
-            so.setExecutedQuantity(nvl(so.getExecutedQuantity()) + qty);
+            so.setRemainingQuantity(remaining.subtract(qty));
+            so.setExecutedQuantity(MapUtils.safe(so.getExecutedQuantity()).add(qty));
 
             updateAllocationState(so);
 
@@ -482,17 +482,17 @@ public class ItemWarehouseAllocationService {
                 throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_found);
             }
 
-            double qty = nvl(doAllocation.getReservedQuantity());
+            BigDecimal qty = MapUtils.safe(doAllocation.getReservedQuantity());
 
-            double executed = nvl(soAllocation.getExecutedQuantity());
-            double remaining = nvl(soAllocation.getRemainingQuantity());
+            BigDecimal executed = MapUtils.safe(soAllocation.getExecutedQuantity());
+            BigDecimal remaining = MapUtils.safe(soAllocation.getRemainingQuantity());
 
-            if (executed < qty - EPS) {
+            if (executed.compareTo(qty.subtract(ApplicationConstants.EPSILON)) < 0) {
                 throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_enough);
             }
 
-            soAllocation.setExecutedQuantity(executed - qty);
-            soAllocation.setRemainingQuantity(remaining + qty);
+            soAllocation.setExecutedQuantity(executed.subtract(qty));
+            soAllocation.setRemainingQuantity(remaining.add(qty));
 
             updateAllocationState(soAllocation);
 
@@ -524,7 +524,7 @@ public class ItemWarehouseAllocationService {
         Map<Long, ItemWarehouse> itemWarehouseMap = itemWarehouseService.getItemWarehouseByMap(context, warehouseIds);
 
         for (ItemWarehouseAllocation allocation : allocations) {
-            double remaining = nvl(allocation.getRemainingQuantity());
+            BigDecimal remaining = MapUtils.safe(allocation.getRemainingQuantity());
 
             // Da dung het ---> Khong hoan lai
             if (isZero(remaining)) {
@@ -541,7 +541,7 @@ public class ItemWarehouseAllocationService {
             updateWarehouseAllocation(
                     itemWarehouse,
                     ApplicationConstants.AllocationType.fromValue(allocation.getType()),
-                    -remaining
+                    remaining.negate()
             );
 
             allocation.updateStateCanceled(context);
@@ -567,7 +567,7 @@ public class ItemWarehouseAllocationService {
                 .getValue()
                 .equals(item.getPricingMethod());
 
-        double avgCost = resolveAvgCost(data, tran);
+        BigDecimal avgCost = resolveAvgCost(data, tran);
 
         if (isLotMethod) {
             validateLotTransaction(data, lotTrans);
@@ -584,12 +584,12 @@ public class ItemWarehouseAllocationService {
             AllocationData data,
             InvTransaction tran,
             List<LotTransaction> lotTrans,
-            double avgCost
+            BigDecimal avgCost
     ) {
         List<LotTransaction> newLotTransactions = new ArrayList<>();
 
         for (LotTransaction lt : lotTrans) {
-            double required = nvl(lt.getQuantity());
+            BigDecimal required = MapUtils.safe(lt.getQuantity());
 
             LotMasterDTO currentLot = data.lotMasterDTOMap().get(lt.getLotCode());
 
@@ -608,24 +608,24 @@ public class ItemWarehouseAllocationService {
                     )
             );
 
-            double available = currentLot != null ? nvl(currentLot.getAvailable()) : 0;
+            BigDecimal available = currentLot != null ? MapUtils.safe(currentLot.getAvailable()) : BigDecimal.ZERO;
 
             // CASE 1: lot null hoac da su dung het
-            if (currentLot == null || available <= 0) {
+            if (currentLot == null || available.compareTo(BigDecimal.ZERO) <= 0) {
                 required = reassignLot(
                         context, candidateLots, lt,
                         required, newLotTransactions, avgCost
                 );
 
-                if (required > 0) {
+                if (required.compareTo(BigDecimal.ZERO) > 0) {
                     throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
                 }
             }
             // CASE 2: Lot du so luong
-            else if (available >= required) {
+            else if (available.compareTo(required) >= 0) {
                 consumeLot(currentLot, required);
 
-                if (avgCost > 0) {
+                if (avgCost.compareTo(BigDecimal.ZERO) > 0) {
                     lt.setUnitCost(avgCost);
                 }
             }
@@ -634,18 +634,18 @@ public class ItemWarehouseAllocationService {
                 lt.setQuantity(available);
                 consumeLot(currentLot, available);
 
-                if (avgCost > 0) {
+                if (avgCost.compareTo(BigDecimal.ZERO) > 0) {
                     lt.setUnitCost(avgCost);
                 }
 
-                double remain = required - available;
+                BigDecimal remain = required.subtract(available);
 
                 remain = allocateRemainToNewLot(
                         context, candidateLots, lt, newLotTransactions,
                         remain, currentLot.getCode(), avgCost
                 );
 
-                if (remain > 0) {
+                if (remain.compareTo(BigDecimal.ZERO) > 0) {
                     throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
                 }
             }
@@ -662,39 +662,39 @@ public class ItemWarehouseAllocationService {
         data.lotTransactionGroupMap().put(tran.getId(), updated);
     }
 
-    private double reassignLot(
+    private BigDecimal reassignLot(
             RequestContext context,
             List<LotMasterDTO> lotDTOs,
             LotTransaction lt,
-            double required,
+            BigDecimal required,
             List<LotTransaction> newLotTransactions,
-            double avgCost
+            BigDecimal avgCost
     ) {
         boolean assigned = false;
 
         for (LotMasterDTO lot : lotDTOs) {
-            double available = nvl(lot.getAvailable());
-            if (available <= 0) continue;
+            BigDecimal available = MapUtils.safe(lot.getAvailable());
+            if (available.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
 
-            double used = Math.min(required, available);
+            BigDecimal used = required.min(available);
 
             if (!assigned) {
-                // Update truc tiep tren LotTransaction cu
                 lt.setLotCode(lot.getCode());
                 lt.setQuantity(used);
 
-                if (avgCost > 0) {
+                if (avgCost.compareTo(BigDecimal.ZERO) > 0) {
                     lt.setUnitCost(avgCost);
                 }
 
                 assigned = true;
             } else {
-                // Clone du lieu moi
                 LotTransaction cloneLT = LotTransaction.clone(context, lt);
                 cloneLT.setLotCode(lot.getCode());
                 cloneLT.setQuantity(used);
 
-                if (avgCost > 0) {
+                if (avgCost.compareTo(BigDecimal.ZERO) > 0) {
                     cloneLT.setUnitCost(avgCost);
                 }
 
@@ -703,9 +703,11 @@ public class ItemWarehouseAllocationService {
 
             consumeLot(lot, used);
 
-            required -= used;
+            required = required.subtract(used);
 
-            if (required <= 0) return 0;
+            if (required.compareTo(BigDecimal.ZERO) <= 0) {
+                return BigDecimal.ZERO;
+            }
         }
 
         return required;
@@ -722,58 +724,62 @@ public class ItemWarehouseAllocationService {
                 throw new BusinessException(ValidationCode.lot_master_validate_not_found);
             }
 
-            double qty = nvl(lt.getQuantity());
+            BigDecimal qty = MapUtils.safe(lt.getQuantity());
 
             consumeLot(lotDTO, qty);
         }
     }
 
-    private double allocateRemainToNewLot(
+    private BigDecimal allocateRemainToNewLot(
             RequestContext context,
             List<LotMasterDTO> lotDTOs,
             LotTransaction lt,
             List<LotTransaction> newLotTransactions,
-            double required,
+            BigDecimal required,
             String excludeLotCode,
-            double avgCost
+            BigDecimal avgCost
     ) {
         for (LotMasterDTO lotDTO : lotDTOs) {
             if (lotDTO.getCode().equals(excludeLotCode)) {
                 continue;
             }
 
-            double available = nvl(lotDTO.getAvailable());
-            if (available <= 0) continue;
+            BigDecimal available = MapUtils.safe(lotDTO.getAvailable());
+            if (available.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
 
-            double used = Math.min(required, available);
+            BigDecimal used = required.min(available);
 
             LotTransaction cloneLT = LotTransaction.clone(context, lt);
             cloneLT.setLotCode(lotDTO.getCode());
             cloneLT.setQuantity(used);
 
-            if (avgCost > 0) {
+            if (avgCost.compareTo(BigDecimal.ZERO) > 0) {
                 cloneLT.setUnitCost(avgCost);
             }
 
             newLotTransactions.add(cloneLT);
 
             consumeLot(lotDTO, used);
-            required -= used;
+            required = required.subtract(used);
 
-            if (required <= 0) return 0;
+            if (required.compareTo(BigDecimal.ZERO) <= 0) {
+                return BigDecimal.ZERO;
+            }
         }
 
         return required;
     }
 
-    private double resolveAvgCost(AllocationData data, InvTransaction tran) {
+    private BigDecimal resolveAvgCost(AllocationData data, InvTransaction tran) {
         ItemDTO item = data.itemDTOMap().get(tran.getItemCode());
 
         if (item == null ||
                 !ApplicationConstants.PricingMethod.AVERAGE
                         .getValue()
                         .equals(item.getPricingMethod())) {
-            return 0d;
+            return BigDecimal.ZERO;
         }
 
         String key = itemSiteService.buildKey(
@@ -784,132 +790,100 @@ public class ItemWarehouseAllocationService {
 
         ItemSite site = data.itemSiteMap().get(key);
 
-        return site != null ? nvl(site.getAverageCost()) : 0d;
+        return site != null ? MapUtils.safe(site.getAverageCost()) : BigDecimal.ZERO;
     }
 
     private void updateTransactionCost(
             AllocationData data,
             InvTransaction tran,
-            double cost
+            BigDecimal cost
     ) {
-        if (cost <= 0) return;
+        if (cost.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
 
         List<LotTransaction> lots = data.lotTransactionGroupMap().get(tran.getId());
-        if (ObjectUtils.isEmpty(lots)) return;
+        if (ObjectUtils.isEmpty(lots)) {
+            return;
+        }
 
-        double total = lots.stream()
-                .mapToDouble(x -> nvl(x.getQuantity()) * cost)
-                .sum();
+        BigDecimal total = lots.stream()
+                .map(x -> MapUtils.safe(x.getQuantity()).multiply(cost))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         tran.setUnitCost(cost);
-        tran.setTotalAmount(BigDecimal.valueOf(total));
+        tran.setTotalAmount(total);
     }
 
-    private void consumeLot(LotMasterDTO lotDTO, double qty) {
-        double available = nvl(lotDTO.getAvailable());
-        if (available < qty) {
+    private void consumeLot(LotMasterDTO lotDTO, BigDecimal qty) {
+        BigDecimal available = MapUtils.safe(lotDTO.getAvailable());
+
+        if (available.compareTo(qty) < 0) {
             throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
         }
-        lotDTO.setAvailable(available - qty);
+
+        lotDTO.setAvailable(available.subtract(qty));
     }
-
-    /*private void applyAvgCostIfNeeded(AllocationData data, InvTransaction tran) {
-        ItemDTO item = data.itemDTOMap().get(tran.getItemCode());
-
-        if (item == null ||
-                !ApplicationConstants.PricingMethod.AVERAGE
-                        .getValue()
-                        .equals(item.getPricingMethod())) {
-            return;
-        }
-
-        String key = itemSiteService.buildKey(data.isCompany(), tran.getItemCode(), tran.getSiteCode());
-
-        ItemSite site = data.itemSiteMap().get(key);
-
-        if (ObjectUtils.isEmpty(site)) {
-            return;
-        }
-
-        double cost = nvl(site.getAverageCost());
-
-        List<LotTransaction> lotTransactions = data.lotTransactionGroupMap().get(tran.getId());
-
-        if (ObjectUtils.isEmpty(lotTransactions)) return;
-
-        double total = 0;
-
-        for (LotTransaction lot : lotTransactions) {
-            double qty = nvl(lot.getQuantity());
-            if (ObjectUtils.isEmpty(qty) || qty == 0) continue;
-
-            lot.setUnitCost(cost);
-
-            total += cost * qty;
-        }
-
-        tran.setUnitCost(cost);
-        tran.setTotalAmount(BigDecimal.valueOf(total));
-    }*/
 
     private void updateWarehouseAllocation(
             ItemWarehouse w,
             ApplicationConstants.AllocationType type,
-            double qty
+            BigDecimal qty
     ) {
-        double so = nvl(w.getAllocatedSo());
-        double gi = nvl(w.getAllocatedGi());
-        double onHand = nvl(w.getOnHand());
+        BigDecimal so = MapUtils.safe(w.getAllocatedSo());
+        BigDecimal gi = MapUtils.safe(w.getAllocatedGi());
+        BigDecimal onHand = MapUtils.safe(w.getOnHand());
 
         switch (type) {
-            case SO -> so += qty;
-            case GI -> gi += qty;
+            case SO -> so = so.add(qty);
+            case GI -> gi = gi.add(qty);
         }
 
-        so = Math.max(0, so);
-        gi = Math.max(0, gi);
+        so = so.max(BigDecimal.ZERO);
+        gi = gi.max(BigDecimal.ZERO);
 
         w.setAllocatedSo(so);
         w.setAllocatedGi(gi);
 
-        double allocated = so + gi;
+        BigDecimal allocated = so.add(gi);
 
         w.setAllocated(allocated);
-        w.setAvailable(onHand - allocated);
+        w.setAvailable(onHand.subtract(allocated));
     }
 
     private void cancelWarehouseAllocation(
             ItemWarehouse w,
             ApplicationConstants.AllocationType type,
-            double qty
+            BigDecimal qty
     ) {
-        double so = nvl(w.getAllocatedSo());
-        double gi = nvl(w.getAllocatedGi());
-        double onHand = nvl(w.getOnHand());
+        BigDecimal so = MapUtils.safe(w.getAllocatedSo());
+        BigDecimal gi = MapUtils.safe(w.getAllocatedGi());
+        BigDecimal onHand = MapUtils.safe(w.getOnHand());
 
         switch (type) {
-            case SO -> so -= qty;
-            case GI -> gi -= qty;
+            case SO -> so = so.subtract(qty);
+            case GI -> gi = gi.subtract(qty);
         }
 
-        so = Math.max(0, so);
-        gi = Math.max(0, gi);
+        so = so.max(BigDecimal.ZERO);
+        gi = gi.max(BigDecimal.ZERO);
 
         w.setAllocatedSo(so);
         w.setAllocatedGi(gi);
 
-        double allocated = so + gi;
+        BigDecimal allocated = so.add(gi);
 
         w.setAllocated(allocated);
-        w.setAvailable(onHand - allocated);
+        w.setAvailable(onHand.subtract(allocated));
     }
 
     private void updateAllocationState(ItemWarehouseAllocation r) {
-        double reserved = Optional.ofNullable(r.getReservedQuantity()).orElse(0d);
-        double executed = Optional.ofNullable(r.getExecutedQuantity()).orElse(0d);
-        double remaining = Optional.ofNullable(r.getRemainingQuantity()).orElse(0d);
+        BigDecimal reserved = Optional.ofNullable(r.getReservedQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal executed = Optional.ofNullable(r.getExecutedQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal remaining = Optional.ofNullable(r.getRemainingQuantity()).orElse(BigDecimal.ZERO);
 
-        if (remaining < -EPS || executed - reserved > EPS) {
+        if (remaining.compareTo(ApplicationConstants.EPSILON.negate()) < 0
+                || executed.subtract(reserved).compareTo(ApplicationConstants.EPSILON) > 0) {
             throw new BusinessException(
                     ValidationCode.item_warehouse_allocation_validate_not_enough
             );
@@ -931,35 +905,9 @@ public class ItemWarehouseAllocationService {
         r.setState(AllocationState.CONFIRMED.name());
     }
 
-    private double convertToBase(
+    private BigDecimal convertToBase(
             RequestContext context,
-            Double quantity,
-            String unit,
-            Long itemId,
-            ItemDTO itemDTO
-    ) {
-        if (ObjectUtils.isEmpty(itemDTO)) {
-            throw new BusinessException(ValidationCode.item_validate_not_found);
-        }
-
-        String unitBase = itemDTO.getUnit();
-
-        if (ObjectUtils.isEmpty(unitBase)) {
-            throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
-        }
-
-        double qty = Optional.ofNullable(quantity).orElse(0d);
-
-        if (Objects.equals(unitBase, unit)) {
-            return qty;
-        }
-
-        return itemExchangeService.convertQuantity(context, itemId, unit, unitBase, qty);
-    }
-
-    private double convertToBase(
-            RequestContext context,
-            Double quantity,
+            BigDecimal quantity,
             String unit,
             String itemCode,
             ItemDTO itemDTO
@@ -974,7 +922,7 @@ public class ItemWarehouseAllocationService {
             throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
         }
 
-        double qty = Optional.ofNullable(quantity).orElse(0d);
+        BigDecimal qty = Optional.ofNullable(quantity).orElse(BigDecimal.ZERO);
 
         if (Objects.equals(unitBase, unit)) {
             return qty;

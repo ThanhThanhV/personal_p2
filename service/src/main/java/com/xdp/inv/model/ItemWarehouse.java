@@ -10,6 +10,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
+
 @Entity
 @Setter
 @Getter
@@ -49,28 +51,28 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     String unit;
 
     // Ton kho thuc te = onHand - allocated
-    Double available;
+    BigDecimal available;
 
     // So luong hang thuc te
-    Double onHand;
+    BigDecimal onHand;
 
     // So luong giu
-    Double allocated;
+    BigDecimal allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
-    Double allocatedSo = 0D;
+    BigDecimal allocatedSo = BigDecimal.ZERO;
 
     // So luong giu cua Xuat kho
     @Builder.Default
-    Double allocatedGi = 0D;
+    BigDecimal allocatedGi = BigDecimal.ZERO;
 
     // So luong PO con lai
     @Builder.Default
-    Double quantityPo = 0D;
+    BigDecimal quantityPo = BigDecimal.ZERO;
 
     // So luong PP con lai
     @Builder.Default
-    Double quantityPp = 0D;
+    BigDecimal quantityPp = BigDecimal.ZERO;
 
 }

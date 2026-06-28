@@ -1,8 +1,8 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.cache.CacheId;
 import com.xdp.scm_inv.sdk.cache.CacheIndex;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -16,10 +16,6 @@ import java.time.Instant;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
-
-    @Deprecated
-    @Schema(description = "ID Kho cha / Kho tổng")
-    Long warehouseId;
 
     @Schema(description = "Mã Kho cha / Kho tổng")
     String warehouseCode;
@@ -98,7 +94,6 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
         this.code = code;
         this.name = name;
         this.type = type;
-        this.warehouseId = null;
         this.warehouseCode = warehouseCode;
         this.parentId = parentId;
         this.status = status;
@@ -112,7 +107,6 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
         this.code = code;
         this.name = name;
         this.type = type;
-        this.warehouseId = null;
         this.warehouseCode = warehouseCode;
         this.parentId = parentId;
         this.pathCode = pathCode;

@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -21,6 +22,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -172,11 +174,11 @@ public class ItemWarehouseService {
                 filter = filter.and(o -> Objects.equals(o.getItemCode(), itemCode));
             }
 
-            double available = itemWarehouseDTOs
+            BigDecimal available = itemWarehouseDTOs
                     .stream()
                     .filter(filter)
                     .map(ItemWarehouseDTO::getAvailable)
-                    .reduce(0.0, Double::sum);
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
 
             dto.setAvailable(available);
             grouped.put(StringUtils.buildMultiKey(siteCode, warehouseCode, itemCode), dto);
@@ -207,18 +209,18 @@ public class ItemWarehouseService {
                 continue;
             }
 
-            Map<String, Double> unitWithRateByMap = itemExchangeDTOs
+            Map<String, BigDecimal> unitWithRateByMap = itemExchangeDTOs
                     .stream()
                     .filter(Objects::nonNull)
                     .collect(Collectors.toMap(ItemExchangeDTO::getFromUnit, ItemExchangeDTO::getRate));
 
-            Map<String, Double> convertedMap = UnitConverter.convertAll(
+            Map<String, BigDecimal> convertedMap = UnitConverter.convertAll(
                     itemDTO,
                     itemDTO.getUnit(),
-                    Optional.of(dto.getAvailable()).orElse(0.0)
+                    Optional.of(dto.getAvailable()).orElse(BigDecimal.ZERO)
             );
 
-            for (Map.Entry<String, Double> exchange : convertedMap.entrySet()) {
+            for (Map.Entry<String, BigDecimal> exchange : convertedMap.entrySet()) {
                 InfoExchangeDTO info = new InfoExchangeDTO();
                 info.setItemCode(dto.getItemCode());
                 info.setWarehouseCode(dto.getWarehouseCode());
@@ -279,7 +281,7 @@ public class ItemWarehouseService {
         Set<String> itemCodes = new HashSet<>();
 
         // Du lieu khoi phuc theo key
-        Map<String, Double> restoreQuantityByMap = new HashMap<>();
+        Map<String, BigDecimal> restoreQuantityByMap = new HashMap<>();
 
         lotTransactions.forEach(tx -> {
             if (ObjectUtils.isNotEmpty(tx.getSiteCode())) {
@@ -295,7 +297,7 @@ public class ItemWarehouseService {
             String itemItemWarehouseKey = buildItemWarehouseKey(tx);
 
             // Cong don theo key trung
-            restoreQuantityByMap.merge(itemItemWarehouseKey, tx.getQuantity(), Double::sum);
+            restoreQuantityByMap.merge(itemItemWarehouseKey, tx.getQuantity(), BigDecimal::add);
         });
 
         // Lay thong tin Ton kho
@@ -309,14 +311,23 @@ public class ItemWarehouseService {
 
     public static void adjustItemWarehouse(RequestContext context,
                                            Map<String, ItemWarehouse> itemWarehouseMap,
-                                           Map<String, Double> quantityMap) {
-        if (itemWarehouseMap == null || quantityMap == null) return;
+                                           Map<String, BigDecimal> quantityMap) {
+        if (itemWarehouseMap == null || quantityMap == null) {
+            return;
+        }
 
         itemWarehouseMap.forEach((key, itemWarehouse) -> {
-            Double restoreQuantity = quantityMap.getOrDefault(key, 0.0);
+            BigDecimal restoreQuantity = quantityMap.getOrDefault(key, BigDecimal.ZERO);
 
-            itemWarehouse.setAllocated(itemWarehouse.getAllocated() - restoreQuantity);
-            itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated());
+            itemWarehouse.setAllocated(
+                    MapUtils.safe(itemWarehouse.getAllocated()).subtract(restoreQuantity)
+            );
+
+            itemWarehouse.setAvailable(
+                    MapUtils.safe(itemWarehouse.getOnHand())
+                            .subtract(MapUtils.safe(itemWarehouse.getAllocated()))
+            );
+
             itemWarehouse.setModifiedDate(Instant.now());
             itemWarehouse.setUpdateBy(context.getRequester());
         });
@@ -409,7 +420,7 @@ public class ItemWarehouseService {
             RequestContext context,
             Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap,
             InvTransactionDTO tranDTO,
-            Double baseQuantity
+            BigDecimal baseQuantity
     ) {
         String itemWarehouseKey = buildItemWarehouseKey(tranDTO);
         ItemWarehouseDTO itemWarehouseDTO = itemWarehouseDTOByMap.get(itemWarehouseKey);
@@ -418,16 +429,18 @@ public class ItemWarehouseService {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_found);
         }
 
-        // Chenh lech so luong can cap nhat
-        double diffQuantity = baseQuantity;
-        if (diffQuantity == 0) {
+        // Chênh lệch số lượng cần cập nhật
+        if (baseQuantity.compareTo(BigDecimal.ZERO) == 0) {
             return;
         }
 
-        double allocated = itemWarehouseDTO.getAllocated() + diffQuantity;
-        double available = itemWarehouseDTO.getOnHand() - allocated;
+        BigDecimal allocated = MapUtils.safe(itemWarehouseDTO.getAllocated())
+                .add(baseQuantity);
 
-        if (available < 0) {
+        BigDecimal available = MapUtils.safe(itemWarehouseDTO.getOnHand())
+                .subtract(allocated);
+
+        if (available.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
         }
 
@@ -619,11 +632,11 @@ public class ItemWarehouseService {
             throw new BusinessException("itemCodes must not be null or empty");
         }
 
-        Set<String> warehouseCodes  = stringFilters.getOrDefault("warehouseCodes",  Set.of("-1"));
-        Set<String> siteCodes       = stringFilters.getOrDefault("siteCodes",       Set.of("-1"));
-        Set<String> locationCodes   = stringFilters.getOrDefault("locationCodes",   Set.of("-1"));
-        Set<Long> goodsGroupIds     = longFilters.getOrDefault("goodsGroupIds",     Set.of(-1L));
-        Set<Long> goodsTypeIds      = longFilters.getOrDefault("goodsTypeIds",      Set.of(-1L));
+        Set<String> warehouseCodes = stringFilters.getOrDefault("warehouseCodes", Set.of("-1"));
+        Set<String> siteCodes = stringFilters.getOrDefault("siteCodes", Set.of("-1"));
+        Set<String> locationCodes = stringFilters.getOrDefault("locationCodes", Set.of("-1"));
+        Set<Long> goodsGroupIds = longFilters.getOrDefault("goodsGroupIds", Set.of(-1L));
+        Set<Long> goodsTypeIds = longFilters.getOrDefault("goodsTypeIds", Set.of(-1L));
 
         try (Stream<ItemWarehouseResponse> stream =
                      itemWarehouseRepo.findByContext(context.getCompanyId(), itemCodes, warehouseCodes, siteCodes, locationCodes, goodsGroupIds, goodsTypeIds)) {

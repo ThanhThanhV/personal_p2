@@ -1,5 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
+import java.math.BigDecimal;
+
 public interface RefUsageProjection {
 
     String getSourceItemCode();
@@ -20,6 +22,6 @@ public interface RefUsageProjection {
 
     String getUnit();
 
-    Double getQuantity();
+    BigDecimal getQuantity();
 
 }

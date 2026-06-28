@@ -10,6 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -31,13 +32,16 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     @Schema(description = "Kho mã")
     String warehouseCode;
+
     @Schema(description = "Kho tên")
     String warehouseName;
 
     @Schema(description = "Location mã")
     String locationCode;
+
     @Schema(description = "Loại vị trí kho")
     String locationType;
+
     @Schema(description = "Location tên")
     String locationName;
 
@@ -63,29 +67,29 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     Instant transDate;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     // Ton kho thuc te = onHand - allocated
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    Double available;
+    BigDecimal available;
 
     // So luong hang thuc te
     @Schema(description = "Số lượng tồn kho thực tế (OnHand)")
-    Double onHand;
+    BigDecimal onHand;
 
     // So luong giu
     @Schema(description = "Số lượng tồn kho đã giữ chỗ (Allocated)")
-    Double allocated;
+    BigDecimal allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
     @Schema(description = "Allocated Đơn bán hàng (SO)")
-    Double allocatedSo = 0D;
+    BigDecimal allocatedSo = BigDecimal.ZERO;
 
     // So luong giu cua Xuat kho
     @Builder.Default
     @Schema(description = "Allocated Xuất kho (GI)")
-    Double allocatedGi = 0D;
+    BigDecimal allocatedGi = BigDecimal.ZERO;
 
     // Chung tu huy
     @Schema(description = "Cancelled")
@@ -106,8 +110,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, String warehouseCode, String warehouseName,
                                    String locationCode, String locationType, String locationName,
                                    String siteCode, String itemCode, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
-                                   Instant transDate, Double quantity, Double available, Double onHand,
-                                   Double allocated, Double allocatedSo, Double allocatedGi,
+                                   Instant transDate, BigDecimal quantity, BigDecimal available, BigDecimal onHand,
+                                   BigDecimal allocated, BigDecimal allocatedSo, BigDecimal allocatedGi,
                                    Boolean cancelled, String week, String action, String command, Map<String, Object> oldData,
                                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                    String updateBy, Long version, Integer status) {

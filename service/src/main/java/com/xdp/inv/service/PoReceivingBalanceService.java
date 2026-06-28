@@ -4,11 +4,15 @@ import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.PoReceivingBalance;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.PoReceivingBalanceRepo;
+import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import com.xdp.scm_po.sdk.dto.PoGrInvUsageDTO;
 import lombok.AccessLevel;
@@ -19,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -36,9 +41,10 @@ public class PoReceivingBalanceService {
     final ItemWarehouseService itemWarehouseService;
     final ItemExchangeService itemExchangeService;
     final SharedRefUsagePoAPI sharedRefUsagePoAPI;
+
+    final SiteClient siteClient;
+    final WarehouseClient warehouseClient;
     final ItemClient itemClient;
-    final SiteService siteService;
-    final WarehouseService warehouseService;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void syncFromGrHeaderCodes(
@@ -58,15 +64,15 @@ public class PoReceivingBalanceService {
             return;
         }
 
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
         Set<Long> poTransactionIds = new HashSet<>();
 
         for (PoGrInvUsageDTO dto : usageDTOs) {
-            Optional.ofNullable(dto.getPoSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(dto.getPoWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(dto.getPoItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(dto.getPoSiteCode()).ifPresent(siteCodes::add);
+            Optional.ofNullable(dto.getPoWarehouseCode()).ifPresent(warehouseCodes::add);
+            Optional.ofNullable(dto.getPoItemCode()).ifPresent(itemCodes::add);
             Optional.ofNullable(dto.getPoTransactionId()).ifPresent(poTransactionIds::add);
         }
 
@@ -78,13 +84,9 @@ public class PoReceivingBalanceService {
         Map<Long, PoReceivingBalance> oldBalanceMap = loadBalanceMap(cid, poTransactionIds);
 
         // Load site and warehouse map by IDs to resolve their codes
-        Map<Long, SiteDTO> siteDTOMap = siteService.getMapByIds(context, siteIds);
-        Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapByIds(context, warehouseIds);
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByID(context, itemIds);
-
-        Set<String> siteCodes = siteDTOMap.values().stream().map(SiteDTO::getCode).collect(Collectors.toSet());
-        Set<String> warehouseCodes = warehouseDTOMap.values().stream().map(WarehouseDTO::getCode).collect(Collectors.toSet());
-        Set<String> itemCodes = itemDTOMap.values().stream().map(ItemDTO::getCode).collect(Collectors.toSet());
+        Map<String, SiteDTO> siteDTOMap = siteClient.getMapByCodes(context, siteCodes);
+        Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, warehouseCodes);
+        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, itemCodes);
 
         // Load ton kho
         Map<String, ItemWarehouse> itemWarehouseMap =
@@ -102,7 +104,7 @@ public class PoReceivingBalanceService {
                 continue;
             }
 
-            ItemDTO item = itemDTOMap.get(dto.getPoItemId());
+            ItemDTO item = itemDTOMap.get(dto.getPoItemCode());
             if (ObjectUtils.isEmpty(item)) {
                 continue;
             }
@@ -110,23 +112,23 @@ public class PoReceivingBalanceService {
             PoReceivingBalance oldBalance = oldBalanceMap.get(dto.getPoTransactionId());
 
             // old = quantity da sync lan truoc cua PO transaction
-            double oldQuantity = oldBalance != null ? nvl(oldBalance.getQuantity()) : 0D;
+            BigDecimal oldQuantity = oldBalance != null ? MapUtils.safe(oldBalance.getQuantity()) : BigDecimal.ZERO;
 
             // PO tu PO service la quantity/unit goc => quy doi ve item.unit
-            double poQuantity = convertPoQuantity(context, dto, item);
+            BigDecimal poQuantity = convertPoQuantity(context, dto, item);
 
             // GR/INV tu PO service da la so da quy doi
-            double grQuantity = nvl(dto.getGrQuantity());
-            double invQuantity = nvl(dto.getInvQuantity());
+            BigDecimal grQuantity = MapUtils.safe((dto.getGrQuantity()));
+            BigDecimal invQuantity = MapUtils.safe((dto.getInvQuantity()));
 
             // So PO con treo kho
-            double newQuantity = poQuantity - invQuantity;
+            BigDecimal newQuantity = poQuantity.subtract(invQuantity);
 
             // delta là phan chenh lech cong/tru vao itemWarehouse.quantityPo
-            double delta = newQuantity - oldQuantity;
+            BigDecimal delta = newQuantity.subtract(oldQuantity);
 
-            String siteCode = siteDTOMap.containsKey(dto.getPoSiteId()) ? siteDTOMap.get(dto.getPoSiteId()).getCode() : null;
-            String warehouseCode = warehouseDTOMap.containsKey(dto.getPoWarehouseId()) ? warehouseDTOMap.get(dto.getPoWarehouseId()).getCode() : null;
+            String siteCode = siteDTOMap.containsKey(dto.getPoSiteCode()) ? siteDTOMap.get(dto.getPoSiteCode()).getCode() : null;
+            String warehouseCode = warehouseDTOMap.containsKey(dto.getPoWarehouseCode()) ? warehouseDTOMap.get(dto.getPoWarehouseCode()).getCode() : null;
 
             PoReceivingBalance balance = buildBalance(
                     context, oldBalance, dto, item, siteCode, warehouseCode,
@@ -135,7 +137,7 @@ public class PoReceivingBalanceService {
 
             balances.add(balance);
 
-            if (Math.abs(delta) > EPS) {
+            if (delta.abs().compareTo(ApplicationConstants.EPSILON) > 0) {
                 updateWarehouseQuantityPo(
                         item.getCode(),
                         warehouseCode,
@@ -169,9 +171,9 @@ public class PoReceivingBalanceService {
                      poReceivingBalanceRepo.findByCompanyIdAndPoTransactionIdIn(cid, poTransactionIds)) {
 
             return stream.collect(Collectors.toMap(
-                     PoReceivingBalance::getPoTransactionId,
-                     Function.identity(),
-                     (a, b) -> b
+                    PoReceivingBalance::getPoTransactionId,
+                    Function.identity(),
+                    (a, b) -> b
             ));
         }
     }
@@ -183,10 +185,10 @@ public class PoReceivingBalanceService {
             ItemDTO item,
             String siteCode,
             String warehouseCode,
-            double poQuantity,
-            double grQuantity,
-            double invQuantity,
-            double quantity
+            BigDecimal poQuantity,
+            BigDecimal grQuantity,
+            BigDecimal invQuantity,
+            BigDecimal quantity
     ) {
         if (oldBalance == null) {
             return PoReceivingBalance.create(context, dto, item, siteCode, warehouseCode, poQuantity, grQuantity, invQuantity, quantity);
@@ -197,22 +199,22 @@ public class PoReceivingBalanceService {
         return oldBalance;
     }
 
-    private double convertPoQuantity(
+    private BigDecimal convertPoQuantity(
             RequestContext context,
             PoGrInvUsageDTO dto,
             ItemDTO item
     ) {
-        double quantity = nvl(dto.getPoQuantity());
+        BigDecimal quantity = MapUtils.safe(dto.getPoQuantity());
 
-        if (quantity == 0D) {
-            return 0D;
+        if (quantity.compareTo(BigDecimal.ZERO) == 0) {
+            return BigDecimal.ZERO;
         }
 
         if (Objects.equals(item.getUnit(), dto.getPoUnit())) {
             return quantity;
         }
 
-        Double converted = itemExchangeService.convertQuantity(
+        BigDecimal converted = itemExchangeService.convertQuantity(
                 context,
                 item.getCode(),
                 item.getUnit(),
@@ -220,7 +222,7 @@ public class PoReceivingBalanceService {
                 quantity
         );
 
-        return nvl(converted);
+        return MapUtils.safe(converted);
     }
 
     private void updateWarehouseQuantityPo(
@@ -228,7 +230,7 @@ public class PoReceivingBalanceService {
             String warehouseCode,
             String locationCode,
             String siteCode,
-            double delta,
+            BigDecimal delta,
             Map<String, ItemWarehouse> itemWarehouseMap,
             Map<String, ItemWarehouse> updatedWarehouseMap
     ) {
@@ -244,12 +246,8 @@ public class PoReceivingBalanceService {
             return;
         }
 
-        itemWarehouse.setQuantityPo(nvl(itemWarehouse.getQuantityPo()) + delta);
+        itemWarehouse.setQuantityPo(MapUtils.safe(itemWarehouse.getQuantityPo()).add(delta));
         updatedWarehouseMap.put(key, itemWarehouse);
-    }
-
-    private double nvl(Double value) {
-        return value == null ? 0D : value;
     }
 
 }

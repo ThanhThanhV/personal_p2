@@ -86,7 +86,7 @@ public interface ItemTransactionResponse {
     /**
      * Lấy số lượng
      */
-    Double getQuantity();
+    BigDecimal getQuantity();
 
     /**
      * Lấy đơn vị
@@ -96,7 +96,7 @@ public interface ItemTransactionResponse {
     /**
      * Lấy đơn giá
      */
-    Double getUnitCost();
+    BigDecimal getUnitCost();
 
     /**
      * Lấy tổng tiền (unitCost * quantity)

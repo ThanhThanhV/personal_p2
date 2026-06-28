@@ -172,7 +172,7 @@ public class SlowMovingReportService {
                 .filter(lot -> lot.getCode() != null && lot.getAvailable() != null)
                 .collect(Collectors.toMap(
                         LotMaster::getCode,
-                        lot -> BigDecimal.valueOf(lot.getAvailable()),
+                        lot -> lot.getAvailable(),
                         (a, b) -> a
                 ));
     }

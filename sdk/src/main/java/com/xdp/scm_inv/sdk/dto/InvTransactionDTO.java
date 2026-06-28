@@ -108,16 +108,16 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     String locationType;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
     @Schema(description = "Giá tiêu chuẩn")
-    Double standardCost;
+    BigDecimal standardCost;
 
     @Schema(description = "Đơn giá vốn vật tư")
-    Double unitCost;
+    BigDecimal unitCost;
 
     // Total Amount = unitCost * quantity
     @Schema(description = "Tổng giá trị / Tổng số tiền")
@@ -157,11 +157,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
     public static BigDecimal getTotalAmount(String transaction, InvTransactionDTO dto) {
-        BigDecimal quantity =
-                BigDecimal.valueOf(Optional.ofNullable(dto.getQuantity()).orElse(0.0));
+        BigDecimal quantity = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
 
         BigDecimal unitCost =
-                BigDecimal.valueOf(Optional.ofNullable(dto.getUnitCost()).orElse(0.0));
+                Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
 
         BigDecimal totalAmount =
                 Optional.ofNullable(dto.getTotalAmount()).orElse(BigDecimal.ZERO);
@@ -184,8 +183,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              Long invHeaderId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
                              Instant transDate, String siteCode, String warehouseCode, String credit, String debit, Long coaId, Long sobId,
-                             String locationCode, String locationPath, String locationType, Double quantity, String unit,
-                             Double standardCost, Double unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
+                             String locationCode, String locationPath, String locationType, BigDecimal quantity, String unit,
+                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
                              Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;

@@ -15,6 +15,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
@@ -88,9 +89,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     // Tai khoan hoach toan
     String accountId;
 
-    Double lastCost;
+    BigDecimal lastCost;
 
-    Double standardCost;
+    BigDecimal standardCost;
 
     // Hang hoa luu kho (Mac dinh la False)
     Boolean stock;

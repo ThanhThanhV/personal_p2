@@ -5,6 +5,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Setter
@@ -23,7 +24,7 @@ public class ItemExchangeDTO extends XDPBaseDTO {
     String itemCode;
 
     @Schema(description = "Tỷ lệ/tỷ giá")
-    Double rate;
+    BigDecimal rate;
 
     @Schema(description = "From unit")
     String fromUnit;
@@ -33,9 +34,9 @@ public class ItemExchangeDTO extends XDPBaseDTO {
 
     @Builder.Default
     @Schema(description = "Lock")
-    boolean lock = false;
+    Boolean lock = false;
 
-    public ItemExchangeDTO(Long id, String itemCode, Double rate, String fromUnit, String toUnit, boolean lock,
+    public ItemExchangeDTO(Long id, String itemCode, BigDecimal rate, String fromUnit, String toUnit, Boolean lock,
                            Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                            String updateBy, Long version, Integer status) {
         this.id = id;

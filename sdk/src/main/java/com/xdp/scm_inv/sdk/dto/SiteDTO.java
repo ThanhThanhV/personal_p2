@@ -36,10 +36,10 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
     String description;
 
     @Schema(description = "Involves")
-    private Map<String, List<String>> involves;
+    Map<String, List<String>> involves;
 
     @Schema(description = "Permission")
-    private String permission;
+     String permission;
 
     @Override
     @Schema(description = "Mã định danh (ID)")

@@ -1,10 +1,12 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+
+import java.math.BigDecimal;
 
 @Getter
 @Setter
@@ -16,16 +18,19 @@ public class QuantitySummaryDTO {
 
     @Schema(description = "Tham chiếu đầu phiếu mã")
     String refHeaderCode;
+
     @Schema(description = "Mã tham chiếu")
     String refCode;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
+
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
     @Schema(description = "Base số lượng")
-    Double baseQuantity;
+    BigDecimal baseQuantity;
+
     @Schema(description = "Base unit")
     String baseUnit;
 
@@ -40,8 +45,8 @@ public class QuantitySummaryDTO {
                 .build();
     }
 
-    private static Double safe(Double value) {
-        return value == null ? 0D : value;
+    private static BigDecimal safe(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
 }

@@ -120,10 +120,10 @@ public class LotHistory extends PersistableEntity<Long> {
     String description;
 
     // So luong
-    Double quantity;
+    BigDecimal quantity;
 
     // Kha dung
-    Double available;
+    BigDecimal available;
 
     String transactionRef;
 
@@ -131,7 +131,7 @@ public class LotHistory extends PersistableEntity<Long> {
     String unit;
 
     // Giá
-    Double unitCost;
+    BigDecimal unitCost;
 
     // Total amount = unitCost * quantity
     BigDecimal totalAmount;
@@ -199,8 +199,8 @@ public class LotHistory extends PersistableEntity<Long> {
     /**
      * Tạo nhiều LotDetail từ LotActionInfo, source và list masters
      */
-    public static LotHistory transfer(RequestContext context, Double quantity, Double unitCost, LotActionInfo info, LotMaster source) {
-        BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitCost));
+    public static LotHistory transfer(RequestContext context, BigDecimal quantity, BigDecimal unitCost, LotActionInfo info, LotMaster source) {
+        BigDecimal totalAmount = quantity.multiply(unitCost != null ? unitCost : BigDecimal.ZERO);
         LotHistory lotDetail = createFromMaster(context, info, source.getClass().getSimpleName(), source.getId(), source);
         lotDetail.setQuantity(quantity);
         lotDetail.setUnitCost(unitCost);
@@ -213,13 +213,13 @@ public class LotHistory extends PersistableEntity<Long> {
             LotActionInfo info,
             LotMaster lot,
             LotMaster parent,
-            Double quantity,
-            Double available,
+            BigDecimal quantity,
+            BigDecimal available,
             String description
     ) {
         // boolean increase = ApplicationConstants.Command.INCREASE.name().equals(info.getCommand());
-        BigDecimal newQty = BigDecimal.valueOf(quantity);
-        BigDecimal unitCost = BigDecimal.valueOf(lot.getUnitCost());
+        BigDecimal newQty = quantity;
+        BigDecimal unitCost = lot.getUnitCost() != null ? lot.getUnitCost() : BigDecimal.ZERO;
         BigDecimal totalAmount = newQty.multiply(unitCost);
 
         return LotHistory.builder()
@@ -233,7 +233,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transType(lot.getTransType())
                 .lotCode(lot.getCode())
                 .transDate(context.getRequestTime())
-                .quantity(newQty.doubleValue())
+                .quantity(newQty)
                 .available(available)
                 .itemCode(lot.getItemCode())
                 .siteCode(lot.getSiteCode())
@@ -260,8 +260,8 @@ public class LotHistory extends PersistableEntity<Long> {
             RequestContext context,
             LotActionInfo info,
             LotMaster sourceLot,
-            Double quantity,
-            Double available
+            BigDecimal quantity,
+            BigDecimal available
     ) {
         String description = "HISTORY_CREATE_BY: SOURCE: " + sourceLot.getCode();
         Map<String, Object> oldData = buildOldData(sourceLot);
@@ -276,7 +276,7 @@ public class LotHistory extends PersistableEntity<Long> {
             LotActionInfo info,
             LotMaster sourceLot,
             LotMaster targetLot,
-            Double quantity
+            BigDecimal quantity
     ) {
         String description = String.format(
                 "HISTORY_CREATE_BY: SOURCE: %s, TARGET: %s",
@@ -293,10 +293,10 @@ public class LotHistory extends PersistableEntity<Long> {
             String descriptionPrefix
     ) {
         boolean increase = Objects.equals(ApplicationConstants.Command.INCREASE.name(), info.getCommand());
-        int factor = increase ? 1 : -1;
+        BigDecimal factor = increase ? BigDecimal.ONE : BigDecimal.ONE.negate();
 
-        BigDecimal quantity = BigDecimal.valueOf(sourceLot.getAvailable() * factor);
-        BigDecimal unitCost = BigDecimal.valueOf(sourceLot.getUnitCost());
+        BigDecimal quantity = sourceLot.getAvailable().multiply(factor);
+        BigDecimal unitCost = sourceLot.getUnitCost();
         BigDecimal totalAmount = quantity.multiply(unitCost);
 
         return LotHistory.builder()
@@ -313,12 +313,12 @@ public class LotHistory extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .lotCode(sourceLot.getCode())
-                .quantity(quantity.doubleValue())
+                .quantity(quantity)
                 .itemCode(sourceLot.getItemCode())
                 .siteCode(sourceLot.getSiteCode())
                 .warehouseCode(sourceLot.getWarehouseCode())
                 .locationCode(sourceLot.getLocationCode())
-                .unitCost(unitCost.doubleValue())
+                .unitCost(unitCost)
                 .totalAmount(totalAmount)
                 .unit(sourceLot.getUnit())
                 .parentType(sourceLot.getClass().getSimpleName())
@@ -429,9 +429,9 @@ public class LotHistory extends PersistableEntity<Long> {
      * @param newUnitCost Giá đơn vị mới (nếu có)
      * @return LotDetail cho thao tác điều chuyển
      */
-    public static LotHistory createTransferDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity, Double newUnitCost) {
-        Double unitCost = newUnitCost != null ? newUnitCost : sourceLot.getUnitCost();
-        BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitCost));
+    public static LotHistory createTransferDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, BigDecimal quantity, BigDecimal newUnitCost) {
+        BigDecimal unitCost = newUnitCost != null ? newUnitCost : sourceLot.getUnitCost();
+        BigDecimal totalAmount = quantity.multiply(unitCost);
         return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(info.getAction())
@@ -470,12 +470,23 @@ public class LotHistory extends PersistableEntity<Long> {
      * @param reason   Lý do điều chỉnh
      * @return LotDetail cho thao tác điều chỉnh
      */
-    public static LotHistory createAdjustmentDetail(RequestContext context, LotActionInfo info, LotMaster lot, Double quantity, String reason) {
-        BigDecimal totalAmount = BigDecimal.valueOf(Math.abs(quantity)).multiply(BigDecimal.valueOf(lot.getUnitCost()));
+    public static LotHistory createAdjustmentDetail(RequestContext context,
+                                                    LotActionInfo info,
+                                                    LotMaster lot,
+                                                    BigDecimal quantity,
+                                                    String reason) {
+
+        BigDecimal qty = quantity != null ? quantity : BigDecimal.ZERO;
+        BigDecimal unitCost = lot.getUnitCost() != null ? lot.getUnitCost() : BigDecimal.ZERO;
+
+        BigDecimal totalAmount = qty.abs().multiply(unitCost);
+
         return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(info.getAction())
-                .command(quantity > 0 ? ApplicationConstants.Command.INCREASE.name() : ApplicationConstants.Command.DECREASE.name())
+                .command(qty.compareTo(BigDecimal.ZERO) > 0
+                        ? ApplicationConstants.Command.INCREASE.name()
+                        : ApplicationConstants.Command.DECREASE.name())
                 .type(info.getType())
                 .transCode(lot.getTransCode())
                 .companyId(context.getCompanyId())
@@ -486,12 +497,12 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .quantity(Math.abs(quantity))
+                .quantity(qty.abs())
                 .itemCode(lot.getItemCode())
                 .siteCode(lot.getSiteCode())
                 .warehouseCode(lot.getWarehouseCode())
                 .locationCode(lot.getLocationCode())
-                .unitCost(lot.getUnitCost())
+                .unitCost(unitCost)
                 .totalAmount(totalAmount)
                 .unit(lot.getUnit())
                 .parentType(lot.getClass().getSimpleName())
@@ -541,7 +552,7 @@ public class LotHistory extends PersistableEntity<Long> {
 
     public static LotHistory buildHistory(
             RequestContext context, LotMaster lotMaster, LotMaster oldLotMaster,
-            InvHeader invHeader, LotActionInfo lotAction, double quantity
+            InvHeader invHeader, LotActionInfo lotAction, BigDecimal quantity
     ) {
         Map<String, Object> oldData = buildOldData(oldLotMaster);
         LotHistory history = build(context, lotMaster, invHeader, lotAction, quantity);
@@ -558,14 +569,14 @@ public class LotHistory extends PersistableEntity<Long> {
 
     public static LotHistory buildHistory(
             RequestContext context, LotMaster lotMaster,
-            InvHeader invHeader, LotActionInfo lotAction, double quantity
+            InvHeader invHeader, LotActionInfo lotAction, BigDecimal quantity
     ) {
         return build(context, lotMaster, invHeader, lotAction, quantity);
     }
 
     public static LotHistory build(
             RequestContext context, LotMaster lotMaster,
-            InvHeader invHeader, LotActionInfo lotAction, double quantity
+            InvHeader invHeader, LotActionInfo lotAction, BigDecimal quantity
     ) {
         LotHistory history = LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -602,14 +613,12 @@ public class LotHistory extends PersistableEntity<Long> {
                     Optional.ofNullable(lotMaster.getTotalAmount())
                             .orElse(BigDecimal.ZERO)
                             .divide(
-                                    BigDecimal.valueOf(
-                                            Optional.ofNullable(lotMaster.getQuantity()).orElse(1D)
-                                    ),
+                                    Optional.ofNullable(lotMaster.getQuantity()).orElse(BigDecimal.ONE),
                                     MathContext.DECIMAL128
                             );
 
-            lotMaster.setUnitCost(unitCost.doubleValue());
-            history.setUnitCost(unitCost.doubleValue());
+            lotMaster.setUnitCost(unitCost);
+            history.setUnitCost(unitCost);
         }
 
         // Quantity: Neu giam thi doi dau
@@ -617,7 +626,7 @@ public class LotHistory extends PersistableEntity<Long> {
         history.setAvailable(lotMaster.getAvailable());
 
         // Total amount = available * unitCost
-        history.setTotalAmount(BigDecimal.valueOf(history.getQuantity() * lotMaster.getUnitCost()));
+        history.setTotalAmount(history.getQuantity().multiply(lotMaster.getUnitCost() != null ? lotMaster.getUnitCost() : BigDecimal.ZERO));
 
         return history;
     }

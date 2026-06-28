@@ -5,16 +5,17 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 public class UnitConverter {
 
-    public static Map<String, Double> convertToBaseQuantity(
+    public static Map<String, BigDecimal> convertToBaseQuantity(
             Map<String, Double> quantityByRefCode,
             Map<String, ItemBaseDTO> itemBaseDTOByMap,
-            Map<Long, ItemDTO> itemDTOByMap) {
+            Map<String, ItemDTO> itemDTOByMap) {
 
-        Map<String, Double> convertedMap = new HashMap<>(quantityByRefCode.size());
+        Map<String, BigDecimal> convertedMap = new HashMap<>(quantityByRefCode.size());
 
         quantityByRefCode.forEach((refCode, value) -> {
             ItemBaseDTO itemBaseDTO = itemBaseDTOByMap.getOrDefault(refCode, new ItemBaseDTO());
@@ -23,8 +24,8 @@ public class UnitConverter {
             ItemDTO itemDTO = itemDTOByMap.get(itemBaseDTO.getItemCode());
             if (itemDTO == null) return;
 
-            Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, itemBaseDTO.getUnit(), itemBaseDTO.getQuantity());
-            double baseQuantity = itemExchangeByMap.getOrDefault(itemDTO.getUnit(), 0.0);
+            Map<String, BigDecimal> itemExchangeByMap = UnitConverter.convertAll(itemDTO, itemBaseDTO.getUnit(), itemBaseDTO.getQuantity());
+            BigDecimal baseQuantity = itemExchangeByMap.getOrDefault(itemDTO.getUnit(), BigDecimal.ZERO);
 
             convertedMap.put(refCode, baseQuantity);
         });
@@ -35,8 +36,8 @@ public class UnitConverter {
     /**
      * Quy doi tu 1 don vi bat ky sang tat ca cac don vi khac (Theo quan he trong exchangeRates)
      */
-    public static Map<String, Double> convertAll(ItemDTO itemDTO, String unitBase, double baseQuantity) {
-        Map<String, Double> result = new LinkedHashMap<>();
+    public static Map<String, BigDecimal> convertAll(ItemDTO itemDTO, String unitBase, BigDecimal baseQuantity) {
+        Map<String, BigDecimal> result = new LinkedHashMap<>();
         if (unitBase == null || itemDTO == null || itemDTO.getExchanges() == null) {
             return result;
         }
@@ -57,10 +58,10 @@ public class UnitConverter {
 
         while (!queue.isEmpty()) {
             String current = queue.poll();
-            double qty = result.get(current);
+            BigDecimal qty = result.get(current);
             List<ConversionEdge> edges = graph.getOrDefault(current, List.of());
             for (ConversionEdge edge : edges) {
-                double converted = qty * edge.rate;
+                BigDecimal converted = qty.multiply(edge.rate);
                 if (!result.containsKey(edge.to)) {
                     result.put(edge.to, converted);
                     queue.add(edge.to);
@@ -71,20 +72,27 @@ public class UnitConverter {
         return result;
     }
 
-    private static Map<String, List<ConversionEdge>> buildGraph(List<ItemExchangeDTO> itemExchangeDTOs) {
+    private static Map<String, List<ConversionEdge>> buildGraph(List<ItemExchangeDTO> exchanges) {
         Map<String, List<ConversionEdge>> graph = new HashMap<>();
-        for (ItemExchangeDTO itemExchangeDTO : itemExchangeDTOs) {
-            // forward: fromUnit → toUnit
-            graph.computeIfAbsent(itemExchangeDTO.getFromUnit(), k -> new ArrayList<>())
-                    .add(new ConversionEdge(itemExchangeDTO.getToUnit(), itemExchangeDTO.getRate()));
-            // reverse: toUnit → fromUnit
-            graph.computeIfAbsent(itemExchangeDTO.getToUnit(), k -> new ArrayList<>())
-                    .add(new ConversionEdge(itemExchangeDTO.getFromUnit(), 1.0 / itemExchangeDTO.getRate()));
+
+        for (ItemExchangeDTO exchange : exchanges) {
+            addEdge(graph, exchange.getFromUnit(), exchange.getToUnit(), exchange.getRate());
+            addEdge(graph, exchange.getToUnit(), exchange.getFromUnit(),
+                    BigDecimal.ONE.divide(exchange.getRate()));
         }
+
         return graph;
     }
 
-    private record ConversionEdge(String to, double rate) {
+    private static void addEdge(Map<String, List<ConversionEdge>> graph,
+                                String from,
+                                String to,
+                                BigDecimal rate) {
+        graph.computeIfAbsent(from, k -> new ArrayList<>())
+                .add(new ConversionEdge(to, rate));
+    }
+
+    private record ConversionEdge(String to, BigDecimal rate) {
     }
 
 }

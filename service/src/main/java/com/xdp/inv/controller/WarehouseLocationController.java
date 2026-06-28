@@ -128,13 +128,13 @@ public class WarehouseLocationController {
     public ResponseEntity<?> getListBy(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseId") Long warehouseId,
+            @Parameter(description = "Path Variable Warehouse Code") @PathVariable("warehouseCode") String warehouseCode,
             @Parameter(description = "Payload Search") @RequestBody BasicSearch search
     ) {
         try {
             return ResponseUtils.handlerSuccess(service.getListBy(
-                    RequestContext.of(cid, uid), 
-                    warehouseId, 
+                    RequestContext.of(cid, uid),
+                    warehouseCode,
                     search.getKeyword(), 
                     search.getTypes(), 
                     search.getStatus()

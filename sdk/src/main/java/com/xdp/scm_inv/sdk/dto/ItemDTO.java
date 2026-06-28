@@ -12,6 +12,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +77,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
 
     // Chi phi tieu chuan (Danh cho Phuong phap tinh gia = SC)
     @Schema(description = "Giá tiêu chuẩn")
-    Double standardCost;
+    BigDecimal standardCost;
 
     @Schema(description = "Last giá vốn")
     Double lastCost;
@@ -166,7 +167,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     // Co cac thong tin o trong danh muc Category: goodsGroupCode, itemType...
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
-                   String pricingMethod, Double standardCost,
+                   String pricingMethod, BigDecimal standardCost,
                    Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
                    Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
                    Long vendorId, Long orgId,
@@ -206,7 +207,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     // grossWeight, weightUnit, size, oldMaterialNumber
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
-                   String pricingMethod, Double standardCost, Integer leadTime, Long safetyStock, Boolean stock,
+                   String pricingMethod, BigDecimal standardCost, Integer leadTime, Long safetyStock, Boolean stock,
                    Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount,
                    String cogsAccount, Double grossWeight, String weightUnit, String size, String oldMaterialNumber,
                    Long vendorId, Long orgId,

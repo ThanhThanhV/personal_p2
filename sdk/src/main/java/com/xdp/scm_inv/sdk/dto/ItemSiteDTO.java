@@ -6,6 +6,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,19 +30,19 @@ public class ItemSiteDTO extends XDPBaseDTO {
     String unit;
 
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    Double available;
+    BigDecimal available;
 
     @Schema(description = "Last giá vốn")
-    Double lastCost;
+    BigDecimal lastCost;
 
     @Schema(description = "Average giá vốn")
-    Double averageCost;
+    BigDecimal averageCost;
 
     @Schema(description = "Giá tiêu chuẩn")
-    Double standardCost;
+    BigDecimal standardCost;
 
     @Schema(description = "Đơn giá vốn vật tư")
-    Double unitCost;
+    BigDecimal unitCost;
 
     @Schema(description = "Mô tả / Ghi chú")
     String description;
@@ -57,7 +58,7 @@ public class ItemSiteDTO extends XDPBaseDTO {
     Long goodsTypeId;
 
     public ItemSiteDTO(Long id, String siteCode, String itemCode, String type, String unit,
-                       Double available, Double lastCost, Double averageCost, Double standardCost, Double unitCost, String description,
+                       BigDecimal available, BigDecimal lastCost, BigDecimal averageCost, BigDecimal standardCost, BigDecimal unitCost, String description,
                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                        String updateBy, Long version, Integer status,
                        String itemName, Long goodsGroupId, Long goodsTypeId) {

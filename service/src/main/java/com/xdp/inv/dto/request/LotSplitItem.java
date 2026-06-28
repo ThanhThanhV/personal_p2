@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
+
 @Setter
 @Getter
 @Builder
@@ -16,7 +18,7 @@ public class LotSplitItem {
     String code;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
@@ -26,14 +28,18 @@ public class LotSplitItem {
     String type = "UNIT"; // UNIT hoac PERCENT
 
     @Schema(description = "Percentage")
-    Double percentage;
+    BigDecimal percentage;
 
-    public Double calculateQuantity(Double totalLotQuantity) {
+    public BigDecimal calculateQuantity(BigDecimal totalLotQuantity) {
         if ("PERCENT".equalsIgnoreCase(type)) {
-            if (percentage == null) return 0.0;
-            return Math.floor(totalLotQuantity * percentage);
+            if (percentage == null || totalLotQuantity == null) {
+                return BigDecimal.ZERO;
+            }
+
+            return totalLotQuantity.multiply(percentage);
         }
-        return quantity != null ? quantity : 0.0;
+
+        return quantity != null ? quantity : BigDecimal.ZERO;
     }
 
 }

@@ -324,7 +324,7 @@ public class ItemController {
     }
 
 
-    @PostMapping("/cost/{warehouseCode}")
+    /*@PostMapping("/cost/{warehouseCode}")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getStatisticItem(
@@ -338,7 +338,7 @@ public class ItemController {
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
-    }
+    }*/
 
     @PostMapping("/cost/by-location/{locationCode}")
     @Operation(summary = "Get all items with paging and status filter")

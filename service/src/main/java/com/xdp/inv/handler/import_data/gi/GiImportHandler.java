@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
@@ -41,17 +42,22 @@ public class GiImportHandler extends AbstractImportHandler {
         boolean isMethodLot = Objects.equals(transaction.getPricingMethod(), ApplicationConstants.PricingMethod.LOT.name());
 
         // Quy doi sang don vi co ban
-        Double baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+        BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
         String baseUnit = transaction.getUnitBase();
         String unit = transaction.getUnit();
-        double quantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+        BigDecimal quantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
         if (!Objects.equals(transaction.getUnit(), transaction.getUnitBase()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemCode(), unit, baseUnit, quantity);
         }
         transaction.setUnitBase(baseUnit);
 
-        if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) && baseQuantity <= 0) {
-            errors.addTransaction(checkId, "quantity", ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
+        if (ObjectUtils.isNotEmpty(quantity)
+                && baseQuantity.compareTo(BigDecimal.ZERO) <= 0) {
+            errors.addTransaction(
+                    checkId,
+                    "quantity",
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity
+            );
         }
 
         // Ghi nhan tru vao kho
@@ -65,10 +71,14 @@ public class GiImportHandler extends AbstractImportHandler {
             lotService.processUpdateLot(context, true, infoMessages, baseQuantity, baseUnit,
                     header, transaction, transaction.getLotMasterDTOs(), response);
         } else {
-            double remainQuantity = lotService.processUpdateLot(context, true, infoMessages,
+            BigDecimal remainQuantity = lotService.processUpdateLot(context, true, infoMessages,
                     transaction, transaction.getPricingMethod(), baseQuantity, header, response);
-            if (remainQuantity > 0) {
-                errors.addTransaction(checkId, "quantity", ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+            if (remainQuantity.compareTo(BigDecimal.ZERO) > 0) {
+                errors.addTransaction(
+                        checkId,
+                        "quantity",
+                        ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
+                );
             }
         }
 

@@ -42,11 +42,11 @@ public class InvAuditDetail extends PersistableEntity<Long> {
 
     String lotCode;
 
-    Double auditQuantity;
+    BigDecimal auditQuantity;
 
-    Double available;
+    BigDecimal available;
 
-    Double discrepancy;
+    BigDecimal discrepancy;
 
     String reason;
 
@@ -55,7 +55,7 @@ public class InvAuditDetail extends PersistableEntity<Long> {
 
     String unit;
 
-    Double unitCost;
+    BigDecimal unitCost;
 
     BigDecimal totalAmount;
 
@@ -68,7 +68,7 @@ public class InvAuditDetail extends PersistableEntity<Long> {
                 .auditId(auditId)
                 .itemCode(lotMaster.getItemCode())
                 .lotCode(lotMaster.getCode())
-                .auditQuantity(0.0) // Số lượng kiểm kê ban đầu = 0
+                .auditQuantity(BigDecimal.ZERO) // Số lượng kiểm kê ban đầu = 0
                 .available(lotMaster.getAvailable()) // Số lượng có sẵn từ lot
                 .unit(lotMaster.getUnit())
                 .totalAmount(lotMaster.getTotalAmount())
@@ -89,16 +89,24 @@ public class InvAuditDetail extends PersistableEntity<Long> {
     public void updateAuditQuantity(RequestContext context, AuditQuantityRequest request) {
         this.auditQuantity = request.getQuantity();
         this.reason = request.getReason();
-        this.discrepancy = getAuditQuantity() - getAvailable();
-        if (discrepancy < 0) {
+
+        BigDecimal available = getAvailable() != null
+                ? getAvailable()
+                : BigDecimal.ZERO;
+
+        this.discrepancy = this.auditQuantity.subtract(available);
+
+        int compare = this.discrepancy.compareTo(BigDecimal.ZERO);
+        if (compare < 0) {
             setState(ApplicationConstants.AuditState.MISSING.name());
-        } else if (discrepancy > 0) {
+        } else if (compare > 0) {
             setState(ApplicationConstants.AuditState.EXCESS.name());
         } else {
             setState(ApplicationConstants.AuditState.MATCH.name());
         }
-        this.setModifiedDate(context.getRequestTime());
-        this.setUpdateBy(context.getRequester());
+
+        setModifiedDate(context.getRequestTime());
+        setUpdateBy(context.getRequester());
     }
 
 }

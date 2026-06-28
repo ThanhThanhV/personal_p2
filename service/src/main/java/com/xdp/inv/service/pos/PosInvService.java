@@ -27,6 +27,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -300,7 +301,7 @@ public class PosInvService {
                     txDTO.setUnit(detail.getConvertUnitCode());
                     txDTO.setSiteCode(warehouse != null ? warehouse.getSiteCode() : null);
                     txDTO.setUnitCost(
-                            detail.getUnitPrice() != null ? detail.getUnitPrice().doubleValue() : 0.0
+                            detail.getUnitPrice() != null ? detail.getUnitPrice() : BigDecimal.ZERO
                     );
                     txDTO.setTotalAmount(detail.getTotalPrice());
 

@@ -5,6 +5,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Setter
@@ -24,23 +25,28 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
 
     @Schema(description = "Nhà máy mã")
     String siteCode;
+
     @Schema(description = "Nhà máy tên")
     String siteName;
 
     @Schema(description = "Kho mã")
     String warehouseCode;
+
     @Schema(description = "Kho tên")
     String warehouseName;
 
     @Schema(description = "Location mã")
     String locationCode;
+
     @Schema(description = "Loại vị trí kho")
     String locationType;
+
     @Schema(description = "Location tên")
     String locationName;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
+
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
@@ -59,16 +65,16 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
     // So luong giu ban dau
     @Builder.Default
     @Schema(description = "Reserved số lượng")
-    Double reservedQuantity = 0d;
+    BigDecimal reservedQuantity = BigDecimal.ZERO;
 
     // So luong da su dung
     @Builder.Default
     @Schema(description = "Executed số lượng")
-    Double executedQuantity = 0d;
+    BigDecimal executedQuantity = BigDecimal.ZERO;
 
     // So luong con lai
     @Schema(description = "Remaining số lượng")
-    Double remainingQuantity;
+    BigDecimal remainingQuantity;
 
     // HOLD / CONFIRMED / RELEASED / CANCELLED
     @Schema(description = "Trạng thái xử lý")
@@ -77,8 +83,8 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
     public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId, String siteCode, String warehouseCode,
                                       String locationCode, String locationType, String itemCode,
                                       String type, Long headerId, Long transactionId,
-                                      Double reservedQuantity, Double executedQuantity,
-                                      Double remainingQuantity, String state,
+                                      BigDecimal reservedQuantity, BigDecimal executedQuantity,
+                                      BigDecimal remainingQuantity, String state,
                                       Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                       String updateBy, Long version, Integer status) {
         this.id = id;
@@ -106,8 +112,8 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
                                       String locationCode, String locationType, String locationName,
                                       String itemCode, String itemName,
                                       String type, Long headerId, Long transactionId,
-                                      Double reservedQuantity, Double executedQuantity,
-                                      Double remainingQuantity, String state,
+                                      BigDecimal reservedQuantity, BigDecimal executedQuantity,
+                                      BigDecimal remainingQuantity, String state,
                                       Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                       String updateBy, Long version, Integer status) {
         this.id = id;

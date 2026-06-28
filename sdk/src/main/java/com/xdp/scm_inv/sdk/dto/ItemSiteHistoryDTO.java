@@ -10,6 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,19 +43,19 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
     String unit;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    Double available;
+    BigDecimal available;
 
     @Schema(description = "Last giá vốn")
-    Double lastCost;
+    BigDecimal lastCost;
 
     @Schema(description = "Average giá vốn")
-    Double averageCost;
+    BigDecimal averageCost;
 
     @Schema(description = "Giá tiêu chuẩn")
-    Double standardCost;
+    BigDecimal standardCost;
 
     @Schema(description = "Week")
     String week;
@@ -72,8 +73,8 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
     Map<String, Object> oldData;
 
     public ItemSiteHistoryDTO(Long id, Long itemSiteId, String siteCode, String itemCode, Long invHeaderId,
-                              String type, String unit, Double quantity, Double available, Double lastCost, Double averageCost,
-                              Double standardCost, String week, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
+                              String type, String unit, BigDecimal quantity, BigDecimal available, BigDecimal lastCost, BigDecimal averageCost,
+                              BigDecimal standardCost, String week, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
                               Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                               String updateBy, Long version, Integer status) {
         this.id = id;

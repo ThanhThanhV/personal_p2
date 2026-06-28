@@ -1,7 +1,5 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -20,7 +18,6 @@ import java.util.Map;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 // Thong tin giao dich
 public class BaseTransactionDTO extends XDPBaseDTO {
-
 
     Long id;
 
@@ -44,11 +41,11 @@ public class BaseTransactionDTO extends XDPBaseDTO {
 
     String unit;
 
-    Double quantity;
+    BigDecimal quantity;
 
-    Double baseQuantity;
+    BigDecimal baseQuantity;
 
-    Double rate;
+    BigDecimal rate;
 
     Long headerId;
 

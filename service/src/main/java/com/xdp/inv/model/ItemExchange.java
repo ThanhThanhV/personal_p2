@@ -10,12 +10,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
@@ -28,18 +27,25 @@ import java.util.List;
         @Index(name = "item_exchange_idx", columnList = "companyId, itemId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemExchange extends PersistableEntity<Long> {
 
     @Id
     // @IdSnowflake
     Long id;
 
-    private String itemCode;
-    private Long companyId;
-    private Double rate;
-    private String fromUnit;
-    private String toUnit;
-    private boolean lock;
+    String itemCode;
+
+    Long companyId;
+
+    BigDecimal rate;
+
+    String fromUnit;
+
+    String toUnit;
+
+    @Builder.Default
+    Boolean lock = false;
 
     public static List<ItemExchange> of(RequestContext context, Item item, List<ItemExchangeRequest> requests) {
         return requests.stream().map(exchange -> of(context, item, exchange)).toList();

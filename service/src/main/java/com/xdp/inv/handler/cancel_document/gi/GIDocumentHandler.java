@@ -150,7 +150,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
             BasicInfoResponse resp,
             DocumentResult result
     ) {
-        double restoreQty = transaction.getQuantity();
+        BigDecimal restoreQty = transaction.getQuantity();
 
         updateLot(context, headerDTO, transaction, restoreQty, resp, result);
 
@@ -161,7 +161,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
             RequestContext context,
             InvHeaderDTO headerDTO,
             LotTransactionDTO transaction,
-            double qty,
+            BigDecimal qty,
             BasicInfoResponse resp,
             DocumentResult result
     ) {

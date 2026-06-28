@@ -12,6 +12,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
@@ -47,30 +48,14 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     @Column(name = "item_warehouse_id")
     Long itemWarehouseId;
 
-    @Deprecated
-    @Column(name = "site_id", nullable = false)
-    Long siteId;
-
     String siteCode;
 
-    @Deprecated
-    @Column(name = "warehouse_id", nullable = false)
-    Long warehouseId;
-
     String warehouseCode;
-
-    @Deprecated
-    @Column(name = "location_id", nullable = false)
-    Long locationId;
 
     String locationCode;
 
     @Column(name = "location_type", length = 30)
     String locationType;
-
-    @Deprecated
-    @Column(name = "item_id", nullable = false)
-    Long itemId;
 
     String itemCode;
 
@@ -88,16 +73,16 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
 
     // So luong giu ban dau
     @Column(name = "reserved_quantity", nullable = false)
-    Double reservedQuantity;
+    BigDecimal reservedQuantity;
 
     // So luong da su dung
     @Column(name = "executed_quantity", nullable = false)
     @Builder.Default
-    Double executedQuantity = 0d;
+    BigDecimal executedQuantity = BigDecimal.ZERO;
 
     // So luong con lai
     @Column(name = "remaining_quantity", nullable = false)
-    Double remainingQuantity;
+    BigDecimal remainingQuantity;
 
     // HOLD / CONFIRMED / RELEASED
     @Column(nullable = false, length = 20)
@@ -114,27 +99,23 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             String type,
             Long headerId,
             Long transactionId,
-            Double quantity,
+            BigDecimal quantity,
             String state
     ) {
         return ItemWarehouseAllocation.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .itemWarehouseId(itemWarehouseId)
-                .itemId(null)
                 .itemCode(itemCode)
-                .warehouseId(null)
                 .warehouseCode(warehouseCode)
-                .locationId(null)
                 .locationCode(locationCode)
                 .locationType(locationType)
-                .siteId(null)
                 .siteCode(siteCode)
                 .type(type)
                 .headerId(headerId)
                 .transactionId(transactionId)
                 .reservedQuantity(quantity)
-                .executedQuantity(0d)
+                .executedQuantity(BigDecimal.ZERO)
                 .remainingQuantity(quantity)
                 .state(state)
                 .build();
@@ -144,7 +125,7 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             RequestContext context,
             Long itemWarehouseId,
             InvTransaction tran,
-            Double quantity
+            BigDecimal quantity
     ) {
         return base(
                 context,
@@ -166,7 +147,7 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             RequestContext context,
             ItemWarehouse itemWarehouse,
             BaseTransactionDTO dto,
-            Double quantity
+            BigDecimal quantity
     ) {
         return base(
                 context,
@@ -188,7 +169,7 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             RequestContext context,
             ItemWarehouseAllocation refAllocation,
             BaseTransactionDTO dto,
-            Double quantity
+            BigDecimal quantity
     ) {
         String warehouseCode = refAllocation.getWarehouseCode();
         ItemWarehouseAllocation r = base(

@@ -1,19 +1,19 @@
 package com.xdp.inv.dto.response;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
  * Response DTO cho InvAuditDetail
  */
-@Data
+@Setter
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -21,31 +21,43 @@ import java.time.Instant;
 public class InvAuditDetailResponse {
 
     @Schema(description = "Mã định danh (ID)")
-    private Long id;
+    Long id;
+
     @Schema(description = "ID Kiểm kê")
-    private Long auditId;
+    Long auditId;
+
     @Schema(description = "Mã vật tư / hàng hóa")
-    private String itemId;
+    String itemId;
+
     @Schema(description = "Mã lô hàng")
-    private String lotId;
+    String lotId;
+
     @Schema(description = "Mã vật tư / hàng hóa")
-    private String itemCode;
+    String itemCode;
+
     @Schema(description = "Mã số lô hàng")
-    private String lotCode;
+    String lotCode;
+
     @Schema(description = "Kiểm kê số lượng")
-    private Double auditQuantity;
+    BigDecimal auditQuantity;
+
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    private Double available;
+    BigDecimal available;
+
     @Schema(description = "Reason")
-    private String reason;
+    String reason;
+
     @Schema(description = "Trạng thái xử lý")
-    private String state;
+    String state;
+
     @Schema(description = "Đơn vị tính giao dịch")
-    private String unit;
+    String unit;
+
     @Schema(description = "Đơn giá vốn vật tư")
-    private Double unitCost;
+    BigDecimal unitCost;
+
     @Schema(description = "Người tạo bản ghi")
-    private String createBy;
+    String createBy;
 
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
@@ -56,7 +68,7 @@ public class InvAuditDetailResponse {
     Instant createDate;
 
     @Schema(description = "Người cập nhật bản ghi")
-    private String updateBy;
+    String updateBy;
 
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
@@ -67,7 +79,7 @@ public class InvAuditDetailResponse {
     Instant modifiedDate;
 
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
-    private Integer status;
+    Integer status;
 
     /**
      * Tạo InvAuditDetailResponse từ InvAuditDetail entity

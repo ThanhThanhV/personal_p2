@@ -765,7 +765,7 @@ public class GICalculationHandler
                     .computeIfAbsent(itemWarehouseKey, k -> new ArrayList<>())
                     .add(tranDTO);
 
-            // Group by unit + itemId + siteId
+            // Group by unit + itemCode + siteCode
             String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, tranDTO);
 
             // Gom group theo key

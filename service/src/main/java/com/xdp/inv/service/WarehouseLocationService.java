@@ -5,9 +5,9 @@ import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.repository.WarehouseRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.repository.custom.WarehouseLocationCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -27,7 +27,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -190,8 +189,8 @@ public class WarehouseLocationService {
     }
 
     @Transactional(readOnly = true)
-    public List<WarehouseLocationDTO> getListBy(RequestContext context, Long warehouseId, String keyword, Set<String> types, Integer status) {
-        return customRepo.getListBy(context, warehouseId, keyword, types, status);
+    public List<WarehouseLocationDTO> getListBy(RequestContext context, String warehouseCode, String keyword, Set<String> types, Integer status) {
+        return customRepo.getListBy(context, warehouseCode, keyword, types, status);
     }
 
     @Transactional(readOnly = true)
@@ -329,7 +328,6 @@ public class WarehouseLocationService {
                         .code(loc.getCode())
                         .name(loc.getName())
                         .type(loc.getType())
-                        .warehouseId(null)
                         .warehouseCode(loc.getWarehouseCode())
                         .parentId(loc.getParentId())
                         .parentCode(finalParentCode)

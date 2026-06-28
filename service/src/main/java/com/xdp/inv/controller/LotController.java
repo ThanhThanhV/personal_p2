@@ -22,6 +22,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -140,7 +141,7 @@ public class LotController {
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
             @PathVariable Long lotId,
-            @RequestParam Double quantity,
+            @RequestParam BigDecimal quantity,
             @RequestParam String reason) {
         log.info("Nhận yêu cầu điều chỉnh lot: {} với số lượng: {}, lý do: {}", lotId, quantity, reason);
         try {

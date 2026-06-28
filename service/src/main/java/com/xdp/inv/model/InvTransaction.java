@@ -83,11 +83,11 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String refHeaderCode;
 
-    Double quantity;
+    BigDecimal quantity;
 
     String unit;
 
-    Double unitCost;
+    BigDecimal unitCost;
 
     // Total amount = unitCost * quantity
     BigDecimal totalAmount;
@@ -101,14 +101,14 @@ public class InvTransaction extends PersistableEntity<Long> {
     String description;
 
     public BigDecimal getTotalAmount() {
-        double quantity = Optional.ofNullable(this.quantity).orElse(0.0);
-        double unitCost = Optional.ofNullable(this.unitCost).orElse(0.0);
-        return BigDecimal.valueOf(quantity * unitCost);
+        BigDecimal quantity = Optional.ofNullable(this.quantity).orElse(BigDecimal.ZERO);
+        BigDecimal unitCost = Optional.ofNullable(this.unitCost).orElse(BigDecimal.ZERO);
+        return quantity.multiply(unitCost);
     }
 
     public static InvTransaction cloneForLot(RequestContext context, InvHeader header, LotMaster lotMaster) {
-        double quantity = Optional.ofNullable(lotMaster.getQuantity()).orElse(0.0);
-        double unitCost = Optional.ofNullable(lotMaster.getUnitCost()).orElse(0.0);
+        BigDecimal quantity = Optional.ofNullable(lotMaster.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal unitCost = Optional.ofNullable(lotMaster.getUnitCost()).orElse(BigDecimal.ZERO);
 
         Long id = SnowflakeId.getInstance().nextId();
         return InvTransaction.builder()
@@ -123,7 +123,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .quantity(quantity)
                 .unit(lotMaster.getUnit())
                 .unitCost(unitCost)
-                .totalAmount(BigDecimal.valueOf(quantity * unitCost))
+                .totalAmount(quantity.multiply(unitCost))
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())

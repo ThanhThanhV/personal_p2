@@ -51,7 +51,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     @Override
     @Transactional
     public Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
-        boolean syncAuto = headerDTO.isSyncAuto();
+        boolean syncAuto = headerDTO.getSyncAuto();
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, false);
         headerDTO.setApplication(ApplicationConstants.Application.scm_invoice_service.getValue());
@@ -94,7 +94,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             siteCodes.add(transaction.getSiteCode());
             itemCodes.add(transaction.getItemCode());
         }
-        headerDTO.setTotalAmount(totalAmount.doubleValue());
+        headerDTO.setTotalAmount(totalAmount);
 
         // Luu y: Tim kiem xong du lieu itemCodes se bi xoa di ---> Vi the khong mang itemCodes di tim kiem cai khac duoc
         Set<String> filterItemCodes = new HashSet<>(itemCodes);
@@ -110,16 +110,22 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemCode(), new ItemDTO());
 
-            Double baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+            BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity())
+                    .orElse(BigDecimal.ZERO);
+
             String baseUnit = transaction.getUnit();
-            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit()) && baseQuantity > 0) {
+
+            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit())
+                    && baseQuantity.compareTo(BigDecimal.ZERO) > 0) {
+
                 baseQuantity = itemExchangeService.convertQuantity(
                         context,
                         transaction.getItemCode(),
                         transaction.getUnit(),
                         itemDTO.getUnit(),
-                        transaction.getQuantity()
+                        baseQuantity
                 );
+
                 baseUnit = itemDTO.getUnit();
             }
 

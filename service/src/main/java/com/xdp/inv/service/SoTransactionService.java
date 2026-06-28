@@ -20,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -107,9 +108,9 @@ public class SoTransactionService {
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(item.getUnit(), dto.getUnit())) {
-                Double baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemCode(), item.getUnit(), dto.getUnit(), dto.getQuantity());
+                BigDecimal baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemCode(), item.getUnit(), dto.getUnit(), BigDecimal.valueOf(dto.getQuantity()));
                 // dto.setUnitBase(item.getUnit());
-                dto.setQuantity(baseQuantity);
+                dto.setQuantity(baseQuantity.doubleValue());
             }
 
             String warehouseCode = dto.getWarehouseId() != null && warehouseByIdMap.containsKey(dto.getWarehouseId())
@@ -129,14 +130,16 @@ public class SoTransactionService {
                 return;
             }
 
-            double allocated = itemWarehouse.getAllocated(); // VD: dang co 20, 1 ong khac
-            double onHand = itemWarehouse.getOnHand(); // VD: dang co 50
-            double available = itemWarehouse.getAvailable(); // VD: dang co 30
-            double quantity = dto.getQuantity(); // xuat di 30
+            BigDecimal allocated = itemWarehouse.getAllocated(); // VD: dang co 20, 1 ong khac
+            BigDecimal onHand = itemWarehouse.getOnHand(); // VD: dang co 50
+            BigDecimal available = itemWarehouse.getAvailable(); // VD: dang co 30
+            BigDecimal quantity = BigDecimal.valueOf(dto.getQuantity()); // xuat di 30
 
-            double newAvailable = available + (restore ? quantity : -quantity);
+            BigDecimal newAvailable = restore
+                    ? available.add(quantity)
+                    : available.subtract(quantity);
 
-            if (newAvailable < 0) {
+            if (newAvailable.compareTo(BigDecimal.ZERO) < 0) {
                 handleInfoMessages(
                         showError, infoMessages, id, "itemWarehouse",
                         ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough
@@ -146,7 +149,7 @@ public class SoTransactionService {
 
             // Huy, xoa ---> Khoi phuc lai
             if (!restore) {
-                allocated += quantity;
+                allocated = allocated.add(quantity);
 
                 LotTransaction lotTransaction = LotTransaction.build(context, dto, item, itemWarehouse);
                 lotTransactions.add(lotTransaction);

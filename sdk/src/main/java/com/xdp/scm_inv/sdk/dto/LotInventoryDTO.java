@@ -6,6 +6,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
+
 @Setter
 @Getter
 @SuperBuilder
@@ -40,40 +42,40 @@ public class LotInventoryDTO extends XDPBaseDTO {
     String unit;
 
     @Schema(description = "Init số lượng")
-    Double initQuantity;
+    BigDecimal initQuantity;
 
     @Schema(description = "Available số lượng")
-    Double availableQuantity;
+    BigDecimal availableQuantity;
 
     @Schema(description = "Nhập kho (GR) số lượng")
-    Double grQuantity;
+    BigDecimal grQuantity;
 
     @Schema(description = "Xuất kho (GI) số lượng")
-    Double giQuantity;
+    BigDecimal giQuantity;
 
     @Schema(description = "Merge in")
-    Double mergeIn;
+    BigDecimal mergeIn;
 
     @Schema(description = "Merge out")
-    Double mergeOut;
+    BigDecimal mergeOut;
 
     @Schema(description = "Split in")
-    Double splitIn;
+    BigDecimal splitIn;
 
     @Schema(description = "Split out")
-    Double splitOut;
+    BigDecimal splitOut;
 
     @Schema(description = "Adjust in")
-    Double adjustIn;
+    BigDecimal adjustIn;
 
     @Schema(description = "Adjust out")
-    Double adjustOut;
+    BigDecimal adjustOut;
 
     @Schema(description = "Điều chuyển in")
-    Double transferIn;
+    BigDecimal transferIn;
 
     @Schema(description = "Điều chuyển out")
-    Double transferOut;
+    BigDecimal transferOut;
 
     public static LotInventoryDTO toDTO(LotInventoryResponse response) {
         return LotInventoryDTO.builder()

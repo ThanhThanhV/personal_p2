@@ -308,11 +308,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     public void initTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction) {
         BigDecimal quantity = Optional.ofNullable(transaction.getQuantity())
-                .map(BigDecimal::valueOf)
                 .orElse(BigDecimal.ZERO);
 
         BigDecimal unitCost = Optional.ofNullable(transaction.getUnitCost())
-                .map(BigDecimal::valueOf)
                 .orElse(BigDecimal.ZERO);
 
         transaction.setTotalAmount(quantity.multiply(unitCost));
@@ -495,12 +493,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
                             ? unitInfo.getCode()
                             : "VND"
             );
-            header.setExchangeRate(1.0);
+            header.setExchangeRate(BigDecimal.ONE);
         }
         if (ObjectUtils.isNotEmpty(unitInfo)
                 && Objects.equals(unitInfo.getCode(), header.getCurrency())
                 && unitInfo.isBase()) {
-            header.setExchangeRate(1.0);
+            header.setExchangeRate(BigDecimal.ONE);
         }
 
         Long checkId = header.getId();
@@ -597,8 +595,15 @@ public abstract class AbstractImportHandler implements ImportHandler {
         //  Kiem tra co phai Loai dieu chinh khong?
         boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
 
-        if (!isAdjust && (ObjectUtils.isEmpty(transaction.getQuantity()) || transaction.getQuantity() <= 0)) {
-            errors.addTransaction(checkId, "quantity", ValidationCode.transaction_validate_not_blank_quantity);
+        if (!isAdjust
+                && (ObjectUtils.isEmpty(transaction.getQuantity())
+                || transaction.getQuantity().compareTo(BigDecimal.ZERO) <= 0)) {
+
+            errors.addTransaction(
+                    checkId,
+                    "quantity",
+                    ValidationCode.transaction_validate_not_blank_quantity
+            );
         }
 
         //  Kiem tra co phai nhap kho khong?

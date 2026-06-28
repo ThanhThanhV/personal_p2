@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.lib.utils.Constants;
 
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,6 +16,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class MapUtils extends com.xdp.lib.utils.MapUtils {
+
+    public static BigDecimal safe(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
 
     @SuppressWarnings("unchecked")
     public static <T> T getField(Object obj, String fieldName) {

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -210,8 +211,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             AND la.invTransactionId = :invTransactionId
             AND la.status = 5
             """)
-    Double getPickByTransaction(@Param("cid") Long cid,
-                                @Param("invTransactionId") Long invTransactionId);
+    BigDecimal getPickByTransaction(@Param("cid") Long cid,
+                                    @Param("invTransactionId") Long invTransactionId);
 
     @Query("""
                 SELECT la.lotCode, SUM(la.quantity)

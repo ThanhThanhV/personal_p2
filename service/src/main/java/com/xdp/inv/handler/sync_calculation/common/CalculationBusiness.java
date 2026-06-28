@@ -1,6 +1,8 @@
 package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.ItemSite;
+import com.xdp.inv.service.SyncInvoiceService;
+import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -29,15 +31,17 @@ public class CalculationBusiness {
             InvHeaderDTO invHeaderDTO,
             LotMasterDTO lotMasterDTO,
             LotTransactionDTO lotTransactionDTO,
-            Double quantity, // null = thi dung lotMasterDTO.getAvailable()
+            BigDecimal quantity, // null = thi dung lotMasterDTO.getAvailable()
             Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
             List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs,
             boolean increase // Tang
     ) {
-        double qty = Optional.ofNullable(quantity)
-                .orElse(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D));
+        BigDecimal qty = Optional.ofNullable(quantity)
+                .orElse(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(BigDecimal.ZERO));
 
-        double operand = qty * (increase ? 1 : -1);
+        BigDecimal operand = qty.multiply(
+                increase ? BigDecimal.ONE : BigDecimal.ONE.negate()
+        );
 
         return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
             if (ObjectUtils.isEmpty(existing)) {
@@ -45,7 +49,7 @@ public class CalculationBusiness {
                 ItemWarehouseDTO dto = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
                 dto.setId(snowflakeId.nextId());
                 dto.setVersion(0L);
-                dto.setAllocated(0D);
+                dto.setAllocated(BigDecimal.ZERO);
                 dto.setStatus(ApplicationConstants.STATE_ACTIVE);
 
                 dto.setAvailable(operand);
@@ -58,11 +62,11 @@ public class CalculationBusiness {
                 ItemWarehouseDTO oldHistory = MapperUtils.copy(existing, new ItemWarehouseDTO());
 
                 // Update
-                double oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(0D);
-                double oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(0D);
+                BigDecimal oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(BigDecimal.ZERO);
+                BigDecimal oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(BigDecimal.ZERO);
 
-                double newOnHand = oldOnHand + operand;
-                double newAvailable = newOnHand - oldAllocated;
+                BigDecimal newOnHand = oldOnHand.add(operand);
+                BigDecimal newAvailable = newOnHand.subtract(oldAllocated);
 
                 existing.setOnHand(newOnHand);
                 existing.setAvailable(newAvailable);
@@ -79,7 +83,7 @@ public class CalculationBusiness {
             InvHeaderDTO invHeaderDTO,
             String itemSiteKey,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
-            Map<String, Double> totalAvailableByMap,
+            Map<String, BigDecimal> totalAvailableByMap,
             Map<String, String> pricingMethodByMap,
             Map<String, InvTransactionDTO> lastTransactionByMap,
             List<InvTransactionDTO> transactions,
@@ -90,67 +94,57 @@ public class CalculationBusiness {
 
         InvTransactionDTO lastInvTransactionDTO = lastTransactionByMap.getOrDefault(itemKey.toKey(), new InvTransactionDTO());
 
-        double totalAmount = transactions.stream()
-                .mapToDouble(r -> {
-                    BigDecimal amount = r.getTotalAmount();
-                    return amount.doubleValue();
-                })
-                .sum();
+        BigDecimal totalAmount = transactions.stream()
+                .map(r -> Optional.ofNullable(r.getTotalAmount()).orElse(BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         // Tong quantity
-        double totalQty = transactions.stream()
-                .mapToDouble(r -> {
-                    Double qty = r.getQuantity();
-                    return qty == null ? 0D : qty;
-                })
-                .sum();
+        BigDecimal totalQty = transactions.stream()
+                .map(r -> Optional.ofNullable(r.getQuantity()).orElse(BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         // Tong kha dung moi
-        double newAvailable = totalQty;
+        BigDecimal newAvailable = totalQty;
 
         List<Long> invTransactionIds = transactions.stream().map(InvTransactionDTO::getId).toList();
         Map<String, Object> oldData = new HashMap<>();
 
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteCode, itemKey.itemCode, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GR");
 
             // Update available
-            double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), 0D);
+            BigDecimal totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), BigDecimal.ZERO);
             itemSiteDTO.setAvailable(totalQtyAvailable);
         } else {
             // Them vao History cu
             oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
 
-            double oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
-            double oldAvgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(0D);
-            double oldAmount = oldAvailable * oldAvgCost;
+            BigDecimal oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
+            BigDecimal oldAvgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
+            BigDecimal oldAmount = oldAvailable.multiply(oldAvgCost);
 
-            totalAmount += oldAmount;
-            newAvailable += oldAvailable;
+            totalAmount = totalAmount.add(oldAmount);
+            newAvailable = newAvailable.add(oldAvailable);
 
             itemSiteDTO.setAvailable(newAvailable);
         }
 
         // Tinh gia trung binh
-        if (newAvailable > 0) {
-            BigDecimal amount = BigDecimal.valueOf(totalAmount)
-                    .divide(
-                            BigDecimal.valueOf(newAvailable),
-                            MathContext.DECIMAL128
-                    );
+        if (newAvailable.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal amount = totalAmount.divide(newAvailable, MathContext.DECIMAL128);
 
-            itemSiteDTO.setStandardCost(amount.doubleValue());
-            itemSiteDTO.setAverageCost(amount.doubleValue());
+            itemSiteDTO.setStandardCost(amount);
+            itemSiteDTO.setAverageCost(amount);
         }
 
         // Lay lastCost
-        Double lastCost = lastInvTransactionDTO.getUnitCost();
+        BigDecimal lastCost = lastInvTransactionDTO.getUnitCost();
 
         // Lay standardCost
-        Double standardCost = lastInvTransactionDTO.getStandardCost();
+        BigDecimal standardCost = lastInvTransactionDTO.getStandardCost();
 
         // Xu ly phuong thuc tinh gia SC
         if (!pricingMethodByMap.isEmpty()
@@ -161,8 +155,8 @@ public class CalculationBusiness {
 
         // Xu ly phuong thuc khong tinh gia
         if (isNoCost(pricingMethodByMap, itemKey)) {
-            itemSiteDTO.setStandardCost(0.0);
-            itemSiteDTO.setAverageCost(0.0);
+            itemSiteDTO.setStandardCost(BigDecimal.ZERO);
+            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
         }
 
         // Gan Last cost neu co
@@ -184,26 +178,23 @@ public class CalculationBusiness {
             String itemSiteKey,
             InvHeaderDTO invHeaderDTO,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
-            Map<String, Double> totalAvailableByMap,
+            Map<String, BigDecimal> totalAvailableByMap,
             Map<String, String> pricingMethodByMap,
             Map<String, T> lastTransactionByMap,
             List<T> transactions,
             List<ItemSiteHistoryDTO> itemSiteHistoryDTOs,
-            Function<T, Double> getQuantity,
-            Function<T, Double> getUnitCost,
-            Function<T, Double> getStandardCost,
+            Function<T, BigDecimal> getQuantity,
+            Function<T, BigDecimal> getUnitCost,
+            Function<T, BigDecimal> getStandardCost,
             Function<T, Long> getInvTransactionId
     ) {
         // Xu ly lay hoac tao moi ItemSite
         ItemSiteKey itemKey = convertItemKey(itemSiteKey);
 
         // Tong quantity
-        double totalQty = transactions.stream()
-                .mapToDouble(r -> {
-                    Double qty = getQuantity.apply(r);
-                    return qty == null ? 0D : qty;
-                })
-                .sum();
+        BigDecimal totalQty = transactions.stream()
+                .map(r -> Optional.ofNullable(getQuantity.apply(r)).orElse(BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         Map<String, Object> oldData = new HashMap<>();
 
@@ -211,30 +202,32 @@ public class CalculationBusiness {
 
         // Xu ly lay hoac tao moi ItemSite
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
+
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteCode, itemKey.itemCode, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GI");
 
             // Update available
-            double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), 0D);
+            BigDecimal totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), BigDecimal.ZERO);
             itemSiteDTO.setAvailable(totalQtyAvailable);
         } else {
             // Them vao History cu
             oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
 
-            double oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
-            double newAvailable = oldAvailable - totalQty;
+            BigDecimal oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
+            BigDecimal newAvailable = oldAvailable.subtract(totalQty);
+
             itemSiteDTO.setAvailable(newAvailable);
         }
 
         // Lay lastCost
-        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
+        BigDecimal lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
                 .map(getUnitCost)
                 .orElse(null);
 
         // Lay standardCost
-        Double standardCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
+        BigDecimal standardCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
                 .map(getStandardCost)
                 .orElse(null);
 
@@ -263,59 +256,60 @@ public class CalculationBusiness {
             InvHeaderDTO invHeaderDTO,
             String itemSiteKey,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
-            Map<String, Double> totalAvailableByMap,
+            Map<String, BigDecimal> totalAvailableByMap,
             Map<String, String> pricingMethodByMap,
             Map<String, T> lastTransactionByMap,
             List<T> transactions,
             List<ItemSiteHistoryDTO> itemSiteHistoryDTOs,
             boolean increase,
-            Function<T, Double> getQuantity,
-            Function<T, Double> getUnitCost,
+            Function<T, BigDecimal> getQuantity,
+            Function<T, BigDecimal> getUnitCost,
             Function<T, BigDecimal> getTotalAmount,
-            Function<T, Double> getStandardCost,
+            Function<T, BigDecimal> getStandardCost,
             Function<T, Long> getInvTransactionId
     ) {
         // Xu ly lay hoac tao moi ItemSite
         ItemSiteKey itemKey = convertItemKey(itemSiteKey);
 
         // Tong amount = sum(total_amount) || sum(qty & cost), 1 so truong hop se chi dieu chinh don gia
-        double totalAdjustAmount = transactions.stream()
-                .mapToDouble(r -> {
+        BigDecimal totalAdjustAmount = transactions.stream()
+                .map(r -> {
                     // Luong kiem ke
                     if (Set.of(ApplicationConstants.AdjustType.IN.getValue(), ApplicationConstants.AdjustType.AUDIT.getValue())
                             .contains(invHeaderDTO.getType())
                     ) {
-                        Double qty = getQuantity.apply(r);
-                        Double cost = getUnitCost.apply(r);
-                        return (qty == null || qty == 0D ? 1D : Math.abs(qty)) * (cost == null ? 0D : cost);
+                        BigDecimal qty = MapUtils.safe(getQuantity.apply(r));
+                        BigDecimal cost = MapUtils.safe(getUnitCost.apply(r));
+
+                        BigDecimal calcQty = qty.compareTo(BigDecimal.ZERO) == 0
+                                ? BigDecimal.ONE
+                                : qty.abs();
+
+                        return calcQty.multiply(cost);
                     }
+
                     // Luong truc tiep, hoa don
-                    else {
-                        BigDecimal totalAmount = getTotalAmount.apply(r);
-                        return totalAmount == null ? 0D : totalAmount.doubleValue();
-                    }
+                    BigDecimal totalAmount = getTotalAmount.apply(r);
+                    return MapUtils.safe(totalAmount);
                 })
-                .sum();
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         // Tong quantity
-        double totalAdjustQty = transactions.stream()
-                .mapToDouble(r -> {
-                    Double qty = getQuantity.apply(r);
-                    return qty == null ? 0D : qty;
-                })
-                .sum();
+        BigDecimal totalAdjustQty = transactions.stream()
+                .map(r -> MapUtils.safe(getQuantity.apply(r)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         List<Long> invTransactionIds = transactions.stream().map(getInvTransactionId).toList();
         Map<String, Object> oldData = new HashMap<>();
 
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteCode, itemKey.itemCode, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> ADJUST, TYPE: " + increase);
 
             // Update available
-            double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), 0D);
+            BigDecimal totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), BigDecimal.ZERO);
             itemSiteDTO.setAvailable(totalQtyAvailable);
         } else {
             // Them vao History cu
@@ -323,39 +317,43 @@ public class CalculationBusiness {
         }
 
         // So luong cu
-        double oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
+        BigDecimal oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
         // Gia trung binh cu
-        double oldAvgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(0D);
+        BigDecimal oldAvgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
         // Tong gia cu
-        double oldAmount = oldAvailable * oldAvgCost;
+        BigDecimal oldAmount = oldAvailable.multiply(oldAvgCost);
 
         // Cap nhap so luong dieu chinh
         // Mau so (So luong moi)
-        double denominator = oldAvailable + (totalAdjustQty * (increase ? 1 : -1));
+        BigDecimal denominator = increase
+                ? oldAvailable.add(totalAdjustQty)
+                : oldAvailable.subtract(totalAdjustQty);
+
         log.warn("---> Average cost calculation: denominator = {}", denominator);
 
         // Tu so (So tien moi)
-        double numerator = oldAmount + (totalAdjustAmount * (increase ? 1 : -1));
+        BigDecimal numerator = increase
+                ? oldAmount.add(totalAdjustAmount)
+                : oldAmount.subtract(totalAdjustAmount);
+
         log.warn("---> Average cost calculation: numerator = {}", numerator);
 
         // Tu so / mau so
-        BigDecimal totalAmount = BigDecimal.valueOf(numerator)
-                .divide(
-                        BigDecimal.valueOf(denominator),
-                        MathContext.DECIMAL128
-                );
+        BigDecimal totalAmount = denominator.compareTo(BigDecimal.ZERO) == 0
+                ? BigDecimal.ZERO
+                : numerator.divide(denominator, MathContext.DECIMAL128);
 
-        itemSiteDTO.setAverageCost(totalAmount.doubleValue());
-        itemSiteDTO.setStandardCost(totalAmount.doubleValue());
+        itemSiteDTO.setAverageCost(totalAmount);
+        itemSiteDTO.setStandardCost(totalAmount);
         itemSiteDTO.setAvailable(denominator);
 
         // Lay lastCost
-        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
+        BigDecimal lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
                 .map(getUnitCost)
                 .orElse(null);
 
         // Lay standardCost
-        Double standardCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
+        BigDecimal standardCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
                 .map(getStandardCost)
                 .orElse(null);
 
@@ -369,8 +367,8 @@ public class CalculationBusiness {
 
         // Xu ly phuong thuc khong tinh gia
         if (isNoCost(pricingMethodByMap, itemKey)) {
-            itemSiteDTO.setStandardCost(0.0);
-            itemSiteDTO.setAverageCost(0.0);
+            itemSiteDTO.setStandardCost(BigDecimal.ZERO);
+            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
         }
 
         // Gan Last cost neu cc
@@ -392,11 +390,11 @@ public class CalculationBusiness {
             String sourceItemSiteKey,
             String targetItemSiteKey,
             InvHeaderDTO invHeaderDTO,
-            Map<String, Double> totalSourceAvailableByMap,
-            Map<String, Double> totalTargetAvailableByMap,
+            Map<String, BigDecimal> totalSourceAvailableByMap,
+            Map<String, BigDecimal> totalTargetAvailableByMap,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
             List<ItemSiteHistoryDTO> histories,
-            Double transactionUnitCost
+            BigDecimal transactionUnitCost
     ) {
         // SOURCE: giam
         processItemSite(
@@ -414,7 +412,7 @@ public class CalculationBusiness {
         ItemSiteKey sourceKey = convertItemKey(sourceItemSiteKey);
         ItemSiteKey targetKey = convertItemKey(targetItemSiteKey);
 
-        boolean isDifferentSite = !Objects.equals(sourceKey.siteId, targetKey.siteId);
+        boolean isDifferentSite = !Objects.equals(sourceKey.siteCode, targetKey.siteCode);
 
         if (isDifferentSite) {
             // Recalculate average cost for target site
@@ -448,64 +446,63 @@ public class CalculationBusiness {
             RequestContext context,
             ItemSiteKey targetKey,
             InvHeaderDTO invHeaderDTO,
-            Map<String, Double> totalAvailableByMap,
+            Map<String, BigDecimal> totalAvailableByMap,
             String description,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
             List<ItemSiteHistoryDTO> histories,
             ItemSiteKey sourceKey,
-            Double transactionUnitCost
+            BigDecimal transactionUnitCost
     ) {
         String targetKeyStr = targetKey.toKey();
         ItemSiteDTO targetSiteDTO = itemSiteDTOByMap.get(targetKeyStr);
 
-        // Determine the receipt unit cost (from source site average cost, fallback to transaction unit cost)
+        // Determine the receipt unit cost
         ItemSiteDTO sourceSiteDTO = itemSiteDTOByMap.get(sourceKey.toKey());
-        double receiptUnitCost = 0.0;
-        if (sourceSiteDTO != null && sourceSiteDTO.getAverageCost() != null && sourceSiteDTO.getAverageCost() > 0.0) {
+
+        BigDecimal receiptUnitCost = BigDecimal.ZERO;
+
+        if (sourceSiteDTO != null
+                && sourceSiteDTO.getAverageCost() != null
+                && sourceSiteDTO.getAverageCost().compareTo(BigDecimal.ZERO) > 0) {
             receiptUnitCost = sourceSiteDTO.getAverageCost();
         } else if (transactionUnitCost != null) {
             receiptUnitCost = transactionUnitCost;
         }
 
-        double transferredQty = totalAvailableByMap.getOrDefault(targetKeyStr, 0.0);
-        double transferredAmount = transferredQty * receiptUnitCost;
+        BigDecimal transferredQty = totalAvailableByMap.getOrDefault(targetKeyStr, BigDecimal.ZERO);
+        BigDecimal transferredAmount = transferredQty.multiply(receiptUnitCost);
 
-        double newAvailable = transferredQty;
-        double totalAmount = transferredAmount;
+        BigDecimal newAvailable = transferredQty;
+        BigDecimal totalAmount = transferredAmount;
 
         Map<String, Object> oldData = new HashMap<>();
 
         if (ObjectUtils.isEmpty(targetSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, targetKey.siteId, targetKey.itemId, targetKey.unit);
+            ItemSite itemSite = ItemSite.of(context, targetKey.siteCode, targetKey.itemCode, targetKey.unit);
             targetSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             targetSiteDTO.setDescription(description);
             targetSiteDTO.setAvailable(newAvailable);
         } else {
             oldData = ItemSiteDTO.buildOldData(targetSiteDTO);
 
-            double oldAvailable = Optional.ofNullable(targetSiteDTO.getAvailable()).orElse(0D);
-            double oldAvgCost = Optional.ofNullable(targetSiteDTO.getAverageCost()).orElse(0D);
-            double oldAmount = oldAvailable * oldAvgCost;
+            BigDecimal oldAvailable = Optional.ofNullable(targetSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
+            BigDecimal oldAvgCost = Optional.ofNullable(targetSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
+            BigDecimal oldAmount = oldAvailable.multiply(oldAvgCost);
 
-            totalAmount += oldAmount;
-            newAvailable += oldAvailable;
+            totalAmount = totalAmount.add(oldAmount);
+            newAvailable = newAvailable.add(oldAvailable);
 
             targetSiteDTO.setAvailable(newAvailable);
         }
 
-        // Calculate target average cost
-        if (newAvailable > 0) {
-            BigDecimal amount = BigDecimal.valueOf(totalAmount)
-                    .divide(
-                            BigDecimal.valueOf(newAvailable),
-                            java.math.MathContext.DECIMAL128
-                    );
+        if (newAvailable.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal amount = totalAmount.divide(newAvailable, MathContext.DECIMAL128);
 
-            targetSiteDTO.setStandardCost(amount.doubleValue());
-            targetSiteDTO.setAverageCost(amount.doubleValue());
+            targetSiteDTO.setStandardCost(amount);
+            targetSiteDTO.setAverageCost(amount);
         } else {
-            targetSiteDTO.setStandardCost(0.0);
-            targetSiteDTO.setAverageCost(0.0);
+            targetSiteDTO.setStandardCost(BigDecimal.ZERO);
+            targetSiteDTO.setAverageCost(BigDecimal.ZERO);
         }
 
         ItemSiteHistoryDTO historyDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, targetSiteDTO, oldData, true);
@@ -520,7 +517,7 @@ public class CalculationBusiness {
             RequestContext context,
             ItemSiteKey itemKey,
             InvHeaderDTO invHeaderDTO,
-            Map<String, Double> totalAvailableByMap,
+            Map<String, BigDecimal> totalAvailableByMap,
             String description,
             boolean increase,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
@@ -531,18 +528,25 @@ public class CalculationBusiness {
 
         Map<String, Object> oldData = new HashMap<>();
 
-        double quantity = totalAvailableByMap.getOrDefault(key, 0.0);
-        double newAvailable = quantity * (increase ? 1 : -1);
+        BigDecimal quantity = totalAvailableByMap.getOrDefault(key, BigDecimal.ZERO);
+
+        BigDecimal newAvailable = increase
+                ? quantity
+                : quantity.negate();
 
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteCode, itemKey.itemCode, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription(description);
             itemSiteDTO.setAvailable(newAvailable);
         } else {
             oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
-            double oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
-            newAvailable += oldAvailable;
+
+            BigDecimal oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable())
+                    .orElse(BigDecimal.ZERO);
+
+            newAvailable = newAvailable.add(oldAvailable);
+
             itemSiteDTO.setAvailable(newAvailable);
         }
 
@@ -580,43 +584,44 @@ public class CalculationBusiness {
             Map<String, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
     ) {
-        double remainQty = Optional.ofNullable(dto.getQuantity()).orElse(0D);
+        BigDecimal remainQty = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
 
         String unit = pricingMethodItemByMap.get(dto.getItemCode());
         boolean isLot = Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), unit);
 
         for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
-            if (remainQty <= 0) break;
+            if (remainQty.compareTo(BigDecimal.ZERO) <= 0) {
+                break;
+            }
 
             // Phuong phap dich danh
-            if (!isSync && isLot && !Objects.equals(lotMasterDTO.getId(), dto.getLotCode())) {
+            if (!isSync && isLot && !Objects.equals(lotMasterDTO.getCode(), dto.getLotCode())) {
                 continue;
             }
 
-            double available = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
-            if (available <= 0) continue;
+            BigDecimal available = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(BigDecimal.ZERO);
+            if (available.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
 
-            double deduct = Math.min(available, remainQty);
+            BigDecimal deduct = available.min(remainQty);
 
             // Giam truoc
             LotMasterDTO oldLotMasterDTO = MapperUtils.copy(lotMasterDTO, new LotMasterDTO());
 
             // Cap nhap Lot
-            double newAvailable = available - deduct;
+            BigDecimal newAvailable = available.subtract(deduct);
             lotMasterDTO.setAvailable(newAvailable);
-            // lotMasterDTO.setQuantity(newAvailable);
 
-            remainQty -= deduct;
+            remainQty = remainQty.subtract(deduct);
 
-            // Tang sau
             processLotHistories.add(LotHistoryDTO.buildHistory(
                     lotMasterDTO, oldLotMasterDTO, invHeaderDTO, dto,
                     ApplicationConstants.Command.DECREASE.name()
             ));
 
-            // Cap nhap lai map de luu
             lotMasterDTO.setStatus(
-                    lotMasterDTO.getAvailable() == 0
+                    lotMasterDTO.getAvailable().compareTo(BigDecimal.ZERO) == 0
                             ? ApplicationConstants.STATE_INACTIVE
                             : ApplicationConstants.STATE_ACTIVE
             );
@@ -626,22 +631,25 @@ public class CalculationBusiness {
                     deduct,
                     DateUtils.formatDate(Instant.now(), DateUtils.PATTERN_DATE_FORMAT)
             );
+
             lotMasterDTO.setDescription(description);
-            lotMasterDTO.setTotalAmount(BigDecimal.valueOf(newAvailable * lotMasterDTO.getUnitCost()));
+
+            lotMasterDTO.setTotalAmount(
+                    newAvailable.multiply(
+                            Optional.ofNullable(lotMasterDTO.getUnitCost()).orElse(BigDecimal.ZERO)
+                    )
+            );
+
             updateLotMasterDTOByMap.put(lotMasterDTO.getId(), lotMasterDTO);
         }
 
-        if (remainQty > 0) {
+        if (remainQty.compareTo(BigDecimal.ZERO) > 0) {
             throw new BusinessException("1997", "Không đủ tồn kho cho itemWarehouseKey: " + itemWarehouseKey);
         }
-        /*else {
-            // Cap nhap trang thai cho Lot Transaction
-            dto.setStatus(ApplicationConstants.STATE_ACTIVE);
-        }*/
     }
 
     public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
@@ -657,21 +665,21 @@ public class CalculationBusiness {
             siteId = dto.getLotTransactionTransferDTO().getSiteCode();
         }
 
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
                 ? StringUtils.buildMultiKey(unit, itemId, "0")
                 : StringUtils.buildMultiKey(unit, itemId, siteId);
     }
 
     public static String buildKeyItemSite(boolean isCompany, InvTransactionDTO dto) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
     }
 
     public static String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
@@ -742,7 +750,7 @@ public class CalculationBusiness {
         );
     }
 
-    public static String buildKeyLotTransaction(
+    /*public static String buildKeyLotTransaction(
             LotTransactionDTO dto,
             LotTransactionTransferDTO transferDTO
     ) {
@@ -754,24 +762,31 @@ public class CalculationBusiness {
                 transferDTO.getWarehouseCode(),
                 transferDTO.getLocationCode()
         );
-    }
+    }*/
 
     public static ItemSiteKey convertItemKey(String itemSiteKey) {
         String[] parts = StringUtils.splitKey(itemSiteKey, 3);
-        String unit = parts[0];
-        Long itemId = Long.valueOf(parts[1]);
-        Long siteId = Long.valueOf(parts[2]);
 
-        return new ItemSiteKey(unit, itemId, siteId);
+        if (ObjectUtils.isEmpty(parts) || parts.length != 3) {
+            throw new IllegalArgumentException("Invalid itemSiteKey: " + itemSiteKey);
+        }
+
+        String unit = parts[0];
+        String itemCode = parts[1];
+        String siteCode = "NULL".equalsIgnoreCase(parts[2])
+                ? StringUtils.EMPTY
+                : parts[2];
+
+        return new ItemSiteKey(unit, itemCode, siteCode);
     }
 
     public record ItemSiteKey(
             String unit,
-            Long itemId,
-            Long siteId
+            String itemCode,
+            String siteCode
     ) {
         public String toKey() {
-            return StringUtils.buildMultiKey(unit, String.valueOf(itemId), String.valueOf(siteId));
+            return StringUtils.buildMultiKey(unit, String.valueOf(itemCode), ObjectUtils.isEmpty(siteCode) ? StringUtils.EMPTY : siteCode);
         }
     }
 

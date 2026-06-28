@@ -474,21 +474,21 @@ public class ItemService {
         return itemRepo.searchItemWarehouseNoPage(context.getCompanyId(), warehouseCode, search.getKeyword());
     }
 
-    @Transactional(readOnly = true)
+    /*@Transactional(readOnly = true)
     public Page<CostItemResponse> getItemStatistic(RequestContext context, String warehouseCode, CostItemSearch search, Pageable pageable) {
         ItemWarehouseResponse itemWarehouse = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseCode, search.getItemCode()).orElse(null);
         if (ObjectUtils.isEmpty(itemWarehouse)) {
             return new PageImpl<>(Collections.emptyList(), pageable, 0L);
         }
-        Double pickQuantity = 0.0;
+        BigDecimal pickQuantity = BigDecimal.ZERO;
         if (search.getTransactionId() != null) {
             pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
         }
-        Double quantity = itemWarehouse.getAvailable() + pickQuantity;
+        BigDecimal quantity = itemWarehouse.getAvailable().multiply(pickQuantity);
         Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getId(), quantity, itemWarehouse.getUnit());
         List<CostItemResponse> items = CostItemResponse.of(itemWarehouse, exchanges);
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
-    }
+    }*/
 
     @Transactional(readOnly = true)
     public Page<CostItemResponse> getCostByLocation(
@@ -502,12 +502,12 @@ public class ItemService {
         if (ObjectUtils.isEmpty(itemWarehouse)) {
             return new PageImpl<>(Collections.emptyList(), pageable, 0L);
         }
-        Double pickQuantity = 0.0;
+        BigDecimal pickQuantity = BigDecimal.ZERO;
         if (search.getTransactionId() != null) {
             pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
         }
-        Double quantity = itemWarehouse.getAvailable() + pickQuantity;
-        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getId(), quantity, itemWarehouse.getUnit());
+        BigDecimal quantity = itemWarehouse.getAvailable().add(pickQuantity);
+        Map<String, BigDecimal> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getItemCode(), quantity, itemWarehouse.getUnit());
         List<CostItemResponse> items = CostItemResponse.of(itemWarehouse, exchanges);
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
     }
@@ -867,7 +867,7 @@ public class ItemService {
         }
 
         if (Objects.equals(ApplicationConstants.PricingMethod.SC.getValue(), item.getPricingMethod())
-                && (item.getStandardCost() == null || item.getStandardCost() < 0)) {
+                && (item.getStandardCost() == null || item.getStandardCost().compareTo(BigDecimal.ZERO) < 0)) {
             error.put("standardCost", getMessage(ValidationCode.item_validate_required_standard_cost));
         }
 

@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 @Data
@@ -19,9 +20,6 @@ import java.util.*;
 public class HeaderRequest {
 
     // ===== INPUT PRELOAD =====
-    @Builder.Default
-    Map<Long, ItemDTO> itemMap = new HashMap<>();
-
     @Builder.Default
     Map<Long, LotMasterDTO> lotMasterMap = new HashMap<>();
 
@@ -35,13 +33,13 @@ public class HeaderRequest {
     Map<String, ItemSiteDTO> itemSiteMap = new HashMap<>();
 
     @Builder.Default
-    Map<String, ItemDTO> itemByCodeMap = new HashMap<>();
+    Map<String, ItemDTO> itemDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<String, SiteDTO> siteByCodeMap = new HashMap<>();
+    Map<String, SiteDTO> siteDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<String, WarehouseDTO> warehouseByCodeMap = new HashMap<>();
+    Map<String, WarehouseDTO> warehouseDTOMap = new HashMap<>();
 
     @Schema(description = "Is công ty")
     boolean isCompany;
@@ -85,7 +83,7 @@ public class HeaderRequest {
     Set<Long> refIds = new HashSet<>();
 
     @Builder.Default
-    Map<Long, Double> lotRemainMap = new HashMap<>();
+    Map<Long, BigDecimal> lotRemainMap = new HashMap<>();
 
     // ===== ERROR =====
     @Builder.Default

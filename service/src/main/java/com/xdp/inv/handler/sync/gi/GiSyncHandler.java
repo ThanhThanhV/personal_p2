@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
 
@@ -40,7 +41,7 @@ public class GiSyncHandler extends BaseSyncHandler {
 
     @Override
     public Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
-        boolean syncAuto = headerDTO.isSyncAuto();
+        boolean syncAuto = headerDTO.getSyncAuto();
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
@@ -112,9 +113,10 @@ public class GiSyncHandler extends BaseSyncHandler {
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemCode(), new ItemDTO());
             String pricingMethod = itemDTO.getPricingMethod();
 
-            Double baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+            BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
             String baseUnit = transaction.getUnit();
-            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit()) && baseQuantity > 0) {
+            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit())
+                    && baseQuantity.compareTo(BigDecimal.ZERO) > 0) {
                 baseQuantity = itemExchangeService.convertQuantity(
                         context,
                         transaction.getItemCode(),
