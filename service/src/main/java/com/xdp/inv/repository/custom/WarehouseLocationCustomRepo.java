@@ -36,57 +36,55 @@ public class WarehouseLocationCustomRepo {
             String sql = ("""
                       WITH RECURSIVE LocationTree AS
                           (SELECT x.id,
-                              x.status,
-                              x.company_id,
-                              x.warehouse_id,
-                              x.warehouse_code,
-                              x.parent_id,
-                              x.code,
-                              x.name,
-                              x.type,
-                              x.description,
-                              x.path_code,
-                              x.path_name,
-                              NULL::text AS parent_code,
-                              NULL::text AS parent_name_x,
-                              x.modified_date,
-                              1          AS level
-                           FROM {db_schema}.warehouse_location x
-                           WHERE x.company_id = :cid
-                             AND x.warehouse_code = :warehouseCode
-                             AND (
-                               LOWER(CONCAT(COALESCE(x.code, ''), COALESCE(x.name, ''))) LIKE
-                               CONCAT('%%', LOWER(:keyword), '%%')
-                                   OR :keyword = '#'
-                               )
-                             AND (x.status = :status OR :status = -1)
-                             AND ('#' IN (:types) OR x.type IN (:types))
-                           UNION ALL
-                           SELECT xx.id,
-                                  xx.status,
-                                  xx.company_id,
-                                  xx.warehouse_id,
-                                  xx.warehouse_code,
-                                  xx.parent_id,
-                                  xx.code,
-                                  xx.name,
-                                  xx.type,
-                                  xx.description,
-                                  xx.path_code,
-                                  xx.path_name,
-                                  ct.code AS parent_code,
-                                  ct.name AS parent_name_x,
-                                  xx.modified_date,
-                                  ct.level + 1
-                           FROM {db_schema}.warehouse_location xx
-                                    INNER JOIN LocationTree ct ON ct.id = xx.parent_id
-                           WHERE ct.level < 10
-                             AND (xx.status = :status OR :status = -1)
-                             AND ('#' IN (:types) OR xx.type IN (:types))
-                           )
+                               x.status,
+                               x.company_id,
+                               x.warehouse_id,
+                               x.warehouse_code,
+                               x.parent_code,
+                               x.code,
+                               x.name,
+                               x.type,
+                               x.description,
+                               x.path_code,
+                               x.path_name,
+                               NULL::text AS parent_name_x,
+                               x.modified_date,
+                               1          AS level
+                            FROM {db_schema}.warehouse_location x
+                            WHERE x.company_id = :cid
+                              AND x.warehouse_code = :warehouseCode
+                              AND (
+                                LOWER(CONCAT(COALESCE(x.code, ''), COALESCE(x.name, ''))) LIKE
+                                CONCAT('%%', LOWER(:keyword), '%%')
+                                    OR :keyword = '#'
+                                )
+                              AND (x.status = :status OR :status = -1)
+                              AND ('#' IN (:types) OR x.type IN (:types))
+                            UNION ALL
+                            SELECT xx.id,
+                                   xx.status,
+                                   xx.company_id,
+                                   xx.warehouse_id,
+                                   xx.warehouse_code,
+                                   xx.parent_code,
+                                   xx.code,
+                                   xx.name,
+                                   xx.type,
+                                   xx.description,
+                                   xx.path_code,
+                                   xx.path_name,
+                                   ct.name AS parent_name_x,
+                                   xx.modified_date,
+                                   ct.level + 1
+                            FROM {db_schema}.warehouse_location xx
+                                     INNER JOIN LocationTree ct ON ct.code = xx.parent_code
+                            WHERE ct.level < 10
+                              AND (xx.status = :status OR :status = -1)
+                              AND ('#' IN (:types) OR xx.type IN (:types))
+                            )
                       SELECT DISTINCT ON (ct.id) ct.*,
                                                  CASE
-                                                     WHEN ct.parent_code IS NOT NULL THEN CONCAT(ct.parent_code, ' - ', ct.parent_name_x)
+                                                     WHEN ct.parent_code IS NOT NULL AND ct.parent_name_x IS NOT NULL THEN CONCAT(ct.parent_code, ' - ', ct.parent_name_x)
                                                      ELSE NULL END AS parent_name
                       FROM LocationTree ct
                       ORDER BY ct.id, ct.level DESC
@@ -116,7 +114,6 @@ public class WarehouseLocationCustomRepo {
         dto.setStatus(rs.getInt("status"));
 
         dto.setWarehouseCode(rs.getString("warehouse_code"));
-        dto.setParentId(rs.getLong("parent_id"));
 
         dto.setCode(rs.getString("code"));
         dto.setName(rs.getString("name"));

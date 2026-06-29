@@ -431,6 +431,9 @@ public class WarehouseService {
                     .build());
         }
 
+        Map<String, WarehouseLocation> locationsByCode = locationsMap.values().stream()
+                .collect(Collectors.toMap(WarehouseLocation::getCode, Function.identity(), (a, b) -> a));
+
         for (WarehouseLocation wl : locationsMap.values()) {
             Warehouse wh = warehouseMap.get(wl.getWarehouseCode());
             if (wh == null) {
@@ -439,17 +442,14 @@ public class WarehouseService {
 
             SiteDTO site = sitesMap.get(wh.getSiteCode());
 
-            Long parentId = wl.getParentId();
-            if (parentId == null || parentId.equals(0L)) {
+            String parentCode = wl.getParentCode();
+            Long parentId;
+            if (StringUtils.isEmpty(parentCode)) {
                 parentId = wh.getId();
-            }
-
-            String parentCode;
-            if (wl.getParentId() == null || wl.getParentId().equals(0L)) {
                 parentCode = wh.getCode();
             } else {
-                WarehouseLocation parentLoc = locationsMap.get(wl.getParentId());
-                parentCode = parentLoc != null ? parentLoc.getCode() : null;
+                WarehouseLocation parentLoc = locationsByCode.get(parentCode);
+                parentId = parentLoc != null ? parentLoc.getId() : wh.getId();
             }
 
             result.add(WarehouseFlatNode.builder()
@@ -487,28 +487,31 @@ public class WarehouseService {
                 .filter(loc -> Objects.equals(loc.getStatus(), 1))
                 .forEach(loc -> result.put(loc.getId(), loc));
 
-        Set<Long> parentIds = matchedLocations.stream()
-                .map(WarehouseLocation::getParentId)
-                .filter(id -> id != null && !id.equals(0L))
+        Set<String> parentCodes = matchedLocations.stream()
+                .map(WarehouseLocation::getParentCode)
+                .filter(StringUtils::isNotEmpty)
                 .collect(Collectors.toSet());
 
         int depth = 0;
-        while (!parentIds.isEmpty() && depth++ < 20) {
-            parentIds.removeIf(result::containsKey);
-            if (parentIds.isEmpty()) {
+        while (!parentCodes.isEmpty() && depth++ < 20) {
+            Set<String> loadedCodes = result.values().stream()
+                    .map(WarehouseLocation::getCode)
+                    .collect(Collectors.toSet());
+            parentCodes.removeIf(loadedCodes::contains);
+            if (parentCodes.isEmpty()) {
                 break;
             }
 
             List<WarehouseLocation> parents =
-                    warehouseLocationRepo.findAllByCompanyIdAndIdIn(companyId, parentIds);
+                    warehouseLocationRepo.findByCompanyIdAndCodeIn(companyId, parentCodes);
 
             parents.stream()
                     .filter(loc -> Objects.equals(loc.getStatus(), 1))
                     .forEach(loc -> result.put(loc.getId(), loc));
 
-            parentIds = parents.stream()
-                    .map(WarehouseLocation::getParentId)
-                    .filter(id -> id != null && !id.equals(0L))
+            parentCodes = parents.stream()
+                    .map(WarehouseLocation::getParentCode)
+                    .filter(StringUtils::isNotEmpty)
                     .collect(Collectors.toSet());
         }
 
