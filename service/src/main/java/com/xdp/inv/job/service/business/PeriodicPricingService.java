@@ -53,6 +53,7 @@ public class PeriodicPricingService {
 
     public void calculate(RequestContext context, YearMonth period, String triggerType) {
 
+        long totalTransactions = 0;
         PricingConfigData config = getConfig(context, period);
         String level = config.getConfig().getConfigType();
 
@@ -62,8 +63,6 @@ public class PeriodicPricingService {
         }*/
 
         PricingRun run = pricingRunService.getRun(context, config.getConfig().getId(), period, triggerType);
-
-        long totalTransactions = 0;
 
         try {
             Instant fromDate = period.atDay(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();

@@ -71,7 +71,6 @@ public class PricingRun extends PersistableEntity<Long> {
 
     private String runBy;
 
-    private String errorMessage;
 
     public PricingRunResponse toDto() {
         return PricingRunResponse.builder()
@@ -87,7 +86,6 @@ public class PricingRun extends PersistableEntity<Long> {
                 .totalTransactions(getTotalTransactions())
                 .failedTransactions(getFailedTransactions())
                 .runBy(getRunBy())
-                .errorMessage(getErrorMessage())
                 .build();
     }
 

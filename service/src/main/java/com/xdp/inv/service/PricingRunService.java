@@ -117,7 +117,12 @@ public class PricingRunService {
         run.setFinishedAt(now);
         run.setDurationMs(Duration.between(run.getStartedAt(), now).toMillis());
         run.setTotalTransactions(totalTransactions);
-        run.setErrorMessage("SYSTEM ERROR, please contact system administrator");
         pricingRunRepo.save(run);
+        PricingRunError error = PricingRunError.builder()
+                .pricingRunId(run.getId())
+                .companyId(run.getCompanyId())
+                .errorMessage(ex.getMessage())
+                .build();
+        pricingRunErrorRepo.save(error);
     }
 }

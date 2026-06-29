@@ -32,8 +32,7 @@ public interface PricingRunRepo extends BaseRepo<PricingRun, Long> {
         pr.durationMs,
         pr.totalTransactions,
         pr.failedTransactions,
-        pr.runBy,
-        pr.errorMessage
+        pr.runBy
     )
     FROM PricingRun pr
     WHERE pr.companyId = :companyId

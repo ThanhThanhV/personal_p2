@@ -1,16 +1,14 @@
 package com.xdp.inv.dto.response;
 
-import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import lombok.*;
 
 import java.time.Instant;
 
-@EqualsAndHashCode(callSuper = true)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PricingRunResponse extends XDPBaseDTO {
+public class PricingRunResponse {
 
     private Long id;
 
@@ -36,5 +34,4 @@ public class PricingRunResponse extends XDPBaseDTO {
 
     private String runBy;
 
-    private String errorMessage;
 }
