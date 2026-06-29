@@ -354,14 +354,14 @@ public class InvHeaderService {
                 || Objects.equals(transType, TransactionType.GI_SO.getValue())
         ) {
             throw new BusinessException(
-                    ValidationCode.inv_header_validate_not_change_site_id_with_trans_type.getMsg(),
+                    ValidationCode.inv_header_validate_not_change_site_with_trans_type.getMsg(),
                     transType
             );
         }
 
         // Chung tu huy
         if (Objects.equals(refType, RefType.DOCUMENT_CANCEL.getValue())) {
-            throw new BusinessException(ValidationCode.inv_header_validate_not_change_site_id_with_cancel_document);
+            throw new BusinessException(ValidationCode.inv_header_validate_not_change_site_with_cancel_document);
         }
     }
 
@@ -843,7 +843,7 @@ public class InvHeaderService {
             }
             invTransactions.forEach(tx -> {
                 if (ObjectUtils.isEmpty(tx.getWarehouseCode()) || ObjectUtils.isEmpty(tx.getLocationCode())) {
-                    throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_id);
+                    throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_code);
                 }
             });
         }
@@ -965,7 +965,7 @@ public class InvHeaderService {
 
         /*if (allowedTransactions.contains(transaction)) {
             if (ObjectUtils.isEmpty(siteId)) {
-                throw new BusinessException(ValidationCode.inv_header_validate_required_site_id);
+                throw new BusinessException(ValidationCode.inv_header_validate_required_site_code);
             }
 
             // Kiem tra ton tai SiteId

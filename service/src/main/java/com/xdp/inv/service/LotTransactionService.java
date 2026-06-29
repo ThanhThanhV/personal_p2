@@ -658,13 +658,13 @@ public class LotTransactionService {
         if (ObjectUtils.isEmpty(entity.getSiteCode())) {
             handleInfoMessages(
                     showError, infoMessages, id, "site",
-                    ValidationCode.lot_transaction_not_blank_site_id
+                    ValidationCode.lot_transaction_not_blank_site_code
             );
         }
         if (ObjectUtils.isEmpty(entity.getWarehouseCode())) {
             handleInfoMessages(
                     showError, infoMessages, id, "warehouse",
-                    ValidationCode.lot_transaction_not_blank_warehouse_id
+                    ValidationCode.lot_transaction_not_blank_warehouse_code
             );
         }
     }

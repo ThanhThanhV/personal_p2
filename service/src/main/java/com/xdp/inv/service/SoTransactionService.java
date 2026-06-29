@@ -1,20 +1,22 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
-import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -33,13 +35,13 @@ public class SoTransactionService {
 
     final LotTransactionRepo lotTransactionRepo;
     final ItemWarehouseRepo itemWarehouseRepo;
-    final ItemRepo itemRepo;
 
-    final ItemService itemService;
     final ItemWarehouseService itemWarehouseService;
     final ItemExchangeService itemExchangeService;
-    final WarehouseService warehouseService;
-    final SiteService siteService;
+
+    final SiteClient siteClient;
+    final WarehouseClient warehouseClient;
+    final ItemClient itemClient;
 
     public Map<Long, List<InfoMessageDTO>> processInventory(
             RequestContext context, TransactionRequest<SoTransactionDTO> request
@@ -54,17 +56,18 @@ public class SoTransactionService {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
         }
 
-        Set<Long> rawWarehouseIds = DTOs.stream()
-                .map(SoTransactionDTO::getWarehouseId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Set<Long> rawSiteIds = DTOs.stream()
-                .map(SoTransactionDTO::getSiteId)
+        Set<String> rawWarehouseCodes = DTOs.stream()
+                .map(SoTransactionDTO::getWarehouseCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, WarehouseDTO> warehouseByIdMap = warehouseService.getMapByIds(context, rawWarehouseIds);
-        Map<Long, SiteDTO> siteByIdMap = siteService.getMapByIds(context, rawSiteIds);
+        Set<String> rawSiteCodes = DTOs.stream()
+                .map(SoTransactionDTO::getSiteCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, rawWarehouseCodes);
+        Map<String, SiteDTO> siteDTOMap = siteClient.getMapByCodes(context, rawSiteCodes);
 
         Set<String> itemCodes = new HashSet<>();
         Set<String> warehouseCodes = new HashSet<>();
@@ -77,19 +80,17 @@ public class SoTransactionService {
             if (ObjectUtils.isNotEmpty(dto.getItemCode())) {
                 itemCodes.add(dto.getItemCode());
             }
-            if (dto.getWarehouseId() != null && warehouseByIdMap.containsKey(dto.getWarehouseId())) {
-                warehouseCodes.add(warehouseByIdMap.get(dto.getWarehouseId()).getCode());
+            if (dto.getWarehouseCode() != null && warehouseDTOMap.containsKey(dto.getWarehouseCode())) {
+                warehouseCodes.add(warehouseDTOMap.get(dto.getWarehouseCode()).getCode());
             }
-            if (dto.getSiteId() != null && siteByIdMap.containsKey(dto.getSiteId())) {
-                siteCodes.add(siteByIdMap.get(dto.getSiteId()).getCode());
+            if (dto.getSiteCode() != null && siteDTOMap.containsKey(dto.getSiteCode())) {
+                siteCodes.add(siteDTOMap.get(dto.getSiteCode()).getCode());
             }
             refCodes.add(dto.getCode());
         });
 
         // Lay thong tin Hang hoa
-        Map<String, Item> itemByByMap = itemRepo.findAllByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes)
-                .stream()
-                .collect(Collectors.toMap(Item::getCode, i -> i, (a, b) -> a));
+        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, itemCodes);
 
         // Lay thong tin Ton kho
         Map<String, ItemWarehouse> itemWarehouseByMap = itemWarehouseService.getItemWarehouseByMap(context, siteCodes, warehouseCodes, itemCodes);
@@ -97,27 +98,31 @@ public class SoTransactionService {
         DTOs.forEach(dto -> {
             Long id = dto.getId();
 
-            Item item = itemByByMap.get(dto.getItemCode());
-            if (ObjectUtils.isEmpty(item)) {
+            ItemDTO itemDTO = itemDTOMap.get(dto.getItemCode());
+            if (ObjectUtils.isEmpty(itemDTO)) {
                 handleInfoMessages(
                         showError, infoMessages, id, "item",
-                        ApplicationConstants.ValidationCode.lot_transaction_not_blank_item_id
+                        ApplicationConstants.ValidationCode.lot_transaction_not_blank_item_code
                 );
                 return;
             }
 
             // Neu khac don vi co so thi quy doi
-            if (!Objects.equals(item.getUnit(), dto.getUnit())) {
-                BigDecimal baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemCode(), item.getUnit(), dto.getUnit(), BigDecimal.valueOf(dto.getQuantity()));
+            if (!Objects.equals(itemDTO.getUnit(), dto.getUnit())) {
+                BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+                        context, dto.getItemCode(), itemDTO.getUnit(),
+                        dto.getUnit(), dto.getQuantity()
+                );
                 // dto.setUnitBase(item.getUnit());
-                dto.setQuantity(baseQuantity.doubleValue());
+                dto.setQuantity(baseQuantity);
             }
 
-            String warehouseCode = dto.getWarehouseId() != null && warehouseByIdMap.containsKey(dto.getWarehouseId())
-                    ? warehouseByIdMap.get(dto.getWarehouseId()).getCode()
+            String warehouseCode = dto.getWarehouseCode() != null && warehouseDTOMap.containsKey(dto.getWarehouseCode())
+                    ? warehouseDTOMap.get(dto.getWarehouseCode()).getCode()
                     : null;
-            String siteCode = dto.getSiteId() != null && siteByIdMap.containsKey(dto.getSiteId())
-                    ? siteByIdMap.get(dto.getSiteId()).getCode()
+
+            String siteCode = dto.getSiteCode() != null && siteDTOMap.containsKey(dto.getSiteCode())
+                    ? siteDTOMap.get(dto.getSiteCode()).getCode()
                     : null;
 
             String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), siteCode, warehouseCode);
@@ -133,7 +138,7 @@ public class SoTransactionService {
             BigDecimal allocated = itemWarehouse.getAllocated(); // VD: dang co 20, 1 ong khac
             BigDecimal onHand = itemWarehouse.getOnHand(); // VD: dang co 50
             BigDecimal available = itemWarehouse.getAvailable(); // VD: dang co 30
-            BigDecimal quantity = BigDecimal.valueOf(dto.getQuantity()); // xuat di 30
+            BigDecimal quantity = dto.getQuantity();// xuat di 30
 
             BigDecimal newAvailable = restore
                     ? available.add(quantity)
@@ -151,7 +156,7 @@ public class SoTransactionService {
             if (!restore) {
                 allocated = allocated.add(quantity);
 
-                LotTransaction lotTransaction = LotTransaction.build(context, dto, item, itemWarehouse);
+                LotTransaction lotTransaction = LotTransaction.build(context, dto, itemDTO, itemWarehouse);
                 lotTransactions.add(lotTransaction);
             }
 

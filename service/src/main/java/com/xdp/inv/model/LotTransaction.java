@@ -1,13 +1,11 @@
 package com.xdp.inv.model;
 
-
-// import com.fasterxml.jackson.annotation.JsonFormat;
-
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -210,7 +208,7 @@ public class LotTransaction extends PersistableEntity<Long> {
     }
 
     public static LotTransaction build(
-            RequestContext context, SoTransactionDTO dto, Item item, ItemWarehouse iw
+            RequestContext context, SoTransactionDTO dto, ItemDTO itemDTO, ItemWarehouse iw
     ) {
         return LotTransaction.builder()
                 .invHeaderId(null)
@@ -218,11 +216,11 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(null)
                 .refCode(dto.getCode())
                 .refType("SO_TRANSACTION")
-                .itemCode(item != null ? item.getCode() : null)
+                .itemCode(itemDTO != null ? itemDTO.getCode() : null)
                 .siteCode(iw != null ? iw.getSiteCode() : null)
                 .warehouseCode(iw != null ? iw.getWarehouseCode() : null)
                 .unit(dto.getUnit())
-                .quantity(BigDecimal.valueOf(dto.getQuantity()))
+                .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
                 .status(ApplicationConstants.STATUS_REQUEST)
                 .id(SnowflakeId.getInstance().nextId())
