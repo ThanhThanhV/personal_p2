@@ -32,7 +32,7 @@ public class PricingConfig extends PersistableEntity<Long> {
     @Id
     @IdSnowflake
     Long id;
-    String configType; //COMPANY/SITE/WAREHOUSE/LOT
+    String configType; //COMPANY/SITE
     String period;
     Instant effectiveFrom;
     Instant effectiveTo;

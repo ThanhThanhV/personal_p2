@@ -53,6 +53,7 @@ public class PeriodicPricingService {
 
     public void calculate(RequestContext context, YearMonth period, String triggerType) {
 
+        long totalTransactions = 0;
         PricingConfigData config = getConfig(context, period);
         String level = config.getConfig().getConfigType();
 
@@ -61,9 +62,7 @@ public class PeriodicPricingService {
             throw new BusinessException("Method requires PERIODIC AVERAGE");
         }*/
 
-        PricingRun run = pricingRunService.createRun(context, config.getConfig().getId(), period, triggerType);
-
-        long totalTransactions = 0;
+        PricingRun run = pricingRunService.getRun(context, config.getConfig().getId(), period, triggerType);
 
         try {
             Instant fromDate = period.atDay(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
@@ -265,12 +264,10 @@ public class PeriodicPricingService {
 
     private PricingConfigData getConfig(RequestContext context, YearMonth period) {
         // Chi 1 config hieu luc tại 1 thời điểm
-        Instant businessDate = period.atEndOfMonth()
-                .atTime(LocalTime.MAX)
-                .atZone(DateUtils.DEFAULT_ZONE_ID)
-                .toInstant();
 
-        List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, businessDate);
+        String configPeriod = String.valueOf(period.getYear());
+
+        List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, configPeriod);
 
         if (configs.isEmpty()) {
             throw new BusinessException("No configs found");

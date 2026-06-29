@@ -17,7 +17,7 @@ public interface PricingConfigRepo extends BaseRepo<PricingConfig, Long> {
 
     Optional<PricingConfig> findByCompanyIdAndId(Long companyId, Long pricingConfigId);
 
-    List<PricingConfig> findByStatusAndCompanyId(Integer status, Long companyId);
+    List<PricingConfig> findByStatusAndCompanyIdAndPeriod(Integer status, Long companyId, String period);
 
     @Query("UPDATE PricingConfig p SET p.status = 0 where p.companyId = :cid")
     void deleteAllByCompanyId(@Param("companyId") Long cid);
@@ -31,7 +31,7 @@ public interface PricingConfigRepo extends BaseRepo<PricingConfig, Long> {
             p.effectiveTo)
             FROM PricingConfig p
             WHERE p.configType = :cid
-            AND (:period IS NULL OR p.period = :period)
+            AND (:#{#filter.period} IS NULL OR p.period = :#{#filter.period})
             ORDER BY p.createDate DESC
             """)
     Page<PricingConfig> search(

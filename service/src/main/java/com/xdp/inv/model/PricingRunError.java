@@ -3,6 +3,7 @@ package com.xdp.inv.model;
 import com.xdp.inv.dto.config.PricingValidationError;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import lombok.AllArgsConstructor;
@@ -34,6 +35,7 @@ public class PricingRunError extends PersistableEntity<Long> {
 
     private String itemCode;
 
+    @Column(columnDefinition = "TEXT")
     private String errorMessage;
 
 

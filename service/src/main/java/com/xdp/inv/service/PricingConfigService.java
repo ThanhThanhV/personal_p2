@@ -12,7 +12,6 @@ import com.xdp.inv.repository.PricingConfigRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.Constants;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -23,9 +22,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -36,9 +33,35 @@ public class PricingConfigService {
     private final PricingConfigRepo pricingConfigRepo;
     private final PricingConfigMethodRepo pricingConfigMethodRepo;
     private final ConfigRepo configRepo;
-    private final static String ITEM_SITE = "item_site";
-    private final static String CONFIG_TYPE = "COMPANY";
 
+    @Transactional
+    public Config createMain(RequestContext context, String config, String type) {
+        Config existing = configRepo.findTopByCompanyIdAndStatusOrderByCreateDateDesc(
+                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE)
+                .orElse(null);
+
+        if (existing != null) {
+            throw new BusinessException("Config already exists");
+        }
+
+        Map<String, Object> configs = new HashMap<>();
+        configs.put("type", config);
+
+        Config newConfig = Config.builder()
+                .createBy(context.getRequester())
+                .companyId(context.getCompanyId())
+                .type(type)
+                .config(configs)
+                .build();
+
+        return configRepo.save(newConfig);
+    }
+
+    public Config getMainDetails(RequestContext context){
+        return configRepo.findTopByCompanyIdAndStatusOrderByCreateDateDesc(
+                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE)
+                .orElse(null);
+    }
 
     @Transactional
     public PricingConfigData create(RequestContext context, PricingConfigRequest request){
@@ -101,12 +124,10 @@ public class PricingConfigService {
         return new PageImpl<>(content, pageable, configPage.getTotalElements());
     }
 
-    public List<PricingConfigData> getEffectiveConfigs(RequestContext context, Instant businessDate) {
+    public List<PricingConfigData> getEffectiveConfigs(RequestContext context, String configPeriod) {
 
         List<PricingConfig> configs = pricingConfigRepo
-                .findByStatusAndCompanyId(Constants.ENTITY_ACTIVE, context.getCompanyId());
-
-        configs = configs.stream().filter(r -> isEffective(r, businessDate)).toList();
+                .findByStatusAndCompanyIdAndPeriod(Constants.ENTITY_ACTIVE, context.getCompanyId(), configPeriod);
 
         if (configs.isEmpty()) {
             return Collections.emptyList();
@@ -130,17 +151,6 @@ public class PricingConfigService {
         }
 
         return result;
-    }
-
-    private boolean isEffective(PricingConfig config, Instant businessDate) {
-
-        if (config.getEffectiveFrom() != null
-                && businessDate.isBefore(config.getEffectiveFrom())) {
-            return false;
-        }
-
-        return config.getEffectiveTo() == null
-                || !businessDate.isAfter(config.getEffectiveTo());
     }
 
     private void validateCreateRequest(PricingConfigRequest request){
@@ -169,20 +179,26 @@ public class PricingConfigService {
     }
 
     private PricingConfig createPricingConfig(RequestContext context, PricingConfigRequest request){
-        Config configMain = configRepo.findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+        Config configMain = configRepo.findTopByCompanyIdAndStatusOrderByCreateDateDesc(
                         context.getCompanyId(),
-                        ITEM_SITE,
                         ApplicationConstants.STATUS_ACTIVE)
-                .orElseGet(() -> createConfigMain(context, request));
+                .orElseThrow(() -> new BusinessException("Please create config main first"));
         PricingConfig config = new PricingConfig();
-        config.setId(SnowflakeId.getInstance().nextId());
+
+        Map<String, Object> configMap = configMain.getConfig();
+        if (configMap == null) {
+            throw new BusinessException("Main config is empty");
+        }
+
+        Object type = configMap.get("type");
+        if (type == null) {
+            throw new BusinessException("Main config type is missing");
+        }
+
+        config.setConfigType(type.toString());
         config.setEffectiveFrom(request.getEffectiveFrom());
         config.setEffectiveTo(request.getEffectiveTo());
-        config.setPeriod(DateTimeFormatter
-                .ofPattern("yyyyMM")
-                .withZone(DateUtils.DEFAULT_ZONE_ID)
-                .format(request.getEffectiveTo()));
-        config.setConfigType(Objects.toString(configMain.getConfig().get("type"), CONFIG_TYPE));
+        config.setPeriod(request.getPeriod());
         config.setCompanyId(context.getCompanyId());
         config.setCreateBy(context.getRequester());
         config.setStatus(request.getStatus());
@@ -204,16 +220,6 @@ public class PricingConfigService {
             result.add(method);
         }
         return pricingConfigMethodRepo.saveAll(result);
-    }
-
-    private Config createConfigMain(RequestContext context, PricingConfigRequest request){
-        String configType = StringUtils.defaultIfBlank(request.getConfigType(), CONFIG_TYPE);
-        Config configMain = new Config();
-        configMain.setCompanyId(context.getCompanyId());
-        configMain.setCreateBy(context.getRequester());
-        configMain.setType(!StringUtils.isBlank(request.getType()) ? request.getType() : ITEM_SITE);
-        configMain.setConfig(Map.of("type", configType));
-        return configRepo.save(configMain);
     }
 
     private void deActiveOldConfig(RequestContext context, PricingConfigRequest request){
