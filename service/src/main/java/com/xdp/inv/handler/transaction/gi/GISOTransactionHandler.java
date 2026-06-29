@@ -16,6 +16,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
@@ -96,7 +97,7 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
                         .builder()
                         .itemCode(dto.getItemCode())
                         .unit(dto.getUnit())
-                        .quantity(dto.getQuantity())
+                        .quantity(BigDecimal.valueOf(dto.getQuantity()))
                         .refHeaderCode(dto.getHeaderCode())
                         .refCode(dto.getCode())
                         .refId(dto.getId())

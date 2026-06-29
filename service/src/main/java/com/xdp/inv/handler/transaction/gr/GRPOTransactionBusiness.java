@@ -11,6 +11,7 @@ import com.xdp.inv.dto.response.RefTransactionResponse;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,7 +40,7 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             ItemDTO itemDTO,
-            double oldQuantity,
+            BigDecimal oldQuantity,
             String oldUnit,
             String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages

@@ -5,6 +5,7 @@ import com.xdp.inv.handler.cancel_document.AbstractDocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -90,7 +91,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             );
         }
 
-        double baseQty = Objects.equals(itemDTO.getUnit(), invTransactionDTO.getUnit())
+        BigDecimal baseQty = Objects.equals(itemDTO.getUnit(), invTransactionDTO.getUnit())
                 ? invTransactionDTO.getQuantity()
                 : getItemExchangeService()
                 .convertQuantity(
@@ -98,7 +99,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         itemDTO.getUnit(), invTransactionDTO.getQuantity()
                 );
 
-        if (lot.getAvailable() < baseQty) {
+        if (MapUtils.safe(lot.getAvailable()).compareTo(baseQty) < 0) {
             throw new BusinessException(
                     ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity,
                     lot.getCode()
@@ -114,8 +115,8 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         }
 
         String key = buildKeyItemWarehouse(invTransactionDTO);
-        resp.getRestoreQtyByMap().merge(key, baseQty, Double::sum);
-        double restoreQty = resp.getRestoreQtyByMap().get(key);
+        resp.getRestoreQtyByMap().merge(key, baseQty, BigDecimal::add);
+        BigDecimal restoreQty = resp.getRestoreQtyByMap().get(key);
 
         ItemWarehouseDTO itemWarehouseDTO = resp.getItemWarehouseMap().get(key);
         if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
@@ -125,7 +126,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             );
         }
 
-        if (itemWarehouseDTO.getAvailable() < restoreQty) {
+        if (MapUtils.safe(itemWarehouseDTO.getAvailable()).compareTo(restoreQty) < 0) {
             throw new BusinessException(
                     ValidationCode.inv_transaction_validate_not_found_check_row_warehouse_enough_available,
                     itemWarehouseDTO.getWarehouseCode()
@@ -282,7 +283,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     ) {
         ItemDTO itemDTO = resp.getItemMap().get(transaction.getItemCode());
 
-        double restoreQty = convertToBase(context, transaction, itemDTO);
+        BigDecimal restoreQty = convertToBase(context, transaction, itemDTO);
         transaction.setBaseQuantity(restoreQty);
 
         updateLot(context, headerDTO, transaction, restoreQty, resp, result);
@@ -294,7 +295,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             RequestContext context,
             InvHeaderDTO headerDTO,
             InvTransactionDTO transaction,
-            double qty,
+            BigDecimal qty,
             BasicInfoResponse resp,
             DocumentResult result
     ) {
@@ -308,7 +309,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             RequestContext context,
             InvHeaderDTO headerDTO,
             InvTransactionDTO transaction,
-            double qty,
+            BigDecimal qty,
             BasicInfoResponse resp,
             DocumentResult result
     ) {
@@ -341,7 +342,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
     private RefUsagePoDTO buildPORefUsage(BasicInfoResponse resp, RefUsageProjection p) {
         ItemDTO item = resp.getItemMap().get(p.getTargetItemCode());
-        Long targetItemId = item != null ? item.getId() : null;
+        String targetItemCode = item != null ? item.getCode() : null;
 
         return RefUsagePoDTO.builder()
                 // Nguon du lieu
@@ -352,7 +353,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 .targetType(p.getTargetType())
                 .targetCode(p.getTargetCode())
                 .targetTransId(p.getTargetTransId())
-                .targetItemId(targetItemId)
+                .targetItemCode(targetItemCode)
                 // Thong tin du lieu Dich
                 .quantity(p.getQuantity())
                 .unit(p.getUnit())
@@ -466,9 +467,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         .collect(Collectors.groupingBy(
                                 x -> buildKeyItemSite(resp.isCompany(), x),
                                 Collectors.mapping(
-                                        iw -> BigDecimal.valueOf(
-                                                Optional.ofNullable(iw.getAvailable()).orElse(0D)
-                                        ),
+                                        iw -> Optional.ofNullable(iw.getAvailable()).orElse(BigDecimal.ZERO),
                                         Collectors.reducing(BigDecimal.ZERO, BigDecimal::add)
                                 )
                         ));
@@ -489,9 +488,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 String key = buildKeyItemSite(resp.isCompany(), tx);
 
                 BigDecimal qty = getBaseQuantity(context, resp, tx);
-                BigDecimal cost = BigDecimal.valueOf(
-                        Optional.ofNullable(tx.getUnitCost()).orElse(0D)
-                );
+                BigDecimal cost = Optional.ofNullable(tx.getUnitCost()).orElse(BigDecimal.ZERO);
 
                 BigDecimal amount = qty.multiply(cost);
 
@@ -512,9 +509,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 // Lay ton kho tu Warehouse
                 BigDecimal newAvailable = availableMap.getOrDefault(key, BigDecimal.ZERO);
 
-                BigDecimal currentAvgCost = BigDecimal.valueOf(
-                        Optional.ofNullable(current.getAverageCost()).orElse(0D)
-                );
+                BigDecimal currentAvgCost = Optional.ofNullable(current.getAverageCost()).orElse(BigDecimal.ZERO);
 
                 // Tinh lai amount dua tren state
                 BigDecimal oldAmount = (cancelQty.add(newAvailable)).multiply(currentAvgCost);
@@ -530,9 +525,9 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 }
 
                 // Update
-                current.setAvailable(current.getAvailable() - cancelQty.doubleValue());
-                current.setAverageCost(newAvgCost.doubleValue());
-                current.setStandardCost(newAvgCost.doubleValue());
+                current.setAvailable(current.getAvailable().subtract(cancelQty));
+                current.setAverageCost(newAvgCost);
+                current.setStandardCost(newAvgCost);
                 current.setUpdateBy(context.getRequester());
 
                 resp.getItemSiteMap().put(key, current);
@@ -541,8 +536,8 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 ItemSiteHistoryDTO history =
                         ItemSiteHistoryDTO.buildHistoryCancelGR(cancelHeader, current, old);
 
-                history.setQuantity(cancelQty.doubleValue());
-                history.setAvailable(history.getAvailable() - cancelQty.doubleValue());
+                history.setQuantity(cancelQty);
+                history.setAvailable(history.getAvailable().subtract(cancelQty));
 
                 history.setTransactionIds(
                         transactionDTOs.stream()

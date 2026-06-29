@@ -249,7 +249,7 @@ public class PeriodicPricingService {
         balance.setLotCode(null);
 
         switch (level) {
-            case "COMPANY" -> balance.setSiteCode(0L);
+            case "COMPANY" -> balance.setSiteCode(StringUtils.EMPTY);
             case "SITE" -> balance.setSiteCode(tx.getSiteCode());
             case "WAREHOUSE" -> {
                 balance.setSiteCode(tx.getSiteCode());
@@ -590,7 +590,7 @@ public class PeriodicPricingService {
         List<TransferEdge> result = new ArrayList<>();
 
         if ("COMPANY".equals(level)) {
-            return  result;
+            return result;
         }
 
         for (List<LotTransaction> group : grouped.values()) {

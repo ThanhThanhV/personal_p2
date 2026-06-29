@@ -13,6 +13,7 @@ import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -74,7 +75,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
         //  Kiem tra co phai Loai dieu chinh khong?
         boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
 
-        if (!isAdjust && (ObjectUtils.isEmpty(record.getQuantity()) || record.getQuantity() <= 0)) {
+        if (!isAdjust && (ObjectUtils.isEmpty(record.getQuantity()) || record.getQuantity().compareTo(BigDecimal.ZERO) <= 0)) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity

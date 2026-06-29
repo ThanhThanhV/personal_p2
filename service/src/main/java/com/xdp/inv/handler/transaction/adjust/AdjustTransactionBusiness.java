@@ -108,17 +108,17 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         // Quy doi sang don vi co ban
-        Double baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(0.0);
+        BigDecimal baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(BigDecimal.ZERO);
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService()
-                    .convertQuantity(context, itemDTO.getId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+                    .convertQuantity(context, itemDTO.getCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
             baseUnit = itemDTO.getUnit();
         }
         transaction.setUnitBase(baseUnit);
         transaction.setBaseQuantity(baseQuantity);
 
-        if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity < 0) {
+        if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity.compareTo(BigDecimal.ZERO) < 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
         }
@@ -185,12 +185,12 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
 
         // Thong tin nhap
-        double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
-        BigDecimal inputUnitCost = BigDecimal.valueOf(Optional.ofNullable(transaction.getUnitCost()).orElse(0.0));
+        BigDecimal inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal inputUnitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(BigDecimal.ZERO);
 
         // Lay thong tin goc
-        double lotAvailable = Optional.ofNullable(lotMasterDTO.getOldAvailable()).orElse(lotMasterDTO.getAvailable()); // So luong ton
-        BigDecimal lotUnitCost = BigDecimal.valueOf(lotMasterDTO.getUnitCost());   // Don gia goc
+        BigDecimal lotAvailable = Optional.ofNullable(lotMasterDTO.getOldAvailable()).orElse(lotMasterDTO.getAvailable()); // So luong ton
+        BigDecimal lotUnitCost = lotMasterDTO.getUnitCost();   // Don gia goc
 
         boolean invalid = (increase && inputUnitCost.compareTo(BigDecimal.ZERO) != 0)
                 ? inputUnitCost.compareTo(lotUnitCost) <= 0   // Tang ---> Phai lon hon
@@ -207,7 +207,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         // Gia tri dieu chinh tu so luong
-        BigDecimal valueAdjustQuantity = lotUnitCost.multiply(BigDecimal.valueOf(inputQuantity));
+        BigDecimal valueAdjustQuantity = lotUnitCost.multiply(inputQuantity);
 
         // Don gia dieu chinh ---> Neu inputUnitCost = 0 thì thi lay lotUnitCost
         BigDecimal adjustUnitCost = inputUnitCost.compareTo(BigDecimal.ZERO) == 0 ? lotUnitCost : inputUnitCost;
@@ -216,7 +216,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         BigDecimal newUnitCost = adjustUnitCost.subtract(lotUnitCost).abs();
 
         // So luong nhap moi
-        double newQuantity = lotAvailable + (inputQuantity * (increase ? 1 : -1));
+        BigDecimal operand = increase ? inputQuantity : inputQuantity.negate();
+        BigDecimal newQuantity = lotAvailable.add(operand);
 
         // Gia tri dieu chinh
         BigDecimal adjustDiffAmount = transaction.getAdjustDiffAmount();
@@ -226,21 +227,20 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             // DC Giam: lotUnitCost - (adjustDiffAmount / (lotAvailable - inputQuantity))
 
             // Dieu kien tang giam
-            int adjustFactor = increase ? 1 : -1;
+            BigDecimal adjustFactor = increase ? BigDecimal.ONE : BigDecimal.ONE.negate();
 
-            BigDecimal totalAvailable = BigDecimal.valueOf(lotAvailable)
-                    .add(BigDecimal.valueOf(inputQuantity)
-                            .multiply(BigDecimal.valueOf(adjustFactor)));
+            BigDecimal totalAvailable = lotAvailable
+                    .add(inputQuantity.multiply(adjustFactor));
 
             BigDecimal costPerUnit = adjustDiffAmount
                     .divide(totalAvailable, 10, RoundingMode.HALF_UP);
 
             BigDecimal unitCostAfterAdjust =
-                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)));
+                    lotUnitCost.add(costPerUnit.multiply(adjustFactor));
 
-            transaction.setUnitCost(unitCostAfterAdjust.doubleValue());
+            transaction.setUnitCost(unitCostAfterAdjust);
         } else {
-            adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
+            adjustDiffAmount = newUnitCost.multiply(newQuantity).abs();
         }
 
         // Tong gia tri

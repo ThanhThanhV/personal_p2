@@ -34,9 +34,9 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             boolean ignoreUpdate,
-            double baseQuantity,
+            BigDecimal baseQuantity,
             String baseUnit,
-            double oldQuantity,
+            BigDecimal oldQuantity,
             String oldUnit,
             String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
@@ -73,9 +73,9 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         Long checkId = record.getCheckId();
         String itemCode = record.getItemCode();
         String locationCode = record.getLocationCode();
-        Double quantity = record.getQuantity();
+        BigDecimal quantity = record.getQuantity();
 
-        double oldQuantity = 0.0;
+        BigDecimal oldQuantity = BigDecimal.ZERO;
         String oldUnit = null;
         String oldItemCode = null;
 
@@ -196,7 +196,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Quy doi sang don vi co ban
-        Double baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(0.0);
+        BigDecimal baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(BigDecimal.ZERO);
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService()
@@ -206,9 +206,17 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         transaction.setUnitBase(baseUnit);
         transaction.setBaseQuantity(baseQuantity);
 
-        if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) && baseQuantity <= 0) {
-            handleInfoMessages(showError, infoMessages, checkId, "quantity",
-                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
+        if (ObjectUtils.isNotEmpty(quantity)
+                && (ObjectUtils.isEmpty(baseQuantity)
+                || baseQuantity.compareTo(BigDecimal.ZERO) <= 0)) {
+
+            handleInfoMessages(
+                    showError,
+                    infoMessages,
+                    checkId,
+                    "quantity",
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity
+            );
         }
 
         // Ghi nhan id de thuc hien xoa lot transaction (Khi cap nhap)
@@ -225,9 +233,9 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
                         header, transaction, record.getLotMasterDTOs(), refResponse);
             }
         } else {
-            double remainQuantity = lotService().processUpdateLot(context, showError, infoMessages,
+            BigDecimal remainQuantity = lotService().processUpdateLot(context, showError, infoMessages,
                     transaction, pricingMethod, baseQuantity, header, refResponse);
-            if (remainQuantity > 0) {
+            if (remainQuantity.compareTo(BigDecimal.ZERO) > 0) {
                 handleInfoMessages(showError, infoMessages, id, "remainQuantity",
                         ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
             }

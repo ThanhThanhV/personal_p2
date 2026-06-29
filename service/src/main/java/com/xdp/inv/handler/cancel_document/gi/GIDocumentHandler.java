@@ -70,7 +70,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
             LotMasterDTO lot = Optional.ofNullable(resp.getLotMasterMap().get(lotTransactionDTO.getLotCode()))
                     .orElseThrow(() -> new BusinessException(ValidationCode.lot_not_found));
 
-            if (lot.getQuantity() < lotTransactionDTO.getQuantity()) {
+            if (lot.getQuantity().compareTo(lotTransactionDTO.getQuantity()) < 0) {
                 throw new BusinessException(
                         ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity,
                         lot.getCode()
@@ -175,7 +175,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
             RequestContext context,
             InvHeaderDTO headerDTO,
             LotTransactionDTO transaction,
-            double qty,
+            BigDecimal qty,
             BasicInfoResponse resp,
             DocumentResult result
     ) {
@@ -228,7 +228,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
                 List<Long> transactionIds = new ArrayList<>();
 
                 for (LotTransactionDTO tx : lotTxs) {
-                    quantity = quantity.add(BigDecimal.valueOf(tx.getQuantity()));
+                    quantity = quantity.add(tx.getQuantity());
 
                     if (ObjectUtils.isNotEmpty(tx.getInvTransactionId())) {
                         transactionIds.add(tx.getInvTransactionId());
@@ -240,11 +240,11 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
 
                 ItemSiteDTO old = MapperUtils.copy(current, new ItemSiteDTO());
 
-                BigDecimal currentAvailable = BigDecimal.valueOf(current.getAvailable());
+                BigDecimal currentAvailable = current.getAvailable();
 
                 BigDecimal newAvailable = currentAvailable.add(quantity);
 
-                current.setAvailable(newAvailable.doubleValue());
+                current.setAvailable(newAvailable);
                 current.setUpdateBy(context.getRequester());
 
                 resp.getItemSiteMap().put(key, current);
@@ -253,7 +253,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
                         ItemSiteHistoryDTO.buildHistoryCancelGI(headerDTO, current, old);
 
                 history.setTransactionIds(transactionIds);
-                history.setQuantity(quantity.doubleValue());
+                history.setQuantity(quantity);
 
                 result.getItemSiteHistories().add(history);
             }

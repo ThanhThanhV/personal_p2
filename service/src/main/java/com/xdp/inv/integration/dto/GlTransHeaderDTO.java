@@ -1,6 +1,5 @@
 package com.xdp.inv.integration.dto;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import lombok.AllArgsConstructor;
@@ -10,6 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -22,27 +22,27 @@ import java.util.List;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class GlTransHeaderDTO extends XDPBaseDTO {
 
-    private Long id;
+    Long id;
 
-    private Long transactionTypeId;
+    Long transactionTypeId;
 
-    private Long documentTypeId;
+    Long documentTypeId;
 
-    private Long exchangeRateId;
+    Long exchangeRateId;
 
-    private Long currencyId;
+    Long currencyId;
 
-    private Double exchangeRate;
+    BigDecimal exchangeRate;
 
-    private String exchangeType;
+    String exchangeType;
 
-    private String description;
+    String description;
 
-    private String documentNumber;
+    String documentNumber;
 
-    private String documentNumberRoot;
+    String documentNumberRoot;
 
-    private String referenceDocument;
+    String referenceDocument;
 
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
@@ -58,66 +58,66 @@ public class GlTransHeaderDTO extends XDPBaseDTO {
     )*/
     Instant postingDate;
 
-    private Long sobId;
+    Long sobId;
 
-    private Long periodId;
+    Long periodId;
 
-    private Integer transactionStage;
+    Integer transactionStage;
 
-    private Long editFromId;
+    Long editFromId;
 
-    private Long sequence;
+    Long sequence;
 
-    private Long salePersonId;
+    Long salePersonId;
 
-    private Integer postingType;
+    Integer postingType;
 
-    private Integer funcType;
+    Integer funcType;
 
-    private Long funcId;
+    Long funcId;
 
-    private Long invoiceFormatId;
+    Long invoiceFormatId;
 
-    private String approvedBy;
+    String approvedBy;
 
-    private Instant approvedDate;
+    Instant approvedDate;
 
-    private Long moduleId;
+    Long moduleId;
 
-    private Long fiscalYearId;
+    Long fiscalYearId;
 
-    private Integer paymentMethod;
+    Integer paymentMethod;
 
-    private Long printFormatId;
+    Long printFormatId;
 
-    private String printFormatNumber;
+    String printFormatNumber;
 
-    private Long taxId;
+    Long taxId;
 
-    private Boolean taxCal;
+    Boolean taxCal;
 
-    private String invoiceFormat;
+    String invoiceFormat;
 
-    private String invoiceSign;
+    String invoiceSign;
 
-    private String invoiceNumber;
+    String invoiceNumber;
 
-    private Long partnerIssueId;
+    Long partnerIssueId;
 
-    private Integer taxCategory;
+    Integer taxCategory;
 
-    private String namePartner;
+    String namePartner;
 
-    private String address;
+    String address;
 
-    private Integer cancelStatus;
+    Integer cancelStatus;
 
-    private Long cancelFromId;
+    Long cancelFromId;
 
-    private String cancelFromDocNumber;
+    String cancelFromDocNumber;
 
-    private String application;
+    String application;
 
-    private List<GlTransDetailsDTO> items;
+    List<GlTransDetailsDTO> items;
 
 }

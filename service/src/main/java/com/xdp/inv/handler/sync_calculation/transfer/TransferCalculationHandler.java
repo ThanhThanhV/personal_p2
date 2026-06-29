@@ -107,8 +107,8 @@ public class TransferCalculationHandler
         Set<String> warehouseIds = new HashSet<>();
         //
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
-        Map<String, Double> totalSourceAvailableByMap = new HashMap<>();
-        Map<String, Double> totalTargetAvailableByMap = new HashMap<>();
+        Map<String, BigDecimal> totalSourceAvailableByMap = new HashMap<>();
+        Map<String, BigDecimal> totalTargetAvailableByMap = new HashMap<>();
         //
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
@@ -146,7 +146,7 @@ public class TransferCalculationHandler
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(sourceDTO.getUnitBase(), sourceDTO.getUnit())) {
                 // Gan cho TransactionDTO
-                Double baseQuantity = itemExchangeService.convertQuantity(context, sourceDTO.getItemCode(), sourceDTO.getUnit(), sourceDTO.getUnitBase(), sourceDTO.getQuantity());
+                BigDecimal baseQuantity = itemExchangeService.convertQuantity(context, sourceDTO.getItemCode(), sourceDTO.getUnit(), sourceDTO.getUnitBase(), sourceDTO.getQuantity());
                 sourceDTO.setUnit(sourceDTO.getUnitBase());
                 sourceDTO.setQuantity(baseQuantity);
             }
@@ -209,7 +209,7 @@ public class TransferCalculationHandler
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_lot_source, isThrow);
                 return;
             }
-            if (sourceDTO.getAvailable() <= 0D) {
+            if (sourceDTO.getAvailable().compareTo(BigDecimal.ZERO) <= 0D) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability, isThrow);
                 return;
             }
@@ -280,7 +280,7 @@ public class TransferCalculationHandler
                 itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
 
                 // Update totalAvailableByMap
-                double available = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
+                BigDecimal available = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(BigDecimal.ZERO);
                 totalSourceAvailableByMap.put(sourceItemSiteKey, available);
                 totalTargetAvailableByMap.put(targetItemSiteKey, available);
             }
@@ -335,7 +335,7 @@ public class TransferCalculationHandler
     }
 
     private void adjustLotToZero(LotMasterDTO lot) {
-        lot.setAvailable(0D);
+        lot.setAvailable(BigDecimal.ZERO);
         lot.setStatus(ApplicationConstants.STATUS_INACTIVE);
         lot.setTotalAmount(BigDecimal.ZERO);
     }
@@ -345,17 +345,17 @@ public class TransferCalculationHandler
             return;
         }
 
-        target.setAvailable(target.getAvailable() + source.getAvailable());
+        target.setAvailable(target.getAvailable().add(source.getAvailable()));
         if (target.isNew()) {
-            target.setQuantity(target.getQuantity() + source.getQuantity());
+            target.setQuantity(target.getQuantity().add(source.getQuantity()));
         }
 
-        double unitCost = ObjectUtils.isEmpty(target.getUnitCost()) || Objects.equals(target.getUnitCost(), 0D)
+        BigDecimal unitCost = ObjectUtils.isEmpty(target.getUnitCost()) || Objects.equals(target.getUnitCost(), BigDecimal.ZERO)
                 ? source.getUnitCost()
                 : target.getUnitCost();
 
         target.setUnitCost(unitCost);
-        target.setTotalAmount(BigDecimal.valueOf(target.getUnitCost() * target.getAvailable()));
+        target.setTotalAmount(target.getUnitCost().multiply(target.getAvailable()));
     }
 
     private boolean isTargetTransaction(LotTransactionDTO dto) {

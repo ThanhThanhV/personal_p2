@@ -27,7 +27,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             ItemDTO itemDTO,
-            double oldQuantity,
+            BigDecimal oldQuantity,
             String oldUnit,
             String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
@@ -52,7 +52,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         Long checkId = record.getCheckId();
         String itemCode = record.getItemCode();
         String locationCode = record.getLocationCode();
-        Double quantity = record.getQuantity();
+        BigDecimal quantity = record.getQuantity();
 
         if (ObjectUtils.isEmpty(quantity)) {
             return;
@@ -60,7 +60,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
         String oldItemCode = null;
         String oldUnit = null;
-        double oldQuantity = 0.0;
+        BigDecimal oldQuantity = BigDecimal.ZERO;
 
         ItemDTO itemDTO = refResponse.getItemDTOMap().get(itemCode);
         if (ObjectUtils.isEmpty(itemDTO.getId())) {

@@ -136,7 +136,7 @@ public class GRCalculationHandler
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
-        Map<String, Double> totalAvailableByMap = new HashMap<>();
+        Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
 
         Set<String> siteIds = new HashSet<>();
         Set<String> warehouseIds = new HashSet<>();
@@ -177,22 +177,22 @@ public class GRCalculationHandler
             }
 
             if (!Objects.equals(unitBase, tranDTO.getUnit())) {
-                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemCode(), tranDTO.getUnit(), unitBase, tranDTO.getQuantity());
+                BigDecimal baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemCode(), tranDTO.getUnit(), unitBase, tranDTO.getQuantity());
                 lotMasterDTO.setQuantity(baseQuantity);
                 lotMasterDTO.setAvailable(baseQuantity);
                 lotMasterDTO.setUnit(unitBase);
 
                 BigDecimal amount = tranDTO.getTotalAmount()
                         .divide(
-                                BigDecimal.valueOf(baseQuantity),
+                                baseQuantity,
                                 MathContext.DECIMAL128
                         );
 
-                lotMasterDTO.setUnitCost(amount.doubleValue());
+                lotMasterDTO.setUnitCost(amount);
                 // Gan cho TransactionDTO
                 tranDTO.setUnit(unitBase);
                 tranDTO.setQuantity(baseQuantity);
-                tranDTO.setUnitCost(amount.doubleValue());
+                tranDTO.setUnitCost(amount);
             }
 
             lotMasterDTO.setInvHeaderId(header.getId());
@@ -242,8 +242,8 @@ public class GRCalculationHandler
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
             String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
-            double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
-            totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
+            BigDecimal newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(BigDecimal.ZERO);
+            totalAvailableByMap.merge(itemSiteKey, newAvailable, BigDecimal::add);
         });
 
         // Du lieu ItemWarehouse can xu ly
@@ -298,7 +298,7 @@ public class GRCalculationHandler
                 this::validRefUsage,
                 dto -> {
                     ItemDTO item = itemMap.get(dto.getItemCode());
-                    Long targetItemId = item != null ? item.getId() : null;
+                    String targetItemCode = item != null ? item.getCode() : null;
                     return RefUsagePoDTO.builder()
                             // Nguon du lieu
                             .sourceType(ApplicationConstants.TransactionType.GR.getValue())
@@ -308,7 +308,7 @@ public class GRCalculationHandler
                             .targetType(ApplicationConstants.TransactionType.INV_GR.getValue())
                             .targetCode(dto.getHeaderCode())
                             .targetTransId(dto.getId())
-                            .targetItemId(targetItemId)
+                            .targetItemCode(targetItemCode)
                             // Thong tin du lieu Dich
                             .quantity(dto.getQuantity())
                             .unit(dto.getUnit())
@@ -342,7 +342,7 @@ public class GRCalculationHandler
                     .map(InvTransactionDTO::getTotalAmount)
                     .filter(Objects::nonNull)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            header.setTotalAmount(totalAmount.doubleValue());
+            header.setTotalAmount(totalAmount);
 
             // Luu du lieu Phieu
             invHeaderCustomRepo.processSave(connection, context, header);

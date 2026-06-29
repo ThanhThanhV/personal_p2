@@ -9,6 +9,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 @Setter
@@ -66,7 +67,7 @@ public class BasicInfoResponse {
     List<InvTransactionDTO> refTransactions = new ArrayList<>();
 
     @Builder.Default
-    Map<String, Double> restoreQtyByMap = new HashMap<>();
+    Map<String, BigDecimal> restoreQtyByMap = new HashMap<>();
 
     @Builder.Default
     List<RefUsageProjection> refUsageProjections = new ArrayList<>();

@@ -10,6 +10,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,9 +39,9 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             boolean ignoreUpdate,
-            double baseQuantity,
+            BigDecimal baseQuantity,
             String baseUnit,
-            double oldQuantity,
+            BigDecimal oldQuantity,
             String oldUnit,
             String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
