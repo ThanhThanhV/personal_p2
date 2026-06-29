@@ -91,17 +91,17 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
             )
             FROM ItemWarehouseAllocation iwhr
             WHERE iwhr.companyId = :cid
-              AND (iwhr.siteId IN :siteIds)
-              AND (iwhr.warehouseId IN :warehouseIds)
-              AND (iwhr.itemId IN :itemIds)
+              AND (iwhr.siteCode IN :siteCodes)
+              AND (iwhr.warehouseCode IN :warehouseCodes)
+              AND (iwhr.itemCode IN :itemCodes)
               AND ('#' IN :states OR iwhr.state IN :states)
               AND (iwhr.status = 1)
             """)
     Stream<ItemWarehouseAllocationDTO> getItemWarehouseAllocationDTOsBy(
             @Param("cid") Long cid,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("warehouseIds") Set<Long> warehouseIds,
-            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
+            @Param("itemCodes") Set<String> itemCodes,
             @Param("states") Set<String> states
     );
 

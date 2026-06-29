@@ -19,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+
 import java.util.Set;
 
 @Slf4j
@@ -122,7 +123,7 @@ public class WarehouseLocationController {
         }
     }
 
-    @PostMapping("/warehouse/{warehouseId}")
+    @PostMapping("/warehouse/{warehouseCode}")
     @Operation(summary = "Get list of locations in a warehouse")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getListBy(
@@ -135,8 +136,8 @@ public class WarehouseLocationController {
             return ResponseUtils.handlerSuccess(service.getListBy(
                     RequestContext.of(cid, uid),
                     warehouseCode,
-                    search.getKeyword(), 
-                    search.getTypes(), 
+                    search.getKeyword(),
+                    search.getTypes(),
                     search.getStatus()
             ));
         } catch (Exception e) {
@@ -144,19 +145,19 @@ public class WarehouseLocationController {
         }
     }
 
-    @PostMapping("/warehouse/{warehouseId}/search")
+    @PostMapping("/warehouse/{warehouseCode}/search")
     @Operation(summary = "Search locations in a warehouse with paging")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getPageByWarehouse(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseId") Long warehouseId,
+            @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseCode") String warehouseCode,
             @Parameter(description = "Param Keyword") @RequestParam(name = "keyword", defaultValue = "#") String keyword,
             @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getPageByWarehouse(RequestContext.of(cid, uid), warehouseId, keyword, status, pageable));
+            return ResponseUtils.handlerSuccess(service.getPageByWarehouse(RequestContext.of(cid, uid), warehouseCode, keyword, status, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -168,11 +169,11 @@ public class WarehouseLocationController {
     public ResponseEntity<?> getChildren(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Warehouse ID (for root-level locations)") @RequestParam(name = "warehouseId", required = false) Long warehouseId,
+            @Parameter(description = "Warehouse Code (for root-level locations)") @RequestParam(name = "warehouseCode", required = false) String warehouseCode,
             @Parameter(description = "Parent location ID") @RequestParam(name = "parentId", required = false) Long parentId
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getChildren(RequestContext.of(cid, uid), warehouseId, parentId));
+            return ResponseUtils.handlerSuccess(service.getChildren(RequestContext.of(cid, uid), warehouseCode, parentId));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

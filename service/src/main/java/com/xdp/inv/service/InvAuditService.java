@@ -72,7 +72,7 @@ public class InvAuditService {
         invAudit = invAuditRepo.save(invAudit);
         // Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
 //        createAuditDetailsFromLotMasters(context, invAudit);
-        involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), request.getInvolves());
+        involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), invAudit.getCode(), request.getInvolves());
         return invAudit;
     }
 
@@ -138,7 +138,7 @@ public class InvAuditService {
         validateRequest(request);
         existing.update(context, request);
         existing = invAuditRepo.save(existing);
-        involveService.updateInvolve(context, InvAudit.class.getSimpleName(), existing.getId(), request.getInvolves());
+        involveService.updateInvolve(context, InvAudit.class.getSimpleName(), existing.getId(), existing.getCode(), request.getInvolves());
         return existing;
     }
 

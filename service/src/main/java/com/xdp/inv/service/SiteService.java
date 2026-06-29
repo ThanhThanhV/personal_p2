@@ -80,7 +80,7 @@ public class SiteService {
 
         Site saveSite = repo.save(site);
         // Luu du lieu Thanh vien tham gia
-        involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), dto));
+        involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), site.getCode(), dto));
         // Send event notification
         sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
 

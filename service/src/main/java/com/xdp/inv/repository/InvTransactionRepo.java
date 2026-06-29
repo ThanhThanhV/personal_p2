@@ -26,9 +26,6 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     List<InvTransaction> findByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
 
-    @Deprecated
-    List<InvTransaction> findByCompanyIdAndItemId(Long cid, Long itemId);
-
     List<InvTransaction> findByCompanyIdAndItemCode(Long cid, String itemCode);
 
     List<InvTransaction> findByCompanyIdAndState(Long cid, String state);
@@ -465,13 +462,13 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     @Query("SELECT i FROM InvTransaction i" +
             "    WHERE i.companyId = :companyId " +
-            "       AND i.itemId = :itemId " +
+            "       AND i.itemCode = :itemCode " +
             "       AND (i.itemCode  LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
             "       AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
-    Page<InvTransaction> findByCompanyIdAndItemId(
+    Page<InvTransaction> findByCompanyIdAndItemCode(
             @Param("companyId") Long companyId,
-            @Param("itemId") Long itemId,
+            @Param("itemCode") String itemCode,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
             Pageable pageable

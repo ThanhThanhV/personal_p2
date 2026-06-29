@@ -34,8 +34,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
-                    LEFT JOIN Item it ON it.id = lt.itemId
-                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Item it ON it.code = lt.itemCode
+                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
                 WHERE lt.companyId = :cid
                   AND (
                       (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -63,8 +63,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("""
                 SELECT lt
                 FROM LotTransaction lt
-                    LEFT JOIN Item it ON it.id = lt.itemId
-                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Item it ON it.code = lt.itemCode
+                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
                 WHERE lt.companyId = :cid
                     AND (lt.invHeaderId = :invHeaderId)
                     AND (-1 IN :ignoreIds OR lt.id NOT IN (:ignoreIds))
@@ -92,8 +92,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 )
                 FROM LotTransaction lt
                     LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId
-                    LEFT JOIN Item it ON it.id = lt.itemId
-                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Item it ON it.code = lt.itemCode
+                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
                 WHERE lt.companyId = :cid
                     AND (lt.invHeaderId = :invHeaderId)
                 ORDER BY lt.createDate DESC
@@ -114,8 +114,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
-                    LEFT JOIN Item it ON it.id = lt.itemId
-                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Item it ON it.code = lt.itemCode
+                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
                 WHERE lt.companyId = :cid
                     AND (lt.invTransactionId IN :invTransactionIds)
                 ORDER BY lt.createDate DESC
@@ -168,8 +168,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
-                    LEFT JOIN Item it ON it.id = lt.itemId
-                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Item it ON it.code = lt.itemCode
+                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
                 WHERE lt.companyId = :cid
                     AND (lt.invHeaderId IN :headerIds)
                 ORDER BY lt.createDate DESC
@@ -239,18 +239,17 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                                                   @Param("warehouseId") Long warehouseId);*/
     @Query("""
                 SELECT
-                    la.lotCode AS lotCode,
-                    lot.code AS lotCode,
-                    lot.available AS quantity,
-                    la.unit AS unit,
-                    item.pricingMethod AS pricingMethod,
+                    lot.code            AS lotCode,
+                    lot.available       AS quantity,
+                    la.unit             AS unit,
+                    item.pricingMethod  AS pricingMethod,
                     CASE
                         WHEN item.pricingMethod = 'AVERAGE'
                             THEN COALESCE(is.averageCost, la.unitCostAtTime)
                         ELSE la.unitCostAtTime
-                    END AS unitCost,
-                    la.quantity AS pick,
-                    la.expiredDate AS expiredDate
+                    END                 AS unitCost,
+                    la.quantity         AS pick,
+                    la.expiredDate      AS expiredDate
                 FROM LotTransaction la
                     INNER JOIN InvHeader ih ON ih.id = la.invHeaderId
                     INNER JOIN LotMaster lot ON la.lotCode = lot.code

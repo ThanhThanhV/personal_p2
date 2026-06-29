@@ -90,16 +90,16 @@ public class InvTransactionController {
         }
     }
 
-    @GetMapping("/item/{itemId}")
+    @GetMapping("/item/{itemCode}")
     @Operation(summary = "Get all item transactions by item ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findByItemId(
+    public ResponseEntity<?> findByItemCode(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable ItemId") @PathVariable("itemId") Long itemId
+            @Parameter(description = "Path Variable Item Code") @PathVariable("itemCode") String itemCode
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invTransactionService.findByItemId(RequestContext.of(cid, uid), itemId));
+            return ResponseUtils.handlerSuccess(invTransactionService.findByItemCode(RequestContext.of(cid, uid), itemCode));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -138,19 +138,19 @@ public class InvTransactionController {
         }
     }
 
-    @GetMapping("/item/{itemId}/search")
+    @GetMapping("/item/{itemCode}/search")
     @Operation(summary = "Get all item transactions by item ID with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getAllByItemId(
+    public ResponseEntity<?> getAllByItemCode(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable ItemId") @PathVariable Long itemId,
+            @Parameter(description = "Path Variable ItemCode") @PathVariable String itemCode,
             @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
             @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invTransactionService.getAllByItemId(RequestContext.of(cid, uid), itemId, keyword, status, pageable));
+            return ResponseUtils.handlerSuccess(invTransactionService.getAllByItemCode(RequestContext.of(cid, uid), itemCode, keyword, status, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

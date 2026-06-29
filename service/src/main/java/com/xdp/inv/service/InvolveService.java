@@ -23,29 +23,29 @@ public class InvolveService {
 
     private final InvolveRepo involveRepo;
 
-    public void createInvolve(RequestContext context, String entity, Long entityId, Map<String, Map<String, Map<String, Object>>> involves) {
+    public void createInvolve(RequestContext context, String entity, Long entityId, String entityCode, Map<String, Map<String, Map<String, Object>>> involves) {
         if (involves != null && !involves.isEmpty()) {
-            List<Involve> involveList = Involve.of(context, entity, entityId, involves);
+            List<Involve> involveList = Involve.of(context, entity, entityId, entityCode, involves);
             involveRepo.saveAll(involveList);
         }
     }
 
     @Transactional
-    public void updateInvolves(RequestContext context,String entity, SiteDTO request) {
+    public void updateInvolves(RequestContext context, String entity, SiteDTO request) {
         //check involves
         if (request != null && request.getInvolves() != null && !request.getInvolves().isEmpty()) {
             Set<Involve> exitsInvolves = involveRepo.findByEntityAndEntityId(entity, request.getId());
-            List<Involve> newInvolves = Involve.of(context, entity,  request.getId(), request);
+            List<Involve> newInvolves = Involve.of(context, entity, request.getId(), request.getCode(), request);
             Map<String, Involve> existInvolveMapper = exitsInvolves.stream().collect(Collectors.toMap(Involve::getHashKey, involve -> involve));
             Map<String, Involve> newInvolveMapper = newInvolves.stream().collect(Collectors.toMap(Involve::getHashKey, involve -> involve));
             compareInvolves(existInvolveMapper, newInvolveMapper);
         }
     }
 
-    public void updateInvolve(RequestContext context, String entity, Long entityId, Map<String, Map<String, Map<String, Object>>> involves) {
+    public void updateInvolve(RequestContext context, String entity, Long entityId, String entityCode, Map<String, Map<String, Map<String, Object>>> involves) {
         if (involves != null && !involves.isEmpty()) {
             Set<Involve> exitsInvolves = involveRepo.findByEntityAndEntityId(entity, entityId);
-            List<Involve> newInvolves = Involve.of(context, entity, entityId, involves);
+            List<Involve> newInvolves = Involve.of(context, entity, entityId, entityCode, involves);
             Map<String, Involve> existInvolveMapper = exitsInvolves.stream().collect(Collectors.toMap(Involve::getHashKey, involve -> involve));
             Map<String, Involve> newInvolveMapper = newInvolves.stream().collect(Collectors.toMap(Involve::getHashKey, involve -> involve));
             compareInvolves(existInvolveMapper, newInvolveMapper);
@@ -54,7 +54,7 @@ public class InvolveService {
 
 
     @Transactional(readOnly = true)
-    public Set<Involve> findById(RequestContext context,String entity, Long id) {
+    public Set<Involve> findById(RequestContext context, String entity, Long id) {
         return involveRepo.findByEntityAndEntityId(entity, id);
     }
 

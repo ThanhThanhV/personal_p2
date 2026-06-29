@@ -301,8 +301,8 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<InvTransaction> findByItemId(RequestContext context, Long itemId) {
-        return invTransactionRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId);
+    public List<InvTransaction> findByItemCode(RequestContext context, String itemCode) {
+        return invTransactionRepo.findByCompanyIdAndItemCode(context.getCompanyId(), itemCode);
     }
 
     @Transactional(readOnly = true)
@@ -378,8 +378,8 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public Page<InvTransaction> getAllByItemId(RequestContext context, Long itemId, String keyword, Integer status, Pageable pageable) {
-        return invTransactionRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId, keyword, status, pageable);
+    public Page<InvTransaction> getAllByItemCode(RequestContext context, String itemCode, String keyword, Integer status, Pageable pageable) {
+        return invTransactionRepo.findByCompanyIdAndItemCode(context.getCompanyId(), itemCode, keyword, status, pageable);
     }
 
     @Transactional(readOnly = true)

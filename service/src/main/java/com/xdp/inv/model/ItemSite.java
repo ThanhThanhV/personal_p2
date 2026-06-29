@@ -50,7 +50,7 @@ public class ItemSite extends PersistableEntity<Long> {
 
     String unit;
 
-    Double available;
+    BigDecimal available;
 
     String type; // Type từ lot (available, po, so, etc.)
 

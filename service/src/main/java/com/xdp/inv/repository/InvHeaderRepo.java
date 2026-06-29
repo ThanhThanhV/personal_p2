@@ -166,7 +166,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                        (EXISTS (
                             SELECT 1
                             FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
+                            JOIN Site s ON s.code = i.entityCode
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
@@ -179,7 +179,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                             FROM InvTransaction it
                                             WHERE it.companyId = :cid
                                                 AND it.invHeaderId = ih.id
-                                                AND it.siteId = i.entityId
+                                                AND it.siteCode = i.entityCode
                                         )
                                     )
                                     OR (
@@ -189,7 +189,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                             FROM LotTransaction lt
                                             WHERE lt.companyId = :cid
                                                 AND lt.invHeaderId = ih.id
-                                                AND lt.siteId = i.entityId
+                                                AND lt.siteCode = i.entityCode
                                         )
                                     )
                                 )
@@ -355,7 +355,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                        (EXISTS (
                             SELECT 1
                             FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
+                            JOIN Site s ON s.code = i.entityCode
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
@@ -368,7 +368,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                             FROM InvTransaction it
                                             WHERE it.companyId = :cid
                                                 AND it.invHeaderId = ih.id
-                                                AND it.siteId = i.entityId
+                                                AND it.siteCode = i.entityCode
                                         )
                                     )
                                     OR (
@@ -378,7 +378,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                             FROM LotTransaction lt
                                             WHERE lt.companyId = :cid
                                                 AND lt.invHeaderId = ih.id
-                                                AND lt.siteId = i.entityId
+                                                AND lt.siteCode = i.entityCode
                                         )
                                     )
                                 )
@@ -458,7 +458,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                        (EXISTS (
                             SELECT 1
                             FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
+                            JOIN Site s ON s.code = i.entityCode
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
@@ -471,7 +471,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                             FROM InvTransaction it
                                             WHERE it.companyId = :cid
                                                 AND it.invHeaderId = ih.id
-                                                AND it.siteId = i.entityId
+                                                AND it.siteCode = i.entityCode
                                         )
                                     )
                                     OR (
@@ -481,7 +481,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                             FROM LotTransaction lt
                                             WHERE lt.companyId = :cid
                                                 AND lt.invHeaderId = ih.id
-                                                AND lt.siteId = i.entityId
+                                                AND lt.siteCode = i.entityCode
                                         )
                                     )
                                 )

@@ -277,15 +277,14 @@ public class LotService {
         return lotMasterRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), codes);
     }
 
-
     @Transactional(readOnly = true)
-    public List<LotMaster> getLotByIds(RequestContext context, Long warehouseId, Set<Long> ids) throws BusinessException {
-        return lotMasterRepo.getByIds(context.getCompanyId(), warehouseId, ids);
+    public List<LotMaster> getLotByIds(RequestContext context, String warehouseCode, Set<Long> ids) throws BusinessException {
+        return lotMasterRepo.getByIds(context.getCompanyId(), warehouseCode, ids);
     }
 
     @Transactional(readOnly = true)
-    public Stream<LotMaster> findByIds(RequestContext context, Long warehouseId, Set<Long> ids) throws BusinessException {
-        return lotMasterRepo.findByIds(context.getCompanyId(), warehouseId, ids);
+    public Stream<LotMaster> findByIds(RequestContext context, String warehouseCode, Set<Long> ids) throws BusinessException {
+        return lotMasterRepo.findByIds(context.getCompanyId(), warehouseCode, ids);
     }
 
     /**
@@ -566,7 +565,7 @@ public class LotService {
     @Transactional(readOnly = true)
     public Page<LotHistory> getLotFullHistory(RequestContext context, Long lotId, Pageable pageable) {
         LotMaster lotMaster = getLotById(context, lotId);
-        return lotHistoryRepo.findByLotMasterIdOrderByCreateDateDesc(lotMaster.getId(), pageable);
+        return lotHistoryRepo.findByLotCodeOrderByCreateDateDesc(lotMaster.getCode(), pageable);
     }
 
     /**

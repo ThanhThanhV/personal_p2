@@ -194,8 +194,8 @@ public class WarehouseLocationService {
     }
 
     @Transactional(readOnly = true)
-    public Page<WarehouseLocation> getPageByWarehouse(RequestContext context, Long warehouseId, String keyword, Integer status, Pageable pageable) {
-        return repo.findByCompanyIdAndWarehouseId(context.getCompanyId(), warehouseId, keyword, status, pageable);
+    public Page<WarehouseLocation> getPageByWarehouse(RequestContext context, String warehouseCode, String keyword, Integer status, Pageable pageable) {
+        return repo.findByCompanyIdAndWarehouseId(context.getCompanyId(), warehouseCode, keyword, status, pageable);
     }
 
     private void processPath(RequestContext context, WarehouseLocationDTO dto) {
@@ -306,7 +306,7 @@ public class WarehouseLocationService {
     }
 
     @Transactional(readOnly = true)
-    public List<WarehouseLocationDTO> getChildren(RequestContext context, Long warehouseId, Long parentId) {
+    public List<WarehouseLocationDTO> getChildren(RequestContext context, String warehouseCode, Long parentId) {
         Long companyId = context.getCompanyId();
         List<WarehouseLocation> locations;
 
@@ -314,9 +314,9 @@ public class WarehouseLocationService {
         if (parentId != null) {
             locations = repo.findByCompanyIdAndParentIdAndStatusOrderByCodeAsc(companyId, parentId, 1);
             parentCode = repo.findByCompanyIdAndId(companyId, parentId).map(WarehouseLocation::getCode).orElse(null);
-        } else if (warehouseId != null) {
-            locations = repo.findRootLocationsByWarehouse(companyId, warehouseId, 1);
-            parentCode = warehouseRepo.findByCompanyIdAndId(companyId, warehouseId).map(Warehouse::getCode).orElse(null);
+        } else if (warehouseCode != null) {
+            locations = repo.findRootLocationsByWarehouse(companyId, warehouseCode, 1);
+            parentCode = warehouseRepo.findByCompanyIdAndCode(companyId, warehouseCode).map(Warehouse::getCode).orElse(null);
         } else {
             return Collections.emptyList();
         }

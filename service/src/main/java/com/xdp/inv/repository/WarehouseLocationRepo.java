@@ -27,13 +27,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     List<WarehouseLocation> findByCompanyId(Long companyId);
 
-    @Deprecated
-    List<WarehouseLocation> findByCompanyIdAndWarehouseId(Long cid, Long warehouseId);
-
     List<WarehouseLocation> findByCompanyIdAndWarehouseCode(Long cid, String warehouseCode);
-
-    @Deprecated
-    List<WarehouseLocation> findByCompanyIdAndWarehouseIdIn(Long companyId, Set<Long> warehouseIds);
 
     List<WarehouseLocation> findByCompanyIdAndWarehouseCodeIn(Long companyId, Set<String> warehouseCodes);
 
@@ -47,7 +41,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             SELECT wl
             FROM WarehouseLocation wl
             WHERE wl.companyId = :companyId
-              AND wl.warehouseId = :warehouseId
+              AND wl.warehouseCode = :warehouseCode
               AND (
                     LOWER(
                         CONCAT(
@@ -62,7 +56,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             """)
     Page<WarehouseLocation> findByCompanyIdAndWarehouseId(
             @Param("companyId") Long companyId,
-            @Param("warehouseId") Long warehouseId,
+            @Param("warehouseCode") String warehouseCode,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
             Pageable pageable
@@ -298,14 +292,14 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             SELECT wl
             FROM WarehouseLocation wl
             WHERE wl.companyId = :companyId
-              AND wl.warehouseId = :warehouseId
+              AND wl.warehouseCode = :warehouseCode
               AND (wl.parentId = 0 OR wl.parentId IS NULL)
               AND wl.status = :status
             ORDER BY wl.code ASC
             """)
     List<WarehouseLocation> findRootLocationsByWarehouse(
             @Param("companyId") Long companyId,
-            @Param("warehouseId") Long warehouseId,
+            @Param("warehouseCode") String warehouseCode,
             @Param("status") Integer status
     );
 

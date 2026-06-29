@@ -27,7 +27,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     Stream<Warehouse> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
-    List<Warehouse> findByCompanyIdAndSiteId(Long cid, Long siteId);
+    List<Warehouse> findByCompanyIdAndSiteCode(Long cid, String siteCode);
 
     @Query("""
             SELECT w
@@ -69,7 +69,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
               AND (-1 = :status OR w.status = :status)
             ORDER BY w.createDate DESC
             """)
-    Page<Warehouse> searchBySiteId(
+    Page<Warehouse> searchBySiteCode(
             @Param("companyId") Long companyId,
             @Param("siteCode") String siteCode,
             @Param("keyword") String keyword,
@@ -100,13 +100,13 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
             SELECT
-                w.name AS name,
-                w.code AS code,
-                w.id AS id,
-                w.siteId AS siteId,
-                s.name AS siteName
+                w.name      AS name,
+                w.code      AS code,
+                w.id        AS id,
+                w.siteCode  AS siteCode,
+                s.name      AS siteName
             FROM Warehouse w
-            INNER JOIN Site s ON w.siteId = s.id
+            JOIN Site s ON w.siteCode = s.code
             WHERE w.companyId = :companyId
               AND w.id IN (:ids)
               AND w.status = :status
@@ -122,8 +122,9 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     @Query("""
             SELECT w
             FROM Warehouse w
+            JOIN Site s ON w.siteCode = s.code
             WHERE w.companyId = :companyId
-              AND w.siteId = :siteId
+              AND s.id = :siteId
               AND (-1 = :status OR w.status = :status)
             ORDER BY w.name, w.createDate DESC
             """)
@@ -138,7 +139,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             FROM Warehouse wh
             WHERE wh.companyId = :companyId
               AND (LOWER(CONCAT(COALESCE(wh.code, ''), COALESCE(wh.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
-              AND wh.siteId = :siteId
+              AND wh.siteCode = :siteCode
               AND wh.type IN (:types)
               AND (-1 = :status OR wh.status = :status)
             ORDER BY wh.name, wh.createDate DESC
@@ -153,7 +154,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.maxLocationType, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteCode, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
@@ -169,7 +170,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.maxLocationType, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteCode, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
@@ -185,13 +186,14 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.maxLocationType, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteCode, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
                 FROM Warehouse wh
+                INNER JOIN Site s ON wh.siteCode = s.code
                 WHERE wh.companyId = :cid
-                  AND (wh.siteId IN :siteIds)
+                  AND (s.id IN :siteIds)
                 ORDER BY wh.createDate ASC
             """)
     Stream<WarehouseDTO> getBySiteIds(
@@ -201,7 +203,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.maxLocationType, wh.status
+                    wh.id, wh.code, wh.name, wh.type, wh.siteCode, wh.maxLocationType, wh.status
                 )
                 FROM Warehouse wh
                 WHERE wh.companyId = :cid
@@ -220,10 +222,11 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     w.name      AS name,
                     w.code      AS code,
                     w.id        AS id,
-                    w.siteId    AS siteId,
+                    s.id        AS siteId,
+                    w.siteCode  AS siteCode,
                     s.name      AS siteName
                 FROM Warehouse w
-                    INNER JOIN Site s ON w.siteId = s.id
+                INNER JOIN Site s ON w.siteCode = s.code
                 WHERE w.companyId = :cid
                     AND ('#' IN (:types) OR w.type IN (:types))
                 ORDER BY w.name, w.createDate DESC
@@ -244,14 +247,15 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     @Query("""
             SELECT w
             FROM Warehouse w
+            INNER JOIN Site s ON w.siteCode = s.code
             WHERE w.companyId = :companyId
-              AND (w.siteId in :siteId)
+              AND (s.id IN :siteIds)
               AND (-1 = :status OR w.status = :status)
             ORDER BY w.name, w.createDate DESC
             """)
     Stream<Warehouse> findByCompanyIdAndSiteIdInAndStatus(
             @Param("companyId") Long companyId,
-            @Param("siteId") List<Long> siteId,
+            @Param("siteIds") List<Long> siteIds,
             @Param("status") Integer status
     );
 

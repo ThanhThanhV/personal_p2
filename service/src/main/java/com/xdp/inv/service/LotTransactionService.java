@@ -96,7 +96,7 @@ public class LotTransactionService {
     @Transactional(readOnly = true)
     public List<LotHistoryDTO> getLotLineage(RequestContext context, String lotCode) {
         LotMaster lotMaster = lotService.getLotByCode(context, lotCode);
-        List<LotHistory> lineageList = lotHistoryRepo.findLotLineage(context.getCompanyId(), lotMaster.getId());
+        List<LotHistory> lineageList = lotHistoryRepo.findLotLineage(context.getCompanyId(), lotMaster.getCode());
         if (ObjectUtils.isEmpty(lineageList)) {
             return Collections.emptyList();
         }
@@ -104,7 +104,6 @@ public class LotTransactionService {
                 .map(entity -> MapperUtils.copy(entity, new LotHistoryDTO()))
                 .collect(Collectors.toList());
     }
-
 
     @Transactional
     public Map<String, Object> testCalculate(RequestContext context, Long invHeaderId) {

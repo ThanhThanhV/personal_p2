@@ -43,7 +43,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.updateBy AS updateBy,
                     ia.modifiedDate AS modifiedDate
                 FROM InvAudit ia
-                LEFT JOIN Involve i ON i.entityId = ia.id AND i.role = 'admin'
+                LEFT JOIN Involve i ON i.entityCode = ia.code AND i.role = 'admin'
                 WHERE ia.companyId = :cid
                   AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))
@@ -57,7 +57,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                        (EXISTS (
                             SELECT 1
                             FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
+                            JOIN Site s ON s.code = i.entityCode
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND (s.code = ia.siteCode)
@@ -124,7 +124,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.updateBy AS updateBy,
                     ia.modifiedDate AS modifiedDate
                 FROM InvAudit ia
-                LEFT JOIN Involve i ON i.entityId = ia.id AND i.role = 'admin'
+                LEFT JOIN Involve i ON i.entityCode = ia.code AND i.role = 'admin'
                 WHERE ia.companyId = :cid
                   AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))
@@ -206,10 +206,10 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                        (EXISTS (
                             SELECT 1
                             FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
+                            JOIN Site s ON s.code = i.entityCode
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
-                            	AND (i.entityId = ia.siteId)
+                            	AND (i.entityCode = ia.siteCode)
                             	AND i.involveId = :uid
                             	AND (
                             		i.role = 'admin'
