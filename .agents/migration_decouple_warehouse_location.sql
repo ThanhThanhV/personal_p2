@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS scm_inv_service.warehouse_location (
     id BIGINT PRIMARY KEY,
     warehouse_id BIGINT NOT NULL,
     warehouse_code VARCHAR(100),
-    parent_id BIGINT DEFAULT 0,
+    parent_code VARCHAR(100),
     code VARCHAR(100) NOT NULL,
     name VARCHAR(255) NOT NULL,
     type VARCHAR(50) NOT NULL,
@@ -32,14 +32,16 @@ CREATE TABLE IF NOT EXISTS scm_inv_service.warehouse_location (
 
 -- Ensure correct columns exist if the table was created previously without them
 ALTER TABLE scm_inv_service.warehouse_location ADD COLUMN IF NOT EXISTS warehouse_code VARCHAR(100);
+ALTER TABLE scm_inv_service.warehouse_location ADD COLUMN IF NOT EXISTS parent_code VARCHAR(100);
 ALTER TABLE scm_inv_service.warehouse_location ADD COLUMN IF NOT EXISTS version BIGINT DEFAULT 0;
+ALTER TABLE scm_inv_service.warehouse_location DROP COLUMN IF EXISTS parent_id;
 
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS warehouse_location_idx_code ON scm_inv_service.warehouse_location (company_id, code);
 CREATE INDEX IF NOT EXISTS warehouse_location_idx_name ON scm_inv_service.warehouse_location (company_id, name);
 CREATE INDEX IF NOT EXISTS warehouse_location_idx_type ON scm_inv_service.warehouse_location (company_id, type);
 CREATE INDEX IF NOT EXISTS warehouse_location_idx_warehouse ON scm_inv_service.warehouse_location (company_id, warehouse_id);
-CREATE INDEX IF NOT EXISTS warehouse_location_idx_parent ON scm_inv_service.warehouse_location (company_id, parent_id);
+CREATE INDEX IF NOT EXISTS warehouse_location_idx_parent_code ON scm_inv_service.warehouse_location (company_id, parent_code);
 CREATE INDEX IF NOT EXISTS warehouse_location_idx_status ON scm_inv_service.warehouse_location (company_id, status);
 
 -- ============================================================================
@@ -79,7 +81,7 @@ INSERT INTO scm_inv_service.warehouse_location (
     version,
     warehouse_id,
     warehouse_code,
-    parent_id,
+    parent_code,
     code,
     name,
     type,
@@ -103,14 +105,11 @@ SELECT
     w.version,
     tree.root_warehouse_id AS warehouse_id,
     tree.root_warehouse_code AS warehouse_code,
-    -- If the parent is a warehouse node (the root), new parent_id should be 0. Otherwise it is the old parent_id
-    COALESCE(
-        CASE 
-            WHEN p.type = 'warehouse' THEN 0 
-            ELSE w.parent_id 
-        END, 
-        0
-    ) AS parent_id,
+    -- If the parent is a warehouse node (the root), parent_code is NULL. Otherwise, it is the parent node's code.
+    CASE 
+        WHEN p.type = 'warehouse' THEN NULL 
+        ELSE p.code 
+    END AS parent_code,
     w.code,
     w.name,
     w.type,

@@ -243,3 +243,24 @@ WHERE w.site_id = s.id
 -- Step 3: Create index if needed
 CREATE INDEX IF NOT EXISTS warehouse_idx_site_code ON scm_inv_service.warehouse (company_id, site_code);
 
+
+-- ============================================================================
+-- 11. TABLE: warehouse_location (parent_code update)
+-- ============================================================================
+
+-- Step 1: Add new column parent_code if not exists
+ALTER TABLE scm_inv_service.warehouse_location ADD COLUMN IF NOT EXISTS parent_code VARCHAR(100);
+
+-- Step 2: Populate parent_code from parent_id within warehouse_location
+UPDATE scm_inv_service.warehouse_location wl
+SET parent_code = parent.code
+FROM scm_inv_service.warehouse_location parent
+WHERE wl.parent_id = parent.id
+  AND wl.parent_code IS NULL;
+
+-- Step 3: Create index for parent_code if not exists
+CREATE INDEX IF NOT EXISTS warehouse_location_idx_parent_code ON scm_inv_service.warehouse_location (company_id, parent_code);
+
+-- (Optional) Step 4: Drop old parent_id column after verifying data
+-- ALTER TABLE scm_inv_service.warehouse_location DROP COLUMN IF EXISTS parent_id;
+
