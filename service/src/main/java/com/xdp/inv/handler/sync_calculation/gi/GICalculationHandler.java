@@ -260,10 +260,10 @@ public class GICalculationHandler
     private Map<String, List<LotMasterDTO>> loadLotMasterData(
             RequestContext context,
             InvHeaderDTO header,
-            Set<String> lotIds,
-            Set<String> itemIds,
-            Set<String> siteIds,
-            Set<String> warehouseIds
+            Set<String> lotCodes,
+            Set<String> itemCodes,
+            Set<String> siteCodes,
+            Set<String> warehouseCodes
     ) {
         boolean checkApp = false;
 
@@ -275,13 +275,13 @@ public class GICalculationHandler
         }
 
         return checkApp
-                ? lotService.getLotMasterDTOGroupByMap(context, lotIds)
+                ? lotService.getLotMasterDTOGroupByMap(context, lotCodes)
                 : lotService.getLotMasterDTOGroupByMap(
                 context,
-                Set.of("-1"),
-                itemIds,
-                siteIds,
-                warehouseIds
+                Set.of("#"),
+                itemCodes,
+                siteCodes,
+                warehouseCodes
         );
     }
 
@@ -799,7 +799,7 @@ public class GICalculationHandler
         // Map thong tin LotMasterDTO theo key: unit + itemId + siteId + warehouseId
         Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = checkApp
                 ? lotService.getLotMasterDTOGroupByMap(context, lotIds)
-                : lotService.getLotMasterDTOGroupByMap(context, Set.of("-1"), itemIds, siteIds, warehouseIds);
+                : lotService.getLotMasterDTOGroupByMap(context, Set.of("#"), itemIds, siteIds, warehouseIds);
 
         if (ObjectUtils.isEmpty(lotMasterDTOGroupByMap)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);

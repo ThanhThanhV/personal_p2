@@ -20,10 +20,6 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseSearch extends BasicSearch {
 
-    @Schema(description = "ID nhà máy / chi nhánh")
-    @Deprecated
-    Long siteId;
-
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 

@@ -653,7 +653,7 @@ public class ItemWarehouseService {
 
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> listAll(RequestContext context) {
-        Set<String> wildcardString = Set.of("-1");
+        Set<String> wildcardString = Set.of("#");
         Set<Long> wildcardLong = Set.of(-1L);
         try (Stream<ItemWarehouseResponse> stream =
                      itemWarehouseRepo.findByContext(context.getCompanyId(), wildcardString, wildcardString, wildcardString, wildcardString, wildcardLong, wildcardLong)) {

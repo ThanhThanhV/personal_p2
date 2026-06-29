@@ -122,15 +122,14 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     @Query("""
             SELECT w
             FROM Warehouse w
-            JOIN Site s ON w.siteCode = s.code
             WHERE w.companyId = :companyId
-              AND s.id = :siteId
+              AND w.siteCode = :siteCode
               AND (-1 = :status OR w.status = :status)
             ORDER BY w.name, w.createDate DESC
             """)
-    Stream<Warehouse> findByCompanyIdAndSiteIdAndStatus(
+    Stream<Warehouse> findByCompanyIdAndSiteCodeAndStatus(
             @Param("companyId") Long companyId,
-            @Param("siteId") Long siteId,
+            @Param("siteCode") String siteCode,
             @Param("status") Integer status
     );
 

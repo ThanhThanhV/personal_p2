@@ -82,8 +82,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.companyId as companyId, wh.warehouseCode as warehouseCode,
                 SUM(wh.available) as available
             FROM Item i
-                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode 
-            WHERE i.companyId = :companyId and i.status =1 and i.code = :itemCode AND ('-1' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
+                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode
+            WHERE i.companyId = :companyId and i.status =1 and i.code = :itemCode AND ('#' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
               AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod, i.companyId, wh.warehouseCode
             ORDER BY i.name DESC
@@ -105,9 +105,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.cogsAccount as cogsAccount
             
             FROM Item i
-                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode 
+                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode
                 inner join Category  c on c.id=i.goodsGroupId
-            WHERE i.companyId = :companyId and i.status =1 AND ('-1' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
+            WHERE i.companyId = :companyId and i.status =1 AND ('#' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
               AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId, wh.warehouseCode
             ORDER BY i.name DESC
@@ -125,7 +125,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.unit as unit
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode
-            WHERE i.companyId = :companyId and i.status =1 AND ('-1' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
+            WHERE i.companyId = :companyId and i.status =1 AND ('#' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
               AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId, wh.warehouseCode
             ORDER BY i.name DESC

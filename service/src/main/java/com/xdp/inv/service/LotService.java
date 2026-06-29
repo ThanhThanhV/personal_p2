@@ -138,11 +138,11 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public Page<LotMasterResponse> search(RequestContext context, LotSearch search, Pageable pageable) {
-        if (ObjectUtils.isNotEmpty(search.getSiteCode()) && !"-1".equals(search.getSiteCode())) {
+        if (ObjectUtils.isNotEmpty(search.getSiteCode()) && !"#".equals(search.getSiteCode())) {
             search.setSiteCodes(Set.of(search.getSiteCode()));
         }
 
-        if (ObjectUtils.isNotEmpty(search.getWarehouseCode()) && !"-1".equals(search.getWarehouseCode())) {
+        if (ObjectUtils.isNotEmpty(search.getWarehouseCode()) && !"#".equals(search.getWarehouseCode())) {
             search.setWarehouseCodes(Set.of(search.getWarehouseCode()));
         }
 

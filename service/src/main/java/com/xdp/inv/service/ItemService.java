@@ -496,7 +496,7 @@ public class ItemService {
             CostItemSearch search, Pageable pageable
     ) {
         ItemWarehouseResponse itemWarehouse = itemWarehouseRepo.getItemWareHouseBy(
-                context.getCompanyId(), "-1", locationCode, search.getItemCode()
+                context.getCompanyId(), "#", locationCode, search.getItemCode()
         ).orElse(null);
 
         if (ObjectUtils.isEmpty(itemWarehouse)) {
