@@ -185,3 +185,43 @@ UPDATE scm_inv_service.lot_master lm SET location_code = wl.code FROM scm_inv_se
 UPDATE scm_inv_service.lot_master SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
 UPDATE scm_inv_service.lot_master lm SET site_code = s.code FROM scm_inv_service.site s WHERE lm.site_id = s.id AND lm.site_code IS NULL;
 
+
+-- ============================================================================
+-- 8. TABLE: inv_transaction
+-- ============================================================================
+
+-- Step 1: Add new columns to inv_transaction table
+ALTER TABLE scm_inv_service.inv_transaction ADD COLUMN IF NOT EXISTS item_code VARCHAR(255);
+ALTER TABLE scm_inv_service.inv_transaction ADD COLUMN IF NOT EXISTS warehouse_code VARCHAR(255);
+ALTER TABLE scm_inv_service.inv_transaction ADD COLUMN IF NOT EXISTS location_code VARCHAR(255);
+ALTER TABLE scm_inv_service.inv_transaction ADD COLUMN IF NOT EXISTS site_code VARCHAR(255);
+ALTER TABLE scm_inv_service.inv_transaction ADD COLUMN IF NOT EXISTS lot_code VARCHAR(255);
+
+-- Step 2: Populate code-based columns from old ID columns
+UPDATE scm_inv_service.inv_transaction t SET item_code = i.code FROM scm_inv_service.item i WHERE t.item_id = i.id AND t.item_code IS NULL;
+UPDATE scm_inv_service.inv_transaction t SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE t.warehouse_id = w.id AND t.warehouse_code IS NULL;
+UPDATE scm_inv_service.inv_transaction t SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE t.location_id = wl.id AND t.location_code IS NULL;
+UPDATE scm_inv_service.inv_transaction SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+UPDATE scm_inv_service.inv_transaction t SET site_code = s.code FROM scm_inv_service.site s WHERE t.site_id = s.id AND t.site_code IS NULL;
+UPDATE scm_inv_service.inv_transaction t SET lot_code = lm.code FROM scm_inv_service.lot_master lm WHERE t.lot_id = lm.id AND t.lot_code IS NULL;
+
+
+-- ============================================================================
+-- 9. TABLE: lot_transaction
+-- ============================================================================
+
+-- Step 1: Add new columns to lot_transaction table
+ALTER TABLE scm_inv_service.lot_transaction ADD COLUMN IF NOT EXISTS item_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_transaction ADD COLUMN IF NOT EXISTS warehouse_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_transaction ADD COLUMN IF NOT EXISTS location_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_transaction ADD COLUMN IF NOT EXISTS site_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_transaction ADD COLUMN IF NOT EXISTS lot_code VARCHAR(255);
+
+-- Step 2: Populate code-based columns from old ID columns
+UPDATE scm_inv_service.lot_transaction lt SET item_code = i.code FROM scm_inv_service.item i WHERE lt.item_id = i.id AND lt.item_code IS NULL;
+UPDATE scm_inv_service.lot_transaction lt SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE lt.warehouse_id = w.id AND lt.warehouse_code IS NULL;
+UPDATE scm_inv_service.lot_transaction lt SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE lt.location_id = wl.id AND lt.location_code IS NULL;
+UPDATE scm_inv_service.lot_transaction SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+UPDATE scm_inv_service.lot_transaction lt SET site_code = s.code FROM scm_inv_service.site s WHERE lt.site_id = s.id AND lt.site_code IS NULL;
+UPDATE scm_inv_service.lot_transaction lt SET lot_code = lm.code FROM scm_inv_service.lot_master lm WHERE lt.lot_id = lm.id AND lt.lot_code IS NULL;
+

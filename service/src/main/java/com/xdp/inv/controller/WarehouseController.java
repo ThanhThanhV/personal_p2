@@ -174,17 +174,17 @@ public class WarehouseController {
         }
     }
 
-    @GetMapping("/site/{siteId}")
+    @GetMapping("/site/{siteCode}")
     @Operation(summary = "Get all warehouses by site ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findBySiteId(
+    public ResponseEntity<?> findBySiteCode(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable SiteID") @PathVariable Long siteId,
+            @Parameter(description = "Path Variable SiteCode") @PathVariable String siteCode,
             @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.findBySiteId(RequestContext.of(cid, uid), siteId, status));
+            return ResponseUtils.handlerSuccess(warehouseService.findBySiteCode(RequestContext.of(cid, uid), siteCode, status));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
