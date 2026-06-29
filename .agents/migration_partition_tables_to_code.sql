@@ -264,3 +264,27 @@ CREATE INDEX IF NOT EXISTS warehouse_location_idx_parent_code ON scm_inv_service
 -- (Optional) Step 4: Drop old parent_id column after verifying data
 -- ALTER TABLE scm_inv_service.warehouse_location DROP COLUMN IF EXISTS parent_id;
 
+
+-- ============================================================================
+-- 12. TABLE: item_warehouse
+-- ============================================================================
+
+-- Step 1: Add new columns to item_warehouse table
+ALTER TABLE scm_inv_service.item_warehouse ADD COLUMN IF NOT EXISTS item_code VARCHAR(255);
+ALTER TABLE scm_inv_service.item_warehouse ADD COLUMN IF NOT EXISTS warehouse_code VARCHAR(255);
+ALTER TABLE scm_inv_service.item_warehouse ADD COLUMN IF NOT EXISTS location_code VARCHAR(255);
+ALTER TABLE scm_inv_service.item_warehouse ADD COLUMN IF NOT EXISTS site_code VARCHAR(255);
+
+-- Step 2: Populate code-based columns from old ID columns
+UPDATE scm_inv_service.item_warehouse iw SET item_code = i.code FROM scm_inv_service.item i WHERE iw.item_id = i.id AND iw.item_code IS NULL;
+UPDATE scm_inv_service.item_warehouse iw SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE iw.warehouse_id = w.id AND iw.warehouse_code IS NULL;
+UPDATE scm_inv_service.item_warehouse iw SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE iw.location_id = wl.id AND iw.location_code IS NULL;
+UPDATE scm_inv_service.item_warehouse SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+UPDATE scm_inv_service.item_warehouse iw SET site_code = s.code FROM scm_inv_service.site s WHERE iw.site_id = s.id AND iw.site_code IS NULL;
+
+-- Step 3: Create indexes if needed
+CREATE INDEX IF NOT EXISTS idx_item_wh_item_code ON scm_inv_service.item_warehouse(company_id, item_code);
+CREATE INDEX IF NOT EXISTS idx_item_wh_warehouse_code ON scm_inv_service.item_warehouse(company_id, warehouse_code);
+CREATE INDEX IF NOT EXISTS idx_item_wh_location_code ON scm_inv_service.item_warehouse(company_id, location_code);
+CREATE INDEX IF NOT EXISTS idx_item_wh_site_code ON scm_inv_service.item_warehouse(company_id, site_code);
+
