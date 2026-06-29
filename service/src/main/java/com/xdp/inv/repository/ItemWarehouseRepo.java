@@ -676,6 +676,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             WHERE iw.company_id = :cid
               AND iw.status = 1
               AND (-1 IN (:itemIds)       OR iw.item_id      IN (:itemIds))
+              AND ('#' IN (:itemCodes)    OR i.code          IN (:itemCodes))
               AND (-1 IN (:warehouseIds)  OR iw.warehouse_id IN (:warehouseIds))
               AND (-1 IN (:siteIds)       OR iw.site_id      IN (:siteIds))
               AND (-1 IN (:locationIds)   OR iw.location_id  IN (:locationIds))
@@ -685,6 +686,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     Stream<ItemWarehouseResponse> findByContext(
             @Param("cid") Long cid,
             @Param("itemIds") Set<Long> itemIds,
+            @Param("itemCodes") Set<String> itemCodes,
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("siteIds") Set<Long> siteIds,
             @Param("locationIds") Set<Long> locationIds,
