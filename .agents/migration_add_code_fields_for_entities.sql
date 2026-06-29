@@ -129,6 +129,8 @@ SET location_code = loc.code
 FROM scm_inv_service.warehouse_location loc
 WHERE t.location_id = loc.id AND t.location_code IS NULL;
 
+UPDATE scm_inv_service.inv_transaction SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+
 UPDATE scm_inv_service.inv_transaction t
 SET site_code = s.code
 FROM scm_inv_service.site s
@@ -160,6 +162,8 @@ SET location_code = loc.code
 FROM scm_inv_service.warehouse_location loc
 WHERE iw.location_id = loc.id AND iw.location_code IS NULL;
 
+UPDATE scm_inv_service.item_warehouse SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+
 UPDATE scm_inv_service.item_warehouse iw
 SET site_code = s.code
 FROM scm_inv_service.site s
@@ -187,6 +191,8 @@ SET location_code = loc.code
 FROM scm_inv_service.warehouse_location loc
 WHERE lm.location_id = loc.id AND lm.location_code IS NULL;
 
+UPDATE scm_inv_service.lot_master SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+
 UPDATE scm_inv_service.lot_master lm
 SET site_code = s.code
 FROM scm_inv_service.site s
@@ -212,6 +218,8 @@ UPDATE scm_inv_service.lot_history lh
 SET location_code = loc.code
 FROM scm_inv_service.warehouse_location loc
 WHERE lh.location_id = loc.id AND lh.location_code IS NULL;
+
+UPDATE scm_inv_service.lot_history SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
 
 -- 6. Bảng inv_audit (Kiểm kê kho)
 UPDATE scm_inv_service.inv_audit ia
@@ -240,6 +248,8 @@ SET location_code = loc.code
 FROM scm_inv_service.warehouse_location loc
 WHERE iwa.location_id = loc.id AND iwa.location_code IS NULL;
 
+UPDATE scm_inv_service.item_warehouse_allocation SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+
 UPDATE scm_inv_service.item_warehouse_allocation iwa
 SET site_code = s.code
 FROM scm_inv_service.site s
@@ -260,6 +270,8 @@ UPDATE scm_inv_service.item_warehouse_history iwh
 SET location_code = loc.code
 FROM scm_inv_service.warehouse_location loc
 WHERE iwh.location_id = loc.id AND iwh.location_code IS NULL;
+
+UPDATE scm_inv_service.item_warehouse_history SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
 
 UPDATE scm_inv_service.item_warehouse_history iwh
 SET site_code = s.code
@@ -292,6 +304,8 @@ SET location_code = loc.code
 FROM scm_inv_service.warehouse_location loc
 WHERE lt.location_id = loc.id AND lt.location_code IS NULL;
 
+UPDATE scm_inv_service.lot_transaction SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+
 -- 10. Bảng warehouse_monthly_summary (Tổng hợp kho hàng tháng)
 UPDATE scm_inv_service.warehouse_monthly_summary wms
 SET site_code = s.code
@@ -307,6 +321,8 @@ UPDATE scm_inv_service.warehouse_monthly_summary wms
 SET location_code = loc.code
 FROM scm_inv_service.warehouse_location loc
 WHERE wms.location_id = loc.id AND wms.location_code IS NULL;
+
+UPDATE scm_inv_service.warehouse_monthly_summary SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
 
 UPDATE scm_inv_service.warehouse_monthly_summary wms
 SET item_code = i.code

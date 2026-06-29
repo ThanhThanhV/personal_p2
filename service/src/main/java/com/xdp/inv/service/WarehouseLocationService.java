@@ -154,15 +154,37 @@ public class WarehouseLocationService {
     public WarehouseLocation update(RequestContext context, Long id, WarehouseLocationDTO dto) {
         WarehouseLocation location = findById(context, id);
         Long oldParentId = location.getParentId();
+        String oldName = location.getName();
+        String oldCode = location.getCode();
         valid(context, dto);
-        if (ObjectUtils.isEmpty(dto.getPathCode())) {
-            processPath(context, dto);
-        }
+        processPath(context, dto);
         location.update(context, dto);
         if (!Objects.equals(oldParentId, location.getParentId())) {
             updateHierarchyFields(context, location);
         }
-        return repo.save(location);
+        WarehouseLocation updated = repo.save(location);
+        if (!Objects.equals(oldParentId, dto.getParentId())
+                || !Objects.equals(oldName, dto.getName())
+                || !Objects.equals(oldCode, dto.getCode())) {
+            updateDescendantsPaths(context, updated);
+        }
+        return updated;
+    }
+
+    @Transactional
+    protected void updateDescendantsPaths(RequestContext context, WarehouseLocation parent) {
+        List<WarehouseLocation> children = repo.findByCompanyIdAndParentId(context.getCompanyId(), parent.getId());
+        for (WarehouseLocation child : children) {
+            WarehouseLocationDTO childDto = new WarehouseLocationDTO();
+            childDto.setCode(child.getCode());
+            childDto.setName(child.getName());
+            childDto.setParentId(child.getParentId());
+            processPath(context, childDto);
+            child.setPathCode(childDto.getPathCode());
+            child.setPathName(childDto.getPathName());
+            repo.save(child);
+            updateDescendantsPaths(context, child);
+        }
     }
 
     @Transactional

@@ -26,6 +26,7 @@ UPDATE scm_inv_service.lot_history lh SET site_code = s.code FROM scm_inv_servic
 UPDATE scm_inv_service.lot_history lh SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE lh.warehouse_id = w.id AND lh.warehouse_code IS NULL;
 UPDATE scm_inv_service.lot_history lh SET item_code = i.code FROM scm_inv_service.item i WHERE lh.item_id = i.id AND lh.item_code IS NULL;
 UPDATE scm_inv_service.lot_history lh SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE lh.location_id = wl.id AND lh.location_code IS NULL;
+UPDATE scm_inv_service.lot_history SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
 UPDATE scm_inv_service.lot_history lh SET lot_code = lm.code FROM scm_inv_service.lot_master lm WHERE lm.id = lh.lot_master_id AND lh.lot_code IS NULL;
 
 -- Step 4: Create new code-based indexes on the parent table
@@ -59,6 +60,7 @@ UPDATE scm_inv_service.item_warehouse_history iwh SET site_code = s.code FROM sc
 UPDATE scm_inv_service.item_warehouse_history iwh SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE iwh.warehouse_id = w.id AND iwh.warehouse_code IS NULL;
 UPDATE scm_inv_service.item_warehouse_history iwh SET item_code = i.code FROM scm_inv_service.item i WHERE iwh.item_id = i.id AND iwh.item_code IS NULL;
 UPDATE scm_inv_service.item_warehouse_history iwh SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE iwh.location_id = wl.id AND iwh.location_code IS NULL;
+UPDATE scm_inv_service.item_warehouse_history SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
 
 -- Step 4: Create new code-based indexes on the parent table
 CREATE INDEX IF NOT EXISTS item_warehouse_history_idx_main ON scm_inv_service.item_warehouse_history (company_id, trans_date, site_code, warehouse_code, item_code);
@@ -115,6 +117,7 @@ ALTER TABLE scm_inv_service.warehouse_monthly_summary ADD COLUMN IF NOT EXISTS i
 UPDATE scm_inv_service.warehouse_monthly_summary wms SET site_code = s.code FROM scm_inv_service.site s WHERE wms.site_id = s.id AND wms.site_code IS NULL;
 UPDATE scm_inv_service.warehouse_monthly_summary wms SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE wms.warehouse_id = w.id AND wms.warehouse_code IS NULL;
 UPDATE scm_inv_service.warehouse_monthly_summary wms SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE wms.location_id = wl.id AND wms.location_code IS NULL;
+UPDATE scm_inv_service.warehouse_monthly_summary SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
 UPDATE scm_inv_service.warehouse_monthly_summary wms SET item_code = i.code FROM scm_inv_service.item i WHERE wms.item_id = i.id AND wms.item_code IS NULL;
 
 -- Step 4: Create new code-based unique constraint and indexes on the parent table
@@ -124,4 +127,61 @@ CREATE INDEX IF NOT EXISTS warehouse_monthly_summary_idx_item ON scm_inv_service
 CREATE INDEX IF NOT EXISTS warehouse_monthly_summary_idx_warehouse ON scm_inv_service.warehouse_monthly_summary (company_id, warehouse_code, month_date);
 CREATE INDEX IF NOT EXISTS warehouse_monthly_summary_idx_location ON scm_inv_service.warehouse_monthly_summary (company_id, warehouse_code, location_code, month_date);
 CREATE INDEX IF NOT EXISTS warehouse_monthly_summary_idx_site ON scm_inv_service.warehouse_monthly_summary (company_id, site_code, month_date);
+
+
+-- ============================================================================
+-- 5. TABLE: involve
+-- ============================================================================
+
+-- Step 1: Drop old entity_code indexes if necessary
+DROP INDEX IF EXISTS scm_inv_service.involve_entity_type_idx;
+DROP INDEX IF EXISTS scm_inv_service.involve_entity_role_idx;
+
+-- Step 2: Add entity_code column to involve table
+ALTER TABLE scm_inv_service.involve ADD COLUMN IF NOT EXISTS entity_code VARCHAR(255);
+
+-- Step 3: Populate entity_code from site code where entity is 'Site'
+UPDATE scm_inv_service.involve i
+SET entity_code = s.code
+FROM scm_inv_service.site s
+WHERE i.entity_id = s.id
+  AND i.entity = 'Site'
+  AND i.entity_code IS NULL;
+
+-- Step 4: Create new code-based indexes on the involve table
+CREATE INDEX IF NOT EXISTS involve_entity_type_idx ON scm_inv_service.involve (company_id, entity_code, involve_type);
+CREATE INDEX IF NOT EXISTS involve_entity_role_idx ON scm_inv_service.involve (company_id, entity_code, role);
+
+
+-- ============================================================================
+-- 6. TABLE: item_exchange
+-- ============================================================================
+
+-- Step 1: Add new column item_code to item_exchange table
+ALTER TABLE scm_inv_service.item_exchange ADD COLUMN IF NOT EXISTS item_code VARCHAR(255);
+
+-- Step 2: Populate item_code from item table based on item_id
+UPDATE scm_inv_service.item_exchange ie
+SET item_code = i.code
+FROM scm_inv_service.item i
+WHERE ie.item_id = i.id
+  AND ie.item_code IS NULL;
+
+
+-- ============================================================================
+-- 7. TABLE: lot_master
+-- ============================================================================
+
+-- Step 1: Add new columns to lot_master table
+ALTER TABLE scm_inv_service.lot_master ADD COLUMN IF NOT EXISTS item_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_master ADD COLUMN IF NOT EXISTS warehouse_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_master ADD COLUMN IF NOT EXISTS location_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_master ADD COLUMN IF NOT EXISTS site_code VARCHAR(255);
+
+-- Step 2: Populate code-based columns from old ID columns
+UPDATE scm_inv_service.lot_master lm SET item_code = i.code FROM scm_inv_service.item i WHERE lm.item_id = i.id AND lm.item_code IS NULL;
+UPDATE scm_inv_service.lot_master lm SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE lm.warehouse_id = w.id AND lm.warehouse_code IS NULL;
+UPDATE scm_inv_service.lot_master lm SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE lm.location_id = wl.id AND lm.location_code IS NULL;
+UPDATE scm_inv_service.lot_master SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+UPDATE scm_inv_service.lot_master lm SET site_code = s.code FROM scm_inv_service.site s WHERE lm.site_id = s.id AND lm.site_code IS NULL;
 

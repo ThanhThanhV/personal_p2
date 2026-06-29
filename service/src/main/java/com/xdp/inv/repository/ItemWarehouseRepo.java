@@ -370,7 +370,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     FROM {h-schema}item_warehouse iw
                     INNER JOIN {h-schema}item i ON i.code = iw.item_code
                     WHERE iw.company_id   = :cid
-                      AND ('-1' = :warehouseCode OR iw.warehouse_code = :warehouseCode)
+                      AND ('#' = :warehouseCode OR iw.warehouse_code = :warehouseCode)
                       AND iw.location_code  = :locationCode
                       AND iw.item_code      = :itemCode
                     GROUP BY

@@ -183,29 +183,14 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                         lot.unit_cost AS unitCost,
                         lot.status AS status,
                         CASE
-                            WHEN w.path_name IS NOT NULL THEN
-                                CASE
-                                    WHEN POSITION('||' IN w.path_name) > 0 THEN
-                                        -- Lấy phần sau || đầu tiên, thay các || còn lại bằng ' > ', rồi nối ' > ' + w.name
-                                        CONCAT(
-                                            REPLACE(
-                                                SUBSTRING(w.path_name FROM POSITION('||' IN w.path_name) + 2),
-                                                '||',
-                                                ' > '
-                                            ),
-                                            ' > ',
-                                            w.name
-                                        )
-                                    ELSE
-                                        -- Không có '||' -> chỉ lấy w.name (đã cắt hết phần đầu)
-                                        w.name
-                                END
+                            WHEN wl.path_name IS NOT NULL THEN
+                                REPLACE(wl.path_name, '||', ' > ')
                             ELSE
-                                w.name
+                                wl.name
                         END AS locationName
                     FROM {h-schema}lot_master lot
                     LEFT JOIN {h-schema}item ON item.code = lot.item_code
-                    LEFT JOIN {h-schema}warehouse w ON w.code = lot.location_code
+                    LEFT JOIN {h-schema}warehouse_location wl ON wl.code = lot.location_code AND wl.company_id = lot.company_id
                     WHERE lot.company_id = :cid
                       AND ('#' IN :siteCodes OR lot.site_code IN :siteCodes)
                       AND ('#' IN :warehouseCodes OR lot.warehouse_code IN :warehouseCodes)
@@ -251,7 +236,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     SELECT COUNT(*)
                     FROM {h-schema}lot_master lot
                     LEFT JOIN {h-schema}item ON item.code = lot.item_code
-                    LEFT JOIN {h-schema}warehouse w ON w.code = lot.location_code
+                    LEFT JOIN {h-schema}warehouse_location wl ON wl.code = lot.location_code AND wl.company_id = lot.company_id
                     WHERE lot.company_id = :cid
                       AND ('#' IN :siteCodes OR lot.site_code IN :siteCodes)
                       AND ('#' IN :warehouseCodes OR lot.warehouse_code IN :warehouseCodes)

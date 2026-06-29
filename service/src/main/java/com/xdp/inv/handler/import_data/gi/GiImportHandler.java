@@ -152,7 +152,7 @@ public class GiImportHandler extends AbstractImportHandler {
             });
         });
 
-        if (ObjectUtils.isEmpty(lotCodes)) lotCodes.add("-1");
+        if (ObjectUtils.isEmpty(lotCodes)) lotCodes.add("#");
 
         // Load LotMasterDTOs và map
         List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
