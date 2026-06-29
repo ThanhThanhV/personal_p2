@@ -230,10 +230,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                             ))
                             LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
                         )
-                        AND (-1 IN :warehouseCodes OR iw.warehouse_code IN (:warehouseCodes))
-                        AND (-1 IN :siteCodes OR iw.site_code IN (:siteCodes))
-                        AND (-1 IN :itemCodes OR iw.item_code IN (:itemCodes))
-                        AND (-1 IN :locationCodes OR iw.location_code IN (:locationCodes))
+                        AND ('#' IN :warehouseCodes OR iw.warehouse_code IN (:warehouseCodes))
+                        AND ('#' IN :siteCodes OR iw.site_code IN (:siteCodes))
+                        AND ('#' IN :itemCodes OR iw.item_code IN (:itemCodes))
+                        AND ('#' IN :locationCodes OR iw.location_code IN (:locationCodes))
                         AND ('#' IN :units OR iw.unit IN :units)
                         AND (
                             iw.location_code IS NULL
@@ -641,10 +641,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             LEFT JOIN {h-schema}item i ON i.code = iw.item_code AND i.company_id = iw.company_id
             WHERE iw.company_id = :cid
               AND iw.status = 1
-              AND (-1 IN (:itemCodes)       OR iw.item_code         IN (:itemCodes))
-              AND (-1 IN (:warehouseCodes)  OR iw.warehouse_code    IN (:warehouseCodes))
-              AND (-1 IN (:siteCodes)       OR iw.site_code         IN (:siteCodes))
-              AND (-1 IN (:locationCodes)   OR iw.location_code     IN (:locationCodes))
+              AND ('#' IN (:itemCodes)      OR iw.item_code         IN (:itemCodes))
+              AND ('#' IN (:warehouseCodes) OR iw.warehouse_code    IN (:warehouseCodes))
+              AND ('#' IN (:siteCodes)      OR iw.site_code         IN (:siteCodes))
+              AND ('#' IN (:locationCodes)  OR iw.location_code     IN (:locationCodes))
               AND (-1 IN (:goodsGroupIds)   OR i.goods_group_id     IN (:goodsGroupIds))
               AND (-1 IN (:goodsTypeIds)    OR i.goods_type_id      IN (:goodsTypeIds))
             """, nativeQuery = true)
