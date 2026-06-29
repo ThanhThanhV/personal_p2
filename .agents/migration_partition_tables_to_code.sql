@@ -225,3 +225,42 @@ UPDATE scm_inv_service.lot_transaction SET location_code = warehouse_code WHERE 
 UPDATE scm_inv_service.lot_transaction lt SET site_code = s.code FROM scm_inv_service.site s WHERE lt.site_id = s.id AND lt.site_code IS NULL;
 UPDATE scm_inv_service.lot_transaction lt SET lot_code = lm.code FROM scm_inv_service.lot_master lm WHERE lt.lot_id = lm.id AND lt.lot_code IS NULL;
 
+
+-- ============================================================================
+-- 10. TABLE: warehouse
+-- ============================================================================
+
+-- Step 1: Add new column site_code to warehouse table
+ALTER TABLE scm_inv_service.warehouse ADD COLUMN IF NOT EXISTS site_code VARCHAR(255);
+
+-- Step 2: Populate site_code from site table based on site_id
+UPDATE scm_inv_service.warehouse w
+SET site_code = s.code
+FROM scm_inv_service.site s
+WHERE w.site_id = s.id
+  AND w.site_code IS NULL;
+
+-- Step 3: Create index if needed
+CREATE INDEX IF NOT EXISTS warehouse_idx_site_code ON scm_inv_service.warehouse (company_id, site_code);
+
+
+-- ============================================================================
+-- 11. TABLE: warehouse_location (parent_code update)
+-- ============================================================================
+
+-- Step 1: Add new column parent_code if not exists
+ALTER TABLE scm_inv_service.warehouse_location ADD COLUMN IF NOT EXISTS parent_code VARCHAR(100);
+
+-- Step 2: Populate parent_code from parent_id within warehouse_location
+UPDATE scm_inv_service.warehouse_location wl
+SET parent_code = parent.code
+FROM scm_inv_service.warehouse_location parent
+WHERE wl.parent_id = parent.id
+  AND wl.parent_code IS NULL;
+
+-- Step 3: Create index for parent_code if not exists
+CREATE INDEX IF NOT EXISTS warehouse_location_idx_parent_code ON scm_inv_service.warehouse_location (company_id, parent_code);
+
+-- (Optional) Step 4: Drop old parent_id column after verifying data
+-- ALTER TABLE scm_inv_service.warehouse_location DROP COLUMN IF EXISTS parent_id;
+

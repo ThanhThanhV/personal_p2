@@ -1,24 +1,31 @@
 package com.xdp.inv.dto.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseFlatNode {
-    private Long id;
-    private String code;
-    private String name;
-    private String type;
-    private Long parentId;
-    private String parentCode;
-    private Long siteId;
-    private String siteCode;
-    private String siteName;
-    private String maxLocationType;
-    private Integer status;
+
+    Long id;
+
+    String code;
+
+    String name;
+
+    String type;
+
+    String parentCode;
+
+    String siteCode;
+
+    String siteName;
+
+    String maxLocationType;
+
+    Integer status;
+
 }

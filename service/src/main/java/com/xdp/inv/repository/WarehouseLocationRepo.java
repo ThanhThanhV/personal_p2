@@ -25,15 +25,17 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     Stream<WarehouseLocation> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
+    List<WarehouseLocation> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+
     List<WarehouseLocation> findByCompanyId(Long companyId);
 
     List<WarehouseLocation> findByCompanyIdAndWarehouseCode(Long cid, String warehouseCode);
 
     List<WarehouseLocation> findByCompanyIdAndWarehouseCodeIn(Long companyId, Set<String> warehouseCodes);
 
-    List<WarehouseLocation> findByCompanyIdAndParentId(Long companyId, Long parentId);
+    List<WarehouseLocation> findByCompanyIdAndParentCode(Long companyId, String parentCode);
 
-    List<WarehouseLocation> findByCompanyIdAndParentIdIsNull(Long companyId);
+    List<WarehouseLocation> findByCompanyIdAndParentCodeIsNull(Long companyId);
 
     List<WarehouseLocation> findByCompanyIdAndIsLeafTrue(Long companyId);
 
@@ -64,7 +66,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
-                    wl.id, wl.code, wl.name, wl.type, wl.warehouseCode, wl.parentId,
+                    wl.id, wl.code, wl.name, wl.type, wl.warehouseCode, wl.parentCode,
                     wl.pathCode, wl.pathName, wl.level, wl.description,
                     wl.companyId, wl.createDate, wl.createBy, wl.modifiedDate,
                     wl.updateBy, wl.version, wl.status
@@ -81,7 +83,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
-                    wl.id, wl.code, wl.name, wl.type, wl.warehouseCode, wl.parentId,
+                    wl.id, wl.code, wl.name, wl.type, wl.warehouseCode, wl.parentCode,
                     wl.pathCode, wl.pathName, wl.level, wl.description,
                     wl.companyId, wl.createDate, wl.createBy, wl.modifiedDate,
                     wl.updateBy, wl.version, wl.status
@@ -101,7 +103,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 SELECT 
                     wl1.id,
                     wl1.code,
-                    wl1.parent_id,
+                    wl1.parent_code,
                     wl1.code::TEXT AS full_path_code,
                     wl1.name::TEXT AS full_path_name,
                     wl1.id AS root_id
@@ -114,12 +116,12 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 SELECT 
                     wl2.id,
                     wl2.code,
-                    wl2.parent_id,
+                    wl2.parent_code,
                     (wl2.code || '||' || wt.full_path_code) AS full_path_code,
                     (wl2.name || '||' || wt.full_path_name) AS full_path_name,
                     wt.root_id
                 FROM {h-schema}warehouse_location wl2
-                JOIN location_tree wt ON wt.parent_id = wl2.id
+                JOIN location_tree wt ON wt.parent_code = wl2.code
             )
             SELECT DISTINCT ON (root_id)
                 root_id AS id,
@@ -293,7 +295,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             FROM WarehouseLocation wl
             WHERE wl.companyId = :companyId
               AND wl.warehouseCode = :warehouseCode
-              AND (wl.parentId = 0 OR wl.parentId IS NULL)
+              AND (wl.parentCode = '' OR wl.parentCode IS NULL)
               AND wl.status = :status
             ORDER BY wl.code ASC
             """)
@@ -303,5 +305,5 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             @Param("status") Integer status
     );
 
-    List<WarehouseLocation> findByCompanyIdAndParentIdAndStatusOrderByCodeAsc(Long companyId, Long parentId, Integer status);
+    List<WarehouseLocation> findByCompanyIdAndParentCodeAndStatusOrderByCodeAsc(Long companyId, String parentCode, Integer status);
 }

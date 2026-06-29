@@ -170,10 +170,10 @@ public class WarehouseLocationController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Warehouse Code (for root-level locations)") @RequestParam(name = "warehouseCode", required = false) String warehouseCode,
-            @Parameter(description = "Parent location ID") @RequestParam(name = "parentId", required = false) Long parentId
+            @Parameter(description = "Parent location code") @RequestParam(name = "parentCode", required = false) String parentCode
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getChildren(RequestContext.of(cid, uid), warehouseCode, parentId));
+            return ResponseUtils.handlerSuccess(service.getChildren(RequestContext.of(cid, uid), warehouseCode, parentCode));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
