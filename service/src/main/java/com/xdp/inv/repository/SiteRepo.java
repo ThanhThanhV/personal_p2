@@ -20,6 +20,8 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
 
     Optional<Site> findByCompanyIdAndCode(Long cid, String code);
 
+    Stream<Site> findByCompanyIdAndCodeIn(Long cid, Set<String> codes);
+
     Optional<Site> findByCompanyIdAndId(Long cid, Long id);
 
     @Query("""

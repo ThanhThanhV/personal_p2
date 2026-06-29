@@ -1,7 +1,5 @@
 package com.xdp.inv.model;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
-
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
@@ -15,6 +13,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -49,14 +48,14 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
     Long poTransactionId;
 
     // Item warehouse key
-    @Column(nullable = false)
-    Long itemId;
+    @Column
+    String itemCode;
 
-    @Column(nullable = false)
-    Long siteId;
+    @Column
+    String siteCode;
 
-    @Column(nullable = false)
-    Long warehouseId;
+    @Column
+    String warehouseCode;
 
     // Don vi da duoc quy doi: item.unit
     @Column(nullable = false, length = 50)
@@ -64,21 +63,21 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
 
     // PO sau quy sau khi quy doi item.unit
     @Column(nullable = false)
-    Double poQuantity;
+    BigDecimal poQuantity;
 
     // GR da duoc quy doi
     @Column(nullable = false)
-    Double grQuantity;
+    BigDecimal grQuantity;
 
     // INV-GR da quy doi
     @Column(nullable = false)
-    Double invQuantity;
+    BigDecimal invQuantity;
 
     // So PO con treo o kho theo cong thuc hien tai
     // Vi sao khong dung grQuantity de tinh, vi invQuantity co the dung =< grQuantity, neu dung grQuantity se bi lech so
     // balanceQuantity = poQuantity - invQuantity
     @Column(nullable = false)
-    Double quantity;
+    BigDecimal quantity;
 
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
@@ -101,19 +100,21 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             RequestContext context,
             PoGrInvUsageDTO dto,
             ItemDTO itemDTO,
-            double poQuantity,
-            double grQuantity,
-            double invQuantity,
-            double quantity
+            String siteCode,
+            String warehouseCode,
+            BigDecimal poQuantity,
+            BigDecimal grQuantity,
+            BigDecimal invQuantity,
+            BigDecimal quantity
     ) {
         return PoReceivingBalance.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .poHeaderCode(dto.getPoHeaderCode())
                 .poTransactionId(dto.getPoTransactionId())
-                .itemId(dto.getPoItemId())
-                .siteId(dto.getPoSiteId())
-                .warehouseId(dto.getPoWarehouseId())
+                .itemCode(itemDTO.getCode())
+                .siteCode(siteCode)
+                .warehouseCode(warehouseCode)
                 .unit(itemDTO.getUnit())
                 .poQuantity(poQuantity)
                 .grQuantity(grQuantity)
@@ -133,15 +134,17 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             RequestContext context,
             PoGrInvUsageDTO dto,
             ItemDTO itemDTO,
-            double poQuantity,
-            double grQuantity,
-            double invQuantity,
-            double quantity
+            String siteCode,
+            String warehouseCode,
+            BigDecimal poQuantity,
+            BigDecimal grQuantity,
+            BigDecimal invQuantity,
+            BigDecimal quantity
     ) {
         this.setPoHeaderCode(dto.getPoHeaderCode());
-        this.setItemId(dto.getPoItemId());
-        this.setSiteId(dto.getPoSiteId());
-        this.setWarehouseId(dto.getPoWarehouseId());
+        this.setItemCode(itemDTO.getCode());
+        this.setSiteCode(siteCode);
+        this.setWarehouseCode(warehouseCode);
         this.setUnit(itemDTO.getUnit());
         this.setPoQuantity(poQuantity);
         this.setGrQuantity(grQuantity);

@@ -10,6 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,34 +30,23 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     String type; // Type tu LOT (available, po, so, etc.)
 
-    @Deprecated
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
     @Schema(description = "Kho mã")
     String warehouseCode;
+
     @Schema(description = "Kho tên")
     String warehouseName;
 
-    @Deprecated
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId;
     @Schema(description = "Location mã")
     String locationCode;
+
     @Schema(description = "Loại vị trí kho")
     String locationType;
+
     @Schema(description = "Location tên")
     String locationName;
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
-
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
-
-    @Deprecated
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
@@ -77,29 +67,29 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     Instant transDate;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     // Ton kho thuc te = onHand - allocated
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    Double available;
+    BigDecimal available;
 
     // So luong hang thuc te
     @Schema(description = "Số lượng tồn kho thực tế (OnHand)")
-    Double onHand;
+    BigDecimal onHand;
 
     // So luong giu
     @Schema(description = "Số lượng tồn kho đã giữ chỗ (Allocated)")
-    Double allocated;
+    BigDecimal allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
     @Schema(description = "Allocated Đơn bán hàng (SO)")
-    Double allocatedSo = 0D;
+    BigDecimal allocatedSo = BigDecimal.ZERO;
 
     // So luong giu cua Xuat kho
     @Builder.Default
     @Schema(description = "Allocated Xuất kho (GI)")
-    Double allocatedGi = 0D;
+    BigDecimal allocatedGi = BigDecimal.ZERO;
 
     // Chung tu huy
     @Schema(description = "Cancelled")
@@ -117,26 +107,22 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     @Schema(description = "Old data")
     Map<String, Object> oldData;
 
-    public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, String warehouseCode, String warehouseName,
-                                   Long locationId, String locationCode, String locationType, String locationName,
-                                   Long siteId, String siteCode, Long itemId, String itemCode, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
-                                   Instant transDate, Double quantity, Double available, Double onHand,
-                                   Double allocated, Double allocatedSo, Double allocatedGi,
+    public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, String warehouseCode, String warehouseName,
+                                   String locationCode, String locationType, String locationName,
+                                   String siteCode, String itemCode, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
+                                   Instant transDate, BigDecimal quantity, BigDecimal available, BigDecimal onHand,
+                                   BigDecimal allocated, BigDecimal allocatedSo, BigDecimal allocatedGi,
                                    Boolean cancelled, String week, String action, String command, Map<String, Object> oldData,
                                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                    String updateBy, Long version, Integer status) {
         this.id = id;
         this.itemWarehouseId = itemWarehouseId;
-        this.warehouseId = warehouseId;
         this.warehouseCode = warehouseCode;
         this.warehouseName = warehouseName;
-        this.locationId = locationId;
         this.locationCode = locationCode;
         this.locationType = locationType;
         this.locationName = locationName;
-        this.siteId = siteId;
         this.siteCode = siteCode;
-        this.itemId = itemId;
         this.itemCode = itemCode;
         this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;

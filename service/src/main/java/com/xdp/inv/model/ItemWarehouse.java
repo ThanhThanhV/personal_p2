@@ -1,11 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.lib.annotation.IdSnowflake;
-import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
-import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -13,6 +9,8 @@ import jakarta.persistence.Table;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+
+import java.math.BigDecimal;
 
 @Entity
 @Setter
@@ -40,70 +38,41 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     // @IdSnowflake
     Long id;
 
-    @Deprecated
-    Long warehouseId;
-
     String warehouseCode;
-
-    @Deprecated
-    Long locationId;
 
     String locationCode;
 
     String locationType;
 
-    @Deprecated
-    Long siteId;
-
     String siteCode;
-
-    @Deprecated
-    Long itemId;
 
     String itemCode;
 
     String unit;
 
     // Ton kho thuc te = onHand - allocated
-    Double available;
+    BigDecimal available;
 
     // So luong hang thuc te
-    Double onHand;
+    BigDecimal onHand;
 
     // So luong giu
-    Double allocated;
+    BigDecimal allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
-    Double allocatedSo = 0D;
+    BigDecimal allocatedSo = BigDecimal.ZERO;
 
     // So luong giu cua Xuat kho
     @Builder.Default
-    Double allocatedGi = 0D;
+    BigDecimal allocatedGi = BigDecimal.ZERO;
 
     // So luong PO con lai
     @Builder.Default
-    Double quantityPo = 0D;
+    BigDecimal quantityPo = BigDecimal.ZERO;
 
     // So luong PP con lai
     @Builder.Default
-    Double quantityPp = 0D;
-
-    public static ItemWarehouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
-        return ItemWarehouse.builder()
-                .id(SnowflakeId.getInstance().nextId())
-                .companyId(context.getCompanyId())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
-                .itemId(itemId)
-                .unit(unit)
-                .siteId(siteId)
-                .warehouseId(warehouseId)
-                .available(available)
-                .build();
-    }
+    BigDecimal quantityPp = BigDecimal.ZERO;
 
 }

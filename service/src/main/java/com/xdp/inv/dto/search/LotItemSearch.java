@@ -9,10 +9,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class LotItemSearch {
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
@@ -22,5 +22,4 @@ public class LotItemSearch {
         }
         return unit;
     }
-
 }

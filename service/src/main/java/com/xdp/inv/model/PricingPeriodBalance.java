@@ -39,24 +39,16 @@ public class PricingPeriodBalance extends PersistableEntity<Long> {
      */
     private String period;
 
-    @Deprecated
-    private Long itemId;
     private String itemCode;
 
     /**
      * COMPANY -> 0
      * SITE -> siteId thực
      */
-    @Deprecated
-    private Long siteId;
     private String siteCode;
 
-    @Deprecated
-    private Long warehouseId;
     private String warehouseCode;
 
-    @Deprecated
-    private Long lotId;
     private String lotCode;
 
     private String unit;

@@ -27,6 +27,8 @@ public class ApplicationConstants extends Constants {
     public static final String VIET_DIACRITICS = "AÀẢÃÁẠĂẰẲẴẮẶÂẦẨẪẤẬEÈẺẼÉẸÊỀỂỄẾỆIÌỈĨÍỊOÒỎÕÓỌÔỒỔỖỐỘƠỜỞỠỚỢUÙỦŨÚỤƯỪỬỮỨỰYỲỶỸÝĐaàảãáạăằẳẵắặâầẩẫấậeèẻẽéẹêềểễếệiìỉĩíịoòỏõóọôồổỗốộơờởỡớợuùủũúụưừửữứựyỳỷỹýđ";
     public static final String VIET_ALPHABETS = "aaaaaaaaaaaaaaaaaaeeeeeeeeeeeeiiiiiioooooooooooooooooouuuuuuuuuuuuyyyyydaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeiiiiiioooooooooooooooooouuuuuuuuuuuuyyyyyd";
 
+    public static final BigDecimal EPSILON = new BigDecimal("0.0001");
+
     // Status Workflow
     public static final Integer STATUS_APPROVED = 1;
     public static final Integer STATUS_PENDING = 2;

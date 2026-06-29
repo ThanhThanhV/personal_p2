@@ -2,9 +2,9 @@ package com.xdp.inv.model;
 
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.LotPickItem;
-import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -17,6 +17,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -47,28 +48,18 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     Long invTransactionId;
 
-    @Deprecated
-    Long lotId;
     String lotCode;
 
     // Hang hoa
-    @Deprecated
-    Long itemId;
     String itemCode;
 
     // Nha may
-    @Deprecated
-    Long siteId;
     String siteCode;
 
     // Kho
-    @Deprecated
-    Long warehouseId;
     String warehouseCode;
 
     // ID cua Vi tri trong Kho
-    @Deprecated
-    Long locationId;
     String locationCode;
 
     // Loai cua Vi tri trong Kho
@@ -80,20 +71,15 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String unit;
 
-    Double quantity;
+    BigDecimal quantity;
 
-    Double unitCost;
+    BigDecimal unitCost;
 
     // Don gia tai thoi diem
-    Double unitCostAtTime;
+    BigDecimal unitCostAtTime;
 
     String transCode;
 
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant expiredDate;
 
@@ -101,17 +87,7 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String action;
 
-    /*public static List<LotTransaction> createReserve(RequestContext context, LotPickRequest request) {
-        List<LotTransaction> actions = new ArrayList<>();
-        request.getPickItems().forEach(item -> {
-            if (item.getQuantity() > 0) {
-                actions.add(createReserve(context, request, item));
-            }
-        });
-        return actions;
-    }*/
-
-    public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, String lotCode, Double quantity, Double unitCost) {
+    public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, String lotCode, BigDecimal quantity, BigDecimal unitCost) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -122,42 +98,15 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .status(ApplicationConstants.STATUS_NEW)
                 .invHeaderId(invTransaction.getInvHeaderId())
                 .invTransactionId(invTransaction.getId())
-                .lotId(lotId)
                 .lotCode(lotCode)
-                .itemId(invTransaction.getItemId())
                 .itemCode(invTransaction.getItemCode())
-                .siteId(invTransaction.getSiteId())
                 .siteCode(invTransaction.getSiteCode())
-                .warehouseId(invTransaction.getWarehouseId())
                 .warehouseCode(invTransaction.getWarehouseCode())
                 .unit(item.getUnit())
                 .quantity(quantity)
                 .unitCost(unitCost)
                 .build();
     }
-
-    /*public static LotTransaction createReserve(RequestContext context, LotPickRequest request, LotPickItem item) {
-        return LotTransaction.builder()
-                .id(SnowflakeId.getInstance().nextId())
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .invHeaderId(request.getInvHeaderId())
-                .invTransactionId(request.getTransactionId())
-                .itemId(request.getItemId())
-                .siteId(request.getSiteId())
-                .status(ApplicationConstants.STATUS_NEW)
-                .warehouseId(request.getWarehouseId())
-                .lotId(item.getLotId())
-                .unit(item.getUnit())
-                .quantity(item.getQuantity())
-                .unitCost(item.getUnitCost())
-                .expiredDate(request.getPickExpiredDate())
-                .transCode(request.getTransCode())
-                .build();
-    }*/
 
     public static LotTransaction clone(RequestContext context, LotTransaction entity) {
         return LotTransaction.builder()
@@ -166,15 +115,10 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(entity.getTransCode())
                 .action(entity.getAction())
                 .invTransactionId(entity.getInvTransactionId())
-                .lotId(entity.getLotId())
                 .lotCode(entity.getLotCode())
-                .itemId(entity.getItemId())
                 .itemCode(entity.getItemCode())
-                .siteId(entity.getSiteId())
                 .siteCode(entity.getSiteCode())
-                .warehouseId(entity.getWarehouseId())
                 .warehouseCode(entity.getWarehouseCode())
-                .locationId(entity.getLocationId())
                 .locationCode(entity.getLocationCode())
                 .locationType(entity.getLocationType())
                 .unit(entity.getUnit())
@@ -196,15 +140,10 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(invHeader.getTransCode())
                 .action(invHeader.getTransaction())
                 .invTransactionId(Optional.ofNullable(dto.getInvTransactionId()).orElse(0L))
-                .lotId(dto.getLotId())
                 .lotCode(dto.getLotCode())
-                .itemId(dto.getItemId())
                 .itemCode(dto.getItemCode())
-                .siteId(dto.getSiteId())
                 .siteCode(dto.getSiteCode())
-                .warehouseId(dto.getWarehouseId())
                 .warehouseCode(dto.getWarehouseCode())
-                .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
                 .locationType(dto.getLocationType())
                 .unit(dto.getUnit())
@@ -226,15 +165,10 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(header.getTransCode())
                 .action(header.getTransaction())
                 .invTransactionId(invTransaction.getId())
-                .lotId(dto.getLotId())
                 .lotCode(dto.getLotCode())
-                .itemId(dto.getItemId())
                 .itemCode(dto.getItemCode())
-                .siteId(dto.getSiteId())
                 .siteCode(dto.getSiteCode())
-                .warehouseId(dto.getWarehouseId())
                 .warehouseCode(dto.getWarehouseCode())
-                .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
                 .locationType(dto.getLocationType())
                 .unit(dto.getUnit())
@@ -252,7 +186,7 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     public static LotTransaction build(
             RequestContext context, InvHeader invHeader,
-            InvTransaction invTransaction, LotMasterDTO lotMasterDTO, Double quantity
+            InvTransaction invTransaction, LotMasterDTO lotMasterDTO, BigDecimal quantity
     ) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -264,13 +198,9 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .invHeaderId(invHeader.getId())
                 .invTransactionId(invTransaction.getId())
                 .transCode(invHeader.getTransCode())
-                .itemId(invTransaction.getItemId())
                 .itemCode(invTransaction.getItemCode())
-                .siteId(invTransaction.getSiteId())
                 .siteCode(invTransaction.getSiteCode())
-                .warehouseId(invTransaction.getWarehouseId())
                 .warehouseCode(invTransaction.getWarehouseCode())
-                .lotId(lotMasterDTO.getId())
                 .lotCode(lotMasterDTO.getCode())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(lotMasterDTO.getUnitCost())
@@ -286,18 +216,14 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .invHeaderId(null)
                 .invTransactionId(null)
                 .transCode(null)
-                .lotId(null)
                 .refCode(dto.getCode())
                 .refType("SO_TRANSACTION")
-                .itemId(dto.getItemId())
                 .itemCode(item != null ? item.getCode() : null)
-                .siteId(dto.getSiteId())
                 .siteCode(iw != null ? iw.getSiteCode() : null)
-                .warehouseId(dto.getWarehouseId())
                 .warehouseCode(iw != null ? iw.getWarehouseCode() : null)
                 .unit(dto.getUnit())
-                .quantity(dto.getQuantity())
-                .unitCost(dto.getUnitCost().doubleValue())
+                .quantity(BigDecimal.valueOf(dto.getQuantity()))
+                .unitCost(dto.getUnitCost())
                 .status(ApplicationConstants.STATUS_REQUEST)
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())

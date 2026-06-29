@@ -46,19 +46,18 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
         // Xy ly Other References (GI-SO)
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
-        Set<Long> locationIds = records.parallelStream()
+        Set<String> locationCodes = records.parallelStream()
                 .filter(Objects::nonNull)
-                .map(InvTransactionDTO::getLocationId)
+                .map(InvTransactionDTO::getLocationCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationIds)
-                ? warehouseService
-                .findWarehouseByIds(context, locationIds)
-                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()))
-                : new HashMap<>();
+        Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = locationCodes.isEmpty()
+                ? new HashMap<>()
+                : warehouseLocationService.getByCodes(context, locationCodes);
+        refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
 
-        Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
+        Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
 
         // Gan du lieu va Validate
         records.forEach(dto -> {
@@ -69,23 +68,23 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                 dto.setId(newId);
             }
 
-            Long locationId = dto.getLocationId();
-
-            WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
-            if (ObjectUtils.isNotEmpty(warehouseResponse)) {
-                Long warehouseId = warehouseResponse.getId();
-                dto.setWarehouseId(warehouseId);
-                warehouseIds.add(warehouseId);
+            String locationCode = dto.getLocationCode();
+            WarehouseLocationDTO locDTO = warehouseLocationDTOMap.get(locationCode);
+            if (ObjectUtils.isNotEmpty(locDTO)) {
+                String warehouseCode = locDTO.getWarehouseCode();
+                dto.setWarehouseCode(warehouseCode);
+                if (warehouseCode != null) {
+                    warehouseCodes.add(warehouseCode);
+                }
             }
         });
 
         // Lay du lieu Warehouse
-        Map<Long, WarehouseDTO> warehouseDTOByMap = warehouseService.getMapDTOByIds(context, warehouseIds);
-        refResponse.setWarehouseDTOMap(warehouseDTOByMap);
-
-        // Load WarehouseLocation
-        Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getMapByIds(context, locationIds);
-        refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
+        if (ObjectUtils.isNotEmpty(warehouseCodes)) {
+            warehouseService.getByCodes(context, warehouseCodes).forEach(w -> {
+                refResponse.getWarehouseDTOMap().put(w.getCode(), w);
+            });
+        }
     }
 
     @Override

@@ -9,6 +9,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Map;
 
@@ -76,25 +77,13 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     String type; // Type tu lot (available, po, so, etc.)
 
-    @Deprecated
-    Long warehouseId;
-
     String warehouseCode;
-
-    @Deprecated
-    Long locationId;
 
     String locationCode;
 
     String locationType;
 
-    @Deprecated
-    Long siteId;
-
     String siteCode;
-
-    @Deprecated
-    Long itemId;
 
     String itemCode;
 
@@ -109,24 +98,24 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant transDate;
 
-    Double quantity;
+    BigDecimal quantity;
 
     // Ton kho thuc te = onHand - allocated
-    Double available;
+    BigDecimal available;
 
     // So luong hang thuc te
-    Double onHand;
+    BigDecimal onHand;
 
     // So luong giu
-    Double allocated;
+    BigDecimal allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
-    Double allocatedSo = 0D;
+    BigDecimal allocatedSo = BigDecimal.ZERO;
 
     // So luong giu cua Xuat kho
     @Builder.Default
-    Double allocatedGi = 0D;
+    BigDecimal allocatedGi = BigDecimal.ZERO;
 
     // Chung tu huy
     Boolean cancelled;

@@ -34,13 +34,13 @@ public class WarehouseCustomRepo {
 
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
         try {
-            Set<Long> siteIds = search.resolveSiteIds();
-            if (siteIds.isEmpty()) {
-                siteIds.add(-1L);
+            Set<String> siteCodes = search.resolveSiteCodes();
+            if (siteCodes.isEmpty()) {
+                siteCodes.add("#");
             }
 
             String sql = """
-                      SELECT 
+                      SELECT
                           x.id,
                           x.status,
                           x.company_id,
@@ -63,7 +63,7 @@ public class WarehouseCustomRepo {
                           )
                         AND (x.status = :status OR :status = -1)
                         AND (x.id = :id OR :id = -1)
-                        AND (-1 IN (:siteIds) OR x.site_id IN (:siteIds))
+                        AND ('#' IN (:siteCodes) OR x.site_code IN (:siteCodes))
                       ORDER BY x.name, x.create_date DESC
                     """;
 
@@ -72,7 +72,7 @@ public class WarehouseCustomRepo {
             MapSqlParameterSource parameters = new MapSqlParameterSource();
             parameters.addValue("cid", context.getCompanyId());
             parameters.addValue("keyword", search.getKeyword());
-            parameters.addValue("siteIds", siteIds);
+            parameters.addValue("siteCodes", siteCodes);
             parameters.addValue("id", search.getId());
             parameters.addValue("status", search.getStatus());
 
@@ -92,7 +92,6 @@ public class WarehouseCustomRepo {
         dto.setCode(rs.getString("code"));
         dto.setName(rs.getString("name"));
         dto.setType(rs.getString("type"));
-        dto.setSiteId(rs.getLong("site_id"));
         dto.setSiteCode(rs.getString("site_code"));
         dto.setMaxLocationType(rs.getString("max_location_type"));
         dto.setParentId(rs.getLong("parent_id"));

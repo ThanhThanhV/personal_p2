@@ -36,9 +36,9 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
-                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
-                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
-                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteCode,
+                iwhr.warehouseCode, iwhr.locationCode, iwhr.locationType,
+                iwhr.itemCode, iwhr.type, iwhr.headerId, iwhr.transactionId,
                 iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
@@ -59,9 +59,9 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
-                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
-                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
-                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteCode,
+                iwhr.warehouseCode, iwhr.locationCode, iwhr.locationType,
+                iwhr.itemCode, iwhr.type, iwhr.headerId, iwhr.transactionId,
                 iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
@@ -82,26 +82,26 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
-                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
-                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
-                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteCode,
+                iwhr.warehouseCode, iwhr.locationCode, iwhr.locationType,
+                iwhr.itemCode, iwhr.type, iwhr.headerId, iwhr.transactionId,
                 iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
             )
             FROM ItemWarehouseAllocation iwhr
             WHERE iwhr.companyId = :cid
-              AND (iwhr.siteId IN :siteIds)
-              AND (iwhr.warehouseId IN :warehouseIds)
-              AND (iwhr.itemId IN :itemIds)
+              AND (iwhr.siteCode IN :siteCodes)
+              AND (iwhr.warehouseCode IN :warehouseCodes)
+              AND (iwhr.itemCode IN :itemCodes)
               AND ('#' IN :states OR iwhr.state IN :states)
               AND (iwhr.status = 1)
             """)
     Stream<ItemWarehouseAllocationDTO> getItemWarehouseAllocationDTOsBy(
             @Param("cid") Long cid,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("warehouseIds") Set<Long> warehouseIds,
-            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
+            @Param("itemCodes") Set<String> itemCodes,
             @Param("states") Set<String> states
     );
 

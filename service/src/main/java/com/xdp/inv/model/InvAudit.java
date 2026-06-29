@@ -53,32 +53,16 @@ public class InvAudit extends PersistableEntity<Long> {
     String period;
 
     // Kho kiem ke
-    @Deprecated
-    Long warehouseId;
-
     String warehouseCode;
 
     // Co so kiem ke
-    @Deprecated
-    Long siteId;
-
     String siteCode;
 
     // Tu ngay kiem ke
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant fromDate;
 
     // Den ngay kiem ke
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant toDate;
 
@@ -111,9 +95,7 @@ public class InvAudit extends PersistableEntity<Long> {
                 .period(request.getPeriod())
                 .fromDate(request.getFromDate())
                 .toDate(request.getToDate())
-                .warehouseId(request.getWarehouseId())
                 .warehouseCode(request.getWarehouseCode())
-                .siteId(request.getSiteId())
                 .siteCode(request.getSiteCode())
                 .purpose(request.getPurpose())
                 .description(request.getDescription())
@@ -131,17 +113,16 @@ public class InvAudit extends PersistableEntity<Long> {
     /**
      * Cập nhật InvStatistic từ RequestContext và InvStatisticRequest
      */
-    public void updateFromRequest(RequestContext context, InvAuditRequest request) {
+    public void update(RequestContext context, InvAuditRequest request) {
         setName(request.getName());
         setPeriod(request.getPeriod());
         setFromDate(request.getFromDate());
         setToDate(request.getToDate());
-        setWarehouseId(request.getWarehouseId());
         setWarehouseCode(request.getWarehouseCode());
-        setSiteId(request.getSiteId());
         setSiteCode(request.getSiteCode());
         setPurpose(request.getPurpose());
         setDescription(request.getDescription());
+        // Info Audit
         setStatus(request.getStatus());
         setUpdateBy(context.getRequester());
         setModifiedDate(context.getRequestTime());

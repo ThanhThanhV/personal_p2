@@ -16,17 +16,17 @@ public interface LotMasterResponse {
 
     String getItemName();
 
-    Long getItemId();
-
     Instant getReceiverDate();
 
-    Long getSiteId();
+    String getSiteCode();
 
-    Long getWarehouseId();
+    String getWarehouseCode();
 
     Instant getExpiredDate();
 
-    Long getLocationId();
+    String getLocationCode();
+
+    String getLocationName();
 
     String getLocationType();
 

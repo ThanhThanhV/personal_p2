@@ -16,7 +16,7 @@ import java.util.Map;
 public class LotAvailableResponse {
 
     @Builder.Default
-    Map<Long, Double> lotAvailableByMap = Collections.emptyMap();
+    Map<String, Double> lotAvailableByMap = Collections.emptyMap();
 
     @Builder.Default
     Map<String, Double> lotAvailableKeyByMap = Collections.emptyMap();

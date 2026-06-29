@@ -35,7 +35,7 @@ public class InventoryReportDetailService {
         LocalDateTime start = search.getReportMonth().atStartOfDay();
 
 //        List<TransactionRequest> filteredByItem = allTransactions.parallelStream()
-//                .filter(t -> t.getItemId().equals(614472738736640L))
+//                .filter(t -> t.getItemCode().equals(614472738736640L))
 //                .collect(Collectors.toList());
 
 // Sau đó mới phân chia theo ngày
@@ -52,9 +52,9 @@ public class InventoryReportDetailService {
         Map<InventoryReportService.ItemSiteWarehouseKey, OpeningBalanceRequest> openingMap = inventoryReportService.calculateOpeningBalance(beforeStart);
         Map<InventoryReportService.PeriodKey, PeriodTransactionRequest> periodMap = inventoryReportService.calculatePeriodTransactions(afterStart);
 
-        Map<Long, String> siteNameMap = inventoryReportService.fetchSiteNameMap(companyId);
-        Map<Long, String> warehouseNameMap = inventoryReportService.fetchWarehouseNameMap(companyId);
-        Map<Long, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMap(companyId);
+        Map<String, String> siteNameMap = inventoryReportService.fetchSiteNameMap(companyId);
+        Map<String, String> warehouseNameMap = inventoryReportService.fetchWarehouseNameMap(companyId);
+        Map<String, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMap(companyId);
 
         List<FullDataDetailRequest> fullDataList = buildFullDataDetail(periodMap, openingMap,
                 itemInfoMap, siteNameMap, warehouseNameMap);
@@ -73,28 +73,28 @@ public class InventoryReportDetailService {
 
     private List<FullDataDetailRequest> buildFullDataDetail(Map<InventoryReportService.PeriodKey, PeriodTransactionRequest> periodMap,
                                                             Map<InventoryReportService.ItemSiteWarehouseKey, OpeningBalanceRequest> openingMap,
-                                                            Map<Long, ItemInfo> itemInfoMap,
-                                                            Map<Long, String> siteNameMap,
-                                                            Map<Long, String> warehouseNameMap) {
+                                                            Map<String, ItemInfo> itemInfoMap,
+                                                            Map<String, String> siteNameMap,
+                                                            Map<String, String> warehouseNameMap) {
         List<FullDataDetailRequest> result = new ArrayList<>(periodMap.size());
         for (Map.Entry<InventoryReportService.PeriodKey, PeriodTransactionRequest> entry : periodMap.entrySet()) {
             InventoryReportService.PeriodKey key = entry.getKey();
             PeriodTransactionRequest pt = entry.getValue();
-            var openingKey = new InventoryReportService.ItemSiteWarehouseKey(key.itemId(), key.siteId(), key.warehouseId());
+            var openingKey = new InventoryReportService.ItemSiteWarehouseKey(key.itemCode(), key.siteCode(), key.warehouseCode());
             OpeningBalanceRequest ob = openingMap.getOrDefault(openingKey,
                     OpeningBalanceRequest.builder()
-                            .itemId(key.itemId())
-                            .siteId(key.siteId())
-                            .warehouseId(key.warehouseId())
+                            .itemCode(key.itemCode())
+                            .siteCode(key.siteCode())
+                            .warehouseCode(key.warehouseCode())
                             .build());
 
             FullDataDetailRequest.FullDataDetailRequestBuilder builder = FullDataDetailRequest.builder()
-                    .itemId(key.itemId())
-                    .siteId(key.siteId())
-                    .warehouseId(key.warehouseId())
+                    .itemCode(key.itemCode())
+                    .siteCode(key.siteCode())
+                    .warehouseCode(key.warehouseCode())
                     .period(pt.getPeriod());
 
-            ItemInfo itemInfo = itemInfoMap.get(key.itemId());
+            ItemInfo itemInfo = itemInfoMap.get(key.itemCode());
             if (itemInfo != null) {
                 builder.itemCode(itemInfo.getCode())
                         .itemName(itemInfo.getName())
@@ -105,8 +105,8 @@ public class InventoryReportDetailService {
                 builder.itemCode("").itemName("").unitName("").itemGroup("").itemType("");
             }
 
-            builder.siteName(siteNameMap.getOrDefault(key.siteId(), ""))
-                    .warehouseName(warehouseNameMap.getOrDefault(key.warehouseId(), ""));
+            builder.siteName(siteNameMap.getOrDefault(key.siteCode(), ""))
+                    .warehouseName(warehouseNameMap.getOrDefault(key.warehouseCode(), ""));
 
             // Opening balance
             BigDecimal slTonDau = ob.getSlNhapDk().subtract(ob.getSlXuatDk())

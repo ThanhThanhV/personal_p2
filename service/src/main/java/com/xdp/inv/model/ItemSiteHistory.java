@@ -10,6 +10,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -65,29 +66,23 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
 
     String type; // Type tu lot (available, po, so, etc.)
 
-    @Deprecated
-    Long siteId;
-
     String siteCode;
-
-    @Deprecated
-    Long itemId;
 
     String itemCode;
 
     Long invHeaderId;
 
-    Double lastCost;
+    BigDecimal lastCost;
 
-    Double averageCost;
+    BigDecimal averageCost;
 
-    Double standardCost;
+    BigDecimal standardCost;
 
     String unit;
 
-    Double quantity;
+    BigDecimal quantity;
 
-    Double available;
+    BigDecimal available;
 
     String week;
 

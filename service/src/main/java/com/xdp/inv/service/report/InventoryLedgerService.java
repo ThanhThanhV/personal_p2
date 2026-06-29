@@ -27,6 +27,7 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -97,13 +98,13 @@ public class InventoryLedgerService {
     private InventoryByAccountResponse mapRow(Object[] r) {
         InventoryByAccountResponse d = new InventoryByAccountResponse();
 
-        d.setItemId(RowMapperUtils.getLong(r, 0));
+        d.setItemCode(RowMapperUtils.getString(r, 0));
         d.setTransactionCode(RowMapperUtils.getString(r, 1));
         d.setDocumentNumber(RowMapperUtils.getString(r, 2));
         d.setTransDate(RowMapperUtils.getDateTime(r, 3));
-        d.setLotId(RowMapperUtils.getLong(r, 4));
-        d.setSiteId(RowMapperUtils.getLong(r, 5));
-        d.setWarehouseId(RowMapperUtils.getLong(r, 6));
+        d.setLotCode(RowMapperUtils.getString(r, 4));
+        d.setSiteCode(RowMapperUtils.getString(r, 5));
+        d.setWarehouseCode(RowMapperUtils.getString(r, 6));
         d.setQuantity(RowMapperUtils.getBigDecimal(r, 7));
         d.setUnitCost(RowMapperUtils.getBigDecimal(r, 8));
         d.setThanhTien(RowMapperUtils.getBigDecimal(r, 9));
@@ -150,19 +151,28 @@ public class InventoryLedgerService {
     // ENRICH MASTER DATA
     // =====================================================
     private void enrichMaster(Long cid, List<InventoryByAccountResponse> list, String uid) {
-        Set<Long> itemIds = list.stream().map(InventoryByAccountResponse::getItemId).collect(Collectors.toSet());
-        Set<Long> lotIds = list.stream().map(InventoryByAccountResponse::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> siteIds = list.stream().map(InventoryByAccountResponse::getSiteId).collect(Collectors.toSet());
-        Set<Long> whIds = list.stream().map(InventoryByAccountResponse::getWarehouseId).collect(Collectors.toSet());
+        Set<String> itemCodes = list.stream().map(InventoryByAccountResponse::getItemCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> lotCodes = list.stream().map(InventoryByAccountResponse::getLotCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> siteCodes = list.stream().map(InventoryByAccountResponse::getSiteCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> whCodes = list.stream().map(InventoryByAccountResponse::getWarehouseCode).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, Item> itemMap = itemRepo.findAllByCompanyIdAndIdIn(cid, itemIds)
-                .stream().collect(Collectors.toMap(Item::getId, x -> x));
-        Map<Long, LotMaster> lotMap = lotMasterRepo.findAllByCompanyIdAndIdIn(cid, lotIds)
-                .stream().collect(Collectors.toMap(LotMaster::getId, x -> x));
-        Map<Long, Site> siteMap = siteRepo.findAllByCompanyIdAndIdIn(cid, siteIds)
-                .stream().collect(Collectors.toMap(Site::getId, x -> x));
-        Map<Long, Warehouse> whMap = warehouseRepo.findAllByCompanyIdAndIdIn(cid, whIds)
-                .stream().collect(Collectors.toMap(Warehouse::getId, x -> x));
+        Map<String, Item> itemMap = itemRepo.findAllByCompanyIdAndCodeIn(cid, itemCodes)
+                .stream().collect(Collectors.toMap(Item::getCode, x -> x, (a, b) -> a));
+
+        Map<String, LotMaster> lotMap;
+        try (Stream<LotMaster> lStream = lotMasterRepo.findByCompanyIdAndCodeIn(cid, lotCodes)) {
+            lotMap = lStream.collect(Collectors.toMap(LotMaster::getCode, x -> x, (a, b) -> a));
+        }
+
+        Map<String, Site> siteMap;
+        try (Stream<Site> sStream = siteRepo.findByCompanyIdAndCodeIn(cid, siteCodes)) {
+            siteMap = sStream.collect(Collectors.toMap(Site::getCode, x -> x, (a, b) -> a));
+        }
+
+        Map<String, Warehouse> whMap;
+        try (Stream<Warehouse> wStream = warehouseRepo.findByCompanyIdAndCodeIn(cid, whCodes)) {
+            whMap = wStream.collect(Collectors.toMap(Warehouse::getCode, x -> x, (a, b) -> a));
+        }
 
         // Lưu accountMap để dùng sau
         accountMap = executeErpMdService.getAllErpAccountByCompany(cid, uid)
@@ -179,18 +189,18 @@ public class InventoryLedgerService {
                 ));
 
         for (InventoryByAccountResponse r : list) {
-            Item item = itemMap.get(r.getItemId());
+            Item item = itemMap.get(r.getItemCode());
             if (item != null) {
                 r.setItemCode(item.getCode());
                 r.setItemName(item.getName());
                 UnitInfo u = unitMap.get(item.getUnit());
                 if (u != null) r.setUnitName(u.getName());
             }
-            LotMaster lot = lotMap.get(r.getLotId());
+            LotMaster lot = lotMap.get(r.getLotCode());
             if (lot != null) r.setLotCode(lot.getCode());
-            Site s = siteMap.get(r.getSiteId());
+            Site s = siteMap.get(r.getSiteCode());
             if (s != null) r.setSiteName(s.getName());
-            Warehouse w = whMap.get(r.getWarehouseId());
+            Warehouse w = whMap.get(r.getWarehouseCode());
             if (w != null) r.setWarehouseName(w.getName());
 
             // Debit
@@ -222,11 +232,11 @@ public class InventoryLedgerService {
         Map<String, AccountSum> map = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
             if (r.getCredit() != null) {
-                String key = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId() + "|" + r.getCredit();
+                String key = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode() + "|" + r.getCredit();
                 map.computeIfAbsent(key, k -> new AccountSum()).addCreditAmount(r.getThanhTien()); // creditAmount
             }
             if (r.getDebit() != null) {
-                String key = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId() + "|" + r.getDebit();
+                String key = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode() + "|" + r.getDebit();
                 map.computeIfAbsent(key, k -> new AccountSum()).addDebitAmount(r.getThanhTien()); // debitAmount
             }
         }
@@ -267,7 +277,7 @@ public class InventoryLedgerService {
     /*private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
         Map<String, Set<String>> groupAccounts = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
-            String groupKey = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId();
+            String groupKey = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode();
             Set<String> accounts = groupAccounts.computeIfAbsent(groupKey, k -> new HashSet<>());
             if (r.getCredit() != null) accounts.add(r.getCredit());
             if (r.getDebit() != null) accounts.add(r.getDebit());
@@ -305,7 +315,7 @@ public class InventoryLedgerService {
                                                         Map<String, AccountSum> accMap) {
         List<InventoryByAccountResponse> expanded = new ArrayList<>();
         for (InventoryByAccountResponse r : rawList) {
-            String groupKey = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId();
+            String groupKey = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode();
             Set<String> accounts = groupAccounts.get(groupKey);
             if (accounts != null && !accounts.isEmpty()) {
                 for (String acc : accounts) {
@@ -409,9 +419,9 @@ public class InventoryLedgerService {
     }
 
     private String buildGroupKey(InventoryByAccountResponse r) {
-        return safeKey(r.getItemId())
+        return safeKey(r.getItemCode())
                 + "|" + safeKey(r.getTransactionCode())
-                + "|" + safeKey(r.getLotId());
+                + "|" + safeKey(r.getLotCode());
     }
 
     private String safeKey(Object val) {

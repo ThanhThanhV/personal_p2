@@ -139,7 +139,7 @@ public class InvHeaderService {
         // Lay thong tin don vi tien te mac dinh
         UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
         dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
-        dto.setExchangeRate(1.0);
+        dto.setExchangeRate(BigDecimal.ONE);
         // Validate du lieu
         validate(context, dto, null, false);
         // Validate du lieu
@@ -159,7 +159,7 @@ public class InvHeaderService {
         if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
             List<LotTransactionDTO> resultDTOs = getLotTransactionService().processSaveByAdjust(context, entity, dto.getLotTransactionDTOs());
             BigDecimal totalAmount = calculateTotalAmount(resultDTOs);
-            entity.setTotalAmount(totalAmount.doubleValue());
+            entity.setTotalAmount(totalAmount);
         }
         entity = repo.save(entity);
 
@@ -178,7 +178,7 @@ public class InvHeaderService {
         InvHeaderDTO dto = request.getHeader();
         UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
         dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
-        dto.setExchangeRate(1.0);
+        dto.setExchangeRate(BigDecimal.ONE);
         dto.init(context);
         // Validate du lieu
         validate(context, dto, null, false);
@@ -194,7 +194,7 @@ public class InvHeaderService {
             List<LotTransactionDTO> resultDTOs = getLotTransactionService().processSaveByAdjust(
                     context, header, dto.getLotTransactionDTOs());
             BigDecimal totalAmount = calculateTotalAmount(resultDTOs);
-            header.setTotalAmount(totalAmount.doubleValue());
+            header.setTotalAmount(totalAmount);
         }
 
         // save header
@@ -271,7 +271,7 @@ public class InvHeaderService {
         validate(context, dto, entity, true);
 
         // Cap nhap Site
-        // updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
+        // updateSite(context, entity, dto.getSiteCode(), dto.getToSiteId());
 
         entity.update(context, dto);
 
@@ -298,7 +298,7 @@ public class InvHeaderService {
         validateProcessSave(entity);
 
         // Cap nhap Site
-        // updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
+        // updateSite(context, entity, dto.getSiteCode(), dto.getToSiteId());
 
         entity.update(context, dto);
 
@@ -329,7 +329,7 @@ public class InvHeaderService {
 
         if (!ApplicationConstants.STATUS_NEW.equals(entity.getStatus())) return;
 
-        // if (Objects.equals(entity.getSiteId(), siteId)) return;
+        // if (Objects.equals(entity.getSiteCode(), siteId)) return;
 
         validateNotAllowChangeSite(entity);
 
@@ -416,7 +416,7 @@ public class InvHeaderService {
     }*/
 
     /*private void handleTRN(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
-        if (!Objects.equals(entity.getSiteId(), siteId) || !Objects.equals(entity.getToSiteId(), toSiteId)) {
+        if (!Objects.equals(entity.getSiteCode(), siteId) || !Objects.equals(entity.getToSiteId(), toSiteId)) {
             deleteLotTransactions(context, entity);
         }
     }*/
@@ -596,14 +596,14 @@ public class InvHeaderService {
             return;
         }
 
-        Double totalAmount = lotTransactionRepo
+        BigDecimal totalAmount = lotTransactionRepo
                 .getLotTransactionBy(context.getCompanyId(), header.getId(), ignoreTransactionIds)
                 .map(item -> {
-                    double quantity = Optional.ofNullable(item.getQuantity()).orElse(0.0);
-                    double unitCost = Optional.ofNullable(item.getUnitCost()).orElse(0.0);
-                    return quantity * unitCost;
+                    BigDecimal quantity = Optional.ofNullable(item.getQuantity()).orElse(BigDecimal.ZERO);
+                    BigDecimal unitCost = Optional.ofNullable(item.getUnitCost()).orElse(BigDecimal.ZERO);
+                    return quantity.multiply(unitCost);
                 })
-                .reduce(0.0, Double::sum);
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         header.setTotalAmount(totalAmount);
 
@@ -842,7 +842,7 @@ public class InvHeaderService {
                 throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
             }
             invTransactions.forEach(tx -> {
-                if (ObjectUtils.isEmpty(tx.getWarehouseId()) || ObjectUtils.isEmpty(tx.getLocationId())) {
+                if (ObjectUtils.isEmpty(tx.getWarehouseCode()) || ObjectUtils.isEmpty(tx.getLocationCode())) {
                     throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_id);
                 }
             });
@@ -1008,27 +1008,24 @@ public class InvHeaderService {
         dto.setTransType(type);
     }
 
-    public BigDecimal calculateTotalAmount(List<LotTransactionDTO> DTOs) {
-        if (ObjectUtils.isEmpty(DTOs)) return BigDecimal.ZERO;
+    public BigDecimal calculateTotalAmount(List<LotTransactionDTO> dtos) {
+        if (ObjectUtils.isEmpty(dtos)) {
+            return BigDecimal.ZERO;
+        }
 
-        return DTOs.stream()
+        return dtos.stream()
                 .filter(Objects::nonNull)
                 .map(dto -> {
-                    Double inputQuantity = dto.getQuantity();
-                    Double inputUnitCost = dto.getUnitCost();
+                    BigDecimal qty = Optional.ofNullable(dto.getQuantity())
+                            .orElse(BigDecimal.ZERO)
+                            .abs();
 
-                    BigDecimal qty = inputQuantity == null
-                            ? BigDecimal.ZERO
-                            : BigDecimal.valueOf(Math.abs(inputQuantity));
-
-                    BigDecimal unitCost = inputUnitCost == null
-                            ? BigDecimal.ZERO
-                            : BigDecimal.valueOf(inputUnitCost);
+                    BigDecimal unitCost = Optional.ofNullable(dto.getUnitCost())
+                            .orElse(BigDecimal.ZERO);
 
                     return qty.multiply(unitCost);
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        // .setScale(2, RoundingMode.HALF_UP);
     }
 
     public String generateCode(RequestContext context, InvHeaderDTO dto) {

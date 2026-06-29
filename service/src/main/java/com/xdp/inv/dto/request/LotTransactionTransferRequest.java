@@ -18,20 +18,20 @@ public class LotTransactionTransferRequest {
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
 
-    @Schema(description = "ID to nhà máy")
-    Long toSiteId;
+    @Schema(description = "Mã to nhà máy")
+    String toSiteCode;
 
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
 
-    @Schema(description = "ID to kho")
-    Long toWarehouseId;
+    @Schema(description = "Mã to kho")
+    String toWarehouseCode;
 
-    @Schema(description = "ID to location")
-    Long toLocationId;
+    @Schema(description = "Mã to location")
+    String toLocationCode;
 
     @Schema(description = "Danh sách giao dịch lô chi tiết")
     List<LotTransactionDTO> lotTransactionDTOs;

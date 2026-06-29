@@ -11,6 +11,7 @@ import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,7 +61,7 @@ public class InvHeaderBatch implements Serializable {
 
     // Ty gia
     @Schema(description = "Tỷ giá hối đoái")
-    Double exchangeRate;
+    BigDecimal exchangeRate;
 
     // Ngay hieu luc ty gia
     /*@JsonFormat(
@@ -89,7 +90,7 @@ public class InvHeaderBatch implements Serializable {
     Instant documentDate;
 
     @Schema(description = "Tổng giá trị / Tổng số tiền")
-    Double totalAmount;
+    BigDecimal totalAmount;
 
     @Schema(description = "Mô tả / Ghi chú")
     String description;
@@ -137,12 +138,11 @@ public class InvHeaderBatch implements Serializable {
                 .refId(response.getRefId())
                 .refCode(response.getRefCode())
                 .refHeaderCode(response.getRefHeaderCode())
-                .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
-                .siteId(response.getSiteId())
-                .warehouseId(response.getWarehouseId())
+                .siteCode(response.getSiteCode())
+                .warehouseCode(response.getWarehouseCode())
                 .quantity(response.getQuantity())
-                .locationId(response.getLocationId())
+                .locationCode(response.getLocationCode())
                 .locationType(response.getLocationType())
                 .sobId(response.getSobId())
                 .coaId(response.getCoaId())

@@ -9,7 +9,7 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.*;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.user.share.UserService;
@@ -30,7 +30,7 @@ import java.util.stream.Stream;
 public class ShiftHandoverReportService {
 
     private final InvHeaderRepo invHeaderRepo;
-    private final WarehouseService warehouseService;
+    private final WarehouseLocationService warehouseLocationService;
     private final ItemRepo itemRepo;
     private final SiteRepo siteRepo;
     private final UnitSharedService unitSharedService;
@@ -70,13 +70,12 @@ public class ShiftHandoverReportService {
         allTransactions.addAll(transferMerge);
 
         // 2. Xây dựng map thông tin vị trí kho (tương tự wh_resolved)
-        Map<Long, LocationResolved> locationMap = warehouseService.buildLocationMap(companyId);
+        Map<String, LocationResolved> locationMap = warehouseLocationService.buildLocationMap(companyId);
 
         // 3. Lấy các danh mục cần thiết
-        Map<Long, Item> itemMap = getItemMap(companyId);
+        Map<String, Item> itemMap = getItemMap(companyId);
         Map<String, String> unitNameMap = getUnitNameMap(companyId);
-        Map<Long, String> siteNameMap = getSiteNameMap(companyId);
-        Map<Long, String> lotCodeMap = getLotCodeMap(companyId);
+        Map<String, String> siteNameMap = getSiteNameMap(companyId);
 
         // 4. Lấy thông tin người tạo chỉ từ những user thực sự xuất hiện
         Map<String, String> userFullNameMap = getUserFullNameMap(companyId, allTransactions, uid);
@@ -85,7 +84,7 @@ public class ShiftHandoverReportService {
         List<ShiftHandoverReportRowRequest> detailRows = new ArrayList<>();
         for (ShiftHandoverReportRequest txn : allTransactions) {
             ShiftHandoverReportRowRequest row = buildReportRow(txn, locationMap, itemMap, unitNameMap,
-                    siteNameMap, lotCodeMap, userFullNameMap);
+                    siteNameMap, userFullNameMap);
             if (row != null) {
                 detailRows.add(row);
             }
@@ -123,14 +122,14 @@ public class ShiftHandoverReportService {
         for (Object[] row : rawList) {
             try {
                 ShiftHandoverReportRequest dto = new ShiftHandoverReportRequest();
-                dto.setItemId(toLong(row[0]));
+                dto.setItemCode(toString(row[0]));
                 dto.setTransactionCode(toString(row[1]));
                 dto.setDocumentNumber(toString(row[2]));
                 dto.setTransDate(toLocalDateTime(row[3]));
-                dto.setLotId(toLong(row[4]));
-                dto.setSiteId(toLong(row[5]));
-                dto.setWarehouseId(toLong(row[6]));
-                dto.setLocationId(toLong(row[7]));
+                dto.setLotCode(toString(row[4]));
+                dto.setSiteCode(toString(row[5]));
+                dto.setWarehouseCode(toString(row[6]));
+                dto.setLocationCode(toString(row[7]));
                 dto.setDescription(toString(row[8]));
                 dto.setCreateBy(toString(row[9]));
                 dto.setQuantity(toBigDecimal(row[10]));
@@ -146,9 +145,9 @@ public class ShiftHandoverReportService {
         return result;
     }
 
-    private Map<Long, Item> getItemMap(Long companyId) {
+    private Map<String, Item> getItemMap(Long companyId) {
         List<Item> items = itemRepo.findByCompanyId(companyId);
-        return items.stream().collect(Collectors.toMap(Item::getId, item -> item));
+        return items.stream().collect(Collectors.toMap(Item::getCode, item -> item, (a, b) -> a));
     }
 
     private Map<String, String> getUnitNameMap(Long companyId) {
@@ -162,14 +161,9 @@ public class ShiftHandoverReportService {
                 ));
     }
 
-    private Map<Long, String> getSiteNameMap(Long companyId) {
+    private Map<String, String> getSiteNameMap(Long companyId) {
         List<Site> sites = siteRepo.findByCompanyId(companyId);
-        return sites.stream().collect(Collectors.toMap(Site::getId, Site::getName));
-    }
-
-    private Map<Long, String> getLotCodeMap(Long companyId) {
-        List<LotMaster> lots = lotMasterRepo.findByCompanyId(companyId);
-        return lots.stream().collect(Collectors.toMap(LotMaster::getId, LotMaster::getCode));
+        return sites.stream().collect(Collectors.toMap(Site::getCode, Site::getName, (a, b) -> a));
     }
 
     /**
@@ -213,23 +207,22 @@ public class ShiftHandoverReportService {
     }
 
     private ShiftHandoverReportRowRequest buildReportRow(ShiftHandoverReportRequest txn,
-                                                         Map<Long, LocationResolved> locationMap,
-                                                         Map<Long, Item> itemMap,
+                                                         Map<String, LocationResolved> locationMap,
+                                                         Map<String, Item> itemMap,
                                                          Map<String, String> unitNameMap,
-                                                         Map<Long, String> siteNameMap,
-                                                         Map<Long, String> lotCodeMap,
+                                                         Map<String, String> siteNameMap,
                                                          Map<String, String> userFullNameMap) {
 
         // 1. Kiểm tra thông tin bắt buộc (tương đương INNER JOIN trong SQL)
-        String siteName = siteNameMap.get(txn.getSiteId());
+        String siteName = siteNameMap.get(txn.getSiteCode());
         if (siteName == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy site: {}", txn.getSiteId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy site: {}", txn.getSiteCode());
             return null;
         }
 
-        Item itemInfo = itemMap.get(txn.getItemId());
+        Item itemInfo = itemMap.get(txn.getItemCode());
         if (itemInfo == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy item: {}", txn.getItemId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy item: {}", txn.getItemCode());
             return null;
         }
 
@@ -240,15 +233,14 @@ public class ShiftHandoverReportService {
             return null;
         }
 
-        String lotCode = lotCodeMap.get(txn.getLotId());
+        String lotCode = txn.getLotCode();
         if (lotCode == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy lô: {}", txn.getLotId());
-            return null;
+            lotCode = "";
         }
 
-        LocationResolved loc = locationMap.get(txn.getLocationId());
+        LocationResolved loc = locationMap.get(txn.getLocationCode());
         if (loc == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy vị trí kho: {}", txn.getLocationId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy vị trí kho: {}", txn.getLocationCode());
             return null;
         }
 

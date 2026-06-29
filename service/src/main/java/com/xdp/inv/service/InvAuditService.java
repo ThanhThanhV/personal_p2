@@ -72,7 +72,7 @@ public class InvAuditService {
         invAudit = invAuditRepo.save(invAudit);
         // Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
 //        createAuditDetailsFromLotMasters(context, invAudit);
-        involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), request.getInvolves());
+        involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), invAudit.getCode(), request.getInvolves());
         return invAudit;
     }
 
@@ -82,7 +82,9 @@ public class InvAuditService {
         if (request.isAllWarehouse()) {
             createAuditDetailsFromLotMasters(context, invAudit);
         } else {
-            List<LotMaster> lotMasters = lotService.getLotByIds(context, request.getWarehouseId(), request.getLots());
+            List<LotMaster> lotMasters = lotService.findByCodes(context, request.getLots())
+                    .filter(lot -> request.getWarehouseCode().equals(lot.getWarehouseCode()))
+                    .toList();
             // List<LotMaster> lotMasters = invAuditDetailRepo.getLotIdsAudit(context.getCompanyId(), invAudit.getId(), request.getLots());
             createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
         }
@@ -93,12 +95,12 @@ public class InvAuditService {
      */
     private void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit) {
         log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}",
-                invAudit.getSiteId(), invAudit.getWarehouseId());
+                invAudit.getSiteCode(), invAudit.getWarehouseCode());
         // Tìm tất cả LotMaster theo siteId và warehouseId
-        List<LotMaster> lotMasters = lotMasterRepo.findLotByAudit(
+        List<LotMaster> lotMasters = lotMasterRepo.findLotByAuditByCode(
                 context.getCompanyId(),
-                invAudit.getSiteId(),
-                invAudit.getWarehouseId(), invAudit.getId()
+                invAudit.getSiteCode(),
+                invAudit.getWarehouseCode(), invAudit.getId()
         );
         createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
     }
@@ -107,9 +109,9 @@ public class InvAuditService {
      * Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
      */
     public void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit, List<LotMaster> lotMasters) {
-        log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}", invAudit.getSiteId(), invAudit.getWarehouseId());
+        log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}", invAudit.getSiteCode(), invAudit.getWarehouseCode());
         if (lotMasters.isEmpty()) {
-            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}", invAudit.getSiteId(), invAudit.getWarehouseId());
+            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}", invAudit.getSiteCode(), invAudit.getWarehouseCode());
             return;
         }
         log.info("Tìm thấy {} LotMaster để tạo InvAuditDetail", lotMasters.size());
@@ -134,9 +136,9 @@ public class InvAuditService {
         }
         // Validate dữ liệu
         validateRequest(request);
-        existing.updateFromRequest(context, request);
+        existing.update(context, request);
         existing = invAuditRepo.save(existing);
-        involveService.updateInvolve(context, InvAudit.class.getSimpleName(), existing.getId(), request.getInvolves());
+        involveService.updateInvolve(context, InvAudit.class.getSimpleName(), existing.getId(), existing.getCode(), request.getInvolves());
         return existing;
     }
 
@@ -167,18 +169,18 @@ public class InvAuditService {
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
         if (search.getStatusWork() == -1) {
-            return invAuditRepo.searchAll(
+            return invAuditRepo.search(
                     context.getCompanyId(), context.getRequester(), search.getCode(),
-                    search.getSiteId(), search.getSiteCode(),
-                    search.getWarehouseId(), search.getWarehouseCode(),
+                    search.getSiteCode(),
+                    search.getWarehouseCode(),
                     search.getPeriod(), search.getFromDate(), search.getToDate(),
                     search.getCreators(), search.getStatus(), pageable
             );
         }
         return invAuditRepo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getCode(),
-                search.getSiteId(), search.getSiteCode(),
-                search.getWarehouseId(), search.getWarehouseCode(),
+                search.getSiteCode(),
+                search.getWarehouseCode(),
                 search.getPeriod(), search.getFromDate(), search.getToDate(),
                 search.getCreators(), search.getStatus(), search.getStatusWork(), pageable
         );

@@ -1,20 +1,20 @@
 package com.xdp.inv.dto.request;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.dto.response.PickItem;
 import com.xdp.inv.model.LotMaster;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
-@Data
+@Setter
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotPickItem implements PickItem {
 
     @Schema(description = "ID lô hàng")
@@ -24,10 +24,10 @@ public class LotPickItem implements PickItem {
     String lotCode;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @Schema(description = "Pick")
-    Double pick;
+    BigDecimal pick;
 
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
@@ -36,7 +36,7 @@ public class LotPickItem implements PickItem {
     String pricingMethod;
 
     @Schema(description = "Đơn giá vốn vật tư")
-    Double unitCost;
+    BigDecimal unitCost;
 
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
@@ -46,7 +46,7 @@ public class LotPickItem implements PickItem {
     @Schema(description = "Ngày hết hạn giao dịch")
     Instant expiredDate;
 
-    public static LotPickItem of(LotMaster lot, Double quantity, Double pick) {
+    public static LotPickItem of(LotMaster lot, BigDecimal quantity, BigDecimal pick) {
         return LotPickItem.builder()
                 .lotId(lot.getId())
                 .lotCode(lot.getCode())

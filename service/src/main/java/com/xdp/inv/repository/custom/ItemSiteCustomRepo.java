@@ -89,9 +89,9 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getType());
-        preparedStatement.setObject(10, dto.getSiteId());
+        preparedStatement.setObject(10, dto.getSiteCode());
         preparedStatement.setObject(11, dto.getSiteCode());
-        preparedStatement.setObject(12, dto.getItemId());
+        preparedStatement.setObject(12, dto.getItemCode());
         preparedStatement.setObject(13, dto.getItemCode());
         preparedStatement.setObject(14, dto.getUnit());
         preparedStatement.setObject(15, dto.getAvailable());
@@ -109,9 +109,9 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getType());
-        preparedStatement.setObject(6, dto.getSiteId());
+        preparedStatement.setObject(6, dto.getSiteCode());
         preparedStatement.setObject(7, dto.getSiteCode());
-        preparedStatement.setObject(8, dto.getItemId());
+        preparedStatement.setObject(8, dto.getItemCode());
         preparedStatement.setObject(9, dto.getItemCode());
         preparedStatement.setObject(10, dto.getUnit());
         preparedStatement.setObject(11, dto.getAvailable());
@@ -139,7 +139,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 update_by = ?,
                 modified_date = ?,
                 version = version + 1
-                WHERE company_id = ? AND id = ?
+                WHERE company_id = ? AND code = ?
                 """;
         String finalSql = sql.replace("{db_schema}", getDBSchema());
 
@@ -153,7 +153,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 ps.setObject(2, context.getRequester());
                 ps.setObject(3, Timestamp.from(now));
                 ps.setObject(4, context.getCompanyId());
-                ps.setObject(5, request.getItemId());
+                ps.setObject(5, request.getItemCode());
                 ps.addBatch();
                 count++;
                 // Execute and commit after every batchSize records

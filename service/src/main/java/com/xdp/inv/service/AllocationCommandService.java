@@ -114,9 +114,9 @@ public class AllocationCommandService {
                 .filter(this::hasWarehouseScope)
                 .map(dto -> RedisLockService.LockKeyBuilder.itemWarehouse(
                         context.getCompanyId(),
-                        dto.getItemId(),
-                        dto.getSiteId(),
-                        dto.getWarehouseId()
+                        dto.getItemCode(),
+                        dto.getSiteCode(),
+                        dto.getWarehouseCode()
                 ))
                 .distinct()
                 .sorted()
@@ -124,9 +124,10 @@ public class AllocationCommandService {
     }
 
     private boolean hasWarehouseScope(BaseTransactionDTO dto) {
-        return dto.getItemId() != null
-                && dto.getSiteId() != null
-                && dto.getWarehouseId() != null;
+        return dto.getItemCode() != null
+                && dto.getSiteCode() != null
+                && dto.getWarehouseCode() != null;
     }
+
 
 }

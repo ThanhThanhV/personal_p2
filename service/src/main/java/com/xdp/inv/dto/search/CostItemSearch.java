@@ -15,8 +15,8 @@ public class CostItemSearch {
 
     @Schema(description = "ID transaction")
     private Long transactionId;
-    @Schema(description = "ID vật tư / hàng hóa")
-    private Long itemId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    private String itemCode;
     //tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ
     @Builder.Default
     @Schema(description = "Keyword")

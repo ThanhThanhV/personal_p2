@@ -86,8 +86,8 @@ public class InvTransactionService {
             throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
         }
 
-        for (InvTransactionDTO transaction : request.getTransactions()){
-            if (transaction.getSiteId() == null) {
+        for (InvTransactionDTO transaction : request.getTransactions()) {
+            if (transaction.getSiteCode() == null) {
                 throw new BusinessException("inv transaction validate required site_id");
             }
         }
@@ -112,10 +112,10 @@ public class InvTransactionService {
     }
 
     @Deprecated
-    private void configWarehouseForTransaction(RequestContext context, TransactionRequest<InvTransactionDTO> request){
+    private void configWarehouseForTransaction(RequestContext context, TransactionRequest<InvTransactionDTO> request) {
         for (InvTransactionDTO invTransactionDTO : request.getTransactions()) {
             // n + 1 query -> next TODO
-            String configWarehouse = siteService.getConfigWarehouse(context, invTransactionDTO.getSiteId());
+            String configWarehouse = siteService.getConfigWarehouse(context, invTransactionDTO.getSiteCode());
             invTransactionDTO.setConfigWarehouse(configWarehouse);
         }
     }
@@ -138,11 +138,11 @@ public class InvTransactionService {
             throw new BusinessException(ValidationCode.type_required);
         }
 
-        Long lotId = dto.getLotId();
-        if (ObjectUtils.isNotEmpty(dto.getLotId())) {
-            LotMaster lotMaster = getLotService().getLotById(context, lotId);
+        String lotCode = dto.getLotCode();
+        if (ObjectUtils.isNotEmpty(lotCode)) {
+            LotMaster lotMaster = getLotService().getLotByCode(context, lotCode);
             dto.setLotAvailable(lotMaster.getAvailable());
-            dto.setLotUnitCost(BigDecimal.valueOf(lotMaster.getUnitCost()));
+            dto.setLotUnitCost(lotMaster.getUnitCost());
         }
 
         // Lay adjustType tu transaction
@@ -156,11 +156,11 @@ public class InvTransactionService {
         boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
 
         // Thong tin nhap
-        double inputQuantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
+        BigDecimal inputQuantity = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
         BigDecimal inputUnitCost = Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
 
         // Thong tin lo
-        double lotAvailable = Optional.ofNullable(dto.getLotAvailable()).orElse(0.0); // So luong ton
+        BigDecimal lotAvailable = Optional.ofNullable(dto.getLotAvailable()).orElse(BigDecimal.ZERO); // So luong ton
         BigDecimal lotUnitCost = dto.getLotUnitCost(); // Don gia goc
 
         boolean invalid = (increase && inputUnitCost.compareTo(BigDecimal.ZERO) != 0)
@@ -177,7 +177,7 @@ public class InvTransactionService {
         }
 
         // Gia tri dieu chinh tu so luong
-        BigDecimal valueAdjustQuantity = lotUnitCost.multiply(BigDecimal.valueOf(inputQuantity));
+        BigDecimal valueAdjustQuantity = lotUnitCost.multiply(inputQuantity);
 
         // Don gia dieu chinh ---> Neu inputUnitCost = 0 thì thi lay lotUnitCost
         BigDecimal adjustUnitCost = inputUnitCost.compareTo(BigDecimal.ZERO) == 0 ? lotUnitCost : inputUnitCost;
@@ -186,7 +186,9 @@ public class InvTransactionService {
         BigDecimal newUnitCost = adjustUnitCost.subtract(lotUnitCost).abs();
 
         // So luong nhap moi
-        double newQuantity = lotAvailable + (inputQuantity * (increase ? 1 : -1));
+        BigDecimal factor = increase ? BigDecimal.ONE : BigDecimal.ONE.negate();
+
+        BigDecimal newQuantity = lotAvailable.add(inputQuantity.multiply(factor));
 
         // Gia tri dieu chinh
         BigDecimal adjustDiffAmount = dto.getAdjustDiffAmount();
@@ -196,20 +198,20 @@ public class InvTransactionService {
             // DC Giam: lotUnitCost - (adjustDiffAmount / (lotAvailable - inputQuantity))
 
             // Dieu kien tang giam
-            int adjustFactor = increase ? 1 : -1;
+            BigDecimal adjustFactor = increase ? BigDecimal.ONE : BigDecimal.ONE.negate();
 
-            BigDecimal totalAvailable = BigDecimal.valueOf(lotAvailable)
-                    .add(BigDecimal.valueOf(inputQuantity)
-                            .multiply(BigDecimal.valueOf(adjustFactor)));
+            BigDecimal totalAvailable = lotAvailable
+                    .add(inputQuantity)
+                    .multiply(adjustFactor);
 
             BigDecimal costPerUnit = adjustDiffAmount.divide(totalAvailable, MathContext.DECIMAL128);
 
             BigDecimal unitCostAfterAdjust =
-                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)));
+                    lotUnitCost.add(costPerUnit.multiply(adjustFactor));
 
             dto.setUnitCost(unitCostAfterAdjust);
         } else {
-            adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
+            adjustDiffAmount = newUnitCost.multiply(newQuantity).abs();
         }
 
         // Tong gia tri
@@ -237,8 +239,8 @@ public class InvTransactionService {
             transactions = lotTransactionRepo.findReservedByItemAndWarehouseV2(
                     context.getCompanyId(),
                     invTransaction.getId(),
-                    invTransaction.getItemId(),
-                    invTransaction.getWarehouseId(),
+                    invTransaction.getItemCode(),
+                    invTransaction.getWarehouseCode(),
                     isCompany
             );
         }
@@ -299,8 +301,8 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<InvTransaction> findByItemId(RequestContext context, Long itemId) {
-        return invTransactionRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId);
+    public List<InvTransaction> findByItemCode(RequestContext context, String itemCode) {
+        return invTransactionRepo.findByCompanyIdAndItemCode(context.getCompanyId(), itemCode);
     }
 
     @Transactional(readOnly = true)
@@ -376,8 +378,8 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public Page<InvTransaction> getAllByItemId(RequestContext context, Long itemId, String keyword, Integer status, Pageable pageable) {
-        return invTransactionRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId, keyword, status, pageable);
+    public Page<InvTransaction> getAllByItemCode(RequestContext context, String itemCode, String keyword, Integer status, Pageable pageable) {
+        return invTransactionRepo.findByCompanyIdAndItemCode(context.getCompanyId(), itemCode, keyword, status, pageable);
     }
 
     @Transactional(readOnly = true)

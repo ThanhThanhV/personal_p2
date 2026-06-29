@@ -1,12 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
 
-import io.swagger.v3.oas.annotations.media.Schema;
-import org.springframework.beans.factory.annotation.Value;
-
 import java.math.BigDecimal;
-import java.util.List;
-import java.util.Map;
 
 public interface ItemWarehouseResponse {
 
@@ -17,29 +12,21 @@ public interface ItemWarehouseResponse {
     String getName();
 
     // Warehouse
-    Long getWarehouseId();
-
     String getWarehouseCode();
 
     String getWarehouseName();
 
     // Location
-    Long getLocationId();
-
     String getLocationCode();
 
     String getLocationName();
 
     // Site
-    Long getSiteId();
-
     String getSiteCode();
 
     String getSiteName();
 
     // Item
-    Long getItemId();
-
     String getItemCode();
 
     String getItemName();
@@ -48,20 +35,20 @@ public interface ItemWarehouseResponse {
 
     String getUnit();
 
-    Double getAvailable();
+    BigDecimal getAvailable();
 
-    Double getOnHand();
+    BigDecimal getOnHand();
 
     // Thong tin so luong giu
-    Double getAllocated();
+    BigDecimal getAllocated();
 
-    Double getAllocatedSo();
+    BigDecimal getAllocatedSo();
 
-    Double getAllocatedGi();
+    BigDecimal getAllocatedGi();
 
-    Double getQuantityPo();
+    BigDecimal getQuantityPo();
 
-    Double getQuantityPp();
+    BigDecimal getQuantityPp();
 
     BigDecimal getLastCost();
 

@@ -193,7 +193,7 @@ public abstract class AbstractCalculationHandler {
     protected boolean validRefUsage(InvTransactionDTO dto) {
         return ObjectUtils.isNotEmpty(dto.getRefHeaderCode())
                 && ObjectUtils.isNotEmpty(dto.getRefId())
-                && ObjectUtils.isNotEmpty(dto.getItemId())
+                && ObjectUtils.isNotEmpty(dto.getItemCode())
                 && ObjectUtils.isNotEmpty(dto.getQuantity());
     }
 
