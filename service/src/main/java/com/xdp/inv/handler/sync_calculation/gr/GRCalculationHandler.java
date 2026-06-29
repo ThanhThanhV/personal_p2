@@ -150,8 +150,8 @@ public class GRCalculationHandler
         Map<Long, Long> lotWithTransactionByMap = new HashMap<>();
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
-        Set<String> filterItemIds = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemCode).collect(Collectors.toSet());
-        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, filterItemIds);
+        Set<String> filterItemCodes = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemCode).collect(Collectors.toSet());
+        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, filterItemCodes);
 
         for (InvTransactionDTO tranDTO : invTransactions) {
             Optional.ofNullable(tranDTO.getRefHeaderCode()).ifPresent(refHeaderCodes::add);

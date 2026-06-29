@@ -345,13 +345,9 @@ public class WarehouseMonthlySummaryService {
 
         return new WarehouseMonthlySummaryRecord(
                 cid,
-                null,
                 key.siteCode(),
-                null,
                 key.warehouseCode(),
-                null,
                 key.locationCode(),
-                null,
                 key.itemCode(),
                 resolveUnit(period, opening, base),
 

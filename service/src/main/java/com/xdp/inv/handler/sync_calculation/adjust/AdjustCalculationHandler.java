@@ -186,7 +186,7 @@ public class AdjustCalculationHandler
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionByMap.put(itemSiteKey, tranDTO);
 
-            // Map theo lotId + itemId + siteId + warehouseId + locationId
+            // Map theo lotCode + itemCode + siteCode + warehouseCode + locationCode
             String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(tranDTO);
             lotTransactionMap.put(lotTransactionKey, tranDTO);
         }
