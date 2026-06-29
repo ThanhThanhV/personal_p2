@@ -57,11 +57,6 @@ public class PeriodicPricingService {
         PricingConfigData config = getConfig(context, period);
         String level = config.getConfig().getConfigType();
 
-        // Chi tinh khi config co pp PERIODIC_AVERAGE
-        /*if (!config.getPricingMethods().contains("PERIODIC_AVERAGE")){
-            throw new BusinessException("Method requires PERIODIC AVERAGE");
-        }*/
-
         PricingRun run = pricingRunService.getRun(context, config.getConfig().getId(), period, triggerType);
 
         try {
@@ -281,6 +276,11 @@ public class PeriodicPricingService {
 
         if (result == null) {
             throw new BusinessException("No config found");
+        }
+
+        // Chi tinh khi config co pp PERIODIC_AVERAGE
+        if (!result.getPricingMethods().contains("PERIODIC_AVERAGE")){
+            throw new BusinessException("Method requires PERIODIC AVERAGE");
         }
 
         return result;
