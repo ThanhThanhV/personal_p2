@@ -27,6 +27,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -272,7 +273,7 @@ public class PosInvService {
         return items.stream()
                 .filter(detail -> !Boolean.TRUE.equals(detail.getGift())) // bỏ quà tặng (không tính kho)
                 .filter(detail -> {
-                    Item item = itemMap.get(detail.getItemCode());
+                    Item item = itemMap.get(detail.getItemId());
                     Long goodsTypeId = item != null ? item.getGoodsTypeId() : null;
                     return goodsTypeId == null || !ignoredGoodsTypeIds.contains(goodsTypeId);
                 })
@@ -283,10 +284,12 @@ public class PosInvService {
                     txDTO.setId(SnowflakeId.getInstance().nextId());
                     txDTO.setItemCode(detail.getItemCode());
                     txDTO.setQuantity(detail.getQuantity());
-                    txDTO.setWarehouseCode(detail.getInvOrganizationId());
-                    txDTO.setLocationCode(detail.getInvOrganizationId());
 
-                    Item item = itemMap.get(detail.getItemCode());
+                    Warehouse warehouse = warehouseMap.get(detail.getInvOrganizationId());
+                    txDTO.setWarehouseCode(warehouse != null ? warehouse.getCode() : null);
+                    txDTO.setLocationCode(warehouse != null ? warehouse.getCode() : null);
+
+                    Item item = itemMap.get(detail.getItemId());
                     if (item != null && item.getGoodsGroupId() != null) {
                         Category goodsGroupCategory = goodsGroupCategoryMap.get(item.getGoodsGroupId());
                         if (goodsGroupCategory != null) {
@@ -296,10 +299,9 @@ public class PosInvService {
                     }
 
                     txDTO.setUnit(detail.getConvertUnitCode());
-                    Warehouse warehouse = warehouseMap.get(detail.getInvOrganizationId());
                     txDTO.setSiteCode(warehouse != null ? warehouse.getSiteCode() : null);
                     txDTO.setUnitCost(
-                            detail.getUnitPrice() != null ? detail.getUnitPrice().doubleValue() : 0.0
+                            detail.getUnitPrice() != null ? detail.getUnitPrice() : BigDecimal.ZERO
                     );
                     txDTO.setTotalAmount(detail.getTotalPrice());
 

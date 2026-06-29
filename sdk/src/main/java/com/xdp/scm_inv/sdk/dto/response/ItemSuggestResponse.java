@@ -1,10 +1,9 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.models.CouchDbEntity;
 
+import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 
 public interface ItemSuggestResponse extends CouchDbEntity {
 
@@ -12,7 +11,7 @@ public interface ItemSuggestResponse extends CouchDbEntity {
 
     String getPricingMethod();
 
-    Double getLastCost();
+    BigDecimal getLastCost();
 
     String getAccountId();
 

@@ -21,11 +21,15 @@ public class BasicSearch {
     // ===== Default constants =====
     @Schema(description = "String")
     static final String DEFAULT_STRING = "#";
+
     @Schema(description = "Long")
     static final Long DEFAULT_LONG = -1L;
+
     @Schema(description = "Int")
     static final Integer DEFAULT_INT = -1;
+
     static final Set<String> DEFAULT_STRING_SET = Set.of(DEFAULT_STRING);
+
     static final Set<Long> DEFAULT_LONG_SET = Set.of(DEFAULT_LONG);
 
     // Tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ

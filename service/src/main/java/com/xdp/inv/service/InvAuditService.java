@@ -82,7 +82,9 @@ public class InvAuditService {
         if (request.isAllWarehouse()) {
             createAuditDetailsFromLotMasters(context, invAudit);
         } else {
-            List<LotMaster> lotMasters = lotService.getLotByIds(context, request.getWarehouseCode(), request.getLots());
+            List<LotMaster> lotMasters = lotService.findByCodes(context, request.getLots())
+                    .filter(lot -> request.getWarehouseCode().equals(lot.getWarehouseCode()))
+                    .toList();
             // List<LotMaster> lotMasters = invAuditDetailRepo.getLotIdsAudit(context.getCompanyId(), invAudit.getId(), request.getLots());
             createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
         }
@@ -95,7 +97,7 @@ public class InvAuditService {
         log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}",
                 invAudit.getSiteCode(), invAudit.getWarehouseCode());
         // Tìm tất cả LotMaster theo siteId và warehouseId
-        List<LotMaster> lotMasters = lotMasterRepo.findLotByAudit(
+        List<LotMaster> lotMasters = lotMasterRepo.findLotByAuditByCode(
                 context.getCompanyId(),
                 invAudit.getSiteCode(),
                 invAudit.getWarehouseCode(), invAudit.getId()
@@ -167,18 +169,18 @@ public class InvAuditService {
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
         if (search.getStatusWork() == -1) {
-            return invAuditRepo.searchAll(
+            return invAuditRepo.search(
                     context.getCompanyId(), context.getRequester(), search.getCode(),
-                    search.getSiteCode(), search.getSiteCode(),
-                    search.getWarehouseCode(), search.getWarehouseCode(),
+                    search.getSiteCode(),
+                    search.getWarehouseCode(),
                     search.getPeriod(), search.getFromDate(), search.getToDate(),
                     search.getCreators(), search.getStatus(), pageable
             );
         }
         return invAuditRepo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getCode(),
-                search.getSiteCode(), search.getSiteCode(),
-                search.getWarehouseCode(), search.getWarehouseCode(),
+                search.getSiteCode(),
+                search.getWarehouseCode(),
                 search.getPeriod(), search.getFromDate(), search.getToDate(),
                 search.getCreators(), search.getStatus(), search.getStatusWork(), pageable
         );

@@ -116,7 +116,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setCode(isKeepCode ? header.getCode() : generateCode(context, header));
         header.setDocumentNo(generateDocumentNo(context));
         header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
-        header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
+        header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? BigDecimal.ONE : header.getExchangeRate());
         header.setNew(true);
         header.setVersion(0L);
         header.setApplication(getApplication(header.getTransType()));
@@ -124,7 +124,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setCreateBy(uid);
         header.setModifiedDate(context.getRequestTime());
         header.setUpdateBy(uid);
-        header.setStatus(header.isSyncAuto() ? ApplicationConstants.STATUS_APPROVED : ApplicationConstants.STATUS_NEW);
+        header.setStatus(header.getSyncAuto() ? ApplicationConstants.STATUS_APPROVED : ApplicationConstants.STATUS_NEW);
     }
 
     protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, String refHeaderCode, boolean keepRef) {
@@ -148,11 +148,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
         transaction.setVersion(0L);
 
         BigDecimal quantity = Optional.ofNullable(transaction.getQuantity())
-                .map(BigDecimal::valueOf)
                 .orElse(BigDecimal.ZERO);
 
         BigDecimal unitCost = Optional.ofNullable(transaction.getUnitCost())
-                .map(BigDecimal::valueOf)
                 .orElse(BigDecimal.ZERO);
 
         transaction.setTotalAmount(quantity.multiply(unitCost));

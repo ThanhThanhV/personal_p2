@@ -66,6 +66,7 @@ public class InvAccountingDTO extends XDPBaseDTO {
     // Thong tin hang hoa
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
+
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 

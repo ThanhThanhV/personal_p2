@@ -1,7 +1,6 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -13,6 +12,8 @@ import jakarta.persistence.Table;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+
+import java.math.BigDecimal;
 
 @Entity
 @Data
@@ -35,23 +36,17 @@ public class ItemSite extends PersistableEntity<Long> {
     // @IdSnowflake
     Long id;
 
-    @Deprecated
-    Long siteId;
-
     String siteCode;
-
-    @Deprecated
-    Long itemId;
 
     String itemCode;
 
-    Double unitCost;
+    BigDecimal unitCost;
 
-    Double lastCost;
+    BigDecimal lastCost;
 
-    Double averageCost;
+    BigDecimal averageCost;
 
-    Double standardCost;
+    BigDecimal standardCost;
 
     String unit;
 
@@ -61,25 +56,12 @@ public class ItemSite extends PersistableEntity<Long> {
 
     String description;
 
-    public static ItemSite of(RequestContext context, Long siteId, Long itemId) {
-        return ItemSite.builder()
-                .companyId(context.getCompanyId())
-                .siteId(siteId)
-                .itemId(itemId)
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.STATUS_APPROVED)
-                .build();
-    }
-
-    public static ItemSite of(RequestContext context, Long siteId, Long itemId, String unit) {
+    public static ItemSite of(RequestContext context, String siteCode, String itemCode, String unit) {
         return ItemSite.builder()
                 .companyId(context.getCompanyId())
                 .id(SnowflakeId.getInstance().nextId())
-                .siteId(siteId)
-                .itemId(itemId)
+                .siteCode(siteCode)
+                .itemCode(itemCode)
                 .unit(unit)
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())

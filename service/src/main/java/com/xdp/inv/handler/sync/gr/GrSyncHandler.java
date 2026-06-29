@@ -35,12 +35,12 @@ public class GrSyncHandler extends BaseSyncHandler {
     @Override
     @Transactional
     public Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
-        boolean syncAuto = headerDTO.isSyncAuto();
+        Boolean syncAuto = headerDTO.getSyncAuto();
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
 
@@ -52,10 +52,10 @@ public class GrSyncHandler extends BaseSyncHandler {
             invTransactionDTOs.add(transaction);
 
             if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) {
-                siteIds.add(transaction.getSiteCode());
+                siteCodes.add(transaction.getSiteCode());
             }
             if (ObjectUtils.isNotEmpty(transaction.getItemCode())) {
-                itemIds.add(transaction.getItemCode());
+                itemCodes.add(transaction.getItemCode());
             }
         }
 
@@ -68,8 +68,8 @@ public class GrSyncHandler extends BaseSyncHandler {
         }
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
-        Set<Long> filterItemIds = new HashSet<>(itemIds);
-        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, filterItemIds);
+        Set<String> filterItemCodes = new HashSet<>(itemCodes);
+        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filterItemCodes);
 
         // Lay thong tin tai khoan tu ERP
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());

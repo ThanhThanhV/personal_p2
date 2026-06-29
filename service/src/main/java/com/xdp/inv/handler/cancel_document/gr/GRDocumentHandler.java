@@ -333,13 +333,16 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
         if (ObjectUtils.isNotEmpty(refUsageProjections)) {
             for (RefUsageProjection refUsage : refUsageProjections) {
-                RefUsagePoDTO refUsagePoDTO = buildPORefUsage(refUsage);
+                RefUsagePoDTO refUsagePoDTO = buildPORefUsage(resp, refUsage);
                 result.getPoRefUsages().add(refUsagePoDTO);
             }
         }
     }
 
-    private RefUsagePoDTO buildPORefUsage(RefUsageProjection p) {
+    private RefUsagePoDTO buildPORefUsage(BasicInfoResponse resp, RefUsageProjection p) {
+        ItemDTO item = resp.getItemMap().get(p.getTargetItemCode());
+        Long targetItemId = item != null ? item.getId() : null;
+
         return RefUsagePoDTO.builder()
                 // Nguon du lieu
                 .sourceType(p.getSourceType())
@@ -349,7 +352,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 .targetType(p.getTargetType())
                 .targetCode(p.getTargetCode())
                 .targetTransId(p.getTargetTransId())
-                .targetItemId(p.getTargetItemId())
+                .targetItemId(targetItemId)
                 // Thong tin du lieu Dich
                 .quantity(p.getQuantity())
                 .unit(p.getUnit())

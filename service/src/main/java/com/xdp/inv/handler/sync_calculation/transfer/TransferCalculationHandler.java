@@ -101,10 +101,10 @@ public class TransferCalculationHandler
         // Cau hinh theo Hang hoa hoac Nha may
         boolean isCompany = configService.isCompany(context);
 
-        Set<Long> lotIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        Set<String> lotIds = new HashSet<>();
+        Set<String> itemIds = new HashSet<>();
+        Set<String> siteIds = new HashSet<>();
+        Set<String> warehouseIds = new HashSet<>();
         //
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
         Map<String, Double> totalSourceAvailableByMap = new HashMap<>();

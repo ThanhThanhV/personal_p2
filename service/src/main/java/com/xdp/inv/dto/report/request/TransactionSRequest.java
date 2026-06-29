@@ -16,21 +16,21 @@ import java.util.Arrays;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class TransactionSRequest {
 
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
     @Schema(description = "Transaction mã")
     String transactionCode;
     @Schema(description = "Document number")
     String documentNumber;
     @Schema(description = "Ngày giao dịch")
     LocalDateTime transDate;
-    @Schema(description = "ID lô hàng")
-    Long lotId;
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
-    Long locationId;                  // <-- thêm
+    @Schema(description = "Mã lô hàng")
+    String lotCode;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
+    String locationCode;
     @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
     @Schema(description = "Đơn giá vốn vật tư")
@@ -43,7 +43,7 @@ public class TransactionSRequest {
     public static TransactionSRequest convertDTO(Object[] row) {
         TransactionSRequest dto = new TransactionSRequest();
         try {
-            dto.setItemCode(row[0] != null ? ((Number) row[0]).longValue() : null);
+            dto.setItemCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 0));
             dto.setTransactionCode((String) row[1]);
             dto.setDocumentNumber((String) row[2]);
 
@@ -56,10 +56,10 @@ public class TransactionSRequest {
                 dto.setTransDate(null);
             }
 
-            dto.setLotCode(row[4] != null ? ((Number) row[4]).longValue() : null);
-            dto.setSiteCode(row[5] != null ? ((Number) row[5]).longValue() : null);
-            dto.setWarehouseCode(row[6] != null ? ((Number) row[6]).longValue() : null);
-            dto.setLocationCode(row[7] != null ? ((Number) row[7]).longValue() : null); // Fix null
+            dto.setLotCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 4));
+            dto.setSiteCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 5));
+            dto.setWarehouseCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 6));
+            dto.setLocationCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 7)); // Fix null
 
             dto.setQuantity(convertToBigDecimal(row[8]));
             dto.setUnitCost(convertToBigDecimal(row[9]));

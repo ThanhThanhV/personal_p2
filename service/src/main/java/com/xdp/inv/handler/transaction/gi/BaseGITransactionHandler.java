@@ -54,10 +54,10 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, WarehouseResponse> warehouseLocationResByMap = ObjectUtils.isNotEmpty(locationCodes)
+        Map<String, WarehouseResponse> warehouseLocationResByMap = ObjectUtils.isNotEmpty(locationCodes)
                 ? warehouseLocationService
                 .findWarehouseByCodes(context, locationCodes)
-                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()))
+                .collect(Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity()))
                 : new HashMap<>();
 
         // Gan ID, collect lot IDs

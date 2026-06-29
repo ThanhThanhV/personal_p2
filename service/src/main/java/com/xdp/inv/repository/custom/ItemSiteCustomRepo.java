@@ -139,7 +139,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 update_by = ?,
                 modified_date = ?,
                 version = version + 1
-                WHERE company_id = ? AND id = ?
+                WHERE company_id = ? AND code = ?
                 """;
         String finalSql = sql.replace("{db_schema}", getDBSchema());
 

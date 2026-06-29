@@ -551,7 +551,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             RequestContext context,
             InvHeaderDTO headerDTO,
             T transaction,
-            double quantity,
+            BigDecimal quantity,
             BasicInfoResponse resp,
             DocumentResult result,
             ApplicationConstants.Command command
@@ -562,9 +562,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.lot_not_found);
         }
 
-        double newAvailable = applyMovement(lotMasterDTO.getAvailable(), quantity);
+        BigDecimal newAvailable = applyMovement(lotMasterDTO.getAvailable(), quantity);
 
-        if (newAvailable < 0) {
+        if (newAvailable.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException(ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity);
         }
 
@@ -573,7 +573,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         lotMasterDTO.setAvailable(newAvailable);
 
         // Cap nhap trang thai
-        lotMasterDTO.setStatus(lotMasterDTO.getAvailable() > 0 ? ApplicationConstants.STATUS_ACTIVE : ApplicationConstants.STATUS_INACTIVE);
+        lotMasterDTO.setStatus(lotMasterDTO.getAvailable().compareTo(BigDecimal.ZERO) > 0 ? ApplicationConstants.STATUS_ACTIVE : ApplicationConstants.STATUS_INACTIVE);
         lotMasterDTO.setUpdateBy(context.getRequester());
 
         resp.getLotMasterMap().put(transaction.getLotCode(), lotMasterDTO);
@@ -590,7 +590,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected <T extends BaseTransactionDTO> ItemWarehouseDTO updateItemWarehouseBase(
             RequestContext context,
             T transaction,
-            double qty,
+            BigDecimal qty,
             BasicInfoResponse resp
     ) {
         String key = buildKeyItemWarehouse(transaction);
@@ -601,9 +601,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
         }
 
-        double newAvailable = applyMovement(itemWarehouseDTO.getAvailable(), qty);
+        BigDecimal newAvailable = applyMovement(itemWarehouseDTO.getAvailable(), qty);
 
-        if (newAvailable < 0) {
+        if (newAvailable.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
         }
 
@@ -620,14 +620,14 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         return oldItemWarehouseDTO;
     }
 
-    protected double applyMovement(
-            double current,
-            double qty
+    protected BigDecimal applyMovement(
+            BigDecimal current,
+            BigDecimal qty
     ) {
-        return isIncrease() ? current + qty : current - qty;
+        return isIncrease() ? current.add(qty) : current.subtract(qty);
     }
 
-    protected double convertToBase(
+    protected BigDecimal convertToBase(
             RequestContext context,
             InvTransactionDTO transaction,
             ItemDTO itemDTO
@@ -664,12 +664,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
         }
 
-        double baseQty = Objects.equals(unitBase, tx.getUnit())
+        return Objects.equals(unitBase, tx.getUnit())
                 ? tx.getQuantity()
                 : getItemExchangeService().convertQuantity(context, tx.getItemCode(), tx.getUnit(), unitBase, tx.getQuantity()
         );
-
-        return BigDecimal.valueOf(baseQty);
     }
 
     protected Map<String, TransactionTypeDTO> getTransactionTypeMap(
@@ -761,7 +759,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             boolean isCompany,
             ItemSiteHistoryDTO dto
     ) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
@@ -771,7 +769,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             boolean isCompany,
             ItemWarehouseDTO dto
     ) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
@@ -781,7 +779,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             boolean isCompany,
             T dto
     ) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemCode(), 0)
                 : StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemCode(), dto.getSiteCode());

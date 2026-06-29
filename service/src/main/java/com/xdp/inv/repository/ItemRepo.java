@@ -79,20 +79,19 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name as name,
                 wh.unit as unit,
                 i.pricingMethod as pricingMethod,
-                i.companyId as companyId,wh.warehouseId as warehouseId,
+                i.companyId as companyId, wh.warehouseCode as warehouseCode,
                 SUM(wh.available) as available
             FROM Item i
-                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
-            WHERE i.companyId = :companyId and i.status =1 and i.id= :itemId AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
+                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode 
+            WHERE i.companyId = :companyId and i.status =1 and i.code = :itemCode AND ('-1' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod,i.companyId,wh.warehouseId
+            GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod, i.companyId, wh.warehouseCode
             ORDER BY i.name DESC
             """)
     Page<ItemStatisticResponse> getItemStatistic(@Param("companyId") Long cid,
-                                                 @Param("warehouseId") Long warehouseId,
-                                                 @Param("itemId") Long itemId,
+                                                 @Param("warehouseCode") String warehouseCode,
+                                                 @Param("itemCode") String itemCode,
                                                  @Param("keyword") String keyword, Pageable pageable);
-
 
     @Query("""
             SELECT
@@ -106,15 +105,15 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.cogsAccount as cogsAccount
             
             FROM Item i
-                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
+                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode 
                 inner join Category  c on c.id=i.goodsGroupId
-            WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
+            WHERE i.companyId = :companyId and i.status =1 AND ('-1' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
+            GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId, wh.warehouseCode
             ORDER BY i.name DESC
             """)
     Page<ItemSuggestResponse> searchItemWarehouse(@Param("companyId") Long cid,
-                                                  @Param("warehouseId") Long warehouseId,
+                                                  @Param("warehouseCode") String warehouseCode,
                                                   @Param("keyword") String keyword, Pageable pageable);
 
     @Query("""
@@ -125,14 +124,14 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name as name,
                 i.unit as unit
             FROM Item i
-                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
-            WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
+                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode
+            WHERE i.companyId = :companyId and i.status =1 AND ('-1' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
+            GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId, wh.warehouseCode
             ORDER BY i.name DESC
             """)
     List<ItemSuggestResponse> searchItemWarehouseNoPage(@Param("companyId") Long cid,
-                                                        @Param("warehouseId") Long warehouseId,
+                                                        @Param("warehouseCode") String warehouseCode,
                                                         @Param("keyword") String keyword);
 
 
@@ -629,6 +628,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     List<Item> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
 
     List<Item> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
+    List<Item> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
     List<Item> findByCompanyId(Long companyId);
 }

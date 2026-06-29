@@ -21,8 +21,8 @@ public class InventoryReportFilter {
     private String itemCode;
     @Schema(description = "Tên vật tư / hàng hóa")
     private String itemName;
-    @Schema(description = "Vật tư/hàng hóa ids")
-    private List<Long> itemIds;
+    @Schema(description = "Vật tư/hàng hóa codes")
+    private List<String> itemCodes;
     private LocalDate reportMonth; // Tháng báo cáo
     @Schema(description = "ID nhà máy / chi nhánh")
     private String siteId;

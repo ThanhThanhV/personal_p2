@@ -15,10 +15,10 @@ import java.util.Set;
 public class AuditDetailRequest {
     @Schema(description = "All kho")
     private boolean allWarehouse;
-    @Schema(description = "ID kho hàng")
-    private Long warehouseId;
+    @Schema(description = "Mã kho hàng")
+    private String warehouseCode;
     @Schema(description = "ID Kiểm kê")
     private Long auditId;
     @Schema(description = "Lots")
-    private Set<Long> lots;
+    private Set<String> lots;
 }

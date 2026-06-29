@@ -94,7 +94,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getInvHeaderId());
         preparedStatement.setObject(10, dto.getInvTransactionId());
-        preparedStatement.setObject(11, dto.getLotMasterId());
+        preparedStatement.setObject(11, dto.getLotCode());
         preparedStatement.setObject(12, dto.getLotCode());
         preparedStatement.setObject(13, dto.getItemCode());
         preparedStatement.setObject(14, dto.getItemCode());
@@ -133,7 +133,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getInvHeaderId());
         preparedStatement.setObject(6, dto.getInvTransactionId());
-        preparedStatement.setObject(7, dto.getLotMasterId());
+        preparedStatement.setObject(7, dto.getLotCode());
         preparedStatement.setObject(8, dto.getLotCode());
         preparedStatement.setObject(9, dto.getItemCode());
         preparedStatement.setObject(10, dto.getItemCode());

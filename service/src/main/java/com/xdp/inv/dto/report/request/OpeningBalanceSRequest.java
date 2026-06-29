@@ -13,14 +13,14 @@ import java.math.BigDecimal;
 @Builder
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class OpeningBalanceSRequest {
-    @Schema(description = "ID vật tư / hàng hóa")
-    private Long itemId;
-    @Schema(description = "ID nhà máy / chi nhánh")
-    private Long siteId;
-    @Schema(description = "ID kho hàng")
-    private Long warehouseId;
-    @Schema(description = "ID location")
-    private Long LocationId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    private String itemCode;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    private String siteCode;
+    @Schema(description = "Mã kho hàng")
+    private String warehouseCode;
+    @Schema(description = "Mã location")
+    private String locationCode;
 
     @Builder.Default
     @Schema(description = "Sl nhap dk")
@@ -84,15 +84,15 @@ public class OpeningBalanceSRequest {
     private BigDecimal gtGopTangDk = BigDecimal.ZERO;
 
     // Constructor tiện lợi nếu muốn tạo đối tượng với 4 tham số chính
-    public OpeningBalanceSRequest(Long itemId, Long siteId, Long warehouseId, Long LocationId) {
-        this.itemId = itemId;
-        this.siteId = siteId;
-        this.warehouseId = warehouseId;
-        this.LocationId = LocationId;
+    public OpeningBalanceSRequest(String itemCode, String siteCode, String warehouseCode, String locationCode) {
+        this.itemCode = itemCode;
+        this.siteCode = siteCode;
+        this.warehouseCode = warehouseCode;
+        this.locationCode = locationCode;
         // Các BigDecimal đã có giá trị mặc định nhờ khai báo field
     }
 
-    public static OpeningBalanceSRequest empty(Long itemId, Long siteId, Long warehouseId, Long LocationId) {
-        return new OpeningBalanceSRequest(itemId, siteId, warehouseId, LocationId);
+    public static OpeningBalanceSRequest empty(String itemCode, String siteCode, String warehouseCode, String locationCode) {
+        return new OpeningBalanceSRequest(itemCode, siteCode, warehouseCode, locationCode);
     }
 }

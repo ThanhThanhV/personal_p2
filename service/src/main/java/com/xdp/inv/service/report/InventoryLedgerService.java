@@ -27,6 +27,7 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -97,13 +98,13 @@ public class InventoryLedgerService {
     private InventoryByAccountResponse mapRow(Object[] r) {
         InventoryByAccountResponse d = new InventoryByAccountResponse();
 
-        d.setItemCode(RowMapperUtils.getLong(r, 0));
+        d.setItemCode(RowMapperUtils.getString(r, 0));
         d.setTransactionCode(RowMapperUtils.getString(r, 1));
         d.setDocumentNumber(RowMapperUtils.getString(r, 2));
         d.setTransDate(RowMapperUtils.getDateTime(r, 3));
-        d.setLotCode(RowMapperUtils.getLong(r, 4));
-        d.setSiteCode(RowMapperUtils.getLong(r, 5));
-        d.setWarehouseCode(RowMapperUtils.getLong(r, 6));
+        d.setLotCode(RowMapperUtils.getString(r, 4));
+        d.setSiteCode(RowMapperUtils.getString(r, 5));
+        d.setWarehouseCode(RowMapperUtils.getString(r, 6));
         d.setQuantity(RowMapperUtils.getBigDecimal(r, 7));
         d.setUnitCost(RowMapperUtils.getBigDecimal(r, 8));
         d.setThanhTien(RowMapperUtils.getBigDecimal(r, 9));
@@ -150,19 +151,28 @@ public class InventoryLedgerService {
     // ENRICH MASTER DATA
     // =====================================================
     private void enrichMaster(Long cid, List<InventoryByAccountResponse> list, String uid) {
-        Set<Long> itemIds = list.stream().map(InventoryByAccountResponse::getItemId).collect(Collectors.toSet());
-        Set<Long> lotIds = list.stream().map(InventoryByAccountResponse::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> siteIds = list.stream().map(InventoryByAccountResponse::getSiteId).collect(Collectors.toSet());
-        Set<Long> whIds = list.stream().map(InventoryByAccountResponse::getWarehouseId).collect(Collectors.toSet());
+        Set<String> itemCodes = list.stream().map(InventoryByAccountResponse::getItemCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> lotCodes = list.stream().map(InventoryByAccountResponse::getLotCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> siteCodes = list.stream().map(InventoryByAccountResponse::getSiteCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<String> whCodes = list.stream().map(InventoryByAccountResponse::getWarehouseCode).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, Item> itemMap = itemRepo.findAllByCompanyIdAndIdIn(cid, itemIds)
-                .stream().collect(Collectors.toMap(Item::getId, x -> x));
-        Map<Long, LotMaster> lotMap = lotMasterRepo.findAllByCompanyIdAndIdIn(cid, lotIds)
-                .stream().collect(Collectors.toMap(LotMaster::getId, x -> x));
-        Map<Long, Site> siteMap = siteRepo.findAllByCompanyIdAndIdIn(cid, siteIds)
-                .stream().collect(Collectors.toMap(Site::getId, x -> x));
-        Map<Long, Warehouse> whMap = warehouseRepo.findAllByCompanyIdAndIdIn(cid, whIds)
-                .stream().collect(Collectors.toMap(Warehouse::getId, x -> x));
+        Map<String, Item> itemMap = itemRepo.findAllByCompanyIdAndCodeIn(cid, itemCodes)
+                .stream().collect(Collectors.toMap(Item::getCode, x -> x, (a, b) -> a));
+
+        Map<String, LotMaster> lotMap;
+        try (Stream<LotMaster> lStream = lotMasterRepo.findByCompanyIdAndCodeIn(cid, lotCodes)) {
+            lotMap = lStream.collect(Collectors.toMap(LotMaster::getCode, x -> x, (a, b) -> a));
+        }
+
+        Map<String, Site> siteMap;
+        try (Stream<Site> sStream = siteRepo.findByCompanyIdAndCodeIn(cid, siteCodes)) {
+            siteMap = sStream.collect(Collectors.toMap(Site::getCode, x -> x, (a, b) -> a));
+        }
+
+        Map<String, Warehouse> whMap;
+        try (Stream<Warehouse> wStream = warehouseRepo.findByCompanyIdAndCodeIn(cid, whCodes)) {
+            whMap = wStream.collect(Collectors.toMap(Warehouse::getCode, x -> x, (a, b) -> a));
+        }
 
         // Lưu accountMap để dùng sau
         accountMap = executeErpMdService.getAllErpAccountByCompany(cid, uid)

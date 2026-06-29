@@ -31,7 +31,7 @@ public class WarehouseLocationCustomRepo {
 
     final NamedParameterJdbcTemplate jdbcTemplate;
 
-    public List<WarehouseLocationDTO> getListBy(RequestContext context, Long warehouseId, String keyword, Set<String> types, Integer status) {
+    public List<WarehouseLocationDTO> getListBy(RequestContext context, String warehouseCode, String keyword, Set<String> types, Integer status) {
         try {
             String sql = ("""
                       WITH RECURSIVE LocationTree AS
@@ -53,7 +53,7 @@ public class WarehouseLocationCustomRepo {
                               1          AS level
                            FROM {db_schema}.warehouse_location x
                            WHERE x.company_id = :cid
-                             AND x.warehouse_id = :warehouseId
+                             AND x.warehouse_code = :warehouseCode
                              AND (
                                LOWER(CONCAT(COALESCE(x.code, ''), COALESCE(x.name, ''))) LIKE
                                CONCAT('%%', LOWER(:keyword), '%%')
@@ -83,7 +83,7 @@ public class WarehouseLocationCustomRepo {
                            WHERE ct.level < 10
                              AND (xx.status = :status OR :status = -1)
                              AND ('#' IN (:types) OR xx.type IN (:types))
-                           )  
+                           )
                       SELECT DISTINCT ON (ct.id) ct.*,
                                                  CASE
                                                      WHEN ct.parent_code IS NOT NULL THEN CONCAT(ct.parent_code, ' - ', ct.parent_name_x)
@@ -96,7 +96,7 @@ public class WarehouseLocationCustomRepo {
 
             MapSqlParameterSource parameters = new MapSqlParameterSource();
             parameters.addValue("cid", context.getCompanyId());
-            parameters.addValue("warehouseId", warehouseId);
+            parameters.addValue("warehouseCode", warehouseCode);
             parameters.addValue("keyword", keyword);
             parameters.addValue("types", types);
             parameters.addValue("status", status);

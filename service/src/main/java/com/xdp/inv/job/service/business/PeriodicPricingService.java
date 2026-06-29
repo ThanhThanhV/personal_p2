@@ -552,7 +552,7 @@ public class PeriodicPricingService {
                     PricingValidationError.builder()
                             .transactionId(tx.getTransactionId())
                             .description(tx.getDescription())
-                            .itemId(tx.getItemCode())
+                            .itemCode(tx.getItemCode())
                             .errorMessage(String.join("; ", violations))
                             .build()
             );
@@ -672,7 +672,7 @@ public class PeriodicPricingService {
         validateTransferEdges(transfers);
 
         // Gom nhóm các balance theo itemId
-        Map<Long, List<String>> keysByItem = balances.entrySet()
+        Map<String, List<String>> keysByItem = balances.entrySet()
                 .stream()
                 .collect(Collectors
                         .groupingBy(e -> e.getValue().getItemCode(),
@@ -682,7 +682,7 @@ public class PeriodicPricingService {
         // value = average cost của node đó
         Map<String, BigDecimal> result = new HashMap<>();
 
-        for (Map.Entry<Long, List<String>> entry : keysByItem.entrySet()) {
+        for (Map.Entry<String, List<String>> entry : keysByItem.entrySet()) {
             // //Đảm bảo mỗi nhóm site/kho có liên quan qua transfer đều có ít nhất một nguồn giá (Opening or Receipt)
             validateOneItem(entry.getValue(), balances, transfers);
             // Giải bài toán tính giá bình quân cho từng item

@@ -500,7 +500,7 @@ public class PosService {
                 ItemExchange convertUnitDTO = convertUnitDTOS.stream().filter(x -> x.getFromUnit().equals(doDetailsDTO.getConvertUnitCode())).findFirst().orElse(null);
 
                 if (convertUnitDTO != null) {
-                    doDetailsDTO.setItemConvertUnitQuantity(Optional.ofNullable(convertUnitDTO.getRate()).map(BigDecimal::valueOf).orElse(BigDecimal.ONE));
+                    doDetailsDTO.setItemConvertUnitQuantity(Optional.ofNullable(convertUnitDTO.getRate()).orElse(BigDecimal.ONE));
                 } else {
                     errorMessage.append("Không tìm thấy đơn vị chuyển đổi convertUnitCode: ").append(doDetailsDTO.getConvertUnitCode()).append(" của item (").append(doDetailsDTO.getItemCode()).append(") ").append("; ");
                     doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy đơn vị chuyển đổi convertUnitCode: " + doDetailsDTO.getConvertUnitCode());

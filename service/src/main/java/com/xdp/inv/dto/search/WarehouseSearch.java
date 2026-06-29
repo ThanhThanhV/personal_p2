@@ -77,7 +77,7 @@ public class WarehouseSearch extends BasicSearch {
         return result;
     }
 
-    public String buildKey(Long cid) {
+    /*public String buildKey(Long cid) {
         String typeString = (ObjectUtils.isEmpty(getTypes()))
                 ? "ALL"
                 : getTypes().stream().map(String::valueOf).collect(Collectors.joining(","));
@@ -90,6 +90,6 @@ public class WarehouseSearch extends BasicSearch {
                 getStatus(),
                 ObjectUtils.isEmpty(getKeyword()) ? "?" : getKeyword().trim().toLowerCase()
         );
-    }
+    }*/
 
 }

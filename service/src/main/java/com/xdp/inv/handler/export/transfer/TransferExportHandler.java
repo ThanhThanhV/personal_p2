@@ -167,10 +167,10 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
         // Thanh tien
         BigDecimal totalAmount = transaction.getTotalAmount();
         if (ObjectUtils.isEmpty(totalAmount)) {
-            double unitCost = transaction.getUnitCost();
-            double quantity = transaction.getQuantity();
+            BigDecimal unitCost = transaction.getUnitCost();
+            BigDecimal quantity = transaction.getQuantity();
 
-            totalAmount = BigDecimal.valueOf(unitCost).multiply(BigDecimal.valueOf(quantity));
+            totalAmount = unitCost.multiply(quantity);
         }
         data.put("totalAmount", MoneyUtils.format(totalAmount));
     }

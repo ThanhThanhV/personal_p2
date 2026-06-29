@@ -2,7 +2,6 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
-import com.xdp.inv.dto.response.LotAvailableResponse;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.model.*;
@@ -12,15 +11,11 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.LotHistoryDTO;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.Symbol;
@@ -43,7 +38,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -134,7 +128,7 @@ public class LotTransactionService {
         return resultDTOs;
     }
 
-    public Double getPickQuantity(RequestContext context, Long invTransactionId) {
+    public BigDecimal getPickQuantity(RequestContext context, Long invTransactionId) {
         return lotTransactionRepo.getPickByTransaction(context.getCompanyId(), invTransactionId);
     }
 
@@ -227,7 +221,7 @@ public class LotTransactionService {
             dto.setTransCode(invHeader.getTransCode());
             dto.setSiteCode(invAudit.getSiteCode());
             dto.setWarehouseCode(invAudit.getWarehouseCode());
-            dto.setQuantity(dto.getDifferentQuantity().doubleValue());
+            dto.setQuantity(dto.getDifferentQuantity());
 
             ValidateUtils.checkExists(itemByMap, dto.getItemCode(), ValidationCode.item_not_found_or_inactive);
 
@@ -577,7 +571,7 @@ public class LotTransactionService {
                 dto.setTransCode(invHeader.getTransCode());
                 dto.setSiteCode(invAudit.getSiteCode());
                 dto.setWarehouseCode(invAudit.getWarehouseCode());
-                dto.setQuantity(dto.getDifferentQuantity().doubleValue());
+                dto.setQuantity(dto.getDifferentQuantity());
                 transaction = LotTransaction.create(context, invHeader, dto);
             } else {
                 transaction.setUnitCost(dto.getUnitCost());
@@ -647,11 +641,11 @@ public class LotTransactionService {
     }
 
     public void processTotalAmount(List<LotTransaction> transactions, InvHeader header) {
-        double totalAmount = 0.0;
+        BigDecimal totalAmount = BigDecimal.ZERO;
         for (LotTransaction transaction : transactions) {
-            Double unitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(0.0);
-            Double quantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
-            totalAmount += (unitCost * quantity);
+            BigDecimal unitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(BigDecimal.ZERO);
+            BigDecimal quantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
+            totalAmount = totalAmount.add(unitCost.multiply(quantity));
         }
         header.setTotalAmount(totalAmount);
 
@@ -674,47 +668,6 @@ public class LotTransactionService {
                     ValidationCode.lot_transaction_not_blank_warehouse_id
             );
         }
-    }
-
-    @Transactional(readOnly = true)
-    public LotAvailableResponse getAvailableByMap(RequestContext context, Set<Long> invTransactionIds) {
-        List<LotTransactionDTO> lotTransactions =
-                lotTransactionRepo.findLotTransactions(context.getCompanyId(), invTransactionIds);
-
-        // Dung 1 stream duy nhat de build 2 map cung luc
-        Map<String, Double> lotAvailableByMap = new ConcurrentHashMap<>();
-        Map<String, Double> lotAvailableKeyByMap = new ConcurrentHashMap<>();
-
-        lotTransactions.parallelStream().forEach(lt -> {
-            // Tong theo lotId
-            lotAvailableByMap.merge(lt.getLotCode(), lt.getQuantity(), Double::sum);
-
-            // Tong theo Key: unit#itemId#siteId#warehouseId#locationId
-            String key = buildLotTransactionKey(lt);
-            lotAvailableKeyByMap.merge(key, lt.getQuantity(), Double::sum);
-        });
-
-        return LotAvailableResponse.builder()
-                .lotAvailableByMap(lotAvailableByMap)
-                .lotAvailableKeyByMap(lotAvailableKeyByMap)
-                .build();
-    }
-
-    @Transactional(readOnly = true)
-    public Map<String, Double> getLotAvailableByMap(RequestContext context, Set<Long> invTransactionIds) {
-        return lotTransactionRepo.getPickByTransactionsRaw(context.getCompanyId(), invTransactionIds)
-                .stream()
-                .collect(Collectors.toMap(r -> (String) r[0], r -> (Double) r[1]));
-    }
-
-    private String buildLotTransactionKey(LotTransactionDTO dto) {
-        return StringUtils.buildKey(
-                dto.getUnit(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
-        );
     }
 
 }

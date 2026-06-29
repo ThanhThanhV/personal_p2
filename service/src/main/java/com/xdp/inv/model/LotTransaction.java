@@ -17,6 +17,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -70,12 +71,12 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String unit;
 
-    Double quantity;
+    BigDecimal quantity;
 
-    Double unitCost;
+    BigDecimal unitCost;
 
     // Don gia tai thoi diem
-    Double unitCostAtTime;
+    BigDecimal unitCostAtTime;
 
     String transCode;
 
@@ -86,7 +87,7 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String action;
 
-    public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, String lotCode, Double quantity, Double unitCost) {
+    public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, String lotCode, BigDecimal quantity, BigDecimal unitCost) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -185,7 +186,7 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     public static LotTransaction build(
             RequestContext context, InvHeader invHeader,
-            InvTransaction invTransaction, LotMasterDTO lotMasterDTO, Double quantity
+            InvTransaction invTransaction, LotMasterDTO lotMasterDTO, BigDecimal quantity
     ) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -221,8 +222,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .siteCode(iw != null ? iw.getSiteCode() : null)
                 .warehouseCode(iw != null ? iw.getWarehouseCode() : null)
                 .unit(dto.getUnit())
-                .quantity(dto.getQuantity())
-                .unitCost(dto.getUnitCost().doubleValue())
+                .quantity(BigDecimal.valueOf(dto.getQuantity()))
+                .unitCost(dto.getUnitCost())
                 .status(ApplicationConstants.STATUS_REQUEST)
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())

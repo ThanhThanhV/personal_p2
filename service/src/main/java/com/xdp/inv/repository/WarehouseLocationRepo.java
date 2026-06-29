@@ -142,13 +142,13 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 w.id AS id,
                 w.code AS code,
                 w.name AS name,
-                w.site_id AS site_id,
-                wl.id AS location_id,
+                w.site_code AS site_code,
+                wl.code AS location_code,
                 wl.path_code AS path_code,
                 wl.path_name AS path_name,
                 wl.status AS status
             FROM {h-schema}warehouse_location wl
-            INNER JOIN {h-schema}warehouse w ON w.id = wl.warehouse_id
+            INNER JOIN {h-schema}warehouse w ON w.code = wl.warehouse_code
             WHERE wl.company_id = :cid AND wl.id IN (:ids)
             
             UNION ALL
@@ -157,8 +157,8 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 w.id AS id,
                 w.code AS code,
                 w.name AS name,
-                w.site_id AS site_id,
-                w.id AS location_id,
+                w.site_code AS site_code,
+                w.code AS location_code,
                 NULL AS path_code,
                 NULL AS path_name,
                 w.status AS status
@@ -178,13 +178,13 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 w.id AS id,
                 w.code AS code,
                 w.name AS name,
-                w.site_id AS site_id,
-                wl.id AS location_id,
+                w.site_code AS site_code,
+                wl.code AS location_code,
                 wl.path_code AS path_code,
                 wl.path_name AS path_name,
                 wl.status AS status
             FROM {h-schema}warehouse_location wl
-            INNER JOIN {h-schema}warehouse w ON w.id = wl.warehouse_id
+            INNER JOIN {h-schema}warehouse w ON w.code = wl.warehouse_code
             WHERE wl.company_id = :cid AND wl.code IN (:codes)
             
             UNION ALL
@@ -193,8 +193,8 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 w.id AS id,
                 w.code AS code,
                 w.name AS name,
-                w.site_id AS site_id,
-                w.id AS location_id,
+                w.site_code AS site_code,
+                w.code AS location_code,
                 NULL AS path_code,
                 NULL AS path_name,
                 w.status AS status

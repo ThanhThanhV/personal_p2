@@ -2,10 +2,8 @@ package com.xdp.inv.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.model.LotTransaction;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -13,7 +11,7 @@ import java.time.Instant;
 @Data
 @Builder
 @NoArgsConstructor
-@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class PeriodicCostTransaction {
 
     @Schema(description = "ID vật tư / hàng hóa")
@@ -53,7 +51,7 @@ public class PeriodicCostTransaction {
             String itemCode,
             String siteCode,
             String unit,
-            Double quantity,
+            BigDecimal quantity,
             BigDecimal totalAmount,
             Instant transDate,
             String type
@@ -65,7 +63,7 @@ public class PeriodicCostTransaction {
         this.warehouseCode = warehouseCode;
         this.lotCode = lotCode;
         this.unit = unit;
-        this.quantity = quantity == null ? null : BigDecimal.valueOf(quantity);
+        this.quantity = quantity;
         this.amount = totalAmount;
         this.transDate = transDate;
         this.transType = type;
@@ -82,7 +80,7 @@ public class PeriodicCostTransaction {
 
         this.quantity = tx.getQuantity() == null
                 ? BigDecimal.ZERO
-                : BigDecimal.valueOf(tx.getQuantity());
+                : tx.getQuantity();
 
         this.transDate = tx.getCreateDate();
 

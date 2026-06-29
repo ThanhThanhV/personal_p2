@@ -23,24 +23,24 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
     Optional<ItemExchange> findByCompanyIdAndId(@Param("companyId") Long companyId,
                                                 @Param("id") Long id);
 
-    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemId = :itemId")
+    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemCode = :itemCode")
     List<ItemExchange> findActiveByItem(@Param("companyId") Long companyId,
-                                        @Param("itemId") Long itemId);
+                                        @Param("itemCode") String itemCode);
 
-    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemId IN :itemIds")
+    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemCode IN :itemCodes")
     Stream<ItemExchange> findActiveByItems(@Param("companyId") Long companyId,
-                                           @Param("itemIds") Set<Long> itemIds);
+                                           @Param("itemCodes") Set<String> itemCodes);
 
-    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemId = :itemId AND e.fromUnit = :fromUnit AND e.toUnit = :toUnit")
+    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemCode = :itemCode AND e.fromUnit = :fromUnit AND e.toUnit = :toUnit")
     Optional<ItemExchange> findByUnique(@Param("companyId") Long companyId,
-                                        @Param("itemId") Long itemId,
+                                        @Param("itemCode") String itemCode,
                                         @Param("fromUnit") String fromUnit,
                                         @Param("toUnit") String toUnit);
 
     @Modifying
-    @Query("delete ItemExchange e WHERE e.companyId = :companyId AND e.itemId = :itemId")
+    @Query("delete ItemExchange e WHERE e.companyId = :companyId AND e.itemCode = :itemCode")
     void removeAllByItem(@Param("companyId") Long companyId,
-                         @Param("itemId") Long itemId);
+                         @Param("itemCode") String itemCode);
 
     @Query("""
                 SELECT MAX(ite.modifiedDate)
@@ -51,29 +51,30 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
 
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
-                    ite.id, ite.itemId, ite.rate, ite.fromUnit, ite.toUnit, ite.lock,
+                    ite.id, ite.itemCode, ite.rate, ite.fromUnit, ite.toUnit, ite.lock,
                     ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
                     ite.updateBy, ite.version, ite.status
                 )
             FROM ItemExchange ite
+            INNER JOIN Item it ON it.code = ite.itemCode
             WHERE ite.companyId = :companyId
-              AND (ite.itemId IN :itemIds)
+              AND (it.id IN :itemIds)
               AND (ite.status = 1)
             ORDER BY ite.createDate DESC
             """)
     Stream<ItemExchangeDTO> getItemExchangeDTOByIds(
             @Param("companyId") Long companyId,
             @Param("itemIds") Set<Long> itemIds
-    );
+        );
 
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
-                    ite.id, ite.itemId, ite.rate, ite.fromUnit, ite.toUnit, ite.lock,
+                    ite.id, ite.itemCode, ite.rate, ite.fromUnit, ite.toUnit, ite.lock,
                     ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
                     ite.updateBy, ite.version, ite.status
                 )
             FROM ItemExchange ite
-            INNER JOIN Item it ON it.id = ite.itemId
+            INNER JOIN Item it ON it.code = ite.itemCode
             WHERE ite.companyId = :companyId
               AND (it.code IN :itemCodes)
               AND (ite.status = 1)

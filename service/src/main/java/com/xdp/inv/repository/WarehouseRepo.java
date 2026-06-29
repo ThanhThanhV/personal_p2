@@ -56,7 +56,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             SELECT w
             FROM Warehouse w
             WHERE w.companyId = :companyId
-              AND w.siteId = :siteId
+              AND w.siteCode = :siteCode
               AND (
                     LOWER(
                         CONCAT(
@@ -71,7 +71,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             """)
     Page<Warehouse> searchBySiteId(
             @Param("companyId") Long companyId,
-            @Param("siteId") Long siteId,
+            @Param("siteCode") String siteCode,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
             Pageable pageable

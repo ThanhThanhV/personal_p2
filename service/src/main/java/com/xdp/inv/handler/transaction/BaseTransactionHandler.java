@@ -8,6 +8,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -28,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -347,7 +349,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         );
     }
 
-    protected Double convertAndValidateQuantity(
+    protected BigDecimal convertAndValidateQuantity(
             InvTransactionDTO transaction,
             ItemDTO itemDTO,
             boolean showError,
@@ -357,11 +359,18 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             itemDTO = new ItemDTO();
         }
 
-        Double baseQuantity = transaction.getQuantity();
+        BigDecimal baseQuantity = MapUtils.safe(transaction.getQuantity());
+
         if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-            Map<String, Double> exchangeMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), baseQuantity);
+            Map<String, BigDecimal> exchangeMap = UnitConverter.convertAll(
+                    itemDTO,
+                    transaction.getUnit(),
+                    baseQuantity
+            );
+
             baseQuantity = exchangeMap.get(itemDTO.getUnit());
-            if (baseQuantity == null || baseQuantity == 0) {
+
+            if (baseQuantity == null || baseQuantity.compareTo(BigDecimal.ZERO) == 0) {
                 handleInfoMessages(
                         showError, infoMessages, transaction.getId(), "quantity",
                         ApplicationConstants.ValidationCode.transaction_validate_not_found_quantity_exchange
@@ -369,13 +378,22 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                 return null;
             }
         }
+
         return baseQuantity;
     }
 
-    public static double convertToBaseQuantity(ItemDTO itemDTO, String unit, double quantity) {
-        if (ObjectUtils.isEmpty(itemDTO) || ObjectUtils.isEmpty(itemDTO.getId()) || quantity <= 0) return 0.0;
+    public static BigDecimal convertToBaseQuantity(ItemDTO itemDTO,
+                                                   String unit,
+                                                   BigDecimal quantity) {
+        if (ObjectUtils.isEmpty(itemDTO)
+                || ObjectUtils.isEmpty(itemDTO.getId())
+                || quantity == null
+                || quantity.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO;
+        }
+
         return UnitConverter.convertAll(itemDTO, unit, quantity)
-                .getOrDefault(itemDTO.getUnit(), 0.0);
+                .getOrDefault(itemDTO.getUnit(), BigDecimal.ZERO);
     }
 
 }

@@ -39,7 +39,7 @@ public class DoDetails extends PersistableEntity<Long> {
     private String convertUnitCode;
     private Boolean gift;
     private BigDecimal itemConvertUnitQuantity; // so luong quy doi
-    private Double quantity;
+    private BigDecimal quantity;
     private BigDecimal discount; // chiet khau %
     private BigDecimal discountAmt;
     private BigDecimal unitPrice;

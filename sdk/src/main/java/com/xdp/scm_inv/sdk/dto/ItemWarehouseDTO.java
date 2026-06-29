@@ -11,6 +11,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 
@@ -25,23 +26,28 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
 
     @Schema(description = "Kho mã")
     String warehouseCode;
+
     @Schema(description = "Kho tên")
     String warehouseName;
 
     @Schema(description = "Location mã")
     String locationCode;
+
     @Schema(description = "Loại vị trí kho")
     String locationType;
+
     @Schema(description = "Location tên")
     String locationName;
 
     @Schema(description = "Nhà máy mã")
     String siteCode;
+
     @Schema(description = "Nhà máy tên")
     String siteName;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
+
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
@@ -50,11 +56,11 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
 
     // Ton kho thuc te = onHand - allocated
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    Double available;
+    BigDecimal available;
 
     // So luong hang thuc te
     @Schema(description = "Số lượng tồn kho thực tế (OnHand)")
-    Double onHand;
+    BigDecimal onHand;
 
     // Ton kho nho nhat
     @Schema(description = "Min on hand")
@@ -66,27 +72,27 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
 
     // So luong giu
     @Schema(description = "Số lượng tồn kho đã giữ chỗ (Allocated)")
-    Double allocated;
+    BigDecimal allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
     @Schema(description = "Allocated Đơn bán hàng (SO)")
-    Double allocatedSo = 0D;
+    BigDecimal allocatedSo = BigDecimal.ZERO;
 
     // So luong giu cua Xuat kho
     @Builder.Default
     @Schema(description = "Allocated Xuất kho (GI)")
-    Double allocatedGi = 0D;
+    BigDecimal allocatedGi = BigDecimal.ZERO;
 
     // So luong PO con lai
     @Builder.Default
     @Schema(description = "Số lượng Đơn mua hàng (PO)")
-    Double quantityPo = 0D;
+    BigDecimal quantityPo = BigDecimal.ZERO;
 
     // So luong PP con lai
     @Builder.Default
     @Schema(description = "Số lượng pp")
-    Double quantityPp = 0D;
+    BigDecimal quantityPp = BigDecimal.ZERO;
 
     @Builder.Default
     List<Map<String, Object>> stockUnits = new ArrayList<>();
@@ -114,9 +120,9 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     }
 
     public ItemWarehouseDTO(Long id, String warehouseCode, String locationCode, String locationType,
-                            String siteCode, String itemCode, String unit, Double available, Double onHand,
-                            Double allocated, Double allocatedSo, Double allocatedGi,
-                            Double quantityPo, Double quantityPp,
+                            String siteCode, String itemCode, String unit, BigDecimal available, BigDecimal onHand,
+                            BigDecimal allocated, BigDecimal allocatedSo, BigDecimal allocatedGi,
+                            BigDecimal quantityPo, BigDecimal quantityPp,
                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                             String updateBy, Long version, Integer status) {
         this.id = id;
@@ -141,9 +147,9 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                             String locationCode, String locationType, String locationName,
                             String siteCode, String siteName,
                             String itemCode, String itemName,
-                            String unit, Double available, Double onHand, Integer minOnHand, Integer maxOnHand,
-                            Double allocated, Double allocatedSo, Double allocatedGi,
-                            Double quantityPo, Double quantityPp,
+                            String unit, BigDecimal available, BigDecimal onHand, Integer minOnHand, Integer maxOnHand,
+                            BigDecimal allocated, BigDecimal allocatedSo, BigDecimal allocatedGi,
+                            BigDecimal quantityPo, BigDecimal quantityPp,
                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                             String updateBy, Long version, Integer status) {
         this.id = id;
@@ -179,7 +185,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
             List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs,
             boolean isDiff // true = Diff (tru), false = Add (cong)
     ) {
-        double currentAvailable = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
+        BigDecimal currentAvailable = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(BigDecimal.ZERO);
 
         return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
             if (ObjectUtils.isEmpty(existing)) {
@@ -187,7 +193,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 ItemWarehouseDTO itemWarehouseDTO = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
                 itemWarehouseDTO.setId(SnowflakeId.getInstance().nextId());
                 itemWarehouseDTO.setVersion(0L);
-                itemWarehouseDTO.setAllocated(0D);
+                itemWarehouseDTO.setAllocated(BigDecimal.ZERO);
                 itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
 
                 // Set ton kho ban dau
@@ -211,12 +217,12 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 oldData.put("quantityPp", existing.getQuantityPp());
 
                 // So ton kho thuc te
-                double oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(0D);
+                BigDecimal oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(BigDecimal.ZERO);
                 // So hang dat truoc do
-                double oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(0D);
+                BigDecimal oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(BigDecimal.ZERO);
                 // So ton kho hien tai
-                double updatedOnHand = isDiff ? oldOnHand - currentAvailable : oldOnHand + currentAvailable;
-                double updatedAvailable = updatedOnHand - oldAllocated;
+                BigDecimal updatedOnHand = isDiff ? oldOnHand.subtract(currentAvailable) : oldOnHand.add(currentAvailable);
+                BigDecimal updatedAvailable = updatedOnHand.subtract(oldAllocated);
                 existing.setAvailable(updatedAvailable);
                 existing.setOnHand(updatedOnHand);
 
@@ -235,15 +241,15 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
             InvHeaderDTO invHeaderDTO,
             LotMasterDTO lotMasterDTO,
             LotTransactionDTO lotTransactionDTO,
-            Double quantity, // null = thi dung lotMasterDTO.getAvailable()
+            BigDecimal quantity, // null = thi dung lotMasterDTO.getAvailable()
             Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
             List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs,
             boolean increase // Tang
     ) {
-        double qty = Optional.ofNullable(quantity)
-                .orElse(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D));
+        BigDecimal qty = Optional.ofNullable(quantity)
+                .orElse(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(BigDecimal.ZERO));
 
-        double operand = qty * (increase ? 1 : -1);
+        BigDecimal operand = qty.multiply(increase ? BigDecimal.ONE : BigDecimal.ONE.negate());
 
         return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
             if (ObjectUtils.isEmpty(existing)) {
@@ -251,7 +257,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 ItemWarehouseDTO dto = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
                 dto.setId(SnowflakeId.getInstance().nextId());
                 dto.setVersion(0L);
-                dto.setAllocated(0D);
+                dto.setAllocated(BigDecimal.ZERO);
                 dto.setStatus(ApplicationConstants.STATE_ACTIVE);
 
                 dto.setAvailable(operand);
@@ -264,11 +270,11 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 ItemWarehouseDTO oldHistory = MapperUtils.copy(existing, new ItemWarehouseDTO());
 
                 // Update
-                double oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(0D);
-                double oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(0D);
+                BigDecimal oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(BigDecimal.ZERO);
+                BigDecimal oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(BigDecimal.ZERO);
 
-                double newOnHand = oldOnHand + operand;
-                double newAvailable = newOnHand - oldAllocated;
+                BigDecimal newOnHand = oldOnHand.add(operand);
+                BigDecimal newAvailable = newOnHand.subtract(oldAllocated);
 
                 existing.setOnHand(newOnHand);
                 existing.setAvailable(newAvailable);

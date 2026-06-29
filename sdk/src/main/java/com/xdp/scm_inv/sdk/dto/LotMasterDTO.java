@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -94,17 +95,17 @@ public class LotMasterDTO extends XDPBaseDTO {
     // Tong so hang nhap ve
     @Builder.Default
     @Schema(description = "Số lượng giao dịch")
-    Double quantity = 0D;
+    BigDecimal quantity = BigDecimal.ZERO;
 
     // So luong con lai
     @Builder.Default
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    Double available = 0D;
+    BigDecimal available = BigDecimal.ZERO;
 
     // Kha dung cu
     @Builder.Default
     @Schema(description = "Old available")
-    Double oldAvailable = 0D;
+    BigDecimal oldAvailable = BigDecimal.ZERO;
 
     // Hang giu cho
     // @Builder.Default
@@ -117,7 +118,7 @@ public class LotMasterDTO extends XDPBaseDTO {
     // Don gia
     @Builder.Default
     @Schema(description = "Đơn giá vốn vật tư")
-    Double unitCost = 0D;
+    BigDecimal unitCost = BigDecimal.ZERO;
 
     // Total amount = unitCost * quantity
     @Schema(description = "Tổng giá trị / Tổng số tiền")
@@ -138,8 +139,8 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long invTransactionRefId, Long index, String itemCode,
-                        Instant receiverDate, Instant expiredDate, String locationType, Double quantity,
-                        Double available, String unit, Double unitCost, BigDecimal totalAmount, String description,
+                        Instant receiverDate, Instant expiredDate, String locationType, BigDecimal quantity,
+                        BigDecimal available, String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
@@ -165,8 +166,8 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long index, String itemCode, Instant receiverDate,
-                        Instant expiredDate, String locationType, Double quantity, Double available,
-                        String unit, Double unitCost, BigDecimal totalAmount, String description,
+                        Instant expiredDate, String locationType, BigDecimal quantity, BigDecimal available,
+                        String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
@@ -192,8 +193,8 @@ public class LotMasterDTO extends XDPBaseDTO {
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode, Long invTransactionId,
                         Long index, String itemCode, String itemName, String itemAccountId,
                         Instant receiverDate, Instant expiredDate,
-                        String locationType, Double quantity, Double available, String unit,
-                        Double unitCost, BigDecimal totalAmount, String description,
+                        String locationType, BigDecimal quantity, BigDecimal available, String unit,
+                        BigDecimal unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
