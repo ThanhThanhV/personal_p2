@@ -21,6 +21,8 @@ public class PricingConfigRequest {
 
     String configType; //COMPANY/SITE
 
+    String period;
+
     @NotNull(message = "Trạng thái không được để trống")
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status;

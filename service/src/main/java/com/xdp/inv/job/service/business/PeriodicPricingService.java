@@ -264,12 +264,10 @@ public class PeriodicPricingService {
 
     private PricingConfigData getConfig(RequestContext context, YearMonth period) {
         // Chi 1 config hieu luc tại 1 thời điểm
-        Instant businessDate = period.atEndOfMonth()
-                .atTime(LocalTime.MAX)
-                .atZone(DateUtils.DEFAULT_ZONE_ID)
-                .toInstant();
 
-        List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, businessDate);
+        String configPeriod = String.valueOf(period.getYear());
+
+        List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, configPeriod);
 
         if (configs.isEmpty()) {
             throw new BusinessException("No configs found");
