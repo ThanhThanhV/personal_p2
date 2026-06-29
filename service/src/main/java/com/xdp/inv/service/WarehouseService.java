@@ -421,18 +421,13 @@ public class WarehouseService {
                     .code(w.getCode())
                     .name(w.getName())
                     .type("warehouse")
-                    .parentId(0L)
-                    .parentCode(null)
-                    .siteId(null)
+                    .parentCode("#")
                     .siteCode(site != null ? site.getCode() : "")
                     .siteName(site != null ? site.getName() : "")
                     .maxLocationType(w.getMaxLocationType())
                     .status(w.getStatus())
                     .build());
         }
-
-        Map<String, WarehouseLocation> locationsByCode = locationsMap.values().stream()
-                .collect(Collectors.toMap(WarehouseLocation::getCode, Function.identity(), (a, b) -> a));
 
         for (WarehouseLocation wl : locationsMap.values()) {
             Warehouse wh = warehouseMap.get(wl.getWarehouseCode());
@@ -443,13 +438,8 @@ public class WarehouseService {
             SiteDTO site = sitesMap.get(wh.getSiteCode());
 
             String parentCode = wl.getParentCode();
-            Long parentId;
             if (StringUtils.isEmpty(parentCode)) {
-                parentId = wh.getId();
                 parentCode = wh.getCode();
-            } else {
-                WarehouseLocation parentLoc = locationsByCode.get(parentCode);
-                parentId = parentLoc != null ? parentLoc.getId() : wh.getId();
             }
 
             result.add(WarehouseFlatNode.builder()
@@ -457,9 +447,7 @@ public class WarehouseService {
                     .code(wl.getCode())
                     .name(wl.getName())
                     .type(wl.getType())
-                    .parentId(parentId)
                     .parentCode(parentCode)
-                    .siteId(null)
                     .siteCode(site != null ? site.getCode() : "")
                     .siteName(site != null ? site.getName() : "")
                     .status(wl.getStatus())
