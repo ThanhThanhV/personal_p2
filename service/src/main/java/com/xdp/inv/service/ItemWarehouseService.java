@@ -615,35 +615,39 @@ public class ItemWarehouseService {
 
     private static final Set<String> SUPPORTED_STRING_FILTERS =
             Set.of("itemCodes", "warehouseCodes", "siteCodes", "locationCodes");
+
     private static final Set<String> SUPPORTED_LONG_FILTERS =
             Set.of("goodsGroupIds", "goodsTypeIds");
 
+    private static final Set<String> WILDCARD_STRING = Set.of("#");
+
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> getItemWarehouseByContext(RequestContext context, Map<String, Object> data) {
-        if (data == null || data.isEmpty()) {
-            throw new BusinessException("itemCodes must not be null or empty");
-        }
+        Map<String, Set<String>> stringFilters = data != null ? extractStringFilters(data) : Collections.emptyMap();
+        Map<String, Set<Long>> longFilters = data != null ? extractLongFilters(data) : Collections.emptyMap();
 
-        Map<String, Set<String>> stringFilters = extractStringFilters(data);
-        Map<String, Set<Long>> longFilters = extractLongFilters(data);
+        Set<String> itemCodes = wildcardStringIfEmpty(stringFilters.getOrDefault("itemCodes", Collections.emptySet()));
+        Set<String> warehouseCodes = wildcardStringIfEmpty(stringFilters.getOrDefault("warehouseCodes", Collections.emptySet()));
+        Set<String> siteCodes = wildcardStringIfEmpty(stringFilters.getOrDefault("siteCodes", Collections.emptySet()));
+        Set<String> locationCodes = wildcardStringIfEmpty(stringFilters.getOrDefault("locationCodes", Collections.emptySet()));
 
-        Set<String> itemCodes = stringFilters.getOrDefault("itemCodes", Collections.emptySet());
-        if (itemCodes.isEmpty()) {
-            throw new BusinessException("itemCodes must not be null or empty");
-        }
-
-        Set<String> warehouseCodes = stringFilters.getOrDefault("warehouseCodes", Set.of("-1"));
-        Set<String> siteCodes = stringFilters.getOrDefault("siteCodes", Set.of("-1"));
-        Set<String> locationCodes = stringFilters.getOrDefault("locationCodes", Set.of("-1"));
-        Set<Long> goodsGroupIds = longFilters.getOrDefault("goodsGroupIds", Set.of(-1L));
-        Set<Long> goodsTypeIds = longFilters.getOrDefault("goodsTypeIds", Set.of(-1L));
+        Set<Long> goodsGroupIds = wildcardIfEmpty(longFilters.getOrDefault("goodsGroupIds", Collections.emptySet()));
+        Set<Long> goodsTypeIds = wildcardIfEmpty(longFilters.getOrDefault("goodsTypeIds", Collections.emptySet()));
 
         try (Stream<ItemWarehouseResponse> stream =
-                     itemWarehouseRepo.findByContext(context.getCompanyId(), itemCodes, warehouseCodes, siteCodes, locationCodes, goodsGroupIds, goodsTypeIds)) {
+                     itemWarehouseRepo.findByContext(
+                             context.getCompanyId(),
+                             itemCodes,
+                             warehouseCodes,
+                             siteCodes,
+                             locationCodes,
+                             goodsGroupIds,
+                             goodsTypeIds
+                     )) {
             return stream
                     .filter(Objects::nonNull)
                     .map(ItemWarehouseDTO::toDTO)
-                    .collect(Collectors.toList());
+                    .toList();
         }
     }
 
@@ -671,11 +675,9 @@ public class ItemWarehouseService {
     }
 
     private List<ItemWarehouseDTO> distinctBy(List<ItemWarehouseDTO> items, Function<ItemWarehouseDTO, String> keyFn) {
-        return items.stream()
+        return new ArrayList<>(items.stream()
                 .collect(Collectors.toMap(keyFn, Function.identity(), (existing, replacement) -> existing, LinkedHashMap::new))
-                .values()
-                .stream()
-                .collect(Collectors.toList());
+                .values());
     }
 
     private Map<String, Set<String>> extractStringFilters(Map<String, Object> data) {
@@ -716,6 +718,14 @@ public class ItemWarehouseService {
                 .filter(Objects::nonNull)
                 .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
                 .collect(Collectors.toSet());
+    }
+
+    private Set<Long> wildcardIfEmpty(Set<Long> ids) {
+        return ids == null || ids.isEmpty() ? Set.of(-1L) : ids;
+    }
+
+    private Set<String> wildcardStringIfEmpty(Set<String> codes) {
+        return codes == null || codes.isEmpty() ? WILDCARD_STRING : codes;
     }
 
 }

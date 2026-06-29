@@ -3,7 +3,6 @@ package com.xdp.inv.service;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -13,13 +12,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -117,31 +110,31 @@ public class ItemSiteService {
                 : StringUtils.buildMultiKey(itemId, siteId);
     }
 
+    private static final Set<String> WILDCARD_STRING = Set.of("#");
+
     /**
      * Price data source for "nguon du lieu gia": tra ve gia von item_site theo
      * companyId (tu header) + itemCodes (+ siteCodes neu config_type = SITE).
      */
     @Transactional(readOnly = true)
     public List<ItemSiteDTO> getItemSiteByContext(RequestContext context, Map<String, Object> data) {
-        if (data == null || data.isEmpty()) {
-            throw new BusinessException("itemCodes must not be null or empty");
-        }
+        Set<String> itemCodes = wildcardStringIfEmpty(extractStringFilter(data, "itemCodes"));
+        Set<String> siteCodes = wildcardStringIfEmpty(extractStringFilter(data, "siteCodes"));
 
-        Set<String> itemCodes = toStringSet(data.get("itemCodes"));
-        if (itemCodes.isEmpty()) {
-            throw new BusinessException("itemCodes must not be null or empty");
-        }
+        Set<Long> goodsGroupIds = wildcardIfEmpty(extractLongFilter(data, "goodsGroupIds"));
+        Set<Long> goodsTypeIds = wildcardIfEmpty(extractLongFilter(data, "goodsTypeIds"));
 
-        Set<String> siteCodes = toStringSet(data.get("siteCodes"));
-        Set<Long> goodsGroupIds = toLongSet(data.get("goodsGroupIds"), Set.of(-1L));
-        Set<Long> goodsTypeIds  = toLongSet(data.get("goodsTypeIds"),  Set.of(-1L));
-
-        // Cau hinh theo Hang hoa hoac Nha may
         boolean isCompany = configService.isCompany(context);
-        siteCodes = isCompany ? Set.of("0") : (ObjectUtils.isEmpty(siteCodes) ? Set.of("#") : siteCodes);
+        siteCodes = isCompany ? Set.of("#") : wildcardStringIfEmpty(siteCodes);
 
-        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteCodes, itemCodes, goodsGroupIds, goodsTypeIds)) {
-            return stream.filter(Objects::nonNull).collect(Collectors.toList());
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(
+                context.getCompanyId(),
+                siteCodes,
+                itemCodes,
+                goodsGroupIds,
+                goodsTypeIds)) {
+
+            return stream.filter(Objects::nonNull).toList();
         }
     }
 
@@ -161,6 +154,39 @@ public class ItemSiteService {
         }
     }
 
+    /**
+     * ItemSiteDTO day du, loai trung theo siteCode (giu ban ghi dau tien cho moi siteCode).
+     */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> listSiteCodes(RequestContext context) {
+        return distinctBy(listAll(context), ItemSiteDTO::getSiteCode);
+    }
+
+    /**
+     * ItemSiteDTO day du, loai trung theo itemCode (giu ban ghi dau tien cho moi itemCode).
+     */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> listItemCodes(RequestContext context) {
+        return distinctBy(listAll(context), ItemSiteDTO::getItemCode);
+    }
+
+    private List<ItemSiteDTO> distinctBy(List<ItemSiteDTO> items, Function<ItemSiteDTO, String> keyFn) {
+        return new ArrayList<>(items.stream()
+                .collect(Collectors.toMap(keyFn, Function.identity(), (existing, replacement) -> existing, LinkedHashMap::new))
+                .values());
+    }
+
+    private Set<Long> toLongSet(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptySet();
+        }
+
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
+                .collect(Collectors.toSet());
+    }
+
     private Set<String> toStringSet(Object raw) {
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             return Collections.emptySet();
@@ -171,35 +197,26 @@ public class ItemSiteService {
                 .collect(Collectors.toSet());
     }
 
-    private Set<Long> toLongSet(Object raw, Set<Long> defaultValues) {
-        if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            return defaultValues;
+    private Set<Long> wildcardIfEmpty(Set<Long> ids) {
+        return ObjectUtils.isEmpty(ids) ? Set.of(-1L) : ids;
+    }
+
+    private Set<String> wildcardStringIfEmpty(Set<String> codes) {
+        return ObjectUtils.isEmpty(codes) ? WILDCARD_STRING : codes;
+    }
+
+    private Set<String> extractStringFilter(Map<String, Object> data, String key) {
+        if (data == null || !data.containsKey(key)) {
+            return Collections.emptySet();
         }
-
-        return list.stream()
-                .filter(Objects::nonNull)
-                .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
-                .collect(Collectors.toSet());
+        return toStringSet(data.get(key));
     }
 
-    /** ItemSiteDTO day du, loai trung theo siteCode (giu ban ghi dau tien cho moi siteCode). */
-    @Transactional(readOnly = true)
-    public List<ItemSiteDTO> listSiteCodes(RequestContext context) {
-        return distinctBy(listAll(context), ItemSiteDTO::getSiteCode);
-    }
-
-    /** ItemSiteDTO day du, loai trung theo itemCode (giu ban ghi dau tien cho moi itemCode). */
-    @Transactional(readOnly = true)
-    public List<ItemSiteDTO> listItemCodes(RequestContext context) {
-        return distinctBy(listAll(context), ItemSiteDTO::getItemCode);
-    }
-
-    private List<ItemSiteDTO> distinctBy(List<ItemSiteDTO> items, Function<ItemSiteDTO, String> keyFn) {
-        return items.stream()
-                .collect(Collectors.toMap(keyFn, Function.identity(), (existing, replacement) -> existing, LinkedHashMap::new))
-                .values()
-                .stream()
-                .collect(Collectors.toList());
+    private Set<Long> extractLongFilter(Map<String, Object> data, String key) {
+        if (data == null || !data.containsKey(key)) {
+            return Collections.emptySet();
+        }
+        return toLongSet(data.get(key));
     }
 
 }
