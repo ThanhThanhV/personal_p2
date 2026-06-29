@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.export;
 
 import com.xdp.inv.dto.response.WarehouseResponse;
+import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.service.external.ExecuteCrmMdService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
@@ -57,6 +58,9 @@ public class ExportReferenceLoader {
     WarehouseService warehouseService;
 
     @Autowired
+    WarehouseLocationService warehouseLocationService;
+
+    @Autowired
     SharedGrTransactionAPI sharedGrTransactionAPI;
 
     @Autowired
@@ -104,18 +108,18 @@ public class ExportReferenceLoader {
         });
     }
 
-    public CompletableFuture<Map<Long, ItemDTO>> loadItemMap(
+    public CompletableFuture<Map<String, ItemDTO>> loadItemMap(
             RequestContext context,
             IdCollector idCollector
     ) {
-        if (ObjectUtils.isEmpty(idCollector.getItemIds())) {
+        if (ObjectUtils.isEmpty(idCollector.getItemCodes())) {
             return CompletableFuture.completedFuture(Map.of());
         }
 
-        Set<Long> itemIds = new HashSet<>(idCollector.getItemIds());
+        Set<String> itemCodes = new HashSet<>(idCollector.getItemCodes());
 
         return CompletableFuture.supplyAsync(
-                () -> itemClient.getMapByIds(context, itemIds),
+                () -> itemClient.getMapByCodes(context, itemCodes),
                 IO_POOL
         ).exceptionally(e -> {
             log.error("---> Error fetching Item: ", e);
@@ -123,17 +127,17 @@ public class ExportReferenceLoader {
         });
     }
 
-    public CompletableFuture<Map<Long, WarehouseDTO>> loadWarehouseMap(
+    public CompletableFuture<Map<String, WarehouseDTO>> loadWarehouseMap(
             RequestContext context,
             IdCollector idCollector
     ) {
-        if (ObjectUtils.isEmpty(idCollector.getWarehouseIds())) {
+        if (ObjectUtils.isEmpty(idCollector.getWarehouseCodes())) {
             return CompletableFuture.completedFuture(Map.of());
         }
         return CompletableFuture.supplyAsync(
-                () -> warehouseClient.getMapByIds(
+                () -> warehouseClient.getMapByCodes(
                         context,
-                        idCollector.getWarehouseIds()
+                        idCollector.getWarehouseCodes()
                 ),
                 IO_POOL
         ).exceptionally(e -> {
@@ -142,20 +146,20 @@ public class ExportReferenceLoader {
         });
     }
 
-    public CompletableFuture<Map<Long, WarehouseResponse>> loadWarehousePathMap(
+    public CompletableFuture<Map<String, WarehouseResponse>> loadWarehousePathMap(
             RequestContext context,
             IdCollector idCollector
     ) {
-        if (ObjectUtils.isEmpty(idCollector.getLocationIds())) {
+        if (ObjectUtils.isEmpty(idCollector.getLocationCodes())) {
             return CompletableFuture.completedFuture(Map.of());
         }
         return CompletableFuture.supplyAsync(
-                () -> warehouseService.findPathNameByIds(
+                () -> warehouseLocationService.findWarehouseByCodes(
                                 context,
-                                idCollector.getLocationIds()
+                                idCollector.getLocationCodes()
                         )
                         .collect(Collectors.toMap(
-                                WarehouseResponse::getId,
+                                WarehouseResponse::getCode,
                                 Function.identity(),
                                 (a, b) -> a
                         )),
@@ -166,17 +170,17 @@ public class ExportReferenceLoader {
         });
     }
 
-    public CompletableFuture<Map<Long, SiteDTO>> loadSiteMap(
+    public CompletableFuture<Map<String, SiteDTO>> loadSiteMap(
             RequestContext context,
             IdCollector idCollector
     ) {
-        if (ObjectUtils.isEmpty(idCollector.getSiteIds())) {
+        if (ObjectUtils.isEmpty(idCollector.getSiteCodes())) {
             return CompletableFuture.completedFuture(Map.of());
         }
         return CompletableFuture.supplyAsync(
-                () -> siteClient.getMapByIds(
+                () -> siteClient.getMapByCodes(
                         context,
-                        idCollector.getSiteIds()
+                        idCollector.getSiteCodes()
                 ),
                 IO_POOL
         ).exceptionally(e -> {
@@ -395,19 +399,19 @@ public class ExportReferenceLoader {
                 ));
     }
 
-    public Map<Long, WarehouseResponse> getWarehousePathMap(
+    public Map<String, WarehouseResponse> getWarehousePathMap(
             RequestContext context,
             IdCollector idCollector
     ) {
-        if (ObjectUtils.isEmpty(idCollector.getLocationIds())) {
+        if (ObjectUtils.isEmpty(idCollector.getLocationCodes())) {
             return Map.of();
         }
-        return warehouseService.findPathNameByIds(
+        return warehouseLocationService.findWarehouseByCodes(
                         context,
-                        idCollector.getLocationIds()
+                        idCollector.getLocationCodes()
                 )
                 .collect(Collectors.toMap(
-                        WarehouseResponse::getId,
+                        WarehouseResponse::getCode,
                         Function.identity(),
                         (a, b) -> a
                 ));

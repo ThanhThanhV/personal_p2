@@ -59,7 +59,7 @@ public class IntegrationService {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
             InvHeader invHeader = getInvHeaderService().findById(context, header);
 
-            /*boolean hasPrice = siteService.hasManagePrice(context, invHeader.getSiteId());
+            /*boolean hasPrice = siteService.hasManagePrice(context, invHeader.getSiteCode());
             if (!hasPrice) {
                 log.error("---> IntegrationService.syncErpGL() ---> (I) ---> hasPrice: false");
                 return;
@@ -102,12 +102,12 @@ public class IntegrationService {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
 
-            /*if (ObjectUtils.isEmpty(invHeaderDTO.getSiteId())) {
+            /*if (ObjectUtils.isEmpty(invHeaderDTO.getSiteCode())) {
                 log.error("---> IntegrationService.syncErpGL() ---> (I) ---> Not Found SiteID by HeaderID: {}", invHeaderDTO.getId());
                 return;
             }*/
 
-            /*boolean hasPrice = siteService.hasManagePrice(context, invHeaderDTO.getSiteId());
+            /*boolean hasPrice = siteService.hasManagePrice(context, invHeaderDTO.getSiteCode());
             if (!hasPrice) {
                 log.error("---> IntegrationService.syncErpGL() ---> (II) ---> hasPrice: false");
                 return;

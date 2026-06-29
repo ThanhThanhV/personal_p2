@@ -1,5 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
+import java.math.BigDecimal;
+
 public interface QuantitySummaryResponse {
 
     Long getId();
@@ -8,12 +10,12 @@ public interface QuantitySummaryResponse {
 
     String getRefCode();
 
-    Double getQuantity();
+    BigDecimal getQuantity();
 
     String getUnit();
 
     String getBaseUnit();
 
-    Double getBaseQuantity();
+    BigDecimal getBaseQuantity();
 
 }

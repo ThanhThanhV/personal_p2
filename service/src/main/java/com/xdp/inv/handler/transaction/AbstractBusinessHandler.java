@@ -13,6 +13,7 @@ import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -58,13 +59,13 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
     ) {
         Long checkId = record.getCheckId();
 
-        if (ObjectUtils.isEmpty(record.getItemId())) {
+        if (ObjectUtils.isEmpty(record.getItemCode())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_item_id
             );
         }
-        if (ObjectUtils.isEmpty(record.getSiteId())) {
+        if (ObjectUtils.isEmpty(record.getSiteCode())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "site",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_site_id
@@ -74,7 +75,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
         //  Kiem tra co phai Loai dieu chinh khong?
         boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
 
-        if (!isAdjust && (ObjectUtils.isEmpty(record.getQuantity()) || record.getQuantity() <= 0)) {
+        if (!isAdjust && (ObjectUtils.isEmpty(record.getQuantity()) || record.getQuantity().compareTo(BigDecimal.ZERO) <= 0)) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity
@@ -84,15 +85,15 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
 
     protected String buildGITransactionKey(InvTransactionDTO dto) {
         return StringUtils.buildMultiKey(
-                dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId(),
-                dto.getItemId(), dto.getUnit(), dto.getQuantity()
+                dto.getSiteCode(), dto.getWarehouseCode(), dto.getLocationCode(),
+                dto.getItemCode(), dto.getUnit(), dto.getQuantity()
         );
     }
 
     protected String buildTransactionKey(InvTransactionDTO dto) {
         return StringUtils.buildMultiKey(
-                dto.getSiteId(), dto.getWarehouseId(),
-                dto.getItemId(), dto.getUnit(), dto.getQuantity()
+                dto.getSiteCode(), dto.getWarehouseCode(),
+                dto.getItemCode(), dto.getUnit(), dto.getQuantity()
         );
     }
 

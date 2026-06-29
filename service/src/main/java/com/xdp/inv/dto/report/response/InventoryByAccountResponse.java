@@ -16,7 +16,6 @@ public class InventoryByAccountResponse {
     @Schema(description = "Loại tham chiếu")
     String refType;
 
-    Long itemId; // hàng hóa
     String itemCode; // mã hàng hóa
     String itemName; // tên hàng hóa
 
@@ -24,13 +23,12 @@ public class InventoryByAccountResponse {
     String documentNumber; // số chứng từ
     LocalDateTime transDate; // ngày giao dịch
 
-    Long lotId; // lô hàng
     String lotCode; // mã lô hàng
 
-    Long siteId; // nhà máy
+    String siteCode; // mã nhà máy
     String siteName; // tên nhà máy
 
-    Long warehouseId; // kho hàng
+    String warehouseCode; // mã kho hàng
     String warehouseName; // tên kho hàng
 
     String transactionType; // loại giao dịch (nhập, xuất, điều chuyển,...)

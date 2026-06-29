@@ -26,20 +26,21 @@ public class RedisLockService {
     private static final long LEASE_TIME = 30; // seconds
 
     public static class LockKeyBuilder {
-        public static String itemSite(Long cid, Long itemId, Long siteId) {
-            return String.format("lock:company_id:%d:item_id:%d:site_id:%d",
-                    cid, itemId, siteId);
+        public static String itemSite(Long cid, String itemCode, String siteCode) {
+            return String.format("lock:company_id:%d:item_code:%s:site_code:%s",
+                    cid, itemCode, siteCode);
         }
 
-        public static String itemWarehouse(Long cid, Long itemId, Long siteId, Long warehouseId) {
-            return String.format("lock:company_id:%d:item_id:%d:site_id:%d:warehouse_id:%d",
-                    cid, itemId, siteId, warehouseId);
+        public static String itemWarehouse(Long cid, String itemCode, String siteCode, String warehouseCode) {
+            return String.format("lock:company_id:%d:item_code:%s:site_code:%s:warehouse_code:%s",
+                    cid, itemCode, siteCode, warehouseCode);
         }
 
-        public static String lot(Long cid, Long lotMasterId) {
-            return String.format("lock:company_id:%d:lot_master_id:%d", cid, lotMasterId);
+        public static String lot(Long cid, String lotCode) {
+            return String.format("lock:company_id:%d:lot_code:%s", cid, lotCode);
         }
     }
+
 
     public <T> T executeMultiLock(
             List<String> keys,

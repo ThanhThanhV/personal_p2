@@ -51,10 +51,10 @@ public class Site extends PersistableEntity<Long> {
 
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
-    private Map<String, List<String>> involves;
+    Map<String, List<String>> involves;
 
     @Builder.Default
-    private String permission = ApplicationConstants.Permission.READ_ONLY.name();
+    String permission = ApplicationConstants.Permission.READ_ONLY.name();
 
     public static Site of(RequestContext context, SiteDTO dto) {
         return Site.builder()

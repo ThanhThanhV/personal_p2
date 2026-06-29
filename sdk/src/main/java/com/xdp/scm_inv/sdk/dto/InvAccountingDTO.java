@@ -64,10 +64,9 @@ public class InvAccountingDTO extends XDPBaseDTO {
     String hash;
 
     // Thong tin hang hoa
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
+
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
@@ -151,7 +150,6 @@ public class InvAccountingDTO extends XDPBaseDTO {
                 .type(type)
                 .refType(refType)
                 .amount(amountExtractor.apply(invTransactionDTO))
-                .itemId(invTransactionDTO.getItemId())
                 .itemCode(invTransactionDTO.getItemCode())
                 .itemName(invTransactionDTO.getItemName())
                 .description(description)

@@ -44,69 +44,29 @@ public class LotSearch {
     @Schema(description = "To expired")
     Instant toExpired;
 
-    @Deprecated
-    @Builder.Default
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId = -1L;
-
     @Builder.Default
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode = "#";
-
-    @Deprecated
-    @Builder.Default
-    @Schema(description = "ID kho hàng")
-    Long warehouseId = -1L;
 
     @Builder.Default
     @Schema(description = "Mã kho hàng")
     String warehouseCode = "#";
 
-    @Deprecated
-    @Builder.Default
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId = -1L;
-
     @Builder.Default
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode = "#";
 
-    @Deprecated
-    @Builder.Default
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId = -1L;
-
     @Builder.Default
     Set<String> lotCodes = Set.of("#");
-
-    @Deprecated
-    @Builder.Default
-    Set<Long> lotIds = Set.of(-1L);
-
-    @Deprecated
-    @Builder.Default
-    Set<Long> siteIds = Set.of(-1L);
 
     @Builder.Default
     Set<String> siteCodes = Set.of("#");
 
-    @Deprecated
-    @Builder.Default
-    Set<Long> warehouseIds = Set.of(-1L);
-
     @Builder.Default
     Set<String> warehouseCodes = Set.of("#");
 
-    @Deprecated
-    @Builder.Default
-    Set<Long> itemIds = Set.of(-1L);
-
     @Builder.Default
     Set<String> itemCodes = Set.of("#");
-
-    @Deprecated
-    @Builder.Default
-    Set<Long> locationIds = Set.of(-1L);
 
     @Builder.Default
     Set<String> locationCodes = Set.of("#");
@@ -119,21 +79,6 @@ public class LotSearch {
 
     @Builder.Default
     BigDecimal toUnitCost = BigDecimal.valueOf(-1);
-
-
-    public Long getSiteId() {
-        if (siteId == null) {
-            return -1L;
-        }
-        return siteId;
-    }
-
-    public Long getWarehouseId() {
-        if (warehouseId == null) {
-            return -1L;
-        }
-        return warehouseId;
-    }
 
     public Integer getStatus() {
         if (status == null) {
@@ -168,44 +113,8 @@ public class LotSearch {
         this.itemCode = ObjectUtils.isEmpty(itemCode) ? "#" : itemCode;
     }
 
-    public void setSiteId(Long siteId) {
-        this.siteId = ObjectUtils.isEmpty(siteId) ? -1L : siteId;
-    }
-
-    public void setWarehouseId(Long warehouseId) {
-        this.warehouseId = ObjectUtils.isEmpty(warehouseId) ? -1L : warehouseId;
-    }
-
-    public void setLocationId(Long locationId) {
-        this.locationId = ObjectUtils.isEmpty(locationId) ? -1L : locationId;
-    }
-
-    public void setItemId(Long itemId) {
-        this.itemId = ObjectUtils.isEmpty(itemId) ? -1L : itemId;
-    }
-
     public void setLotCodes(Set<String> lotCodes) {
         this.lotCodes = ObjectUtils.isEmpty(lotCodes) ? Set.of("#") : lotCodes;
-    }
-
-    public void setLotIds(Set<Long> lotIds) {
-        this.lotIds = ObjectUtils.isEmpty(lotIds) ? Set.of(-1L) : lotIds;
-    }
-
-    public void setSiteIds(Set<Long> siteIds) {
-        this.siteIds = ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds;
-    }
-
-    public void setWarehouseIds(Set<Long> warehouseIds) {
-        this.warehouseIds = ObjectUtils.isEmpty(warehouseIds) ? Set.of(-1L) : warehouseIds;
-    }
-
-    public void setItemIds(Set<Long> itemIds) {
-        this.itemIds = ObjectUtils.isEmpty(itemIds) ? Set.of(-1L) : itemIds;
-    }
-
-    public void setLocationIds(Set<Long> locationIds) {
-        this.locationIds = ObjectUtils.isEmpty(locationIds) ? Set.of(-1L) : locationIds;
     }
 
     public void setLocationCodes(Set<String> locationCodes) {

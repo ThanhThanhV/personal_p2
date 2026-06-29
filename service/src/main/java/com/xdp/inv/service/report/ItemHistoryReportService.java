@@ -46,7 +46,7 @@ public class ItemHistoryReportService {
 
             // (Tuỳ chọn) Lọc theo một item để debug, có thể bỏ comment nếu cần
 //             List<TransactionRequest> filteredByItem = allTransactions.parallelStream()
-//                     .filter(t -> t.getItemId().equals(614472738736640L))
+//                     .filter(t -> t.getItemCode().equals(614472738736640L))
 //                     .collect(Collectors.toList());
             // List<TransactionRequest> workList = filteredByItem;
             List<TransactionRequest> workList = allTransactions; // nếu không lọc
@@ -70,10 +70,10 @@ public class ItemHistoryReportService {
             Map<GroupKey, Accumulator> groupMap = new HashMap<>();
 
             for (TransactionRequest trans : uniqueTransactions) {
-                String itemName = itemNameMap.get(trans.getItemId());
-                String siteName = siteNameMap.get(trans.getSiteId());
-                String warehouseName = warehouseNameMap.get(trans.getWarehouseId());
-                String lotCode = lotCodeMap.get(trans.getLotId());
+                String itemName = itemNameMap.get(trans.getItemCode());
+                String siteName = siteNameMap.get(trans.getSiteCode());
+                String warehouseName = warehouseNameMap.get(trans.getWarehouseCode());
+                String lotCode = lotCodeMap.get(trans.getLotCode());
 
                 GroupKey key = new GroupKey(
                         itemName,
@@ -134,13 +134,13 @@ public class ItemHistoryReportService {
 
     // Tạo key duy nhất để loại bỏ duplicate
     private String buildUniqueKey(TransactionRequest trans) {
-        return trans.getItemId() + "|" +
+        return trans.getItemCode() + "|" +
                 trans.getTransactionCode() + "|" +
                 trans.getDocumentNumber() + "|" +
                 trans.getTransDate() + "|" +
-                trans.getLotId() + "|" +
-                trans.getSiteId() + "|" +
-                trans.getWarehouseId() + "|" +
+                trans.getLotCode() + "|" +
+                trans.getSiteCode() + "|" +
+                trans.getWarehouseCode() + "|" +
                 trans.getQuantity() + "|" +
                 trans.getUnitCost() + "|" +
                 trans.getAmount() + "|" +

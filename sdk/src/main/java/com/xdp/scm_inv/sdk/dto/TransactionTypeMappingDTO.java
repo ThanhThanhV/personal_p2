@@ -16,8 +16,10 @@ public class TransactionTypeMappingDTO extends XDPBaseDTO {
     // Ma cua cac giao dich
     @Schema(description = "Mã tham chiếu")
     String refCode;
+
     @Schema(description = "Loại tham chiếu")
     String refType;
+
     // Type GR, GI, ADJ, TRN,...
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;

@@ -5,6 +5,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Setter
@@ -22,37 +23,30 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
     @Schema(description = "ID vật tư/hàng hóa kho")
     Long itemWarehouseId;
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
     @Schema(description = "Nhà máy mã")
     String siteCode;
+
     @Schema(description = "Nhà máy tên")
     String siteName;
 
-    @Deprecated
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
     @Schema(description = "Kho mã")
     String warehouseCode;
+
     @Schema(description = "Kho tên")
     String warehouseName;
 
-    @Deprecated
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId;
     @Schema(description = "Location mã")
     String locationCode;
+
     @Schema(description = "Loại vị trí kho")
     String locationType;
+
     @Schema(description = "Location tên")
     String locationName;
 
-    @Deprecated
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
+
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
@@ -71,36 +65,36 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
     // So luong giu ban dau
     @Builder.Default
     @Schema(description = "Reserved số lượng")
-    Double reservedQuantity = 0d;
+    BigDecimal reservedQuantity = BigDecimal.ZERO;
 
     // So luong da su dung
     @Builder.Default
     @Schema(description = "Executed số lượng")
-    Double executedQuantity = 0d;
+    BigDecimal executedQuantity = BigDecimal.ZERO;
 
     // So luong con lai
     @Schema(description = "Remaining số lượng")
-    Double remainingQuantity;
+    BigDecimal remainingQuantity;
 
     // HOLD / CONFIRMED / RELEASED / CANCELLED
     @Schema(description = "Trạng thái xử lý")
     String state;
 
-    public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId, Long siteId, Long warehouseId,
-                                      Long locationId, String locationType, Long itemId,
+    public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId, String siteCode, String warehouseCode,
+                                      String locationCode, String locationType, String itemCode,
                                       String type, Long headerId, Long transactionId,
-                                      Double reservedQuantity, Double executedQuantity,
-                                      Double remainingQuantity, String state,
+                                      BigDecimal reservedQuantity, BigDecimal executedQuantity,
+                                      BigDecimal remainingQuantity, String state,
                                       Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                       String updateBy, Long version, Integer status) {
         this.id = id;
         this.refId = refId;
         this.itemWarehouseId = itemWarehouseId;
-        this.siteId = siteId;
-        this.warehouseId = warehouseId;
-        this.locationId = locationId;
+        this.siteCode = siteCode;
+        this.warehouseCode = warehouseCode;
+        this.locationCode = locationCode;
         this.locationType = locationType;
-        this.itemId = itemId;
+        this.itemCode = itemCode;
         this.type = type;
         this.headerId = headerId;
         this.transactionId = transactionId;
@@ -113,29 +107,25 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
     }
 
     public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId,
-                                      Long siteId, String siteCode, String siteName,
-                                      Long warehouseId, String warehouseCode, String warehouseName,
-                                      Long locationId, String locationCode, String locationType, String locationName,
-                                      Long itemId, String itemCode, String itemName,
+                                      String siteCode, String siteName,
+                                      String warehouseCode, String warehouseName,
+                                      String locationCode, String locationType, String locationName,
+                                      String itemCode, String itemName,
                                       String type, Long headerId, Long transactionId,
-                                      Double reservedQuantity, Double executedQuantity,
-                                      Double remainingQuantity, String state,
+                                      BigDecimal reservedQuantity, BigDecimal executedQuantity,
+                                      BigDecimal remainingQuantity, String state,
                                       Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                       String updateBy, Long version, Integer status) {
         this.id = id;
         this.refId = refId;
         this.itemWarehouseId = itemWarehouseId;
-        this.siteId = siteId;
         this.siteCode = siteCode;
         this.siteName = siteName;
-        this.warehouseId = warehouseId;
         this.warehouseCode = warehouseCode;
         this.warehouseName = warehouseName;
-        this.locationId = locationId;
         this.locationCode = locationCode;
         this.locationType = locationType;
         this.locationName = locationName;
-        this.itemId = itemId;
         this.itemCode = itemCode;
         this.itemName = itemName;
         this.type = type;

@@ -15,7 +15,7 @@ public class PricingValidationError {
 
     private String description;
 
-    private Long itemId;
+    private String itemCode;
 
     private String errorMessage;
 }

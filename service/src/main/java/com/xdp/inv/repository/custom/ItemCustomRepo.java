@@ -236,7 +236,7 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             dto.setAccountId(rs.getString("account_id"));
 
             dto.setPricingMethod(rs.getString("pricing_method"));
-            dto.setStandardCost(rs.getDouble("standard_cost"));
+            dto.setStandardCost(rs.getBigDecimal("standard_cost"));
 
             dto.setStatus(rs.getInt("status"));
 

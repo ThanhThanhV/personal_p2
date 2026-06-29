@@ -39,20 +39,20 @@ public class GrImportHandler extends AbstractImportHandler {
                                               RefTransactionResponse response,
                                               ImportErrors errors
     ) {
-        Long locationId = transaction.getLocationId();
-        if (ObjectUtils.isNotEmpty(locationId)) {
-            WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationId);
+        String locationCode = transaction.getLocationCode();
+        if (ObjectUtils.isNotEmpty(locationCode)) {
+            WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationCode);
             if (ObjectUtils.isNotEmpty(location)) {
                 transaction.setLocationType(location.getType());
             } else {
-                WarehouseDTO warehouse = response.getWarehouseDTOMap().get(locationId);
-                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
+                WarehouseDTO warehouse = response.getWarehouseDTOMap().get(locationCode);
+                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getCode())) {
                     transaction.setLocationType(warehouse.getType());
                 }
             }
         }
 
-        ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemId());
+        ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemCode());
 
         // Lay du lieu tai khoan
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());
@@ -71,37 +71,47 @@ public class GrImportHandler extends AbstractImportHandler {
             IdCollector idCollector,
             RefTransactionResponse response
     ) {
-        Map<Long, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(idCollector.getLocationIds())
+        Set<String> locationCodes = headers.stream()
+                .filter(Objects::nonNull)
+                .map(InvHeaderDTO::getTransactions)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .map(InvTransactionDTO::getLocationCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationCodes)
                 ? new ConcurrentHashMap<>(
-                warehouseService.findWarehouseByIds(context, idCollector.getLocationIds())
-                        .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity())))
+                warehouseLocationService.findWarehouseByCodes(context, locationCodes)
+                        .collect(Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a)))
                 : new HashMap<>();
 
-        Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
+        Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
 
         // Gan du lieu va Validate
         headers.forEach(dto -> {
             dto.getTransactions().forEach(transaction -> {
-                Long locationId = transaction.getLocationId();
+                String locationCode = transaction.getLocationCode();
 
-                WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
+                WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationCode);
                 if (ObjectUtils.isNotEmpty(warehouseResponse)) {
-                    Long warehouseId = warehouseResponse.getId();
-                    transaction.setWarehouseId(warehouseId);
-                    warehouseIds.add(warehouseId);
+                    String warehouseCode = warehouseResponse.getCode();
+                    transaction.setWarehouseCode(warehouseCode);
+                    warehouseCodes.add(warehouseCode);
                 }
             });
         });
 
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
-            Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
+            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.getByCodes(context, warehouseCodes).stream()
+                    .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (a, b) -> a));
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
 
         // Load WarehouseLocation neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
-            Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getMapByIds(context, idCollector.getLocationIds());
+            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, locationCodes);
             response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
         }
     }

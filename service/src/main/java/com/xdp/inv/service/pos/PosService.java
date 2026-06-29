@@ -176,7 +176,7 @@ public class PosService {
                         doDetails = existingDetails.stream().filter(d -> d.getId().equals(doDetailsDTO.getId())).findFirst().orElse(new DoDetails());
 
                         // Cập nhật các trường từ DTO
-                        doDetails.setItemId(doDetailsDTO.getItemId());
+                        doDetails.setItemCode(doDetailsDTO.getItemCode());
                         doDetails.setCenterId(doDetailsDTO.getCenterId());
                         doDetails.setInvOrganizationId(doDetailsDTO.getInvOrganizationId());
                         doDetails.setConvertUnitId(doDetailsDTO.getConvertUnitId());
@@ -191,7 +191,7 @@ public class PosService {
                         doDetails.setTaxAmount(doDetailsDTO.getTaxAmount());
                         doDetails.setTotalPrice(doDetailsDTO.getTotalPrice());
                         doDetails.setDoId(doDetailsDTO.getDoId());
-                        doDetails.setLotId(doDetailsDTO.getLotId());
+                        doDetails.setLotCode(doDetailsDTO.getLotCode());
                         doDetails.setLotItemId(doDetailsDTO.getLotItemId());
                         doDetails.setPositionId(doDetailsDTO.getPositionId());
                         doDetails.setValuationClassId(doDetailsDTO.getValuationClassId());
@@ -382,12 +382,12 @@ public class PosService {
                         (existing, replacement) -> existing
                 ));
 
-//        Map<Long, List<ItemConvertUnitDTO>> convertUnitMap = erpMdModuleService.getAllItemConvertUnit(cid, uid, ENTITY_ACTIVE).stream().filter(x -> x.getItemId() != null && x.getConvertUnitId() != null).collect(Collectors.groupingBy(ItemConvertUnitDTO::getItemId, Collectors.toList()));
+//        Map<Long, List<ItemConvertUnitDTO>> convertUnitMap = erpMdModuleService.getAllItemConvertUnit(cid, uid, ENTITY_ACTIVE).stream().filter(x -> x.getItemCode() != null && x.getConvertUnitId() != null).collect(Collectors.groupingBy(ItemConvertUnitDTO::getItemId, Collectors.toList()));
 
-        Map<Long, List<ItemExchange>> convertUnitMap = itemExchangeRepo.findByCompanyId(cid)
+        Map<String, List<ItemExchange>> convertUnitMap = itemExchangeRepo.findByCompanyId(cid)
                 .stream()
-                .filter(x -> x.getItemId() != null && x.getFromUnit() != null)
-                .collect(Collectors.groupingBy(ItemExchange::getItemId, Collectors.toList()));
+                .filter(x -> x.getItemCode() != null && x.getFromUnit() != null)
+                .collect(Collectors.groupingBy(ItemExchange::getItemCode, Collectors.toList()));
 
         Map<String, Long> unitMap = getUnitInfo(cid, uid);
         Map<String, Long> taxMap = getTaxCodeInfo(cid, uid);
@@ -492,7 +492,7 @@ public class PosService {
             }
 
             // Validate convertUnit
-            List<ItemExchange> convertUnitDTOS = convertUnitMap.get(doDetailsDTO.getItemId());
+            List<ItemExchange> convertUnitDTOS = convertUnitMap.get(doDetailsDTO.getItemCode());
             if (ObjectUtils.isEmpty(convertUnitDTOS)) {
                 errorMessage.append("Không tìm thấy đơn vị chuyển đổi của item: ").append(doDetailsDTO.getItemCode()).append("; ");
                 doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy đơn vị chuyển đổi: " + doDetailsDTO.getConvertUnitCode());
@@ -500,7 +500,7 @@ public class PosService {
                 ItemExchange convertUnitDTO = convertUnitDTOS.stream().filter(x -> x.getFromUnit().equals(doDetailsDTO.getConvertUnitCode())).findFirst().orElse(null);
 
                 if (convertUnitDTO != null) {
-                    doDetailsDTO.setItemConvertUnitQuantity(Optional.ofNullable(convertUnitDTO.getRate()).map(BigDecimal::valueOf).orElse(BigDecimal.ONE));
+                    doDetailsDTO.setItemConvertUnitQuantity(Optional.ofNullable(convertUnitDTO.getRate()).orElse(BigDecimal.ONE));
                 } else {
                     errorMessage.append("Không tìm thấy đơn vị chuyển đổi convertUnitCode: ").append(doDetailsDTO.getConvertUnitCode()).append(" của item (").append(doDetailsDTO.getItemCode()).append(") ").append("; ");
                     doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy đơn vị chuyển đổi convertUnitCode: " + doDetailsDTO.getConvertUnitCode());

@@ -34,9 +34,6 @@ public class WarehouseLocation extends PersistableEntity<Long> {
     @Id
     Long id;
 
-    @Deprecated
-    Long warehouseId;
-
     String warehouseCode;
 
     Long parentId;
@@ -68,7 +65,6 @@ public class WarehouseLocation extends PersistableEntity<Long> {
     public static WarehouseLocation of(RequestContext context, WarehouseLocationDTO dto) {
         WarehouseLocation location = WarehouseLocation.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .warehouseId(dto.getWarehouseId())
                 .warehouseCode(dto.getWarehouseCode())
                 .parentId(dto.getParentId())
                 .code(dto.getCode())
@@ -92,7 +88,6 @@ public class WarehouseLocation extends PersistableEntity<Long> {
     }
 
     public void update(RequestContext context, WarehouseLocationDTO dto) {
-        this.setWarehouseId(dto.getWarehouseId());
         this.setWarehouseCode(dto.getWarehouseCode());
         this.setName(dto.getName());
         this.setDescription(dto.getDescription());

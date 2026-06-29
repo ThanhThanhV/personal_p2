@@ -1,7 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -27,8 +27,6 @@ public class InvAccountDTO {
     private String type;
     @Schema(description = "Số tiền/giá trị")
     private Double amount;
-    @Schema(description = "ID vật tư / hàng hóa")
-    private Long itemId;
     @Schema(description = "Mã vật tư / hàng hóa")
     private String itemCode;
     @Schema(description = "Tên vật tư / hàng hóa")

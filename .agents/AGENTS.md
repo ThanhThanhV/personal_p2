@@ -42,6 +42,16 @@ Dự án được tổ chức thành 2 module Gradle chính:
 
 ## 3. Thực thể dữ liệu chính (Core Data Models)
 
+> [!IMPORTANT]
+> **Identifier Migration (Chuyển đổi từ ID sang Code)**: Toàn bộ hệ thống đã chuyển đổi các khóa ngoại định danh thực thể từ kiểu `Long` (ID) sang `String` (Code).
+> * `itemId` / `itemIds` $\rightarrow$ `itemCode` / `itemCodes`
+> * `siteId` / `siteIds` $\rightarrow$ `siteCode` / `siteCodes`
+> * `warehouseId` / `warehouseIds` $\rightarrow$ `warehouseCode` / `warehouseCodes`
+> * `locationId` / `locationIds` $\rightarrow$ `locationCode` / `locationCodes`
+> * `lotId` / `lotIds` / `lotMasterId` $\rightarrow$ `lotCode` / `lotCodes`
+>
+> Các truy vấn JPA/JPQL và custom repositories đã được cập nhật để thực hiện JOIN và lọc theo trường `Code` (String) thay vì ID.
+
 *   **`InvHeader`**: Đại diện cho phần thông tin chung (Header) của phiếu kho (Mã giao dịch `code`, loại giao dịch `transType`, ngày chứng từ `documentDate`, tổng tiền `totalAmount`, trạng thái `status`...). *Chú ý: Các trường `siteId` và `toSiteId` đã bị loại bỏ khỏi thực thể `InvHeader` và DTO.*
 *   **`InvTransaction`**: Đại diện cho các dòng chi tiết (Detail Lines) của phiếu kho (Số lượng `quantity`, đơn giá `unitCost`, tổng tiền `totalAmount`, tham chiếu lô `lotId`...).
 *   **`Item`**: Master data của hàng hóa/vật tư.

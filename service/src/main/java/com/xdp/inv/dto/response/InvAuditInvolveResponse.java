@@ -46,10 +46,10 @@ public class InvAuditInvolveResponse {
 
     @Schema(description = "Mô tả / Ghi chú")
     private String description;
-    @Schema(description = "ID kho hàng")
-    private Long warehouseId;
-    @Schema(description = "ID nhà máy / chi nhánh")
-    private Long siteId;
+    @Schema(description = "Mã kho hàng")
+    private String warehouseCode;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    private String siteCode;
 
     // Muc dich
     @Schema(description = "Purpose")
@@ -99,8 +99,8 @@ public class InvAuditInvolveResponse {
                 .id(inv.getId())
                 .code(inv.getCode())
                 .name(inv.getName())
-                .warehouseId(inv.getWarehouseId())
-                .siteId(inv.getSiteId())
+                .warehouseCode(inv.getWarehouseCode())
+                .siteCode(inv.getSiteCode())
                 .period(inv.getPeriod())
                 .fromDate(inv.getFromDate())
                 .toDate(inv.getToDate())

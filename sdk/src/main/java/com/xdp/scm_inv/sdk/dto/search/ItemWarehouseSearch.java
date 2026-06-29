@@ -22,39 +22,39 @@ public class ItemWarehouseSearch extends BasicSearch {
     String itemCode = DEFAULT_STRING;
 
     @Builder.Default
-    @Schema(description = "Nhà máy ids")
-    Set<Long> siteIds = DEFAULT_LONG_SET;
+    @Schema(description = "Nhà máy codes")
+    Set<String> siteCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
-    @Schema(description = "Kho ids")
-    Set<Long> warehouseIds = DEFAULT_LONG_SET;
+    @Schema(description = "Kho codes")
+    Set<String> warehouseCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
-    @Schema(description = "Location ids")
-    Set<Long> locationIds = DEFAULT_LONG_SET;
+    @Schema(description = "Location codes")
+    Set<String> locationCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
-    @Schema(description = "Vật tư/hàng hóa ids")
-    Set<Long> itemIds = DEFAULT_LONG_SET;
+    @Schema(description = "Vật tư/hàng hóa codes")
+    Set<String> itemCodes = DEFAULT_STRING_SET;
 
     public void setItemCode(String itemCode) {
         this.itemCode = ObjectUtils.isEmpty(itemCode) ? BasicSearch.DEFAULT_STRING : itemCode;
     }
 
-    public void setSiteIds(Set<Long> siteIds) {
-        this.siteIds = ObjectUtils.isEmpty(siteIds) ? BasicSearch.DEFAULT_LONG_SET : siteIds;
+    public void setSiteCodes(Set<String> siteCodes) {
+        this.siteCodes = ObjectUtils.isEmpty(siteCodes) ? BasicSearch.DEFAULT_STRING_SET : siteCodes;
     }
 
-    public void setWarehouseIds(Set<Long> warehouseIds) {
-        this.warehouseIds = ObjectUtils.isEmpty(warehouseIds) ? BasicSearch.DEFAULT_LONG_SET : warehouseIds;
+    public void setWarehouseCodes(Set<String> warehouseCodes) {
+        this.warehouseCodes = ObjectUtils.isEmpty(warehouseCodes) ? BasicSearch.DEFAULT_STRING_SET : warehouseCodes;
     }
 
-    public void setLocationIds(Set<Long> locationIds) {
-        this.locationIds = ObjectUtils.isEmpty(locationIds) ? BasicSearch.DEFAULT_LONG_SET : locationIds;
+    public void setLocationCodes(Set<String> locationCodes) {
+        this.locationCodes = ObjectUtils.isEmpty(locationCodes) ? BasicSearch.DEFAULT_STRING_SET : locationCodes;
     }
 
-    public void setItemIds(Set<Long> itemIds) {
-        this.itemIds = ObjectUtils.isEmpty(itemIds) ? BasicSearch.DEFAULT_LONG_SET : itemIds;
+    public void setItemCodes(Set<String> itemCodes) {
+        this.itemCodes = ObjectUtils.isEmpty(itemCodes) ? BasicSearch.DEFAULT_STRING_SET : itemCodes;
     }
 
 }

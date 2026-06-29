@@ -21,6 +21,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.sql.*;
 import java.time.Instant;
 import java.util.*;
@@ -130,8 +131,6 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             search.setRefType(Optional.ofNullable(search.getRefType()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
             search.setItemCode(Optional.ofNullable(search.getItemCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
             search.setLotCode(Optional.ofNullable(search.getLotCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
-            search.setItemId(Optional.ofNullable(search.getItemId()).orElse(-1L));
-            search.setLotId(Optional.ofNullable(search.getLotId()).orElse(-1L));
             search.setStatus(Optional.ofNullable(search.getStatus()).orElse(-1));
 
             String sql = ("""
@@ -157,8 +156,6 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                             AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                             AND (main.inv_header_id = :invHeaderId)
-                            AND (main.item_id = :itemId OR :itemId = -1)
-                            AND (main.lot_id = :lotId OR :lotId = -1)
                             AND (main.status = :status OR :status = -1)
                         ORDER BY main.create_date DESC
                         LIMIT :limit OFFSET :offset
@@ -205,8 +202,6 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                                 AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                                 AND (main.inv_header_id = :invHeaderId)
-                                AND (main.item_id = :itemId OR :itemId = -1)
-                                AND (main.lot_id = :lotId OR :lotId = -1)
                                 AND (main.status = :status OR :status = -1)
                                 AND (
                                   main.ref_type != 'target'
@@ -225,9 +220,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             parameters.addValue("cid", context.getCompanyId());
             parameters.addValue("keyword", search.getKeyword());
             parameters.addValue("invHeaderId", search.getInvHeaderId());
-            parameters.addValue("itemId", search.getItemId());
             parameters.addValue("itemCode", search.getItemCode());
-            parameters.addValue("lotId", search.getLotId());
             parameters.addValue("lotCode", search.getLotCode());
             parameters.addValue("status", search.getStatus());
             parameters.addValue("limit", pageable.getPageSize());
@@ -263,8 +256,6 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                         AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                         AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                         AND (main.inv_header_id = :invHeaderId)
-                        AND (main.item_id = :itemId OR :itemId = -1)
-                        AND (main.lot_id = :lotId OR :lotId = -1)
                         AND (main.status = :status OR :status = -1)
                 """);
 
@@ -291,8 +282,6 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                             AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                             AND (main.inv_header_id = :invHeaderId)
-                            AND (main.item_id = :itemId OR :itemId = -1)
-                            AND (main.lot_id = :lotId OR :lotId = -1)
                             AND (main.status = :status OR :status = -1)
                             AND (
                               main.ref_type != 'target'
@@ -309,9 +298,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         parameters.addValue("cid", context.getCompanyId());
         parameters.addValue("keyword", search.getKeyword());
         parameters.addValue("invHeaderId", search.getInvHeaderId());
-        parameters.addValue("itemId", search.getItemId());
         parameters.addValue("itemCode", search.getItemCode());
-        parameters.addValue("lotId", search.getLotId());
         parameters.addValue("lotCode", search.getLotCode());
         parameters.addValue("status", search.getStatus());
 
@@ -392,7 +379,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 psDelete.addBatch();
                 count++;
 
-                 if (count % batchSize == 0) {
+                if (count % batchSize == 0) {
                     psDelete.executeBatch();
                 }
             }
@@ -422,15 +409,15 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getInvHeaderId());
         preparedStatement.setObject(10, dto.getInvTransactionId());
-        preparedStatement.setObject(11, dto.getLotId());
+        preparedStatement.setObject(11, dto.getLotCode());
         preparedStatement.setObject(12, dto.getLotCode());
-        preparedStatement.setObject(13, dto.getItemId());
+        preparedStatement.setObject(13, dto.getItemCode());
         preparedStatement.setObject(14, dto.getItemCode());
-        preparedStatement.setObject(15, dto.getSiteId());
+        preparedStatement.setObject(15, dto.getSiteCode());
         preparedStatement.setObject(16, dto.getSiteCode());
-        preparedStatement.setObject(17, dto.getWarehouseId());
+        preparedStatement.setObject(17, dto.getWarehouseCode());
         preparedStatement.setObject(18, dto.getWarehouseCode());
-        preparedStatement.setObject(19, dto.getLocationId());
+        preparedStatement.setObject(19, dto.getLocationCode());
         preparedStatement.setObject(20, dto.getLocationCode());
         preparedStatement.setObject(21, dto.getLocationType());
         preparedStatement.setObject(22, dto.getRefCode());
@@ -454,15 +441,15 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getInvHeaderId());
         preparedStatement.setObject(6, dto.getInvTransactionId());
-        preparedStatement.setObject(7, dto.getLotId());
+        preparedStatement.setObject(7, dto.getLotCode());
         preparedStatement.setObject(8, dto.getLotCode());
-        preparedStatement.setObject(9, dto.getItemId());
+        preparedStatement.setObject(9, dto.getItemCode());
         preparedStatement.setObject(10, dto.getItemCode());
-        preparedStatement.setObject(11, dto.getSiteId());
+        preparedStatement.setObject(11, dto.getSiteCode());
         preparedStatement.setObject(12, dto.getSiteCode());
-        preparedStatement.setObject(13, dto.getWarehouseId());
+        preparedStatement.setObject(13, dto.getWarehouseCode());
         preparedStatement.setObject(14, dto.getWarehouseCode());
-        preparedStatement.setObject(15, dto.getLocationId());
+        preparedStatement.setObject(15, dto.getLocationCode());
         preparedStatement.setObject(16, dto.getLocationCode());
         preparedStatement.setObject(17, dto.getLocationType());
         preparedStatement.setObject(18, dto.getRefCode());
@@ -494,27 +481,22 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setId(rs.getLong("id"));
         dto.setInvHeaderId(rs.getLong("inv_header_id"));
         dto.setInvTransactionId(rs.getLong("inv_transaction_id"));
-        dto.setLotId(rs.getLong("lot_id"));
         dto.setLotCode(rs.getString("lot_code"));
-        dto.setItemId(rs.getLong("item_id"));
         dto.setItemCode(rs.getString("item_code"));
         dto.setItemName(rs.getString("item_name"));
         dto.setPricingMethod(rs.getString("pricing_method"));
         dto.setUnitBase(rs.getString("unit_base"));
-        dto.setStandardCost(rs.getDouble("standard_cost"));
-        dto.setSiteId(rs.getLong("site_id"));
+        dto.setStandardCost(rs.getBigDecimal("standard_cost"));
         dto.setSiteCode(rs.getString("site_code"));
-        dto.setWarehouseId(rs.getLong("warehouse_id"));
         dto.setWarehouseCode(rs.getString("warehouse_code"));
-        dto.setLocationId(rs.getLong("location_id"));
         dto.setLocationCode(rs.getString("location_code"));
         dto.setLocationType(rs.getString("location_type"));
         dto.setRefCode(rs.getString("ref_code"));
         dto.setRefType(rs.getString("ref_type"));
         dto.setUnit(rs.getString("unit"));
-        dto.setQuantity(rs.getDouble("quantity"));
-        dto.setUnitCost(rs.getDouble("unit_cost"));
-        dto.setUnitCostAtTime(rs.getDouble("unit_cost_at_time"));
+        dto.setQuantity(rs.getBigDecimal("quantity"));
+        dto.setUnitCost(rs.getBigDecimal("unit_cost"));
+        dto.setUnitCostAtTime(rs.getBigDecimal("unit_cost_at_time"));
         dto.setTransCode(rs.getString("trans_code"));
 
         dto.setExpiredDate(toInstant(rs, "expired_date"));
@@ -547,8 +529,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 .locationCode(rs.getString("to_location_code"))
                                 .locationType(rs.getString("to_location_type"))
                                 .unit(rs.getString("to_unit"))
-                                .quantity(Optional.ofNullable(dto.getQuantity()).orElse(0D))
-                                .unitCost(Optional.ofNullable(dto.getUnitCost()).orElse(0D))
+                                .quantity(Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO))
+                                .unitCost(Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO))
                                 .build();
 
                 dto.setLotTransactionTransferDTO(lotTransactionTransferDTO);

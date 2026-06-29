@@ -15,7 +15,7 @@ public class TransferEdge {
     /**
      * Item được điều chuyển
      */
-    private Long itemId;
+    private String itemCode;
 
     /**
      * Số lượng điều chuyển

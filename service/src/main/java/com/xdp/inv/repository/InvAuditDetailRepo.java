@@ -23,26 +23,24 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
      */
 
     @Query("""
-              SELECT detail.id AS id,
-                     detail.auditId AS auditId,
-                     detail.itemId AS itemId,
-                     item.name AS itemName,
-                     item.minOnHand AS minOnHand,
-                     item.maxOnHand AS maxOnHand,
-                     detail.lotId AS lotId,
-                     detail.itemCode AS itemCode,
-                     detail.lotCode AS lotCode,
-                     detail.auditQuantity AS auditQuantity,
-                     detail.available AS available,
-                     detail.discrepancy AS discrepancy,
-                     detail.reason AS reason,
-                     detail.state AS state,
-                     detail.unit AS unit,
-                     detail.totalAmount AS totalAmount,
-                     detail.unitCost AS unitCost,
-                     detail.status AS status
+              SELECT detail.id              AS id,
+                     detail.auditId         AS auditId,
+                     item.minOnHand         AS minOnHand,
+                     item.maxOnHand         AS maxOnHand,
+                     detail.itemCode        AS itemCode,
+                     item.name              AS itemName,
+                     detail.lotCode         AS lotCode,
+                     detail.auditQuantity   AS auditQuantity,
+                     detail.available       AS available,
+                     detail.discrepancy     AS discrepancy,
+                     detail.reason          AS reason,
+                     detail.state           AS state,
+                     detail.unit            AS unit,
+                     detail.totalAmount     AS totalAmount,
+                     detail.unitCost        AS unitCost,
+                     detail.status          AS status
                 FROM InvAuditDetail detail
-                INNER JOIN Item item ON detail.itemId = item.id
+                INNER JOIN Item item ON detail.itemCode = item.code
                WHERE detail.companyId = :companyId
                  AND detail.auditId = :auditId
                  AND (:lotCode = '#' OR detail.lotCode LIKE CONCAT('%', :lotCode, '%'))
@@ -65,13 +63,11 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
               SELECT detail.id              AS id,
                      ia.code                AS auditCode,
                      detail.auditId         AS auditId,
-                     detail.itemId          AS itemId,
-                     item.name              AS itemName,
                      item.minOnHand         AS minOnHand,
                      item.maxOnHand         AS maxOnHand,
-                     detail.lotId           AS lotId,
-                     detail.itemCode        AS itemCode,
                      detail.lotCode         AS lotCode,
+                     detail.itemCode        AS itemCode,
+                     item.name              AS itemName,
                      detail.auditQuantity   AS auditQuantity,
                      detail.available       AS available,
                      detail.discrepancy     AS discrepancy,
@@ -83,7 +79,7 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
                      detail.status          AS status
                 FROM InvAuditDetail detail
                 INNER JOIN InvAudit ia ON ia.id = detail.auditId
-                INNER JOIN Item item ON detail.itemId = item.id
+                INNER JOIN Item item ON detail.itemCode = item.code
                WHERE detail.companyId = :cid
                  AND ia.code = :auditCode
                  AND (:lotCode = '#' OR detail.lotCode LIKE CONCAT('%', :lotCode, '%'))
@@ -103,14 +99,12 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
     );
 
     @Query("""
-              SELECT detail.id AS id,
-                     detail.auditId AS auditId,
-                     detail.itemId AS itemId,
-                     item.name AS itemName,
+              SELECT detail.id          AS id,
+                     detail.auditId     AS auditId,
                      item.minOnHand AS minOnHand,
                      item.maxOnHand AS maxOnHand,
-                     detail.lotId AS lotId,
                      detail.itemCode AS itemCode,
+                     item.name AS itemName,
                      detail.lotCode AS lotCode,
                      detail.auditQuantity AS auditQuantity,
                      detail.available AS available,
@@ -122,7 +116,7 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
                      detail.unitCost AS unitCost,
                      detail.status AS status
                 FROM InvAuditDetail detail
-                INNER JOIN Item item ON detail.itemId = item.id
+                INNER JOIN Item item ON detail.itemCode = item.code
                WHERE detail.companyId = :companyId
                  AND detail.auditId = :auditId
                  AND (:lotCode = '#' OR detail.lotCode LIKE CONCAT('%', :lotCode, '%'))
@@ -149,8 +143,8 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
 
     List<InvAuditDetail> findByCompanyIdAndIdInAndStatus(Long companyId, Set<Long> ids, Integer status);
 
-    @Query("select lot from LotMaster lot left join InvAuditDetail audit on lot.id = audit.lotId  where  " +
-            "lot.companyId= :companyId and  (audit.auditId is null or audit.auditId = :auditId) and lot.id in :lots and audit.lotId IS NULL ")
+    @Query("select lot from LotMaster lot left join InvAuditDetail audit on lot.code = audit.lotCode  where  " +
+            "lot.companyId= :companyId and  (audit.auditId is null or audit.auditId = :auditId) and lot.id in :lots and audit.lotCode IS NULL ")
     List<LotMaster> getLotIdsAudit(@Param("companyId") Long companyId,
                                    @Param("auditId") Long auditId,
                                    @Param("lots") Set<Long> lots);

@@ -1,12 +1,12 @@
 package com.xdp.inv.handler.transaction.gi;
 
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_so.sdk.api.SharedDoTransactionAPI;
@@ -16,6 +16,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
@@ -61,7 +62,7 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
                 refCodes.add(refCode);
             }
 
-            // ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(transactionDTO.getItemId(), new ItemDTO());
+            // ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(transactionDTO.getItemCode(), new ItemDTO());
 
             // Quy doi so luong
             /*Double baseQuantity = convertAndValidateQuantity(transactionDTO, itemDTO, showError, infoMessages);
@@ -74,7 +75,7 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
         /*invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), refCodes, invHeader.getId())
                 .forEach(transactionDTO -> {
                     String refCode = transactionDTO.getRefCode();
-                    Long itemId = transactionDTO.getItemId();
+                    Long itemId = transactionDTO.getItemCode();
 
                     ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemId, new ItemDTO());
 
@@ -94,9 +95,9 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
 
                 BaseTransactionDTO baseDT0 = BaseTransactionDTO
                         .builder()
-                        .itemId(dto.getItemId())
+                        .itemCode(dto.getItemCode())
                         .unit(dto.getUnit())
-                        .quantity(dto.getQuantity())
+                        .quantity(BigDecimal.valueOf(dto.getQuantity()))
                         .refHeaderCode(dto.getHeaderCode())
                         .refCode(dto.getCode())
                         .refId(dto.getId())
@@ -104,7 +105,7 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
                 refResponse.getBaseTransactionDTOMap().put(code, baseDT0);
 
                 /*ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
-                        .itemId(dto.getItemId())
+                        .itemId(dto.getItemCode())
                         .unit(dto.getUnit())
                         .quantity(dto.getQuantity())
                         .build();
