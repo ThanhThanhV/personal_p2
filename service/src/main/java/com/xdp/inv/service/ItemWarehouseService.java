@@ -581,27 +581,22 @@ public class ItemWarehouseService {
     private static final Set<String> SUPPORTED_LIST_FILTERS =
             Set.of("itemIds", "warehouseIds", "siteIds", "locationIds", "goodsGroupIds", "goodsTypeIds");
 
+    private static final Set<String> WILDCARD_STRING = Set.of("#");
+
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> getItemWarehouseByContext(RequestContext context, Map<String, Object> data) {
-        if (data == null || data.isEmpty()) {
-            throw new BusinessException("itemIds must not be null or empty");
-        }
+        Map<String, Set<Long>> filters = data != null ? extractListFilters(data) : Collections.emptyMap();
 
-        Map<String, Set<Long>> filters = extractListFilters(data);
-
-        Set<Long> itemIds = filters.getOrDefault("itemIds", Collections.emptySet());
-        if (itemIds.isEmpty()) {
-            throw new BusinessException("itemIds must not be null or empty");
-        }
-
-        Set<Long> warehouseIds  = filters.getOrDefault("warehouseIds",  Set.of(-1L));
-        Set<Long> siteIds       = filters.getOrDefault("siteIds",       Set.of(-1L));
-        Set<Long> locationIds   = filters.getOrDefault("locationIds",   Set.of(-1L));
-        Set<Long> goodsGroupIds = filters.getOrDefault("goodsGroupIds", Set.of(-1L));
-        Set<Long> goodsTypeIds  = filters.getOrDefault("goodsTypeIds",  Set.of(-1L));
+        Set<Long> itemIds       = wildcardIfEmpty(filters.getOrDefault("itemIds",       Collections.emptySet()));
+        Set<String> itemCodes   = wildcardStringIfEmpty(data != null ? toStringSet(data.get("itemCodes")) : Collections.emptySet());
+        Set<Long> warehouseIds  = wildcardIfEmpty(filters.getOrDefault("warehouseIds",  Collections.emptySet()));
+        Set<Long> siteIds       = wildcardIfEmpty(filters.getOrDefault("siteIds",       Collections.emptySet()));
+        Set<Long> locationIds   = wildcardIfEmpty(filters.getOrDefault("locationIds",   Collections.emptySet()));
+        Set<Long> goodsGroupIds = wildcardIfEmpty(filters.getOrDefault("goodsGroupIds", Collections.emptySet()));
+        Set<Long> goodsTypeIds  = wildcardIfEmpty(filters.getOrDefault("goodsTypeIds",  Collections.emptySet()));
 
         try (Stream<ItemWarehouseResponse> stream =
-                     itemWarehouseRepo.findByContext(context.getCompanyId(), itemIds, warehouseIds, siteIds, locationIds, goodsGroupIds, goodsTypeIds)) {
+                     itemWarehouseRepo.findByContext(context.getCompanyId(), itemIds, itemCodes, warehouseIds, siteIds, locationIds, goodsGroupIds, goodsTypeIds)) {
             return stream
                     .filter(Objects::nonNull)
                     .map(ItemWarehouseDTO::toDTO)
@@ -613,7 +608,7 @@ public class ItemWarehouseService {
     public List<ItemWarehouseDTO> listAll(RequestContext context) {
         Set<Long> wildcard = Set.of(-1L);
         try (Stream<ItemWarehouseResponse> stream =
-                     itemWarehouseRepo.findByContext(context.getCompanyId(), wildcard, wildcard, wildcard, wildcard, wildcard, wildcard)) {
+                     itemWarehouseRepo.findByContext(context.getCompanyId(), wildcard, WILDCARD_STRING, wildcard, wildcard, wildcard, wildcard, wildcard)) {
             return stream
                     .filter(Objects::nonNull)
                     .map(ItemWarehouseDTO::toDTO)
@@ -657,6 +652,24 @@ public class ItemWarehouseService {
                 .filter(Objects::nonNull)
                 .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
                 .collect(Collectors.toSet());
+    }
+
+    private Set<String> toStringSet(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .collect(Collectors.toSet());
+    }
+
+    private Set<Long> wildcardIfEmpty(Set<Long> ids) {
+        return ids == null || ids.isEmpty() ? Set.of(-1L) : ids;
+    }
+
+    private Set<String> wildcardStringIfEmpty(Set<String> codes) {
+        return codes == null || codes.isEmpty() ? WILDCARD_STRING : codes;
     }
 
 }

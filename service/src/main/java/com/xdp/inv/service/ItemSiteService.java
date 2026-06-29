@@ -3,7 +3,6 @@ package com.xdp.inv.service;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +59,7 @@ public class ItemSiteService {
                 context.getCompanyId(),
                 siteIds,
                 itemIds,
+                WILDCARD_STRING,
                 Set.of(-1L),
                 Set.of(-1L)
         )) {
@@ -111,35 +111,30 @@ public class ItemSiteService {
                 : StringUtils.buildMultiKey(itemId, siteId);
     }
 
-    /** Cac filter dang list duoc ho tro trong "data" cua context request. */
+    /** Cac filter dang Long list duoc ho tro trong "data" cua context request. */
     private static final Set<String> SUPPORTED_LIST_FILTERS = Set.of("itemIds", "siteIds", "goodsGroupIds", "goodsTypeIds");
+
+    private static final Set<String> WILDCARD_STRING = Set.of("#");
 
     /**
      * Price data source for "nguon du lieu gia": tra ve gia von item_site theo
-     * companyId (tu header) + itemIds (+ siteIds neu config_type = SITE).
+     * companyId (tu header). Tat ca filter la tuy chon — truong nao bo trong thi lay tat ca.
      */
     @Transactional(readOnly = true)
     public List<ItemSiteDTO> getItemSiteByContext(RequestContext context, Map<String, Object> data) {
-        if (data == null || data.isEmpty()) {
-            throw new BusinessException("itemIds must not be null or empty");
-        }
+        Map<String, Set<Long>> filters = data != null ? extractListFilters(data) : Collections.emptyMap();
 
-        Map<String, Set<Long>> filters = extractListFilters(data);
+        Set<Long> itemIds       = wildcardIfEmpty(filters.getOrDefault("itemIds",       Collections.emptySet()));
+        Set<Long> siteIds       = filters.getOrDefault("siteIds",       Collections.emptySet());
+        Set<Long> goodsGroupIds = wildcardIfEmpty(filters.getOrDefault("goodsGroupIds", Collections.emptySet()));
+        Set<Long> goodsTypeIds  = wildcardIfEmpty(filters.getOrDefault("goodsTypeIds",  Collections.emptySet()));
+        Set<String> itemCodes   = wildcardStringIfEmpty(data != null ? toStringSet(data.get("itemCodes")) : Collections.emptySet());
 
-        Set<Long> itemIds = filters.getOrDefault("itemIds", Collections.emptySet());
-        if (itemIds.isEmpty()) {
-            throw new BusinessException("itemIds must not be null or empty");
-        }
-
-        Set<Long> siteIds      = filters.getOrDefault("siteIds",      Collections.emptySet());
-        Set<Long> goodsGroupIds = filters.getOrDefault("goodsGroupIds", Set.of(-1L));
-        Set<Long> goodsTypeIds  = filters.getOrDefault("goodsTypeIds",  Set.of(-1L));
-
-        // Cau hinh theo Hang hoa hoac Nha may
         boolean isCompany = configService.isCompany(context);
-        siteIds = isCompany ? Set.of(0L) : (ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds);
+        siteIds = isCompany ? Set.of(0L) : wildcardIfEmpty(siteIds);
 
-        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds, goodsGroupIds, goodsTypeIds)) {
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(
+                context.getCompanyId(), siteIds, itemIds, itemCodes, goodsGroupIds, goodsTypeIds)) {
             return stream.filter(Objects::nonNull).collect(Collectors.toList());
         }
     }
@@ -154,7 +149,7 @@ public class ItemSiteService {
         Set<Long> siteIds = isCompany ? Set.of(0L) : Set.of(-1L);
         Set<Long> wildcard = Set.of(-1L);
 
-        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, wildcard, wildcard, wildcard)) {
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, wildcard, WILDCARD_STRING, wildcard, wildcard)) {
             return stream.filter(Objects::nonNull).collect(Collectors.toList());
         }
     }
@@ -199,6 +194,24 @@ public class ItemSiteService {
                 .filter(Objects::nonNull)
                 .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
                 .collect(Collectors.toSet());
+    }
+
+    private Set<String> toStringSet(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .collect(Collectors.toSet());
+    }
+
+    private Set<Long> wildcardIfEmpty(Set<Long> ids) {
+        return ObjectUtils.isEmpty(ids) ? Set.of(-1L) : ids;
+    }
+
+    private Set<String> wildcardStringIfEmpty(Set<String> codes) {
+        return ObjectUtils.isEmpty(codes) ? WILDCARD_STRING : codes;
     }
 
 }
