@@ -26,7 +26,7 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
                 FROM ItemSiteHistory ish
                 WHERE ish.companyId = :cid
                   AND ish.status = 1
-                  AND (-1 IN :siteCodes OR ish.siteCode IN :siteCodes)
+                  AND ('#' IN :siteCodes OR ish.siteCode IN :siteCodes)
                   AND ish.itemCode IN :itemCodes
             """)
     Stream<ItemSiteHistoryDTO> getItemSiteHistoryDTOsBy(

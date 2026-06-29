@@ -32,20 +32,20 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
                 iwh.updateBy, iwh.version, iwh.status
             )
             FROM ItemWarehouseHistory iwh
-            LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
-            LEFT JOIN Warehouse lc ON lc.id = iwh.locationId
-            WHERE iwh.companyId   = :companyId
-              AND (iwh.siteId IN :siteIds)
-              AND (iwh.warehouseId IN :warehouseIds)
-              AND (iwh.itemId IN :itemIds)
+            LEFT JOIN Warehouse wh ON wh.code = iwh.warehouseCode
+            LEFT JOIN WarehouseLocation lc ON lc.code = iwh.locationCode
+            WHERE iwh.companyId = :companyId
+              AND (iwh.siteCode IN :siteCodes)
+              AND (iwh.warehouseCode IN :warehouseCodes)
+              AND (iwh.itemCode IN :itemCodes)
               AND (iwh.unit IN :units)
               AND (iwh.status = 1)
             """)
     List<ItemWarehouseHistoryDTO> getItemWareHouseHistoryDTOsBy(
             @Param("companyId") Long companyId,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("warehouseIds") Set<Long> warehouseIds,
-            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
+            @Param("itemCodes") Set<String> itemCodes,
             @Param("units") Set<String> units
     );
 

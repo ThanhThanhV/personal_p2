@@ -80,9 +80,9 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
 
     String unit;
 
-    Double quantity;
+    BigDecimal quantity;
 
-    Double available;
+    BigDecimal available;
 
     String week;
 
