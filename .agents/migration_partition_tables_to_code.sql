@@ -225,3 +225,21 @@ UPDATE scm_inv_service.lot_transaction SET location_code = warehouse_code WHERE 
 UPDATE scm_inv_service.lot_transaction lt SET site_code = s.code FROM scm_inv_service.site s WHERE lt.site_id = s.id AND lt.site_code IS NULL;
 UPDATE scm_inv_service.lot_transaction lt SET lot_code = lm.code FROM scm_inv_service.lot_master lm WHERE lt.lot_id = lm.id AND lt.lot_code IS NULL;
 
+
+-- ============================================================================
+-- 10. TABLE: warehouse
+-- ============================================================================
+
+-- Step 1: Add new column site_code to warehouse table
+ALTER TABLE scm_inv_service.warehouse ADD COLUMN IF NOT EXISTS site_code VARCHAR(255);
+
+-- Step 2: Populate site_code from site table based on site_id
+UPDATE scm_inv_service.warehouse w
+SET site_code = s.code
+FROM scm_inv_service.site s
+WHERE w.site_id = s.id
+  AND w.site_code IS NULL;
+
+-- Step 3: Create index if needed
+CREATE INDEX IF NOT EXISTS warehouse_idx_site_code ON scm_inv_service.warehouse (company_id, site_code);
+

@@ -1055,7 +1055,7 @@ public class GICalculationHandler
                             .targetTransId(dto.getId())
                             .targetItemId(targetItemId)
                             // Thong tin du lieu Dich
-                            .quantity(dto.getQuantity().doubleValue())
+                            .quantity(dto.getQuantity())
                             .unit(dto.getUnit())
                             .build();
                 },

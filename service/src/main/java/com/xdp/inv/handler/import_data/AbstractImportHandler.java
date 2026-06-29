@@ -582,10 +582,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
         String locationId = transaction.getLocationCode();
 
         if (ObjectUtils.isEmpty(transaction.getItemCode())) {
-            errors.addTransaction(checkId, "item", ValidationCode.inv_header_validate_required_item_id);
+            errors.addTransaction(checkId, "item", ValidationCode.inv_header_validate_required_item_code);
         }
         if (ObjectUtils.isEmpty(transaction.getSiteCode())) {
-            errors.addTransaction(checkId, "site", ValidationCode.inv_header_validate_required_site_id);
+            errors.addTransaction(checkId, "site", ValidationCode.inv_header_validate_required_site_code);
         }
         // Kiem tra site
         if (!response.getSiteDTOMap().containsKey(transaction.getSiteCode())) {

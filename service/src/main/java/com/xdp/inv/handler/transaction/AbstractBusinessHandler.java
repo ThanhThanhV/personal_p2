@@ -62,13 +62,13 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
         if (ObjectUtils.isEmpty(record.getItemCode())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "item",
-                    ApplicationConstants.ValidationCode.inv_header_validate_required_item_id
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_item_code
             );
         }
         if (ObjectUtils.isEmpty(record.getSiteCode())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "site",
-                    ApplicationConstants.ValidationCode.inv_header_validate_required_site_id
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_site_code
             );
         }
 
