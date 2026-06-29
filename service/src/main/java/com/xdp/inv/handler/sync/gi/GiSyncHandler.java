@@ -100,7 +100,7 @@ public class GiSyncHandler extends BaseSyncHandler {
         ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(headerDTO.getTransType());
         List<LotMasterDTO> lotMasterDTOs = switch (transactionType) {
             case GI_RET -> lotService.getLotMasterListByRefIds(context, refIds);
-            case SI, GI_SO -> lotService.getLotMasterDTOs(context, Set.of("-1"), itemIds, siteIds, warehouseIds);
+            case SI, GI_SO -> lotService.getLotMasterDTOs(context, Set.of("#"), itemIds, siteIds, warehouseIds);
             default -> Collections.emptyList();
         };
 
