@@ -15,6 +15,8 @@ import java.util.Optional;
 @Repository
 public interface PricingConfigRepo extends BaseRepo<PricingConfig, Long> {
 
+    Optional<PricingConfig> findByPeriodAndCompanyId(String period, Long companyId);
+
     Optional<PricingConfig> findByCompanyIdAndId(Long companyId, Long pricingConfigId);
 
     List<PricingConfig> findByStatusAndCompanyIdAndPeriod(Integer status, Long companyId, String period);

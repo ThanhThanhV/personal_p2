@@ -65,6 +65,7 @@ public class PricingConfigService {
 
     @Transactional
     public PricingConfigData create(RequestContext context, PricingConfigRequest request){
+        normalizedRequest(request);
         validateCreateRequest(request);
         PricingConfig config = createPricingConfig(context, request);
         List<PricingConfigMethod> methods = createPricingConfigMethod(context, request, config);
@@ -137,6 +138,10 @@ public class PricingConfigService {
 
         List<PricingConfigMethod> methods = pricingConfigMethodRepo.findByPricingConfigIdIn(configIds);
 
+        if (methods.isEmpty()){
+           throw new BusinessException("Pricing methods config not found");
+        }
+
         Map<Long, Set<String>> methodMap = methods.stream()
                 .collect(Collectors.groupingBy(PricingConfigMethod::getPricingConfigId,
                         Collectors.mapping(PricingConfigMethod::getPricingMethod, Collectors.toSet())));
@@ -183,7 +188,15 @@ public class PricingConfigService {
                         context.getCompanyId(),
                         ApplicationConstants.STATUS_ACTIVE)
                 .orElseThrow(() -> new BusinessException("Please create config main first"));
-        PricingConfig config = new PricingConfig();
+
+        PricingConfig config = pricingConfigRepo
+                .findByPeriodAndCompanyId(request.getPeriod(), context.getCompanyId()).orElse(null);
+
+        if (config != null) {
+            throw new BusinessException("Config for this period is already exist");
+        }else {
+            config = new PricingConfig();
+        }
 
         Map<String, Object> configMap = configMain.getConfig();
         if (configMap == null) {
@@ -251,5 +264,15 @@ public class PricingConfigService {
 
     private void deletePricingConfigMethods(Long pricingConfigId){
         pricingConfigMethodRepo.deleteByPricingConfigId(pricingConfigId);
+    }
+
+    private void normalizedRequest(PricingConfigRequest request) {
+        if (request.getMethods() == null) {
+            request.setMethods(new HashSet<>());
+        }
+
+        if(request.getAvgMethod() != null && !request.getAvgMethod().isEmpty()) {
+            request.getMethods().add(request.getAvgMethod());
+        }
     }
 }

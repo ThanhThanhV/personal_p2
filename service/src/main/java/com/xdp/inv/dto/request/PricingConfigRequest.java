@@ -38,4 +38,6 @@ public class PricingConfigRequest {
     @NotEmpty(message = "Phương pháp tính giá không được để trống")
     @Schema(description = "Methods")
     Set<String> methods;
+
+    String avgMethod;
 }

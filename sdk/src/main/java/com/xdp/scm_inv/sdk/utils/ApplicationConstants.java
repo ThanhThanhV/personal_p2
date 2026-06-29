@@ -128,6 +128,7 @@ public class ApplicationConstants extends Constants {
         SC("SC"), // Gia tieu chuan
         LOT("LOT"), // Dich danh
         AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen
+        PERIODIC_AVERAGE("PERIODIC_AVERAGE"), // Trung binh, Binh quan gia quyen theo thang
         FIFO("FIFO"), // Nhap truoc xuat truoc
         LIFO("LIFO"), // Nhap sau xuat truoc
         FEFO("FEFO"); // Het han truoc xuat truoc
