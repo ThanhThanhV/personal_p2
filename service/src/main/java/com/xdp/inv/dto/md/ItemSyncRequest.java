@@ -65,4 +65,7 @@ public class ItemSyncRequest {
     Long goodsGroupId;
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
+
+    @Schema(description = "Khối lượng tịnh (kg)")
+    Double netWeight;
 }
