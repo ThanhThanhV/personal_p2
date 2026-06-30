@@ -277,6 +277,12 @@ public class PricingConfigService {
     private PricingConfig updatePricingConfig(RequestContext context, PricingConfigData request, Long id){
         PricingConfig config = pricingConfigRepo.findByCompanyIdAndId(context.getCompanyId(), id).
                 orElseThrow(() -> new BusinessException("Pricing config not found"));
+        PricingConfig configRequest = pricingConfigRepo
+                .findByPeriodAndCompanyId(request.getConfig().getPeriod(), context.getCompanyId()).orElse(null);
+        if (!config.getPeriod().equals(request.getConfig().getPeriod()) && configRequest != null) {
+            throw new BusinessException("Pricing config for this period already exist");
+        }
+
         config.updateFrom(request);
         // Xoa methods cu
         deletePricingConfigMethods(id);
