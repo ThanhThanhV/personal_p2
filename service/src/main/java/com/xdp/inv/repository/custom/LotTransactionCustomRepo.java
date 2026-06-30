@@ -144,8 +144,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
-                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                            LEFT JOIN {db_schema}.item it ON it.code = main.item_code
+                            LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                         WHERE main.company_id = :cid
                             AND (
                                 (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -184,8 +184,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
-                                LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                                LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                                LEFT JOIN {db_schema}.item it ON it.code = main.item_code
+                                LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
@@ -244,8 +244,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         String countSql = ("""
                     SELECT COUNT(*)
                     FROM {db_schema}.lot_transaction main
-                        LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                        LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                        LEFT JOIN {db_schema}.item it ON it.code = main.item_code
+                        LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                     WHERE main.company_id = :cid
                         AND (
                             (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
