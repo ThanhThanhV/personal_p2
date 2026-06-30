@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.filter.PricingConfigFilter;
 import com.xdp.inv.job.service.business.PeriodicPricingService;
 import com.xdp.inv.service.PricingRunService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -63,11 +64,29 @@ public class PricingRunController {
     public ResponseEntity<?> search(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody PricingConfigFilter search,
             Pageable pageable
     ) {
         try {
             return ResponseUtils.handlerSuccess(pricingRunService
                     .findByCompanyId(RequestContext.of(cid, uid), pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/get-by-period")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByPeriod(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Year") @RequestParam(value = "year") int year,
+            @Parameter(description = "Month") @RequestParam(value = "month") int month
+    ) {
+        try {
+            YearMonth period = YearMonth.of(year, month);
+            return ResponseUtils.handlerSuccess(pricingRunService
+                    .findByCompanyIdAndPeriod(RequestContext.of(cid, uid), period));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
