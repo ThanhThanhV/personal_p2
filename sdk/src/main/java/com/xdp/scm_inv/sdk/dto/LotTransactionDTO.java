@@ -23,9 +23,6 @@ import java.util.Optional;
 // Giao dich cua Lo
 public class LotTransactionDTO extends BaseTransactionDTO {
 
-    @Schema(description = "ID kiểm tra")
-    Long checkId;
-
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
@@ -35,49 +32,18 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "ID inv Kiểm kê chi tiết")
     Long invAuditDetailId;
 
-    // Thon tin Lo
-    @Schema(description = "Mã số lô hàng")
-    String lotCode;
-
-    @Schema(description = "Mã vật tư / hàng hóa")
-    String itemCode;
-
-    @Schema(description = "Tên vật tư / hàng hóa")
-    String itemName;
-
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
     String pricingMethod;
 
-    @Schema(description = "Đơn vị tính cơ sở")
-    String unitBase;
-
     @Schema(description = "Giá tiêu chuẩn")
     BigDecimal standardCost;
-
-    @Schema(description = "Mã nhà máy / chi nhánh")
-    String siteCode;
-
-    @Schema(description = "Mã kho hàng")
-    String warehouseCode;
-
-    @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
-    String locationCode;
 
     // Loai cua Vi tri trong Kho
     @Schema(description = "Loại vị trí kho")
     String locationType;
 
-    @Schema(description = "Mã tham chiếu")
-    String refCode;
-
     @Schema(description = "Loại tham chiếu")
     String refType;
-
-    @Schema(description = "Đơn vị tính giao dịch")
-    String unit;
-
-    @Schema(description = "Số lượng giao dịch")
-    BigDecimal quantity;
 
     @Schema(description = "Đơn giá vốn vật tư")
     BigDecimal unitCost;
@@ -97,10 +63,6 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     // Gia tri dieu chinh chenh lech
     @Schema(description = "Giá trị chênh lệch điều chỉnh")
     BigDecimal adjustDiffAmount;
-
-    // Dung de dieu chinh don gia
-    @Schema(description = "Tổng giá trị / Tổng số tiền")
-    BigDecimal totalAmount;
 
     @Schema(description = "Mã loại giao dịch")
     String transCode;
