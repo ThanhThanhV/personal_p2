@@ -1,7 +1,7 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.config.PricingConfigData;
 import com.xdp.inv.dto.filter.PricingConfigFilter;
-import com.xdp.inv.dto.request.PricingConfigRequest;
 import com.xdp.inv.service.PricingConfigService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -30,7 +30,7 @@ public class PricingConfigController {
     public ResponseEntity<?> create(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload DTO") @RequestBody PricingConfigRequest dto
+            @Parameter(description = "Payload DTO") @RequestBody PricingConfigData dto
     ) {
         try {
             var response = pricingConfigService.create(RequestContext.of(cid, uid), dto);
@@ -76,7 +76,7 @@ public class PricingConfigController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable ID") @PathVariable Long id,
-            @Parameter(description = "Payload DTO") @RequestBody PricingConfigRequest dto
+            @Parameter(description = "Payload DTO") @RequestBody PricingConfigData dto
     ) {
         try {
             var response = pricingConfigService.update(RequestContext.of(cid, uid), id, dto);

@@ -14,4 +14,6 @@ public class PricingConfigData {
     @Schema(description = "Pricing methods")
     private Set<String> pricingMethods;
 
+    String avgMethod;
+
 }
