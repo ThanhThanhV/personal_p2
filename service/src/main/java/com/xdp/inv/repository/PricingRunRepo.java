@@ -22,6 +22,7 @@ public interface PricingRunRepo extends BaseRepo<PricingRun, Long> {
     @Query("""
     SELECT NEW com.xdp.inv.dto.response.PricingRunResponse(
         pr.id,
+        pr.code,
         pr.pricingConfigId,
         pr.period,
         pr.state,

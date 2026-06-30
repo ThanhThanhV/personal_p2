@@ -12,6 +12,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface PricingRunErrorRepo extends BaseRepo<PricingRunError, Long> {
 
+    void deleteByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId);
+
     @Query("""
     SELECT NEW com.xdp.inv.dto.response.PricingRunErrorResponse(
         pre.id,
