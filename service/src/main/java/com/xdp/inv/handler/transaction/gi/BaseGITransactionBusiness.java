@@ -111,35 +111,31 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         boolean ignoreUpdateLot = false;
 
         String warehouseCode = null;
+        WarehouseLocationDTO location = null;
         if (ObjectUtils.isEmpty(locationCode)) {
             handleInfoMessages(showError, infoMessages, checkId, "location",
                     ApplicationConstants.ValidationCode.warehouse_location_validate_required);
         } else {
-            WarehouseLocationDTO location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
+            location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
             if (ObjectUtils.isNotEmpty(location)) {
-                locationCode = location.getWarehouseCode();
-                if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                    handleInfoMessages(showError, infoMessages, checkId, "location",
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                warehouseCode = location.getWarehouseCode();
+                if (location.getLevel() != null && location.getLevel() > 0) {
+                    if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                        handleInfoMessages(showError, infoMessages, checkId, "location",
+                                ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                    }
                 }
                 record.setLocationType(location.getType());
                 record.setLocationCode(location.getCode());
             } else {
-                WarehouseDTO warehouse = refResponse.getWarehouseDTOMap().get(locationCode);
-                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
-                    locationCode = warehouse.getCode();
-                    record.setLocationCode(locationCode);
-                    record.setLocationType(warehouse.getType());
-                } else {
-                    handleInfoMessages(showError, infoMessages, checkId, "location",
-                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                }
+                handleInfoMessages(showError, infoMessages, checkId, "location",
+                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
             }
             record.setWarehouseCode(warehouseCode);
         }
 
         WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
+        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         } else {
@@ -148,18 +144,9 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         configWarehouse = warehouseDTO.getMaxLocationType();
 
-        if (ObjectUtils.isNotEmpty(configWarehouse)) {
-            boolean isSameLocation = Objects.equals(locationCode, warehouseCode);
-            String targetType = "";
-            if (isSameLocation) {
-                targetType = warehouseDTO.getType();
-            } else {
-                WarehouseLocationDTO locationDTO = refResponse.getWarehouseLocationDTOMap().get(locationCode);
-                if (locationDTO != null) {
-                    targetType = locationDTO.getType();
-                }
-            }
-
+        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
+            String targetType = location.getType();
+            boolean isSameLocation = Objects.equals(location.getCode(), warehouseCode);
             String field = isSameLocation ? "warehouse" : "location";
 
             if (!configWarehouse.equalsIgnoreCase(targetType)) {

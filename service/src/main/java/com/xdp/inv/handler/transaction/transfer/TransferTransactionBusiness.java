@@ -319,27 +319,22 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         WarehouseLocationDTO location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
         if (ObjectUtils.isNotEmpty(location)) {
             warehouseCode = location.getWarehouseCode();
-            if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                handleInfoMessages(showError, infoMessages, checkId, locationField,
-                        ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+            if (location.getLevel() != null && location.getLevel() > 0) {
+                if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                    handleInfoMessages(showError, infoMessages, checkId, locationField,
+                            ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                }
             }
             locationType = location.getType();
             locationCode = location.getCode();
         } else {
-            WarehouseDTO warehouse = refResponse.getWarehouseDTOMap().get(locationCode);
-            if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
-                warehouseCode = warehouse.getCode();
-                locationCode = warehouseCode;
-                locationType = warehouse.getType();
-            } else {
-                handleInfoMessages(showError, infoMessages, checkId, locationField,
-                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                return null;
-            }
+            handleInfoMessages(showError, infoMessages, checkId, locationField,
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+            return null;
         }
 
         WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
+        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
             handleInfoMessages(showError, infoMessages, checkId, warehouseField,
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
             return null;
@@ -348,9 +343,9 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         siteCode = warehouseDTO.getSiteCode();
 
         String configWarehouse = warehouseDTO.getMaxLocationType();
-        if (ObjectUtils.isNotEmpty(configWarehouse)) {
+        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
             boolean isSameLocation = Objects.equals(locationCode, warehouseCode);
-            String targetType = isSameLocation ? warehouseDTO.getType() : locationType;
+            String targetType = location.getType();
             String errField = isSameLocation ? warehouseField : locationField;
 
             if (!configWarehouse.equalsIgnoreCase(targetType)) {

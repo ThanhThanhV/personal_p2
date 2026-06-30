@@ -45,6 +45,8 @@ public class WarehouseLocationService {
 
     final ItemWarehouseRepo itemWarehouseRepo;
 
+    final WarehouseService warehouseService;
+
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseLocationDTO dto) {
         repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode()).ifPresent(location -> {
@@ -265,9 +267,43 @@ public class WarehouseLocationService {
         if (ObjectUtils.isEmpty(codes)) {
             return Collections.emptyMap();
         }
+        Map<String, WarehouseLocationDTO> results = new HashMap<>();
         try (Stream<WarehouseLocationDTO> stream = repo.getByCodes(context.getCompanyId(), codes)) {
-            return stream.collect(Collectors.toMap(WarehouseLocationDTO::getCode, Function.identity(), (a, b) -> a));
+            stream.forEach(loc -> results.put(loc.getCode(), loc));
         }
+
+        Set<String> missingCodes = codes.stream()
+                .filter(code -> !results.containsKey(code))
+                .collect(Collectors.toSet());
+
+        if (ObjectUtils.isNotEmpty(missingCodes)) {
+            try (Stream<Warehouse> warehouseStream = warehouseService.findWarehouseByCodes(context, missingCodes)) {
+                warehouseStream.forEach(wh -> {
+                    WarehouseLocationDTO dto = WarehouseLocationDTO.builder()
+                            .id(wh.getId())
+                            .code(wh.getCode())
+                            .name(wh.getName())
+                            .type(wh.getType())
+                            .warehouseCode(wh.getCode())
+                            .parentCode(null)
+                            .pathCode(wh.getCode())
+                            .pathName(wh.getName())
+                            .level(0)
+                            .description(wh.getDescription())
+                            .companyId(wh.getCompanyId())
+                            .createDate(wh.getCreateDate())
+                            .createBy(wh.getCreateBy())
+                            .modifiedDate(wh.getModifiedDate())
+                            .updateBy(wh.getUpdateBy())
+                            .version(wh.getVersion())
+                            .status(wh.getStatus())
+                            .build();
+                    results.put(wh.getCode(), dto);
+                });
+            }
+        }
+
+        return results;
     }
 
     public Map<String, LocationResolved> buildLocationMap(Long companyId) {
