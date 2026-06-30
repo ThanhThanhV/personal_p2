@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.config.PricingConfigDTO;
 import com.xdp.inv.dto.filter.PricingConfigFilter;
 import com.xdp.inv.model.PricingConfig;
 import com.xdp.lib.repo.BaseRepo;
@@ -25,18 +26,20 @@ public interface PricingConfigRepo extends BaseRepo<PricingConfig, Long> {
     void deleteAllByCompanyId(@Param("companyId") Long cid);
 
     @Query("""
-            SELECT NEW com.xdp.inv.model.PricingConfig(
-            p.id,
+            SELECT NEW com.xdp.inv.dto.config.PricingConfigDTO(
+            p.id, 
             p.configType,
             p.period,
+            p.status,
             p.effectiveFrom,
-            p.effectiveTo)
+            p.effectiveTo
+            )
             FROM PricingConfig p
             WHERE p.companyId = :cid
             AND (:#{#filter.period} IS NULL OR p.period = :#{#filter.period})
             ORDER BY p.createDate DESC
             """)
-    Page<PricingConfig> search(
+    Page<PricingConfigDTO> search(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("filter") PricingConfigFilter filter,
