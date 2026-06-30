@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.config.PricingValidationError;
+import com.xdp.inv.dto.response.PricingRunErrorResponse;
 import com.xdp.inv.dto.response.PricingRunResponse;
 import com.xdp.inv.model.PricingRun;
 import com.xdp.inv.model.PricingRunError;
@@ -27,10 +28,10 @@ public class PricingRunService {
     private final PricingRunRepo pricingRunRepo;
     private final PricingRunErrorRepo pricingRunErrorRepo;
 
-    public PricingRunResponse findById(RequestContext context, Long pricingRunId) {
-        PricingRun run = pricingRunRepo.findByIdAndCompanyId(context.getCompanyId(), pricingRunId)
+    public Page<PricingRunErrorResponse> findById(RequestContext context, Long pricingRunId, Pageable pageable) {
+        PricingRun run = pricingRunRepo.findByIdAndCompanyId(pricingRunId, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException("Pricing run not found"));
-        return run.toDto();
+        return pricingRunErrorRepo.findByPricingRunIdAndCompanyId(run.getId(), context.getCompanyId(), pageable);
     }
 
     public Page<PricingRunResponse> findByCompanyId(RequestContext context, Pageable pageable) {
@@ -40,7 +41,7 @@ public class PricingRunService {
     public PricingRunResponse findByCompanyIdAndPeriod(RequestContext context, YearMonth period) {
         Optional<PricingRun> existingRun = pricingRunRepo
                 .findTopByPeriodAndCompanyId(period.toString(), context.getCompanyId());
-        return existingRun.map(PricingRun::toDto).orElse(null);
+        return existingRun.map(PricingRun::toDto).orElse(new PricingRunResponse());
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

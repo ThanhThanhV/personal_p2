@@ -45,15 +45,16 @@ public class PricingRunController {
         }
     }
 
-    @GetMapping("/{id}")
+    @GetMapping("/error-detail/{id}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable Id") @PathVariable("id") Long id
+            @Parameter(description = "Path Variable Id") @PathVariable("id") Long id,
+            Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(pricingRunService.findById(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(pricingRunService.findById(RequestContext.of(cid, uid), id, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
