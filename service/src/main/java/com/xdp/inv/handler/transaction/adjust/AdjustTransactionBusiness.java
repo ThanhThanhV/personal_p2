@@ -58,11 +58,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         // co the lay configWarehouse tu record neu can
-        //String configWarehouse = record.getConfigWarehouse();
+        String configWarehouse = "";
         Long id = record.getId();
         Long checkId = record.getCheckId();
         String itemCode = record.getItemCode();
-        String warehouseCode = record.getWarehouseCode();
 
         ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemCode, new ItemDTO());
         if (ObjectUtils.isEmpty(itemDTO.getId())) {
@@ -80,10 +79,70 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         boolean ignoreUpdateLot = false;
 
+        // Resolve location and warehouse
+        String locationCode = record.getLocationCode();
+        String warehouseCode;
+        String locationType;
+        WarehouseLocationDTO location;
+
+        if (ObjectUtils.isEmpty(locationCode)) {
+            handleInfoMessages(showError, infoMessages, checkId, "location",
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_required);
+            return;
+        } else {
+            location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
+            if (ObjectUtils.isNotEmpty(location)) {
+                warehouseCode = location.getWarehouseCode();
+                if (location.getLevel() != null && location.getLevel() > 0) {
+                    if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                        handleInfoMessages(showError, infoMessages, checkId, "location",
+                                ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                    }
+                }
+                locationType = location.getType();
+                locationCode = location.getCode();
+            } else {
+                WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().get(locationCode);
+                if (ObjectUtils.isNotEmpty(warehouseDTO)) {
+                    warehouseCode = warehouseDTO.getCode();
+                    locationCode = warehouseDTO.getCode();
+                    locationType = Optional.ofNullable(warehouseDTO.getType())
+                            .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
+                } else {
+                    handleInfoMessages(showError, infoMessages, checkId, "location",
+                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+                    return;
+                }
+            }
+            record.setWarehouseCode(warehouseCode);
+            record.setLocationCode(locationCode);
+            record.setLocationType(locationType);
+        }
+
         WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
         if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+            return;
+        } else {
+            record.setWarehouseCode(warehouseDTO.getCode());
+        }
+
+        record.setSiteCode(warehouseDTO.getSiteCode());
+        configWarehouse = warehouseDTO.getMaxLocationType();
+
+        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
+            String targetType = location.getType();
+            boolean isSameLocation = Objects.equals(location.getCode(), warehouseCode);
+            String field = isSameLocation ? "warehouse" : "location";
+
+            if (!configWarehouse.equalsIgnoreCase(targetType)) {
+                handleInfoMessages(
+                        showError, infoMessages, checkId, field,
+                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,
+                        configWarehouse
+                );
+            }
         }
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
