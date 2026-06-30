@@ -9,8 +9,10 @@ public class PricingConfigFilter {
     String period;
 
     public void normalized(){
-        if (this.period.isEmpty()){
-            this.period = null;
+        if (this.period != null){
+            if (this.period.isEmpty()){
+                this.period = null;
+            }
         }
     }
 }
