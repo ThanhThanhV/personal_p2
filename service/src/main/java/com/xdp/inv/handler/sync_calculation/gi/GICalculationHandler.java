@@ -208,10 +208,10 @@ public class GICalculationHandler
             RequestContext context,
             List<LotTransactionDTO> lotTransactions,
             boolean isCompany,
-            Set<String> siteIds,
-            Set<String> warehouseIds,
-            Set<String> itemIds,
-            Set<String> lotIds,
+            Set<String> siteCodes,
+            Set<String> warehouseCodes,
+            Set<String> itemCodes,
+            Set<String> lotCodes,
             Map<String, List<LotTransactionDTO>> lotTransactionSiteMap,
             Map<String, List<LotTransactionDTO>> lotTransactionWarehouseMap,
             Map<String, LotTransactionDTO> lastLotTransactionMap,
@@ -220,10 +220,10 @@ public class GICalculationHandler
             Map<String, String> pricingMethodItemByMap
     ) {
         for (LotTransactionDTO tranDTO : lotTransactions) {
-            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemIds::add);
-            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotIds::add);
+            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteCodes::add);
+            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseCodes::add);
+            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemCodes::add);
+            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotCodes::add);
 
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 BigDecimal baseQty = itemExchangeService.convertQuantity(
@@ -497,10 +497,10 @@ public class GICalculationHandler
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
 
-        Set<String> siteIds = new HashSet<>();
-        Set<String> warehouseIds = new HashSet<>();
-        Set<String> itemIds = new HashSet<>();
-        Set<String> lotIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
 
         Map<String, List<LotTransactionDTO>> lotTransactionSiteMap = new HashMap<>();
         Map<String, List<LotTransactionDTO>> lotTransactionWarehouseMap = new HashMap<>();
@@ -514,10 +514,10 @@ public class GICalculationHandler
                 context,
                 lotTransactions,
                 isCompany,
-                siteIds,
-                warehouseIds,
-                itemIds,
-                lotIds,
+                siteCodes,
+                warehouseCodes,
+                itemCodes,
+                lotCodes,
                 lotTransactionSiteMap,
                 lotTransactionWarehouseMap,
                 lastLotTransactionMap,
@@ -527,13 +527,13 @@ public class GICalculationHandler
         );
 
         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap =
-                itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+                itemWarehouseService.getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         Map<String, ItemSiteDTO> itemSiteDTOByMap =
-                itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+                itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
 
         Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap =
-                loadLotMasterData(context, header, lotIds, itemIds, siteIds, warehouseIds);
+                loadLotMasterData(context, header, lotCodes, itemCodes, siteCodes, warehouseCodes);
 
         if (ObjectUtils.isEmpty(lotMasterDTOGroupByMap)) {
             ValidateUtils.handleError(
@@ -730,10 +730,10 @@ public class GICalculationHandler
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
 
-        Set<String> siteIds = new HashSet<>();
-        Set<String> warehouseIds = new HashSet<>();
-        Set<String> itemIds = new HashSet<>();
-        Set<String> lotIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
 
         // Lay danh sach va Map Item tu LotTransaction
         Map<String, List<LotTransactionDTO>> lotTransactionDTOSiteGroupByMap = new HashMap<>();
@@ -744,10 +744,10 @@ public class GICalculationHandler
         Map<String, String> pricingMethodItemByMap = new HashMap<>();
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
-            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemIds::add);
-            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotIds::add);
+            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteCodes::add);
+            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseCodes::add);
+            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemCodes::add);
+            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotCodes::add);
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
@@ -782,10 +782,10 @@ public class GICalculationHandler
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap = itemWarehouseService
-                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+                .getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
 
         // Neu nguon la app scm_po_service thi check theo kieu khac
         boolean checkApp = false;
@@ -798,8 +798,8 @@ public class GICalculationHandler
 
         // Map thong tin LotMasterDTO theo key: unit + itemId + siteId + warehouseId
         Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = checkApp
-                ? lotService.getLotMasterDTOGroupByMap(context, lotIds)
-                : lotService.getLotMasterDTOGroupByMap(context, Set.of("#"), itemIds, siteIds, warehouseIds);
+                ? lotService.getLotMasterDTOGroupByMap(context, lotCodes)
+                : lotService.getLotMasterDTOGroupByMap(context, Set.of("#"), itemCodes, siteCodes, warehouseCodes);
 
         if (ObjectUtils.isEmpty(lotMasterDTOGroupByMap)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);

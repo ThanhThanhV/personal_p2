@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.ItemWarehouseRepo;
@@ -236,43 +237,6 @@ public class ItemWarehouseService {
 
         return infoExchangeDTOs;
     }
-
-   /* @Transactional(readOnly = true)
-    public void deleteWarehouseQuantity(RequestContext context,
-                                        Set<Long> deleteIds,
-                                        Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap
-    ) {
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-
-        // Du lieu khoi phuc theo key
-        Map<String, Double> restoreQuantityByMap = new HashMap<>();
-        lotTransactionRepo
-                .getLotTransactionBy(context.getCompanyId(), deleteIds)
-                .forEach(item -> {
-                    String itemItemWarehouseKey = buildItemWarehouseKey(item);
-
-                    // Cong don theo key trung
-                    restoreQuantityByMap.merge(itemItemWarehouseKey, item.getQuantity(), Double::sum);
-
-                    if (!itemWarehouseDTOByMap.containsKey(itemItemWarehouseKey)) {
-                        // Ghi nhận các ID
-                        itemIds.add(item.getItemCode());
-                        siteIds.add(item.getSiteCode());
-                        warehouseIds.add(item.getWarehouseCode());
-                    }
-                });
-
-        // Lay du lieu ItemWarehouse tu DB theo cac ID
-        Map<String, ItemWarehouseDTO> filterItemWarehouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
-
-        // Merge vao itemWarehouseDTOByMap neu key chua co
-        filterItemWarehouseDTOByMap.forEach(itemWarehouseDTOByMap::putIfAbsent);
-
-        // Thuc hien tru vao kho
-        adjustItemWarehouseDTO(itemWarehouseDTOByMap, restoreQuantityByMap);
-    }*/
 
     @Transactional(readOnly = true)
     public List<ItemWarehouse> restoreItemWarehouse(RequestContext context, List<LotTransaction> lotTransactions) {
@@ -561,12 +525,23 @@ public class ItemWarehouseService {
     }
 
     public String buildItemWarehouseKey(
-            Long itemId,
-            Long warehouseId,
-            Long locationId,
-            Long siteId
+            String unit,
+            String itemCode,
+            String warehouseCode,
+            String locationCode,
+            String siteCode
     ) {
-        return StringUtils.buildKey(itemId, warehouseId, locationId, siteId);
+        return StringUtils.buildKey(unit, itemCode, warehouseCode, locationCode, siteCode);
+    }
+
+    public String buildItemWarehouseKey(InvTransaction entity) {
+        return StringUtils.buildKey(
+                entity.getUnit(),
+                entity.getItemCode(),
+                entity.getSiteCode(),
+                entity.getWarehouseCode(),
+                entity.getLocationCode()
+        );
     }
 
     public String buildItemWarehouseKey(InvTransactionDTO dto) {

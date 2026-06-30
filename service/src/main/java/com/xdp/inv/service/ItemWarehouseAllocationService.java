@@ -46,7 +46,6 @@ public class ItemWarehouseAllocationService {
 
     final ItemSiteService itemSiteService;
     final ItemWarehouseService itemWarehouseService;
-    final ItemService itemService;
     final LotService lotService;
     final ItemExchangeService itemExchangeService;
     final ConfigService configService;
@@ -99,8 +98,7 @@ public class ItemWarehouseAllocationService {
             transIds.add(t.getId());
         }
 
-        Map<String, ItemDTO> itemDTOMap = itemService.findByCodes(context, itemCodes).stream()
-                .collect(Collectors.toMap(ItemDTO::getCode, Function.identity()));
+        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, itemCodes);
 
         Map<String, ItemWarehouse> itemWarehouseMap = itemWarehouseService
                 .getItemWarehouseByMap(context, siteCodes, warehouseCodes, itemCodes);
@@ -160,12 +158,7 @@ public class ItemWarehouseAllocationService {
             processLotAndCostForTransaction(context, data, tran);
 
             // Tao key de lay ItemWarehouse, neu LocationId khong co thi se lay theo WarehouseId
-            String key = itemWarehouseService.buildItemWarehouseKey(
-                    tran.getItemCode(),
-                    tran.getWarehouseCode(),
-                    tran.getLocationCode(),
-                    tran.getSiteCode()
-            );
+            String key = itemWarehouseService.buildItemWarehouseKey(tran);
 
             ItemWarehouse itemWarehouse = data.itemWarehouseMap().get(key);
 

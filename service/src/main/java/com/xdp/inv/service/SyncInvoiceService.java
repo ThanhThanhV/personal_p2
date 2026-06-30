@@ -219,8 +219,6 @@ public class SyncInvoiceService {
         List<InvTransactionDTO> invTransactions = new ArrayList<>();
         List<InvAccountingDTO> invAccountings = new ArrayList<>();
 
-        // Set<Long> seenSiteIds = new HashSet<>();
-
         // PROCESS TRANSACTION
         for (Map<String, Object> mapTran : rawTrans) {
             InvTransactionDTO tran = JsonObject.mapFrom(mapTran).mapTo(InvTransactionDTO.class);
