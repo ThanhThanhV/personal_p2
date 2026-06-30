@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,6 +28,9 @@ import java.util.Optional;
 public class PricingRunService {
     private final PricingRunRepo pricingRunRepo;
     private final PricingRunErrorRepo pricingRunErrorRepo;
+
+    private static final String RUN_CODE_PREFIX = "RUN";
+    private static final DateTimeFormatter PERIOD_FORMATTER = DateTimeFormatter.ofPattern("yyyyMM");
 
     public Page<PricingRunErrorResponse> findById(RequestContext context, Long pricingRunId, Pageable pageable) {
         PricingRun run = pricingRunRepo.findByIdAndCompanyId(pricingRunId, context.getCompanyId())
@@ -63,6 +67,7 @@ public class PricingRunService {
         }
 
         PricingRun run = new PricingRun();
+        run.setCode(generateCode(period));
         run.setPricingConfigId(pricingConfigId);
         run.setPeriod(period.toString());
         run.setState("RUNNING");
@@ -89,6 +94,8 @@ public class PricingRunService {
         run.setDurationMs(Duration.between(run.getStartedAt(), now).toMillis());
         run.setTotalTransactions(totalTransactions);
         pricingRunRepo.save(run);
+
+        deleteOldErrors(run);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -132,5 +139,13 @@ public class PricingRunService {
                 .errorMessage(ex.getMessage())
                 .build();
         pricingRunErrorRepo.save(error);
+    }
+
+    private void deleteOldErrors(PricingRun run){
+        pricingRunErrorRepo.deleteByPricingRunIdAndCompanyId(run.getId(), run.getCompanyId());
+    }
+
+    private String generateCode(YearMonth period) {
+        return RUN_CODE_PREFIX + "-" + period.format(PERIOD_FORMATTER);
     }
 }

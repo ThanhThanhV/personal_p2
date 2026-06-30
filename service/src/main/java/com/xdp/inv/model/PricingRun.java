@@ -27,6 +27,8 @@ public class PricingRun extends PersistableEntity<Long> {
     @IdSnowflake
     private Long id;
 
+    private String code;
+
     private Long pricingConfigId;
 
     /**
@@ -75,6 +77,7 @@ public class PricingRun extends PersistableEntity<Long> {
     public PricingRunResponse toDto() {
         return PricingRunResponse.builder()
                 .id(getId())
+                .code(getCode())
                 .pricingConfigId(getPricingConfigId())
                 .period(getPeriod())
                 .state(getState())
