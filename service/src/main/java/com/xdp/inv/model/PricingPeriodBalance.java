@@ -29,6 +29,8 @@ public class PricingPeriodBalance extends PersistableEntity<Long> {
 
     private Long pricingConfigId;
 
+    private Long pricingRunId;
+
     /**
      * PERIODIC_AVERAGE
      */

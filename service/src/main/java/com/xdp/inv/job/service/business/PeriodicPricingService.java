@@ -92,7 +92,7 @@ public class PeriodicPricingService {
             // Xử lý phụ thuộc giá vốn phát sinh từ các giao dịch điều chuyển
             Map<String, BigDecimal> avgCostByKey = determineAverageCost(balanceByKey, transferTransactions);
             //Tính giá trị xuất kho, điều chuyển và tồn cuối kỳ dựa trên giá bình quân đã xác định
-            calculateClosing(context, balanceByKey, transferTransactions, avgCostByKey);
+            calculateClosing(context, balanceByKey, transferTransactions, avgCostByKey, run);
             balanceRepo.saveAll(new ArrayList<>(balanceByKey.values()));
             // run history
             pricingRunService.markSuccess(run.getId(), totalTransactions);
@@ -182,7 +182,8 @@ public class PeriodicPricingService {
             RequestContext context,
             Map<String, PricingPeriodBalance> balanceByKey,
             List<TransferEdge> transfers,
-            Map<String, BigDecimal> avgCostByKey
+            Map<String, BigDecimal> avgCostByKey,
+            PricingRun run
     ) {
 
         Map<String, BigDecimal> transferInAmountByKey = buildTransferInAmount(transfers, avgCostByKey);
@@ -220,6 +221,7 @@ public class PeriodicPricingService {
             balance.setClosingQty(closingQty);
             balance.setClosingAmount(closingAmount);
             balance.setCompanyId(context.getCompanyId());
+            balance.setPricingRunId(run.getId());
         }
     }
 
@@ -321,6 +323,10 @@ public class PeriodicPricingService {
         balance.setClosingQty(ZERO);
         balance.setClosingAmount(ZERO);
         balance.setAverageCost(ZERO);
+        balance.setTransferInAmount(ZERO);
+        balance.setTransferOutAmount(ZERO);
+        balance.setTransferInQty(ZERO);
+        balance.setTransferOutQty(ZERO);
 
         balance.setCreateBy(context.getRequester());
         balance.setCompanyId(context.getCompanyId());
