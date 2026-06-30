@@ -45,9 +45,9 @@ public class GiSyncHandler extends BaseSyncHandler {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
-        Set<String> siteIds = new HashSet<>();
-        Set<String> itemIds = new HashSet<>();
-        Set<String> warehouseIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
         Set<Long> refIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
@@ -67,13 +67,13 @@ public class GiSyncHandler extends BaseSyncHandler {
             invTransactionDTOs.add(transaction);
 
             if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) {
-                siteIds.add(transaction.getSiteCode());
+                siteCodes.add(transaction.getSiteCode());
             }
             if (ObjectUtils.isNotEmpty(transaction.getItemCode())) {
-                itemIds.add(transaction.getItemCode());
+                itemCodes.add(transaction.getItemCode());
             }
             if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
-                warehouseIds.add(transaction.getWarehouseCode());
+                warehouseCodes.add(transaction.getWarehouseCode());
             }
         }
 
@@ -85,22 +85,22 @@ public class GiSyncHandler extends BaseSyncHandler {
         /*if (Objects.equals(ApplicationConstants.TransactionType.GI_SO.getValue(), headerDTO.getTransType())) {
         }*/
 
-        // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
-        Set<String> filterItemIds = new HashSet<>(itemIds);
-        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filterItemIds);
+        // Luu y: Tim kiem xong du lieu itemCodes se bi xoa di ---> Vi the khong mang itemCodes di tim kiem cai khac duoc
+        Set<String> filteritemCodes = new HashSet<>(itemCodes);
+        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filteritemCodes);
 
         // Lay du lieu ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
 
         // Lay du lieu ItemWarehouse (Chi lay khi la luong thu cong)
         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap = !syncAuto
-                ? itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds)
+                ? itemWarehouseService.getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes)
                 : new HashMap<>();
 
         ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(headerDTO.getTransType());
         List<LotMasterDTO> lotMasterDTOs = switch (transactionType) {
             case GI_RET -> lotService.getLotMasterListByRefIds(context, refIds);
-            case SI, GI_SO -> lotService.getLotMasterDTOs(context, Set.of("#"), itemIds, siteIds, warehouseIds);
+            case SI, GI_SO -> lotService.getLotMasterDTOs(context, Set.of("#"), itemCodes, siteCodes, warehouseCodes);
             default -> Collections.emptyList();
         };
 

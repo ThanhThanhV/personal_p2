@@ -138,9 +138,9 @@ public class GRCalculationHandler
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
         Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
 
-        Set<String> siteIds = new HashSet<>();
-        Set<String> warehouseIds = new HashSet<>();
-        Set<String> itemIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
         Set<String> refHeaderCodes = new HashSet<>();
 
         // Lay danh sach va Map Item tu InvTransaction
@@ -149,15 +149,15 @@ public class GRCalculationHandler
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<Long, Long> lotWithTransactionByMap = new HashMap<>();
 
-        // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
+        // Luu y: Tim kiem xong du lieu itemCodes se bi xoa di ---> Vi the khong mang itemCodes di tim kiem cai khac duoc
         Set<String> filterItemCodes = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemCode).collect(Collectors.toSet());
         Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, filterItemCodes);
 
         for (InvTransactionDTO tranDTO : invTransactions) {
             Optional.ofNullable(tranDTO.getRefHeaderCode()).ifPresent(refHeaderCodes::add);
-            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemIds::add);
+            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteCodes::add);
+            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseCodes::add);
+            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemCodes::add);
 
             String lotCode = generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
             LotMasterDTO lotMasterDTO = LotMasterDTO.build(header, tranDTO, lotCode);
@@ -217,7 +217,7 @@ public class GRCalculationHandler
             // Cap nhap transaction cuoi cung theo ngay
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
 
-            // Gan LotId cho Transaction
+            // Gan LotCode cho Transaction
             tranDTO.setLotCode(lotMasterDTO.getCode());
 
             // Map ID lot voi Transaction
@@ -226,10 +226,10 @@ public class GRCalculationHandler
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
-                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+                .getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
 
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {

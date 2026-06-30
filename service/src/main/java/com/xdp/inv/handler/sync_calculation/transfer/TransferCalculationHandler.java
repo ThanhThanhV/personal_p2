@@ -101,10 +101,10 @@ public class TransferCalculationHandler
         // Cau hinh theo Hang hoa hoac Nha may
         boolean isCompany = configService.isCompany(context);
 
-        Set<String> lotIds = new HashSet<>();
-        Set<String> itemIds = new HashSet<>();
-        Set<String> siteIds = new HashSet<>();
-        Set<String> warehouseIds = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
         //
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
         Map<String, BigDecimal> totalSourceAvailableByMap = new HashMap<>();
@@ -135,9 +135,9 @@ public class TransferCalculationHandler
             String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(dto);
             lotTransactionMap.put(lotTransactionKey, dto);
 
-            Optional.ofNullable(dto.getItemCode()).ifPresent(itemIds::add);
-            Optional.ofNullable(dto.getSiteCode()).ifPresent(siteIds::add);
-            Optional.ofNullable(dto.getWarehouseCode()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(dto.getItemCode()).ifPresent(itemCodes::add);
+            Optional.ofNullable(dto.getSiteCode()).ifPresent(siteCodes::add);
+            Optional.ofNullable(dto.getWarehouseCode()).ifPresent(warehouseCodes::add);
 
             return lotTransactionKey;
         };
@@ -162,19 +162,19 @@ public class TransferCalculationHandler
             putTransactionToMap.apply(targetDTO);
 
             // Xu ly sourceDTO
-            Optional.ofNullable(sourceDTO.getLotCode()).ifPresent(lotIds::add);
+            Optional.ofNullable(sourceDTO.getLotCode()).ifPresent(lotCodes::add);
             putTransactionToMap.apply(sourceDTO);
         });
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
-                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+                .getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
 
         // Lay du lieu va Map LotMaster
-        Map<String, LotMasterDTO> lotMasterDTOByMap = lotService.getLotMasterDTOByMap(context, lotIds, itemIds, siteIds, warehouseIds);
+        Map<String, LotMasterDTO> lotMasterDTOByMap = lotService.getLotMasterDTOByMap(context, lotCodes, itemCodes, siteCodes, warehouseCodes);
 
         if (lotMasterDTOByMap.isEmpty()) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_not_found, isThrow);
