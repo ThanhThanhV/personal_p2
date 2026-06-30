@@ -22,6 +22,7 @@ public class PricingConfigDTO extends BaseDTO {
     private String configType; //COMPANY/SITE
     @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     private String period;
+    private Integer status;
     @Schema(description = "Effective from")
     private Instant effectiveFrom;
     @Schema(description = "Effective to")
