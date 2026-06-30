@@ -222,6 +222,7 @@ UPDATE scm_inv_service.lot_transaction lt SET item_code = i.code FROM scm_inv_se
 UPDATE scm_inv_service.lot_transaction lt SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE lt.warehouse_id = w.id AND lt.warehouse_code IS NULL;
 UPDATE scm_inv_service.lot_transaction lt SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE lt.location_id = wl.id AND lt.location_code IS NULL;
 UPDATE scm_inv_service.lot_transaction SET location_code = warehouse_code WHERE location_id = warehouse_id AND location_code IS NULL;
+UPDATE scm_inv_service.lot_transaction SET location_code = warehouse_code WHERE location_code IS NULL;
 UPDATE scm_inv_service.lot_transaction lt SET site_code = s.code FROM scm_inv_service.site s WHERE lt.site_id = s.id AND lt.site_code IS NULL;
 UPDATE scm_inv_service.lot_transaction lt SET lot_code = lm.code FROM scm_inv_service.lot_master lm WHERE lt.lot_id = lm.id AND lt.lot_code IS NULL;
 
