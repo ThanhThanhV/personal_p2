@@ -610,6 +610,74 @@ public class InvHeaderService {
         repo.save(header);
     }
 
+    private void validatePendingLotAvailableForTransfer(RequestContext context, InvHeader invHeader) {
+        List<LotTransaction> currentLotTransactions = lotTransactionRepo.findByInvHeaderAndPickStatus(
+                context.getCompanyId(), invHeader.getId(), ApplicationConstants.STATUS_NEW
+        );
+
+        if (currentLotTransactions == null || currentLotTransactions.isEmpty()) {
+            return;
+        }
+
+        // 1. Extract lot codes for check (only source refType)
+        Set<String> lotCodes = currentLotTransactions.stream()
+                .filter(lt -> Objects.equals(lt.getRefType(), ApplicationConstants.TransferType.SOURCE.getValue()))
+                .map(LotTransaction::getLotCode)
+                .filter(Objects::nonNull)
+                .filter(code -> !code.trim().isEmpty())
+                .collect(Collectors.toSet());
+
+        if (lotCodes.isEmpty()) {
+            return;
+        }
+
+        // 2. Query all LotMasters in batch
+        com.xdp.inv.repository.LotMasterRepo lotMasterRepo = StaticContextAccessor.getBean(com.xdp.inv.repository.LotMasterRepo.class);
+        Map<String, LotMaster> lotMasterMap;
+        try (Stream<LotMaster> lotMasterStream = lotMasterRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)) {
+            lotMasterMap = lotMasterStream.collect(Collectors.toMap(
+                    LotMaster::getCode,
+                    java.util.function.Function.identity(),
+                    (a, b) -> a
+            ));
+        }
+
+        // 3. Query all pending quantities in batch
+        List<Object[]> pendingQtyList = lotTransactionRepo.sumPendingQuantities(
+                context.getCompanyId(), lotCodes, invHeader.getId()
+        );
+        Map<String, BigDecimal> pendingQtyMap = pendingQtyList.stream()
+                .collect(Collectors.toMap(
+                        row -> (String) row[0],
+                        row -> (BigDecimal) row[1],
+                        (a, b) -> a
+                ));
+
+        // 4. Validate without N+1 query loop calls
+        for (LotTransaction lt : currentLotTransactions) {
+            if (!Objects.equals(lt.getRefType(), ApplicationConstants.TransferType.SOURCE.getValue())) {
+                continue;
+            }
+
+            String lotCode = lt.getLotCode();
+            if (StringUtils.isEmpty(lotCode)) {
+                continue;
+            }
+
+            LotMaster lotMaster = lotMasterMap.get(lotCode);
+            if (lotMaster == null) {
+                throw new BusinessException(ValidationCode.lot_transaction_validate_not_found_lot);
+            }
+
+            BigDecimal pendingQty = pendingQtyMap.getOrDefault(lotCode, BigDecimal.ZERO);
+            BigDecimal totalRequestedQty = pendingQty.add(Optional.ofNullable(lt.getQuantity()).orElse(BigDecimal.ZERO));
+
+            if (totalRequestedQty.compareTo(Optional.ofNullable(lotMaster.getAvailable()).orElse(BigDecimal.ZERO)) > 0) {
+                throw new BusinessException(ValidationCode.lot_transaction_validate_insufficient_availability);
+            }
+        }
+    }
+
     @Transactional
     public InvHeader startRequest(RequestContext context, Long id) {
         InvHeader invHeader = findById(context, id);
@@ -631,6 +699,11 @@ public class InvHeaderService {
         // Xu ly Giu so luong Ton kho, Cap nhap gia cho Giao dich GI
         if (Objects.equals(invHeader.getTransaction(), TransactionType.GI.getValue())) {
             getItemWarehouseAllocationService().processGI(context, invHeader);
+        }
+
+        // Kiem tra chan trung lap / dieu chuyen am cho giao dich TRN
+        if (Objects.equals(invHeader.getTransaction(), TransactionType.TRN.getValue())) {
+            validatePendingLotAvailableForTransfer(context, invHeader);
         }
 
         String entity = StringUtils.toEntityName(InvHeader.class);
