@@ -115,6 +115,10 @@ public class ItemRequest implements Serializable {
     @Schema(description = "Size")
     String size;
 
+    // Khoi luong tinh (kg)
+    @Schema(description = "Net weight (kg)")
+    Double netWeight;
+
     // Ma vat tu thay the
     @Schema(description = "Old material number")
     String oldMaterialNumber;

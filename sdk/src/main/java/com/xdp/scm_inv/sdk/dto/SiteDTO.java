@@ -41,6 +41,10 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Permission")
      String permission;
 
+    @Schema(description = "Bắt buộc nhập số lô trên giao dịch thuộc site này")
+    @Builder.Default
+    Boolean lotRequired = false;
+
     @Override
     @Schema(description = "Mã định danh (ID)")
     public Long getId() {
@@ -62,6 +66,7 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
 
     public SiteDTO(Long id, String code, String name, String address,
                    Map<String, Object> config, String description, String permission,
+                   Boolean lotRequired,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status
     ) {
@@ -72,6 +77,7 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
         this.config = config;
         this.description = description;
         this.permission = permission;
+        this.lotRequired = lotRequired;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
