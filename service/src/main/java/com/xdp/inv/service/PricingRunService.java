@@ -37,6 +37,12 @@ public class PricingRunService {
         return pricingRunRepo.findByCompanyId(context.getCompanyId(), pageable);
     }
 
+    public PricingRunResponse findByCompanyIdAndPeriod(RequestContext context, YearMonth period) {
+        Optional<PricingRun> existingRun = pricingRunRepo
+                .findTopByPeriodAndCompanyId(period.toString(), context.getCompanyId());
+        return existingRun.map(PricingRun::toDto).orElse(null);
+    }
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public PricingRun getRun(
             RequestContext context,
@@ -77,6 +83,7 @@ public class PricingRunService {
                 .orElseThrow(() -> new BusinessException("PricingRun not found"));
         Instant now = Instant.now();
         run.setState("SUCCESS");
+        run.setFailureType("");
         run.setFinishedAt(now);
         run.setDurationMs(Duration.between(run.getStartedAt(), now).toMillis());
         run.setTotalTransactions(totalTransactions);
