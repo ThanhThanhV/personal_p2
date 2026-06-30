@@ -131,6 +131,15 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
             return;
         }
 
+        // Validate: No transfer from warehouse to location or vice versa
+        boolean isSourceWarehouse = Objects.equals(sourceDetails.getWarehouseCode(), sourceDetails.getLocationCode());
+        boolean isTargetWarehouse = Objects.equals(targetDetails.getWarehouseCode(), targetDetails.getLocationCode());
+        if (isSourceWarehouse != isTargetWarehouse) {
+            handleInfoMessages(showError, infoMessages, checkId, "location",
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type);
+            return;
+        }
+
         // Resolve or generate refCode (transferCode)
         String transferCode = record.getRefCode();
         if (ObjectUtils.isEmpty(transferCode)) {
@@ -220,6 +229,18 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
                 if (ObjectUtils.isEmpty(lotMasterDTO)) {
                     handleInfoMessages(showError, infoMessages, checkId, "lotMasters",
                             ApplicationConstants.ValidationCode.lot_master_validate_not_found);
+                    continue;
+                }
+
+                BigDecimal checkQty = lotTx.getQuantity();
+                if (!Objects.equals(lotTx.getUnit(), lotMasterDTO.getUnit())) {
+                    checkQty = itemExchangeService().convertQuantity(
+                            context, record.getItemCode(), lotTx.getUnit(), lotMasterDTO.getUnit(), lotTx.getQuantity()
+                    );
+                }
+                if (checkQty.compareTo(lotMasterDTO.getAvailable()) > 0) {
+                    handleInfoMessages(showError, infoMessages, checkId, "lotTransactions",
+                            ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability);
                     continue;
                 }
 
