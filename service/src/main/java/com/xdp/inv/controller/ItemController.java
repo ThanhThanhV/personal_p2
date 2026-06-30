@@ -109,6 +109,20 @@ public class ItemController {
         }
     }
 
+    @GetMapping("/by-code/{code}")
+    @Operation(summary = "Get item by Code")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByCode(
+            @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
+            @Parameter(description = "Path Variable Code") @PathVariable String code) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getByCode(RequestContext.of(cid, uid), code));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
     @PostMapping("get-by-ids")
     @Operation(summary = "Get item by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)

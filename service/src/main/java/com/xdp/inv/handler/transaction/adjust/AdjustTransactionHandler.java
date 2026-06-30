@@ -90,6 +90,38 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         refResponse.setLotMasterDTOs(lotMasterDTOs);
         refResponse.setLotMasterDTOMap(lotMasterMap);
 
+        // Load Warehouse Location and Warehouse details based on locationCodes
+        Set<String> locationCodes = records.parallelStream()
+                .filter(Objects::nonNull)
+                .map(InvTransactionDTO::getLocationCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = locationCodes.isEmpty()
+                ? new HashMap<>()
+                : warehouseLocationService.getByCodes(context, locationCodes);
+        refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
+
+        Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
+        warehouseCodes.addAll(locationCodes); // Fallback: locationCode could be warehouseCode
+
+        records.forEach(dto -> {
+            String locationCode = dto.getLocationCode();
+            WarehouseLocationDTO locDTO = warehouseLocationDTOMap.get(locationCode);
+            if (ObjectUtils.isNotEmpty(locDTO)) {
+                String warehouseCode = locDTO.getWarehouseCode();
+                if (warehouseCode != null) {
+                    warehouseCodes.add(warehouseCode);
+                }
+            }
+        });
+
+        if (ObjectUtils.isNotEmpty(warehouseCodes)) {
+            warehouseService.getByCodes(context, warehouseCodes).forEach(w -> {
+                refResponse.getWarehouseDTOMap().put(w.getCode(), w);
+            });
+        }
+
         // Load ItemSite
         Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
         refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
