@@ -336,7 +336,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         SUM(iw.available)    AS available,
                         i.unit               AS unit,
                         i.code               AS code,
+                        i.code               AS itemCode,
                         i.name               AS name,
+                        i.name               AS itemName,
+                        iw.warehouse_code    AS warehouseCode,
                         i.pricing_method     AS pricingMethod
                     FROM {h-schema}item_warehouse iw
                     INNER JOIN {h-schema}item i ON i.code = iw.item_code
@@ -348,6 +351,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         i.unit,
                         i.code,
                         i.name,
+                        iw.warehouse_code,
                         i.pricing_method
                     """,
             nativeQuery = true
@@ -365,7 +369,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         SUM(iw.available)    AS available,
                         i.unit               AS unit,
                         i.code               AS code,
+                        i.code               AS itemCode,
                         i.name               AS name,
+                        i.name               AS itemName,
+                        iw.warehouse_code    AS warehouseCode,
                         i.pricing_method     AS pricingMethod
                     FROM {h-schema}item_warehouse iw
                     INNER JOIN {h-schema}item i ON i.code = iw.item_code
@@ -378,6 +385,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         i.unit,
                         i.code,
                         i.name,
+                        iw.warehouse_code,
                         i.pricing_method
                     """,
             nativeQuery = true
