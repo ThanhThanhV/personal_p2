@@ -105,6 +105,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     // Quy cach dong kien
     String size;
 
+    // Khối lượng tịnh (kg)
+    Double netWeight;
+
     // Ma vat tu
     String oldMaterialNumber;
 
@@ -124,6 +127,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .pricingMethod(request.getPricingMethod())
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
+                .netWeight(request.getNetWeight())
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus()).build();
     }
 
@@ -153,6 +157,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .grossWeight(dto.getGrossWeight())
                 .weightUnit(dto.getWeightUnit())
                 .size(dto.getSize())
+                .netWeight(dto.getNetWeight())
                 .oldMaterialNumber(dto.getOldMaterialNumber())
                 .vendorId(dto.getVendorId())
                 .orgId(dto.getOrgId())
@@ -205,6 +210,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGrossWeight(request.getGrossWeight());
         this.setWeightUnit(request.getWeightUnit());
         this.setSize(request.getSize());
+        this.setNetWeight(request.getNetWeight());
         this.setOldMaterialNumber(request.getOldMaterialNumber());
         this.setVendorId(request.getVendorId());
         this.setOrgId(request.getOrgId());
@@ -252,6 +258,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .grossWeight(getGrossWeight())
                 .weightUnit(getWeightUnit())
                 .size(getSize())
+                .netWeight(getNetWeight())
                 .oldMaterialNumber(getOldMaterialNumber())
                 .vendorId(getVendorId())
                 .orgId(getOrgId())
