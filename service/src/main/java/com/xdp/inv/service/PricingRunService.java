@@ -1,10 +1,13 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.config.PricingValidationError;
+import com.xdp.inv.dto.filter.PricingBalanceFilter;
+import com.xdp.inv.dto.response.PricingBalanceResponse;
 import com.xdp.inv.dto.response.PricingRunErrorResponse;
 import com.xdp.inv.dto.response.PricingRunResponse;
 import com.xdp.inv.model.PricingRun;
 import com.xdp.inv.model.PricingRunError;
+import com.xdp.inv.repository.PricingPeriodBalanceRepo;
 import com.xdp.inv.repository.PricingRunErrorRepo;
 import com.xdp.inv.repository.PricingRunRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -28,14 +31,21 @@ import java.util.Optional;
 public class PricingRunService {
     private final PricingRunRepo pricingRunRepo;
     private final PricingRunErrorRepo pricingRunErrorRepo;
+    private final PricingPeriodBalanceRepo balanceRepo;
 
     private static final String RUN_CODE_PREFIX = "RUN";
     private static final DateTimeFormatter PERIOD_FORMATTER = DateTimeFormatter.ofPattern("yyyyMM");
 
-    public Page<PricingRunErrorResponse> findById(RequestContext context, Long pricingRunId, Pageable pageable) {
+    public Page<PricingRunErrorResponse> findErrorById(RequestContext context, Long pricingRunId, Pageable pageable) {
         PricingRun run = pricingRunRepo.findByIdAndCompanyId(pricingRunId, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException("Pricing run not found"));
         return pricingRunErrorRepo.findByPricingRunIdAndCompanyId(run.getId(), context.getCompanyId(), pageable);
+    }
+
+    public Page<PricingBalanceResponse> findBalanceById(RequestContext context, Long pricingRunId,
+                                                        PricingBalanceFilter search, Pageable pageable) {
+        search.normalized();
+        return balanceRepo.findByPricingRunIdAndCompanyId(pricingRunId, context.getCompanyId(), search, pageable);
     }
 
     public Page<PricingRunResponse> findByCompanyId(RequestContext context, Pageable pageable) {

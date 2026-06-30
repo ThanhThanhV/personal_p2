@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.filter.PricingBalanceFilter;
 import com.xdp.inv.dto.filter.PricingConfigFilter;
 import com.xdp.inv.job.service.business.PeriodicPricingService;
 import com.xdp.inv.service.PricingRunService;
@@ -47,14 +48,32 @@ public class PricingRunController {
 
     @GetMapping("/error-detail/{id}")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findById(
+    public ResponseEntity<?> findErrorDetailById(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable Id") @PathVariable("id") Long id,
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(pricingRunService.findById(RequestContext.of(cid, uid), id, pageable));
+            return ResponseUtils.handlerSuccess(pricingRunService
+                    .findErrorById(RequestContext.of(cid, uid), id, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/balance/{id}")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findBalanceById(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Id") @PathVariable("id") Long id,
+            @Parameter(description = "Payload Search") @RequestBody PricingBalanceFilter search,
+            Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(pricingRunService
+                    .findBalanceById(RequestContext.of(cid, uid), id, search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

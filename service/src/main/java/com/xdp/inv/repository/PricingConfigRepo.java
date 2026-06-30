@@ -22,12 +22,9 @@ public interface PricingConfigRepo extends BaseRepo<PricingConfig, Long> {
 
     List<PricingConfig> findByStatusAndCompanyIdAndPeriod(Integer status, Long companyId, String period);
 
-    @Query("UPDATE PricingConfig p SET p.status = 0 where p.companyId = :cid")
-    void deleteAllByCompanyId(@Param("companyId") Long cid);
-
     @Query("""
             SELECT NEW com.xdp.inv.dto.config.PricingConfigDTO(
-            p.id, 
+            p.id,
             p.configType,
             p.period,
             p.status,
@@ -36,7 +33,7 @@ public interface PricingConfigRepo extends BaseRepo<PricingConfig, Long> {
             )
             FROM PricingConfig p
             WHERE p.companyId = :cid
-            AND (:#{#filter.period} IS NULL OR p.period = :#{#filter.period})
+            AND COALESCE(:#{#filter.period}, p.period) = p.period
             ORDER BY p.createDate DESC
             """)
     Page<PricingConfigDTO> search(
