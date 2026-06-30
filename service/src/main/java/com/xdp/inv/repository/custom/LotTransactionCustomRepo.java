@@ -49,16 +49,17 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
 
             String sql = ("""
                         SELECT
-                            main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
-                            lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
+                            main.id, main.inv_header_id, main.inv_transaction_id,
+                            main.lot_code, main.item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                            main.site_id, main.site_code, main.warehouse_id, main.warehouse_code, main.location_id, main.location_code, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
-                            main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.site_code, main.warehouse_code, main.location_code, main.location_type,
+                            main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
+                            main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
-                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                            LEFT JOIN {db_schema}.item it ON it.code = main.item_code
+                            -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                         WHERE main.company_id = :cid
                             AND (-1 IN (:ids) OR main.id IN (:ids))
                             AND (-1 IN (:headerIds) OR main.inv_header_id IN (:headerIds))
@@ -67,27 +68,25 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             if (Objects.equals(refType, ApplicationConstants.LotAction.TRANSFER.name())) {
                 sql = ("""
                             SELECT
-                                main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
-                                lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
+                                main.id, main.inv_header_id, main.inv_transaction_id,
+                                main.lot_code, main.item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                main.site_id, main.site_code, main.warehouse_id, main.warehouse_code, main.location_id, main.location_code, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
-                                main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                                main.site_code, main.warehouse_code, main.location_code, main.location_type,
+                                main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
+                                main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
-                                target.site_id              AS to_site_id,
                                 target.site_code            AS to_site_code,
-                                target.warehouse_id         AS to_warehouse_id,
                                 target.warehouse_code       AS to_warehouse_code,
-                                target.location_id          AS to_location_id,
                                 target.location_code        AS to_location_code,
                                 target.location_type        AS to_location_type,
                                 target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
-                                LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                                LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                                LEFT JOIN {db_schema}.item it ON it.code = main.item_code
+                                -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
@@ -136,26 +135,27 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
 
             String sql = ("""
                         SELECT
-                            main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
-                            lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
+                            main.id, main.inv_header_id, main.inv_transaction_id,
+                            main.lot_code, main.item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                            main.site_id, main.site_code, main.warehouse_id, main.warehouse_code, main.location_id, main.location_code, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
-                            main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.site_code, main.warehouse_code, main.location_code, main.location_type,
+                            main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost, 
+                            main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
                             LEFT JOIN {db_schema}.item it ON it.code = main.item_code
-                            LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
+                            -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                         WHERE main.company_id = :cid
                             AND (
-                                (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
-                                    OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
-                                    OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    -- OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    -- OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR COALESCE(:keyword, '#') = '#')
                                 )
-                            AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
-                            AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
+                            AND (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                            AND (LOWER(main.lot_code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                             AND (main.inv_header_id = :invHeaderId)
                             AND (main.status = :status OR :status = -1)
                         ORDER BY main.create_date DESC
@@ -165,19 +165,17 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             if (Objects.equals(search.getRefType(), ApplicationConstants.LotAction.TRANSFER.name())) {
                 sql = ("""
                             SELECT
-                                main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
-                                lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
+                                main.id, main.inv_header_id, main.inv_transaction_id,
+                                main.lot_code, main.item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                main.site_id, main.site_code, main.warehouse_id, main.warehouse_code, main.location_id, main.location_code, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
-                                main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                                main.site_code, main.warehouse_code, main.location_code, main.location_type, 
+                                main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost, 
+                                main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
-                                target.site_id              AS to_site_id,
                                 target.site_code            AS to_site_code,
-                                target.warehouse_id         AS to_warehouse_id,
                                 target.warehouse_code       AS to_warehouse_code,
-                                target.location_id          AS to_location_id,
                                 target.location_code        AS to_location_code,
                                 target.location_type        AS to_location_type,
                                 target.unit                 AS to_unit,
@@ -185,7 +183,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
                                 LEFT JOIN {db_schema}.item it ON it.code = main.item_code
-                                LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
+                                -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
@@ -194,14 +192,14 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
                             WHERE main.company_id = :cid
                                 AND (
-                                    (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                         OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
-                                        OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
-                                        OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                        -- OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                        -- OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                         OR COALESCE(:keyword, '#') = '#')
                                     )
-                                AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
-                                AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
+                                AND (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                                AND (LOWER(main.lot_code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                                 AND (main.inv_header_id = :invHeaderId)
                                 AND (main.status = :status OR :status = -1)
                                 AND (
@@ -245,17 +243,17 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                     SELECT COUNT(*)
                     FROM {db_schema}.lot_transaction main
                         LEFT JOIN {db_schema}.item it ON it.code = main.item_code
-                        LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
+                        -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                     WHERE main.company_id = :cid
                         AND (
-                            (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                            (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                 OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
-                                OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
-                                OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                -- OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                -- OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                 OR COALESCE(:keyword, '#') = '#')
                             )
-                        AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
-                        AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
+                        AND (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                        AND (LOWER(main.lot_code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                         AND (main.inv_header_id = :invHeaderId)
                         AND (main.status = :status OR :status = -1)
                 """);
@@ -264,8 +262,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             countSql = ("""
                         SELECT COUNT(*)
                         FROM {db_schema}.lot_transaction main
-                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                            LEFT JOIN {db_schema}.item it ON it.code = main.item_code
+                            -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                             JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
                                 AND target.ref_type = 'target'
                                 AND main.ref_type = 'source'
@@ -274,14 +272,14 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
                         WHERE main.company_id = :cid
                             AND (
-                                (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
-                                    OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
-                                    OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    -- OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    -- OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR COALESCE(:keyword, '#') = '#')
                                 )
-                            AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
-                            AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
+                            AND (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                            AND (LOWER(main.lot_code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                             AND (main.inv_header_id = :invHeaderId)
                             AND (main.status = :status OR :status = -1)
                             AND (
@@ -457,7 +455,6 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(24, dto.getId());
     }
 
-
     private void deleteTransactionIdPrepared(PreparedStatement ps, RequestContext context, Long transactionId) throws SQLException {
         ps.setLong(1, context.getCompanyId());
         ps.setLong(2, transactionId);
@@ -512,11 +509,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 .id(rs.getLong("to_id"))
                                 .refType(rs.getString("to_ref_type"))
                                 .refCode(toRefCode)
-                                .siteId(rs.getLong("to_site_id"))
                                 .siteCode(rs.getString("to_site_code"))
-                                .warehouseId(rs.getLong("to_warehouse_id"))
                                 .warehouseCode(rs.getString("to_warehouse_code"))
-                                .locationId(rs.getLong("to_location_id"))
                                 .locationCode(rs.getString("to_location_code"))
                                 .locationType(rs.getString("to_location_type"))
                                 .unit(rs.getString("to_unit"))
