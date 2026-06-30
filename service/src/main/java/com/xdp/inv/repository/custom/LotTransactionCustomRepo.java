@@ -8,6 +8,7 @@ import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
+import com.xdp.scm_inv.sdk.utils.DbSanitizer;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -143,8 +144,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
-                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                            LEFT JOIN {db_schema}.item it ON it.code = main.item_code
+                            LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                         WHERE main.company_id = :cid
                             AND (
                                 (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -183,8 +184,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
-                                LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                                LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                                LEFT JOIN {db_schema}.item it ON it.code = main.item_code
+                                LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
@@ -243,8 +244,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         String countSql = ("""
                     SELECT COUNT(*)
                     FROM {db_schema}.lot_transaction main
-                        LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                        LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                        LEFT JOIN {db_schema}.item it ON it.code = main.item_code
+                        LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
                     WHERE main.company_id = :cid
                         AND (
                             (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -308,10 +309,10 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(31, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(26, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, inv_header_id, inv_transaction_id, lot_id, lot_code, item_id, item_code, site_id, site_code, warehouse_id, warehouse_code, location_id, location_code, location_type, \n");
+        sql.append("id, inv_header_id, inv_transaction_id, lot_code, item_code, site_code, warehouse_code, location_code, location_type, \n");
         sql.append("ref_code, ref_type, unit, quantity, unit_cost, unit_cost_at_time, \n");
         sql.append("trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
@@ -324,7 +325,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header_id = ?, inv_transaction_id = ?, \s
-                lot_id = ?, lot_code = ?, item_id = ?, item_code = ?, site_id = ?, site_code = ?, warehouse_id = ?, warehouse_code = ?, location_id = ?, location_code = ?, location_type = ?, ref_code = ?, ref_type = ?, unit = ?, \s
+                lot_code = ?, item_code = ?, site_code = ?, warehouse_code = ?, location_code = ?, location_type = ?, ref_code = ?, ref_type = ?, unit = ?, \s
                 quantity = ?, unit_cost = ?, unit_cost_at_time = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -409,27 +410,22 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getInvHeaderId());
         preparedStatement.setObject(10, dto.getInvTransactionId());
-        preparedStatement.setObject(11, dto.getLotCode());
-        preparedStatement.setObject(12, dto.getLotCode());
-        preparedStatement.setObject(13, dto.getItemCode());
-        preparedStatement.setObject(14, dto.getItemCode());
-        preparedStatement.setObject(15, dto.getSiteCode());
-        preparedStatement.setObject(16, dto.getSiteCode());
-        preparedStatement.setObject(17, dto.getWarehouseCode());
-        preparedStatement.setObject(18, dto.getWarehouseCode());
-        preparedStatement.setObject(19, dto.getLocationCode());
-        preparedStatement.setObject(20, dto.getLocationCode());
-        preparedStatement.setObject(21, dto.getLocationType());
-        preparedStatement.setObject(22, dto.getRefCode());
-        preparedStatement.setObject(23, dto.getRefType());
-        preparedStatement.setObject(24, dto.getUnit());
-        preparedStatement.setObject(25, dto.getQuantity());
-        preparedStatement.setObject(26, dto.getUnitCost());
-        preparedStatement.setObject(27, dto.getUnitCostAtTime());
-        preparedStatement.setObject(28, dto.getTransCode());
-        preparedStatement.setObject(29, DateUtils.toTimestamp(dto.getExpiredDate()));
-        preparedStatement.setObject(30, dto.getReason());
-        preparedStatement.setObject(31, dto.getAction());
+        preparedStatement.setObject(11, DbSanitizer.clean(dto.getLotCode()));
+        preparedStatement.setObject(12, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(13, DbSanitizer.clean(dto.getSiteCode()));
+        preparedStatement.setObject(14, DbSanitizer.clean(dto.getWarehouseCode()));
+        preparedStatement.setObject(15, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(16, DbSanitizer.clean(dto.getLocationType()));
+        preparedStatement.setObject(17, DbSanitizer.clean(dto.getRefCode()));
+        preparedStatement.setObject(18, DbSanitizer.clean(dto.getRefType()));
+        preparedStatement.setObject(19, DbSanitizer.clean(dto.getUnit()));
+        preparedStatement.setObject(20, dto.getQuantity());
+        preparedStatement.setObject(21, dto.getUnitCost());
+        preparedStatement.setObject(22, dto.getUnitCostAtTime());
+        preparedStatement.setObject(23, DbSanitizer.clean(dto.getTransCode()));
+        preparedStatement.setObject(24, DateUtils.toTimestamp(dto.getExpiredDate()));
+        preparedStatement.setObject(25, DbSanitizer.clean(dto.getReason()));
+        preparedStatement.setObject(26, DbSanitizer.clean(dto.getAction()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
@@ -441,29 +437,24 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getInvHeaderId());
         preparedStatement.setObject(6, dto.getInvTransactionId());
-        preparedStatement.setObject(7, dto.getLotCode());
-        preparedStatement.setObject(8, dto.getLotCode());
-        preparedStatement.setObject(9, dto.getItemCode());
-        preparedStatement.setObject(10, dto.getItemCode());
-        preparedStatement.setObject(11, dto.getSiteCode());
-        preparedStatement.setObject(12, dto.getSiteCode());
-        preparedStatement.setObject(13, dto.getWarehouseCode());
-        preparedStatement.setObject(14, dto.getWarehouseCode());
-        preparedStatement.setObject(15, dto.getLocationCode());
-        preparedStatement.setObject(16, dto.getLocationCode());
-        preparedStatement.setObject(17, dto.getLocationType());
-        preparedStatement.setObject(18, dto.getRefCode());
-        preparedStatement.setObject(19, dto.getRefType());
-        preparedStatement.setObject(20, dto.getUnit());
-        preparedStatement.setObject(21, dto.getQuantity());
-        preparedStatement.setObject(22, dto.getUnitCost());
-        preparedStatement.setObject(23, dto.getUnitCostAtTime());
-        preparedStatement.setObject(24, dto.getTransCode());
-        preparedStatement.setObject(25, DateUtils.toTimestamp(dto.getExpiredDate()));
-        preparedStatement.setObject(26, dto.getReason());
-        preparedStatement.setObject(27, dto.getAction());
-        preparedStatement.setObject(28, context.getCompanyId());
-        preparedStatement.setObject(29, dto.getId());
+        preparedStatement.setObject(7, DbSanitizer.clean(dto.getLotCode()));
+        preparedStatement.setObject(8, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(9, DbSanitizer.clean(dto.getSiteCode()));
+        preparedStatement.setObject(10, DbSanitizer.clean(dto.getWarehouseCode()));
+        preparedStatement.setObject(11, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(12, DbSanitizer.clean(dto.getLocationType()));
+        preparedStatement.setObject(13, DbSanitizer.clean(dto.getRefCode()));
+        preparedStatement.setObject(14, DbSanitizer.clean(dto.getRefType()));
+        preparedStatement.setObject(15, DbSanitizer.clean(dto.getUnit()));
+        preparedStatement.setObject(16, dto.getQuantity());
+        preparedStatement.setObject(17, dto.getUnitCost());
+        preparedStatement.setObject(18, dto.getUnitCostAtTime());
+        preparedStatement.setObject(19, DbSanitizer.clean(dto.getTransCode()));
+        preparedStatement.setObject(20, DateUtils.toTimestamp(dto.getExpiredDate()));
+        preparedStatement.setObject(21, DbSanitizer.clean(dto.getReason()));
+        preparedStatement.setObject(22, DbSanitizer.clean(dto.getAction()));
+        preparedStatement.setObject(23, context.getCompanyId());
+        preparedStatement.setObject(24, dto.getId());
     }
 
 

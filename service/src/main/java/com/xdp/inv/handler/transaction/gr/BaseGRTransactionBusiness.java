@@ -79,29 +79,25 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         record.setPricingMethod(itemDTO.getPricingMethod());
 
         String warehouseCode = null;
+        WarehouseLocationDTO location = null;
         if (ObjectUtils.isEmpty(locationCode)) {
             handleInfoMessages(showError, infoMessages, checkId, "location",
                     ApplicationConstants.ValidationCode.warehouse_location_validate_required);
         } else {
-            WarehouseLocationDTO location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
+            location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
             if (ObjectUtils.isNotEmpty(location)) {
                 warehouseCode = location.getWarehouseCode();
-                if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                    handleInfoMessages(showError, infoMessages, checkId, "location",
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                if (location.getLevel() != null && location.getLevel() > 0) {
+                    if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                        handleInfoMessages(showError, infoMessages, checkId, "location",
+                                ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                    }
                 }
                 record.setLocationType(location.getType());
                 record.setLocationCode(location.getCode());
             } else {
-                WarehouseDTO warehouse = refResponse.getWarehouseDTOMap().get(locationCode);
-                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getCode())) {
-                    warehouseCode = warehouse.getCode();
-                    record.setLocationCode(warehouseCode);
-                    record.setLocationType(warehouse.getType());
-                } else {
-                    handleInfoMessages(showError, infoMessages, checkId, "location",
-                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                }
+                handleInfoMessages(showError, infoMessages, checkId, "location",
+                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
             }
             record.setWarehouseCode(warehouseCode);
         }
@@ -116,18 +112,9 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
         configWarehouse = warehouseDTO.getMaxLocationType();
 
-        if (ObjectUtils.isNotEmpty(configWarehouse)) {
-            boolean isSameLocation = Objects.equals(locationCode, warehouseCode);
-            String targetType = "";
-            if (isSameLocation) {
-                targetType = warehouseDTO.getType();
-            } else {
-                WarehouseLocationDTO locationDTO = refResponse.getWarehouseLocationDTOMap().get(locationCode);
-                if (locationDTO != null) {
-                    targetType = locationDTO.getType();
-                }
-            }
-
+        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
+            String targetType = location.getType();
+            boolean isSameLocation = Objects.equals(location.getCode(), warehouseCode);
             String field = isSameLocation ? "warehouse" : "location";
 
             if (!configWarehouse.equalsIgnoreCase(targetType)) {
