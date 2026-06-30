@@ -153,13 +153,13 @@ public class InvHeaderController {
     @GetMapping("/{id}")
     @Operation(summary = "Get invoice header by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findById(
+    public ResponseEntity<?> getById(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.findById(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(invHeaderService.getById(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
