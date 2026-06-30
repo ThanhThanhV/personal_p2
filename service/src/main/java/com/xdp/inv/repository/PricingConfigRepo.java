@@ -32,7 +32,7 @@ public interface PricingConfigRepo extends BaseRepo<PricingConfig, Long> {
             p.effectiveFrom,
             p.effectiveTo)
             FROM PricingConfig p
-            WHERE p.configType = :cid
+            WHERE p.companyId = :cid
             AND (:#{#filter.period} IS NULL OR p.period = :#{#filter.period})
             ORDER BY p.createDate DESC
             """)
