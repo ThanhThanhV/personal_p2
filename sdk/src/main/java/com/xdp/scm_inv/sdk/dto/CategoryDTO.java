@@ -25,10 +25,18 @@ public class CategoryDTO extends XDPBaseDTO implements CacheId<Long> {
     String type;
 
     @Override
-    @CacheIndex(name = "code", priority = 10)
     @Schema(description = "Mã đối tượng / Mã giao dịch")
     public String getCode() {
         return super.getCode();
+    }
+
+    @CacheIndex(name = "codeAndType", priority = 10)
+    @Schema(hidden = true)
+    public String getCodeAndTypeKey() {
+        if (super.getCode() == null || this.type == null) {
+            return null;
+        }
+        return super.getCode() + ":" + this.type;
     }
 
     @Schema(description = "Tên đối tượng")
