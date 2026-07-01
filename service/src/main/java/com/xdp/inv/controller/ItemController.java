@@ -23,6 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -414,8 +415,13 @@ public class ItemController {
                 return ResponseUtils.handlerSuccess(itemDTOs);
             }
             if (ObjectUtils.isNotEmpty(request.getCodes())) {
+                Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
                 List<ItemDTO> itemDTOs = itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
-                return ResponseUtils.handlerSuccess(itemDTOs);
+                
+                Map<String, Object> debugResults = new HashMap<>();
+                debugResults.put("mapResult", itemMap);
+                debugResults.put("listResult", itemDTOs);
+                return ResponseUtils.handlerSuccess(debugResults);
             }
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
