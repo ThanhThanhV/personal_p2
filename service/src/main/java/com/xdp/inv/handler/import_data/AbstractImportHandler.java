@@ -236,7 +236,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
     }
 
-
     @Override
     public ImportResult importData(RequestContext context, List<InvHeaderDTO> headers) {
         ImportErrors errors = new ImportErrors();
