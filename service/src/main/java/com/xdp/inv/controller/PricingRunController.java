@@ -62,7 +62,7 @@ public class PricingRunController {
         }
     }
 
-    @GetMapping("/balance/{id}")
+    @PostMapping("/balance/{id}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findBalanceById(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
