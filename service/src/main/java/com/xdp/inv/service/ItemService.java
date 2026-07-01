@@ -143,7 +143,7 @@ public class ItemService {
     }
 
     public List<ItemExchange> createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
-        exchangeRepo.removeAllByItem(item.getCompanyId(), item.getId());
+        exchangeRepo.removeAllByItem(item.getCompanyId(), item.getCode());
         return exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
     }
 
@@ -251,13 +251,13 @@ public class ItemService {
 
         Map<Long, ItemDTO> cached = itemClient.getCacheByIds(context, finds);
 
-        Map<Long, List<ItemExchangeDTO>> exchangeByItemId =
+        Map<String, List<ItemExchangeDTO>> exchangeByItemCode =
                 itemExchangeRepo
                         .getItemExchangeDTOByIds(context.getCompanyId(), finds)
-                        .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+                        .collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
 
         if (ObjectUtils.isNotEmpty(cached)) {
-            enrichItemDTOs(context, cached.values(), exchangeByItemId);
+            enrichItemDTOs(context, cached.values(), exchangeByItemCode);
 
             results.putAll(cached);
             finds.removeAll(cached.keySet());
@@ -275,7 +275,7 @@ public class ItemService {
             return results;
         }
 
-        enrichItemDTOs(context, miss.values(), exchangeByItemId);
+        enrichItemDTOs(context, miss.values(), exchangeByItemCode);
 
         itemClient.putCache(context, new ArrayList<>(miss.values()));
         results.putAll(miss);
@@ -288,6 +288,14 @@ public class ItemService {
         return itemRepo
                 .getItemDTOByCodes(context.getCompanyId(), codes)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<Item> findItemByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Stream.empty();
+        }
+        return itemRepo.findItemByCodes(context.getCompanyId(), codes);
     }
 
     @Transactional(readOnly = true)
@@ -318,10 +326,10 @@ public class ItemService {
             return results;
         }
 
-        Map<Long, List<ItemExchangeDTO>> exchangeByItemId =
+        Map<String, List<ItemExchangeDTO>> exchangeByItemCode =
                 itemExchangeRepo
                         .getItemExchangeDTOByCodes(context.getCompanyId(), finds)
-                        .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+                        .collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
 
         List<ItemDTO> miss = itemRepo
                 .getItemDTOByCodes(context.getCompanyId(), finds)
@@ -331,7 +339,7 @@ public class ItemService {
             return results;
         }
 
-        enrichItemDTOs(context, miss, exchangeByItemId);
+        enrichItemDTOs(context, miss, exchangeByItemCode);
 
         itemClient.putCache(context, miss);
 
@@ -342,7 +350,7 @@ public class ItemService {
     private void enrichItemDTOs(
             RequestContext context,
             Collection<ItemDTO> items,
-            Map<Long, List<ItemExchangeDTO>> exchangeMap
+            Map<String, List<ItemExchangeDTO>> exchangeMap
     ) {
         if (items.isEmpty()) return;
 
@@ -361,7 +369,7 @@ public class ItemService {
                         ));
 
         items.forEach(dto -> {
-            dto.setExchanges(exchangeMap.getOrDefault(dto.getId(), Collections.emptyList()));
+            dto.setExchanges(exchangeMap.getOrDefault(dto.getCode(), Collections.emptyList()));
 
             CategoryDTO goodsType = categoryMap.get(dto.getGoodsTypeId());
             if (goodsType != null) dto.setItemType(goodsType.getItemType());
@@ -457,49 +465,49 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context, Long warehouseId, BasicSearch search, Pageable pageable) {
-        return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
+    public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context, String warehouseCode, BasicSearch search, Pageable pageable) {
+        return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseCode, search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
-    public List<ItemSuggestResponse> searchItemWarehouseNoPage(RequestContext context, Long warehouseId, BasicSearch search) {
-        return itemRepo.searchItemWarehouseNoPage(context.getCompanyId(), warehouseId, search.getKeyword());
+    public List<ItemSuggestResponse> searchItemWarehouseNoPage(RequestContext context, String warehouseCode, BasicSearch search) {
+        return itemRepo.searchItemWarehouseNoPage(context.getCompanyId(), warehouseCode, search.getKeyword());
     }
 
-    @Transactional(readOnly = true)
-    public Page<CostItemResponse> getItemStatistic(RequestContext context, Long warehouseId, CostItemSearch search, Pageable pageable) {
-        ItemWarehouseResponse itemWarehouse = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseId, search.getItemId()).orElse(null);
+    /*@Transactional(readOnly = true)
+    public Page<CostItemResponse> getItemStatistic(RequestContext context, String warehouseCode, CostItemSearch search, Pageable pageable) {
+        ItemWarehouseResponse itemWarehouse = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseCode, search.getItemCode()).orElse(null);
         if (ObjectUtils.isEmpty(itemWarehouse)) {
             return new PageImpl<>(Collections.emptyList(), pageable, 0L);
         }
-        Double pickQuantity = 0.0;
+        BigDecimal pickQuantity = BigDecimal.ZERO;
         if (search.getTransactionId() != null) {
             pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
         }
-        Double quantity = itemWarehouse.getAvailable() + pickQuantity;
+        BigDecimal quantity = itemWarehouse.getAvailable().multiply(pickQuantity);
         Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getId(), quantity, itemWarehouse.getUnit());
         List<CostItemResponse> items = CostItemResponse.of(itemWarehouse, exchanges);
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
-    }
+    }*/
 
     @Transactional(readOnly = true)
     public Page<CostItemResponse> getCostByLocation(
-            RequestContext context, Long locationId,
+            RequestContext context, String locationCode,
             CostItemSearch search, Pageable pageable
     ) {
         ItemWarehouseResponse itemWarehouse = itemWarehouseRepo.getItemWareHouseBy(
-                context.getCompanyId(), -1L, locationId, search.getItemId()
+                context.getCompanyId(), "#", locationCode, search.getItemCode()
         ).orElse(null);
 
         if (ObjectUtils.isEmpty(itemWarehouse)) {
             return new PageImpl<>(Collections.emptyList(), pageable, 0L);
         }
-        Double pickQuantity = 0.0;
+        BigDecimal pickQuantity = BigDecimal.ZERO;
         if (search.getTransactionId() != null) {
             pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
         }
-        Double quantity = itemWarehouse.getAvailable() + pickQuantity;
-        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getId(), quantity, itemWarehouse.getUnit());
+        BigDecimal quantity = itemWarehouse.getAvailable().add(pickQuantity);
+        Map<String, BigDecimal> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getItemCode(), quantity, itemWarehouse.getUnit());
         List<CostItemResponse> items = CostItemResponse.of(itemWarehouse, exchanges);
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
     }
@@ -859,7 +867,7 @@ public class ItemService {
         }
 
         if (Objects.equals(ApplicationConstants.PricingMethod.SC.getValue(), item.getPricingMethod())
-                && (item.getStandardCost() == null || item.getStandardCost() < 0)) {
+                && (item.getStandardCost() == null || item.getStandardCost().compareTo(BigDecimal.ZERO) < 0)) {
             error.put("standardCost", getMessage(ValidationCode.item_validate_required_standard_cost));
         }
 
@@ -1239,10 +1247,10 @@ public class ItemService {
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
 
-            Map<Long, List<ItemExchangeDTO>> exchangeByItemId =
+            Map<String, List<ItemExchangeDTO>> exchangeByItemCode =
                     itemExchangeRepo
                             .getItemExchangeDTOByIds(context.getCompanyId(), itemIds)
-                            .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+                            .collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
 
             Map<Long, CategoryDTO> goodsGroupByMap =
                     goodsGroupIds.isEmpty()
@@ -1269,7 +1277,7 @@ public class ItemService {
                         itemDTO.setCogsAccount(goodGroup.getCogsAccount());
                     }
 
-                    List<ItemExchangeDTO> exchangeDTOs = exchangeByItemId.get(item.getId());
+                    List<ItemExchangeDTO> exchangeDTOs = exchangeByItemCode.get(item.getCode());
                     if (ObjectUtils.isNotEmpty(exchangeDTOs)) {
                         itemDTO.setExchanges(exchangeDTOs);
                     }
@@ -1409,14 +1417,14 @@ public class ItemService {
         return 0L;
     }
 
-    public List<Item> findByWarehouseIdIn(RequestContext context, List<Long> warehouseIds) {
-        List<ItemWarehouse> itemWarehouses = itemWarehouseRepo.getItemWareHouse(context.getCompanyId(), new HashSet<>(warehouseIds));
+    public List<Item> findByWarehouseCodeIn(RequestContext context, List<String> warehouseCodes) {
+        List<ItemWarehouse> itemWarehouses = itemWarehouseRepo.getItemWareHouse(context.getCompanyId(), new HashSet<>(warehouseCodes));
         if (itemWarehouses.isEmpty()) {
             return Collections.emptyList();
         }
-        Set<Long> itemIds = itemWarehouses.stream().map(ItemWarehouse::getItemId).collect(Collectors.toSet());
+        Set<String> itemCodes = itemWarehouses.stream().map(ItemWarehouse::getItemCode).collect(Collectors.toSet());
 
-        return itemRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), itemIds);
+        return itemRepo.findAllByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes);
     }
 
 }

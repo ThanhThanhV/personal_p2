@@ -53,17 +53,11 @@ public class PeriodicPricingService {
 
     public void calculate(RequestContext context, YearMonth period, String triggerType) {
 
+        long totalTransactions = 0;
         PricingConfigData config = getConfig(context, period);
         String level = config.getConfig().getConfigType();
 
-        // Chi tinh khi config co pp PERIODIC_AVERAGE
-        /*if (!config.getPricingMethods().contains("PERIODIC_AVERAGE")){
-            throw new BusinessException("Method requires PERIODIC AVERAGE");
-        }*/
-
-        PricingRun run = pricingRunService.createRun(context, config.getConfig().getId(), period, triggerType);
-
-        long totalTransactions = 0;
+        PricingRun run = pricingRunService.getRun(context, config.getConfig().getId(), period, triggerType);
 
         try {
             Instant fromDate = period.atDay(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
@@ -98,7 +92,7 @@ public class PeriodicPricingService {
             // Xử lý phụ thuộc giá vốn phát sinh từ các giao dịch điều chuyển
             Map<String, BigDecimal> avgCostByKey = determineAverageCost(balanceByKey, transferTransactions);
             //Tính giá trị xuất kho, điều chuyển và tồn cuối kỳ dựa trên giá bình quân đã xác định
-            calculateClosing(context, balanceByKey, transferTransactions, avgCostByKey);
+            calculateClosing(context, balanceByKey, transferTransactions, avgCostByKey, run);
             balanceRepo.saveAll(new ArrayList<>(balanceByKey.values()));
             // run history
             pricingRunService.markSuccess(run.getId(), totalTransactions);
@@ -188,7 +182,8 @@ public class PeriodicPricingService {
             RequestContext context,
             Map<String, PricingPeriodBalance> balanceByKey,
             List<TransferEdge> transfers,
-            Map<String, BigDecimal> avgCostByKey
+            Map<String, BigDecimal> avgCostByKey,
+            PricingRun run
     ) {
 
         Map<String, BigDecimal> transferInAmountByKey = buildTransferInAmount(transfers, avgCostByKey);
@@ -226,6 +221,7 @@ public class PeriodicPricingService {
             balance.setClosingQty(closingQty);
             balance.setClosingAmount(closingAmount);
             balance.setCompanyId(context.getCompanyId());
+            balance.setPricingRunId(run.getId());
         }
     }
 
@@ -244,33 +240,31 @@ public class PeriodicPricingService {
     }
 
     private void normalizedIds(String level, PeriodicCostTransaction tx, PricingPeriodBalance balance) {
-        balance.setSiteId(null);
-        balance.setWarehouseId(null);
-        balance.setLotId(null);
+        balance.setSiteCode(null);
+        balance.setWarehouseCode(null);
+        balance.setLotCode(null);
 
         switch (level) {
-            case "COMPANY" -> balance.setSiteId(0L);
-            case "SITE" -> balance.setSiteId(tx.getSiteId());
+            case "COMPANY" -> balance.setSiteCode(StringUtils.EMPTY);
+            case "SITE" -> balance.setSiteCode(tx.getSiteCode());
             case "WAREHOUSE" -> {
-                balance.setSiteId(tx.getSiteId());
-                balance.setWarehouseId(tx.getWarehouseId());
+                balance.setSiteCode(tx.getSiteCode());
+                balance.setWarehouseCode(tx.getWarehouseCode());
             }
             case "LOT" -> {
-                balance.setSiteId(tx.getSiteId());
-                balance.setWarehouseId(tx.getWarehouseId());
-                balance.setLotId(tx.getLotId());
+                balance.setSiteCode(tx.getSiteCode());
+                balance.setWarehouseCode(tx.getWarehouseCode());
+                balance.setLotCode(tx.getLotCode());
             }
         }
     }
 
     private PricingConfigData getConfig(RequestContext context, YearMonth period) {
         // Chi 1 config hieu luc tại 1 thời điểm
-        Instant businessDate = period.atEndOfMonth()
-                .atTime(LocalTime.MAX)
-                .atZone(DateUtils.DEFAULT_ZONE_ID)
-                .toInstant();
 
-        List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, businessDate);
+        String configPeriod = String.valueOf(period.getYear());
+
+        List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, configPeriod);
 
         if (configs.isEmpty()) {
             throw new BusinessException("No configs found");
@@ -284,6 +278,11 @@ public class PeriodicPricingService {
 
         if (result == null) {
             throw new BusinessException("No config found");
+        }
+
+        // Chi tinh khi config co pp PERIODIC_AVERAGE
+        if (!result.getPricingMethods().contains("PERIODIC_AVERAGE")){
+            throw new BusinessException("Method requires PERIODIC AVERAGE");
         }
 
         return result;
@@ -304,7 +303,7 @@ public class PeriodicPricingService {
         balance.setPricingMethod(ApplicationConstants.PricingMethod.AVERAGE.name());
         balance.setPeriod(period.toString());
 
-        balance.setItemId(tx.getItemId());
+        balance.setItemCode(tx.getItemCode());
         balance.setUnit(tx.getUnit());
 
         if (previous != null) {
@@ -324,6 +323,10 @@ public class PeriodicPricingService {
         balance.setClosingQty(ZERO);
         balance.setClosingAmount(ZERO);
         balance.setAverageCost(ZERO);
+        balance.setTransferInAmount(ZERO);
+        balance.setTransferOutAmount(ZERO);
+        balance.setTransferInQty(ZERO);
+        balance.setTransferOutQty(ZERO);
 
         balance.setCreateBy(context.getRequester());
         balance.setCompanyId(context.getCompanyId());
@@ -387,10 +390,10 @@ public class PeriodicPricingService {
         PeriodicCostTransaction pseudoTx = new PeriodicCostTransaction();
 
         pseudoTx.setUnit(b.getUnit());
-        pseudoTx.setItemId(b.getItemId());
-        pseudoTx.setSiteId(b.getSiteId());
-        pseudoTx.setWarehouseId(b.getWarehouseId());
-        pseudoTx.setLotId(b.getLotId());
+        pseudoTx.setItemCode(b.getItemCode());
+        pseudoTx.setSiteCode(b.getSiteCode());
+        pseudoTx.setWarehouseCode(b.getWarehouseCode());
+        pseudoTx.setLotCode(b.getLotCode());
 
         return buildCostingKey(level, pseudoTx);
     }
@@ -489,7 +492,7 @@ public class PeriodicPricingService {
 
         List<String> violations = new ArrayList<>();
 
-        if (tx.getItemId() == null) {
+        if (tx.getItemCode() == null) {
             violations.add("Item không được để trống");
         }
 
@@ -523,15 +526,15 @@ public class PeriodicPricingService {
             violations.add("Loại giao dịch không được để trống");
         }
 
-        if (tx.getSiteId() == null) {
+        if (tx.getSiteCode() == null) {
             violations.add("SiteId không được để trống");
         }
 
-        if (tx.getWarehouseId() == null) {
+        if (tx.getWarehouseCode() == null) {
             violations.add("WarehouseId không được để trống");
         }
 
-        if (tx.getLotId() == null) {
+        if (tx.getLotCode() == null) {
             violations.add("LotId không được để trống");
         }
 
@@ -552,7 +555,7 @@ public class PeriodicPricingService {
                     PricingValidationError.builder()
                             .transactionId(tx.getTransactionId())
                             .description(tx.getDescription())
-                            .itemId(tx.getItemId())
+                            .itemCode(tx.getItemCode())
                             .errorMessage(String.join("; ", violations))
                             .build()
             );
@@ -589,6 +592,10 @@ public class PeriodicPricingService {
 
         List<TransferEdge> result = new ArrayList<>();
 
+        if ("COMPANY".equals(level)) {
+            return result;
+        }
+
         for (List<LotTransaction> group : grouped.values()) {
 
             LotTransaction source = null;
@@ -612,7 +619,7 @@ public class PeriodicPricingService {
             PeriodicCostTransaction fromSource = new PeriodicCostTransaction(source);
             PeriodicCostTransaction fromTarget = new PeriodicCostTransaction(target);
 
-            edge.setItemId(source.getItemId());
+            edge.setItemCode(source.getItemCode());
 
             // normalize quantity (KHÔNG đổi class nên xử lý tại đây)
             edge.setQuantity(fromSource.getQuantity().abs());
@@ -640,18 +647,18 @@ public class PeriodicPricingService {
         List<Object> parts = new ArrayList<>();
 
         parts.add(tx.getUnit());
-        parts.add(tx.getItemId());
+        parts.add(tx.getItemCode());
 
         if (isInclude(level, "SITE")) {
-            parts.add(tx.getSiteId());
+            parts.add(tx.getSiteCode());
         }
 
         if (isInclude(level, "WAREHOUSE")) {
-            parts.add(tx.getWarehouseId());
+            parts.add(tx.getWarehouseCode());
         }
 
         if (isInclude(level, "LOT")) {
-            parts.add(tx.getLotId());
+            parts.add(tx.getLotCode());
         }
 
         return StringUtils.buildMultiKey(parts.toArray());
@@ -664,18 +671,23 @@ public class PeriodicPricingService {
     private Map<String, BigDecimal> solveTransferAverage(Map<String, PricingPeriodBalance> balances,
                                                          List<TransferEdge> transfers) {
 
+        // Validate transfer có hợp lệ khong để tính toán
+        validateTransferEdges(transfers);
+
         // Gom nhóm các balance theo itemId
-        Map<Long, List<String>> keysByItem = balances.entrySet()
+        Map<String, List<String>> keysByItem = balances.entrySet()
                 .stream()
                 .collect(Collectors
-                        .groupingBy(e -> e.getValue().getItemId(),
+                        .groupingBy(e -> e.getValue().getItemCode(),
                                 Collectors.mapping(Map.Entry::getKey, Collectors.toList())));
 
         // key = balanceKey (site/kho/lô)
         // value = average cost của node đó
         Map<String, BigDecimal> result = new HashMap<>();
 
-        for (Map.Entry<Long, List<String>> entry : keysByItem.entrySet()) {
+        for (Map.Entry<String, List<String>> entry : keysByItem.entrySet()) {
+            // //Đảm bảo mỗi nhóm site/kho có liên quan qua transfer đều có ít nhất một nguồn giá (Opening or Receipt)
+            validateOneItem(entry.getValue(), balances, transfers);
             // Giải bài toán tính giá bình quân cho từng item
             // entry.getValue(): danh sách key của item đó
             // balances: toàn bộ balance để lookup dữ liệu
@@ -878,6 +890,100 @@ public class PeriodicPricingService {
         BigDecimal tmp = b[r1];
         b[r1] = b[r2];
         b[r2] = tmp;
+    }
+
+    private void validateTransferEdges(List<TransferEdge> transfers) {
+
+        if (transfers == null || transfers.isEmpty()) {
+            return;
+        }
+
+        for (TransferEdge edge : transfers) {
+
+            if (edge.getSourceKey() == null
+                    || edge.getTargetKey() == null
+                    || edge.getQuantity() == null
+                    || edge.getQuantity().compareTo(ZERO) <= 0) {
+
+                throw new BusinessException("Invalid transfer edge.");
+            }
+        }
+    }
+
+    private void validateOneItem(
+            List<String> keys,
+            Map<String, PricingPeriodBalance> balances,
+            List<TransferEdge> transfers
+    ) {
+        // Build transfer graph
+        Map<String, Set<String>> graph = new HashMap<>();
+
+        for (String key : keys) {
+            graph.put(key, new HashSet<>());
+        }
+
+        if (transfers != null) {
+
+            for (TransferEdge edge : transfers) {
+
+                // Skip transfer of other items
+                if (!graph.containsKey(edge.getSourceKey())
+                        || !graph.containsKey(edge.getTargetKey())) {
+                    continue;
+                }
+
+                // Connect transfer nodes
+                graph.get(edge.getSourceKey()).add(edge.getTargetKey());
+                graph.get(edge.getTargetKey()).add(edge.getSourceKey());
+            }
+        }
+
+        Set<String> visited = new HashSet<>();
+
+        // Validate each transfer group
+        for (String start : keys) {
+
+            if (!visited.add(start)) {
+                continue;
+            }
+
+            boolean hasSource = false;
+
+            Deque<String> stack = new ArrayDeque<>();
+            stack.push(start);
+
+            while (!stack.isEmpty()) {
+
+                String current = stack.pop();
+
+                PricingPeriodBalance balance = balances.get(current);
+
+                if (balance != null) {
+
+                    // Opening/Receipt is the cost source
+                    BigDecimal sourceQty = nz(balance.getOpeningQty())
+                            .add(nz(balance.getReceiptQty()));
+
+                    if (sourceQty.compareTo(ZERO) > 0) {
+                        hasSource = true;
+                    }
+                }
+
+                // Traverse connected nodes
+                for (String next : graph.getOrDefault(current, Collections.emptySet())) {
+                    if (visited.add(next)) {
+                        stack.push(next);
+                    }
+                }
+            }
+
+            // Every transfer group must have a cost source
+            if (!hasSource) {
+                throw new BusinessException(
+                        "Cannot determine average cost because a connected transfer group has no opening or receipt quantity."
+                );
+            }
+        }
     }
 
 }

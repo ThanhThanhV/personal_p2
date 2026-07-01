@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.dto.response;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
@@ -20,19 +21,23 @@ public class WarehouseStatsResponse {
     @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     private String period;
 
-    /*@JsonFormat(
+    */
+/*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )*/
+    )*//*
+
     @Schema(description = "From ngày")
     Instant fromDate;
 
-    /*@JsonFormat(
+    */
+/*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )*/
+    )*//*
+
     @Schema(description = "To ngày")
     Instant toDate;
 
@@ -47,12 +52,15 @@ public class WarehouseStatsResponse {
     @Schema(description = "Cumulative metrics")
     private List<WarehouseMetricsResponse> cumulativeMetrics;
 
-    /*@JsonFormat(
+    */
+/*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )*/
+    )*//*
+
     @Schema(description = "Generated at")
     Instant generatedAt;
 
 }
+*/

@@ -14,13 +14,15 @@ public class IdCollector {
 
     final Set<Long> recordIds = new HashSet<>();
 
-    final Set<Long> locationIds = new HashSet<>();
+    final Set<String> locationCodes = new HashSet<>();
 
-    final Set<Long> itemIds = new HashSet<>();
+    final Set<String> itemCodes = new HashSet<>();
 
-    final Set<Long> warehouseIds = new HashSet<>();
+    final Set<String> warehouseCodes = new HashSet<>();
 
-    final Set<Long> siteIds = new HashSet<>();
+    final Set<String> siteCodes = new HashSet<>();
+
+    final Set<String> lotCodes = new HashSet<>();
 
     final Set<Long> refIds = new HashSet<>();
 
@@ -50,20 +52,24 @@ public class IdCollector {
         if (ObjectUtils.isNotEmpty(ids)) recordIds.addAll(ids);
     }
 
-    public void addLocationId(Long id) {
-        if (ObjectUtils.isNotEmpty(id)) locationIds.add(id);
+    public void addLocationCode(String code) {
+        if (ObjectUtils.isNotEmpty(code)) locationCodes.add(code);
     }
 
-    public void addItemId(Long id) {
-        if (ObjectUtils.isNotEmpty(id)) itemIds.add(id);
+    public void addItemCode(String code) {
+        if (ObjectUtils.isNotEmpty(code)) itemCodes.add(code);
     }
 
-    public void addWarehouseId(Long id) {
-        if (ObjectUtils.isNotEmpty(id)) warehouseIds.add(id);
+    public void addWarehouseCode(String code) {
+        if (ObjectUtils.isNotEmpty(code)) warehouseCodes.add(code);
     }
 
-    public void addSiteId(Long id) {
-        if (ObjectUtils.isNotEmpty(id)) siteIds.add(id);
+    public void addSiteCode(String code) {
+        if (ObjectUtils.isNotEmpty(code)) siteCodes.add(code);
+    }
+
+    public void addLotCode(String code) {
+        if (ObjectUtils.isNotEmpty(code)) lotCodes.add(code);
     }
 
     public void addRefId(Long refId) {

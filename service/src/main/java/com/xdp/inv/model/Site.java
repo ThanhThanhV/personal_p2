@@ -51,10 +51,13 @@ public class Site extends PersistableEntity<Long> {
 
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
-    private Map<String, List<String>> involves;
+    Map<String, List<String>> involves;
 
     @Builder.Default
-    private String permission = ApplicationConstants.Permission.READ_ONLY.name();
+    String permission = ApplicationConstants.Permission.READ_ONLY.name();
+
+    @Builder.Default
+    Boolean lotRequired = Boolean.FALSE;
 
     public static Site of(RequestContext context, SiteDTO dto) {
         return Site.builder()
@@ -66,6 +69,7 @@ public class Site extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .involves(dto.getInvolves())
                 .permission(dto.getPermission())
+                .lotRequired(dto.getLotRequired())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -85,6 +89,7 @@ public class Site extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .involves(dto.getInvolves())
                 .permission(dto.getPermission())
+                .lotRequired(dto.getLotRequired())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -100,6 +105,7 @@ public class Site extends PersistableEntity<Long> {
         this.setConfig(dto.getConfig());
         this.setInvolves(dto.getInvolves());
         this.setPermission(dto.getPermission());
+        this.setLotRequired(dto.getLotRequired());
         this.setDescription(dto.getDescription());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -111,6 +117,7 @@ public class Site extends PersistableEntity<Long> {
         this.setConfig(Optional.ofNullable(dto.getConfig()).orElse(config));
         this.setInvolves(Optional.ofNullable(dto.getInvolves()).orElse(involves));
         this.setPermission(Optional.ofNullable(dto.getPermission()).orElse(permission));
+        this.setLotRequired(Optional.ofNullable(dto.getLotRequired()).orElse(lotRequired));
         this.setName(dto.getName());
         this.setDescription(dto.getDescription());
         this.setUpdateBy(context.getRequester());
@@ -134,6 +141,7 @@ public class Site extends PersistableEntity<Long> {
                 .description(description)
                 .involves(involves)
                 .permission(permission)
+                .lotRequired(lotRequired)
                 .companyId(getCompanyId())
                 .createBy(getCreateBy())
                 .updateBy(getUpdateBy())

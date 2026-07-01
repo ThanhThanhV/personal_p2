@@ -34,11 +34,11 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             boolean ignoreUpdate,
-            double baseQuantity,
+            BigDecimal baseQuantity,
             String baseUnit,
-            double oldQuantity,
+            BigDecimal oldQuantity,
             String oldUnit,
-            Long oldItemId,
+            String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
     );
 
@@ -71,15 +71,15 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         String configWarehouse;
         Long id = record.getId();
         Long checkId = record.getCheckId();
-        Long itemId = record.getItemId();
-        Long locationId = record.getLocationId();
-        Double quantity = record.getQuantity();
+        String itemCode = record.getItemCode();
+        String locationCode = record.getLocationCode();
+        BigDecimal quantity = record.getQuantity();
 
-        double oldQuantity = 0.0;
+        BigDecimal oldQuantity = BigDecimal.ZERO;
         String oldUnit = null;
-        Long oldItemId = 0L;
+        String oldItemCode = null;
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemId, new ItemDTO());
+        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemCode, new ItemDTO());
         if (ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.item_validate_not_found);
@@ -96,12 +96,12 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         record.setPricingMethod(pricingMethod);
 
         // Resolve siteCode and lotCode
-        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteId());
+        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteCode());
         if (siteDTO != null) {
             record.setSiteCode(siteDTO.getCode());
         }
-        if (record.getLotId() != null) {
-            LotMasterDTO lotDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
+        if (record.getLotCode() != null) {
+            LotMasterDTO lotDTO = refResponse.getLotMasterDTOMap().get(record.getLotCode());
             if (lotDTO != null) {
                 record.setLotCode(lotDTO.getCode());
             }
@@ -110,37 +110,32 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         boolean isMethodLot = Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name());
         boolean ignoreUpdateLot = false;
 
-        Long warehouseId = null;
-        if (ObjectUtils.isEmpty(locationId)) {
+        String warehouseCode = null;
+        WarehouseLocationDTO location = null;
+        if (ObjectUtils.isEmpty(locationCode)) {
             handleInfoMessages(showError, infoMessages, checkId, "location",
                     ApplicationConstants.ValidationCode.warehouse_location_validate_required);
         } else {
-            WarehouseLocationDTO location = refResponse.getWarehouseLocationDTOMap().get(locationId);
+            location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
             if (ObjectUtils.isNotEmpty(location)) {
-                warehouseId = location.getWarehouseId();
-                if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                    handleInfoMessages(showError, infoMessages, checkId, "location",
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                warehouseCode = location.getWarehouseCode();
+                if (location.getLevel() != null && location.getLevel() > 0) {
+                    if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                        handleInfoMessages(showError, infoMessages, checkId, "location",
+                                ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                    }
                 }
                 record.setLocationType(location.getType());
                 record.setLocationCode(location.getCode());
             } else {
-                WarehouseDTO warehouse = refResponse.getWarehouseDTOMap().get(locationId);
-                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
-                    warehouseId = warehouse.getId();
-                    record.setLocationId(warehouseId);
-                    record.setLocationCode(warehouse.getCode());
-                    record.setLocationType(warehouse.getType());
-                } else {
-                    handleInfoMessages(showError, infoMessages, checkId, "location",
-                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                }
+                handleInfoMessages(showError, infoMessages, checkId, "location",
+                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
             }
-            record.setWarehouseId(warehouseId);
+            record.setWarehouseCode(warehouseCode);
         }
 
-        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
+        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
+        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         } else {
@@ -149,18 +144,9 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         configWarehouse = warehouseDTO.getMaxLocationType();
 
-        if (ObjectUtils.isNotEmpty(configWarehouse)) {
-            boolean isSameLocation = Objects.equals(locationId, warehouseId);
-            String targetType = "";
-            if (isSameLocation) {
-                targetType = warehouseDTO.getType();
-            } else {
-                WarehouseLocationDTO locationDTO = refResponse.getWarehouseLocationDTOMap().get(locationId);
-                if (locationDTO != null) {
-                    targetType = locationDTO.getType();
-                }
-            }
-
+        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
+            String targetType = location.getType();
+            boolean isSameLocation = Objects.equals(location.getCode(), warehouseCode);
             String field = isSameLocation ? "warehouse" : "location";
 
             if (!configWarehouse.equalsIgnoreCase(targetType)) {
@@ -184,7 +170,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
             oldQuantity = transaction.getQuantity();
             oldUnit = transaction.getUnit();
-            oldItemId = transaction.getItemId();
+            oldItemCode = transaction.getItemCode();
             transaction.update(context, header.getTransaction(), record);
         }
 
@@ -197,18 +183,27 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Quy doi sang don vi co ban
-        Double baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(0.0);
+        BigDecimal baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(BigDecimal.ZERO);
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService()
-                    .convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+                    .convertQuantity(context, record.getItemCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
             baseUnit = itemDTO.getUnit();
         }
         transaction.setUnitBase(baseUnit);
+        transaction.setBaseQuantity(baseQuantity);
 
-        if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) && baseQuantity <= 0) {
-            handleInfoMessages(showError, infoMessages, checkId, "quantity",
-                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
+        if (ObjectUtils.isNotEmpty(quantity)
+                && (ObjectUtils.isEmpty(baseQuantity)
+                || baseQuantity.compareTo(BigDecimal.ZERO) <= 0)) {
+
+            handleInfoMessages(
+                    showError,
+                    infoMessages,
+                    checkId,
+                    "quantity",
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity
+            );
         }
 
         // Ghi nhan id de thuc hien xoa lot transaction (Khi cap nhap)
@@ -225,9 +220,9 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
                         header, transaction, record.getLotMasterDTOs(), refResponse);
             }
         } else {
-            double remainQuantity = lotService().processUpdateLot(context, showError, infoMessages,
+            BigDecimal remainQuantity = lotService().processUpdateLot(context, showError, infoMessages,
                     transaction, pricingMethod, baseQuantity, header, refResponse);
-            if (remainQuantity > 0) {
+            if (remainQuantity.compareTo(BigDecimal.ZERO) > 0) {
                 handleInfoMessages(showError, infoMessages, id, "remainQuantity",
                         ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
             }
@@ -239,7 +234,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         // Goi hook de lop con xu ly them
         afterProcess(
                 context, showError, record, transaction, refResponse, ignoreUpdateLot, baseQuantity, baseUnit,
-                oldQuantity, oldUnit, oldItemId, infoMessages
+                oldQuantity, oldUnit, oldItemCode, infoMessages
         );
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi

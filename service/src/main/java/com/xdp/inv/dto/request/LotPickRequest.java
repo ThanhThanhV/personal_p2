@@ -1,20 +1,18 @@
 package com.xdp.inv.dto.request;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
-@Data
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
@@ -22,27 +20,38 @@ import java.util.List;
 public class LotPickRequest {
 
     @Schema(description = "ID inv đầu phiếu")
-    private Long invHeaderId;
+    Long invHeaderId;
+
     @Schema(description = "ID transaction")
-    private Long transactionId;
-    @Schema(description = "ID vật tư / hàng hóa")
-    private Long itemId;
-    @Schema(description = "ID kho hàng")
-    private Long warehouseId;
-    @Schema(description = "ID nhà máy / chi nhánh")
-    private Long siteId;
+    Long transactionId;
+
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
+
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
+
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
     @Schema(description = "Số lượng giao dịch")
-    private Double quantity;
+    BigDecimal quantity;
+
     @Schema(description = "Đơn giá vốn vật tư")
-    private Double unitCost;
+    BigDecimal unitCost;
+
     @Schema(description = "Đơn vị tính giao dịch")
-    private String unit;
-    private String transCode; // GI-SO, GI-PROD, etc.
+    String unit;
+
+    String transCode; // GI-SO, GI-PROD, etc.
+
     @Schema(description = "Reason")
-    private String reason;
+    String reason;
+
     @Schema(description = "Pick items")
-    private List<LotPickItem> pickItems;
-    private String allocationMethod; // FIFO, LIFO, FEFO, AVERAGE
+    List<LotPickItem> pickItems;
+
+    String allocationMethod; // FIFO, LIFO, FEFO, AVERAGE
 
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
@@ -53,12 +62,12 @@ public class LotPickRequest {
 
     public static LotPickRequest pickGoodsReceiver(InvHeader header, InvTransaction transaction, Item item, List<LotPickItem> pickItems) {
         return LotPickRequest.builder()
-                .itemId(item.getId())
+                .itemCode(item.getCode())
                 .invHeaderId(header.getId())
                 .transactionId(transaction.getId())
                 .pickExpiredDate(header.getExpiredDate())
-                .siteId(transaction.getSiteId())
-                .warehouseId(transaction.getWarehouseId())
+                .siteCode(transaction.getSiteCode())
+                .warehouseCode(transaction.getWarehouseCode())
                 .quantity(transaction.getQuantity())
                 .allocationMethod(item.getPricingMethod())
                 .unit(transaction.getUnit())

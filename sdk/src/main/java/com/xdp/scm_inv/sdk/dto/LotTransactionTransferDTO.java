@@ -5,6 +5,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
+
 @Setter
 @Getter
 @SuperBuilder
@@ -25,26 +27,14 @@ public class LotTransactionTransferDTO {
     String refCode;
 
     // Nha may dieu chuyen den
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
-
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
     // Kho dieu chuyen den
-    @Deprecated
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
-
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
 
     // ID cua Vi tri trong Kho
-    @Deprecated
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId;
-
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;
 
@@ -56,9 +46,9 @@ public class LotTransactionTransferDTO {
     String unit;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @Schema(description = "Đơn giá vốn vật tư")
-    Double unitCost;
+    BigDecimal unitCost;
 
 }

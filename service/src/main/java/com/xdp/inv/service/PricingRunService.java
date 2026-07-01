@@ -1,14 +1,20 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.config.PricingValidationError;
+import com.xdp.inv.dto.filter.PricingBalanceFilter;
+import com.xdp.inv.dto.response.PricingBalanceResponse;
+import com.xdp.inv.dto.response.PricingRunErrorResponse;
+import com.xdp.inv.dto.response.PricingRunResponse;
 import com.xdp.inv.model.PricingRun;
 import com.xdp.inv.model.PricingRunError;
+import com.xdp.inv.repository.PricingPeriodBalanceRepo;
 import com.xdp.inv.repository.PricingRunErrorRepo;
 import com.xdp.inv.repository.PricingRunRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,22 +22,62 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class PricingRunService {
     private final PricingRunRepo pricingRunRepo;
     private final PricingRunErrorRepo pricingRunErrorRepo;
+    private final PricingPeriodBalanceRepo balanceRepo;
+
+    private static final String RUN_CODE_PREFIX = "RUN";
+    private static final DateTimeFormatter PERIOD_FORMATTER = DateTimeFormatter.ofPattern("yyyyMM");
+
+    public Page<PricingRunErrorResponse> findErrorById(RequestContext context, Long pricingRunId, Pageable pageable) {
+        PricingRun run = pricingRunRepo.findByIdAndCompanyId(pricingRunId, context.getCompanyId())
+                .orElseThrow(() -> new BusinessException("Pricing run not found"));
+        return pricingRunErrorRepo.findByPricingRunIdAndCompanyId(run.getId(), context.getCompanyId(), pageable);
+    }
+
+    public Page<PricingBalanceResponse> findBalanceById(RequestContext context, Long pricingRunId,
+                                                        PricingBalanceFilter search, Pageable pageable) {
+        search.normalized();
+        return balanceRepo.findByPricingRunIdAndCompanyId(pricingRunId, context.getCompanyId(), search, pageable);
+    }
+
+    public Page<PricingRunResponse> findByCompanyId(RequestContext context, Pageable pageable) {
+        return pricingRunRepo.findByCompanyId(context.getCompanyId(), pageable);
+    }
+
+    public PricingRunResponse findByCompanyIdAndPeriod(RequestContext context, YearMonth period) {
+        Optional<PricingRun> existingRun = pricingRunRepo
+                .findTopByPeriodAndCompanyId(period.toString(), context.getCompanyId());
+        return existingRun.map(PricingRun::toDto).orElse(new PricingRunResponse());
+    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public PricingRun createRun(
+    public PricingRun getRun(
             RequestContext context,
             Long pricingConfigId,
             YearMonth period,
             String triggerType
     ) {
+        // Check existing run by config + period
+        Optional<PricingRun> existingRun = pricingRunRepo
+                .findTopByPeriodAndCompanyId(period.toString(), context.getCompanyId());
+
+        if (existingRun.isPresent()) {
+            PricingRun pricingRun = existingRun.get();
+            pricingRun.setState("RUNNING");
+            pricingRun.setUpdateBy(context.getRequester());
+            return pricingRun;
+        }
+
         PricingRun run = new PricingRun();
+        run.setCode(generateCode(period));
         run.setPricingConfigId(pricingConfigId);
         run.setPeriod(period.toString());
         run.setState("RUNNING");
@@ -53,10 +99,13 @@ public class PricingRunService {
                 .orElseThrow(() -> new BusinessException("PricingRun not found"));
         Instant now = Instant.now();
         run.setState("SUCCESS");
+        run.setFailureType("");
         run.setFinishedAt(now);
         run.setDurationMs(Duration.between(run.getStartedAt(), now).toMillis());
         run.setTotalTransactions(totalTransactions);
         pricingRunRepo.save(run);
+
+        deleteOldErrors(run);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -93,7 +142,20 @@ public class PricingRunService {
         run.setFinishedAt(now);
         run.setDurationMs(Duration.between(run.getStartedAt(), now).toMillis());
         run.setTotalTransactions(totalTransactions);
-        run.setErrorMessage("SYSTEM ERROR, please contact system administrator");
         pricingRunRepo.save(run);
+        PricingRunError error = PricingRunError.builder()
+                .pricingRunId(run.getId())
+                .companyId(run.getCompanyId())
+                .errorMessage(ex.getMessage())
+                .build();
+        pricingRunErrorRepo.save(error);
+    }
+
+    private void deleteOldErrors(PricingRun run){
+        pricingRunErrorRepo.deleteByPricingRunIdAndCompanyId(run.getId(), run.getCompanyId());
+    }
+
+    private String generateCode(YearMonth period) {
+        return RUN_CODE_PREFIX + "-" + period.format(PERIOD_FORMATTER);
     }
 }

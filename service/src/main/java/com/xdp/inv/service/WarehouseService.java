@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.response.LocationResolved;
 import com.xdp.inv.dto.response.WarehouseFlatNode;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
@@ -8,7 +7,6 @@ import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.repository.custom.WarehouseCustomRepo;
@@ -21,6 +19,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -55,11 +54,7 @@ public class WarehouseService {
 
     final WarehouseClient warehouseClient;
 
-    final WarehouseLocationService warehouseLocationService;
-
     final WarehouseLocationRepo warehouseLocationRepo;
-
-    final SiteRepo siteRepo;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseDTO dto) {
@@ -75,7 +70,7 @@ public class WarehouseService {
         if (StringUtils.isEmpty(dto.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_name_required);
         }
-        if (ObjectUtils.isEmpty(dto.getSiteId())) {
+        if (ObjectUtils.isEmpty(dto.getSiteCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_site_required);
         }
 
@@ -91,11 +86,11 @@ public class WarehouseService {
         }
 
         // Validate Site config
-        validateConfigSite(context, dto.getSiteId(), "warehouse");
+        validateConfigSite(context, dto.getSiteCode(), "warehouse");
     }
 
-    private void validateConfigSite(RequestContext context, Long siteId, String checkType) {
-        Site site = siteService.findById(context, siteId);
+    private void validateConfigSite(RequestContext context, String siteCode, String checkType) {
+        Site site = siteService.findByCode(context, siteCode);
         Map<String, Object> warehouseConfig = SiteService.normalizeWarehouseConfig(site);
         ApplicationConstants.WarehouseType maxType = ApplicationConstants.WarehouseType.fromValue(
                 warehouseConfig.get("maxType").toString()
@@ -152,6 +147,11 @@ public class WarehouseService {
         warehouse.changeStatus(context, status);
         Warehouse warehouseUpdated = repo.save(warehouse);
         sendWareHouseEvent(context, warehouseUpdated, ApplicationConstants.CMD_CREATE);
+
+        // Sync Cache
+        WarehouseDTO warehouseDTO = MapperUtils.copy(warehouseUpdated, new WarehouseDTO());
+        warehouseClient.putCache(context, List.of(warehouseDTO));
+
         return warehouse;
     }
 
@@ -231,6 +231,14 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
+    public Stream<Warehouse> findWarehouseByCodes(RequestContext context, Set<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return Stream.empty();
+        }
+        return repo.findByCompanyIdAndCodeIn(context.getCompanyId(), codes);
+    }
+
+    @Transactional(readOnly = true)
     public List<WarehouseDTO> getBySiteIds(RequestContext context, Set<Long> siteIds) {
         try (Stream<WarehouseDTO> stream = repo.getBySiteIds(context.getCompanyId(), siteIds)) {
             return stream.toList();
@@ -238,8 +246,8 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<Warehouse> findBySiteId(RequestContext context, Long siteId, Integer status) {
-        return repo.findByCompanyIdAndSiteIdAndStatus(context.getCompanyId(), siteId, status).toList();
+    public List<Warehouse> findBySiteCode(RequestContext context, String siteCode, Integer status) {
+        return repo.findByCompanyIdAndSiteCodeAndStatus(context.getCompanyId(), siteCode, status).toList();
     }
 
     @Transactional(readOnly = true)
@@ -253,8 +261,8 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Warehouse> searchBySiteId(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
-        return repo.searchBySiteId(context.getCompanyId(), siteId, search.getKeyword(), search.getStatus(), pageable);
+    public Page<Warehouse> searchBySiteCode(RequestContext context, String siteCode, BasicSearch search, Pageable pageable) {
+        return repo.searchBySiteCode(context.getCompanyId(), siteCode, search.getKeyword(), search.getStatus(), pageable);
     }
 
     @Transactional(readOnly = true)
@@ -311,184 +319,127 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public Stream<WarehouseResponse> findWarehouseByIds(RequestContext context, Set<Long> findIds) {
-        return warehouseLocationService.findWarehouseByIds(context, findIds);
-    }
-
-    @Transactional(readOnly = true)
-    public Stream<WarehouseResponse> findPathNameByIds(
-            RequestContext context,
-            Set<Long> findIds
-    ) {
-        return warehouseLocationService.findPathNameByIds(context, findIds);
-    }
-
-    public Map<Long, LocationResolved> buildLocationMap(Long companyId) {
-        return warehouseLocationService.buildLocationMap(companyId);
-    }
-
-    @Transactional(readOnly = true)
     public List<Warehouse> findBySiteIdIn(RequestContext context, List<Long> siteId, Integer status) {
         return repo.findByCompanyIdAndSiteIdInAndStatus(context.getCompanyId(), siteId, status).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<WarehouseFlatNode> getWarehouseTree(RequestContext context, Long siteId, String search) {
+    public List<WarehouseFlatNode> getWarehouseTree(RequestContext context, WarehouseSearch search) {
         Long companyId = context.getCompanyId();
 
-        // 1. Fetch active Sites to map siteCode/siteName
-        List<Site> sites;
-        if (siteId != null) {
-            sites = siteRepo.findByCompanyIdAndId(companyId, siteId).stream()
-                    .filter(s -> s.getStatus() != null && s.getStatus() == 1)
-                    .toList();
-        } else {
-            sites = siteRepo.findByCompanyId(companyId).stream()
-                    .filter(s -> s.getStatus() != null && s.getStatus() == 1)
-                    .toList();
-        }
+        String keyword = StringUtils.trimToNull(search.getKeyword());
+        boolean hasSearch = !keyword.contains("#");
 
-        Map<Long, Site> sitesMap = sites.stream()
-                .collect(Collectors.toMap(Site::getId, Function.identity()));
+        Set<String> searchSiteCodes = search.resolveSiteCodes();
+        boolean hasSiteCodes = searchSiteCodes != null && !searchSiteCodes.isEmpty();
 
-        // 2. Fetch active Warehouses
         List<Warehouse> warehouses;
-        if (siteId != null) {
-            warehouses = repo.findByCompanyIdAndSiteId(companyId, siteId).stream()
-                    .filter(w -> w.getStatus() != null && w.getStatus() == 1)
-                    .toList();
+        if (hasSiteCodes) {
+            try (Stream<Warehouse> stream = repo.findByCompanyIdAndSiteCodeInAndStatus(companyId, new ArrayList<>(searchSiteCodes), 1)) {
+                warehouses = stream.toList();
+            }
         } else {
-            warehouses = repo.findByCompanyId(companyId).stream()
-                    .filter(w -> w.getStatus() != null && w.getStatus() == 1)
-                    .toList();
+            warehouses = repo.findByCompanyIdAndStatus(companyId, 1);
         }
 
-        Map<Long, Warehouse> warehousesMap = warehouses.stream()
-                .collect(Collectors.toMap(Warehouse::getId, Function.identity()));
+        if (warehouses.isEmpty()) {
+            return Collections.emptyList();
+        }
 
-        boolean hasSearch = StringUtils.isNotBlank(search);
-        Set<Long> keptWarehouseIds = new HashSet<>();
-        Map<Long, WarehouseLocation> locationsMap = new HashMap<>();
+        Set<String> siteCodes = warehouses.stream()
+                .map(Warehouse::getSiteCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, SiteDTO> sitesMap = siteService.getByCodes(context, siteCodes).stream()
+                .collect(Collectors.toMap(SiteDTO::getCode, Function.identity(), (s1, s2) -> s1));
+
+        // Luôn loại bỏ warehouse thuộc site inactive
+        warehouses = warehouses.stream()
+                .filter(w -> {
+                    SiteDTO site = sitesMap.get(w.getSiteCode());
+                    return site != null && Objects.equals(site.getStatus(), 1);
+                })
+                .toList();
+
+        if (warehouses.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Map<String, Warehouse> warehouseMap = warehouses.stream()
+                .collect(Collectors.toMap(Warehouse::getCode, Function.identity(), (w1, w2) -> w1));
+
+        Set<String> warehouseCodes = warehouseMap.keySet();
+
+        Map<Long, WarehouseLocation> locationsMap;
+        Set<String> keptWarehouseCodes = new HashSet<>();
 
         if (hasSearch) {
-            String keyword = search.trim();
+            String kw = keyword.toLowerCase();
 
-            // Match warehouses
             for (Warehouse w : warehouses) {
-                String code = w.getCode() != null ? w.getCode().toLowerCase() : "";
-                String name = w.getName() != null ? w.getName().toLowerCase() : "";
-                String kw = keyword.toLowerCase();
+                String code = StringUtils.defaultString(w.getCode()).toLowerCase();
+                String name = StringUtils.defaultString(w.getName()).toLowerCase();
+
                 if (code.contains(kw) || name.contains(kw)) {
-                    keptWarehouseIds.add(w.getId());
+                    keptWarehouseCodes.add(w.getCode());
                 }
             }
 
-            // Match locations directly from DB
-            Set<Long> warehouseIds = warehouses.stream().map(Warehouse::getId).collect(Collectors.toSet());
-            List<WarehouseLocation> matchedLocations = warehouseLocationRepo.findMatchedLocations(
-                    companyId,
-                    warehouseIds,
-                    !warehouseIds.isEmpty(),
-                    keyword
-            );
+            locationsMap = loadMatchedLocationsWithParents(companyId, warehouseCodes, keyword);
 
-            for (WarehouseLocation wl : matchedLocations) {
-                locationsMap.put(wl.getId(), wl);
-            }
-
-            // Batch load all ancestors up to warehouse
-            Set<Long> parentIdsToLoad = new HashSet<>();
-            for (WarehouseLocation wl : matchedLocations) {
-                if (wl.getParentId() != null && !wl.getParentId().equals(0L)) {
-                    parentIdsToLoad.add(wl.getParentId());
-                }
-            }
-
-            int depth = 0;
-            while (!parentIdsToLoad.isEmpty() && depth < 20) {
-                depth++;
-                parentIdsToLoad.removeIf(locationsMap::containsKey);
-                if (parentIdsToLoad.isEmpty()) {
-                    break;
-                }
-
-                List<WarehouseLocation> parents = warehouseLocationRepo.findAllByCompanyIdAndIdIn(companyId, parentIdsToLoad);
-                for (WarehouseLocation p : parents) {
-                    locationsMap.put(p.getId(), p);
-                }
-
-                Set<Long> nextParentIds = new HashSet<>();
-                for (WarehouseLocation p : parents) {
-                    if (p.getParentId() != null && !p.getParentId().equals(0L)) {
-                        nextParentIds.add(p.getParentId());
-                    }
-                }
-                parentIdsToLoad = nextParentIds;
-            }
-
-            // Collect warehouseIds from matched/ancestor locations
             for (WarehouseLocation wl : locationsMap.values()) {
-                if (wl.getWarehouseId() != null) {
-                    keptWarehouseIds.add(wl.getWarehouseId());
+                if (wl.getWarehouseCode() != null && warehouseMap.containsKey(wl.getWarehouseCode())) {
+                    keptWarehouseCodes.add(wl.getWarehouseCode());
                 }
             }
         } else {
-            // No search: fetch all active locations
-            List<WarehouseLocation> locations;
-            if (siteId != null) {
-                Set<Long> warehouseIds = warehouses.stream().map(Warehouse::getId).collect(Collectors.toSet());
-                if (warehouseIds.isEmpty()) {
-                    locations = Collections.emptyList();
-                } else {
-                    locations = warehouseLocationRepo.findByCompanyIdAndWarehouseIdIn(companyId, warehouseIds).stream()
-                            .filter(loc -> loc.getStatus() != null && loc.getStatus() == 1)
-                            .toList();
-                }
+            if (search.getLazy()) {
+                // Lazy Loading mode: Do not load any locations initially, only return root warehouses
+                locationsMap = new HashMap<>();
             } else {
-                locations = warehouseLocationRepo.findByCompanyId(companyId).stream()
-                        .filter(loc -> loc.getStatus() != null && loc.getStatus() == 1)
-                        .toList();
+                // Full Load mode: Load all active locations under these warehouses
+                locationsMap = warehouseLocationRepo
+                        .findByCompanyIdAndWarehouseCodeIn(companyId, warehouseCodes)
+                        .stream()
+                        .filter(loc -> Objects.equals(loc.getStatus(), 1))
+                        .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
             }
-
-            locationsMap = locations.stream()
-                    .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
         }
 
         List<WarehouseFlatNode> result = new ArrayList<>();
 
-        // Add Warehouses (Roots, parentId = 0L)
         for (Warehouse w : warehouses) {
-            if (!hasSearch || keptWarehouseIds.contains(w.getId())) {
-                Site site = sitesMap.get(w.getSiteId());
-                String siteCode = site != null ? site.getCode() : "";
-                String siteName = site != null ? site.getName() : "";
-
-                result.add(WarehouseFlatNode.builder()
-                        .id(w.getId())
-                        .code(w.getCode())
-                        .name(w.getName())
-                        .type("warehouse")
-                        .parentId(0L)
-                        .siteId(w.getSiteId())
-                        .siteCode(siteCode)
-                        .siteName(siteName)
-                        .maxLocationType(w.getMaxLocationType())
-                        .status(w.getStatus())
-                        .build());
+            if (hasSearch && !keptWarehouseCodes.contains(w.getCode())) {
+                continue;
             }
+
+            SiteDTO site = sitesMap.get(w.getSiteCode());
+
+            result.add(WarehouseFlatNode.builder()
+                    .id(w.getId())
+                    .code(w.getCode())
+                    .name(w.getName())
+                    .type("warehouse")
+                    .parentCode("#")
+                    .siteCode(site != null ? site.getCode() : "")
+                    .siteName(site != null ? site.getName() : "")
+                    .maxLocationType(w.getMaxLocationType())
+                    .status(w.getStatus())
+                    .build());
         }
 
-        // Add Locations
         for (WarehouseLocation wl : locationsMap.values()) {
-            Warehouse wh = warehousesMap.get(wl.getWarehouseId());
-            Long locSiteId = wh != null ? wh.getSiteId() : null;
-            Site site = locSiteId != null ? sitesMap.get(locSiteId) : null;
-            String siteCode = site != null ? site.getCode() : "";
-            String siteName = site != null ? site.getName() : "";
+            Warehouse wh = warehouseMap.get(wl.getWarehouseCode());
+            if (wh == null) {
+                continue;
+            }
 
-            Long parentId = wl.getParentId();
-            if (parentId == null || parentId.equals(0L)) {
-                parentId = wl.getWarehouseId();
+            SiteDTO site = sitesMap.get(wh.getSiteCode());
+
+            String parentCode = wl.getParentCode();
+            if (StringUtils.isEmpty(parentCode)) {
+                parentCode = wh.getCode();
             }
 
             result.add(WarehouseFlatNode.builder()
@@ -496,14 +447,63 @@ public class WarehouseService {
                     .code(wl.getCode())
                     .name(wl.getName())
                     .type(wl.getType())
-                    .parentId(parentId)
-                    .siteId(locSiteId)
-                    .siteCode(siteCode)
-                    .siteName(siteName)
+                    .parentCode(parentCode)
+                    .siteCode(site != null ? site.getCode() : "")
+                    .siteName(site != null ? site.getName() : "")
                     .status(wl.getStatus())
                     .build());
         }
 
         return result;
     }
+
+    private Map<Long, WarehouseLocation> loadMatchedLocationsWithParents(
+            Long companyId,
+            Set<String> warehouseCodes,
+            String keyword
+    ) {
+        if (warehouseCodes == null || warehouseCodes.isEmpty()) {
+            return new HashMap<>();
+        }
+
+        Map<Long, WarehouseLocation> result = new HashMap<>();
+
+        List<WarehouseLocation> matchedLocations =
+                warehouseLocationRepo.findMatchedLocations(companyId, warehouseCodes, true, keyword);
+
+        matchedLocations.stream()
+                .filter(loc -> Objects.equals(loc.getStatus(), 1))
+                .forEach(loc -> result.put(loc.getId(), loc));
+
+        Set<String> parentCodes = matchedLocations.stream()
+                .map(WarehouseLocation::getParentCode)
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+
+        int depth = 0;
+        while (!parentCodes.isEmpty() && depth++ < 20) {
+            Set<String> loadedCodes = result.values().stream()
+                    .map(WarehouseLocation::getCode)
+                    .collect(Collectors.toSet());
+            parentCodes.removeIf(loadedCodes::contains);
+            if (parentCodes.isEmpty()) {
+                break;
+            }
+
+            List<WarehouseLocation> parents =
+                    warehouseLocationRepo.findByCompanyIdAndCodeIn(companyId, parentCodes);
+
+            parents.stream()
+                    .filter(loc -> Objects.equals(loc.getStatus(), 1))
+                    .forEach(loc -> result.put(loc.getId(), loc));
+
+            parentCodes = parents.stream()
+                    .map(WarehouseLocation::getParentCode)
+                    .filter(StringUtils::isNotEmpty)
+                    .collect(Collectors.toSet());
+        }
+
+        return result;
+    }
+
 }

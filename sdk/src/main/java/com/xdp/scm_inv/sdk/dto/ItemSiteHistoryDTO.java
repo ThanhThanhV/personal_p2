@@ -10,6 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -29,16 +30,8 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
 
     String type; // Type tu LOT (available, po, so, etc.)
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
-
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
-
-    @Deprecated
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
@@ -50,19 +43,19 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
     String unit;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    Double available;
+    BigDecimal available;
 
     @Schema(description = "Last giá vốn")
-    Double lastCost;
+    BigDecimal lastCost;
 
     @Schema(description = "Average giá vốn")
-    Double averageCost;
+    BigDecimal averageCost;
 
     @Schema(description = "Giá tiêu chuẩn")
-    Double standardCost;
+    BigDecimal standardCost;
 
     @Schema(description = "Week")
     String week;
@@ -79,16 +72,14 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
     @Schema(description = "Old data")
     Map<String, Object> oldData;
 
-    public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, String siteCode, Long itemId, String itemCode, Long invHeaderId,
-                              String type, String unit, Double quantity, Double available, Double lastCost, Double averageCost,
-                              Double standardCost, String week, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
+    public ItemSiteHistoryDTO(Long id, Long itemSiteId, String siteCode, String itemCode, Long invHeaderId,
+                              String type, String unit, BigDecimal quantity, BigDecimal available, BigDecimal lastCost, BigDecimal averageCost,
+                              BigDecimal standardCost, String week, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
                               Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                               String updateBy, Long version, Integer status) {
         this.id = id;
         this.itemSiteId = itemSiteId;
-        this.siteId = siteId;
         this.siteCode = siteCode;
-        this.itemId = itemId;
         this.itemCode = itemCode;
         this.invHeaderId = invHeaderId;
         this.type = type;

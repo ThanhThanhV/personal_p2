@@ -1,15 +1,16 @@
 package com.xdp.inv.handler.transaction.gi;
 
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,11 +39,11 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             boolean ignoreUpdate,
-            double baseQuantity,
+            BigDecimal baseQuantity,
             String baseUnit,
-            double oldQuantity,
+            BigDecimal oldQuantity,
             String oldUnit,
-            Long oldItemId,
+            String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         if (ignoreUpdate) {
@@ -81,9 +82,9 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
         outputDTO.setRefCode(baseDTO.getRefCode());
         outputDTO.setRefHeaderCode(baseDTO.getRefHeaderCode());
 
-        /*ItemDTO itemDTO = refResponse.getItemDTOMap().get(inputDTO.getItemId());
+        /*ItemDTO itemDTO = refResponse.getItemDTOMap().get(inputDTO.getItemCode());
         ItemDTO oldItemDTO = refResponse.getItemDTOMap().get(oldItemId);
-        ItemDTO soItemDTO = refResponse.getItemDTOMap().get(baseDTO.getItemId());*/
+        ItemDTO soItemDTO = refResponse.getItemDTOMap().get(baseDTO.getItemCode());*/
 
         /*double baseNewQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, inputDTO.getUnit(), inputDTO.getQuantity());
         double baseOldQuantity = BaseTransactionHandler.convertToBaseQuantity(oldItemDTO, oldUnit, oldQuantity);

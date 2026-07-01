@@ -20,8 +20,8 @@ import java.util.Optional;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class TransactionRequest {
 
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
 
     @Schema(description = "Transaction mã")
     String transactionCode;
@@ -32,14 +32,14 @@ public class TransactionRequest {
     @Schema(description = "Ngày giao dịch")
     LocalDateTime transDate;
 
-    @Schema(description = "ID lô hàng")
-    Long lotId;
+    @Schema(description = "Mã lô hàng")
+    String lotCode;
 
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
 
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
 
     @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
@@ -67,13 +67,13 @@ public class TransactionRequest {
 
     public static TransactionRequest convertDTO(InvHeaderResponse response) {
         return TransactionRequest.builder()
-                .itemId(response.getItemId())
+                .itemCode(response.getItemCode())
                 .transactionCode(response.getTransactionCode())
                 .documentNumber(response.getDocumentNo())
                 .transDate(response.getTransDate())
-                .lotId(response.getLotId())
-                .siteId(response.getSiteId())
-                .warehouseId(response.getWarehouseId())
+                .lotCode(response.getLotCode())
+                .siteCode(response.getSiteCode())
+                .warehouseCode(response.getWarehouseCode())
                 .quantity(response.getQuantity())
                 .unitCost(Optional.ofNullable(response.getUnitCost()).orElse(BigDecimal.ZERO))
                 .amount(response.getTotalAmount())
@@ -89,16 +89,16 @@ public class TransactionRequest {
     public static TransactionRequest convertDTO(Object[] row) {
         TransactionRequest dto = new TransactionRequest();
         try {
-            dto.setItemId(((Number) row[0]).longValue());
+            dto.setItemCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 0));
             dto.setTransactionCode((String) row[1]);
             dto.setDocumentNumber((String) row[2]);
 
             // Xử lý ngày tháng
             dto.setTransDate(com.xdp.inv.utils.RowMapperUtils.getDateTime(row, 3));
 
-            dto.setLotId(row[4] != null ? ((Number) row[4]).longValue() : null);
-            dto.setSiteId(row[5] != null ? ((Number) row[5]).longValue() : null);
-            dto.setWarehouseId(row[6] != null ? ((Number) row[6]).longValue() : null);
+            dto.setLotCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 4));
+            dto.setSiteCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 5));
+            dto.setWarehouseCode(com.xdp.inv.utils.RowMapperUtils.getString(row, 6));
 
             // Xử lý số
             dto.setQuantity(convertToBigDecimal(row[7]));

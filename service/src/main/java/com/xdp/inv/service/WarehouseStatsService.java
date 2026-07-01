@@ -147,7 +147,7 @@ public class WarehouseStatsService {
 
         // Group by item and type for cumulative calculation
         Map<String, List<WarehouseMetrics>> metricsByItemAndType = existingMetrics.stream()
-                .collect(Collectors.groupingBy(metric -> metric.getItemId() + "_" + metric.getType()));
+                .collect(Collectors.groupingBy(metric -> metric.getItemCode() + "_" + metric.getType()));
 
         // Calculate cumulative values
         List<WarehouseMetrics> cumulativeMetrics = new ArrayList<>();
@@ -732,9 +732,9 @@ public class WarehouseStatsService {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(1)
-                .siteId(firstMetric.getSiteId())
-                .warehouseId(firstMetric.getWarehouseId())
-                .itemId(firstMetric.getItemId())
+                .siteId(firstMetric.getSiteCode())
+                .warehouseId(firstMetric.getWarehouseCode())
+                .itemId(firstMetric.getItemCode())
                 .period(period)
                 .type(firstMetric.getType())
                 .scope("YTD") // Year-to-Instant cumulative
@@ -800,9 +800,9 @@ public class WarehouseStatsService {
     private WarehouseMetricsResponse convertToMetricsResponse(WarehouseMetrics metrics) {
         return WarehouseMetricsResponse.builder()
                 .id(metrics.getId())
-                .siteId(metrics.getSiteId())
-                .warehouseId(metrics.getWarehouseId())
-                .itemId(metrics.getItemId())
+                .siteId(metrics.getSiteCode())
+                .warehouseId(metrics.getWarehouseCode())
+                .itemId(metrics.getItemCode())
                 .period(metrics.getPeriod())
                 .type(metrics.getType())
                 .scope(metrics.getScope())
@@ -904,7 +904,7 @@ public class WarehouseStatsService {
     private List<WarehouseTransactionStatsResponse> calculateTransactionStats(List<WarehouseTransactionStatsDTO> transactions) {
         return transactions.stream()
                 .collect(Collectors.groupingBy(
-                        t -> t.getItemId() + "_" + getTransactionType(t),
+                        t -> t.getItemCode() + "_" + getTransactionType(t),
                         Collectors.toList()
                 ))
                 .entrySet()
@@ -922,7 +922,7 @@ public class WarehouseStatsService {
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
                     return WarehouseTransactionStatsResponse.builder()
-                            .itemId(first.getItemId())
+                            .itemId(first.getItemCode())
                             .itemCode(first.getItemCode())
                             .transactionType(getTransactionType(first))
                             .totalQuantity(totalQuantity)

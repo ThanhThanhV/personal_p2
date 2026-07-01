@@ -48,7 +48,7 @@ public class StatisticService {
         // Lấy tất cả lot active và group theo itemId và unit
         Map<String, List<LotWarehouseStatistic>> lotGroupedByItemAndUnit = lotMasterRepo
                 .getAllLotActive(context.getCompanyId(), siteId, warehouseId)
-                .collect(Collectors.groupingBy(lot -> lot.getItemId() + "_" + lot.getUnit()));
+                .collect(Collectors.groupingBy(lot -> lot.getItemCode() + "_" + lot.getUnit()));
 
         log.info("Found {} item-unit combinations to process", lotGroupedByItemAndUnit.size());
         List<ItemWarehouse> itemWarehouses = new ArrayList<>();
@@ -56,7 +56,7 @@ public class StatisticService {
         // Xử lý từng item-unit combination
         lotGroupedByItemAndUnit.forEach((itemUnitKey, lots) -> {
             try {
-                Long itemId = lots.get(0).getItemId();
+                Long itemId = lots.get(0).getItemCode();
                 String unit = lots.get(0).getUnit();
 
                 String itemCode = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemId)
@@ -214,7 +214,7 @@ public class StatisticService {
     private void calculateQuantities(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
         // Log để debug dữ liệu đầu vào
         log.debug("Calculating quantities for ItemSite item {} unit {}: {} lots",
-                itemSite.getItemId(), itemSite.getUnit(), lots.size());
+                itemSite.getItemCode(), itemSite.getUnit(), lots.size());
 
         // Tính tổng available (onHand) - tất cả lot có available > 0
         double totalAvailable = lots.stream()
@@ -238,7 +238,7 @@ public class StatisticService {
 
         // Log thông tin để debug
         log.debug("Item {} unit {} - Available: {}, OnPO: {}, OnSO: {}",
-                itemSite.getItemId(), itemSite.getUnit(), totalAvailable, totalOnPO, totalOnSO);
+                itemSite.getItemCode(), itemSite.getUnit(), totalAvailable, totalOnPO, totalOnSO);
 
         // Tính tổng cho các type khác (nếu có)
         Map<String, Double> otherTypes = lots.stream()
@@ -264,7 +264,7 @@ public class StatisticService {
         // Log các type khác để debug
         if (!otherTypes.isEmpty()) {
             log.debug("Found other types for item {} unit {}: {}",
-                    itemSite.getItemId(), itemSite.getUnit(), otherTypes);
+                    itemSite.getItemCode(), itemSite.getUnit(), otherTypes);
         }
     }
 
@@ -404,7 +404,7 @@ public class StatisticService {
         log.debug("Processing lots for item {} unit {}: {} lots", itemId, unit, lots.size());
         for (LotWarehouseStatistic lot : lots) {
             log.debug("Lot: type={}, available={}, itemId={}, unit={}",
-                    lot.getType(), lot.getAvailable(), lot.getItemId(), lot.getUnit());
+                    lot.getType(), lot.getAvailable(), lot.getItemCode(), lot.getUnit());
         }
 
         // Tính tổng available (tất cả lot có available > 0) - đây là onHand thực tế

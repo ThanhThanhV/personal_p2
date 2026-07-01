@@ -58,13 +58,12 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         // co the lay configWarehouse tu record neu can
-        //String configWarehouse = record.getConfigWarehouse();
+        String configWarehouse = "";
         Long id = record.getId();
         Long checkId = record.getCheckId();
-        Long itemId = record.getItemId();
-        Long warehouseId = record.getWarehouseId();
+        String itemCode = record.getItemCode();
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemId, new ItemDTO());
+        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemCode, new ItemDTO());
         if (ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.item_validate_not_found);
@@ -80,10 +79,70 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         boolean ignoreUpdateLot = false;
 
-        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
+        // Resolve location and warehouse
+        String locationCode = record.getLocationCode();
+        String warehouseCode;
+        String locationType;
+        WarehouseLocationDTO location;
+
+        if (ObjectUtils.isEmpty(locationCode)) {
+            handleInfoMessages(showError, infoMessages, checkId, "location",
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_required);
+            return;
+        } else {
+            location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
+            if (ObjectUtils.isNotEmpty(location)) {
+                warehouseCode = location.getWarehouseCode();
+                if (location.getLevel() != null && location.getLevel() > 0) {
+                    if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                        handleInfoMessages(showError, infoMessages, checkId, "location",
+                                ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                    }
+                }
+                locationType = location.getType();
+                locationCode = location.getCode();
+            } else {
+                WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().get(locationCode);
+                if (ObjectUtils.isNotEmpty(warehouseDTO)) {
+                    warehouseCode = warehouseDTO.getCode();
+                    locationCode = warehouseDTO.getCode();
+                    locationType = Optional.ofNullable(warehouseDTO.getType())
+                            .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
+                } else {
+                    handleInfoMessages(showError, infoMessages, checkId, "location",
+                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+                    return;
+                }
+            }
+            record.setWarehouseCode(warehouseCode);
+            record.setLocationCode(locationCode);
+            record.setLocationType(locationType);
+        }
+
+        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
+        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+            return;
+        } else {
+            record.setWarehouseCode(warehouseDTO.getCode());
+        }
+
+        record.setSiteCode(warehouseDTO.getSiteCode());
+        configWarehouse = warehouseDTO.getMaxLocationType();
+
+        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
+            String targetType = location.getType();
+            boolean isSameLocation = Objects.equals(location.getCode(), warehouseCode);
+            String field = isSameLocation ? "warehouse" : "location";
+
+            if (!configWarehouse.equalsIgnoreCase(targetType)) {
+                handleInfoMessages(
+                        showError, infoMessages, checkId, field,
+                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,
+                        configWarehouse
+                );
+            }
         }
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
@@ -93,7 +152,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         } else {
             String oldKey = buildTransactionKey(transaction);
             String newKey = buildTransactionKey(record);
-            ignoreUpdateLot = oldKey.equals(newKey) && Objects.equals(transaction.getLotId(), record.getLotId()) && Objects.equals(transaction.getQuantity(), record.getQuantity());
+            ignoreUpdateLot = oldKey.equals(newKey) && Objects.equals(transaction.getLotCode(), record.getLotCode()) && Objects.equals(transaction.getQuantity(), record.getQuantity());
 
             transaction.update(context, header.getTransaction(), record);
         }
@@ -108,16 +167,17 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         // Quy doi sang don vi co ban
-        Double baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(0.0);
+        BigDecimal baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(BigDecimal.ZERO);
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService()
-                    .convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+                    .convertQuantity(context, itemDTO.getCode(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
             baseUnit = itemDTO.getUnit();
         }
         transaction.setUnitBase(baseUnit);
+        transaction.setBaseQuantity(baseQuantity);
 
-        if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity < 0) {
+        if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity.compareTo(BigDecimal.ZERO) < 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
         }
@@ -130,8 +190,11 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         if (!ignoreUpdateLot) {
+            LotMasterDTO existingLot = refResponse.getLotMasterDTOMap().get(record.getLotCode());
+            Long lotId = existingLot != null ? existingLot.getId() : null;
             LotMasterDTO lotMasterDTO = LotMasterDTO.builder()
-                    .id(record.getLotId())
+                    .id(lotId)
+                    .code(record.getLotCode())
                     .quantity(baseQuantity)
                     .unitCost(record.getUnitCost())
                     .status(ApplicationConstants.STATUS_ACTIVE)
@@ -146,7 +209,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         invAccountingService().processInvAccounting(context, header, transaction, refResponse);
 
         // Xu lu so tien
-        // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
+        // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotCode());
         // calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
         // Do khong dung 2 ham ben tren de tinh toan ---> Nen se nhan du lieu FE truyen vao
         transaction.setTotalAmount(record.getTotalAmount());
@@ -181,12 +244,12 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
 
         // Thong tin nhap
-        double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
-        BigDecimal inputUnitCost = BigDecimal.valueOf(Optional.ofNullable(transaction.getUnitCost()).orElse(0.0));
+        BigDecimal inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal inputUnitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(BigDecimal.ZERO);
 
         // Lay thong tin goc
-        double lotAvailable = Optional.ofNullable(lotMasterDTO.getOldAvailable()).orElse(lotMasterDTO.getAvailable()); // So luong ton
-        BigDecimal lotUnitCost = BigDecimal.valueOf(lotMasterDTO.getUnitCost());   // Don gia goc
+        BigDecimal lotAvailable = Optional.ofNullable(lotMasterDTO.getOldAvailable()).orElse(lotMasterDTO.getAvailable()); // So luong ton
+        BigDecimal lotUnitCost = lotMasterDTO.getUnitCost();   // Don gia goc
 
         boolean invalid = (increase && inputUnitCost.compareTo(BigDecimal.ZERO) != 0)
                 ? inputUnitCost.compareTo(lotUnitCost) <= 0   // Tang ---> Phai lon hon
@@ -203,7 +266,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         // Gia tri dieu chinh tu so luong
-        BigDecimal valueAdjustQuantity = lotUnitCost.multiply(BigDecimal.valueOf(inputQuantity));
+        BigDecimal valueAdjustQuantity = lotUnitCost.multiply(inputQuantity);
 
         // Don gia dieu chinh ---> Neu inputUnitCost = 0 thì thi lay lotUnitCost
         BigDecimal adjustUnitCost = inputUnitCost.compareTo(BigDecimal.ZERO) == 0 ? lotUnitCost : inputUnitCost;
@@ -212,7 +275,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         BigDecimal newUnitCost = adjustUnitCost.subtract(lotUnitCost).abs();
 
         // So luong nhap moi
-        double newQuantity = lotAvailable + (inputQuantity * (increase ? 1 : -1));
+        BigDecimal operand = increase ? inputQuantity : inputQuantity.negate();
+        BigDecimal newQuantity = lotAvailable.add(operand);
 
         // Gia tri dieu chinh
         BigDecimal adjustDiffAmount = transaction.getAdjustDiffAmount();
@@ -222,21 +286,20 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             // DC Giam: lotUnitCost - (adjustDiffAmount / (lotAvailable - inputQuantity))
 
             // Dieu kien tang giam
-            int adjustFactor = increase ? 1 : -1;
+            BigDecimal adjustFactor = increase ? BigDecimal.ONE : BigDecimal.ONE.negate();
 
-            BigDecimal totalAvailable = BigDecimal.valueOf(lotAvailable)
-                    .add(BigDecimal.valueOf(inputQuantity)
-                            .multiply(BigDecimal.valueOf(adjustFactor)));
+            BigDecimal totalAvailable = lotAvailable
+                    .add(inputQuantity.multiply(adjustFactor));
 
             BigDecimal costPerUnit = adjustDiffAmount
                     .divide(totalAvailable, 10, RoundingMode.HALF_UP);
 
             BigDecimal unitCostAfterAdjust =
-                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)));
+                    lotUnitCost.add(costPerUnit.multiply(adjustFactor));
 
-            transaction.setUnitCost(unitCostAfterAdjust.doubleValue());
+            transaction.setUnitCost(unitCostAfterAdjust);
         } else {
-            adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
+            adjustDiffAmount = newUnitCost.multiply(newQuantity).abs();
         }
 
         // Tong gia tri

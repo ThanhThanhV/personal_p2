@@ -27,9 +27,9 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             ItemDTO itemDTO,
-            double oldQuantity,
+            BigDecimal oldQuantity,
             String oldUnit,
-            Long oldItemId,
+            String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
     );
 
@@ -50,19 +50,19 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         String configWarehouse;
         Long id = record.getId();
         Long checkId = record.getCheckId();
-        Long itemId = record.getItemId();
-        Long locationId = record.getLocationId();
-        Double quantity = record.getQuantity();
+        String itemCode = record.getItemCode();
+        String locationCode = record.getLocationCode();
+        BigDecimal quantity = record.getQuantity();
 
         if (ObjectUtils.isEmpty(quantity)) {
             return;
         }
 
-        Long oldItemId = null;
+        String oldItemCode = null;
         String oldUnit = null;
-        double oldQuantity = 0.0;
+        BigDecimal oldQuantity = BigDecimal.ZERO;
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().get(itemId);
+        ItemDTO itemDTO = refResponse.getItemDTOMap().get(itemCode);
         if (ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "item",
@@ -78,49 +78,32 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
 
-        // Resolve siteCode and lotCode
-        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteId());
-        if (siteDTO != null) {
-            record.setSiteCode(siteDTO.getCode());
-        }
-        if (record.getLotId() != null) {
-            LotMasterDTO lotDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
-            if (lotDTO != null) {
-                record.setLotCode(lotDTO.getCode());
-            }
-        }
-
-        Long warehouseId = null;
-        if (ObjectUtils.isEmpty(locationId)) {
+        String warehouseCode = null;
+        WarehouseLocationDTO location = null;
+        if (ObjectUtils.isEmpty(locationCode)) {
             handleInfoMessages(showError, infoMessages, checkId, "location",
                     ApplicationConstants.ValidationCode.warehouse_location_validate_required);
         } else {
-            WarehouseLocationDTO location = refResponse.getWarehouseLocationDTOMap().get(locationId);
+            location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
             if (ObjectUtils.isNotEmpty(location)) {
-                warehouseId = location.getWarehouseId();
-                if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                    handleInfoMessages(showError, infoMessages, checkId, "location",
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                warehouseCode = location.getWarehouseCode();
+                if (location.getLevel() != null && location.getLevel() > 0) {
+                    if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                        handleInfoMessages(showError, infoMessages, checkId, "location",
+                                ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                    }
                 }
                 record.setLocationType(location.getType());
                 record.setLocationCode(location.getCode());
             } else {
-                WarehouseDTO warehouse = refResponse.getWarehouseDTOMap().get(locationId);
-                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
-                    warehouseId = warehouse.getId();
-                    record.setLocationId(warehouseId);
-                    record.setLocationCode(warehouse.getCode());
-                    record.setLocationType(warehouse.getType());
-                } else {
-                    handleInfoMessages(showError, infoMessages, checkId, "location",
-                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                }
+                handleInfoMessages(showError, infoMessages, checkId, "location",
+                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
             }
-            record.setWarehouseId(warehouseId);
+            record.setWarehouseCode(warehouseCode);
         }
 
-        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
+        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
+        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         } else {
@@ -129,18 +112,9 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
         configWarehouse = warehouseDTO.getMaxLocationType();
 
-        if (ObjectUtils.isNotEmpty(configWarehouse)) {
-            boolean isSameLocation = Objects.equals(locationId, warehouseId);
-            String targetType = "";
-            if (isSameLocation) {
-                targetType = warehouseDTO.getType();
-            } else {
-                WarehouseLocationDTO locationDTO = refResponse.getWarehouseLocationDTOMap().get(locationId);
-                if (locationDTO != null) {
-                    targetType = locationDTO.getType();
-                }
-            }
-
+        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
+            String targetType = location.getType();
+            boolean isSameLocation = Objects.equals(location.getCode(), warehouseCode);
             String field = isSameLocation ? "warehouse" : "location";
 
             if (!configWarehouse.equalsIgnoreCase(targetType)) {
@@ -159,7 +133,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
             transaction = InvTransactionDTO.create(context, header.getTransaction(), record);
         } else {
-            oldItemId = transaction.getItemId();
+            oldItemCode = transaction.getItemCode();
             oldQuantity = transaction.getQuantity();
             oldUnit = transaction.getUnit();
 
@@ -167,7 +141,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
         transaction.setCheckId(checkId);
 
-        if (ObjectUtils.isEmpty(transaction.getWarehouseId())) {
+        if (ObjectUtils.isEmpty(transaction.getWarehouseCode())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_code_required
@@ -180,7 +154,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         // Goi hook de lop con xu ly them
         afterProcess(
                 context, showError, record, transaction, refResponse, itemDTO,
-                oldQuantity, oldUnit, oldItemId, infoMessages
+                oldQuantity, oldUnit, oldItemCode, infoMessages
         );
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi

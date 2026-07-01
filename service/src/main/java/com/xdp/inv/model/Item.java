@@ -15,6 +15,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Entity
@@ -88,9 +89,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     // Tai khoan hoach toan
     String accountId;
 
-    Double lastCost;
+    BigDecimal lastCost;
 
-    Double standardCost;
+    BigDecimal standardCost;
 
     // Hang hoa luu kho (Mac dinh la False)
     Boolean stock;
@@ -103,6 +104,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     // Quy cach dong kien
     String size;
+
+    // Khối lượng tịnh (kg)
+    Double netWeight;
 
     // Ma vat tu
     String oldMaterialNumber;
@@ -123,6 +127,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .pricingMethod(request.getPricingMethod())
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
+                .netWeight(request.getNetWeight())
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus()).build();
     }
 
@@ -152,6 +157,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .grossWeight(dto.getGrossWeight())
                 .weightUnit(dto.getWeightUnit())
                 .size(dto.getSize())
+                .netWeight(dto.getNetWeight())
                 .oldMaterialNumber(dto.getOldMaterialNumber())
                 .vendorId(dto.getVendorId())
                 .orgId(dto.getOrgId())
@@ -204,6 +210,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGrossWeight(request.getGrossWeight());
         this.setWeightUnit(request.getWeightUnit());
         this.setSize(request.getSize());
+        this.setNetWeight(request.getNetWeight());
         this.setOldMaterialNumber(request.getOldMaterialNumber());
         this.setVendorId(request.getVendorId());
         this.setOrgId(request.getOrgId());
@@ -251,6 +258,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .grossWeight(getGrossWeight())
                 .weightUnit(getWeightUnit())
                 .size(getSize())
+                .netWeight(getNetWeight())
                 .oldMaterialNumber(getOldMaterialNumber())
                 .vendorId(getVendorId())
                 .orgId(getOrgId())
@@ -266,7 +274,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     }
 
     public ItemDTO toItemDto(List<ItemExchange> exchanges) {
-        List<ItemExchangeDTO> itemExchangeDTOs = exchanges.stream().map(ItemExchange::toItemExchangeDto).toList();
+        List<ItemExchangeDTO> itemExchangeDTOs = exchanges.stream().map(ItemExchange::toItemExchangeDTO).toList();
         return fromExchangeDTO(itemExchangeDTOs);
     }
 

@@ -16,10 +16,10 @@ import lombok.NoArgsConstructor;
 public class LotCloseRequest {
     
     /**
-     * ID của lot cần đóng
+     * Mã của lot cần đóng
      */
-    @Schema(description = "ID lô hàng")
-    private Long lotId;
+    @Schema(description = "Mã lô hàng")
+    private String lotCode;
     
     /**
      * Lý do đóng lot
@@ -39,4 +39,3 @@ public class LotCloseRequest {
     @Schema(description = "Close ngày")
     private String closeDate;
 }
-

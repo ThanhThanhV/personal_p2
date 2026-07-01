@@ -13,6 +13,7 @@ import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 
 import java.util.Map;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -112,14 +113,14 @@ public class ItemWarehouseController {
 
     @GetMapping("/find-by-item")
     @ActionMapping(action = Permission.VIEW)
-    ResponseEntity<?> findByItemId(
+    ResponseEntity<?> findByItemCode(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Param ItemId") @RequestParam(value = "itemId") Long itemId,
+            @Parameter(description = "Param ItemCode") @RequestParam(value = "itemCode") String itemCode,
             @Parameter(description = "Param Status") @RequestParam(value = "status", defaultValue = "-1") Integer status
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.findByItemId(RequestContext.of(cid, uid), itemId, status));
+            return ResponseUtils.handlerSuccess(service.findByItemCode(RequestContext.of(cid, uid), itemCode, status));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -203,31 +204,31 @@ public class ItemWarehouseController {
         }
     }
 
-    @PostMapping("/list-warehouse-ids")
-    @Operation(summary = "List item warehouse data, one row per distinct warehouseId",
-            description = "Returns full ItemWarehouseDTO data, deduplicated by warehouseId. companyId is taken from the 'cid' header.")
+    @PostMapping("/list-warehouse-codes")
+    @Operation(summary = "List item warehouse data, one row per distinct warehouseCode",
+            description = "Returns full ItemWarehouseDTO data, deduplicated by warehouseCode. companyId is taken from the 'cid' header.")
     @ActionMapping(action = Permission.VIEW)
-    ResponseEntity<?> listWarehouseIds(
+    ResponseEntity<?> listWarehouseCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.listWarehouseIds(RequestContext.of(cid, uid)));
+            return ResponseUtils.handlerSuccess(service.listWarehouseCodes(RequestContext.of(cid, uid)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
-    @PostMapping("/list-item-ids")
-    @Operation(summary = "List item warehouse data, one row per distinct itemId",
-            description = "Returns full ItemWarehouseDTO data, deduplicated by itemId. companyId is taken from the 'cid' header.")
+    @PostMapping("/list-item-codes")
+    @Operation(summary = "List item warehouse data, one row per distinct itemCode",
+            description = "Returns full ItemWarehouseDTO data, deduplicated by itemCode. companyId is taken from the 'cid' header.")
     @ActionMapping(action = Permission.VIEW)
-    ResponseEntity<?> listItemIds(
+    ResponseEntity<?> listItemCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.listItemIds(RequestContext.of(cid, uid)));
+            return ResponseUtils.handlerSuccess(service.listItemCodes(RequestContext.of(cid, uid)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

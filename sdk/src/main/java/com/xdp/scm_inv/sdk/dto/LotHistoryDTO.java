@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
@@ -35,36 +36,17 @@ public class LotHistoryDTO extends XDPBaseDTO {
     @Schema(description = "ID inv transaction")
     Long invTransactionId;
 
-    @Schema(description = "ID lô hàng master")
-    Long lotMasterId;
-
-    @Deprecated
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
-
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
-
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
-
-    @Deprecated
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
 
     @Schema(description = "Kho mã")
     String warehouseCode;
 
     @Schema(description = "Kho tên")
     String warehouseName;
-
-    @Deprecated
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId;
 
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;
@@ -101,11 +83,11 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
     @Builder.Default
     @Schema(description = "Số lượng giao dịch")
-    Double quantity = 0D;
+    BigDecimal quantity = BigDecimal.ZERO;
 
     @Builder.Default
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    Double available = 0D;
+    BigDecimal available = BigDecimal.ZERO;
 
     @Schema(description = "Transaction tham chiếu")
     String transactionRef;
@@ -115,7 +97,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
     @Builder.Default
     @Schema(description = "Đơn giá vốn vật tư")
-    Double unitCost = 0D;
+    BigDecimal unitCost = BigDecimal.ZERO;
 
     // Total amount = unitCost * quantity
     @Schema(description = "Tổng giá trị / Tổng số tiền")
@@ -149,15 +131,10 @@ public class LotHistoryDTO extends XDPBaseDTO {
         LotHistoryDTO historyDTO = MapperUtils.copy(lotMasterDTO, new LotHistoryDTO());
 
         historyDTO.setId(SnowflakeId.getInstance().nextId());
-        historyDTO.setLotMasterId(lotMasterDTO.getId());
         historyDTO.setLotCode(lotMasterDTO.getCode());
-        historyDTO.setItemId(lotMasterDTO.getItemId());
         historyDTO.setItemCode(lotMasterDTO.getItemCode());
-        historyDTO.setSiteId(lotMasterDTO.getSiteId());
         historyDTO.setSiteCode(lotMasterDTO.getSiteCode());
-        historyDTO.setWarehouseId(lotMasterDTO.getWarehouseId());
         historyDTO.setWarehouseCode(lotMasterDTO.getWarehouseCode());
-        historyDTO.setLocationId(lotMasterDTO.getLocationId());
         historyDTO.setLocationCode(lotMasterDTO.getLocationCode());
         historyDTO.setLocationType(lotMasterDTO.getLocationType());
         historyDTO.setParentId(lotMasterDTO.getId());
@@ -176,7 +153,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
                 TransactionType.GI.name()
                         .equalsIgnoreCase(invHeaderDTO.getTransaction());
 
-        double unitCost = resolveUnitCost(lotMasterDTO, ignoreUnitCost).doubleValue();
+        BigDecimal unitCost = resolveUnitCost(lotMasterDTO, ignoreUnitCost);
         historyDTO.setUnitCost(unitCost);
 
         historyDTO.setStatus(STATE_ACTIVE);
@@ -192,18 +169,18 @@ public class LotHistoryDTO extends XDPBaseDTO {
             LotMasterDTO lotMasterDTO,
             InvHeaderDTO invHeaderDTO,
             Long invTransactionId,
-            Double quantity,
+            BigDecimal quantity,
             String command
     ) {
         LotHistoryDTO historyDTO = initHistory(
                 lotMasterDTO, invHeaderDTO, invTransactionId, command
         );
 
-        double unitCost = historyDTO.getUnitCost();
+        BigDecimal unitCost = historyDTO.getUnitCost();
 
         historyDTO.setQuantity(quantity);
         historyDTO.setAvailable(lotMasterDTO.getAvailable());
-        historyDTO.setTotalAmount(BigDecimal.valueOf(quantity * unitCost));
+        historyDTO.setTotalAmount(quantity.multiply(unitCost != null ? unitCost : BigDecimal.ZERO));
 
         return historyDTO;
     }
@@ -212,19 +189,19 @@ public class LotHistoryDTO extends XDPBaseDTO {
             LotMasterDTO lotMasterDTO,
             InvHeaderDTO invHeaderDTO,
             Long invTransactionId,
-            Double quantity,
+            BigDecimal quantity,
             String command
     ) {
         LotHistoryDTO historyDTO = initHistory(
                 lotMasterDTO, invHeaderDTO, invTransactionId, command
         );
 
-        double unitCost = historyDTO.getUnitCost();
-        double available = lotMasterDTO.getAvailable();
+        BigDecimal unitCost = historyDTO.getUnitCost();
+        BigDecimal available = lotMasterDTO.getAvailable();
 
         historyDTO.setQuantity(quantity);
         historyDTO.setAvailable(available);
-        historyDTO.setTotalAmount(BigDecimal.valueOf(quantity * unitCost));
+        historyDTO.setTotalAmount(quantity.multiply(unitCost != null ? unitCost : BigDecimal.ZERO));
 
         return historyDTO;
     }
@@ -234,17 +211,16 @@ public class LotHistoryDTO extends XDPBaseDTO {
             boolean ignoreUnitCost
     ) {
         if (ObjectUtils.isNotEmpty(lotMasterDTO.getUnitCost())) {
-            return BigDecimal.valueOf(lotMasterDTO.getUnitCost());
+            return lotMasterDTO.getUnitCost();
         }
 
         BigDecimal totalAmount =
                 Optional.ofNullable(lotMasterDTO.getTotalAmount())
                         .orElse(BigDecimal.ZERO);
 
-        BigDecimal available =
-                BigDecimal.valueOf(
-                        Math.max(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D), 1D)
-                );
+        BigDecimal available = Optional.ofNullable(lotMasterDTO.getAvailable())
+                .orElse(BigDecimal.ZERO)
+                .max(BigDecimal.ONE);
 
         BigDecimal unitCost = totalAmount.divide(
                 available,
@@ -252,7 +228,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
         );
 
         if (!ignoreUnitCost) {
-            lotMasterDTO.setUnitCost(unitCost.doubleValue());
+            lotMasterDTO.setUnitCost(unitCost);
         }
 
         return unitCost;
@@ -288,7 +264,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
             LotMasterDTO oldDTO,
             InvHeaderDTO invHeaderDTO,
             T transaction,
-            double quantity,
+            BigDecimal quantity,
             String command
     ) {
         LotHistoryDTO historyDTO = buildCancel(newDTO, invHeaderDTO, transaction.getId(), quantity, command);

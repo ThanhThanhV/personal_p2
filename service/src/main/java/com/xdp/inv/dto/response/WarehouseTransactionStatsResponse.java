@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,3 +27,4 @@ public class WarehouseTransactionStatsResponse {
     @Schema(description = "Transaction count")
     private Long transactionCount;
 }
+*/

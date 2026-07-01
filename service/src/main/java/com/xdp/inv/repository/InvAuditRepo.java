@@ -28,9 +28,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.period AS period,
                     ia.fromDate AS fromDate,
                     ia.toDate AS toDate,
-                    ia.warehouseId AS warehouseId,
+                    null AS warehouseId,
                     ia.warehouseCode AS warehouseCode,
-                    ia.siteId AS siteId,
+                    null AS siteId,
                     ia.siteCode AS siteCode,
                     ia.purpose AS purpose,
                     ia.description AS description,
@@ -43,15 +43,13 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.updateBy AS updateBy,
                     ia.modifiedDate AS modifiedDate
                 FROM InvAudit ia
-                LEFT JOIN Involve i ON i.entityId = ia.id AND i.role = 'admin'
+                LEFT JOIN Involve i ON i.entityCode = ia.code AND i.role = 'admin'
                 WHERE ia.companyId = :cid
                   AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))
                   AND (CAST(:fromDate AS timestamp) IS NULL OR ia.fromDate >= :fromDate)
                   AND (CAST(:toDate AS timestamp) IS NULL OR ia.toDate <= :toDate)
-                  AND (-1 = :siteId OR ia.siteId = :siteId)
                   AND ('#' = :siteCode OR ia.siteCode = :siteCode)
-                  AND (-1 = :warehouseId OR ia.warehouseId = :warehouseId)
                   AND ('#' = :warehouseCode OR ia.warehouseCode = :warehouseCode)
                   AND ('#' IN :creators OR ia.createBy IN :creators)
                   AND (-1 = :status OR ia.status = :status)
@@ -59,10 +57,10 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                        (EXISTS (
                             SELECT 1
                             FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
+                            JOIN Site s ON s.code = i.entityCode
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
-                            	AND (i.entityId = ia.siteId)
+                            	AND (s.code = ia.siteCode)
                             	AND i.involveId = :uid
                             	AND (
                             		i.role = 'admin'
@@ -89,13 +87,11 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                 )
                 ORDER BY ia.createDate DESC
             """)
-    Page<InvAuditResponse> searchAll(
+    Page<InvAuditResponse> search(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("code") String code,
-            @Param("siteId") Long siteId,
             @Param("siteCode") String siteCode,
-            @Param("warehouseId") Long warehouseId,
             @Param("warehouseCode") String warehouseCode,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
@@ -113,9 +109,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.period AS period,
                     ia.fromDate AS fromDate,
                     ia.toDate AS toDate,
-                    ia.warehouseId AS warehouseId,
+                    null AS warehouseId,
                     ia.warehouseCode AS warehouseCode,
-                    ia.siteId AS siteId,
+                    null AS siteId,
                     ia.siteCode AS siteCode,
                     ia.purpose AS purpose,
                     ia.description AS description,
@@ -128,15 +124,13 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.updateBy AS updateBy,
                     ia.modifiedDate AS modifiedDate
                 FROM InvAudit ia
-                LEFT JOIN Involve i ON i.entityId = ia.id AND i.role = 'admin'
+                LEFT JOIN Involve i ON i.entityCode = ia.code AND i.role = 'admin'
                 WHERE ia.companyId = :cid
                   AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))
                   AND (CAST(:fromDate AS timestamp) IS NULL OR ia.fromDate >= :fromDate)
                   AND (CAST(:toDate AS timestamp) IS NULL OR ia.toDate <= :toDate)
-                  AND (-1 = :siteId OR ia.siteId = :siteId)
                   AND ('#' = :siteCode OR ia.siteCode = :siteCode)
-                  AND (-1 = :warehouseId OR ia.warehouseId = :warehouseId)
                   AND ('#' = :warehouseCode OR ia.warehouseCode = :warehouseCode)
                   AND ('#' IN :creators OR ia.createBy IN :creators)
                   AND (-1 = :status OR ia.status = :status)
@@ -164,9 +158,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("code") String code,
-            @Param("siteId") Long siteId,
             @Param("siteCode") String siteCode,
-            @Param("warehouseId") Long warehouseId,
             @Param("warehouseCode") String warehouseCode,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
@@ -214,10 +206,10 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                        (EXISTS (
                             SELECT 1
                             FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
+                            JOIN Site s ON s.code = i.entityCode
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
-                            	AND (i.entityId = ia.siteId)
+                            	AND (i.entityCode = ia.siteCode)
                             	AND i.involveId = :uid
                             	AND (
                             		i.role = 'admin'

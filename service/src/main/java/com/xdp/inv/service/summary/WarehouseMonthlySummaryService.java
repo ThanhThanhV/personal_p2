@@ -133,10 +133,10 @@ public class WarehouseMonthlySummaryService {
                     k -> WarehouseMonthlySummary.builder()
                             .companyId(cid)
                             .monthDate(monthDate)
-                            .siteId(k.siteId())
-                            .warehouseId(k.warehouseId())
-                            .locationId(k.locationId())
-                            .itemId(k.itemId())
+                            .siteCode(k.siteCode())
+                            .warehouseCode(k.warehouseCode())
+                            .locationCode(k.locationCode())
+                            .itemCode(k.itemCode())
                             .build()
             );
 
@@ -300,10 +300,10 @@ public class WarehouseMonthlySummaryService {
             WarehouseMonthlySummaryDTO dto,
             WarehouseSummaryKey key
     ) {
-        dto.setSiteId(key.siteId());
-        dto.setWarehouseId(key.warehouseId());
-        dto.setLocationId(key.locationId());
-        dto.setItemId(key.itemId());
+        dto.setSiteCode(key.siteCode());
+        dto.setWarehouseCode(key.warehouseCode());
+        dto.setLocationCode(key.locationCode());
+        dto.setItemCode(key.itemCode());
     }
 
     private WarehouseMonthlySummaryRecord buildBalance(
@@ -345,14 +345,10 @@ public class WarehouseMonthlySummaryService {
 
         return new WarehouseMonthlySummaryRecord(
                 cid,
-                key.siteId(),
-                period.getSiteCode() != null ? period.getSiteCode() : (opening.getSiteCode() != null ? opening.getSiteCode() : (base != null ? base.getSiteCode() : null)),
-                key.warehouseId(),
-                period.getWarehouseCode() != null ? period.getWarehouseCode() : (opening.getWarehouseCode() != null ? opening.getWarehouseCode() : (base != null ? base.getWarehouseCode() : null)),
-                key.locationId(),
-                period.getLocationCode() != null ? period.getLocationCode() : (opening.getLocationCode() != null ? opening.getLocationCode() : (base != null ? base.getLocationCode() : null)),
-                key.itemId(),
-                period.getItemCode() != null ? period.getItemCode() : (opening.getItemCode() != null ? opening.getItemCode() : (base != null ? base.getItemCode() : null)),
+                key.siteCode(),
+                key.warehouseCode(),
+                key.locationCode(),
+                key.itemCode(),
                 resolveUnit(period, opening, base),
 
                 openingQty,
@@ -448,57 +444,57 @@ public class WarehouseMonthlySummaryService {
 
     public record WarehouseSummaryKey(
             Long companyId,
-            Long siteId,
-            Long warehouseId,
-            Long locationId,
-            Long itemId
+            String siteCode,
+            String warehouseCode,
+            String locationCode,
+            String itemCode
     ) {
 
         public static WarehouseSummaryKey of(
                 Long companyId,
-                Long siteId,
-                Long warehouseId,
-                Long locationId,
-                Long itemId
+                String siteCode,
+                String warehouseCode,
+                String locationCode,
+                String itemCode
         ) {
             return new WarehouseSummaryKey(
                     companyId,
-                    siteId,
-                    warehouseId,
-                    locationId != null ? locationId : warehouseId,
-                    itemId
+                    siteCode,
+                    warehouseCode,
+                    locationCode != null ? locationCode : warehouseCode,
+                    itemCode
             );
         }
 
         public static WarehouseSummaryKey from(WarehouseMonthlySummary s) {
             return of(
                     s.getCompanyId(),
-                    s.getSiteId(),
-                    s.getWarehouseId(),
-                    s.getLocationId(),
-                    s.getItemId()
+                    s.getSiteCode(),
+                    s.getWarehouseCode(),
+                    s.getLocationCode(),
+                    s.getItemCode()
             );
         }
 
         public static WarehouseSummaryKey from(WarehouseMonthlyQtyProjection p) {
             return of(
                     p.getCompanyId(),
-                    p.getSiteId(),
-                    p.getWarehouseId(),
-                    p.getLocationId(),
-                    p.getItemId()
+                    p.getSiteCode(),
+                    p.getWarehouseCode(),
+                    p.getLocationCode(),
+                    p.getItemCode()
             );
         }
 
         public static WarehouseSummaryKey from(WarehouseMonthlyAmountProjection p) {
             return of(
                     p.getCompanyId(),
-                    p.getSiteId(),
-                    p.getWarehouseId(),
-                    p.getLocationId(),
-                    p.getItemId()
-            );
+                    p.getSiteCode(),
+                    p.getWarehouseCode(),
+                    p.getLocationCode(),
+                    p.getItemCode()
+                );
+            }
         }
-    }
 
 }

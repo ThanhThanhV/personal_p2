@@ -1,8 +1,8 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.cache.CacheId;
 import com.xdp.scm_inv.sdk.cache.CacheIndex;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -17,23 +17,18 @@ import java.time.Instant;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
 
-    @Deprecated
-    @Schema(description = "ID Kho cha / Kho tổng")
-    Long warehouseId;
-
     @Schema(description = "Mã Kho cha / Kho tổng")
     String warehouseCode;
 
-    @Builder.Default
-    @Schema(description = "ID cấp cha (Vị trí cha)")
-    Long parentId = 0L;
-
-    @CacheIndex(name = "code", priority = 10)
-    @Schema(description = "Mã vị trí")
-    String code;
-
     @Schema(description = "Tên vị trí")
     String name;
+
+    @Override
+    @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã vị trí")
+    public String getCode() {
+        return super.getCode();
+    }
 
     @Schema(description = "Loại vị trí (ZONE, RACK, ROW, BIN, etc.)")
     String type;
@@ -90,17 +85,17 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
-    public WarehouseLocationDTO(Long id, String code, String name, String type, Long warehouseId, Long parentId, Integer status) {
+    public WarehouseLocationDTO(Long id, String code, String name, String type, String warehouseCode, String parentCode, Integer status) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.type = type;
-        this.warehouseId = warehouseId;
-        this.parentId = parentId;
+        this.warehouseCode = warehouseCode;
+        this.parentCode = parentCode;
         this.status = status;
     }
 
-    public WarehouseLocationDTO(Long id, String code, String name, String type, Long warehouseId, Long parentId,
+    public WarehouseLocationDTO(Long id, String code, String name, String type, String warehouseCode, String parentCode,
                                 String pathCode, String pathName, Integer level, String description,
                                 Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                 String updateBy, Long version, Integer status) {
@@ -108,12 +103,13 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
         this.code = code;
         this.name = name;
         this.type = type;
-        this.warehouseId = warehouseId;
-        this.parentId = parentId;
+        this.warehouseCode = warehouseCode;
+        this.parentCode = parentCode;
         this.pathCode = pathCode;
         this.pathName = pathName;
         this.level = level;
         this.description = description;
+        // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 }

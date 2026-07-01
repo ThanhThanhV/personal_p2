@@ -6,6 +6,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,16 +21,8 @@ import java.util.Objects;
 // Hang hoa tai Nha may
 public class ItemSiteDTO extends XDPBaseDTO {
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
-
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
-
-    @Deprecated
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
 
     String type; // Type tu LOT (available, po, so, etc.)
 
@@ -37,19 +30,19 @@ public class ItemSiteDTO extends XDPBaseDTO {
     String unit;
 
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    Double available;
+    BigDecimal available;
 
     @Schema(description = "Last giá vốn")
-    Double lastCost;
+    BigDecimal lastCost;
 
     @Schema(description = "Average giá vốn")
-    Double averageCost;
+    BigDecimal averageCost;
 
     @Schema(description = "Giá tiêu chuẩn")
-    Double standardCost;
+    BigDecimal standardCost;
 
     @Schema(description = "Đơn giá vốn vật tư")
-    Double unitCost;
+    BigDecimal unitCost;
 
     @Schema(description = "Mô tả / Ghi chú")
     String description;
@@ -64,14 +57,15 @@ public class ItemSiteDTO extends XDPBaseDTO {
 
     Long goodsTypeId;
 
-    public ItemSiteDTO(Long id, Long siteId, Long itemId, String type, String unit,
-                       Double available, Double lastCost, Double averageCost, Double standardCost, Double unitCost, String description,
+    public ItemSiteDTO(Long id, String siteCode, String itemCode, String itemName, String type, String unit,
+                       BigDecimal available, BigDecimal lastCost, BigDecimal averageCost,
+                       BigDecimal standardCost, BigDecimal unitCost, String description,
+                       Long goodsGroupId, Long goodsTypeId,
                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
-                       String updateBy, Long version, Integer status,
-                       String itemName, String itemCode, Long goodsGroupId, Long goodsTypeId) {
+                       String updateBy, Long version, Integer status) {
         this.id = id;
-        this.siteId = siteId;
-        this.itemId = itemId;
+        this.siteCode = siteCode;
+        this.itemCode = itemCode;
         this.type = type;
         this.unit = unit;
         this.available = available;
@@ -81,9 +75,9 @@ public class ItemSiteDTO extends XDPBaseDTO {
         this.unitCost = unitCost;
         this.description = description;
         this.itemName = itemName;
-        this.itemCode = itemCode;
         this.goodsGroupId = goodsGroupId;
         this.goodsTypeId = goodsTypeId;
+        // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
@@ -109,13 +103,13 @@ public class ItemSiteDTO extends XDPBaseDTO {
         if (this == o) return true;
         if (!(o instanceof ItemSiteDTO that)) return false;
         return Objects.equals(unit, that.unit)
-                && Objects.equals(itemId, that.itemId)
-                && Objects.equals(siteId, that.siteId);
+                && Objects.equals(itemCode, that.itemCode)
+                && Objects.equals(siteCode, that.siteCode);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(unit, itemId, siteId);
+        return Objects.hash(unit, itemCode, siteCode);
     }
 
 }

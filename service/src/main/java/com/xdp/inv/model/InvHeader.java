@@ -1,7 +1,5 @@
 package com.xdp.inv.model;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
-
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
@@ -16,6 +14,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -74,11 +73,6 @@ public class InvHeader extends PersistableEntity<Long> {
     String period;
 
     // Ngay giao dich
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant transDate;
 
@@ -91,17 +85,12 @@ public class InvHeader extends PersistableEntity<Long> {
     Long sobId;
 
     // Ty gia
-    Double exchangeRate;
+    BigDecimal exchangeRate;
 
     // Loai ty gia
     String exchangeType;
 
     // Ngay hieu luc ty gia
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant exchangeEffectDate;
 
@@ -112,23 +101,13 @@ public class InvHeader extends PersistableEntity<Long> {
     String documentNo;
 
     // Ngay chung tu
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant documentDate;
 
     // Tong gia von hang hoa
-    Double totalAmount;
+    BigDecimal totalAmount;
 
     // Ngay het han giao dich
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant expiredDate;
 
@@ -232,9 +211,9 @@ public class InvHeader extends PersistableEntity<Long> {
                 .transaction("MERGE")
                 .transDate(context.getRequestTime())
                 .currency("VND")
-                .exchangeRate(1.0)
+                .exchangeRate(BigDecimal.ONE)
                 .documentDate(context.getRequestTime())
-                .totalAmount(lotMaster.getTotalAmount().doubleValue())
+                .totalAmount(lotMaster.getTotalAmount())
                 .description("CREATE FROM MERGE LOT MASTER ID: " + lotMaster.getId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())

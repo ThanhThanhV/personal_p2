@@ -25,7 +25,7 @@ public class ImportErrors {
     Map<Long, List<InfoMessageDTO>> transactions = new LinkedHashMap<>();
 
     public boolean hasError() {
-        return !headers.isEmpty() || !transactions.isEmpty();
+        return ObjectUtils.isNotEmpty(headers) || ObjectUtils.isNotEmpty(transactions);
     }
 
     public void addHeader(Long headerId, String field, ApplicationConstants.ValidationCode code) {

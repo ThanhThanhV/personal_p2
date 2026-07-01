@@ -13,12 +13,12 @@ import java.math.BigDecimal;
 @Builder
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class OpeningBalanceRequest {
-    @Schema(description = "ID vật tư / hàng hóa")
-    private Long itemId;
-    @Schema(description = "ID nhà máy / chi nhánh")
-    private Long siteId;
-    @Schema(description = "ID kho hàng")
-    private Long warehouseId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    private String itemCode;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    private String siteCode;
+    @Schema(description = "Mã kho hàng")
+    private String warehouseCode;
 
     @Builder.Default
     @Schema(description = "Đã hủy chứng từ hay không")
@@ -85,14 +85,14 @@ public class OpeningBalanceRequest {
     private BigDecimal gtGopTangDk = BigDecimal.ZERO;
 
     // Constructor tiện lợi nếu muốn tạo đối tượng với 3 tham số chính
-    public OpeningBalanceRequest(Long itemId, Long siteId, Long warehouseId) {
-        this.itemId = itemId;
-        this.siteId = siteId;
-        this.warehouseId = warehouseId;
+    public OpeningBalanceRequest(String itemCode, String siteCode, String warehouseCode) {
+        this.itemCode = itemCode;
+        this.siteCode = siteCode;
+        this.warehouseCode = warehouseCode;
         // Các BigDecimal đã có giá trị mặc định nhờ khai báo field
     }
 
-    public static OpeningBalanceRequest empty(Long itemId, Long siteId, Long warehouseId) {
-        return new OpeningBalanceRequest(itemId, siteId, warehouseId);
+    public static OpeningBalanceRequest empty(String itemCode, String siteCode, String warehouseCode) {
+        return new OpeningBalanceRequest(itemCode, siteCode, warehouseCode);
     }
 }

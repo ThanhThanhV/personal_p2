@@ -60,54 +60,54 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
     ) {
         if (ObjectUtils.isEmpty(records)) return;
 
-        Set<Long> siteIds = idCollector.getSiteIds();
-        Set<Long> itemIds = idCollector.getItemIds();
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
-        Set<Long> lotIds = ConcurrentHashMap.newKeySet();
-        Set<Long> locationIds = records.parallelStream()
+        Set<String> siteCodes = idCollector.getSiteCodes();
+        Set<String> itemCodes = idCollector.getItemCodes();
+        Set<String> lotCodes = ConcurrentHashMap.newKeySet();
+        Set<String> locationCodes = records.parallelStream()
                 .filter(Objects::nonNull)
-                .map(InvTransactionDTO::getLocationId)
+                .map(InvTransactionDTO::getLocationCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         // Also collect target locations, sites, and warehouses from lotTransactionTransferDTO
-        Set<Long> targetLocationIds = ConcurrentHashMap.newKeySet();
-        Set<Long> targetSiteIds = ConcurrentHashMap.newKeySet();
-        Set<Long> targetWarehouseIds = ConcurrentHashMap.newKeySet();
+        Set<String> targetLocationCodes = ConcurrentHashMap.newKeySet();
+        Set<String> targetSiteCodes = ConcurrentHashMap.newKeySet();
+        Set<String> targetWarehouseCodes = ConcurrentHashMap.newKeySet();
 
         records.forEach(dto -> {
             if (ObjectUtils.isNotEmpty(dto.getLotTransactions())) {
                 dto.getLotTransactions().forEach(lotTx -> {
                     LotTransactionTransferDTO transferDTO = lotTx.getLotTransactionTransferDTO();
                     if (ObjectUtils.isNotEmpty(transferDTO)) {
-                        if (transferDTO.getLocationId() != null) {
-                            targetLocationIds.add(transferDTO.getLocationId());
+                        if (transferDTO.getLocationCode() != null) {
+                            targetLocationCodes.add(transferDTO.getLocationCode());
                         }
-                        if (transferDTO.getSiteId() != null) {
-                            targetSiteIds.add(transferDTO.getSiteId());
+                        if (transferDTO.getSiteCode() != null) {
+                            targetSiteCodes.add(transferDTO.getSiteCode());
                         }
-                        if (transferDTO.getWarehouseId() != null) {
-                            targetWarehouseIds.add(transferDTO.getWarehouseId());
+                        if (transferDTO.getWarehouseCode() != null) {
+                            targetWarehouseCodes.add(transferDTO.getWarehouseCode());
                         }
                     }
                 });
             }
         });
 
-        Set<Long> allLocationIds = new HashSet<>();
-        allLocationIds.addAll(locationIds);
-        allLocationIds.addAll(targetLocationIds);
+        Set<String> allLocationCodes = new HashSet<>();
+        allLocationCodes.addAll(locationCodes);
+        allLocationCodes.addAll(targetLocationCodes);
 
-        Map<Long, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(allLocationIds)
-                ? warehouseService
-                .findWarehouseByIds(context, allLocationIds)
-                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()))
+        Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(allLocationCodes)
+                ? warehouseLocationService
+                .findWarehouseByCodes(context, allLocationCodes)
+                .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()))
                 : new HashMap<>();
 
-        Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
-        warehouseIds.addAll(idCollector.getWarehouseIds());
-        warehouseIds.addAll(targetWarehouseIds);
-        siteIds.addAll(targetSiteIds);
+        Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
+        warehouseCodes.addAll(idCollector.getWarehouseCodes());
+        warehouseCodes.addAll(targetWarehouseCodes);
+        siteCodes.addAll(targetSiteCodes);
 
         // Assign IDs, collect lot IDs and load existing target transactions if any
         Set<String> refCodes = ConcurrentHashMap.newKeySet();
@@ -124,37 +124,37 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
 
             if (ObjectUtils.isNotEmpty(dto.getLotTransactions())) {
                 dto.getLotTransactions().forEach(lotTx -> {
-                    if (lotTx.getLotId() != null) {
-                        lotIds.add(lotTx.getLotId());
+                    if (lotTx.getLotCode() != null) {
+                        lotCodes.add(lotTx.getLotCode());
                     }
                 });
             }
 
-            if (ObjectUtils.isNotEmpty(dto.getWarehouseId())) {
-                warehouseIds.add(dto.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(dto.getWarehouseCode())) {
+                warehouseCodes.add(dto.getWarehouseCode());
             }
 
-            Long sourceLocationId = dto.getLocationId();
-            WarehouseResponse sourceWarehouseRes = warehouseResponseByMap.get(sourceLocationId);
+            String sourceLocationCode = dto.getLocationCode();
+            WarehouseResponse sourceWarehouseRes = warehouseResponseByMap.get(sourceLocationCode);
             if (ObjectUtils.isNotEmpty(sourceWarehouseRes)) {
-                Long warehouseId = sourceWarehouseRes.getId();
-                dto.setWarehouseId(warehouseId);
-                warehouseIds.add(warehouseId);
-                siteIds.add(sourceWarehouseRes.getSiteId());
+                String warehouseCode = sourceWarehouseRes.getCode();
+                dto.setWarehouseCode(warehouseCode);
+                warehouseCodes.add(warehouseCode);
+                siteCodes.add(sourceWarehouseRes.getSiteCode());
             }
 
             // Also check target details of lotTransactionTransferDTO
             if (ObjectUtils.isNotEmpty(dto.getLotTransactions())) {
                 dto.getLotTransactions().forEach(lotTx -> {
                     LotTransactionTransferDTO transferDTO = lotTx.getLotTransactionTransferDTO();
-                    if (ObjectUtils.isNotEmpty(transferDTO) && transferDTO.getLocationId() != null) {
-                        WarehouseResponse targetWarehouseRes = warehouseResponseByMap.get(transferDTO.getLocationId());
+                    if (ObjectUtils.isNotEmpty(transferDTO) && transferDTO.getLocationCode() != null) {
+                        WarehouseResponse targetWarehouseRes = warehouseResponseByMap.get(transferDTO.getLocationCode());
                         if (ObjectUtils.isNotEmpty(targetWarehouseRes)) {
-                            transferDTO.setWarehouseId(targetWarehouseRes.getId());
-                            transferDTO.setSiteId(targetWarehouseRes.getSiteId());
+                            transferDTO.setWarehouseCode(targetWarehouseRes.getCode());
                             transferDTO.setSiteCode(targetWarehouseRes.getSiteCode());
-                            warehouseIds.add(targetWarehouseRes.getId());
-                            siteIds.add(targetWarehouseRes.getSiteId());
+                            transferDTO.setSiteCode(targetWarehouseRes.getSiteCode());
+                            warehouseCodes.add(targetWarehouseRes.getCode());
+                            siteCodes.add(targetWarehouseRes.getSiteCode());
                         }
                     }
                 });
@@ -173,15 +173,15 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
             }
         }
 
-        if (lotIds.isEmpty()) lotIds.add(-1L);
+        if (lotCodes.isEmpty()) lotCodes.add("#");
 
         // Load LotMasterDTOs and map
         List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
-        Map<Long, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
+        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
+                        context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes, ApplicationConstants.STATUS_ACTIVE)
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
-                        LotMasterDTO::getId,
+                        LotMasterDTO::getCode,
                         Function.identity(),
                         (a, b) -> a
                 ));
@@ -189,15 +189,15 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
         refResponse.setLotMasterDTOMap(lotMasterMap);
 
         // Load ItemSite
-        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
         refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
 
         // Load Warehouse
-        Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
+        Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, warehouseCodes);
         refResponse.setWarehouseDTOMap(warehouseDTOMap);
 
         // Load WarehouseLocation
-        Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getMapByIds(context, allLocationIds);
+        Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, allLocationCodes);
         refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
     }
 

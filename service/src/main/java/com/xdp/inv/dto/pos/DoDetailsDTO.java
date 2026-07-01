@@ -28,7 +28,7 @@ public class DoDetailsDTO extends XDPBaseDTO {
     private BigDecimal itemConvertUnitQuantity; // so luong quy doi
     private Long convertUnitId;
     private Boolean gift;
-    private Double quantity;
+    private BigDecimal quantity;
     private BigDecimal discount;
     private BigDecimal unitPrice;
     private BigDecimal discountAmt;
@@ -46,6 +46,7 @@ public class DoDetailsDTO extends XDPBaseDTO {
 
     // integration POS
     private String itemCode;
+    private String lotCode;
     private String invOrganizationCode;
     private String convertUnitCode;
     private String taxCode;

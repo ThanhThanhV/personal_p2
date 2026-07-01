@@ -387,32 +387,32 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.inv_header_validate_exists_ref_code);
         }
 
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> transactionIds = new HashSet<>();
-        Set<Long> lotIds = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
         Set<String> refHeaderCodes = new HashSet<>();
+        Set<Long> transactionIds = new HashSet<>();
 
         transactionDTOs.forEach(transaction -> {
             transactionIds.add(transaction.getId());
-            Optional.ofNullable(transaction.getLotId()).ifPresent(lotIds::add);
-            Optional.ofNullable(transaction.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(transaction.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(transaction.getWarehouseId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(transaction.getLotCode()).ifPresent(lotCodes::add);
+            Optional.ofNullable(transaction.getItemCode()).ifPresent(itemCodes::add);
+            Optional.ofNullable(transaction.getSiteCode()).ifPresent(siteCodes::add);
+            Optional.ofNullable(transaction.getWarehouseCode()).ifPresent(warehouseCodes::add);
             Optional.ofNullable(transaction.getRefHeaderCode()).ifPresent(refHeaderCodes::add);
         });
 
         // Thong tin Lo
-        Map<Long, LotMasterDTO> lotMasterMap =
+        Map<String, LotMasterDTO> lotMasterMap =
                 lotMasterRepo.getLotMasterDTOsBy(
                         context.getCompanyId(),
-                        itemIds, siteIds, warehouseIds,
+                        itemCodes, siteCodes, warehouseCodes,
                         -1
-                ).collect(Collectors.toMap(LotMasterDTO::getId, Function.identity()));
+                ).collect(Collectors.toMap(LotMasterDTO::getCode, Function.identity()));
 
         // Thong tin Hang hoa
-        Map<Long, ItemDTO> itemMap = itemClient.getMapByIds(context, itemIds);
+        Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, itemCodes);
 
         // Thong tin giao dich
         Map<Long, List<InvTransactionDTO>> transactionByHeader =
@@ -425,12 +425,12 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
         // Thong tin giao dich Lo
         Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap = lotTransactionRepo
-                .findTransactionByLotIds(context.getCompanyId(), lotIds)
+                .findTransactionByLotCodes(context.getCompanyId(), lotCodes)
                 .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
 
         // Thong tin ton kho
         Map<String, ItemWarehouseDTO> itemWarehouseMap = getItemWarehouseService()
-                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+                .getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         // Thong tin Hoa don
         Map<String, ApInvoiceTransactionDTO> apInvoiceTransactionMap =
@@ -452,10 +452,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .lotTransactionGroupMap(lotTransactionGroupMap)
                 .itemWarehouseMap(itemWarehouseMap)
                 .apInvoiceTransactionMap(apInvoiceTransactionMap)
-                .itemIds(itemIds)
-                .siteIds(siteIds)
-                .warehouseIds(warehouseIds)
-                .lotIds(lotIds)
+                .itemCodes(itemCodes)
+                .siteCodes(siteCodes)
+                .warehouseCodes(warehouseCodes)
+                .lotCodes(lotCodes)
                 .build();
     }
 
@@ -477,10 +477,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
         Map<Long, List<InvTransactionDTO>> transactionGroupMap = new HashMap<>();
         Map<Long, List<LotTransactionDTO>> lotTransactionGroupHeaderMap = new HashMap<>();
-        Set<Long> lotIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
         Set<String> refHeaderCodes = new HashSet<>();
 
         // boolean isCompany = configService.isCompany(context);
@@ -500,39 +500,40 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                     lotTransactionGroupHeaderMap
                             .computeIfAbsent(lotTransaction.getInvHeaderId(), k -> new ArrayList<>())
                             .add(lotTransaction);
-                    if (ObjectUtils.isNotEmpty(lotTransaction.getLotId())) {
-                        lotIds.add(lotTransaction.getLotId());
+                    if (ObjectUtils.isNotEmpty(lotTransaction.getLotCode())) {
+                        lotCodes.add(lotTransaction.getLotCode());
                     }
                 });
             }
 
             // Collect ids
-            if (ObjectUtils.isNotEmpty(transaction.getLotId())) lotIds.add(transaction.getLotId());
-            if (ObjectUtils.isNotEmpty(transaction.getItemId())) itemIds.add(transaction.getItemId());
-            if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) warehouseIds.add(transaction.getWarehouseId());
-            if (ObjectUtils.isNotEmpty(transaction.getSiteId())) siteIds.add(transaction.getSiteId());
+            if (ObjectUtils.isNotEmpty(transaction.getLotCode())) lotCodes.add(transaction.getLotCode());
+            if (ObjectUtils.isNotEmpty(transaction.getItemCode())) itemCodes.add(transaction.getItemCode());
+            if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode()))
+                warehouseCodes.add(transaction.getWarehouseCode());
+            if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) siteCodes.add(transaction.getSiteCode());
         }
 
         BasicInfoResponse resp = BasicInfoResponse.builder()
                 .headerMap(headerMap)
                 .transactionGroupMap(transactionGroupMap)
                 .lotTransactionGroupHeaderMap(lotTransactionGroupHeaderMap)
-                .itemMap(itemClient.getMapByIds(context, itemIds))
-                .lotMasterMap(lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotIds, -1)
-                        .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity())))
+                .itemMap(itemClient.getMapByCodes(context, itemCodes))
+                .lotMasterMap(lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotCodes, -1)
+                        .collect(Collectors.toMap(LotMasterDTO::getCode, Function.identity())))
                 .itemWarehouseMap(getItemWarehouseService()
-                        .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds))
+                        .getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes))
                 .itemSiteMap(getItemSiteService()
-                        .getItemSiteDTOByMap(context, siteIds, itemIds))
+                        .getItemSiteDTOByMap(context, siteCodes, itemCodes))
                 .transactionTypeMap(getTransactionTypeMap(context, transCodes))
                 .isCompany(configService.isCompany(context))
                 .headerIds(headerIds)
                 .headerCodes(headerCodes)
                 .refHeaderCodes(refHeaderCodes)
-                .siteIds(siteIds)
-                .warehouseIds(warehouseIds)
-                .itemIds(itemIds)
-                .lotIds(lotIds)
+                .siteCodes(siteCodes)
+                .warehouseCodes(warehouseCodes)
+                .itemCodes(itemCodes)
+                .lotCodes(lotCodes)
                 .build();
 
         // Load them thong tin can thiet
@@ -550,20 +551,20 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             RequestContext context,
             InvHeaderDTO headerDTO,
             T transaction,
-            double quantity,
+            BigDecimal quantity,
             BasicInfoResponse resp,
             DocumentResult result,
             ApplicationConstants.Command command
     ) {
-        LotMasterDTO lotMasterDTO = resp.getLotMasterMap().get(transaction.getLotId());
+        LotMasterDTO lotMasterDTO = resp.getLotMasterMap().get(transaction.getLotCode());
 
         if (ObjectUtils.isEmpty(lotMasterDTO)) {
             throw new BusinessException(ValidationCode.lot_not_found);
         }
 
-        double newAvailable = applyMovement(lotMasterDTO.getAvailable(), quantity);
+        BigDecimal newAvailable = applyMovement(lotMasterDTO.getAvailable(), quantity);
 
-        if (newAvailable < 0) {
+        if (newAvailable.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException(ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity);
         }
 
@@ -572,10 +573,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         lotMasterDTO.setAvailable(newAvailable);
 
         // Cap nhap trang thai
-        lotMasterDTO.setStatus(lotMasterDTO.getAvailable() > 0 ? ApplicationConstants.STATUS_ACTIVE : ApplicationConstants.STATUS_INACTIVE);
+        lotMasterDTO.setStatus(lotMasterDTO.getAvailable().compareTo(BigDecimal.ZERO) > 0 ? ApplicationConstants.STATUS_ACTIVE : ApplicationConstants.STATUS_INACTIVE);
         lotMasterDTO.setUpdateBy(context.getRequester());
 
-        resp.getLotMasterMap().put(transaction.getLotId(), lotMasterDTO);
+        resp.getLotMasterMap().put(transaction.getLotCode(), lotMasterDTO);
 
         result.getLotHistories().add(
                 LotHistoryDTO.buildHistory(
@@ -589,7 +590,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected <T extends BaseTransactionDTO> ItemWarehouseDTO updateItemWarehouseBase(
             RequestContext context,
             T transaction,
-            double qty,
+            BigDecimal qty,
             BasicInfoResponse resp
     ) {
         String key = buildKeyItemWarehouse(transaction);
@@ -600,9 +601,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
         }
 
-        double newAvailable = applyMovement(itemWarehouseDTO.getAvailable(), qty);
+        BigDecimal newAvailable = applyMovement(itemWarehouseDTO.getAvailable(), qty);
 
-        if (newAvailable < 0) {
+        if (newAvailable.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
         }
 
@@ -619,14 +620,14 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         return oldItemWarehouseDTO;
     }
 
-    protected double applyMovement(
-            double current,
-            double qty
+    protected BigDecimal applyMovement(
+            BigDecimal current,
+            BigDecimal qty
     ) {
-        return isIncrease() ? current + qty : current - qty;
+        return isIncrease() ? current.add(qty) : current.subtract(qty);
     }
 
-    protected double convertToBase(
+    protected BigDecimal convertToBase(
             RequestContext context,
             InvTransactionDTO transaction,
             ItemDTO itemDTO
@@ -643,7 +644,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         }
 
         return getItemExchangeService().convertQuantity(
-                context, transaction.getItemId(), transaction.getUnit(), unitBase, transaction.getQuantity()
+                context, transaction.getItemCode(), transaction.getUnit(), unitBase, transaction.getQuantity()
         );
     }
 
@@ -652,7 +653,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             BasicInfoResponse resp,
             InvTransactionDTO tx
     ) {
-        ItemDTO itemDTO = resp.getItemMap().get(tx.getItemId());
+        ItemDTO itemDTO = resp.getItemMap().get(tx.getItemCode());
 
         if (ObjectUtils.isEmpty(itemDTO)) {
             throw new BusinessException(ValidationCode.item_validate_not_found);
@@ -663,12 +664,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
         }
 
-        double baseQty = Objects.equals(unitBase, tx.getUnit())
+        return Objects.equals(unitBase, tx.getUnit())
                 ? tx.getQuantity()
-                : getItemExchangeService().convertQuantity(context, tx.getItemId(), tx.getUnit(), unitBase, tx.getQuantity()
+                : getItemExchangeService().convertQuantity(context, tx.getItemCode(), tx.getUnit(), unitBase, tx.getQuantity()
         );
-
-        return BigDecimal.valueOf(baseQty);
     }
 
     protected Map<String, TransactionTypeDTO> getTransactionTypeMap(
@@ -760,49 +759,49 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             boolean isCompany,
             ItemSiteHistoryDTO dto
     ) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
     }
 
     public static String buildKeyItemSite(
             boolean isCompany,
             ItemWarehouseDTO dto
     ) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
     }
 
     public static <T extends BaseTransactionDTO> String buildKeyItemSite(
             boolean isCompany,
             T dto
     ) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), 0)
-                : StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId());
+                ? StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemCode(), 0)
+                : StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemCode(), dto.getSiteCode());
     }
 
     public static <T extends BaseTransactionDTO> String buildKeyItemWarehouse(T dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
-                dto.getItemId(),
-                dto.getSiteId(),
-                dto.getWarehouseId(),
-                dto.getLocationId()
+                dto.getItemCode(),
+                dto.getSiteCode(),
+                dto.getWarehouseCode(),
+                dto.getLocationCode()
         );
     }
 
     public static String buildKeyItemWarehouse(ItemWarehouseDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(),
-                dto.getSiteId(),
-                dto.getWarehouseId(),
-                dto.getLocationId()
+                dto.getItemCode(),
+                dto.getSiteCode(),
+                dto.getWarehouseCode(),
+                dto.getLocationCode()
         );
     }
 

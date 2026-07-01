@@ -23,8 +23,8 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
     @Deprecated
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
-                iwh.id, iwh.itemWarehouseId, iwh.warehouseId, wh.code, wh.name,
-                iwh.locationId, lc.code, lc.type, lc.name, iwh.siteId, iwh.siteCode, iwh.itemId, iwh.itemCode,
+                iwh.id, iwh.itemWarehouseId, wh.code, wh.name,
+                lc.code, lc.type, lc.name, iwh.siteCode, iwh.itemCode,
                 iwh.invHeaderId, iwh.invTransactionId, iwh.lotTransactionId, iwh.unit, iwh.transDate,
                 iwh.quantity, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                 iwh.cancelled, iwh.week, iwh.action, iwh.command, iwh.oldData,
@@ -32,27 +32,27 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
                 iwh.updateBy, iwh.version, iwh.status
             )
             FROM ItemWarehouseHistory iwh
-            LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
-            LEFT JOIN Warehouse lc ON lc.id = iwh.locationId
-            WHERE iwh.companyId   = :companyId
-              AND (iwh.siteId IN :siteIds)
-              AND (iwh.warehouseId IN :warehouseIds)
-              AND (iwh.itemId IN :itemIds)
+            LEFT JOIN Warehouse wh ON wh.code = iwh.warehouseCode
+            LEFT JOIN WarehouseLocation lc ON lc.code = iwh.locationCode
+            WHERE iwh.companyId = :companyId
+              AND (iwh.siteCode IN :siteCodes)
+              AND (iwh.warehouseCode IN :warehouseCodes)
+              AND (iwh.itemCode IN :itemCodes)
               AND (iwh.unit IN :units)
               AND (iwh.status = 1)
             """)
     List<ItemWarehouseHistoryDTO> getItemWareHouseHistoryDTOsBy(
             @Param("companyId") Long companyId,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("warehouseIds") Set<Long> warehouseIds,
-            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
+            @Param("itemCodes") Set<String> itemCodes,
             @Param("units") Set<String> units
     );
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
-                iwh.id, iwh.itemWarehouseId, iwh.warehouseId, iwh.warehouseCode, wh.name,
-                iwh.locationId, iwh.locationCode, lc.type, lc.name, iwh.siteId, iwh.siteCode, iwh.itemId, iwh.itemCode,
+                iwh.id, iwh.itemWarehouseId, iwh.warehouseCode, wh.name,
+                iwh.locationCode, lc.type, lc.name, iwh.siteCode, iwh.itemCode,
                 iwh.invHeaderId, iwh.invTransactionId, iwh.lotTransactionId, iwh.unit, iwh.transDate,
                 iwh.quantity, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                 iwh.cancelled, iwh.week, iwh.action, iwh.command, iwh.oldData,

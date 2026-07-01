@@ -11,7 +11,7 @@ import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InventoryWarehouseTypeReportService {
     final InvHeaderRepo invHeaderRepo;
-    final WarehouseService warehouseService;
+    final WarehouseLocationService warehouseLocationService;
     final ItemRepo itemRepository;
     final UnitSharedService unitSharedService;
     final SiteRepo siteRepository;
@@ -61,10 +61,10 @@ public class InventoryWarehouseTypeReportService {
         List<TransactionSRequest> allTransactions = loadAllTransactions(companyId, veryEarly, endDateTime);
 //        log.info("Tổng số giao dịch load được: {}", allTransactionsT.size());
 //        List<TransactionSRequest> allTransactions = allTransactionsT.parallelStream()
-//                .filter(t -> t.getItemId().equals(614470594959872L))
+//                .filter(t -> t.getItemCode().equals(614470594959872L))
 //                .collect(Collectors.toList());
         // 2. Build location map (cho tất cả warehouse) - giống wh_resolved
-        Map<Long, LocationResolved> locationMap = warehouseService.buildLocationMap(companyId);
+        Map<String, LocationResolved> locationMap = warehouseLocationService.buildLocationMap(companyId);
         log.info("Kích thước locationMap: {}", locationMap.size());
 
         // 3. Tính tồn đầu kỳ (trước startDateTime)
@@ -76,8 +76,8 @@ public class InventoryWarehouseTypeReportService {
         log.info("Kích thước periodMap: {}", periodMap.size());
 
         // 5. Lấy thông tin danh mục
-        Map<Long, Item> itemMap = itemRepository.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Item::getId, Function.identity()));
+        Map<String, Item> itemMap = itemRepository.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Item::getCode, Function.identity(), (a, b) -> a));
         Map<String, UnitInfo> unitMap = unitSharedService
                 .getAllUnitInfoByCompany(companyId, "all", 1)
                 .stream()
@@ -86,39 +86,39 @@ public class InventoryWarehouseTypeReportService {
                         Function.identity(),
                         (existing, replacement) -> existing
                 ));
-        Map<Long, Site> siteMap = siteRepository.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Site::getId, Function.identity()));
+        Map<String, Site> siteMap = siteRepository.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Site::getCode, Function.identity(), (a, b) -> a));
 
         // 6. Tạo báo cáo
         List<WarehouseTypeReportResponse> result = new ArrayList<>();
         Function<BigDecimal, BigDecimal> safe = val -> val != null ? val : BigDecimal.ZERO;
 
         // Set để thống kê location thiếu
-        Set<Long> missingLocationIds = new HashSet<>();
+        Set<String> missingLocationIds = new HashSet<>();
 
         for (Map.Entry<ItemLocationPeriodKey, PeriodTransactionSRequest> entry : periodMap.entrySet()) {
             ItemLocationPeriodKey key = entry.getKey();
             PeriodTransactionSRequest pt = entry.getValue();
 
-            ItemLocationKey ilKey = new ItemLocationKey(key.getItemId(), key.getLocationId());
+            ItemLocationKey ilKey = new ItemLocationKey(key.getItemCode(), key.getLocationCode());
             OpeningBalanceSRequest ob = openingMap.getOrDefault(ilKey,
-                    OpeningBalanceSRequest.empty(pt.getItemId(), pt.getSiteId(), pt.getWarehouseId(), pt.getLocationId()));
+                    OpeningBalanceSRequest.empty(pt.getItemCode(), pt.getSiteCode(), pt.getWarehouseCode(), pt.getLocationCode()));
 
-            Item item = itemMap.get(key.getItemId());
+            Item item = itemMap.get(key.getItemCode());
             if (item == null) {
-                log.debug("Bỏ qua do không tìm thấy item: {}", key.getItemId());
+                log.debug("Bỏ qua do không tìm thấy item: {}", key.getItemCode());
                 continue;
             }
 
             // Lấy location resolved - inner join với wh_resolved
-            LocationResolved loc = locationMap.get(key.getLocationId());
+            LocationResolved loc = locationMap.get(key.getLocationCode());
             if (loc == null) {
-                missingLocationIds.add(key.getLocationId());
+                missingLocationIds.add(key.getLocationCode());
                 continue; // bỏ qua, giống inner join của SQL
             }
 
             UnitInfo unit = unitMap.get(item.getUnit());
-            Site site = siteMap.get(pt.getSiteId());
+            Site site = siteMap.get(pt.getSiteCode());
 
             // Tính tồn đầu kỳ (số lượng)
             BigDecimal tonDau = safe.apply(ob.getSlNhapDk())
@@ -203,9 +203,9 @@ public class InventoryWarehouseTypeReportService {
         Map<ItemLocationKey, OpeningBalanceSRequest> map = new HashMap<>();
         for (TransactionSRequest t : all) {
             if (t.getTransDate() == null || !t.getTransDate().isBefore(startDate)) continue;
-            ItemLocationKey key = new ItemLocationKey(t.getItemId(), t.getLocationId());
+            ItemLocationKey key = new ItemLocationKey(t.getItemCode(), t.getLocationCode());
             OpeningBalanceSRequest ob = map.computeIfAbsent(key,
-                    k -> OpeningBalanceSRequest.empty(t.getItemId(), t.getSiteId(), t.getWarehouseId(), t.getLocationId()));
+                    k -> OpeningBalanceSRequest.empty(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode(), t.getLocationCode()));
 
             BigDecimal qty = t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO;
             BigDecimal amt = t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO;
@@ -288,9 +288,9 @@ public class InventoryWarehouseTypeReportService {
                     t.getTransDate().isBefore(startDate) ||
                     t.getTransDate().isAfter(endDate)) continue;
             String period = t.getTransDate().format(formatter);
-            ItemLocationPeriodKey key = new ItemLocationPeriodKey(t.getItemId(), t.getLocationId(), period);
+            ItemLocationPeriodKey key = new ItemLocationPeriodKey(t.getItemCode(), t.getLocationCode(), period);
             PeriodTransactionSRequest pt = map.computeIfAbsent(key,
-                    k -> new PeriodTransactionSRequest(t.getItemId(), t.getSiteId(), t.getWarehouseId(), t.getLocationId(), period));
+                    k -> new PeriodTransactionSRequest(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode(), t.getLocationCode(), period));
 
             BigDecimal qty = t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO;
             BigDecimal amt = t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO;
@@ -364,12 +364,12 @@ public class InventoryWarehouseTypeReportService {
     }
 
     private static class ItemLocationKey {
-        Long itemId;
-        Long locationId;
+        String itemCode;
+        String locationCode;
 
-        public ItemLocationKey(Long itemId, Long locationId) {
-            this.itemId = itemId;
-            this.locationId = locationId;
+        public ItemLocationKey(String itemCode, String locationCode) {
+            this.itemCode = itemCode;
+            this.locationCode = locationCode;
         }
 
         @Override
@@ -377,19 +377,19 @@ public class InventoryWarehouseTypeReportService {
             if (this == o) return true;
             if (o == null || getClass() != o.getClass()) return false;
             ItemLocationKey that = (ItemLocationKey) o;
-            return Objects.equals(itemId, that.itemId) && Objects.equals(locationId, that.locationId);
+            return Objects.equals(itemCode, that.itemCode) && Objects.equals(locationCode, that.locationCode);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(itemId, locationId);
+            return Objects.hash(itemCode, locationCode);
         }
     }
 
     @Value
     private static class ItemLocationPeriodKey {
-        Long itemId;
-        Long locationId;
+        String itemCode;
+        String locationCode;
         String period;
     }
 }

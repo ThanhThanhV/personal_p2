@@ -5,9 +5,9 @@ import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.repository.WarehouseRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.repository.custom.WarehouseLocationCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -27,7 +27,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -45,6 +44,8 @@ public class WarehouseLocationService {
     final WarehouseRepo warehouseRepo;
 
     final ItemWarehouseRepo itemWarehouseRepo;
+
+    final WarehouseService warehouseService;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseLocationDTO dto) {
@@ -67,11 +68,11 @@ public class WarehouseLocationService {
     }
 
     private void validateParentLocationStock(RequestContext context, WarehouseLocationDTO dto) {
-        Long parentId = dto.getParentId();
-        if (parentId != null && !parentId.equals(0L)) {
-            WarehouseLocation parent = repo.findByCompanyIdAndId(context.getCompanyId(), parentId).orElse(null);
+        String parentCode = dto.getParentCode();
+        if (StringUtils.isNotEmpty(parentCode)) {
+            WarehouseLocation parent = repo.findByCompanyIdAndCode(context.getCompanyId(), parentCode).orElse(null);
             if (parent != null && Boolean.TRUE.equals(parent.getIsLeaf())) {
-                boolean hasStock = itemWarehouseRepo.existsActiveInventoryByLocation(context.getCompanyId(), parentId);
+                boolean hasStock = itemWarehouseRepo.existsActiveInventoryByLocation(context.getCompanyId(), parent.getCode());
                 if (hasStock) {
                     throw new BusinessException(
                             ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_parent_has_stock
@@ -88,16 +89,15 @@ public class WarehouseLocationService {
         if (StringUtils.isEmpty(dto.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_name_required);
         }
-        if (ObjectUtils.isEmpty(dto.getWarehouseId())) {
+        if (ObjectUtils.isEmpty(dto.getWarehouseCode())) {
             throw new BusinessException("warehouseId is required");
         }
         if (StringUtils.isEmpty(dto.getType())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
         }
 
-        // Fetch Warehouse to map warehouseCode and validate type
-        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), dto.getWarehouseId())
-                .orElseThrow(() -> new EntityNotFoundException(Warehouse.class, dto.getWarehouseId()));
+        Warehouse warehouse = warehouseRepo.findByCompanyIdAndCode(context.getCompanyId(), dto.getWarehouseCode())
+                .orElseThrow(() -> new EntityNotFoundException(Warehouse.class.getSimpleName(), dto.getWarehouseCode()));
         dto.setWarehouseCode(warehouse.getCode());
 
         validateMaxLocationType(warehouse, dto);
@@ -126,11 +126,12 @@ public class WarehouseLocationService {
 
     @Transactional
     protected void updateHierarchyFields(RequestContext context, WarehouseLocation location) {
-        if (location.getParentId() == null || location.getParentId().equals(0L)) {
+        if (StringUtils.isEmpty(location.getParentCode())) {
             location.setLevel(1);
             location.setIsLeaf(true);
         } else {
-            WarehouseLocation parent = findById(context, location.getParentId());
+            WarehouseLocation parent = repo.findByCompanyIdAndCode(context.getCompanyId(), location.getParentCode())
+                    .orElseThrow(() -> new EntityNotFoundException(WarehouseLocation.class.getSimpleName(), location.getParentCode()));
             location.setLevel(parent.getLevel() + 1);
             location.setIsLeaf(true);
             parent.setIsLeaf(false);
@@ -141,8 +142,9 @@ public class WarehouseLocationService {
     @Transactional
     public WarehouseLocation create(RequestContext context, WarehouseLocationDTO dto) {
         valid(context, dto);
-        if (dto.getParentId() != null && !dto.getParentId().equals(0L)) {
-            WarehouseLocation parent = findById(context, dto.getParentId());
+        if (StringUtils.isNotEmpty(dto.getParentCode())) {
+            WarehouseLocation parent = repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getParentCode())
+                    .orElseThrow(() -> new EntityNotFoundException(WarehouseLocation.class.getSimpleName(), dto.getParentCode()));
             validateParentChild(parent, dto);
         }
         checkExists(context, dto);
@@ -155,16 +157,38 @@ public class WarehouseLocationService {
     @Transactional
     public WarehouseLocation update(RequestContext context, Long id, WarehouseLocationDTO dto) {
         WarehouseLocation location = findById(context, id);
-        Long oldParentId = location.getParentId();
+        String oldParentCode = location.getParentCode();
+        String oldName = location.getName();
+        String oldCode = location.getCode();
         valid(context, dto);
-        if (ObjectUtils.isEmpty(dto.getPathCode())) {
-            processPath(context, dto);
-        }
+        processPath(context, dto);
         location.update(context, dto);
-        if (!Objects.equals(oldParentId, location.getParentId())) {
+        if (!Objects.equals(oldParentCode, location.getParentCode())) {
             updateHierarchyFields(context, location);
         }
-        return repo.save(location);
+        WarehouseLocation updated = repo.save(location);
+        if (!Objects.equals(oldParentCode, dto.getParentCode())
+                || !Objects.equals(oldName, dto.getName())
+                || !Objects.equals(oldCode, dto.getCode())) {
+            updateDescendantsPaths(context, updated);
+        }
+        return updated;
+    }
+
+    @Transactional
+    protected void updateDescendantsPaths(RequestContext context, WarehouseLocation parent) {
+        List<WarehouseLocation> children = repo.findByCompanyIdAndParentCode(context.getCompanyId(), parent.getCode());
+        for (WarehouseLocation child : children) {
+            WarehouseLocationDTO childDto = new WarehouseLocationDTO();
+            childDto.setCode(child.getCode());
+            childDto.setName(child.getName());
+            childDto.setParentCode(child.getParentCode());
+            processPath(context, childDto);
+            child.setPathCode(childDto.getPathCode());
+            child.setPathName(childDto.getPathName());
+            repo.save(child);
+            updateDescendantsPaths(context, child);
+        }
     }
 
     @Transactional
@@ -191,28 +215,35 @@ public class WarehouseLocationService {
     }
 
     @Transactional(readOnly = true)
-    public List<WarehouseLocationDTO> getListBy(RequestContext context, Long warehouseId, String keyword, Set<String> types, Integer status) {
-        return customRepo.getListBy(context, warehouseId, keyword, types, status);
+    public List<WarehouseLocationDTO> getListBy(RequestContext context, String warehouseCode, String keyword, Set<String> types, Integer status) {
+        return customRepo.getListBy(context, warehouseCode, keyword, types, status);
     }
 
     @Transactional(readOnly = true)
-    public Page<WarehouseLocation> getPageByWarehouse(RequestContext context, Long warehouseId, String keyword, Integer status, Pageable pageable) {
-        return repo.findByCompanyIdAndWarehouseId(context.getCompanyId(), warehouseId, keyword, status, pageable);
+    public Page<WarehouseLocation> getPageByWarehouse(RequestContext context, String warehouseCode, String keyword, Integer status, Pageable pageable) {
+        return repo.findByCompanyIdAndWarehouseId(context.getCompanyId(), warehouseCode, keyword, status, pageable);
     }
 
     private void processPath(RequestContext context, WarehouseLocationDTO dto) {
-        Long parentId = dto.getParentId();
-        if (ObjectUtils.isEmpty(parentId) || parentId == 0L) {
+        String parentCode = dto.getParentCode();
+        if (StringUtils.isEmpty(parentCode)) {
             dto.setPathCode(dto.getCode());
             dto.setPathName(dto.getName());
             return;
         }
 
-        Map<Long, PathResponse> dataByMap = repo.findRecursiveByIds(context.getCompanyId(), Set.of(parentId))
+        WarehouseLocation parent = repo.findByCompanyIdAndCode(context.getCompanyId(), parentCode).orElse(null);
+        if (parent == null) {
+            dto.setPathCode(dto.getCode());
+            dto.setPathName(dto.getName());
+            return;
+        }
+
+        Map<Long, PathResponse> dataByMap = repo.findRecursiveByIds(context.getCompanyId(), Set.of(parent.getId()))
                 .stream()
                 .collect(Collectors.toMap(PathResponse::getId, Function.identity()));
 
-        PathResponse data = dataByMap.get(parentId);
+        PathResponse data = dataByMap.get(parent.getId());
         if (ObjectUtils.isNotEmpty(data)) {
             dto.setPathCode(data.getPathCode() + "||" + dto.getCode());
             dto.setPathName(data.getPathName() + "||" + dto.getName());
@@ -231,19 +262,63 @@ public class WarehouseLocationService {
                 .collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (a, b) -> a));
     }
 
-    public Map<Long, LocationResolved> buildLocationMap(Long companyId) {
+    @Transactional(readOnly = true)
+    public Map<String, WarehouseLocationDTO> getByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        Map<String, WarehouseLocationDTO> results = new HashMap<>();
+        try (Stream<WarehouseLocationDTO> stream = repo.getByCodes(context.getCompanyId(), codes)) {
+            stream.forEach(loc -> results.put(loc.getCode(), loc));
+        }
+
+        Set<String> missingCodes = codes.stream()
+                .filter(code -> !results.containsKey(code))
+                .collect(Collectors.toSet());
+
+        if (ObjectUtils.isNotEmpty(missingCodes)) {
+            try (Stream<Warehouse> warehouseStream = warehouseService.findWarehouseByCodes(context, missingCodes)) {
+                warehouseStream.forEach(wh -> {
+                    WarehouseLocationDTO dto = WarehouseLocationDTO.builder()
+                            .id(wh.getId())
+                            .code(wh.getCode())
+                            .name(wh.getName())
+                            .type(wh.getType())
+                            .warehouseCode(wh.getCode())
+                            .parentCode(null)
+                            .pathCode(wh.getCode())
+                            .pathName(wh.getName())
+                            .level(0)
+                            .description(wh.getDescription())
+                            .companyId(wh.getCompanyId())
+                            .createDate(wh.getCreateDate())
+                            .createBy(wh.getCreateBy())
+                            .modifiedDate(wh.getModifiedDate())
+                            .updateBy(wh.getUpdateBy())
+                            .version(wh.getVersion())
+                            .status(wh.getStatus())
+                            .build();
+                    results.put(wh.getCode(), dto);
+                });
+            }
+        }
+
+        return results;
+    }
+
+    public Map<String, LocationResolved> buildLocationMap(Long companyId) {
         List<WarehouseLocation> all = repo.findByCompanyId(companyId);
-        Map<Long, WarehouseLocation> locationMap = all.stream()
-                .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
+        Map<String, WarehouseLocation> locationMap = all.stream()
+                .collect(Collectors.toMap(WarehouseLocation::getCode, Function.identity()));
 
-        Map<Long, String> warehouseNameMap = warehouseRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getName));
+        Map<String, String> warehouseNameMap = warehouseRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Warehouse::getCode, Warehouse::getName, (a, b) -> a));
 
-        Map<Long, LocationResolved> result = new HashMap<>();
+        Map<String, LocationResolved> result = new HashMap<>();
         for (WarehouseLocation wl : all) {
             LocationResolved resolved = new LocationResolved();
-            resolved.setLocationId(wl.getId());
-            resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseId()));
+            resolved.setLocationCode(wl.getCode());
+            resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseCode()));
 
             WarehouseLocation current = wl;
             while (current != null) {
@@ -261,9 +336,9 @@ public class WarehouseLocationService {
                             break;
                     }
                 }
-                current = locationMap.get(current.getParentId());
+                current = locationMap.get(current.getParentCode());
             }
-            result.put(wl.getId(), resolved);
+            result.put(wl.getCode(), resolved);
         }
         return result;
     }
@@ -289,4 +364,44 @@ public class WarehouseLocationService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public Stream<WarehouseResponse> findWarehouseByCodes(RequestContext context, Set<String> findCodes) {
+        if (ObjectUtils.isEmpty(findCodes)) {
+            return Stream.empty();
+        }
+        return repo.findWarehouseByCodes(context.getCompanyId(), findCodes);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseLocationDTO> getChildren(RequestContext context, String warehouseCode, String parentCode) {
+        Long companyId = context.getCompanyId();
+        List<WarehouseLocation> locations;
+
+        if (StringUtils.isNotEmpty(parentCode)) {
+            locations = repo.findByCompanyIdAndParentCodeAndStatusOrderByCodeAsc(companyId, parentCode, 1);
+        } else if (warehouseCode != null) {
+            locations = repo.findRootLocationsByWarehouse(companyId, warehouseCode, 1);
+            parentCode = warehouseRepo.findByCompanyIdAndCode(companyId, warehouseCode).map(Warehouse::getCode).orElse(null);
+        } else {
+            return Collections.emptyList();
+        }
+
+        final String finalParentCode = parentCode;
+        return locations.stream()
+                .map(loc -> WarehouseLocationDTO.builder()
+                        .id(loc.getId())
+                        .code(loc.getCode())
+                        .name(loc.getName())
+                        .type(loc.getType())
+                        .warehouseCode(loc.getWarehouseCode())
+                        .parentCode(finalParentCode)
+                        .pathCode(loc.getPathCode())
+                        .pathName(loc.getPathName())
+                        .level(loc.getLevel())
+                        .description(loc.getDescription())
+                        .companyId(loc.getCompanyId())
+                        .status(loc.getStatus())
+                        .build())
+                .collect(Collectors.toList());
+    }
 }

@@ -27,6 +27,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -281,10 +282,12 @@ public class PosInvService {
                     txDTO.setCompanyId(companyId);
 
                     txDTO.setId(SnowflakeId.getInstance().nextId());
-                    txDTO.setItemId(detail.getItemId());
+                    txDTO.setItemCode(detail.getItemCode());
                     txDTO.setQuantity(detail.getQuantity());
-                    txDTO.setWarehouseId(detail.getInvOrganizationId());
-                    txDTO.setLocationId(detail.getInvOrganizationId());
+
+                    Warehouse warehouse = warehouseMap.get(detail.getInvOrganizationId());
+                    txDTO.setWarehouseCode(warehouse != null ? warehouse.getCode() : null);
+                    txDTO.setLocationCode(warehouse != null ? warehouse.getCode() : null);
 
                     Item item = itemMap.get(detail.getItemId());
                     if (item != null && item.getGoodsGroupId() != null) {
@@ -296,10 +299,9 @@ public class PosInvService {
                     }
 
                     txDTO.setUnit(detail.getConvertUnitCode());
-                    Warehouse warehouse = warehouseMap.get(detail.getInvOrganizationId());
-                    txDTO.setSiteId(warehouse != null ? warehouse.getSiteId() : null);
+                    txDTO.setSiteCode(warehouse != null ? warehouse.getSiteCode() : null);
                     txDTO.setUnitCost(
-                            detail.getUnitPrice() != null ? detail.getUnitPrice().doubleValue() : 0.0
+                            detail.getUnitPrice() != null ? detail.getUnitPrice() : BigDecimal.ZERO
                     );
                     txDTO.setTotalAmount(detail.getTotalPrice());
 

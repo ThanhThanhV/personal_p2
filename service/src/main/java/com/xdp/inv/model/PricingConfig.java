@@ -2,10 +2,9 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.config.PricingConfigDTO;
-import com.xdp.inv.dto.request.PricingConfigRequest;
+import com.xdp.inv.dto.config.PricingConfigData;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
-import com.xdp.scm_inv.sdk.utils.DateUtils;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -32,7 +31,7 @@ public class PricingConfig extends PersistableEntity<Long> {
     @Id
     @IdSnowflake
     Long id;
-    String configType; //COMPANY/SITE/WAREHOUSE/LOT
+    String configType; //COMPANY/SITE
     String period;
     Instant effectiveFrom;
     Instant effectiveTo;
@@ -48,13 +47,10 @@ public class PricingConfig extends PersistableEntity<Long> {
                 .build();
     }
 
-    public void updateFrom(PricingConfigRequest request){
-        this.setStatus(request.getStatus());
-        this.setEffectiveFrom(request.getEffectiveFrom());
-        this.setEffectiveTo(request.getEffectiveTo());
-        this.setPeriod(DateTimeFormatter
-                .ofPattern("yyyyMM")
-                .withZone(DateUtils.DEFAULT_ZONE_ID)
-                .format(request.getEffectiveTo()));
+    public void updateFrom(PricingConfigData request){
+        this.setStatus(request.getConfig().getStatus());
+        this.setEffectiveFrom(request.getConfig().getEffectiveFrom());
+        this.setEffectiveTo(request.getConfig().getEffectiveTo());
+        this.setPeriod(request.getConfig().getPeriod());
     }
 }

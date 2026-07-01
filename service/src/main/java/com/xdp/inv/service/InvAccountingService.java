@@ -179,7 +179,7 @@ public class InvAccountingService {
         refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, type, account, description));
 
         // Ban ghi doi ung
-        ItemDTO itemDTO = refResponse.getItemDTOMap().get(invTransactionDTO.getItemId());
+        ItemDTO itemDTO = refResponse.getItemDTOMap().get(invTransactionDTO.getItemCode());
         String itemAccountId = getItemAccountByType(itemDTO, ApplicationConstants.ItemAccountType.ACCOUNT);
 
         if (ObjectUtils.isEmpty(itemAccountId)) {
@@ -215,7 +215,6 @@ public class InvAccountingService {
 
         // Set thông tin item
         if (ObjectUtils.isNotEmpty(itemDTO)) {
-            transactionDTO.setItemId(itemDTO.getId());
             transactionDTO.setItemCode(itemDTO.getCode());
             transactionDTO.setItemName(itemDTO.getName());
         }
@@ -278,7 +277,6 @@ public class InvAccountingService {
 
         // Set thông tin item
         if (ObjectUtils.isNotEmpty(itemDTO)) {
-            transactionDTO.setItemId(itemDTO.getId());
             transactionDTO.setItemCode(itemDTO.getCode());
             transactionDTO.setItemName(itemDTO.getName());
         }
@@ -426,7 +424,6 @@ public class InvAccountingService {
     private void enrichItemInfo(InvTransactionDTO transactionDTO, ItemDTO itemDTO) {
         if (ObjectUtils.isEmpty(itemDTO)) return;
 
-        transactionDTO.setItemId(itemDTO.getId());
         transactionDTO.setItemCode(itemDTO.getCode());
         transactionDTO.setItemName(itemDTO.getName());
     }
