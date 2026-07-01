@@ -11,4 +11,5 @@ import java.util.Optional;
 public interface InvRequestLineRepo extends BaseRepo<InvRequestLine, Long> {
     Optional<InvRequestLine> findByCompanyIdAndId(Long cid, Long id);
     List<InvRequestLine> findByCompanyIdAndRequestCode(Long cid, String requestCode);
+    List<InvRequestLine> findByCompanyIdAndRequestCodeIn(Long cid, java.util.Collection<String> requestCodes);
 }

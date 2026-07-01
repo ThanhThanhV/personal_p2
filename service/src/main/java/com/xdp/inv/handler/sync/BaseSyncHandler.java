@@ -10,6 +10,7 @@ import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.service.*;
+import com.xdp.inv.wms.request.service.WmsRequestService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;

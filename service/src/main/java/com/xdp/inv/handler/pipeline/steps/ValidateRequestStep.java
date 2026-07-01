@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Component
@@ -48,11 +49,11 @@ public class ValidateRequestStep implements GIPipelineStep {
                             String.format("No planning request line found for item %s and request code %s", tx.getItemCode(), tx.getRefCode())
                     ));
 
-            double currentExecuted = matchedLine.getExecutedQuantity() != null ? matchedLine.getExecutedQuantity() : 0.0;
-            double reqQty = matchedLine.getReqQuantity() != null ? matchedLine.getReqQuantity() : 0.0;
-            double issuingQty = tx.getQuantity() != null ? tx.getQuantity() : 0.0;
+            BigDecimal currentExecuted = matchedLine.getExecutedQuantity() != null ? matchedLine.getExecutedQuantity() : BigDecimal.ZERO;
+            BigDecimal reqQty = matchedLine.getReqQuantity() != null ? matchedLine.getReqQuantity() : BigDecimal.ZERO;
+            BigDecimal issuingQty = tx.getQuantity() != null ? tx.getQuantity() : BigDecimal.ZERO;
 
-            if (currentExecuted + issuingQty > reqQty) {
+            if (currentExecuted.add(issuingQty).compareTo(reqQty) > 0) {
                 throw new BusinessException(
                         String.format("Quantity limit exceeded for item %s. Requested: %.4f, Already Executed: %.4f, Attempting to issue: %.4f",
                                 tx.getItemCode(), reqQty, currentExecuted, issuingQty)

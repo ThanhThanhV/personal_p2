@@ -280,4 +280,17 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             """)
     long countPending(Long cid, String createBy);
 
+    @Query("""
+            SELECT ia
+            FROM InvAudit ia
+            WHERE ia.companyId = :companyId
+              AND ia.status = :status
+              AND (ia.code LIKE CONCAT('%', :keyword, '%') OR ia.name LIKE CONCAT('%', :keyword, '%') OR :keyword = '#')
+            """)
+    Page<InvAudit> searchActiveAudits(
+            @Param("companyId") Long companyId,
+            @Param("status") Integer status,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
 }

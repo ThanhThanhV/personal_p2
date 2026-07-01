@@ -1390,4 +1390,17 @@ public class ApplicationConstants extends Constants {
         }
     }
 
+    public enum WmsTaskType {
+        PUT_AWAY,
+        PICKING,
+        TRANSFER
+    }
+
+    public enum WmsTaskState {
+        NEW,
+        IN_PROGRESS,
+        COMPLETED,
+        CANCELLED
+    }
+
 }

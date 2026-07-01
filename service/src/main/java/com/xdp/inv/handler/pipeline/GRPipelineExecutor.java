@@ -30,9 +30,9 @@ public class GRPipelineExecutor {
         List<String> lockKeys = voContext.getTransactions().stream()
                 .map(tx -> RedisLockService.LockKeyBuilder.itemWarehouse(
                         context.getCompanyId(),
-                        tx.getItemId(),
-                        tx.getSiteId(),
-                        tx.getWarehouseId()
+                        tx.getItemCode(),
+                        tx.getSiteCode(),
+                        tx.getWarehouseCode()
                 ))
                 .distinct()
                 .collect(Collectors.toList());
