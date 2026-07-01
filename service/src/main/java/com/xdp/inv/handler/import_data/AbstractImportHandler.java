@@ -4,13 +4,13 @@ import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.integration.MasterDataService;
+import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.model.LotMaster;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -21,6 +21,8 @@ import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
 import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
@@ -88,10 +90,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected SiteService siteService;
 
     @Autowired
-    protected ItemService itemService;
-
-
-    @Autowired
     protected ItemSiteService itemSiteService;
 
     @Autowired
@@ -117,6 +115,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Autowired
     protected ConfigService configService;
+
+    @Autowired
+    protected SiteClient siteClient;
+
+    @Autowired
+    protected WarehouseClient warehouseClient;
 
     @Autowired
     protected ItemClient itemClient;
@@ -180,32 +184,35 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 for (InvTransactionDTO transaction : header.getTransactions()) {
                     if (ObjectUtils.isNotEmpty(transaction.getItemCode())) itemCodes.add(transaction.getItemCode());
                     if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) siteCodes.add(transaction.getSiteCode());
-                    if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) warehouseCodes.add(transaction.getWarehouseCode());
-                    if (ObjectUtils.isNotEmpty(transaction.getLocationCode())) locationCodes.add(transaction.getLocationCode());
+                    if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode()))
+                        warehouseCodes.add(transaction.getWarehouseCode());
+                    if (ObjectUtils.isNotEmpty(transaction.getLocationCode()))
+                        locationCodes.add(transaction.getLocationCode());
                     if (ObjectUtils.isNotEmpty(transaction.getLotCode())) lotCodes.add(transaction.getLotCode());
                 }
             }
         }
 
-        Map<String, ItemDTO> itemMap = itemService.getByCodes(context, itemCodes).stream()
-                .collect(Collectors.toMap(ItemDTO::getCode, Function.identity(), (e, r) -> e));
+        Map<String, SiteDTO> siteMap = ObjectUtils.isNotEmpty(itemCodes)
+                ? siteClient.getMapByCodes(context, siteCodes)
+                : new HashMap<>();
 
-        Map<String, SiteDTO> siteMap = siteService.getByCodes(context, siteCodes).stream()
-                .collect(Collectors.toMap(SiteDTO::getCode, Function.identity(), (e, r) -> e));
+        Map<String, ItemDTO> itemMap = ObjectUtils.isNotEmpty(itemCodes)
+                ? itemClient.getMapByCodes(context, itemCodes)
+                : new HashMap<>();
 
-        Map<String, WarehouseDTO> warehouseMap = warehouseService.getByCodes(context, warehouseCodes).stream()
-                .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (e, r) -> e));
+        Map<String, WarehouseDTO> warehouseMap = ObjectUtils.isNotEmpty(warehouseCodes)
+                ? warehouseClient.getMapByCodes(context, warehouseCodes)
+                : new HashMap<>();
 
-        Map<String, WarehouseLocationDTO> locationMap = new HashMap<>();
-        if (ObjectUtils.isNotEmpty(locationCodes)) {
-            locationMap = warehouseLocationService.getByCodes(context, locationCodes);
-        }
+        Map<String, WarehouseLocationDTO> locationMap = ObjectUtils.isNotEmpty(locationCodes)
+                ? warehouseLocationService.getByCodes(context, locationCodes)
+                : new HashMap<>();
 
-        Map<String, LotMaster> lotMap = new HashMap<>();
-        if (ObjectUtils.isNotEmpty(lotCodes)) {
-            lotMap = lotService.findByCodes(context, lotCodes)
-                    .collect(Collectors.toMap(LotMaster::getCode, Function.identity(), (e, r) -> e));
-        }
+        Map<String, LotMaster> lotMap = ObjectUtils.isNotEmpty(lotCodes)
+                ? lotService.findByCodes(context, lotCodes)
+                .collect(Collectors.toMap(LotMaster::getCode, Function.identity(), (e, r) -> e))
+                : new HashMap<>();
 
         for (InvHeaderDTO header : headers) {
             if (ObjectUtils.isNotEmpty(header.getTransactions())) {
@@ -393,7 +400,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             CompletableFuture<Map<String, CheckPeriodDTO>> checkPeriodF =
                     CompletableFuture.supplyAsync(
                             () -> executeErpMdService.getCheckPeriodByMap(
-                                     context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
+                                    context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
                             ),
                             IO_POOL
                     ).exceptionally(e -> {
