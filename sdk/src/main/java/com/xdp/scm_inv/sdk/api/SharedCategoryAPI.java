@@ -50,4 +50,14 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<CategoryDTO> getByCompositeKeys(RequestContext context, Set<String> compositeKeys) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/category/get-by-composite-keys")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, compositeKeys, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
 }
