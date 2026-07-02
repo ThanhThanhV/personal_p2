@@ -27,8 +27,8 @@ public interface PricingRunErrorRepo extends BaseRepo<PricingRunError, Long> {
         ih.transDate
     )
     FROM PricingRunError pre
-    JOIN InvTransaction it ON pre.transactionId = it.id
-    JOIN InvHeader ih ON ih.id = it.invHeaderId
+    LEFT JOIN InvTransaction it ON pre.transactionId = it.id
+    LEFT JOIN InvHeader ih ON ih.id = it.invHeaderId
     WHERE pre.companyId = :companyId AND pre.pricingRunId = :pricingRunId
     """)
     Page<PricingRunErrorResponse> findByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId, Pageable pageable);

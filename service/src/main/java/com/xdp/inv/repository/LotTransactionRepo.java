@@ -306,6 +306,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 WHERE h.status = 1
                   AND h.transDate BETWEEN :fromDate AND :toDate
                   AND h.companyId = :cid
+                  AND lt.refCode IS NOT NULL
             """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
                                                         @Param("fromDate") Instant fromDate,
                                                         @Param("toDate") Instant toDate);
