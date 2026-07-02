@@ -177,7 +177,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     @Override
     @Transactional
-    public void create(RequestContext context, List<InvHeaderDTO> headerDTOs) {
+    public void create(RequestContext context, List<InvHeaderDTO> headerDTOs, String action) {
         Set<Long> ids = new HashSet<>();
         Set<String> codes = new HashSet<>();
         Set<String> transCodes = new HashSet<>();
@@ -196,7 +196,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
         }
 
-        BasicInfoResponse resp = buildBasicInfoResponse(context, codes, transCodes, transactions);
+        BasicInfoResponse resp = buildBasicInfoResponse(context, codes, transCodes, transactions, action);
 
         DocumentResult result = processBuild(context, headerDTOs, resp);
 
@@ -349,9 +349,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             RequestContext context,
             Set<String> codes,
             Set<String> transCodes,
-            Collection<InvTransactionDTO> transactionDTOs
+            Collection<InvTransactionDTO> transactionDTOs,
+            String action
     ) {
-        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs);
+        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs, action);
     }
 
     private BasicInfoResponse buildBasicInfoResponse(
@@ -367,24 +368,27 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             transCodes.add(headerDTO.getTransCode());
         });
 
-        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs);
+        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs, "cancel");
     }
 
     private BasicInfoResponse baseBuilddBasicInfoResponse(
             RequestContext context,
             Set<String> codes,
             Set<String> transCodes,
-            Collection<InvTransactionDTO> transactionDTOs
+            Collection<InvTransactionDTO> transactionDTOs,
+            String action
     ) {
         if (ObjectUtils.isEmpty(codes) || ObjectUtils.isEmpty(transCodes)) {
             throw new BusinessException(ValidationCode.request_required);
         }
 
-        boolean exists = invHeaderRepo.existsAllByCompanyIdAndRefCodeInAndStatusIn(
-                context.getCompanyId(), codes, ApplicationConstants.ALLOW_STATUS
-        );
-        if (exists) {
-            throw new BusinessException(ValidationCode.inv_header_validate_exists_ref_code);
+        if(!"repost".equalsIgnoreCase(action)){
+            boolean exists = invHeaderRepo.existsAllByCompanyIdAndRefCodeInAndStatusIn(
+                    context.getCompanyId(), codes, ApplicationConstants.ALLOW_STATUS
+            );
+            if (exists) {
+                throw new BusinessException(ValidationCode.inv_header_validate_exists_ref_code);
+            }
         }
 
         Set<String> itemCodes = new HashSet<>();

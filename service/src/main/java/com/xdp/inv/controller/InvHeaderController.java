@@ -113,7 +113,7 @@ public class InvHeaderController {
             @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
     ) {
         try {
-            invHeaderService.createCancelDocument(RequestContext.of(cid, uid), ids);
+            invHeaderService.createCancelDocument(RequestContext.of(cid, uid), ids, "cancel");
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

@@ -5,22 +5,23 @@ import com.xdp.inv.dto.config.PricingConfigData;
 import com.xdp.inv.dto.config.PricingValidationError;
 import com.xdp.inv.dto.config.TransferEdge;
 import com.xdp.inv.exception.PricingValidationException;
-import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.PricingPeriodBalance;
-import com.xdp.inv.model.PricingRun;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.PricingPeriodBalanceRepo;
+import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.model.*;
+import com.xdp.inv.repository.*;
+import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.PricingConfigService;
 import com.xdp.inv.service.PricingRunService;
+import com.xdp.inv.utils.CloneUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -37,13 +39,21 @@ import java.util.stream.Stream;
 public class PeriodicPricingService {
 
     private final PricingConfigService pricingConfigService;
+    private final InvHeaderService invHeaderService;
     private final PricingRunService pricingRunService;
+    private final IntegrationService integrationService;
     private final PricingPeriodBalanceRepo balanceRepo;
     private final InvTransactionRepo invTransactionRepo;
     private final LotTransactionRepo lotTransactionRepo;
+    private final InvHeaderRepo invHeaderRepo;
+    private final AverageUpdateHistoryRepo averageUpdateHistoryRepo;
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final int SCALE = 4;
     private static final RoundingMode RM = RoundingMode.HALF_UP;
+
+    public record ItemSiteKey(String itemCode, String siteCode) {
+
+    }
 
     //Đơn giá bình quân = (Tồn đầu kỳ + Nhập trong kỳ) / (Số lượng đầu kỳ + Số lượng nhập trong kỳ)
 
@@ -51,6 +61,7 @@ public class PeriodicPricingService {
 
     //Tồn cuối kỳ = Tồn đầu kỳ + Nhập - Xuất
 
+    @Transactional
     public void calculate(RequestContext context, YearMonth period, String triggerType) {
 
         long totalTransactions = 0;
@@ -105,6 +116,137 @@ public class PeriodicPricingService {
             pricingRunService.markSystemFailed(run.getId(), totalTransactions, ex);
             throw ex;
         }
+    }
+
+    public void reValuation(RequestContext context, YearMonth period) {
+
+        Instant fromDate = period.atDay(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
+        Instant toDate = period.atEndOfMonth().atTime(LocalTime.MAX).atZone(DateUtils.DEFAULT_ZONE_ID).toInstant();
+
+        List<InvHeader> invHeaders = invHeaderRepo
+                .findAllByTypeInAndPeriodAndCompanyId(context.getCompanyId(), fromDate, toDate, List.of("GI"));
+
+        if (invHeaders.isEmpty()) {
+            return;
+        }
+
+        Set<Long> headerIds = invHeaders.stream().map(InvHeader::getId).collect(Collectors.toSet());
+
+        List<InvTransaction> invTransactions = invTransactionRepo
+                .findByCompanyIdAndInvHeaderIdIn(context.getCompanyId(), headerIds);
+
+        List<PricingPeriodBalance> balances = balanceRepo.findByCompanyIdAndPeriod(context.getCompanyId(), period.toString());
+
+        invHeaderService.createCancelDocument(context, headerIds, "repost");
+
+        List<Long> newHeaderIds = createNewHeaderAndTransaction(context, invHeaders, invTransactions, balances, period);
+
+        for (Long headerId : newHeaderIds) {
+            integrationService.syncErpGL(context, headerId);
+        }
+    }
+
+    private List<Long> createNewHeaderAndTransaction(RequestContext context, List<InvHeader> invHeaders,
+                                                     List<InvTransaction> invTransactions, List<PricingPeriodBalance> balances,
+                                                     YearMonth period) {
+
+        PricingConfigData config = getConfig(context, period);
+        String level = config.getConfig().getConfigType();
+
+        List<InvHeader> headersToSave = new ArrayList<>();
+        List<InvTransaction> transactionsToSave = new ArrayList<>();
+        List<AverageUpdateHistory> historiesToSave = new ArrayList<>();
+
+        Map<String, PricingPeriodBalance> companyBalanceMap = Collections.emptyMap();
+        Map<ItemSiteKey, PricingPeriodBalance> siteBalanceMap = Collections.emptyMap();
+
+        if ("COMPANY".equals(level)) {
+            companyBalanceMap = balances.stream().collect(Collectors.toMap(
+                            PricingPeriodBalance::getItemCode,
+                            Function.identity()));
+        } else {
+            siteBalanceMap = balances.stream().collect(Collectors.toMap(
+                            b -> new ItemSiteKey(b.getItemCode(), b.getSiteCode()),
+                            Function.identity()));
+        }
+
+        Map<Long, List<InvTransaction>> transactionMap = invTransactions.stream()
+                .collect(Collectors.groupingBy(InvTransaction::getInvHeaderId));
+
+        for (InvHeader oldHeader : invHeaders) {
+
+            Long oldHeaderId = oldHeader.getId();
+            Long newHeaderId = SnowflakeId.getInstance().nextId();
+
+            InvHeader newHeader = CloneUtils.copy(oldHeader, InvHeader::new);
+            newHeader.setId(newHeaderId);
+
+            AverageUpdateHistory headerHistory = new AverageUpdateHistory();
+            headerHistory.setId(SnowflakeId.getInstance().nextId());
+            headerHistory.setType("InvHeader");
+            headerHistory.setReferenceId(oldHeaderId);
+            headerHistory.setNewEffectiveId(newHeaderId);
+            headerHistory.setPeriod(period.toString());
+
+            List<InvTransaction> transactions = transactionMap.getOrDefault(oldHeaderId, Collections.emptyList());
+
+            BigDecimal headerAmount = BigDecimal.ZERO;
+
+            for (InvTransaction oldTransaction : transactions) {
+
+                Long oldTransactionId = oldTransaction.getId();
+                Long newTransactionId = SnowflakeId.getInstance().nextId();
+
+                InvTransaction newTransaction = CloneUtils.copy(oldTransaction, InvTransaction::new);
+
+                newTransaction.setId(newTransactionId);
+                newTransaction.setInvHeaderId(newHeaderId);
+
+                PricingPeriodBalance balance = "COMPANY".equals(level)
+                        ? companyBalanceMap.get(newTransaction.getItemCode())
+                        : siteBalanceMap.get(new ItemSiteKey(newTransaction.getItemCode(), newTransaction.getSiteCode()));
+
+                if (balance == null) {
+                    throw new BusinessException(String.format("Cannot find pricing balance for item [%s], site [%s]",
+                                    newTransaction.getItemCode(),
+                                    newTransaction.getSiteCode()));
+                }
+
+                BigDecimal averageCost = balance.getAverageCost();
+
+                if (newTransaction.getQuantity().compareTo(BigDecimal.ZERO) == 0) {
+                    throw new BusinessException(
+                            "Transaction quantity cannot be ZERO. TransactionId: " + oldTransactionId);
+                }
+
+                if (averageCost.compareTo(BigDecimal.ZERO) == 0) {
+                    throw new BusinessException(
+                            "Average cost cannot be ZERO. ItemCode: " + newTransaction.getItemCode());
+                }
+
+                newTransaction.setUnitCost(averageCost);
+                newTransaction.setTotalAmount(averageCost.multiply(newTransaction.getQuantity()));
+                headerAmount = headerAmount.add(newTransaction.getTotalAmount());
+
+                AverageUpdateHistory transactionHistory = new AverageUpdateHistory();
+                transactionHistory.setId(SnowflakeId.getInstance().nextId());
+                transactionHistory.setType("Transaction");
+                transactionHistory.setReferenceId(oldTransactionId);
+                transactionHistory.setNewEffectiveId(newTransactionId);
+                transactionHistory.setPeriod(period.toString());
+
+                transactionsToSave.add(newTransaction);
+                historiesToSave.add(transactionHistory);
+            }
+            newHeader.setTotalAmount(headerAmount);
+            headersToSave.add(newHeader);
+            historiesToSave.add(headerHistory);
+        }
+
+        invHeaderRepo.saveAll(headersToSave);
+        averageUpdateHistoryRepo.saveAll(historiesToSave);
+        invTransactionRepo.saveAll(transactionsToSave);
+        return headersToSave.stream().map(InvHeader::getId).toList();
     }
 
     private void processReceipt(
@@ -492,7 +634,7 @@ public class PeriodicPricingService {
 
         List<String> violations = new ArrayList<>();
 
-        if (tx.getItemCode() == null) {
+        if (tx.getItemCode() == null || StringUtils.isBlank(tx.getItemCode())) {
             violations.add("Item không được để trống");
         }
 
@@ -516,26 +658,20 @@ public class PeriodicPricingService {
             violations.add("Ngày giao dịch không được để trống");
         }
 
-        /*if (tx.getTransDate() != null && tx.getPostingDate() != null) {
-            if (tx.getPostingDate().isBefore(tx.getTransDate())) {
-                violations.add("Ngày ghi sổ không được nhỏ hơn ngày giao dịch");
-            }
-        }*/
-
         if (StringUtils.isBlank(tx.getTransType())) {
             violations.add("Loại giao dịch không được để trống");
         }
 
-        if (tx.getSiteCode() == null) {
-            violations.add("SiteId không được để trống");
+        if (StringUtils.isBlank(tx.getSiteCode())) {
+            violations.add("SiteCode không được để trống");
         }
 
-        if (tx.getWarehouseCode() == null) {
-            violations.add("WarehouseId không được để trống");
+        if (StringUtils.isBlank(tx.getWarehouseCode())) {
+            violations.add("WarehouseCode không được để trống");
         }
 
-        if (tx.getLotCode() == null) {
-            violations.add("LotId không được để trống");
+        if (StringUtils.isBlank(tx.getLotCode())) {
+            violations.add("LotCode không được để trống");
         }
 
         /*if ("RECEIPT".equals(tx.getTransType()) {

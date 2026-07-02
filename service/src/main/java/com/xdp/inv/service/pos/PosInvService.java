@@ -190,7 +190,7 @@ public class PosInvService {
         RequestContext context = RequestContext.of(companyId, userId);
 
         // 3. Tạo cancel document (đảo ngược GI → reverse tồn kho)
-        invHeaderService.createCancelDocument(context, Set.of(invHeader.getId()));
+        invHeaderService.createCancelDocument(context, Set.of(invHeader.getId()), "cancel");
 
         log.info("---> PosInvService.processCancel() ---> Cancel document created for billId={}, invCode={}",
                 billId, invCode);

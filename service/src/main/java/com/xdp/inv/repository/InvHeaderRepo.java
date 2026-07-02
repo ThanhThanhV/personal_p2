@@ -22,6 +22,27 @@ import java.util.stream.Stream;
 @Repository
 public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :companyId
+                AND ih.transDate >= :fromDate
+                AND ih.transDate <= :toDate
+                AND ih.transaction IN :types
+                AND ih.status = 1
+                AND ih.refType IS NULL AND ih.refCode IS NULL
+                 AND NOT EXISTS (
+                      SELECT 1
+                      FROM InvHeader c
+                      WHERE c.companyId = ih.companyId
+                        AND c.refType = 'DOCUMENT-CANCEL'
+                        AND c.refCode = ih.code
+                       )
+            """)
+    List<InvHeader> findAllByTypeInAndPeriodAndCompanyId(@Param("companyId") Long companyId,
+                                                         @Param("fromDate") Instant fromDate,
+                                                         @Param("toDate") Instant toDate,
+                                                         @Param("types") List<String> types);
+
     Optional<InvHeader> findByCompanyIdAndId(Long cid, Long id);
 
     Optional<InvHeader> findByCompanyIdAndCode(Long cid, String code);

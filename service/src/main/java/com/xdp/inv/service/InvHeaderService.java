@@ -447,7 +447,7 @@ public class InvHeaderService {
     }
 
     @Transactional
-    public void createCancelDocument(RequestContext context, Set<Long> ids) {
+    public void createCancelDocument(RequestContext context, Set<Long> ids, String action) {
         List<InvHeaderDTO> headerDTOs = getByIds(context, ids).toList();
 
         if (ObjectUtils.isEmpty(headerDTOs)) {
@@ -462,7 +462,7 @@ public class InvHeaderService {
         for (Map.Entry<String, List<InvHeaderDTO>> entry : groupByType.entrySet()) {
             String type = entry.getKey();
             DocumentHandler handler = getDocumentHandlerFactory().get(type);
-            handler.create(context, entry.getValue());
+            handler.create(context, entry.getValue(), action);
         }
     }
 

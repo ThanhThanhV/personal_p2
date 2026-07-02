@@ -37,6 +37,7 @@ public interface PricingRunRepo extends BaseRepo<PricingRun, Long> {
     )
     FROM PricingRun pr
     WHERE pr.companyId = :companyId
+    ORDER BY pr.period DESC
     """)
     Page<PricingRunResponse> findByCompanyId(
             @Param("companyId") Long companyId,
