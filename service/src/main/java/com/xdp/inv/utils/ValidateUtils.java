@@ -99,7 +99,7 @@ public class ValidateUtils {
                     .add(infoMessageDTO);
 
         } else {
-            throw new BusinessException(validationCode);
+            throw new BusinessException(MessageContext.getMessage(validationCode.getMsg(), args));
         }
     }
 
