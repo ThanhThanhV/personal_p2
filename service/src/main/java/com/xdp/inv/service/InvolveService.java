@@ -98,4 +98,9 @@ public class InvolveService {
         involveRepo.saveAll(involve);
     }
 
+    @Transactional(readOnly = true)
+    public Set<String> getAllowedSiteCodes(RequestContext context) {
+        return involveRepo.findAllowedSiteCodes(context.getCompanyId(), context.getRequester());
+    }
+
 }

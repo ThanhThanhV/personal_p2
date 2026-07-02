@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.search;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -124,7 +125,11 @@ public class BasicSearch {
 
     @Builder.Default
     @Schema(description = "Is permission")
-    boolean isPermission = false;
+    Boolean isPermission = false;
+
+    public boolean isPermission() {
+        return Boolean.TRUE.equals(isPermission);
+    }
 
     public Set<Long> getIds() {
         if (ids == null) {

@@ -13,10 +13,11 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MapperUtils;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseType;
@@ -53,6 +54,8 @@ public class WarehouseLocationService {
     final WarehouseService warehouseService;
 
     final com.xdp.scm_inv.sdk.client.SiteClient siteClient;
+
+    final WarehouseClient warehouseClient;
 
     final WarehouseLocationClient warehouseLocationClient;
 
@@ -234,9 +237,10 @@ public class WarehouseLocationService {
                 .orElseThrow(() -> new EntityNotFoundException(WarehouseLocation.class, id));
     }
 
+
     @Transactional(readOnly = true)
-    public List<WarehouseLocationDTO> getListBy(RequestContext context, String warehouseCode, String keyword, Set<String> types, Integer status) {
-        return customRepo.getListBy(context, warehouseCode, keyword, types, status);
+    public List<WarehouseLocationDTO> getListBy(RequestContext context, String warehouseCode, BasicSearch search) {
+        return customRepo.getListBy(context, warehouseCode, search);
     }
 
     @Transactional(readOnly = true)
@@ -514,13 +518,7 @@ public class WarehouseLocationService {
 
     @Transactional(readOnly = true)
     public List<WarehouseLocationDTO> searchTree(RequestContext context, BasicSearch search) {
-        List<WarehouseLocationDTO> list = customRepo.searchTree(
-                context, 
-                search.getKeyword(), 
-                search.getTypes(), 
-                search.getStatus(), 
-                search.getWarehouseCodes()
-        );
+        List<WarehouseLocationDTO> list = customRepo.searchTree(context, search);
         if (ObjectUtils.isEmpty(list)) {
             return Collections.emptyList();
         }
