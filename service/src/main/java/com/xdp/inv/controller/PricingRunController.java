@@ -46,6 +46,23 @@ public class PricingRunController {
         }
     }
 
+    @PostMapping("/sync-gl")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> syncGL(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Year") @RequestParam(value = "year") int year,
+            @Parameter(description = "Month") @RequestParam(value = "month") int month
+    ) {
+        try {
+            YearMonth period = YearMonth.of(year, month);
+            periodicPricingService.reValuation(RequestContext.of(cid, uid), period);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/error-detail/{id}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findErrorDetailById(
