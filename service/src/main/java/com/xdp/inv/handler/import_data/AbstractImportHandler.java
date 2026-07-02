@@ -10,6 +10,7 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -587,63 +588,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "unit", ValidationCode.transaction_validate_not_found_unit);
         }
 
-        String warehouseId = null;
-        if (ObjectUtils.isEmpty(locationId)) {
-            errors.addTransaction(checkId, "location", ValidationCode.warehouse_location_validate_required);
-        } else {
-            WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationId);
-            if (ObjectUtils.isNotEmpty(location)) {
-                warehouseId = location.getWarehouseCode();
-                if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                    errors.addTransaction(checkId, "location", ValidationCode.warehouse_location_validate_invalid_leaf);
-                }
-            } else {
-                WarehouseDTO warehouse = response.getWarehouseDTOMap().get(locationId);
-                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getCode())) {
-                    warehouseId = warehouse.getCode();
-                    transaction.setLocationCode(warehouseId);
-                } else {
-                    errors.addTransaction(checkId, "location", ValidationCode.warehouse_validate_not_found);
-                }
-            }
-            transaction.setWarehouseCode(warehouseId);
-        }
-        if (ObjectUtils.isNotEmpty(warehouseId)) {
-            WarehouseDTO warehouseDTO = response.getWarehouseDTOMap().get(warehouseId);
-            if (ObjectUtils.isEmpty(warehouseDTO)) {
-                errors.addTransaction(checkId, "warehouse", ValidationCode.transaction_validate_not_found_warehouse);
-            } else {
-                String configWarehouse = warehouseDTO.getMaxLocationType();
-                if (ObjectUtils.isNotEmpty(configWarehouse)) {
-                    boolean isSameLocation = Objects.equals(locationId, warehouseId);
-                    String targetType = "";
-                    boolean hasTargetType = false;
-                    if (isSameLocation) {
-                        targetType = warehouseDTO.getType();
-                        hasTargetType = true;
-                    } else {
-                        WarehouseLocationDTO locationDTO = response.getWarehouseLocationDTOMap().get(locationId);
-                        if (locationDTO != null) {
-                            targetType = locationDTO.getType();
-                            hasTargetType = true;
-                        }
-                    }
-
-                    String field = isSameLocation ? "warehouse" : "location";
-
-                    if (hasTargetType && !configWarehouse.equalsIgnoreCase(targetType)) {
-                        errors.getTransactions()
-                                .computeIfAbsent(checkId, k -> new ArrayList<>())
-                                .add(InfoMessageDTO.builder()
-                                        .field(field)
-                                        .message(com.xdp.lib.utils.MessageContext.getMessage(
-                                                ValidationCode.warehouse_validate_invalid_type_site_used.getMsg(),
-                                                new Object[]{configWarehouse}
-                                        ))
-                                        .build());
-                    }
-                }
-            }
+        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
+        ValidateUtils.resolveWarehouseOrLocation(null, transaction, response, true, infoMessages, checkId, "location", null);
+        if (!infoMessages.isEmpty()) {
+            errors.addTransactionErrors(infoMessages);
         }
     }
 

@@ -99,6 +99,15 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;
 
+    @Schema(description = "Tên vị trí kho")
+    String locationName;
+
+    @Schema(description = "Tên kho hàng")
+    String warehouseName;
+
+    @Schema(description = "Tên nhà máy / chi nhánh")
+    String siteName;
+
     // Duong dan Vi tri trong kho
     @Schema(description = "Đường dẫn vị trí kho")
     String locationPath;

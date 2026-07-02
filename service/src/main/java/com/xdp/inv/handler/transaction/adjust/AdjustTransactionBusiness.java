@@ -6,9 +6,13 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -80,70 +84,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         boolean ignoreUpdateLot = false;
 
         // Resolve location and warehouse
-        String locationCode = record.getLocationCode();
-        String warehouseCode;
-        String locationType;
-        WarehouseLocationDTO location;
-
-        if (ObjectUtils.isEmpty(locationCode)) {
-            handleInfoMessages(showError, infoMessages, checkId, "location",
-                    ApplicationConstants.ValidationCode.warehouse_location_validate_required);
-            return;
-        } else {
-            location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
-            if (ObjectUtils.isNotEmpty(location)) {
-                warehouseCode = location.getWarehouseCode();
-                if (location.getLevel() != null && location.getLevel() > 0) {
-                    if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                        handleInfoMessages(showError, infoMessages, checkId, "location",
-                                ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
-                    }
-                }
-                locationType = location.getType();
-                locationCode = location.getCode();
-            } else {
-                WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().get(locationCode);
-                if (ObjectUtils.isNotEmpty(warehouseDTO)) {
-                    warehouseCode = warehouseDTO.getCode();
-                    locationCode = warehouseDTO.getCode();
-                    locationType = Optional.ofNullable(warehouseDTO.getType())
-                            .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
-                } else {
-                    handleInfoMessages(showError, infoMessages, checkId, "location",
-                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                    return;
-                }
-            }
-            record.setWarehouseCode(warehouseCode);
-            record.setLocationCode(locationCode);
-            record.setLocationType(locationType);
-        }
-
-        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
-            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
-                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-            return;
-        } else {
-            record.setWarehouseCode(warehouseDTO.getCode());
-        }
-
-        record.setSiteCode(warehouseDTO.getSiteCode());
-        configWarehouse = warehouseDTO.getMaxLocationType();
-
-        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
-            String targetType = location.getType();
-            boolean isSameLocation = Objects.equals(location.getCode(), warehouseCode);
-            String field = isSameLocation ? "warehouse" : "location";
-
-            if (!configWarehouse.equalsIgnoreCase(targetType)) {
-                handleInfoMessages(
-                        showError, infoMessages, checkId, field,
-                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,
-                        configWarehouse
-                );
-            }
-        }
+        ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {

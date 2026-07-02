@@ -1,7 +1,5 @@
 package com.xdp.scm_inv.sdk.dto;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
-
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;

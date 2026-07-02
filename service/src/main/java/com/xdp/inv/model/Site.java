@@ -59,6 +59,10 @@ public class Site extends PersistableEntity<Long> {
     @Builder.Default
     Boolean lotRequired = Boolean.FALSE;
 
+    @Builder.Default
+    @Column(name = "is_location")
+    Boolean isLocation = Boolean.FALSE;
+
     public static Site of(RequestContext context, SiteDTO dto) {
         return Site.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -70,6 +74,7 @@ public class Site extends PersistableEntity<Long> {
                 .involves(dto.getInvolves())
                 .permission(dto.getPermission())
                 .lotRequired(dto.getLotRequired())
+                .isLocation(dto.getIsLocation())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -90,6 +95,7 @@ public class Site extends PersistableEntity<Long> {
                 .involves(dto.getInvolves())
                 .permission(dto.getPermission())
                 .lotRequired(dto.getLotRequired())
+                .isLocation(dto.getIsLocation())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -106,6 +112,7 @@ public class Site extends PersistableEntity<Long> {
         this.setInvolves(dto.getInvolves());
         this.setPermission(dto.getPermission());
         this.setLotRequired(dto.getLotRequired());
+        this.setIsLocation(dto.getIsLocation());
         this.setDescription(dto.getDescription());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -118,6 +125,7 @@ public class Site extends PersistableEntity<Long> {
         this.setInvolves(Optional.ofNullable(dto.getInvolves()).orElse(involves));
         this.setPermission(Optional.ofNullable(dto.getPermission()).orElse(permission));
         this.setLotRequired(Optional.ofNullable(dto.getLotRequired()).orElse(lotRequired));
+        this.setIsLocation(Optional.ofNullable(dto.getIsLocation()).orElse(isLocation));
         this.setName(dto.getName());
         this.setDescription(dto.getDescription());
         this.setUpdateBy(context.getRequester());
@@ -142,6 +150,7 @@ public class Site extends PersistableEntity<Long> {
                 .involves(involves)
                 .permission(permission)
                 .lotRequired(lotRequired)
+                .isLocation(isLocation)
                 .companyId(getCompanyId())
                 .createBy(getCreateBy())
                 .updateBy(getUpdateBy())
@@ -149,6 +158,13 @@ public class Site extends PersistableEntity<Long> {
                 .modifiedDate(getModifiedDate())
                 .status(getStatus())
                 .build();
+    }
+
+    public String getWarehouseOrLocation() {
+        if (Boolean.TRUE.equals(isLocation)) {
+            return ApplicationConstants.SITE_CONFIG_LOCATION;
+        }
+        return ApplicationConstants.SITE_CONFIG_WAREHOUSE;
     }
 
 }
