@@ -60,7 +60,7 @@ public class LotTransactionController {
         }
     }
 
-    @PutMapping("/process-save-by-adjust/{invHeaderId}")
+    /*@PutMapping("/process-save-by-adjust/{invHeaderId}")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> processSaveByAdjust(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -73,9 +73,9 @@ public class LotTransactionController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
-    }
+    }*/
 
-    @Deprecated
+    /*@Deprecated
     @PutMapping("/process-save-by-transfer/{invHeaderId}")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> processSaveByTransfer(
@@ -89,7 +89,7 @@ public class LotTransactionController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
-    }
+    }*/
 
     @PutMapping("/process-save/{invHeaderId}")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
@@ -121,18 +121,19 @@ public class LotTransactionController {
         }
     }
 
-    @GetMapping("/trace-lineage/{lotMasterId}")
+    @GetMapping("/trace-lineage/{lotCode}")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> traceLineage(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable LotMasterID") @PathVariable(value = "lotMasterId") Long lotMasterId
+            @Parameter(description = "Path Variable LotCode") @PathVariable(value = "lotCode") String lotCode
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getLotLineage(RequestContext.of(cid, uid), lotMasterId));
+            return ResponseUtils.handlerSuccess(service.getLotLineage(RequestContext.of(cid, uid), lotCode));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
+
 
 }

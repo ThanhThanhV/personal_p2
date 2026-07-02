@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 
 public interface InvHeaderResponse {
 
-    Long getItemId();
+    String getItemCode();
 
     String getTransactionCode();
 
@@ -14,11 +14,11 @@ public interface InvHeaderResponse {
 
     LocalDateTime getTransDate();
 
-    Long getLotId();
+    String getLotCode();
 
-    Long getSiteId();
+    String getSiteCode();
 
-    Long getWarehouseId();
+    String getWarehouseCode();
 
     BigDecimal getQuantity();
 

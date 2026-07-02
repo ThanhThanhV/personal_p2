@@ -7,6 +7,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 
@@ -100,7 +101,7 @@ public class ItemRequest implements Serializable {
     String cogsAccount;
 
     @Schema(description = "Giá tiêu chuẩn")
-    Double standardCost;
+    BigDecimal standardCost;
 
     // Trong luong vat tu
     @Schema(description = "Gross weight")
@@ -113,6 +114,10 @@ public class ItemRequest implements Serializable {
     // Quy cach dong kien
     @Schema(description = "Size")
     String size;
+
+    // Khoi luong tinh (kg)
+    @Schema(description = "Net weight (kg)")
+    Double netWeight;
 
     // Ma vat tu thay the
     @Schema(description = "Old material number")

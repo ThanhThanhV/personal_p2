@@ -271,9 +271,48 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
+    public List<CategoryDTO> getByCompositeKeys(RequestContext context, Set<String> compositeKeys) {
+        if (ObjectUtils.isEmpty(compositeKeys)) {
+            return Collections.emptyList();
+        }
+
+        Map<String, Set<String>> codesByType = new HashMap<>();
+        for (String key : compositeKeys) {
+            String[] parts = key.split(":");
+            if (parts.length == 2) {
+                codesByType.computeIfAbsent(parts[1], k -> new HashSet<>()).add(parts[0]);
+            }
+        }
+
+        List<CategoryDTO> results = new ArrayList<>();
+        for (Map.Entry<String, Set<String>> entry : codesByType.entrySet()) {
+            String type = entry.getKey();
+            Set<String> codes = entry.getValue();
+            results.addAll(categoryRepo.getCategoriesByTypeAndCodes(context.getCompanyId(), type, codes).toList());
+        }
+        return results;
+    }
+
+    @Transactional(readOnly = true)
     public Map<String, CategoryDTO> getTypeAndCodesByMap(RequestContext context, String type, Set<String> codes) {
-        return getByTypeAndCodes(context, type, codes)
-                .collect(Collectors.toMap(CategoryDTO::getCode, Function.identity()));
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        Set<String> compositeKeys = codes.stream()
+                .filter(ObjectUtils::isNotEmpty)
+                .map(code -> code + ":" + type)
+                .collect(Collectors.toSet());
+
+        Map<String, CategoryDTO> cachedMap = categoryClient.getMapByCodeAndType(context, compositeKeys);
+
+        Map<String, CategoryDTO> results = new HashMap<>();
+        cachedMap.forEach((compositeKey, dto) -> {
+            String[] parts = compositeKey.split(":");
+            if (parts.length > 0) {
+                results.put(parts[0], dto);
+            }
+        });
+        return results;
     }
 
     @Transactional(readOnly = true)

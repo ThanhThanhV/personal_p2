@@ -5,6 +5,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
+import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -135,11 +136,11 @@ public class AdjustCalculationHandler
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
         Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
-        Map<String, Double> totalAvailableByMap = new HashMap<>();
-        Set<Long> lotIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
+        Set<String> lotCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
 
         // Lay command tu transCode
         String command = ApplicationConstants.AdjustmentType.fromCode(header.getTransaction())
@@ -152,25 +153,27 @@ public class AdjustCalculationHandler
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
-            Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
-            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotCodes::add);
+            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemCodes::add);
+            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteCodes::add);
+            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseCodes::add);
 
             // Neu la giam, ma trong he thong la so - thi ghi nhan lai so duong de tinh toan
             if (!increase) {
-                tranDTO.setQuantity(Math.abs(tranDTO.getQuantity()));
+                tranDTO.setQuantity(
+                        MapUtils.safe(tranDTO.getQuantity()).abs()
+                );
             }
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 // Gan cho TransactionDTO
-                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
+                BigDecimal baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemCode(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQuantity);
             }
 
-            // Group by unit + itemId + siteId
+            // Group by unit + itemCode + siteCode
             String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, tranDTO);
 
             lotTransactionDTOGroupByMap
@@ -183,22 +186,22 @@ public class AdjustCalculationHandler
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionByMap.put(itemSiteKey, tranDTO);
 
-            // Map theo lotId + itemId + siteId + warehouseId + locationId
+            // Map theo lotCode + itemCode + siteCode + warehouseCode + locationCode
             String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(tranDTO);
             lotTransactionMap.put(lotTransactionKey, tranDTO);
         }
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
-                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+                .getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMasterDTO> lotMasterDTOs = isSync
-                ? lotService.getLotMasterDTOsByIds(context, lotIds)
-                : lotService.getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
+                ? lotService.getLotMasterDTOsByCodes(context, lotCodes)
+                : lotService.getLotMasterDTOs(context, lotCodes, itemCodes, siteCodes, warehouseCodes);
 
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);
@@ -225,24 +228,26 @@ public class AdjustCalculationHandler
             LotMasterDTO oldDTO = LotMasterDTO.copy(dto);
 
             // Dieu chinh So luong
-            double adjustQty = Optional.ofNullable(tranDTO.getQuantity())
-                    .orElse(0D);
+            BigDecimal adjustQty = Optional.ofNullable(tranDTO.getQuantity())
+                    .orElse(BigDecimal.ZERO);
 
             // Dieu chinh Don gia
-            double adjustUnitCost = Optional.ofNullable(tranDTO.getUnitCost())
-                    .orElse(0D);
+            BigDecimal adjustUnitCost = Optional.ofNullable(tranDTO.getUnitCost())
+                    .orElse(BigDecimal.ZERO);
 
-            if (adjustUnitCost > 0) {
+            if (adjustUnitCost.compareTo(BigDecimal.ZERO) > 0) {
                 dto.setUnitCost(adjustUnitCost);
             }
 
-            double available = dto.getAvailable() + (adjustQty * (increase ? 1 : -1));
+            BigDecimal available = increase
+                    ? MapUtils.safe(dto.getAvailable()).add(adjustQty)
+                    : MapUtils.safe(dto.getAvailable()).subtract(adjustQty);
 
-            if (available > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
+            if (available.compareTo(BigDecimal.ZERO) > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
                 dto.setStatus(ApplicationConstants.STATUS_ACTIVE);
-            } else if (available == 0) {
+            } else if (available.compareTo(BigDecimal.ZERO) == 0) {
                 dto.setStatus(ApplicationConstants.STATUS_INACTIVE);
-            } else if (available < 0) {
+            } else if (available.compareTo(BigDecimal.ZERO) < 0) {
                 log.error("---> LotAdjustCalculationStrategy().processCalculation() ---> key: {}, available: {}", key, available);
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
                 return;
@@ -250,14 +255,17 @@ public class AdjustCalculationHandler
 
             // dto.setQuantity(quantity);
             dto.setAvailable(available);
-            dto.setTotalAmount(BigDecimal.valueOf(dto.getAvailable() * dto.getUnitCost()));
+            dto.setTotalAmount(
+                    MapUtils.safe(dto.getAvailable())
+                            .multiply(MapUtils.safe(dto.getUnitCost()))
+            );
             processLotMasters.add(dto);
 
             // Tao lich su
             processLotHistories.add(LotHistoryDTO.buildHistory(dto, oldDTO, header, tranDTO, command));
 
             // Xu ly ItemWarehouse
-            double adjustQuantity = allowAdjust ? adjustQty : dto.getAvailable();
+            BigDecimal adjustQuantity = allowAdjust ? adjustQty : MapUtils.safe(dto.getAvailable());
             String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
             ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.processItemWarehouse(
                     itemWarehouseKey, header, dto, tranDTO, adjustQuantity, itemWareHouseDTOByMap,
@@ -267,8 +275,8 @@ public class AdjustCalculationHandler
 
             // Update totalAvailableByMap
             String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
-            double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
-            totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
+            BigDecimal newAvailable = MapUtils.safe(dto.getAvailable());
+            totalAvailableByMap.merge(itemSiteKey, newAvailable, BigDecimal::add);
         });
 
         // Du lieu ItemWarehouse can xu ly

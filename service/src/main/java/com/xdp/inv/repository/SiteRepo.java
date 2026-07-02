@@ -20,6 +20,8 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
 
     Optional<Site> findByCompanyIdAndCode(Long cid, String code);
 
+    Stream<Site> findByCompanyIdAndCodeIn(Long cid, Set<String> codes);
+
     Optional<Site> findByCompanyIdAndId(Long cid, Long id);
 
     @Query("""
@@ -100,6 +102,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
                 s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
+                s.lotRequired, s.isLocation,
                 s.companyId, s.createDate, s.createBy, s.modifiedDate,
                 s.updateBy, s.version, s.status
             )
@@ -114,6 +117,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
                 s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
+                s.lotRequired, s.isLocation,
                 s.companyId, s.createDate, s.createBy, s.modifiedDate,
                 s.updateBy, s.version, s.status
             )

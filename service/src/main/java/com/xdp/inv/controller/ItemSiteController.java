@@ -64,31 +64,31 @@ public class ItemSiteController {
         }
     }
 
-    @PostMapping("/list-site-ids")
-    @Operation(summary = "List item site cost data, one row per distinct siteId",
-            description = "Returns full ItemSiteDTO data (same shape as get-by-context/list-all), deduplicated by siteId (status = 1). companyId is taken from the 'cid' header.")
+    @PostMapping("/list-site-codes")
+    @Operation(summary = "List item site cost data, one row per distinct siteCode",
+            description = "Returns full ItemSiteDTO data (same shape as get-by-context/list-all), deduplicated by siteCode (status = 1). companyId is taken from the 'cid' header.")
     @ActionMapping(action = Permission.VIEW)
-    ResponseEntity<?> listSiteIds(
+    ResponseEntity<?> listSiteCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.listSiteIds(RequestContext.of(cid, uid)));
+            return ResponseUtils.handlerSuccess(service.listSiteCodes(RequestContext.of(cid, uid)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
-    @PostMapping("/list-item-ids")
-    @Operation(summary = "List item site cost data, one row per distinct itemId",
-            description = "Returns full ItemSiteDTO data (same shape as get-by-context/list-all), deduplicated by itemId (status = 1). companyId is taken from the 'cid' header.")
+    @PostMapping("/list-item-codes")
+    @Operation(summary = "List item site cost data, one row per distinct itemCode",
+            description = "Returns full ItemSiteDTO data (same shape as get-by-context/list-all), deduplicated by itemCode (status = 1). companyId is taken from the 'cid' header.")
     @ActionMapping(action = Permission.VIEW)
-    ResponseEntity<?> listItemIds(
+    ResponseEntity<?> listItemCodes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.listItemIds(RequestContext.of(cid, uid)));
+            return ResponseUtils.handlerSuccess(service.listItemCodes(RequestContext.of(cid, uid)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -72,29 +72,13 @@ public class WarehouseMonthlySummary extends PersistableEntity<Long> {
     @Column(nullable = false)
     LocalDate monthDate; // luôn là ngày đầu tháng: 2026-05-01
 
-    @Deprecated
-    @Column(nullable = false)
-    Long siteId;
-
     String siteCode;
 
-    @Deprecated
-    @Column(nullable = false)
-    Long warehouseId;
-
     String warehouseCode;
-
-    @Deprecated
-    @Column(nullable = false)
-    Long locationId;
 
     String locationCode;
 
     String locationType;
-
-    @Deprecated
-    @Column(nullable = false)
-    Long itemId;
 
     String itemCode;
 

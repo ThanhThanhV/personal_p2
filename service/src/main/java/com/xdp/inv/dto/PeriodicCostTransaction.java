@@ -2,10 +2,8 @@ package com.xdp.inv.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.model.LotTransaction;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -13,22 +11,22 @@ import java.time.Instant;
 @Data
 @Builder
 @NoArgsConstructor
-@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class PeriodicCostTransaction {
 
     @Schema(description = "ID vật tư / hàng hóa")
     private Long transactionId;
 
-    private Long warehouseId;
+    private String warehouseCode;
 
-    private Long lotId;
+    private String lotCode;
 
     private String description;
 
-    private Long itemId;
+    private String itemCode;
 
-    @Schema(description = "ID nhà máy / chi nhánh")
-    private Long siteId;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    private String siteCode;
 
     @Schema(description = "Đơn vị tính giao dịch")
     private String unit;
@@ -47,25 +45,25 @@ public class PeriodicCostTransaction {
 
     public PeriodicCostTransaction(
             Long transactionId,
-            Long warehouseId,
-            Long lotId,
+            String warehouseCode,
+            String lotCode,
             String description,
-            Long itemId,
-            Long siteId,
+            String itemCode,
+            String siteCode,
             String unit,
-            Double quantity,
+            BigDecimal quantity,
             BigDecimal totalAmount,
             Instant transDate,
             String type
     ) {
         this.transactionId = transactionId;
         this.description = description;
-        this.itemId = itemId;
-        this.siteId = siteId;
-        this.warehouseId = warehouseId;
-        this.lotId = lotId;
+        this.itemCode = itemCode;
+        this.siteCode = siteCode;
+        this.warehouseCode = warehouseCode;
+        this.lotCode = lotCode;
         this.unit = unit;
-        this.quantity = quantity == null ? null : BigDecimal.valueOf(quantity);
+        this.quantity = quantity;
         this.amount = totalAmount;
         this.transDate = transDate;
         this.transType = type;
@@ -73,16 +71,16 @@ public class PeriodicCostTransaction {
 
     public PeriodicCostTransaction(LotTransaction tx) {
         this.transactionId = tx.getId();
-        this.warehouseId = tx.getWarehouseId();
-        this.lotId = tx.getLotId();
-        this.itemId = tx.getItemId();
-        this.siteId = tx.getSiteId();
+        this.warehouseCode = tx.getWarehouseCode();
+        this.lotCode = tx.getLotCode();
+        this.itemCode = tx.getItemCode();
+        this.siteCode = tx.getSiteCode();
 
         this.unit = tx.getUnit();
 
         this.quantity = tx.getQuantity() == null
                 ? BigDecimal.ZERO
-                : BigDecimal.valueOf(tx.getQuantity());
+                : tx.getQuantity();
 
         this.transDate = tx.getCreateDate();
 

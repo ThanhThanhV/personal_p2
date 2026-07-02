@@ -1,8 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.config.PricingConfigDTO;
 import com.xdp.inv.dto.config.PricingConfigData;
 import com.xdp.inv.dto.filter.PricingConfigFilter;
-import com.xdp.inv.dto.request.PricingConfigRequest;
 import com.xdp.inv.model.Config;
 import com.xdp.inv.model.PricingConfig;
 import com.xdp.inv.model.PricingConfigMethod;
@@ -12,7 +12,6 @@ import com.xdp.inv.repository.PricingConfigRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.Constants;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -23,9 +22,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -36,12 +33,39 @@ public class PricingConfigService {
     private final PricingConfigRepo pricingConfigRepo;
     private final PricingConfigMethodRepo pricingConfigMethodRepo;
     private final ConfigRepo configRepo;
-    private final static String ITEM_SITE = "item_site";
-    private final static String CONFIG_TYPE = "COMPANY";
-
 
     @Transactional
-    public PricingConfigData create(RequestContext context, PricingConfigRequest request){
+    public Config createMain(RequestContext context, String config, String type) {
+        Config existing = configRepo.findTopByCompanyIdAndStatusOrderByCreateDateDesc(
+                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE)
+                .orElse(null);
+
+        if (existing != null) {
+            throw new BusinessException("Config already exists");
+        }
+
+        Map<String, Object> configs = new HashMap<>();
+        configs.put("type", config);
+
+        Config newConfig = Config.builder()
+                .createBy(context.getRequester())
+                .companyId(context.getCompanyId())
+                .type(type)
+                .config(configs)
+                .build();
+
+        return configRepo.save(newConfig);
+    }
+
+    public Config getMainDetails(RequestContext context){
+        return configRepo.findTopByCompanyIdAndStatusOrderByCreateDateDesc(
+                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE)
+                .orElse(null);
+    }
+
+    @Transactional
+    public PricingConfigData create(RequestContext context, PricingConfigData request){
+        normalizedRequest(request);
         validateCreateRequest(request);
         PricingConfig config = createPricingConfig(context, request);
         List<PricingConfigMethod> methods = createPricingConfigMethod(context, request, config);
@@ -49,7 +73,7 @@ public class PricingConfigService {
     }
 
     @Transactional
-    public PricingConfigData update(RequestContext context, Long id, PricingConfigRequest request) {
+    public PricingConfigData update(RequestContext context, Long id, PricingConfigData request) {
         validateCreateRequest(request);
         PricingConfig config = updatePricingConfig(context, request, id);
         List<PricingConfigMethod> methods = createPricingConfigMethod(context, request, config);
@@ -70,7 +94,7 @@ public class PricingConfigService {
                                                      PricingConfigFilter filter,
                                                      Pageable pageable) {
         filter.normalized();
-        Page<PricingConfig> configPage = pricingConfigRepo.search(
+        Page<PricingConfigDTO> configPage = pricingConfigRepo.search(
                         context.getCompanyId(),
                         context.getRequester(),
                         filter,
@@ -78,35 +102,50 @@ public class PricingConfigService {
 
         Set<Long> configIds = configPage.getContent()
                 .stream()
-                .map(PricingConfig::getId)
+                .map(PricingConfigDTO::getId)
                 .collect(Collectors.toSet());
 
         List<PricingConfigMethod> methods = pricingConfigMethodRepo.findByPricingConfigIdIn(configIds);
 
+        Map<Long, PricingConfigData> methodMap = new HashMap<>();
+
         // Enrich methods mỗi config
-        Map<Long, Set<String>> methodMap = methods.stream()
-                .collect(Collectors.groupingBy(
-                        PricingConfigMethod::getPricingConfigId,
-                        Collectors.mapping(PricingConfigMethod::getPricingMethod, Collectors.toSet())));
+        for (PricingConfigMethod method : methods) {
+            PricingConfigData data = methodMap.computeIfAbsent(
+                    method.getPricingConfigId(),
+                    id -> new PricingConfigData());
+
+            String pricingMethod = method.getPricingMethod();
+
+            if (ApplicationConstants.PricingMethod.AVERAGE.getValue().equals(pricingMethod)
+                    || ApplicationConstants.PricingMethod.PERIODIC_AVERAGE.getValue().equals(pricingMethod)) {
+                data.setAvgMethod(pricingMethod);
+            } else {
+                if (data.getPricingMethods() == null) {
+                    data.setPricingMethods(new HashSet<>());
+                }
+                data.getPricingMethods().add(pricingMethod);
+            }
+        }
 
         List<PricingConfigData> content = configPage.getContent()
-                        .stream()
-                        .map(config -> {
-                            PricingConfigData dto = new PricingConfigData();
-                            dto.setConfig(config.toDTO());
-                            dto.setPricingMethods(methodMap.getOrDefault(config.getId(), Collections.emptySet()));
-                            return dto;
-                        }).toList();
+                .stream()
+                .map(config -> {
+                    PricingConfigData data = methodMap.getOrDefault(config.getId(), new PricingConfigData());
+                    data.setConfig(config);
+                    if (data.getPricingMethods() == null) {
+                        data.setPricingMethods(Collections.emptySet());
+                    }
+                    return data;
+                }).toList();
 
         return new PageImpl<>(content, pageable, configPage.getTotalElements());
     }
 
-    public List<PricingConfigData> getEffectiveConfigs(RequestContext context, Instant businessDate) {
+    public List<PricingConfigData> getEffectiveConfigs(RequestContext context, String configPeriod) {
 
         List<PricingConfig> configs = pricingConfigRepo
-                .findByStatusAndCompanyId(Constants.ENTITY_ACTIVE, context.getCompanyId());
-
-        configs = configs.stream().filter(r -> isEffective(r, businessDate)).toList();
+                .findByStatusAndCompanyIdAndPeriod(Constants.ENTITY_ACTIVE, context.getCompanyId(), configPeriod);
 
         if (configs.isEmpty()) {
             return Collections.emptyList();
@@ -115,6 +154,10 @@ public class PricingConfigService {
         Set<Long> configIds = configs.stream().map(PricingConfig::getId).collect(Collectors.toSet());
 
         List<PricingConfigMethod> methods = pricingConfigMethodRepo.findByPricingConfigIdIn(configIds);
+
+        if (methods.isEmpty()){
+           throw new BusinessException("Pricing methods config not found");
+        }
 
         Map<Long, Set<String>> methodMap = methods.stream()
                 .collect(Collectors.groupingBy(PricingConfigMethod::getPricingConfigId,
@@ -132,33 +175,22 @@ public class PricingConfigService {
         return result;
     }
 
-    private boolean isEffective(PricingConfig config, Instant businessDate) {
+    private void validateCreateRequest(PricingConfigData request){
 
-        if (config.getEffectiveFrom() != null
-                && businessDate.isBefore(config.getEffectiveFrom())) {
-            return false;
-        }
-
-        return config.getEffectiveTo() == null
-                || !businessDate.isAfter(config.getEffectiveTo());
-    }
-
-    private void validateCreateRequest(PricingConfigRequest request){
-
-        if (request.getEffectiveFrom().isAfter(request.getEffectiveTo())) {
+        if (request.getConfig().getEffectiveFrom().isAfter(request.getConfig().getEffectiveTo())) {
             throw new BusinessException("effectiveFrom phải nhỏ hơn hoặc bằng effectiveTo");
         }
 
-        LocalDate fromDate = request.getEffectiveFrom().atZone(DateUtils.DEFAULT_ZONE_ID).toLocalDate();
+        LocalDate fromDate = request.getConfig().getEffectiveFrom().atZone(DateUtils.DEFAULT_ZONE_ID).toLocalDate();
         if (fromDate.getDayOfMonth() != 1) {
             throw new BusinessException("Ngày hiệu lực phải là ngày đầu tiên của tháng");
         }
-        LocalDate toDate = request.getEffectiveTo().atZone(DateUtils.DEFAULT_ZONE_ID).toLocalDate();
+        LocalDate toDate = request.getConfig().getEffectiveTo().atZone(DateUtils.DEFAULT_ZONE_ID).toLocalDate();
         if (toDate.getDayOfMonth() != toDate.lengthOfMonth()) {
             throw new BusinessException("Ngày hết hiệu lực phải là ngày cuối cùng của tháng");
         }
 
-        boolean hasInvalidMethod = request.getMethods()
+        boolean hasInvalidMethod = request.getPricingMethods()
                 .stream()
                 .anyMatch(StringUtils::isBlank);
 
@@ -168,34 +200,47 @@ public class PricingConfigService {
 
     }
 
-    private PricingConfig createPricingConfig(RequestContext context, PricingConfigRequest request){
-        Config configMain = configRepo.findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+    private PricingConfig createPricingConfig(RequestContext context, PricingConfigData request){
+        Config configMain = configRepo.findTopByCompanyIdAndStatusOrderByCreateDateDesc(
                         context.getCompanyId(),
-                        ITEM_SITE,
                         ApplicationConstants.STATUS_ACTIVE)
-                .orElseGet(() -> createConfigMain(context, request));
-        PricingConfig config = new PricingConfig();
-        config.setId(SnowflakeId.getInstance().nextId());
-        config.setEffectiveFrom(request.getEffectiveFrom());
-        config.setEffectiveTo(request.getEffectiveTo());
-        config.setPeriod(DateTimeFormatter
-                .ofPattern("yyyyMM")
-                .withZone(DateUtils.DEFAULT_ZONE_ID)
-                .format(request.getEffectiveTo()));
-        config.setConfigType(Objects.toString(configMain.getConfig().get("type"), CONFIG_TYPE));
+                .orElseThrow(() -> new BusinessException("Please create config main first"));
+
+        PricingConfig config = pricingConfigRepo
+                .findByPeriodAndCompanyId(request.getConfig().getPeriod(), context.getCompanyId()).orElse(null);
+
+        if (config != null) {
+            throw new BusinessException("Config for this period is already exist");
+        }else {
+            config = new PricingConfig();
+        }
+
+        Map<String, Object> configMap = configMain.getConfig();
+        if (configMap == null) {
+            throw new BusinessException("Main config is empty");
+        }
+
+        Object type = configMap.get("type");
+        if (type == null) {
+            throw new BusinessException("Main config type is missing");
+        }
+
+        config.setConfigType(type.toString());
+        config.setEffectiveFrom(request.getConfig().getEffectiveFrom());
+        config.setEffectiveTo(request.getConfig().getEffectiveTo());
+        config.setPeriod(request.getConfig().getPeriod());
         config.setCompanyId(context.getCompanyId());
         config.setCreateBy(context.getRequester());
-        config.setStatus(request.getStatus());
-        // Xoa config cu
-        deActiveOldConfig(context, request);
+        config.setStatus(request.getConfig().getStatus());
+
         return pricingConfigRepo.save(config);
     }
 
     private List<PricingConfigMethod> createPricingConfigMethod(RequestContext context,
-                                                                PricingConfigRequest request,
+                                                                PricingConfigData request,
                                                                 PricingConfig config) {
         List<PricingConfigMethod> result = new ArrayList<>();
-        for (String item : request.getMethods()) {
+        for (String item : request.getPricingMethods()) {
             PricingConfigMethod method = new PricingConfigMethod();
             method.setCompanyId(context.getCompanyId());
             method.setCreateBy(context.getRequester());
@@ -206,38 +251,39 @@ public class PricingConfigService {
         return pricingConfigMethodRepo.saveAll(result);
     }
 
-    private Config createConfigMain(RequestContext context, PricingConfigRequest request){
-        String configType = StringUtils.defaultIfBlank(request.getConfigType(), CONFIG_TYPE);
-        Config configMain = new Config();
-        configMain.setCompanyId(context.getCompanyId());
-        configMain.setCreateBy(context.getRequester());
-        configMain.setType(!StringUtils.isBlank(request.getType()) ? request.getType() : ITEM_SITE);
-        configMain.setConfig(Map.of("type", configType));
-        return configRepo.save(configMain);
-    }
+    private PricingConfigData buildResult(PricingConfig config, List<PricingConfigMethod> methods) {
+        Set<String> pricingMethods = new HashSet<>();
+        String avgMethod = null;
 
-    private void deActiveOldConfig(RequestContext context, PricingConfigRequest request){
-        if (request.getStatus().equals(ApplicationConstants.STATUS_INACTIVE)) {
-            pricingConfigRepo.deleteAllByCompanyId(context.getCompanyId());
+        for (PricingConfigMethod method : methods) {
+            String pricingMethod = method.getPricingMethod();
+
+            if (ApplicationConstants.PricingMethod.AVERAGE.getValue().equals(pricingMethod)
+                    || ApplicationConstants.PricingMethod.PERIODIC_AVERAGE.getValue().equals(pricingMethod)) {
+                avgMethod = pricingMethod;
+            } else {
+                pricingMethods.add(pricingMethod);
+            }
         }
-    }
 
-    private PricingConfigData buildResult(PricingConfig config, List<PricingConfigMethod> methods){
-        Set<String> pricingMethods = methods.stream()
-                .map(PricingConfigMethod::getPricingMethod)
-                .collect(Collectors.toSet());
         PricingConfigData result = new PricingConfigData();
         result.setConfig(config.toDTO());
         result.setPricingMethods(pricingMethods);
+        result.setAvgMethod(avgMethod);
+
         return result;
     }
 
-    private PricingConfig updatePricingConfig(RequestContext context, PricingConfigRequest request, Long id){
+    private PricingConfig updatePricingConfig(RequestContext context, PricingConfigData request, Long id){
         PricingConfig config = pricingConfigRepo.findByCompanyIdAndId(context.getCompanyId(), id).
                 orElseThrow(() -> new BusinessException("Pricing config not found"));
+        PricingConfig configRequest = pricingConfigRepo
+                .findByPeriodAndCompanyId(request.getConfig().getPeriod(), context.getCompanyId()).orElse(null);
+        if (!config.getPeriod().equals(request.getConfig().getPeriod()) && configRequest != null) {
+            throw new BusinessException("Pricing config for this period already exist");
+        }
+
         config.updateFrom(request);
-        // Xoa config active cu
-        deActiveOldConfig(context, request);
         // Xoa methods cu
         deletePricingConfigMethods(id);
         return pricingConfigRepo.save(config);
@@ -245,5 +291,15 @@ public class PricingConfigService {
 
     private void deletePricingConfigMethods(Long pricingConfigId){
         pricingConfigMethodRepo.deleteByPricingConfigId(pricingConfigId);
+    }
+
+    private void normalizedRequest(PricingConfigData request) {
+        if (request.getPricingMethods() == null) {
+            request.setPricingMethods(new HashSet<>());
+        }
+
+        if(request.getAvgMethod() != null && !request.getAvgMethod().isEmpty()) {
+            request.getPricingMethods().add(request.getAvgMethod());
+        }
     }
 }

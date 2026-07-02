@@ -1,7 +1,7 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.config.PricingConfigData;
 import com.xdp.inv.dto.filter.PricingConfigFilter;
-import com.xdp.inv.dto.request.PricingConfigRequest;
 import com.xdp.inv.service.PricingConfigService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -10,9 +10,7 @@ import com.xdp.lib.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -22,7 +20,6 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/pricing-config")
 @RequiredArgsConstructor
-@FieldDefaults(level = AccessLevel.PRIVATE)
 @Tag(name = "PricingConfigController", description = "Pricing Config Controller")
 public class PricingConfigController {
 
@@ -33,7 +30,7 @@ public class PricingConfigController {
     public ResponseEntity<?> create(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload DTO") @RequestBody PricingConfigRequest dto
+            @Parameter(description = "Payload DTO") @RequestBody PricingConfigData dto
     ) {
         try {
             var response = pricingConfigService.create(RequestContext.of(cid, uid), dto);
@@ -43,13 +40,43 @@ public class PricingConfigController {
         }
     }
 
+    @PostMapping("/config-main")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> createMain(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam() String config,
+            @RequestParam() String type
+    ) {
+        try {
+            var response = pricingConfigService.createMain(RequestContext.of(cid, uid), config, type);
+            return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/config-main")
+    @Operation(summary = "Get config by ID")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getMain(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester) {
+        try {
+            return ResponseUtils.handlerSuccess(pricingConfigService
+                    .getMainDetails(RequestContext.of(companyId, requester)));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
     @PutMapping("/{id}")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> update(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable ID") @PathVariable Long id,
-            @Parameter(description = "Payload DTO") @RequestBody PricingConfigRequest dto
+            @Parameter(description = "Payload DTO") @RequestBody PricingConfigData dto
     ) {
         try {
             var response = pricingConfigService.update(RequestContext.of(cid, uid), id, dto);

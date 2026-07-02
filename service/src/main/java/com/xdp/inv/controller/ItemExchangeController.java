@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -104,17 +105,17 @@ public class ItemExchangeController {
             @RequestHeader("uid") String requester,
             @RequestBody Map<String, Object> request) {
         try {
-            Long itemId = Long.valueOf(request.get("itemId").toString());
+            String itemCode = request.get("itemId").toString();
             String fromUnit = request.get("fromUnit").toString();
             String toUnit = request.get("toUnit").toString();
-            Double quantity = Double.valueOf(request.get("quantity").toString());
-            Double convertedQuantity = itemExchangeService.convertQuantity(RequestContext.of(companyId, requester), itemId, fromUnit, toUnit, quantity);
+            BigDecimal quantity = (BigDecimal) request.get("quantity");
+            BigDecimal convertedQuantity = itemExchangeService.convertQuantity(RequestContext.of(companyId, requester), itemCode, fromUnit, toUnit, quantity);
             return ResponseUtils.handlerSuccess(Map.of(
                     "originalQuantity", quantity,
                     "convertedQuantity", convertedQuantity,
                     "fromUnit", fromUnit,
                     "toUnit", toUnit,
-                    "itemId", itemId
+                    "itemCode", itemCode
             ));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);

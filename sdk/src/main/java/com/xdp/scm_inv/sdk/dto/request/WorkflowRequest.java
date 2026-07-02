@@ -19,8 +19,6 @@ public class WorkflowRequest {
     @Schema(description = "ID root")
     Long rootId;
 
-//    Long processInstanceId;
-
     @Schema(description = "Trạng thái xử lý")
     String state;
 

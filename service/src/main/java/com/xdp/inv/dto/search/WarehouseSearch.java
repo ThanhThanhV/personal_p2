@@ -20,16 +20,21 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseSearch extends BasicSearch {
 
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
 
     @Schema(description = "Nhà máy ids")
     @Builder.Default
+    @Deprecated
     Set<Long> siteIds = Set.of(-1L);
 
     @Schema(description = "Nhà máy codes")
     @Builder.Default
     Set<String> siteCodes = Set.of("#");
+
+    @Schema(description = "Chế độ lazy load cây vị trí (chỉ hiển thị kho gốc khi không tìm kiếm)")
+    @Builder.Default
+    Boolean lazy = false;
 
     public void setSiteIds(Set<Long> siteIds) {
         this.siteIds = ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds;
@@ -39,6 +44,21 @@ public class WarehouseSearch extends BasicSearch {
         this.siteCodes = ObjectUtils.isEmpty(siteCodes) ? Set.of("#") : siteCodes;
     }
 
+    public Set<String> resolveSiteCodes() {
+        Set<String> result = new HashSet<>();
+
+        if (ObjectUtils.isNotEmpty(siteCodes) && !siteCodes.contains("#")) {
+            result.addAll(siteCodes);
+        }
+
+        if (ObjectUtils.isNotEmpty(siteCode)) {
+            result.add(siteCode);
+        }
+
+        return result;
+    }
+
+    @Deprecated
     public Set<Long> resolveSiteIds() {
         Set<Long> result = new HashSet<>();
 
@@ -53,7 +73,7 @@ public class WarehouseSearch extends BasicSearch {
         return result;
     }
 
-    public String buildKey(Long cid) {
+    /*public String buildKey(Long cid) {
         String typeString = (ObjectUtils.isEmpty(getTypes()))
                 ? "ALL"
                 : getTypes().stream().map(String::valueOf).collect(Collectors.joining(","));
@@ -66,6 +86,6 @@ public class WarehouseSearch extends BasicSearch {
                 getStatus(),
                 ObjectUtils.isEmpty(getKeyword()) ? "?" : getKeyword().trim().toLowerCase()
         );
-    }
+    }*/
 
 }

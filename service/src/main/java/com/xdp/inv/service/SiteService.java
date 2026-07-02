@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -79,7 +80,7 @@ public class SiteService {
 
         Site saveSite = repo.save(site);
         // Luu du lieu Thanh vien tham gia
-        involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), dto));
+        involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), site.getCode(), dto));
         // Send event notification
         sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
 
@@ -137,6 +138,20 @@ public class SiteService {
     public Site findById(RequestContext context, Long id) {
         return repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Site.class, id));
+    }
+
+    @Transactional(readOnly = true)
+    public Site findByCode(RequestContext context, String code) {
+        return repo.findByCompanyIdAndCode(context.getCompanyId(), code)
+                .orElseThrow(() -> new EntityNotFoundException(Site.class.getSimpleName(), code));
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<Site> findSiteByCodes(RequestContext context, Set<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return Stream.empty();
+        }
+        return repo.findByCompanyIdAndCodeIn(context.getCompanyId(), codes);
     }
 
     @Transactional(readOnly = true)
@@ -229,14 +244,39 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
+    public String getConfigWarehouse(RequestContext context, String siteCode) {
+        Site site = findByCode(context, siteCode);
+        Map<String, Object> config = site.getConfig();
+        return Optional.ofNullable(config.get("warehouseConfig"))
+                .map(m -> (Map<?, ?>) m)
+                .map(m -> m.get("maxType"))
+                .map(Object::toString)
+                .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
+    }
+
+    @Deprecated
+    @Transactional(readOnly = true)
     public Boolean hasManageQuantity(RequestContext context, Long siteId) {
         Site site = findById(context, siteId);
         return hasManageType(site.getConfig(), ApplicationConstants.ManageType.QUANTITY.key());
     }
 
     @Transactional(readOnly = true)
+    public Boolean hasManageQuantity(RequestContext context, String siteCode) {
+        Site site = findByCode(context, siteCode);
+        return hasManageType(site.getConfig(), ApplicationConstants.ManageType.QUANTITY.key());
+    }
+
+    @Deprecated
+    @Transactional(readOnly = true)
     public Boolean hasManagePrice(RequestContext context, Long siteId) {
         Site site = findById(context, siteId);
+        return hasManageType(site.getConfig(), ApplicationConstants.ManageType.PRICE.key());
+    }
+
+    @Transactional(readOnly = true)
+    public Boolean hasManagePrice(RequestContext context, String siteCode) {
+        Site site = findByCode(context, siteCode);
         return hasManageType(site.getConfig(), ApplicationConstants.ManageType.PRICE.key());
     }
 

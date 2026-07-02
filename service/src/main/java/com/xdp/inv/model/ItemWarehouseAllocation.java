@@ -12,6 +12,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
@@ -47,30 +48,14 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     @Column(name = "item_warehouse_id")
     Long itemWarehouseId;
 
-    @Deprecated
-    @Column(name = "site_id", nullable = false)
-    Long siteId;
-
     String siteCode;
 
-    @Deprecated
-    @Column(name = "warehouse_id", nullable = false)
-    Long warehouseId;
-
     String warehouseCode;
-
-    @Deprecated
-    @Column(name = "location_id", nullable = false)
-    Long locationId;
 
     String locationCode;
 
     @Column(name = "location_type", length = 30)
     String locationType;
-
-    @Deprecated
-    @Column(name = "item_id", nullable = false)
-    Long itemId;
 
     String itemCode;
 
@@ -88,16 +73,16 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
 
     // So luong giu ban dau
     @Column(name = "reserved_quantity", nullable = false)
-    Double reservedQuantity;
+    BigDecimal reservedQuantity;
 
     // So luong da su dung
     @Column(name = "executed_quantity", nullable = false)
     @Builder.Default
-    Double executedQuantity = 0d;
+    BigDecimal executedQuantity = BigDecimal.ZERO;
 
     // So luong con lai
     @Column(name = "remaining_quantity", nullable = false)
-    Double remainingQuantity;
+    BigDecimal remainingQuantity;
 
     // HOLD / CONFIRMED / RELEASED
     @Column(nullable = false, length = 20)
@@ -106,39 +91,31 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     private static ItemWarehouseAllocation base(
             RequestContext context,
             Long itemWarehouseId,
-            Long itemId,
             String itemCode,
-            Long warehouseId,
             String warehouseCode,
-            Long locationId,
             String locationCode,
             String locationType,
-            Long siteId,
             String siteCode,
             String type,
             Long headerId,
             Long transactionId,
-            Double quantity,
+            BigDecimal quantity,
             String state
     ) {
         return ItemWarehouseAllocation.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .itemWarehouseId(itemWarehouseId)
-                .itemId(itemId)
                 .itemCode(itemCode)
-                .warehouseId(warehouseId)
                 .warehouseCode(warehouseCode)
-                .locationId(locationId)
                 .locationCode(locationCode)
                 .locationType(locationType)
-                .siteId(siteId)
                 .siteCode(siteCode)
                 .type(type)
                 .headerId(headerId)
                 .transactionId(transactionId)
                 .reservedQuantity(quantity)
-                .executedQuantity(0d)
+                .executedQuantity(BigDecimal.ZERO)
                 .remainingQuantity(quantity)
                 .state(state)
                 .build();
@@ -148,19 +125,15 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             RequestContext context,
             Long itemWarehouseId,
             InvTransaction tran,
-            Double quantity
+            BigDecimal quantity
     ) {
         return base(
                 context,
                 itemWarehouseId,
-                tran.getItemId(),
                 tran.getItemCode(),
-                tran.getWarehouseId(),
                 tran.getWarehouseCode(),
-                tran.getLocationId(),
                 tran.getLocationCode(),
                 tran.getLocationType(),
-                tran.getSiteId(),
                 tran.getSiteCode(),
                 ApplicationConstants.AllocationType.GI.getValue(),
                 tran.getInvHeaderId(),
@@ -172,23 +145,17 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
 
     public static ItemWarehouseAllocation ofSO(
             RequestContext context,
-            Long itemWarehouseId,
+            ItemWarehouse itemWarehouse,
             BaseTransactionDTO dto,
-            Double quantity
+            BigDecimal quantity
     ) {
-        Long warehouseId = dto.getWarehouseId();
-        String warehouseCode = dto.getWarehouseCode();
         return base(
                 context,
-                itemWarehouseId,
-                dto.getItemId(),
+                itemWarehouse.getId(),
                 dto.getItemCode(),
-                warehouseId,
-                warehouseCode,
-                warehouseId, // SO khong co location
-                warehouseCode,
+                dto.getWarehouseCode(),
+                dto.getWarehouseCode(), // SO khong co location
                 ApplicationConstants.WarehouseType.WAREHOUSE.getValue(),
-                dto.getSiteId(),
                 dto.getSiteCode(),
                 ApplicationConstants.AllocationType.SO.getValue(),
                 dto.getHeaderId(),
@@ -202,22 +169,17 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             RequestContext context,
             ItemWarehouseAllocation refAllocation,
             BaseTransactionDTO dto,
-            Double quantity
+            BigDecimal quantity
     ) {
-        Long warehouseId = dto.getWarehouseId();
-        String warehouseCode = dto.getWarehouseCode();
+        String warehouseCode = refAllocation.getWarehouseCode();
         ItemWarehouseAllocation r = base(
                 context,
                 refAllocation.getItemWarehouseId(),
-                dto.getItemId(),
                 dto.getItemCode(),
-                warehouseId,
                 warehouseCode,
-                warehouseId,
                 warehouseCode,
                 ApplicationConstants.WarehouseType.WAREHOUSE.getValue(),
-                dto.getSiteId(),
-                dto.getSiteCode(),
+                refAllocation.getSiteCode(),
                 ApplicationConstants.AllocationType.DO.getValue(),
                 dto.getHeaderId(),
                 dto.getId(),

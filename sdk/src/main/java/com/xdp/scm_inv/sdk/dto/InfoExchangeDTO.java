@@ -1,10 +1,12 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+
+import java.math.BigDecimal;
 
 @Setter
 @Getter
@@ -15,23 +17,11 @@ import lombok.experimental.SuperBuilder;
 // Ty le quy doi
 public class InfoExchangeDTO {
 
-    @Deprecated
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
-
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
-    @Deprecated
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
-
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
-
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
 
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
@@ -41,18 +31,18 @@ public class InfoExchangeDTO {
 
     @Builder.Default
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
-    double available = 0.0;
+    BigDecimal available = BigDecimal.ZERO;
 
     @Builder.Default
     @Schema(description = "Tổng số lượng")
-    double totalQuantity = 0.0;
+    BigDecimal totalQuantity = BigDecimal.ZERO;
 
     @Schema(description = "Tỷ lệ/tỷ giá")
-    Double rate;
+    BigDecimal rate;
 
     @Builder.Default
     @JsonProperty("isBase")
     @Schema(description = "Is base")
-    boolean isBase = false;
+    Boolean base = false;
 
 }

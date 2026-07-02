@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Slf4j
@@ -38,7 +39,16 @@ public class CategoryClient extends AnnotationCacheService<Long, CategoryDTO> {
 
     @Override
     protected List<CategoryDTO> fetchByIndex(RequestContext context, String indexName, Set<?> keys) {
+        if ("codeAndType".equals(indexName)) {
+            @SuppressWarnings("unchecked")
+            Set<String> compositeKeys = (Set<String>) keys;
+            return sharedCategoryAPI.getByCompositeKeys(context, compositeKeys);
+        }
         return Collections.emptyList();
+    }
+
+    public Map<String, CategoryDTO> getMapByCodeAndType(RequestContext context, Set<String> codeAndTypeKeys) {
+        return getMapByIndex(context, "codeAndType", codeAndTypeKeys);
     }
 
 }

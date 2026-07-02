@@ -14,22 +14,22 @@ import java.time.LocalDateTime;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class SlowMovingRequest {
 
-    @Schema(description = "ID vật tư / hàng hóa")
-    private Long itemId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    private String itemCode;
     @Schema(description = "Transaction mã")
     private String transactionCode;
     @Schema(description = "Document number")
     private String documentNumber;
     @Schema(description = "Ngày giao dịch")
     private LocalDateTime transDate;
-    @Schema(description = "ID lô hàng")
-    private Long lotId;
-    @Schema(description = "ID nhà máy / chi nhánh")
-    private Long siteId;
-    @Schema(description = "ID kho hàng")
-    private Long warehouseId;
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    private Long locationId;
+    @Schema(description = "Mã lô hàng")
+    private String lotCode;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    private String siteCode;
+    @Schema(description = "Mã kho hàng")
+    private String warehouseCode;
+    @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
+    private String locationCode;
     @Schema(description = "Mô tả / Ghi chú")
     private String description;
     @Schema(description = "Người tạo bản ghi")

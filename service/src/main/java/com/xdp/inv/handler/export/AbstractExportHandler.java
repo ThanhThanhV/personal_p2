@@ -104,7 +104,7 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
                 fillTransaction.put("no", count++);
 
                 // Bind Business Site
-                bindInfoBusinessSite(fillTransaction, transaction.getSiteId(), response);
+                bindInfoBusinessSite(fillTransaction, transaction.getSiteCode(), response);
 
                 // Bind Info transaction
                 bindInfoTransaction(context, fillTransaction, header, transaction, response);
@@ -260,14 +260,14 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
             // TRANSACTION
             for (T transaction : getTransactions(header)) {
-                if (ObjectUtils.isNotEmpty(transaction.getItemId())) {
-                    result.addItemId(transaction.getItemId());
+                if (ObjectUtils.isNotEmpty(transaction.getItemCode())) {
+                    result.addItemCode(transaction.getItemCode());
                 }
-                if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
-                    result.addWarehouseId(transaction.getWarehouseId());
+                if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
+                    result.addWarehouseCode(transaction.getWarehouseCode());
                 }
-                if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
-                    result.addSiteId(transaction.getSiteId());
+                if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) {
+                    result.addSiteCode(transaction.getSiteCode());
                 }
                 if (ObjectUtils.isNotEmpty(transaction.getRefCode())) {
                     result.addRefCode(transaction.getRefCode());
@@ -295,13 +295,13 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             CompletableFuture<Map<String, UnitInfo>> unitInfoF = referenceLoader.loadUnitInfoMap(context);
 
             // Lay danh sach du lieu Item
-            CompletableFuture<Map<Long, ItemDTO>> itemF = referenceLoader.loadItemMap(context, idCollector);
+            CompletableFuture<Map<String, ItemDTO>> itemF = referenceLoader.loadItemMap(context, idCollector);
 
             // Lay du lieu Warehouse
-            CompletableFuture<Map<Long, WarehouseDTO>> warehouseF = referenceLoader.loadWarehouseMap(context, idCollector);
+            CompletableFuture<Map<String, WarehouseDTO>> warehouseF = referenceLoader.loadWarehouseMap(context, idCollector);
 
             // Lay du lieu Site
-            CompletableFuture<Map<Long, SiteDTO>> siteF = referenceLoader.loadSiteMap(context, idCollector);
+            CompletableFuture<Map<String, SiteDTO>> siteF = referenceLoader.loadSiteMap(context, idCollector);
 
             // Gom tat ca future
             List<CompletableFuture<?>> futures = new ArrayList<>(
@@ -389,9 +389,9 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
     protected abstract void bindInfoBusinessHeader(RequestContext context, Map<String, Object> data, H header, ExportResponse<H> response);
 
-    protected void bindInfoBusinessSite(Map<String, Object> data, Long siteId, ExportResponse<H> response) {
+    protected void bindInfoBusinessSite(Map<String, Object> data, String siteCode, ExportResponse<H> response) {
         // Lay du lieu Site
-        SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), siteId, SiteDTO::new);
+        SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), siteCode, SiteDTO::new);
         data.put("siteCode", siteDTO != null ? siteDTO.getCode() : null);
         data.put("siteName", siteDTO != null ? siteDTO.getName() : null);
         data.put("siteAddress", siteDTO != null ? siteDTO.getAddress() : null);
@@ -557,20 +557,20 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
     protected void bindInfoTransaction(RequestContext context, Map<String, Object> data, H header, T transaction, ExportResponse<H> response) {
         // Lay du lieu hang hoa
-        ItemDTO itemDTO = safeGet(response.getItemDTOMap(), transaction.getItemId(), ItemDTO::new);
+        ItemDTO itemDTO = safeGet(response.getItemDTOMap(), transaction.getItemCode(), ItemDTO::new);
         data.put("itemCode", itemDTO != null ? itemDTO.getCode() : null);
         data.put("itemName", itemDTO != null ? itemDTO.getName() : null);
 
         // Lay du lieu Kho
-        if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
-            WarehouseDTO warehouseDTO = safeGet(response.getWarehouseDTOMap(), transaction.getWarehouseId(), WarehouseDTO::new);
+        if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
+            WarehouseDTO warehouseDTO = safeGet(response.getWarehouseDTOMap(), transaction.getWarehouseCode(), WarehouseDTO::new);
             data.put("warehouseCode", warehouseDTO != null ? warehouseDTO.getCode() : null);
             data.put("warehouseName", warehouseDTO != null ? warehouseDTO.getName() : null);
         }
 
         // Lay du lieu Site
-        if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
-            SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), transaction.getSiteId(), SiteDTO::new);
+        if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) {
+            SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), transaction.getSiteCode(), SiteDTO::new);
             data.put("siteCode", siteDTO != null ? siteDTO.getCode() : null);
             data.put("siteName", siteDTO != null ? siteDTO.getName() : null);
             data.put("siteAddress", siteDTO != null ? siteDTO.getAddress() : null);

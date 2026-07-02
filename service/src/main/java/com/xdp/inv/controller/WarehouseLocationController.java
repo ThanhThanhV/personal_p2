@@ -6,6 +6,7 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -18,7 +19,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import java.util.Set;
 
 @Slf4j
@@ -122,43 +122,99 @@ public class WarehouseLocationController {
         }
     }
 
-    @PostMapping("/warehouse/{warehouseId}")
+    @PostMapping("/warehouse/{warehouseCode}")
     @Operation(summary = "Get list of locations in a warehouse")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getListBy(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseId") Long warehouseId,
+            @Parameter(description = "Path Variable Warehouse Code") @PathVariable("warehouseCode") String warehouseCode,
             @Parameter(description = "Payload Search") @RequestBody BasicSearch search
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getListBy(
-                    RequestContext.of(cid, uid), 
-                    warehouseId, 
-                    search.getKeyword(), 
-                    search.getTypes(), 
-                    search.getStatus()
-            ));
+            return ResponseUtils.handlerSuccess(service.getListBy(RequestContext.of(cid, uid), warehouseCode, search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
-    @PostMapping("/warehouse/{warehouseId}/search")
+    @PostMapping("/warehouse/{warehouseCode}/search")
     @Operation(summary = "Search locations in a warehouse with paging")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getPageByWarehouse(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseId") Long warehouseId,
+            @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseCode") String warehouseCode,
             @Parameter(description = "Param Keyword") @RequestParam(name = "keyword", defaultValue = "#") String keyword,
             @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getPageByWarehouse(RequestContext.of(cid, uid), warehouseId, keyword, status, pageable));
+            return ResponseUtils.handlerSuccess(service.getPageByWarehouse(RequestContext.of(cid, uid), warehouseCode, keyword, status, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    @GetMapping("/children")
+    @Operation(summary = "Get child locations for lazy loading")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getChildren(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Warehouse Code (for root-level locations)") @RequestParam(name = "warehouseCode", required = false) String warehouseCode,
+            @Parameter(description = "Parent location code") @RequestParam(name = "parentCode", required = false) String parentCode
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getChildren(RequestContext.of(cid, uid), warehouseCode, parentCode));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/resolve-hierarchy")
+    @Operation(summary = "Resolve warehouse and site hierarchy by location codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> resolveHierarchy(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Location Codes") @RequestBody Set<String> locationCodes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.resolveHierarchy(RequestContext.of(cid, uid), locationCodes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/search-tree")
+    @Operation(summary = "Search warehouse locations as a tree hierarchy")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchTree(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody BasicSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.searchTree(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/get-by-codes")
+    @Operation(summary = "Get warehouse locations by codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
 }

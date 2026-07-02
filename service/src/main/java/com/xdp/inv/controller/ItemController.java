@@ -23,6 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +105,20 @@ public class ItemController {
             @Parameter(description = "Path Variable ID") @PathVariable Long id) {
         try {
             return ResponseUtils.handlerSuccess(itemService.getById(RequestContext.of(cid, uid), id));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/by-code/{code}")
+    @Operation(summary = "Get item by Code")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByCode(
+            @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
+            @Parameter(description = "Path Variable Code") @PathVariable String code) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getByCode(RequestContext.of(cid, uid), code));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -292,66 +307,66 @@ public class ItemController {
         }
     }
 
-    @PostMapping("/list/suggest/{warehouseId}")
+    @PostMapping("/list/suggest/{warehouseCode}")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getSuggestWarehouse(
             @Parameter(description = "Id of Company") @RequestHeader("cid") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
-            @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseId") Long warehouseId,
+            @Parameter(description = "Path Variable Warehouse Code") @PathVariable("warehouseCode") String warehouseCode,
             @Parameter(description = "Payload Search") @RequestBody BasicSearch search,
             @Parameter(description = "Pageable") Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouse(RequestContext.of(cid, uid), warehouseId, search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouse(RequestContext.of(cid, uid), warehouseCode, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
 
-    @PostMapping("/search/suggest/{warehouseId}")
+    @PostMapping("/search/suggest/{warehouseCode}")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getSuggestWarehouseNoPage(
             @Parameter(description = "Id of Company") @RequestHeader("cid") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
-            @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseId") Long warehouseId,
+            @Parameter(description = "Path Variable Warehouse Code") @PathVariable("warehouseCode") String warehouseCode,
             @Parameter(description = "Payload Search") @RequestBody BasicSearch search) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouseNoPage(RequestContext.of(cid, uid), warehouseId, search));
+            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouseNoPage(RequestContext.of(cid, uid), warehouseCode, search));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
 
 
-    @PostMapping("/cost/{warehouseId}")
+    /*@PostMapping("/cost/{warehouseCode}")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getStatisticItem(
             @Parameter(description = "Id of Company") @RequestHeader("cid") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
-            @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseId") Long warehouseId,
+            @Parameter(description = "Path Variable Warehouse Code") @PathVariable("warehouseCode") String warehouseCode,
             @Parameter(description = "Payload Search") @RequestBody CostItemSearch search,
             @Parameter(description = "Pageable") Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getItemStatistic(RequestContext.of(cid, uid), warehouseId, search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.getItemStatistic(RequestContext.of(cid, uid), warehouseCode, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
-    }
+    }*/
 
-    @PostMapping("/cost/by-location/{locationId}")
+    @PostMapping("/cost/by-location/{locationCode}")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getCostByLocation(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable LocationID") @PathVariable("locationId") Long locationId,
+            @Parameter(description = "Path Variable Location Code") @PathVariable("locationCode") String locationCode,
             @Parameter(description = "Payload Search") @RequestBody CostItemSearch search,
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getCostByLocation(RequestContext.of(cid, uid), locationId, search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.getCostByLocation(RequestContext.of(cid, uid), locationCode, search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -400,8 +415,13 @@ public class ItemController {
                 return ResponseUtils.handlerSuccess(itemDTOs);
             }
             if (ObjectUtils.isNotEmpty(request.getCodes())) {
+                Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
                 List<ItemDTO> itemDTOs = itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
-                return ResponseUtils.handlerSuccess(itemDTOs);
+                
+                Map<String, Object> debugResults = new HashMap<>();
+                debugResults.put("mapResult", itemMap);
+                debugResults.put("listResult", itemDTOs);
+                return ResponseUtils.handlerSuccess(debugResults);
             }
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
@@ -470,9 +490,9 @@ public class ItemController {
     public ResponseEntity<?> getItemWareHouse(
             @Parameter(description = "Id of Company") @RequestHeader("cid") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
-            @Parameter(description = "Payload Warehouse IDs") @RequestBody List<Long> warehouseIdIn) {
+            @Parameter(description = "Payload Warehouse Codes") @RequestBody List<String> warehouseCodes) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findByWarehouseIdIn(RequestContext.of(cid, uid), warehouseIdIn));
+            return ResponseUtils.handlerSuccess(itemService.findByWarehouseCodeIn(RequestContext.of(cid, uid), warehouseCodes));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

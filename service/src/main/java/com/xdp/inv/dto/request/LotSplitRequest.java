@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -27,30 +28,31 @@ public class LotSplitRequest {
     List<LotSplitItem> items;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @JsonIgnore
     @Schema(description = "Remainder")
-    private Double remainder;
+    BigDecimal remainder;
 
     @Builder.Default
     @Schema(description = "Tổng split")
-    private Double totalSplit = 0.0;
+    BigDecimal totalSplit = BigDecimal.ZERO;
 
     public void calculateQuantities() {
         if (items == null || quantity == null) {
             return;
         }
 
-        double sum = 0.0;
+        BigDecimal sum = BigDecimal.ZERO;
+
         for (LotSplitItem item : items) {
-            Double q = item.calculateQuantity(quantity); // Truyen tong goc
-            item.setQuantity(q);
-            sum += q;
+            BigDecimal qty = item.calculateQuantity(quantity); // Truyền tổng gốc
+            item.setQuantity(qty);
+            sum = sum.add(qty);
         }
 
         this.totalSplit = sum;
-        this.remainder = quantity - sum;
+        this.remainder = quantity.subtract(sum);
     }
 
 }

@@ -1,19 +1,15 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
+import java.math.BigDecimal;
+
 public interface LotInventoryResponse {
 
     Long getTransactionId();
 
-    @Deprecated
-    Long getSiteId();
     String getSiteCode();
 
-    @Deprecated
-    Long getWarehouseId();
     String getWarehouseCode();
 
-    @Deprecated
-    Long getItemId();
     String getItemCode();
 
     Long getHeaderId();
@@ -22,34 +18,32 @@ public interface LotInventoryResponse {
 
     Long getCompanyId();
 
-    @Deprecated
-    Long getLotId();
     String getLotCode();
 
     String getUnit();
 
-    Double getInitQuantity();
+    BigDecimal getInitQuantity();
 
-    Double getAvailableQuantity();
+    BigDecimal getAvailableQuantity();
 
-    Double getGrQuantity();
+    BigDecimal getGrQuantity();
 
-    Double getGiQuantity();
+    BigDecimal getGiQuantity();
 
-    Double getMergeIn();
+    BigDecimal getMergeIn();
 
-    Double getMergeOut();
+    BigDecimal getMergeOut();
 
-    Double getSplitIn();
+    BigDecimal getSplitIn();
 
-    Double getSplitOut();
+    BigDecimal getSplitOut();
 
-    Double getAdjustIn();
+    BigDecimal getAdjustIn();
 
-    Double getAdjustOut();
+    BigDecimal getAdjustOut();
 
-    Double getTransferIn();
+    BigDecimal getTransferIn();
 
-    Double getTransferOut();
+    BigDecimal getTransferOut();
 
 }

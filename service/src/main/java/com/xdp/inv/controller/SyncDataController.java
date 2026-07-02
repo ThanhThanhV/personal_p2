@@ -86,22 +86,4 @@ public class SyncDataController {
         }
     }
 
-    @PostMapping("test-periodic-pricing")
-    @ActionMapping(action = Permission.CREATE)
-    public ResponseEntity<?> calculatePeriodicPricing(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestParam int year,
-            @RequestParam int month
-    ) {
-        try {
-            YearMonth period = YearMonth.of(year, month);
-            RequestContext context = RequestContext.of(cid, uid);
-            periodicPricingService.calculate(context, period, "manual");
-            return ResponseUtils.handlerSuccess();
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
 }

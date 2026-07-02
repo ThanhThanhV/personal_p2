@@ -12,6 +12,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -28,12 +29,15 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    @CacheIndex(name = "code", priority = 10)
-    @Schema(description = "Mã đối tượng / Mã giao dịch")
-    String code;
-
     @Schema(description = "Sku")
     String sku;
+
+    @Override
+    @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
+    public String getCode() {
+        return super.getCode();
+    }
 
     @Schema(description = "Tên đối tượng")
     String name;
@@ -73,7 +77,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
 
     // Chi phi tieu chuan (Danh cho Phuong phap tinh gia = SC)
     @Schema(description = "Giá tiêu chuẩn")
-    Double standardCost;
+    BigDecimal standardCost;
 
     @Schema(description = "Last giá vốn")
     Double lastCost;
@@ -129,6 +133,10 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(name = "size", description = "Quy cach dong kien")
     String size;
 
+    // Khoi luong tinh (kg)
+    @Schema(name = "netWeight", description = "Khối lượng tịnh (kg)")
+    Double netWeight;
+
     // Ma vat tu thay the
     @Schema(name = "oldMaterialNumber", description = "Ma vat tu thay the (Lay tu Danh muc Vat tu)")
     String oldMaterialNumber;
@@ -163,7 +171,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     // Co cac thong tin o trong danh muc Category: goodsGroupCode, itemType...
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
-                   String pricingMethod, Double standardCost,
+                   String pricingMethod, BigDecimal standardCost,
                    Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
                    Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
                    Long vendorId, Long orgId,
@@ -200,12 +208,13 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     }
 
     // Co cac thong tin o trong danh muc Category: goodsGroupCode, itemType...
-    // grossWeight, weightUnit, size, oldMaterialNumber
+    // grossWeight, weightUnit, size, netWeight, oldMaterialNumber
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
-                   String pricingMethod, Double standardCost, Integer leadTime, Long safetyStock, Boolean stock,
+                   String pricingMethod, BigDecimal standardCost, Integer leadTime, Long safetyStock, Boolean stock,
                    Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount,
-                   String cogsAccount, Double grossWeight, String weightUnit, String size, String oldMaterialNumber,
+                   String cogsAccount, Double grossWeight, String weightUnit, String size, Double netWeight,
+                   String oldMaterialNumber,
                    Long vendorId, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
@@ -236,6 +245,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.grossWeight = grossWeight;
         this.weightUnit = weightUnit;
         this.size = size;
+        this.netWeight = netWeight;
         this.oldMaterialNumber = oldMaterialNumber;
         this.vendorId = vendorId;
         this.orgId = orgId;

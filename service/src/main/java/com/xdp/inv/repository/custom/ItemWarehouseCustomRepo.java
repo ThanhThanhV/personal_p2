@@ -3,6 +3,7 @@ package com.xdp.inv.repository.custom;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DbSanitizer;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -28,10 +29,10 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(25, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(21, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_warehouse( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, warehouse_id, warehouse_code, location_id, location_code, location_type, site_id, site_code, item_id, item_code, unit, available, on_hand, \n");
+        sql.append("id, warehouse_code, location_code, location_type, site_code, item_code, unit, available, on_hand, \n");
         sql.append("allocated, allocated_so, allocated_gi, quantity_po, quantity_pp) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
@@ -43,7 +44,7 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.item_warehouse SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                warehouse_id = ?, warehouse_code = ?, location_id = ?, location_code = ?, location_type = ?, site_id = ?, site_code = ?, item_id = ?, item_code = ?, unit = ?, \s
+                warehouse_code = ?, location_code = ?, location_type = ?, site_code = ?, item_code = ?, unit = ?, \s
                 available = ?, on_hand = ?, allocated = ?, allocated_so = ?, allocated_gi = ?, \s
                 quantity_po = ?, quantity_pp = ? \s
                 WHERE company_id = ? AND id = ? \s
@@ -89,23 +90,19 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, dto.getId());
-        preparedStatement.setObject(9, dto.getWarehouseId());
-        preparedStatement.setObject(10, dto.getWarehouseCode());
-        preparedStatement.setObject(11, dto.getLocationId());
-        preparedStatement.setObject(12, dto.getLocationCode());
-        preparedStatement.setObject(13, dto.getLocationType());
-        preparedStatement.setObject(14, dto.getSiteId());
-        preparedStatement.setObject(15, dto.getSiteCode());
-        preparedStatement.setObject(16, dto.getItemId());
-        preparedStatement.setObject(17, dto.getItemCode());
-        preparedStatement.setObject(18, dto.getUnit());
-        preparedStatement.setObject(19, dto.getAvailable());
-        preparedStatement.setObject(20, dto.getOnHand());
-        preparedStatement.setObject(21, dto.getAllocated());
-        preparedStatement.setObject(22, dto.getAllocatedSo());
-        preparedStatement.setObject(23, dto.getAllocatedGi());
-        preparedStatement.setObject(24, dto.getQuantityPo());
-        preparedStatement.setObject(25, dto.getQuantityPp());
+        preparedStatement.setObject(9, DbSanitizer.clean(dto.getWarehouseCode()));
+        preparedStatement.setObject(10, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(11, DbSanitizer.clean(dto.getLocationType()));
+        preparedStatement.setObject(12, DbSanitizer.clean(dto.getSiteCode()));
+        preparedStatement.setObject(13, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(14, DbSanitizer.clean(dto.getUnit()));
+        preparedStatement.setObject(15, dto.getAvailable());
+        preparedStatement.setObject(16, dto.getOnHand());
+        preparedStatement.setObject(17, dto.getAllocated());
+        preparedStatement.setObject(18, dto.getAllocatedSo());
+        preparedStatement.setObject(19, dto.getAllocatedGi());
+        preparedStatement.setObject(20, dto.getQuantityPo());
+        preparedStatement.setObject(21, dto.getQuantityPp());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseDTO dto) throws SQLException {
@@ -115,25 +112,21 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(2, now, Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, dto.getWarehouseId());
-        preparedStatement.setObject(6, dto.getWarehouseCode());
-        preparedStatement.setObject(7, dto.getLocationId());
-        preparedStatement.setObject(8, dto.getLocationCode());
-        preparedStatement.setObject(9, dto.getLocationType());
-        preparedStatement.setObject(10, dto.getSiteId());
-        preparedStatement.setObject(11, dto.getSiteCode());
-        preparedStatement.setObject(12, dto.getItemId());
-        preparedStatement.setObject(13, dto.getItemCode());
-        preparedStatement.setObject(14, dto.getUnit());
-        preparedStatement.setObject(15, dto.getAvailable());
-        preparedStatement.setObject(16, dto.getOnHand());
-        preparedStatement.setObject(17, dto.getAllocated());
-        preparedStatement.setObject(18, dto.getAllocatedSo());
-        preparedStatement.setObject(19, dto.getAllocatedGi());
-        preparedStatement.setObject(20, dto.getQuantityPo());
-        preparedStatement.setObject(21, dto.getQuantityPp());
-        preparedStatement.setObject(22, context.getCompanyId());
-        preparedStatement.setObject(23, dto.getId());
+        preparedStatement.setObject(5, DbSanitizer.clean(dto.getWarehouseCode()));
+        preparedStatement.setObject(6, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(7, DbSanitizer.clean(dto.getLocationType()));
+        preparedStatement.setObject(8, DbSanitizer.clean(dto.getSiteCode()));
+        preparedStatement.setObject(9, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(10, DbSanitizer.clean(dto.getUnit()));
+        preparedStatement.setObject(11, dto.getAvailable());
+        preparedStatement.setObject(12, dto.getOnHand());
+        preparedStatement.setObject(13, dto.getAllocated());
+        preparedStatement.setObject(14, dto.getAllocatedSo());
+        preparedStatement.setObject(15, dto.getAllocatedGi());
+        preparedStatement.setObject(16, dto.getQuantityPo());
+        preparedStatement.setObject(17, dto.getQuantityPp());
+        preparedStatement.setObject(18, context.getCompanyId());
+        preparedStatement.setObject(19, dto.getId());
     }
 
 }

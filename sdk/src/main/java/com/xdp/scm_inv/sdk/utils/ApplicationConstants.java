@@ -24,8 +24,14 @@ public class ApplicationConstants extends Constants {
     public static final int STATUS_ACTIVE = 1;
     public static final int STATUS_INACTIVE = 0;
 
+    // Site Config Warehouse or Location
+    public static final String SITE_CONFIG_WAREHOUSE = "warehouse";
+    public static final String SITE_CONFIG_LOCATION = "location";
+
     public static final String VIET_DIACRITICS = "AÀẢÃÁẠĂẰẲẴẮẶÂẦẨẪẤẬEÈẺẼÉẸÊỀỂỄẾỆIÌỈĨÍỊOÒỎÕÓỌÔỒỔỖỐỘƠỜỞỠỚỢUÙỦŨÚỤƯỪỬỮỨỰYỲỶỸÝĐaàảãáạăằẳẵắặâầẩẫấậeèẻẽéẹêềểễếệiìỉĩíịoòỏõóọôồổỗốộơờởỡớợuùủũúụưừửữứựyỳỷỹýđ";
     public static final String VIET_ALPHABETS = "aaaaaaaaaaaaaaaaaaeeeeeeeeeeeeiiiiiioooooooooooooooooouuuuuuuuuuuuyyyyydaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeiiiiiioooooooooooooooooouuuuuuuuuuuuyyyyyd";
+
+    public static final BigDecimal EPSILON = new BigDecimal("0.0001");
 
     // Status Workflow
     public static final Integer STATUS_APPROVED = 1;
@@ -126,6 +132,7 @@ public class ApplicationConstants extends Constants {
         SC("SC"), // Gia tieu chuan
         LOT("LOT"), // Dich danh
         AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen
+        PERIODIC_AVERAGE("PERIODIC_AVERAGE"), // Trung binh, Binh quan gia quyen theo thang
         FIFO("FIFO"), // Nhap truoc xuat truoc
         LIFO("LIFO"), // Nhap sau xuat truoc
         FEFO("FEFO"); // Het han truoc xuat truoc
@@ -1079,9 +1086,9 @@ public class ApplicationConstants extends Constants {
         transaction_validate_check_adjust_unit_cost_smaller_origin("3305", "transaction.validate.check_adjust.unit_cost.smaller.origin", "transaction.validate.check_adjust.unit_cost.smaller.origin"),
         transaction_validate_check_duplicate_site_for_header("3306", "transaction.validate.check_duplicate.site_for_header", "transaction.validate.check_duplicate.site_for_header"),
         // Lot Transaction
-        lot_transaction_not_blank_item_id("4000", "lot_transaction.validate.not_blank.item_id", "lot_transaction.validate.not_blank.item_id"),
-        lot_transaction_not_blank_site_id("4001", "lot_transaction.validate.not_blank.site_id", "lot_transaction.validate.not_blank.site_id"),
-        lot_transaction_not_blank_warehouse_id("4002", "lot_transaction.validate.not_blank.warehouse_id", "lot_transaction.validate.not_blank.warehouse_id"),
+        lot_transaction_not_blank_item_code("4000", "lot_transaction.validate.not_blank.item_code", "lot_transaction.validate.not_blank.item_code"),
+        lot_transaction_not_blank_site_code("4001", "lot_transaction.validate.not_blank.site_code", "lot_transaction.validate.not_blank.site_code"),
+        lot_transaction_not_blank_warehouse_code("4002", "lot_transaction.validate.not_blank.warehouse_code", "lot_transaction.validate.not_blank.warehouse_code"),
         lot_transaction_validate_not_found_lot("4100", "lot_transaction.validate.not_found.lot", "lot_transaction.validate.not_found.lot"),
         lot_transaction_validate_not_found_lot_source("4101", "lot_transaction.validate.not_found.lot_source", "lot_transaction.validate.not_found.lot_source"),
         lot_transaction_validate_not_found_lot_target("4102", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
@@ -1153,9 +1160,9 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_required_currency("8007", "inv_header.validate.required.currency", "inv_header.validate.required.currency"),
         inv_header_validate_required_ref_code("8008", "inv_header.validate.required.ref_code", "inv_header.validate.required.ref_code"),
         inv_header_validate_required_ref_header_code("8009", "inv_header.validate.required.ref_header_code", "inv_header.validate.required.ref_header_code"),
-        inv_header_validate_required_item_id("8010", "inv_header.validate.required.item_id", "inv_header.validate.required.item_id"),
-        inv_header_validate_required_site_id("8011", "inv_header.validate.required.site_id", "inv_header.validate.required.site_id"),
-        inv_header_validate_required_warehouse_id("8012", "inv_header.validate.required.warehouse_id", "inv_header.validate.required.warehouse_id"),
+        inv_header_validate_required_item_code("8010", "inv_header.validate.required.item_code", "inv_header.validate.required.item_code"),
+        inv_header_validate_required_site_code("8011", "inv_header.validate.required.site_code", "inv_header.validate.required.site_code"),
+        inv_header_validate_required_warehouse_code("8012", "inv_header.validate.required.warehouse_code", "inv_header.validate.required.warehouse_code"),
         inv_header_validate_required_inv_header_id("8013", "inv_header.validate.required.inv_header_id", "inv_header.validate.required.inv_header_id"),
         inv_header_validate_required_related_ref("8014", "inv_header.validate.required.related_ref", "inv_header.validate.required.related_ref"),
         inv_header_validate_not_found("8100", "inv_header.validate.not_found", "inv_header.validate.not_found"),
@@ -1167,10 +1174,10 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_found_check_period("8106", "inv_header.validate.not_found.check_period", "inv_header.validate.not_found.check_period"),
         inv_header_validate_not_change_code("8201", "inv_header.validate.not_change.code", "inv_header.validate.not_change.code"),
         inv_header_validate_not_change_trans_code("8202", "inv_header.validate.not_change.trans_code", "inv_header.validate.not_change.trans_code"),
-        inv_header_validate_not_change_site_id("8203", "inv_header.validate.not_change.site_id", "inv_header.validate.not_change.site_id"),
-        inv_header_validate_not_change_to_site_id("8204", "inv_header.validate.not_change.to_site_id", "inv_header.validate.not_change.to_site_id"),
-        inv_header_validate_not_change_site_id_with_trans_type("8205", "inv_header.validate.not_change.site_id.with.trans_type", "inv_header.validate.not_change.site_id.with.trans_type"),
-        inv_header_validate_not_change_site_id_with_cancel_document("8206", "inv_header.validate.not_change.site_id.with.cancel_document", "inv_header.validate.not_change.site_id.with.cancel_document"),
+        inv_header_validate_not_change_site("8203", "inv_header.validate.not_change.site", "inv_header.validate.not_change.site"),
+        inv_header_validate_not_change_to_site("8204", "inv_header.validate.not_change.to_site", "inv_header.validate.not_change.to_site"),
+        inv_header_validate_not_change_site_with_trans_type("8205", "inv_header.validate.not_change.site.with.trans_type", "inv_header.validate.not_change.site.with.trans_type"),
+        inv_header_validate_not_change_site_with_cancel_document("8206", "inv_header.validate.not_change.site.with.cancel_document", "inv_header.validate.not_change.site.with.cancel_document"),
         inv_header_validate_not_equals_transaction("8300", "inv_header.validate.not_equals.transaction", "inv_header.validate.not_equals.transaction"),
         inv_header_validate_not_action_transaction_cancel_document("8400", "inv_header.validate.not_action.transaction.cancel_document", "inv_header.validate.not_action.transaction.cancel_document"),
         inv_header_validate_not_action_transaction_only_warehouse("8401", "inv_header.validate.not_action.transaction.only_warehouse", "inv_header.validate.not_action.transaction.only_warehouse"),
@@ -1206,6 +1213,7 @@ public class ApplicationConstants extends Constants {
         warehouse_location_validate_invalid_leaf("11105", "warehouse_location.validate.invalid.leaf", "warehouse_location.validate.invalid.leaf"),
         warehouse_location_validate_invalid_parent_has_stock("11106", "warehouse_location.validate.invalid.parent_has_stock", "warehouse_location.validate.invalid.parent_has_stock"),
         warehouse_location_validate_required("11107", "warehouse_location.validate.required", "warehouse_location.validate.required"),
+        warehouse_location_validate_site_use_warehouse("11108", "warehouse_location.validate.site_use_warehouse", "warehouse_location.validate.site_use_warehouse"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

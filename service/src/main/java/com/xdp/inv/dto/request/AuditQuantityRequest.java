@@ -1,18 +1,25 @@
 package com.xdp.inv.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
-@Data
+import java.math.BigDecimal;
+
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class AuditQuantityRequest {
+
     @Schema(description = "Mã định danh (ID)")
-    private Long id;
+    Long id;
+
     @Schema(description = "Số lượng giao dịch")
-    private Double quantity;
+    BigDecimal quantity;
+
     @Schema(description = "Reason")
-    private String reason;
+    String reason;
+
 }

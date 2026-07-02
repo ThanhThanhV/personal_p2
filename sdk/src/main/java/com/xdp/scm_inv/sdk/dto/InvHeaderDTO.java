@@ -13,6 +13,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -84,7 +85,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     // Ty gia
     @Schema(description = "Tỷ giá hối đoái")
-    Double exchangeRate;
+    BigDecimal exchangeRate;
 
     // Loai ty gia
     @Schema(description = "Loại tỷ giá")
@@ -118,7 +119,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     // Tong gia von hang hoa
     @Schema(description = "Tổng giá trị / Tổng số tiền")
-    Double totalAmount;
+    BigDecimal totalAmount;
 
     // Ngay het han giao dich
     /*@JsonFormat(
@@ -134,7 +135,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     @Builder.Default
     @Schema(description = "Tự động đồng bộ tính toán kho")
-    boolean syncAuto = true;
+    Boolean syncAuto = true;
 
     // Nguoi phu trach
     @Schema(description = "ID người chịu trách nhiệm")
@@ -142,9 +143,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     // Co the huy chung tu
     @Builder.Default
-    @JsonProperty("isCancelable")
+    // @JsonProperty("isCancelable")
     @Schema(description = "Trạng thái có thể hủy chứng từ hay không")
-    boolean isCancelable = false;
+    Boolean cancelable = false;
 
     // Da huy chung tu
     @Schema(description = "Đã hủy chứng từ hay không")
@@ -182,11 +183,11 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,
                         String transCode, String transType, Instant transDate, String transaction, String period,
-                        String currency, Double exchangeRate, String exchangeType, Instant exchangeEffectDate, String invoiceNo,
-                        String documentNo, Instant documentDate, Double totalAmount, Instant expiredDate, String description,
+                        String currency, BigDecimal exchangeRate, String exchangeType, Instant exchangeEffectDate, String invoiceNo,
+                        String documentNo, Instant documentDate, BigDecimal totalAmount, Instant expiredDate, String description,
                         Map<String, Object> data,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
-                        String updateBy, Long version, Integer status, boolean isCancelable
+                        String updateBy, Long version, Integer status, Boolean cancelable
     ) {
         this.id = id;
         this.code = code;
@@ -210,7 +211,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.expiredDate = expiredDate;
         this.description = description;
         this.data = data;
-        this.isCancelable = isCancelable;
+        this.cancelable = cancelable;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

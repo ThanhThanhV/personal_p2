@@ -57,13 +57,12 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
     ) {
         if (ObjectUtils.isEmpty(records)) return;
 
-        Set<Long> siteIds = idCollector.getSiteIds();
-        Set<Long> itemIds = idCollector.getItemIds();
-        Set<Long> warehouseIds = idCollector.getWarehouseIds();
+        Set<String> siteCodes = idCollector.getSiteCodes();
+        Set<String> itemCodes = idCollector.getItemCodes();
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
-        Set<Long> lotIds = ConcurrentHashMap.newKeySet();
+        Set<String> lotCodes = ConcurrentHashMap.newKeySet();
 
-        // Gan ID, collect lot IDs
+        // Gan ID, collect lot codes
         records.parallelStream().forEach(dto -> {
             Long newId = SnowflakeId.getInstance().nextId();
             Long id = Optional.ofNullable(dto.getId()).orElse(newId);
@@ -71,43 +70,61 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             if (id > 0) invTransactionIds.add(id);
             else dto.setId(newId);
 
-            if (ObjectUtils.isNotEmpty(dto.getLotId())) {
-                lotIds.add(dto.getLotId());
+            if (ObjectUtils.isNotEmpty(dto.getLotCode())) {
+                lotCodes.add(dto.getLotCode());
             }
         });
 
-        if (lotIds.isEmpty()) lotIds.add(-1L);
+        if (lotCodes.isEmpty()) lotCodes.add("#");
 
         // Load LotMasterDTOs và map
         List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
-        Map<Long, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotIds, 1)
+        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
+                        context.getCompanyId(), lotCodes, 1)
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
-                        LotMasterDTO::getId,
+                        LotMasterDTO::getCode,
                         Function.identity(),
                         (a, b) -> a
                 ));
         refResponse.setLotMasterDTOs(lotMasterDTOs);
         refResponse.setLotMasterDTOMap(lotMasterMap);
 
-        // Load ItemWarehouse
-        /*Map<String, ItemWarehouseDTO> itemWarehouseMap =
-                itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
-        refResponse.setItemWarehouseDTOMap(new ConcurrentHashMap<>(itemWarehouseMap));*/
+        // Load Warehouse Location and Warehouse details based on locationCodes
+        Set<String> locationCodes = records.parallelStream()
+                .filter(Objects::nonNull)
+                .map(InvTransactionDTO::getLocationCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = locationCodes.isEmpty()
+                ? new HashMap<>()
+                : warehouseLocationService.getByCodes(context, locationCodes);
+        refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
+
+        Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
+        warehouseCodes.addAll(locationCodes); // Fallback: locationCode could be warehouseCode
+
+        records.forEach(dto -> {
+            String locationCode = dto.getLocationCode();
+            WarehouseLocationDTO locDTO = warehouseLocationDTOMap.get(locationCode);
+            if (ObjectUtils.isNotEmpty(locDTO)) {
+                String warehouseCode = locDTO.getWarehouseCode();
+                if (warehouseCode != null) {
+                    warehouseCodes.add(warehouseCode);
+                }
+            }
+        });
+
+        if (ObjectUtils.isNotEmpty(warehouseCodes)) {
+            warehouseService.getByCodes(context, warehouseCodes).forEach(w -> {
+                refResponse.getWarehouseDTOMap().put(w.getCode(), w);
+            });
+        }
 
         // Load ItemSite
-        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
         refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
-
-        // Load Lot Available
-        // LotAvailableResponse lotAvailableResponse = lotTransactionService.getAvailableByMap(context, invTransactionIds);
-        // refResponse.setLotAvailableByMap(lotAvailableResponse.getLotAvailableByMap());
-        // refResponse.setLotAvailableKeyByMap(lotAvailableResponse.getLotAvailableKeyByMap());
-
-        // Load Warehouse
-        Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
-        refResponse.setWarehouseDTOMap(warehouseDTOMap);
     }
 
     @Override

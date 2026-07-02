@@ -1,14 +1,13 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.cache.CacheId;
 import com.xdp.scm_inv.sdk.cache.CacheIndex;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.time.Instant;
-import java.util.Map;
 
 @Setter
 @Getter
@@ -19,25 +18,27 @@ import java.util.Map;
 // Danh muc Kho
 public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
-
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
+    @Schema(description = "Tên nhà máy / chi nhánh")
+    String siteName;
+
     @Schema(description = "ID cha")
     Long parentId;
-
-    @CacheIndex(name = "code", priority = 10)
-    @Schema(description = "Mã đối tượng / Mã giao dịch")
-    String code;
 
     @Schema(description = "Phân loại kho")
     String type;
 
     @Schema(description = "Tên đối tượng")
     String name;
+
+    @Override
+    @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
+    public String getCode() {
+        return super.getCode();
+    }
 
     // import,export,import_export
     @Schema(description = "Policy")
@@ -77,24 +78,25 @@ public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
-    public WarehouseDTO(Long id, String code, String name, String type, Long siteId, String maxLocationType, Integer status) {
+    public WarehouseDTO(Long id, String code, String name, String type, String siteCode,
+                        String maxLocationType, Integer status) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.type = type;
-        this.siteId = siteId;
+        this.siteCode = siteCode;
         this.maxLocationType = maxLocationType;
         this.status = status;
     }
 
-    public WarehouseDTO(Long id, String code, String name, String type, Long siteId, String maxLocationType, String description,
+    public WarehouseDTO(Long id, String code, String name, String type, String siteCode, String maxLocationType, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.type = type;
-        this.siteId = siteId;
+        this.siteCode = siteCode;
         this.maxLocationType = maxLocationType;
         this.description = description;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);

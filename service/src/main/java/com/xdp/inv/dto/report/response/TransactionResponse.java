@@ -13,8 +13,6 @@ import java.math.BigDecimal;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class TransactionResponse {
 
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
     @Schema(description = "Tên vật tư / hàng hóa")
@@ -24,13 +22,13 @@ public class TransactionResponse {
     String itemGroup;      // nhóm hàng
     String itemType;      // loai hàng
 
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
     @Schema(description = "Nhà máy tên")
     String siteName;
 
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
     @Schema(description = "Kho tên")
     String warehouseName;
 
