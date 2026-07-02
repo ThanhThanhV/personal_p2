@@ -45,6 +45,10 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
     @Builder.Default
     Boolean lotRequired = false;
 
+    @Schema(description = "Nhà máy dùng vị trí (true) hay dùng kho (false)")
+    @Builder.Default
+    Boolean isLocation = false;
+
     @Override
     @Schema(description = "Mã định danh (ID)")
     public Long getId() {
@@ -66,7 +70,7 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
 
     public SiteDTO(Long id, String code, String name, String address,
                    Map<String, Object> config, String description, String permission,
-                   Boolean lotRequired,
+                   Boolean lotRequired, Boolean isLocation,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status
     ) {
@@ -78,6 +82,7 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
         this.description = description;
         this.permission = permission;
         this.lotRequired = lotRequired;
+        this.isLocation = isLocation;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
@@ -90,6 +95,13 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
                 .map(m -> m.get("maxType"))
                 .map(Object::toString)
                 .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
+    }
+
+    public String getWarehouseOrLocation() {
+        if (Boolean.TRUE.equals(isLocation)) {
+            return ApplicationConstants.SITE_CONFIG_LOCATION;
+        }
+        return ApplicationConstants.SITE_CONFIG_WAREHOUSE;
     }
 
 }

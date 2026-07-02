@@ -5,6 +5,7 @@ import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
@@ -323,7 +324,6 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
             LocationDetails targetDetails
     ) {
         String locationField = isSource ? "location" : "toLocation";
-        String warehouseField = isSource ? "warehouse" : "toWarehouse";
 
         if (ObjectUtils.isEmpty(locationCode)) {
             handleInfoMessages(showError, infoMessages, checkId, locationField,
@@ -331,65 +331,23 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
             return null;
         }
 
-        String locationType = "";
-        String warehouseCode = null;
-        String siteCode = "";
+        InvTransactionDTO tempTx = new InvTransactionDTO();
+        tempTx.setLocationCode(locationCode);
 
-        WarehouseLocationDTO location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
-        if (ObjectUtils.isNotEmpty(location)) {
-            warehouseCode = location.getWarehouseCode();
-            if (location.getLevel() != null && location.getLevel() > 0) {
-                if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                    handleInfoMessages(showError, infoMessages, checkId, locationField,
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
-                }
-            }
-            locationType = location.getType();
-            locationCode = location.getCode();
-        } else {
-            WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().get(locationCode);
-            if (ObjectUtils.isNotEmpty(warehouseDTO)) {
-                warehouseCode = warehouseDTO.getCode();
-                locationCode = warehouseDTO.getCode();
-                locationType = Optional.ofNullable(warehouseDTO.getType())
-                        .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
-            } else {
-                handleInfoMessages(showError, infoMessages, checkId, locationField,
-                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                return null;
-            }
-        }
+        ValidateUtils.resolveWarehouseOrLocation(
+                context, tempTx, refResponse, showError, infoMessages, checkId, locationField, null
+        );
 
-        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
-            handleInfoMessages(showError, infoMessages, checkId, warehouseField,
-                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        if (tempTx.getWarehouseCode() == null) {
             return null;
         }
 
-        siteCode = warehouseDTO.getSiteCode();
+        targetDetails.setWarehouseCode(tempTx.getWarehouseCode());
+        targetDetails.setLocationCode(tempTx.getLocationCode());
+        targetDetails.setLocationType(tempTx.getLocationType());
+        targetDetails.setSiteCode(tempTx.getSiteCode());
 
-        String configWarehouse = warehouseDTO.getMaxLocationType();
-        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
-            boolean isSameLocation = Objects.equals(locationCode, warehouseCode);
-            String targetType = location.getType();
-            String errField = isSameLocation ? warehouseField : locationField;
-
-            if (!configWarehouse.equalsIgnoreCase(targetType)) {
-                handleInfoMessages(
-                        showError, infoMessages, checkId, errField,
-                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,
-                        configWarehouse
-                );
-            }
-        }
-
-        targetDetails.setWarehouseCode(warehouseDTO.getCode());
-        targetDetails.setLocationCode(locationCode);
-        targetDetails.setLocationType(locationType);
-        targetDetails.setSiteCode(siteCode);
-
-        return warehouseCode;
+        return tempTx.getWarehouseCode();
     }
 
 }

@@ -106,6 +106,73 @@ public class WarehouseLocationCustomRepo {
         }
     }
 
+    public List<WarehouseLocationDTO> searchTree(RequestContext context, String keyword, Set<String> types, Integer status) {
+        try {
+            boolean hasKeyword = org.apache.commons.lang3.StringUtils.isNotEmpty(keyword) && !keyword.equals("#");
+            String sql;
+
+            if (hasKeyword) {
+                sql = """
+                      WITH RECURSIVE LocationAncestors AS (
+                          SELECT x.id, x.status, x.company_id, x.warehouse_id, x.warehouse_code, x.parent_code, x.code, x.name, x.type, x.description, x.path_code, x.path_name, x.modified_date
+                          FROM {db_schema}.warehouse_location x
+                          WHERE x.company_id = :cid
+                            AND (LOWER(x.code) LIKE CONCAT('%', LOWER(:keyword), '%') OR LOWER(x.name) LIKE CONCAT('%', LOWER(:keyword), '%'))
+                            AND (x.status = :status OR :status = -1)
+                            AND ('#' IN (:types) OR x.type IN (:types))
+                          
+                          UNION
+                          
+                          SELECT xx.id, xx.status, xx.company_id, xx.warehouse_id, xx.warehouse_code, xx.parent_code, xx.code, xx.name, xx.type, xx.description, xx.path_code, xx.path_name, xx.modified_date
+                          FROM {db_schema}.warehouse_location xx
+                          INNER JOIN LocationAncestors la ON la.parent_code = xx.code
+                          WHERE xx.company_id = :cid
+                      )
+                      SELECT DISTINCT ON (ct.id) ct.id, ct.status, ct.company_id, ct.warehouse_id, ct.warehouse_code, ct.parent_code, ct.code, ct.name, ct.type, ct.description, ct.path_code, ct.path_name, ct.modified_date, NULL AS parent_name
+                      FROM LocationAncestors ct
+                      """;
+            } else {
+                sql = """
+                      WITH RECURSIVE LocationTree AS (
+                          SELECT x.id, x.status, x.company_id, x.warehouse_id, x.warehouse_code, x.parent_code, x.code, x.name, x.type, x.description, x.path_code, x.path_name, x.modified_date, 1 AS level
+                          FROM {db_schema}.warehouse_location x
+                          WHERE x.company_id = :cid
+                            AND (x.parent_code IS NULL OR x.parent_code = '')
+                            AND (x.status = :status OR :status = -1)
+                            AND ('#' IN (:types) OR x.type IN (:types))
+                          ORDER BY x.id ASC
+                          LIMIT 200
+                          
+                          UNION ALL
+                          
+                          SELECT xx.id, xx.status, xx.company_id, xx.warehouse_id, xx.warehouse_code, xx.parent_code, xx.code, xx.name, xx.type, xx.description, xx.path_code, xx.path_name, xx.modified_date, lt.level + 1
+                          FROM {db_schema}.warehouse_location xx
+                          INNER JOIN LocationTree lt ON lt.code = xx.parent_code
+                          WHERE xx.company_id = :cid
+                            AND lt.level < 10
+                            AND (xx.status = :status OR :status = -1)
+                            AND ('#' IN (:types) OR xx.type IN (:types))
+                      )
+                      SELECT DISTINCT ON (ct.id) ct.id, ct.status, ct.company_id, ct.warehouse_id, ct.warehouse_code, ct.parent_code, ct.code, ct.name, ct.type, ct.description, ct.path_code, ct.path_name, ct.modified_date, NULL AS parent_name
+                      FROM LocationTree ct
+                      """;
+            }
+
+            sql = sql.replace("{db_schema}", dbSchema);
+
+            MapSqlParameterSource parameters = new MapSqlParameterSource();
+            parameters.addValue("cid", context.getCompanyId());
+            parameters.addValue("keyword", keyword);
+            parameters.addValue("types", types);
+            parameters.addValue("status", status);
+
+            return jdbcTemplate.query(sql, parameters, (rs, rowNum) -> fromResultSet(rs));
+        } catch (Exception e) {
+            log.error("-----> WarehouseLocationCustomRepo.searchTree() ---> Error: ", e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.data_error_when_query, e.getMessage());
+        }
+    }
+
     public static WarehouseLocationDTO fromResultSet(ResultSet rs) throws SQLException {
         WarehouseLocationDTO dto = new WarehouseLocationDTO();
 

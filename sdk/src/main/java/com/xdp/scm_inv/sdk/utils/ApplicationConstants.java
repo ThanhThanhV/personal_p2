@@ -24,6 +24,10 @@ public class ApplicationConstants extends Constants {
     public static final int STATUS_ACTIVE = 1;
     public static final int STATUS_INACTIVE = 0;
 
+    // Site Config Warehouse or Location
+    public static final String SITE_CONFIG_WAREHOUSE = "warehouse";
+    public static final String SITE_CONFIG_LOCATION = "location";
+
     public static final String VIET_DIACRITICS = "AÀẢÃÁẠĂẰẲẴẮẶÂẦẨẪẤẬEÈẺẼÉẸÊỀỂỄẾỆIÌỈĨÍỊOÒỎÕÓỌÔỒỔỖỐỘƠỜỞỠỚỢUÙỦŨÚỤƯỪỬỮỨỰYỲỶỸÝĐaàảãáạăằẳẵắặâầẩẫấậeèẻẽéẹêềểễếệiìỉĩíịoòỏõóọôồổỗốộơờởỡớợuùủũúụưừửữứựyỳỷỹýđ";
     public static final String VIET_ALPHABETS = "aaaaaaaaaaaaaaaaaaeeeeeeeeeeeeiiiiiioooooooooooooooooouuuuuuuuuuuuyyyyydaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeiiiiiioooooooooooooooooouuuuuuuuuuuuyyyyyd";
 
@@ -1209,6 +1213,7 @@ public class ApplicationConstants extends Constants {
         warehouse_location_validate_invalid_leaf("11105", "warehouse_location.validate.invalid.leaf", "warehouse_location.validate.invalid.leaf"),
         warehouse_location_validate_invalid_parent_has_stock("11106", "warehouse_location.validate.invalid.parent_has_stock", "warehouse_location.validate.invalid.parent_has_stock"),
         warehouse_location_validate_required("11107", "warehouse_location.validate.required", "warehouse_location.validate.required"),
+        warehouse_location_validate_site_use_warehouse("11108", "warehouse_location.validate.site_use_warehouse", "warehouse_location.validate.site_use_warehouse"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

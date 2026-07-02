@@ -253,7 +253,6 @@ public class WarehouseController {
         }
     }
 
-
     @GetMapping("/all/warehouse")
     @Operation(summary = "Get warehouses by type")
     @ActionMapping(action = ApplicationPermission.VIEW)

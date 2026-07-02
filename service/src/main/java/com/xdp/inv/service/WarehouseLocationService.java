@@ -12,7 +12,12 @@ import com.xdp.inv.repository.custom.WarehouseLocationCustomRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseType;
 import lombok.AccessLevel;
@@ -46,6 +51,10 @@ public class WarehouseLocationService {
     final ItemWarehouseRepo itemWarehouseRepo;
 
     final WarehouseService warehouseService;
+
+    final com.xdp.scm_inv.sdk.client.SiteClient siteClient;
+
+    final WarehouseLocationClient warehouseLocationClient;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseLocationDTO dto) {
@@ -100,6 +109,12 @@ public class WarehouseLocationService {
                 .orElseThrow(() -> new EntityNotFoundException(Warehouse.class.getSimpleName(), dto.getWarehouseCode()));
         dto.setWarehouseCode(warehouse.getCode());
 
+        // Chặn tạo vị trí chi tiết nếu nhà máy cấu hình dùng kho (isLocation = false)
+        SiteDTO site = siteClient.getMapByCodes(context, Set.of(warehouse.getSiteCode())).get(warehouse.getSiteCode());
+        if (site != null && !Boolean.TRUE.equals(site.getIsLocation())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse);
+        }
+
         validateMaxLocationType(warehouse, dto);
         validateParentLocationStock(context, dto);
     }
@@ -151,7 +166,9 @@ public class WarehouseLocationService {
         processPath(context, dto);
         WarehouseLocation location = repo.save(WarehouseLocation.of(context, dto));
         updateHierarchyFields(context, location);
-        return repo.save(location);
+        WarehouseLocation saved = repo.save(location);
+        warehouseLocationClient.putCache(context, List.of(MapperUtils.copy(saved, new WarehouseLocationDTO())));
+        return saved;
     }
 
     @Transactional
@@ -172,6 +189,7 @@ public class WarehouseLocationService {
                 || !Objects.equals(oldCode, dto.getCode())) {
             updateDescendantsPaths(context, updated);
         }
+        warehouseLocationClient.putCache(context, List.of(MapperUtils.copy(updated, new WarehouseLocationDTO())));
         return updated;
     }
 
@@ -200,7 +218,9 @@ public class WarehouseLocationService {
     public WarehouseLocation changeStatus(RequestContext context, Long id, Integer status) {
         WarehouseLocation location = findById(context, id);
         location.changeStatus(context, status);
-        return repo.save(location);
+        WarehouseLocation saved = repo.save(location);
+        warehouseLocationClient.putCache(context, List.of(MapperUtils.copy(saved, new WarehouseLocationDTO())));
+        return saved;
     }
 
     @Transactional
@@ -258,8 +278,28 @@ public class WarehouseLocationService {
         if (ObjectUtils.isEmpty(ids)) {
             return Collections.emptyMap();
         }
-        return repo.getByIds(context.getCompanyId(), ids)
+        Map<Long, WarehouseLocationDTO> results = new HashMap<>();
+        Set<Long> finds = new HashSet<>(ids);
+        Map<Long, WarehouseLocationDTO> cached = warehouseLocationClient.getCacheByIds(context, finds);
+
+        if (ObjectUtils.isNotEmpty(cached)) {
+            results.putAll(cached);
+            finds.removeAll(cached.keySet());
+        }
+
+        if (ObjectUtils.isEmpty(finds)) {
+            return results;
+        }
+
+        Map<Long, WarehouseLocationDTO> missDTOs = repo.getByIds(context.getCompanyId(), finds)
                 .collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (a, b) -> a));
+
+        if (ObjectUtils.isNotEmpty(missDTOs)) {
+            warehouseLocationClient.putCache(context, missDTOs.values().stream().toList());
+            results.putAll(missDTOs);
+        }
+
+        return results;
     }
 
     @Transactional(readOnly = true)
@@ -268,16 +308,33 @@ public class WarehouseLocationService {
             return Collections.emptyMap();
         }
         Map<String, WarehouseLocationDTO> results = new HashMap<>();
-        try (Stream<WarehouseLocationDTO> stream = repo.getByCodes(context.getCompanyId(), codes)) {
-            stream.forEach(loc -> results.put(loc.getCode(), loc));
+        Set<String> finds = new HashSet<>(codes);
+        Map<String, WarehouseLocationDTO> cached = warehouseLocationClient.getMapByCodes(context, finds);
+
+        if (ObjectUtils.isNotEmpty(cached)) {
+            results.putAll(cached);
+            finds.removeAll(cached.keySet());
         }
 
-        Set<String> missingCodes = codes.stream()
+        if (ObjectUtils.isEmpty(finds)) {
+            return results;
+        }
+
+        try (Stream<WarehouseLocationDTO> stream = repo.getByCodes(context.getCompanyId(), finds)) {
+            List<WarehouseLocationDTO> missDTOs = stream.toList();
+            if (ObjectUtils.isNotEmpty(missDTOs)) {
+                warehouseLocationClient.putCache(context, missDTOs);
+                missDTOs.forEach(loc -> results.put(loc.getCode(), loc));
+            }
+        }
+
+        Set<String> missingCodes = finds.stream()
                 .filter(code -> !results.containsKey(code))
                 .collect(Collectors.toSet());
 
         if (ObjectUtils.isNotEmpty(missingCodes)) {
             try (Stream<Warehouse> warehouseStream = warehouseService.findWarehouseByCodes(context, missingCodes)) {
+                List<WarehouseLocationDTO> warehouseLocDTOs = new ArrayList<>();
                 warehouseStream.forEach(wh -> {
                     WarehouseLocationDTO dto = WarehouseLocationDTO.builder()
                             .id(wh.getId())
@@ -299,7 +356,11 @@ public class WarehouseLocationService {
                             .status(wh.getStatus())
                             .build();
                     results.put(wh.getCode(), dto);
+                    warehouseLocDTOs.add(dto);
                 });
+                if (!warehouseLocDTOs.isEmpty()) {
+                    warehouseLocationClient.putCache(context, warehouseLocDTOs);
+                }
             }
         }
 
@@ -403,5 +464,93 @@ public class WarehouseLocationService {
                         .status(loc.getStatus())
                         .build())
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, WarehouseLocationDTO> resolveHierarchy(RequestContext context, Set<String> locationCodes) {
+        if (ObjectUtils.isEmpty(locationCodes)) {
+            return Collections.emptyMap();
+        }
+
+        Map<String, WarehouseLocationDTO> results = getByCodes(context, locationCodes);
+        if (ObjectUtils.isEmpty(results)) {
+            return Collections.emptyMap();
+        }
+
+        Set<String> warehouseCodes = results.values().stream()
+                .map(WarehouseLocationDTO::getWarehouseCode)
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+
+        Map<String, WarehouseDTO> warehouseMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(warehouseCodes)) {
+            warehouseService.getByCodes(context, warehouseCodes).forEach(wh -> warehouseMap.put(wh.getCode(), wh));
+        }
+
+        Set<String> siteCodes = warehouseMap.values().stream()
+                .map(WarehouseDTO::getSiteCode)
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+
+        Map<String, SiteDTO> siteMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(siteCodes)) {
+            siteMap.putAll(siteClient.getMapByCodes(context, siteCodes));
+        }
+
+        results.forEach((code, loc) -> {
+            WarehouseDTO wh = warehouseMap.get(loc.getWarehouseCode());
+            if (wh != null) {
+                loc.setWarehouseName(wh.getName());
+                loc.setSiteCode(wh.getSiteCode());
+                SiteDTO site = siteMap.get(wh.getSiteCode());
+                if (site != null) {
+                    loc.setSiteName(site.getName());
+                }
+            }
+        });
+
+        return results;
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseLocationDTO> searchTree(RequestContext context, BasicSearch search) {
+        List<WarehouseLocationDTO> list = customRepo.searchTree(context, search.getKeyword(), search.getTypes(), search.getStatus());
+        if (ObjectUtils.isEmpty(list)) {
+            return Collections.emptyList();
+        }
+
+        Set<String> warehouseCodes = list.stream()
+                .map(WarehouseLocationDTO::getWarehouseCode)
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+
+        Map<String, WarehouseDTO> warehouseMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(warehouseCodes)) {
+            warehouseService.getByCodes(context, warehouseCodes).forEach(wh -> warehouseMap.put(wh.getCode(), wh));
+        }
+
+        Set<String> siteCodes = warehouseMap.values().stream()
+                .map(WarehouseDTO::getSiteCode)
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+
+        Map<String, SiteDTO> siteMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(siteCodes)) {
+            siteMap.putAll(siteClient.getMapByCodes(context, siteCodes));
+        }
+
+        list.forEach(loc -> {
+            WarehouseDTO wh = warehouseMap.get(loc.getWarehouseCode());
+            if (wh != null) {
+                loc.setWarehouseName(wh.getName());
+                loc.setSiteCode(wh.getSiteCode());
+                SiteDTO site = siteMap.get(wh.getSiteCode());
+                if (site != null) {
+                    loc.setSiteName(site.getName());
+                }
+            }
+        });
+
+        return list;
     }
 }

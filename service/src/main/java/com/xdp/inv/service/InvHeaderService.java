@@ -156,11 +156,11 @@ public class InvHeaderService {
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, entity.getTransDate());
 
         // Xu ly tao cac danh sach lot transaction neu co
-        if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
+        /*if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
             List<LotTransactionDTO> resultDTOs = getLotTransactionService().processSaveByAdjust(context, entity, dto.getLotTransactionDTOs());
             BigDecimal totalAmount = calculateTotalAmount(resultDTOs);
             entity.setTotalAmount(totalAmount);
-        }
+        }*/
         entity = repo.save(entity);
 
         // Luu mapping loai giao dich
@@ -190,12 +190,12 @@ public class InvHeaderService {
         header.setCode(generateCode(context, dto));
 
         // Xu ly tao cac danh sach lot transaction neu co
-        if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
+        /*if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
             List<LotTransactionDTO> resultDTOs = getLotTransactionService().processSaveByAdjust(
                     context, header, dto.getLotTransactionDTOs());
             BigDecimal totalAmount = calculateTotalAmount(resultDTOs);
             header.setTotalAmount(totalAmount);
-        }
+        }*/
 
         // save header
         header = repo.save(header);

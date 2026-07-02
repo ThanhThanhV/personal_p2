@@ -21,6 +21,9 @@ public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
+    @Schema(description = "Tên nhà máy / chi nhánh")
+    String siteName;
+
     @Schema(description = "ID cha")
     Long parentId;
 
