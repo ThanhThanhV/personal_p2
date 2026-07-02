@@ -12,7 +12,7 @@ public interface DocumentHandler {
 
     void checkValidate(RequestContext context, InvHeader header);
 
-    void create(RequestContext context, List<InvHeaderDTO> headers);
+    void create(RequestContext context, List<InvHeaderDTO> headers, String action);
 
     void approved(RequestContext context, List<InvHeaderDTO> headers);
 

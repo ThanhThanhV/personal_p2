@@ -30,6 +30,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     List<InvTransaction> findByCompanyIdAndState(Long cid, String state);
 
+    List<InvTransaction> findByCompanyIdAndInvHeaderIdIn(Long cid, Set<Long> invHeaderIds);
+
     Stream<InvTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
     @Query("SELECT i FROM InvTransaction i" +
@@ -622,10 +624,21 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 )
                 FROM InvTransaction trans
                 JOIN InvHeader header ON header.id = trans.invHeaderId
+                JOIN Item it ON it.code = trans.itemCode
+                JOIN Category c ON c.id = it.goodsTypeId
                 WHERE header.companyId = :companyId
+                  AND header.status = 1
                   AND header.transDate >= :fromDate
                   AND header.transDate <= :toDate
                   AND header.transaction = :type
+                  AND c.itemType = 'item'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM InvHeader cancelHeader
+                      WHERE cancelHeader.companyId = header.companyId
+                        AND cancelHeader.refType = 'DOCUMENT-CANCEL'
+                        AND cancelHeader.refCode = header.code
+                       )
                 ORDER BY header.transDate ASC
             """)
     List<PeriodicCostTransaction> findAllByTypeAndDateRange(

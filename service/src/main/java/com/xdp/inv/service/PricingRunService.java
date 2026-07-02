@@ -73,6 +73,8 @@ public class PricingRunService {
             PricingRun pricingRun = existingRun.get();
             pricingRun.setState("RUNNING");
             pricingRun.setUpdateBy(context.getRequester());
+            pricingRun.setStartedAt(Instant.now());
+            pricingRun.setFinishedAt(null);
             return pricingRun;
         }
 
@@ -103,6 +105,7 @@ public class PricingRunService {
         run.setFinishedAt(now);
         run.setDurationMs(Duration.between(run.getStartedAt(), now).toMillis());
         run.setTotalTransactions(totalTransactions);
+        run.setFailedTransactions(0L);
         pricingRunRepo.save(run);
 
         deleteOldErrors(run);
@@ -124,6 +127,7 @@ public class PricingRunService {
         run.setTotalTransactions(totalTransactions);
         run.setFailedTransactions((long) errors.size());
         pricingRunRepo.save(run);
+        deleteOldErrors(run);
         List<PricingRunError> runErrors = PricingRunError.fromErrors(run, errors);
         pricingRunErrorRepo.saveAll(runErrors);
     }
@@ -143,6 +147,7 @@ public class PricingRunService {
         run.setDurationMs(Duration.between(run.getStartedAt(), now).toMillis());
         run.setTotalTransactions(totalTransactions);
         pricingRunRepo.save(run);
+        deleteOldErrors(run);
         PricingRunError error = PricingRunError.builder()
                 .pricingRunId(run.getId())
                 .companyId(run.getCompanyId())
