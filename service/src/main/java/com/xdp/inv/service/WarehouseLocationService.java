@@ -514,7 +514,13 @@ public class WarehouseLocationService {
 
     @Transactional(readOnly = true)
     public List<WarehouseLocationDTO> searchTree(RequestContext context, BasicSearch search) {
-        List<WarehouseLocationDTO> list = customRepo.searchTree(context, search.getKeyword(), search.getTypes(), search.getStatus());
+        List<WarehouseLocationDTO> list = customRepo.searchTree(
+                context, 
+                search.getKeyword(), 
+                search.getTypes(), 
+                search.getStatus(), 
+                search.getWarehouseCodes()
+        );
         if (ObjectUtils.isEmpty(list)) {
             return Collections.emptyList();
         }

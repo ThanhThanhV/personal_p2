@@ -106,7 +106,7 @@ public class WarehouseLocationCustomRepo {
         }
     }
 
-    public List<WarehouseLocationDTO> searchTree(RequestContext context, String keyword, Set<String> types, Integer status) {
+    public List<WarehouseLocationDTO> searchTree(RequestContext context, String keyword, Set<String> types, Integer status, Set<String> warehouseCodes) {
         try {
             boolean hasKeyword = org.apache.commons.lang3.StringUtils.isNotEmpty(keyword) && !keyword.equals("#");
             String sql;
@@ -120,6 +120,7 @@ public class WarehouseLocationCustomRepo {
                             AND (LOWER(x.code) LIKE CONCAT('%', LOWER(:keyword), '%') OR LOWER(x.name) LIKE CONCAT('%', LOWER(:keyword), '%'))
                             AND (x.status = :status OR :status = -1)
                             AND ('#' IN (:types) OR x.type IN (:types))
+                            AND ('#' IN (:warehouseCodes) OR x.warehouse_code IN (:warehouseCodes))
                           
                           UNION
                           
@@ -134,14 +135,17 @@ public class WarehouseLocationCustomRepo {
             } else {
                 sql = """
                       WITH RECURSIVE LocationTree AS (
-                          SELECT x.id, x.status, x.company_id, x.warehouse_id, x.warehouse_code, x.parent_code, x.code, x.name, x.type, x.description, x.path_code, x.path_name, x.modified_date, 1 AS level
-                          FROM {db_schema}.warehouse_location x
-                          WHERE x.company_id = :cid
-                            AND (x.parent_code IS NULL OR x.parent_code = '')
-                            AND (x.status = :status OR :status = -1)
-                            AND ('#' IN (:types) OR x.type IN (:types))
-                          ORDER BY x.id ASC
-                          LIMIT 200
+                          SELECT * FROM (
+                              SELECT x.id, x.status, x.company_id, x.warehouse_id, x.warehouse_code, x.parent_code, x.code, x.name, x.type, x.description, x.path_code, x.path_name, x.modified_date, 1 AS level
+                              FROM {db_schema}.warehouse_location x
+                              WHERE x.company_id = :cid
+                                AND (x.parent_code IS NULL OR x.parent_code = '')
+                                AND (x.status = :status OR :status = -1)
+                                AND ('#' IN (:types) OR x.type IN (:types))
+                                AND ('#' IN (:warehouseCodes) OR x.warehouse_code IN (:warehouseCodes))
+                              ORDER BY x.id ASC
+                              LIMIT 200
+                          ) sub
                           
                           UNION ALL
                           
@@ -165,6 +169,7 @@ public class WarehouseLocationCustomRepo {
             parameters.addValue("keyword", keyword);
             parameters.addValue("types", types);
             parameters.addValue("status", status);
+            parameters.addValue("warehouseCodes", warehouseCodes);
 
             return jdbcTemplate.query(sql, parameters, (rs, rowNum) -> fromResultSet(rs));
         } catch (Exception e) {

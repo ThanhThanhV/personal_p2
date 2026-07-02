@@ -115,6 +115,10 @@ public class BasicSearch {
     Set<String> types = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "Mã các kho lọc")
+    Set<String> warehouseCodes = DEFAULT_STRING_SET;
+
+    @Builder.Default
     @Schema(description = "Tham chiếu codes")
     Set<String> refCodes = DEFAULT_STRING_SET;
 
@@ -127,6 +131,13 @@ public class BasicSearch {
             return Set.of(-1L);
         }
         return ids;
+    }
+
+    public Set<String> getWarehouseCodes() {
+        if (warehouseCodes == null) {
+            return DEFAULT_STRING_SET;
+        }
+        return warehouseCodes;
     }
 
     public Set<String> getItemTypes() {
@@ -189,6 +200,10 @@ public class BasicSearch {
 
     public void setRefCodes(Set<String> refCodes) {
         this.refCodes = ObjectUtils.isEmpty(refCodes) ? DEFAULT_STRING_SET : refCodes;
+    }
+
+    public void setWarehouseCodes(Set<String> warehouseCodes) {
+        this.warehouseCodes = ObjectUtils.isEmpty(warehouseCodes) ? DEFAULT_STRING_SET : warehouseCodes;
     }
 
     public void setItemTypes(Set<String> itemTypes) {
