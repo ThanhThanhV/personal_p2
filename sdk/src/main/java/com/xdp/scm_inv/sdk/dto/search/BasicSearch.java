@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.search;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -115,18 +116,33 @@ public class BasicSearch {
     Set<String> types = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "Mã các kho lọc")
+    Set<String> warehouseCodes = DEFAULT_STRING_SET;
+
+    @Builder.Default
     @Schema(description = "Tham chiếu codes")
     Set<String> refCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
     @Schema(description = "Is permission")
-    boolean isPermission = false;
+    Boolean isPermission = false;
+
+    public boolean isPermission() {
+        return Boolean.TRUE.equals(isPermission);
+    }
 
     public Set<Long> getIds() {
         if (ids == null) {
             return Set.of(-1L);
         }
         return ids;
+    }
+
+    public Set<String> getWarehouseCodes() {
+        if (warehouseCodes == null) {
+            return DEFAULT_STRING_SET;
+        }
+        return warehouseCodes;
     }
 
     public Set<String> getItemTypes() {
@@ -189,6 +205,10 @@ public class BasicSearch {
 
     public void setRefCodes(Set<String> refCodes) {
         this.refCodes = ObjectUtils.isEmpty(refCodes) ? DEFAULT_STRING_SET : refCodes;
+    }
+
+    public void setWarehouseCodes(Set<String> warehouseCodes) {
+        this.warehouseCodes = ObjectUtils.isEmpty(warehouseCodes) ? DEFAULT_STRING_SET : warehouseCodes;
     }
 
     public void setItemTypes(Set<String> itemTypes) {

@@ -132,13 +132,7 @@ public class WarehouseLocationController {
             @Parameter(description = "Payload Search") @RequestBody BasicSearch search
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getListBy(
-                    RequestContext.of(cid, uid),
-                    warehouseCode,
-                    search.getKeyword(),
-                    search.getTypes(),
-                    search.getStatus()
-            ));
+            return ResponseUtils.handlerSuccess(service.getListBy(RequestContext.of(cid, uid), warehouseCode, search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

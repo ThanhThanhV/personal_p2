@@ -272,7 +272,15 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public Page<Warehouse> searchBySiteCode(RequestContext context, String siteCode, BasicSearch search, Pageable pageable) {
-        return repo.searchBySiteCode(context.getCompanyId(), siteCode, search.getKeyword(), search.getStatus(), pageable);
+        return repo.searchBySiteCode(
+                context.getCompanyId(),
+                context.getRequester(),
+                siteCode,
+                search.getKeyword(),
+                search.getStatus(),
+                search.isPermission(),
+                pageable
+        );
     }
 
     @Transactional(readOnly = true)
@@ -288,11 +296,6 @@ public class WarehouseService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (a, b) -> a));
     }
-
-    /*@Transactional(readOnly = true)
-    public List<WarehouseSiteResponse> getWarehouseSite(RequestContext context) {
-        return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"), ApplicationConstants.ENTITY_ACTIVE);
-    }*/
 
     @Transactional(readOnly = true)
     public List<WarehouseResponse> getAllWarehouse(RequestContext context) {
