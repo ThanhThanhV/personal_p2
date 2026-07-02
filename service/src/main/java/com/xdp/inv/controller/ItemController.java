@@ -23,6 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +105,20 @@ public class ItemController {
             @Parameter(description = "Path Variable ID") @PathVariable Long id) {
         try {
             return ResponseUtils.handlerSuccess(itemService.getById(RequestContext.of(cid, uid), id));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/by-code/{code}")
+    @Operation(summary = "Get item by Code")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByCode(
+            @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
+            @Parameter(description = "Path Variable Code") @PathVariable String code) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getByCode(RequestContext.of(cid, uid), code));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -400,8 +415,13 @@ public class ItemController {
                 return ResponseUtils.handlerSuccess(itemDTOs);
             }
             if (ObjectUtils.isNotEmpty(request.getCodes())) {
+                Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
                 List<ItemDTO> itemDTOs = itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
-                return ResponseUtils.handlerSuccess(itemDTOs);
+                
+                Map<String, Object> debugResults = new HashMap<>();
+                debugResults.put("mapResult", itemMap);
+                debugResults.put("listResult", itemDTOs);
+                return ResponseUtils.handlerSuccess(debugResults);
             }
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {

@@ -1,12 +1,10 @@
 package com.xdp.scm_inv.sdk.dto;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
-
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -137,9 +135,10 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.available = update.getAvailable();
     }
 
+    // Co thong invTransactionRefId
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
-                        Long invTransactionRefId, Long index, String itemCode,
-                        Instant receiverDate, Instant expiredDate, String locationType, BigDecimal quantity,
+                        Long invTransactionRefId, Long index, String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        Instant receiverDate, Instant expiredDate, BigDecimal quantity,
                         BigDecimal available, String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -151,22 +150,27 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.invTransactionId = invTransactionId;
         this.invTransactionRefId = invTransactionRefId;
         this.index = index;
+        this.siteCode = siteCode;
+        this.warehouseCode = warehouseCode;
+        this.locationCode = locationCode;
+        this.locationType = locationType;
         this.itemCode = itemCode;
         this.receiverDate = receiverDate;
         this.expiredDate = expiredDate;
-        this.locationType = locationType;
         this.quantity = quantity;
         this.available = available;
         this.unit = unit;
         this.unitCost = unitCost;
         this.totalAmount = totalAmount;
         this.description = description;
+        // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
+    // Co thong tin Co ban
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
-                        Long index, String itemCode, Instant receiverDate,
-                        Instant expiredDate, String locationType, BigDecimal quantity, BigDecimal available,
+                        Long index, String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        Instant receiverDate, Instant expiredDate, BigDecimal quantity, BigDecimal available,
                         String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -177,23 +181,28 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;
         this.index = index;
+        this.siteCode = siteCode;
+        this.warehouseCode = warehouseCode;
+        this.locationCode = locationCode;
+        this.locationType = locationType;
         this.itemCode = itemCode;
         this.receiverDate = receiverDate;
         this.expiredDate = expiredDate;
-        this.locationType = locationType;
         this.quantity = quantity;
         this.available = available;
         this.unit = unit;
         this.unitCost = unitCost;
         this.totalAmount = totalAmount;
         this.description = description;
+        // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
+    // Co thong tin cua hang hoa bo sung
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode, Long invTransactionId,
-                        Long index, String itemCode, String itemName, String itemAccountId,
-                        Instant receiverDate, Instant expiredDate,
-                        String locationType, BigDecimal quantity, BigDecimal available, String unit,
+                        Long index, String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        String itemName, String itemAccountId, Instant receiverDate, Instant expiredDate,
+                        BigDecimal quantity, BigDecimal available, String unit,
                         BigDecimal unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -205,6 +214,9 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.invHeaderCode = invHeaderCode;
         this.invTransactionId = invTransactionId;
         this.index = index;
+        this.siteCode = siteCode;
+        this.warehouseCode = warehouseCode;
+        this.locationCode = locationCode;
         this.itemCode = itemCode;
         this.itemName = itemName;
         this.itemAccountId = itemAccountId;

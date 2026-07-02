@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
+import com.xdp.inv.dto.response.ItemTransactionResponseDTO;
 import com.xdp.inv.dto.response.PickItem;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.model.InvAccounting;
@@ -15,6 +16,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
@@ -26,6 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,10 +58,16 @@ public class InvTransactionService {
     private InvAccountingService invAccountingService;
 
     @Autowired
-    SiteService siteService;
+    private ConfigService configService;
 
     @Autowired
-    private ConfigService configService;
+    private SiteClient siteClient;
+
+    @Autowired
+    private WarehouseClient warehouseClient;
+
+    @Autowired
+    private WarehouseLocationService warehouseLocationService;
 
     private InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
@@ -92,11 +102,6 @@ public class InvTransactionService {
             }
         }
 
-        // Kiem tra ton tai SiteId va Cau hinh kho
-        //String configWarehouse = siteService.getConfigWarehouse(context, invHeaderSiteId);
-        //request.setConfigWarehouse(configWarehouse);
-        //configWarehouseForTransaction(context, request);
-
         String transType = invHeader.getTransType().toUpperCase(Locale.ROOT);
 
         // Xu ly luu du lieu
@@ -109,15 +114,6 @@ public class InvTransactionService {
         }
 
         return response;
-    }
-
-    @Deprecated
-    private void configWarehouseForTransaction(RequestContext context, TransactionRequest<InvTransactionDTO> request) {
-        for (InvTransactionDTO invTransactionDTO : request.getTransactions()) {
-            // n + 1 query -> next TODO
-            String configWarehouse = siteService.getConfigWarehouse(context, invTransactionDTO.getSiteCode());
-            invTransactionDTO.setConfigWarehouse(configWarehouse);
-        }
     }
 
     @Transactional
@@ -291,8 +287,12 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<ItemTransactionResponse> findByInvHeader(RequestContext context, Long invHeader) {
-        return invTransactionRepo.getByInvHeader(context.getCompanyId(), invHeader).toList();
+    public List<ItemTransactionResponseDTO> findByInvHeader(RequestContext context, Long invHeader) {
+        List<ItemTransactionResponseDTO> list = invTransactionRepo.getByInvHeader(context.getCompanyId(), invHeader)
+                .map(ItemTransactionResponseDTO::of)
+                .toList();
+        enrichItemTransactionResponseDTOs(context, list);
+        return list;
     }
 
     @Transactional(readOnly = true)
@@ -318,13 +318,73 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemTransactionResponse> getInvHeaderBySearch(RequestContext context, Long invHeader, BasicSearch search, Pageable pageable) {
-        return invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus(), pageable);
+    public Page<ItemTransactionResponseDTO> getInvHeaderBySearch(RequestContext context, Long invHeader, BasicSearch search, Pageable pageable) {
+        Page<ItemTransactionResponse> page = invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus(), pageable);
+        List<ItemTransactionResponseDTO> dtoList = page.getContent().stream()
+                .map(ItemTransactionResponseDTO::of)
+                .collect(Collectors.toList());
+        enrichItemTransactionResponseDTOs(context, dtoList);
+        return new PageImpl<>(dtoList, pageable, page.getTotalElements());
     }
 
     @Transactional(readOnly = true)
-    public List<ItemTransactionResponse> getInvHeaderByList(RequestContext context, Long invHeader, BasicSearch search) {
-        return invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus()).toList();
+    public List<ItemTransactionResponseDTO> getInvHeaderByList(RequestContext context, Long invHeader, BasicSearch search) {
+        List<ItemTransactionResponseDTO> list = invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus())
+                .map(ItemTransactionResponseDTO::of)
+                .toList();
+        enrichItemTransactionResponseDTOs(context, list);
+        return list;
+    }
+
+    private void enrichItemTransactionResponseDTOs(RequestContext context, List<ItemTransactionResponseDTO> list) {
+        if (ObjectUtils.isEmpty(list)) {
+            return;
+        }
+
+        Set<String> siteCodes = list.stream()
+                .map(ItemTransactionResponseDTO::getSiteCode)
+                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+
+        Set<String> warehouseCodes = list.stream()
+                .map(ItemTransactionResponseDTO::getWarehouseCode)
+                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+
+        Set<String> locationCodes = list.stream()
+                .map(ItemTransactionResponseDTO::getLocationCode)
+                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+
+        Map<String, SiteDTO> siteMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(siteCodes)) {
+            siteMap.putAll(siteClient.getMapByCodes(context, siteCodes));
+        }
+
+        Map<String, WarehouseDTO> warehouseMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(warehouseCodes)) {
+            warehouseMap.putAll(warehouseClient.getMapByCodes(context, warehouseCodes));
+        }
+
+        Map<String, WarehouseLocationDTO> locationMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(locationCodes)) {
+            locationMap.putAll(warehouseLocationService.getByCodes(context, locationCodes));
+        }
+
+        list.forEach(dto -> {
+            SiteDTO site = siteMap.get(dto.getSiteCode());
+            if (site != null) {
+                dto.setSiteName(site.getName());
+            }
+            WarehouseDTO wh = warehouseMap.get(dto.getWarehouseCode());
+            if (wh != null) {
+                dto.setWarehouseName(wh.getName());
+            }
+            WarehouseLocationDTO loc = locationMap.get(dto.getLocationCode());
+            if (loc != null) {
+                dto.setLocationName(loc.getName());
+            }
+        });
     }
 
     @Transactional(readOnly = true)

@@ -137,10 +137,10 @@ public class AdjustCalculationHandler
         Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<String, BigDecimal> totalAvailableByMap = new HashMap<>();
-        Set<String> lotIds = new HashSet<>();
-        Set<String> itemIds = new HashSet<>();
-        Set<String> siteIds = new HashSet<>();
-        Set<String> warehouseIds = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
 
         // Lay command tu transCode
         String command = ApplicationConstants.AdjustmentType.fromCode(header.getTransaction())
@@ -153,10 +153,10 @@ public class AdjustCalculationHandler
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
-            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotIds::add);
-            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemIds::add);
-            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotCodes::add);
+            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemCodes::add);
+            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteCodes::add);
+            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseCodes::add);
 
             // Neu la giam, ma trong he thong la so - thi ghi nhan lai so duong de tinh toan
             if (!increase) {
@@ -193,15 +193,15 @@ public class AdjustCalculationHandler
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
-                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+                .getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMasterDTO> lotMasterDTOs = isSync
-                ? lotService.getLotMasterDTOsByCodes(context, lotIds)
-                : lotService.getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
+                ? lotService.getLotMasterDTOsByCodes(context, lotCodes)
+                : lotService.getLotMasterDTOs(context, lotCodes, itemCodes, siteCodes, warehouseCodes);
 
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);

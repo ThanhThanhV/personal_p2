@@ -43,7 +43,7 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
         Set<String> siteCodes = idCollector.getSiteCodes();
-        Set<String> itemCodes = idCollector.getSiteCodes();
+        Set<String> itemCodes = idCollector.getItemCodes();
         Set<String> lotCodes = ConcurrentHashMap.newKeySet();
         Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();

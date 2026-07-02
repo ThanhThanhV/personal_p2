@@ -20,6 +20,15 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mã Kho cha / Kho tổng")
     String warehouseCode;
 
+    @Schema(description = "Tên Kho cha / Kho tổng")
+    String warehouseName;
+
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Schema(description = "Tên nhà máy / chi nhánh")
+    String siteName;
+
     @Schema(description = "Tên vị trí")
     String name;
 

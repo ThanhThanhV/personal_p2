@@ -42,6 +42,15 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Loại vị trí kho")
     String locationType;
 
+    @Schema(description = "Tên vị trí kho")
+    String locationName;
+
+    @Schema(description = "Tên kho hàng")
+    String warehouseName;
+
+    @Schema(description = "Tên nhà máy / chi nhánh")
+    String siteName;
+
     @Schema(description = "Loại tham chiếu")
     String refType;
 

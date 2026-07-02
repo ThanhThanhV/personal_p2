@@ -64,6 +64,30 @@ public class WarehouseCustomRepo {
                         AND (x.status = :status OR :status = -1)
                         AND (x.id = :id OR :id = -1)
                         AND ('#' IN (:siteCodes) OR x.site_code IN (:siteCodes))
+                        AND (
+                            :isPermission = FALSE
+                            OR x.create_by = :uid
+                            OR EXISTS (
+                                SELECT 1
+                                FROM {db_schema}.involve inv
+                                JOIN {db_schema}.site s ON s.code = inv.entity_code
+                                WHERE inv.company_id = :cid
+                                  AND inv.entity = 'Site'
+                                  AND inv.involve_id = :uid
+                                  AND s.company_id = :cid
+                                  AND inv.entity_code = x.site_code
+                                  AND (
+                                      inv.role = 'admin'
+                                      OR (
+                                          inv.role = 'member'
+                                          AND (
+                                              s.permission = 'READ_GROUP'
+                                              OR (s.permission = 'READ_ONLY' AND x.create_by = :uid)
+                                          )
+                                      )
+                                  )
+                            )
+                        )
                       ORDER BY x.name, x.create_date DESC
                     """;
 
@@ -71,6 +95,8 @@ public class WarehouseCustomRepo {
 
             MapSqlParameterSource parameters = new MapSqlParameterSource();
             parameters.addValue("cid", context.getCompanyId());
+            parameters.addValue("uid", context.getRequester());
+            parameters.addValue("isPermission", search.isPermission());
             parameters.addValue("keyword", search.getKeyword());
             parameters.addValue("siteCodes", siteCodes);
             parameters.addValue("id", search.getId());

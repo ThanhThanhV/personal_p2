@@ -6,9 +6,13 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -58,11 +62,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         // co the lay configWarehouse tu record neu can
-        //String configWarehouse = record.getConfigWarehouse();
+        String configWarehouse = "";
         Long id = record.getId();
         Long checkId = record.getCheckId();
         String itemCode = record.getItemCode();
-        String warehouseCode = record.getWarehouseCode();
 
         ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemCode, new ItemDTO());
         if (ObjectUtils.isEmpty(itemDTO.getId())) {
@@ -80,11 +83,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         boolean ignoreUpdateLot = false;
 
-        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
-            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
-                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-        }
+        // Resolve location and warehouse
+        ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {

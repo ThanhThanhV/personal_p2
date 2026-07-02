@@ -309,4 +309,37 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
                                                         @Param("fromDate") Instant fromDate,
                                                         @Param("toDate") Instant toDate);
+
+    @Query("""
+            SELECT COALESCE(SUM(lt.quantity), 0)
+            FROM LotTransaction lt
+            JOIN InvHeader h ON h.id = lt.invHeaderId
+            WHERE lt.companyId = :companyId
+              AND lt.lotCode = :lotCode
+              AND h.status IN (2, 5)
+              AND h.id <> :excludeHeaderId
+              AND (lt.refType = 'source' OR lt.refType IS NULL OR lt.refType = '')
+            """)
+    BigDecimal sumPendingQuantity(
+            @Param("companyId") Long companyId,
+            @Param("lotCode") String lotCode,
+            @Param("excludeHeaderId") Long excludeHeaderId
+    );
+
+    @Query("""
+            SELECT lt.lotCode, COALESCE(SUM(lt.quantity), 0)
+            FROM LotTransaction lt
+            JOIN InvHeader h ON h.id = lt.invHeaderId
+            WHERE lt.companyId = :companyId
+              AND lt.lotCode IN :lotCodes
+              AND h.status IN (2, 5)
+              AND h.id <> :excludeHeaderId
+              AND (lt.refType = 'source' OR lt.refType IS NULL OR lt.refType = '')
+            GROUP BY lt.lotCode
+            """)
+    List<Object[]> sumPendingQuantities(
+            @Param("companyId") Long companyId,
+            @Param("lotCodes") Set<String> lotCodes,
+            @Param("excludeHeaderId") Long excludeHeaderId
+    );
 }

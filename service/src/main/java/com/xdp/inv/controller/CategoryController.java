@@ -152,6 +152,21 @@ public class CategoryController {
         }
     }
 
+    @PostMapping("get-by-composite-keys")
+    @Operation(summary = "Get Categories by Composite Keys (code:type)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByCompositeKeys(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Composite Keys") @RequestBody Set<String> compositeKeys
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(categoryService.getByCompositeKeys(RequestContext.of(cid, uid), compositeKeys));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/type/{type}")
     @Operation(summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)

@@ -173,7 +173,9 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getListByIds(RequestContext context, Set<Long> ids) {
-        return new ArrayList<>(getMapByIds(context, ids).values());
+        List<WarehouseDTO> list = new ArrayList<>(getMapByIds(context, ids).values());
+        fillSiteNames(context, list);
+        return list;
     }
 
     public Map<Long, WarehouseDTO> getMapByIds(RequestContext context, Set<Long> ids) {
@@ -216,18 +218,22 @@ public class WarehouseService {
         }
 
         if (ObjectUtils.isEmpty(finds)) {
+            fillSiteNames(context, results);
             return results;
         }
 
         List<WarehouseDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
         warehouseClient.putCache(context, missDTOs);
         results.addAll(missDTOs);
+        fillSiteNames(context, results);
         return results;
     }
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> findByCodes(RequestContext context, Set<String> codes) {
-        return repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+        List<WarehouseDTO> list = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+        fillSiteNames(context, list);
+        return list;
     }
 
     @Transactional(readOnly = true)
@@ -241,7 +247,9 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getBySiteIds(RequestContext context, Set<Long> siteIds) {
         try (Stream<WarehouseDTO> stream = repo.getBySiteIds(context.getCompanyId(), siteIds)) {
-            return stream.toList();
+            List<WarehouseDTO> list = stream.toList();
+            fillSiteNames(context, list);
+            return list;
         }
     }
 
@@ -257,17 +265,29 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getAll(RequestContext context, WarehouseSearch search) {
-        return repo.getAll(context.getCompanyId(), search.getTypes(), search.getStatus()).toList();
+        List<WarehouseDTO> list = repo.getAll(context.getCompanyId(), search.getTypes(), search.getStatus()).toList();
+        fillSiteNames(context, list);
+        return list;
     }
 
     @Transactional(readOnly = true)
     public Page<Warehouse> searchBySiteCode(RequestContext context, String siteCode, BasicSearch search, Pageable pageable) {
-        return repo.searchBySiteCode(context.getCompanyId(), siteCode, search.getKeyword(), search.getStatus(), pageable);
+        return repo.searchBySiteCode(
+                context.getCompanyId(),
+                context.getRequester(),
+                siteCode,
+                search.getKeyword(),
+                search.getStatus(),
+                search.isPermission(),
+                pageable
+        );
     }
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
-        return customRepo.getListBy(context, search);
+        List<WarehouseDTO> list = customRepo.getListBy(context, search);
+        fillSiteNames(context, list);
+        return list;
     }
 
     @Transactional(readOnly = true)
@@ -276,11 +296,6 @@ public class WarehouseService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (a, b) -> a));
     }
-
-    /*@Transactional(readOnly = true)
-    public List<WarehouseSiteResponse> getWarehouseSite(RequestContext context) {
-        return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"), ApplicationConstants.ENTITY_ACTIVE);
-    }*/
 
     @Transactional(readOnly = true)
     public List<WarehouseResponse> getAllWarehouse(RequestContext context) {
@@ -506,4 +521,24 @@ public class WarehouseService {
         return result;
     }
 
+    public void fillSiteNames(RequestContext context, List<WarehouseDTO> dtos) {
+        if (ObjectUtils.isEmpty(dtos)) {
+            return;
+        }
+        Set<String> siteCodes = dtos.stream()
+                .map(WarehouseDTO::getSiteCode)
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toSet());
+        if (ObjectUtils.isEmpty(siteCodes)) {
+            return;
+        }
+        Map<String, SiteDTO> siteMap = siteService.getByCodes(context, siteCodes).stream()
+                .collect(Collectors.toMap(SiteDTO::getCode, Function.identity(), (a, b) -> a));
+        dtos.forEach(dto -> {
+            SiteDTO site = siteMap.get(dto.getSiteCode());
+            if (site != null) {
+                dto.setSiteName(site.getName());
+            }
+        });
+    }
 }

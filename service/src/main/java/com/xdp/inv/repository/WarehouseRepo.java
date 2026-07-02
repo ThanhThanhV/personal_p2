@@ -67,13 +67,39 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     OR :keyword = '#'
               )
               AND (-1 = :status OR w.status = :status)
+              AND (
+                  :isPermission = FALSE
+                  OR w.createBy = :uid
+                  OR EXISTS (
+                      SELECT 1
+                      FROM Involve inv
+                      JOIN Site s ON s.code = inv.entityCode
+                      WHERE inv.companyId = :companyId
+                        AND inv.entity = 'Site'
+                        AND inv.involveId = :uid
+                        AND s.companyId = :companyId
+                        AND inv.entityCode = w.siteCode
+                        AND (
+                            inv.role = 'admin'
+                            OR (
+                                inv.role = 'member'
+                                AND (
+                                    s.permission = 'READ_GROUP'
+                                    OR (s.permission = 'READ_ONLY' AND w.createBy = :uid)
+                                )
+                            )
+                        )
+                  )
+              )
             ORDER BY w.createDate DESC
             """)
     Page<Warehouse> searchBySiteCode(
             @Param("companyId") Long companyId,
+            @Param("uid") String uid,
             @Param("siteCode") String siteCode,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
+            @Param("isPermission") boolean isPermission,
             Pageable pageable
     );
 

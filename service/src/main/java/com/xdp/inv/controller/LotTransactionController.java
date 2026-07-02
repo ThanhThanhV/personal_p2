@@ -60,7 +60,7 @@ public class LotTransactionController {
         }
     }
 
-    @PutMapping("/process-save-by-adjust/{invHeaderId}")
+    /*@PutMapping("/process-save-by-adjust/{invHeaderId}")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> processSaveByAdjust(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -73,9 +73,9 @@ public class LotTransactionController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
-    }
+    }*/
 
-    @Deprecated
+    /*@Deprecated
     @PutMapping("/process-save-by-transfer/{invHeaderId}")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> processSaveByTransfer(
@@ -89,7 +89,7 @@ public class LotTransactionController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
-    }
+    }*/
 
     @PutMapping("/process-save/{invHeaderId}")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})

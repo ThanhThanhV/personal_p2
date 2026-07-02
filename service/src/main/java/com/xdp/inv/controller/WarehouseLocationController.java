@@ -6,6 +6,7 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,8 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 
 import java.util.Set;
 
@@ -133,13 +132,7 @@ public class WarehouseLocationController {
             @Parameter(description = "Payload Search") @RequestBody BasicSearch search
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getListBy(
-                    RequestContext.of(cid, uid),
-                    warehouseCode,
-                    search.getKeyword(),
-                    search.getTypes(),
-                    search.getStatus()
-            ));
+            return ResponseUtils.handlerSuccess(service.getListBy(RequestContext.of(cid, uid), warehouseCode, search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -178,4 +171,50 @@ public class WarehouseLocationController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    @PostMapping("/resolve-hierarchy")
+    @Operation(summary = "Resolve warehouse and site hierarchy by location codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> resolveHierarchy(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Location Codes") @RequestBody Set<String> locationCodes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.resolveHierarchy(RequestContext.of(cid, uid), locationCodes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/search-tree")
+    @Operation(summary = "Search warehouse locations as a tree hierarchy")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchTree(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody BasicSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.searchTree(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/get-by-codes")
+    @Operation(summary = "Get warehouse locations by codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
 }

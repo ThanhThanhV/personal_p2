@@ -165,7 +165,7 @@ public class SiteController {
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            search.setPermission(true);
+            search.setIsPermission(true);
             return ResponseUtils.handlerSuccess(siteService.search(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
