@@ -2,6 +2,7 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.filter.PricingBalanceFilter;
 import com.xdp.inv.dto.filter.PricingConfigFilter;
+import com.xdp.inv.dto.response.RevaluationResult;
 import com.xdp.inv.job.service.business.PeriodicPricingService;
 import com.xdp.inv.service.PricingRunService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -56,7 +57,8 @@ public class PricingRunController {
     ) {
         try {
             YearMonth period = YearMonth.of(year, month);
-            periodicPricingService.reValuation(RequestContext.of(cid, uid), period);
+            RevaluationResult result = periodicPricingService.reValuation(RequestContext.of(cid, uid), period);
+            periodicPricingService.syncGL(result, RequestContext.of(cid, uid));
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

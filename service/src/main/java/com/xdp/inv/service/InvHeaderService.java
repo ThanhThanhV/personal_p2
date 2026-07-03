@@ -1119,6 +1119,15 @@ public class InvHeaderService {
         );
     }
 
+    public String generateRepostCode(RequestContext context, String transactionType) {
+        return supportService.generateCode(
+                context,
+                ApplicationConstants.EntityType.inv_header,
+                "repost",
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), transactionType)
+        );
+    }
+
     public String generateDocumentNo(RequestContext context, InvHeaderDTO dto) {
         return supportService.generateCode(
                 context,
