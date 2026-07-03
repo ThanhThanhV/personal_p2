@@ -23,6 +23,15 @@ import java.util.stream.Stream;
 public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     @Query("""
+    SELECT ih.id
+    FROM InvHeader ih
+    WHERE ih.companyId = :companyId
+      AND ih.refCode IN :refCodes
+    """)
+    List<Long> findCancelHeaderIdsByRefCodes(@Param("companyId") Long companyId,
+                                             @Param("refCodes") Set<String> refCodes);
+
+    @Query("""
             SELECT ih FROM InvHeader ih
             WHERE ih.companyId = :companyId
                 AND ih.transDate >= :fromDate

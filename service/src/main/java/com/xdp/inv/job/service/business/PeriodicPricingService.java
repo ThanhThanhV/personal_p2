@@ -118,13 +118,17 @@ public class PeriodicPricingService {
         }
     }
 
+    @Transactional
     public void reValuation(RequestContext context, YearMonth period) {
 
         Instant fromDate = period.atDay(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
         Instant toDate = period.atEndOfMonth().atTime(LocalTime.MAX).atZone(DateUtils.DEFAULT_ZONE_ID).toInstant();
 
-        List<InvHeader> invHeaders = invHeaderRepo
-                .findAllByTypeInAndPeriodAndCompanyId(context.getCompanyId(), fromDate, toDate, List.of("GI"));
+        List<InvHeader> invHeaders = invHeaderRepo.findAllByTypeInAndPeriodAndCompanyId(
+                        context.getCompanyId(),
+                        fromDate,
+                        toDate,
+                        List.of("GI"));
 
         if (invHeaders.isEmpty()) {
             return;
@@ -135,15 +139,35 @@ public class PeriodicPricingService {
         List<InvTransaction> invTransactions = invTransactionRepo
                 .findByCompanyIdAndInvHeaderIdIn(context.getCompanyId(), headerIds);
 
-        List<PricingPeriodBalance> balances = balanceRepo.findByCompanyIdAndPeriod(context.getCompanyId(), period.toString());
+        List<PricingPeriodBalance> balances = balanceRepo
+                .findByCompanyIdAndPeriod(context.getCompanyId(), period.toString());
 
+        // Tạo Cancel
         invHeaderService.createCancelDocument(context, headerIds, "repost");
 
-        List<Long> newHeaderIds = createNewHeaderAndTransaction(context, invHeaders, invTransactions, balances, period);
+        Set<String> refCodes = invHeaders.stream()
+                .map(InvHeader::getCode)
+                .collect(Collectors.toSet());
 
-        for (Long headerId : newHeaderIds) {
-            integrationService.syncErpGL(context, headerId);
-        }
+        List<Long> cancelHeaderIds = invHeaderRepo.findCancelHeaderIdsByRefCodes(
+                context.getCompanyId(),
+                refCodes
+        );
+
+        // Tạo Header mới
+        List<Long> newHeaderIds = createNewHeaderAndTransaction(
+                context,
+                invHeaders,
+                invTransactions,
+                balances,
+                period
+        );
+
+        // Push Cancel
+        cancelHeaderIds.forEach(id -> integrationService.syncErpGL(context, id));
+
+        // Push Header mới
+        newHeaderIds.forEach(id -> integrationService.syncErpGL(context, id));
     }
 
     private List<Long> createNewHeaderAndTransaction(RequestContext context, List<InvHeader> invHeaders,
