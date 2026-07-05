@@ -260,33 +260,31 @@ public class ItemController {
         }
     }
 
-    @PostMapping("/list/warehouse/suggest/{siteId}")
+    @PostMapping("/list/warehouse/suggest")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouseSuggest(
             @Parameter(description = "Id of Company") @RequestHeader("cid") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
-            @Parameter(description = "Path Variable Site ID") @PathVariable Long siteId,
             @Parameter(description = "Payload Search") @RequestBody BasicSearch search,
             @Parameter(description = "Pageable") Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getSiteSuggest(RequestContext.of(cid, uid), siteId, search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.getSiteSuggest(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
 
-    @PostMapping("/by/warehouse/suggest/{siteId}")
+    @PostMapping("/by/warehouse/suggest")
     @Operation(summary = "Get all items with paging and status filter (New schema)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByWarehouseSuggest(
             @Parameter(description = "Id of Company") @RequestHeader("cid") Long cid,
             @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
-            @Parameter(description = "Path Variable Site ID") @PathVariable Long siteId,
             @Parameter(description = "Payload Search") @RequestBody BasicSearch search,
             @Parameter(description = "Pageable") Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getByWarehouseSuggest(RequestContext.of(cid, uid), siteId, search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.getByWarehouseSuggest(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
