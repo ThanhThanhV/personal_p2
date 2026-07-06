@@ -120,12 +120,12 @@ public class InvHeaderSearch {
         return ObjectUtils.isEmpty(tranTypes) ? DEFAULT_STRING_SET : tranTypes;
     }
 
-    public void checkFromDate(Boolean checkFromDate) {
-        this.checkFromDate = checkFromDate || ObjectUtils.isNotEmpty(this.fromDocumentDate);
+    public boolean getCheckFromDate() {
+        return Boolean.TRUE.equals(checkFromDate) || ObjectUtils.isNotEmpty(fromDocumentDate);
     }
 
-    public void checkToDate(Boolean checkToDate) {
-        this.checkToDate = checkToDate || ObjectUtils.isNotEmpty(this.toDocumentDate);
+    public boolean getCheckToDate() {
+        return Boolean.TRUE.equals(checkToDate) || ObjectUtils.isNotEmpty(toDocumentDate);
     }
 
     public void isCanceledDocument(Boolean isCanceledDocument) {

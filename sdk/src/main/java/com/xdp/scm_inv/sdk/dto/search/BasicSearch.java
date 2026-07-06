@@ -52,6 +52,14 @@ public class BasicSearch {
     String siteCode = DEFAULT_STRING;
 
     @Builder.Default
+    @Schema(description = "Mã kho")
+    String warehouseCode = DEFAULT_STRING;
+
+    @Builder.Default
+    @Schema(description = "Mã vị trí kho")
+    String locationCode = DEFAULT_STRING;
+
+    @Builder.Default
     @Schema(description = "Mã định danh (ID)")
     Long id = DEFAULT_LONG;
 
@@ -177,6 +185,14 @@ public class BasicSearch {
 
     public void setSiteCode(String siteCode) {
         this.siteCode = ObjectUtils.isEmpty(siteCode) ? DEFAULT_STRING : siteCode;
+    }
+
+    public void setWarehouseCode(String warehouseCode) {
+        this.warehouseCode = ObjectUtils.isEmpty(warehouseCode) ? DEFAULT_STRING : warehouseCode;
+    }
+
+    public void setLocationCode(String locationCode) {
+        this.locationCode = ObjectUtils.isEmpty(locationCode) ? DEFAULT_STRING : locationCode;
     }
 
     public void setId(Long id) {

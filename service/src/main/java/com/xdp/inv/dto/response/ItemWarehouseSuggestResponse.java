@@ -32,6 +32,8 @@ public interface ItemWarehouseSuggestResponse {
 
     Double getSite();
 
+    Double getAvailable();
+
     @JsonRawValue
     String getWarehouses();
 

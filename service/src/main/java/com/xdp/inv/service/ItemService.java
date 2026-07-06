@@ -450,13 +450,13 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
-        return itemRepo.getItemSiteSuggest(context.getCompanyId(), siteId, search.getIds(), search.getKeyword(), pageable);
+    public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
+        return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteCode(), search.getWarehouseCode(), search.getLocationCode(), search.getIds(), search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
-        return itemRepo.getByWarehouseSuggest(context.getCompanyId(), siteId, search.getIds(), search.getKeyword(), pageable);
+    public Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
+        return itemRepo.getByWarehouseSuggest(context.getCompanyId(), search.getSiteCode(), search.getWarehouseCode(), search.getIds(), search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
