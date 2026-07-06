@@ -154,6 +154,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // 1. Lay du lieu
         IdCollector idCollector = collectAllIds(headers);
 
+        // Thuc hien xu ly lay du lieu SiteCode tu WarehouseCode neu SiteCode rong
+        resolveSiteFromWarehouse(context, headers, idCollector);
+
         // 2. Query song song
         RefTransactionResponse response = loadReferences(context, idCollector);
 
@@ -166,6 +169,32 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected void resolveIdsFromCodes(RequestContext context, List<InvHeaderDTO> headers) {
         // Redundant blocking method removed to optimize performance.
         // Identifiers are already codes (String type) and are loaded in parallel in loadReferences().
+    }
+
+    private void resolveSiteFromWarehouse(RequestContext context, List<InvHeaderDTO> headers, IdCollector idCollector) {
+        if (ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())) {
+            try {
+                Map<String, WarehouseDTO> warehouseMap = warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes());
+                if (ObjectUtils.isNotEmpty(warehouseMap)) {
+                    for (InvHeaderDTO header : headers) {
+                        if (header.getTransactions() != null) {
+                            for (InvTransactionDTO transaction : header.getTransactions()) {
+                                if (ObjectUtils.isEmpty(transaction.getSiteCode()) && ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
+                                    WarehouseDTO wh = warehouseMap.get(transaction.getWarehouseCode());
+                                    if (wh != null) {
+                                        transaction.setSiteCode(wh.getSiteCode());
+                                        transaction.setSiteName(wh.getSiteName());
+                                        idCollector.addSiteCode(wh.getSiteCode());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.error("---> Error resolving site from warehouse codes: ", e);
+            }
+        }
     }
 
     @Override
