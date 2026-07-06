@@ -83,7 +83,7 @@ public class PeriodicPricingService {
 
             totalTransactions = receiptTransactions.size() + issueTransactions.size() + adjustOutTransactions.size();
             // Validate
-            validateTransactions(receiptTransactions, issueTransactions, adjustOutTransactions);
+            validateTransactions(receiptTransactions, issueTransactions, adjustOutTransactions, level);
             // Load số dư cuối kỳ trước → làm opening balance cho kỳ này
             Map<String, PricingPeriodBalance> previousBalanceByKey = loadPreviousBalance(context,
                     config,
@@ -207,6 +207,7 @@ public class PeriodicPricingService {
                 newAccounting.setInvTransactionId(newTransaction.getId());
                 newAccounting.setAmount(newTransaction.getTotalAmount());
                 newAccounting.setHash(null);
+                newAccounting.setVersion(null);
 
                 accountingsToSave.add(newAccounting);
 
@@ -222,11 +223,25 @@ public class PeriodicPricingService {
         }
     }
 
-    public void syncGL(RevaluationResult revaluationResult, RequestContext context){
-        if (revaluationResult != null
-                && revaluationResult.getHeaderIdsNeedSync() != null
-                && !revaluationResult.getHeaderIdsNeedSync().isEmpty()){
-            revaluationResult.getHeaderIdsNeedSync().forEach(id -> integrationService.syncErpGL(context, id));
+    public void syncGL(RevaluationResult result, RequestContext context) {
+
+        if (result == null || result.getHeaderIdsNeedSync() == null) {
+            return;
+        }
+
+        List<Long> failed = new ArrayList<>();
+
+        for (Long id : result.getHeaderIdsNeedSync()) {
+            try {
+                integrationService.syncErpGL(context, id);
+            } catch (Exception ex) {
+                failed.add(id);
+                log.error("Sync ERP failed. HeaderId={}", id, ex);
+            }
+        }
+
+        if (!failed.isEmpty()) {
+            throw new BusinessException("ERP Sync failed: " + failed);
         }
     }
 
@@ -251,11 +266,13 @@ public class PeriodicPricingService {
         if ("COMPANY".equals(level)) {
             companyBalanceMap = balances.stream().collect(Collectors.toMap(
                             PricingPeriodBalance::getItemCode,
-                            Function.identity()));
+                            Function.identity(),
+                            (a, b) -> {throw new BusinessException("Duplicate pricing balance: " + a.getItemCode());}));
         } else {
             siteBalanceMap = balances.stream().collect(Collectors.toMap(
                             b -> new ItemSiteKey(b.getItemCode(), b.getSiteCode()),
-                            Function.identity()));
+                            Function.identity(),
+                            (a, b) -> {throw new BusinessException("Duplicate pricing balance");}));
         }
 
         Map<Long, List<InvTransaction>> transactionMap = invTransactions.stream()
@@ -274,6 +291,7 @@ public class PeriodicPricingService {
             newHeader.setData(null);
             newHeader.setRefCode(oldHeader.getCode());
             newHeader.setRefType("DOCUMENT-REPOST");
+            newHeader.setVersion(null);
 
             AverageUpdateHistory headerHistory = new AverageUpdateHistory();
             headerHistory.setId(SnowflakeId.getInstance().nextId());
@@ -295,6 +313,7 @@ public class PeriodicPricingService {
 
                 newTransaction.setId(newTransactionId);
                 newTransaction.setInvHeaderId(newHeaderId);
+                newTransaction.setVersion(null);
 
                 PricingPeriodBalance balance = "COMPANY".equals(level)
                         ? companyBalanceMap.get(newTransaction.getItemCode())
@@ -309,17 +328,16 @@ public class PeriodicPricingService {
                 BigDecimal averageCost = balance.getAverageCost();
 
                 if (newTransaction.getQuantity().compareTo(BigDecimal.ZERO) == 0) {
-                    throw new BusinessException(
-                            "Transaction quantity cannot be ZERO. TransactionId: " + oldTransactionId);
+                    log.warn("Transaction quantity cannot be ZERO. TransactionId: " + oldTransactionId);
                 }
 
                 if (averageCost.compareTo(BigDecimal.ZERO) == 0) {
-                    throw new BusinessException(
-                            "Average cost cannot be ZERO. ItemCode: " + newTransaction.getItemCode());
+                    log.warn("Average cost cannot be ZERO. ItemCode: "  + newTransaction.getItemCode());
                 }
 
                 newTransaction.setUnitCost(averageCost);
-                newTransaction.setTotalAmount(averageCost.multiply(newTransaction.getQuantity()));
+                newTransaction.setTotalAmount(averageCost.multiply(newTransaction.getQuantity())
+                        .setScale(SCALE, RM));
                 headerAmount = headerAmount.add(newTransaction.getTotalAmount());
 
                 AverageUpdateHistory transactionHistory = new AverageUpdateHistory();
@@ -340,9 +358,9 @@ public class PeriodicPricingService {
         }
 
         invHeaderRepo.saveAll(headersToSave);
-        averageUpdateHistoryRepo.saveAll(historiesToSave);
         invTransactionRepo.saveAll(transactionsToSave);
         invAccountingRepo.saveAll(accountingsToSave);
+        averageUpdateHistoryRepo.saveAll(historiesToSave);
         return headersToSave.stream().map(InvHeader::getId).toList();
     }
 
@@ -440,8 +458,8 @@ public class PeriodicPricingService {
             BigDecimal issueQty = nz(balance.getIssueQty());
             BigDecimal transferInQty = nz(balance.getTransferInQty());
             BigDecimal transferOutQty = nz(balance.getTransferOutQty());
-            BigDecimal issueAmount = issueQty.multiply(avg);
-            BigDecimal transferOutAmount = transferOutQty.multiply(avg);
+            BigDecimal issueAmount = issueQty.multiply(avg).setScale(SCALE, RM);
+            BigDecimal transferOutAmount = transferOutQty.multiply(avg).setScale(SCALE, RM);
             BigDecimal transferInAmount = transferInAmountByKey.getOrDefault(key, ZERO);
             BigDecimal closingQty = openingQty
                     .add(receiptQty)
@@ -452,7 +470,7 @@ public class PeriodicPricingService {
                     .add(receiptAmount)
                     .add(transferInAmount)
                     .subtract(issueAmount)
-                    .subtract(transferOutAmount);
+                    .subtract(transferOutAmount).setScale(SCALE, RM);
             balance.setAverageCost(avg);
             balance.setIssueAmount(issueAmount);
             balance.setTransferInAmount(transferInAmount);
@@ -710,14 +728,15 @@ public class PeriodicPricingService {
     private void validateTransactions(
             List<PeriodicCostTransaction> receiptTransactions,
             List<PeriodicCostTransaction> issueTransactions,
-            List<PeriodicCostTransaction> adjustOutTransactions
+            List<PeriodicCostTransaction> adjustOutTransactions,
+            String level
     ) {
 
         List<PricingValidationError> errors = new ArrayList<>();
 
         Stream.of(receiptTransactions, issueTransactions, adjustOutTransactions)
                 .flatMap(Collection::stream)
-                .forEach(tx -> validateTransaction(tx, errors));
+                .forEach(tx -> validateTransaction(tx, errors, level));
 
         if (!errors.isEmpty()) {
             throw new PricingValidationException(errors);
@@ -726,7 +745,8 @@ public class PeriodicPricingService {
 
     private void validateTransaction(
             PeriodicCostTransaction tx,
-            List<PricingValidationError> errors
+            List<PricingValidationError> errors,
+            String level
     ) {
 
         List<String> violations = new ArrayList<>();
@@ -759,28 +779,19 @@ public class PeriodicPricingService {
             violations.add("Loại giao dịch không được để trống");
         }
 
-        if (StringUtils.isBlank(tx.getSiteCode())) {
-            violations.add("SiteCode không được để trống");
-        }
-
-        if (StringUtils.isBlank(tx.getWarehouseCode())) {
-            violations.add("WarehouseCode không được để trống");
-        }
-
-        if (StringUtils.isBlank(tx.getLotCode())) {
-            violations.add("LotCode không được để trống");
-        }
-
-        /*if ("RECEIPT".equals(tx.getTransType()) {
-
-            if (tx.getAmount() == null || tx.getQuantity() == null) {
-                violations.add("Phiếu nhập thiếu giá trị tính giá");
+        if (!"COMPANY".equals(level)) {
+            if (StringUtils.isBlank(tx.getSiteCode())) {
+                violations.add("SiteCode không được để trống");
             }
 
-            if (tx.getApproved() != null && !tx.getApproved()) {
-                violations.add("Phiếu nhập chưa được duyệt");
+            if (StringUtils.isBlank(tx.getWarehouseCode())) {
+                violations.add("WarehouseCode không được để trống");
             }
-        }*/
+
+            if (StringUtils.isBlank(tx.getLotCode())) {
+                violations.add("LotCode không được để trống");
+            }
+        }
 
         if (!violations.isEmpty()) {
 
