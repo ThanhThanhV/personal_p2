@@ -94,7 +94,7 @@ public class ItemSiteService {
 
     private String buildKey(boolean isCompany, ItemSiteDTO dto) {
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), "COMPANY")
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode())
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
     }
 
