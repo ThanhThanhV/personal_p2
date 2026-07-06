@@ -651,7 +651,7 @@ public class CalculationBusiness {
     public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto) {
         // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode())
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
     }
 
