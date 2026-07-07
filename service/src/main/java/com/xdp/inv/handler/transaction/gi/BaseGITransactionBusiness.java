@@ -101,6 +101,16 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         if (siteDTO != null) {
             record.setSiteCode(siteDTO.getCode());
         }
+
+        // Site.lotRequired == true ma dong giao dich khong co lotCode -> loi business
+        if (siteDTO != null
+                && Boolean.TRUE.equals(siteDTO.getLotRequired())
+                && ObjectUtils.isEmpty(record.getLotCode())) {
+            handleInfoMessages(showError, infoMessages, checkId, "lotCode",
+                    ApplicationConstants.ValidationCode.site_validate_lot_required);
+            return;
+        }
+
         if (record.getLotCode() != null) {
             LotMasterDTO lotDTO = refResponse.getLotMasterDTOMap().get(record.getLotCode());
             if (lotDTO != null) {
