@@ -79,6 +79,21 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
 
+        // Resolve siteCode
+        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteCode());
+        if (siteDTO != null) {
+            record.setSiteCode(siteDTO.getCode());
+        }
+
+        // Site.lotRequired == true ma dong giao dich khong co lotCode -> loi business
+        if (siteDTO != null
+                && Boolean.TRUE.equals(siteDTO.getLotRequired())
+                && ObjectUtils.isEmpty(record.getLotCode())) {
+            handleInfoMessages(showError, infoMessages, checkId, "lotCode",
+                    ApplicationConstants.ValidationCode.site_validate_lot_required);
+            return;
+        }
+
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);

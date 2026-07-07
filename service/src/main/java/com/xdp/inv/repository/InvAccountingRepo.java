@@ -124,4 +124,18 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
 
     void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
+    @Query("""
+    SELECT acc
+    FROM InvAccounting acc
+        JOIN InvTransaction trans
+            ON acc.invTransactionId = trans.id
+    WHERE acc.companyId = :cid
+      AND trans.invHeaderId IN :invHeaderIds
+      AND acc.status = 1
+""")
+    List<InvAccounting> getInvAccountByHeaders(
+            @Param("cid") Long cid,
+            @Param("invHeaderIds") Set<Long> invHeaderIds
+    );
+
 }
