@@ -117,6 +117,8 @@ public class InvHeader extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     String description;
 
+    String syncStatus;
+
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
     Map<String, Object> data;

@@ -200,8 +200,9 @@ public class ItemService {
         if (item == null || item.getId() == null) {
             return null;
         }
-        Stream<ItemExchangeDTO> exchanges = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), Set.of(item.getId()));
-        return item.fromExchangeDTO(exchanges.toList());
+        try (Stream<ItemExchangeDTO> exchanges = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), Set.of(item.getId()))) {
+            return item.fromExchangeDTO(exchanges.toList());
+        }
     }
 
     @Transactional
@@ -251,10 +252,10 @@ public class ItemService {
 
         Map<Long, ItemDTO> cached = itemClient.getCacheByIds(context, finds);
 
-        Map<String, List<ItemExchangeDTO>> exchangeByItemCode =
-                itemExchangeRepo
-                        .getItemExchangeDTOByIds(context.getCompanyId(), finds)
-                        .collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+        Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), finds)) {
+            exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+        }
 
         if (ObjectUtils.isNotEmpty(cached)) {
             enrichItemDTOs(context, cached.values(), exchangeByItemCode);
@@ -267,9 +268,10 @@ public class ItemService {
             return results;
         }
 
-        Map<Long, ItemDTO> miss = itemRepo
-                .getItemDTOByIds(context.getCompanyId(), finds)
-                .collect(Collectors.toMap(ItemDTO::getId, Function.identity()));
+        Map<Long, ItemDTO> miss;
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), finds)) {
+            miss = stream.collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (existing, replacement) -> existing));
+        }
 
         if (miss.isEmpty()) {
             return results;
@@ -285,9 +287,9 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public List<ItemDTO> findByCodes(RequestContext context, Set<String> codes) {
-        return itemRepo
-                .getItemDTOByCodes(context.getCompanyId(), codes)
-                .toList();
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)) {
+            return stream.toList();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -326,14 +328,15 @@ public class ItemService {
             return results;
         }
 
-        Map<String, List<ItemExchangeDTO>> exchangeByItemCode =
-                itemExchangeRepo
-                        .getItemExchangeDTOByCodes(context.getCompanyId(), finds)
-                        .collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+        Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), finds)) {
+            exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+        }
 
-        List<ItemDTO> miss = itemRepo
-                .getItemDTOByCodes(context.getCompanyId(), finds)
-                .toList();
+        List<ItemDTO> miss;
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), finds)) {
+            miss = stream.toList();
+        }
 
         if (miss.isEmpty()) {
             return results;
@@ -650,9 +653,10 @@ public class ItemService {
 
         Map<String, UnitInfo> unitMap = unitSharedService.getUnitByCompany(context.getCompanyId());
 
-        Map<String, Item> existItems =
-                itemRepo.findItemByCodes(context.getCompanyId(), itemCodes)
-                        .collect(Collectors.toMap(Item::getCode, Function.identity()));
+        Map<String, Item> existItems;
+        try (Stream<Item> stream = itemRepo.findItemByCodes(context.getCompanyId(), itemCodes)) {
+            existItems = stream.collect(Collectors.toMap(Item::getCode, Function.identity(), (existing, replacement) -> existing));
+        }
 
         // Validate
         Map<Long, Object> errors = validateItems(
@@ -1247,19 +1251,23 @@ public class ItemService {
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
 
-            Map<String, List<ItemExchangeDTO>> exchangeByItemCode =
-                    itemExchangeRepo
-                            .getItemExchangeDTOByIds(context.getCompanyId(), itemIds)
-                            .collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+            Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+            try (Stream<ItemExchangeDTO> exchangeStream = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), itemIds)) {
+                exchangeByItemCode = exchangeStream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+            }
 
-            Map<Long, CategoryDTO> goodsGroupByMap =
-                    goodsGroupIds.isEmpty()
-                            ? Map.of()
-                            : categoryService.findByIds(context, goodsGroupIds)
-                            .collect(Collectors.toMap(
-                                    CategoryDTO::getId,
-                                    Function.identity()
-                            ));
+            Map<Long, CategoryDTO> goodsGroupByMap;
+            if (goodsGroupIds.isEmpty()) {
+                goodsGroupByMap = Map.of();
+            } else {
+                try (Stream<CategoryDTO> categoryStream = categoryService.findByIds(context, goodsGroupIds)) {
+                    goodsGroupByMap = categoryStream.collect(Collectors.toMap(
+                            CategoryDTO::getId,
+                            Function.identity(),
+                            (existing, replacement) -> existing
+                    ));
+                }
+            }
 
             if (ObjectUtils.isNotEmpty(items)) {
                 items = itemRepo.saveAll(items);

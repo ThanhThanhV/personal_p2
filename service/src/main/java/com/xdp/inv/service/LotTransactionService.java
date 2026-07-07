@@ -597,14 +597,22 @@ public class LotTransactionService {
                     existTransactionByMap.put(key, entity);
                 });*/
 
-        Map<Long, LotTransaction> existTransactionByMap = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeaderId, deleteIds)
-                .collect(Collectors.toMap(LotTransaction::getId, transaction -> transaction));
+        Map<Long, LotTransaction> existTransactionByMap;
+        try (Stream<LotTransaction> stream = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeaderId, deleteIds)) {
+            existTransactionByMap = stream.collect(Collectors.toMap(LotTransaction::getId, transaction -> transaction, (existing, replacement) -> existing));
+        }
 
         // Lay va xu lu danh sach Item
-        Map<String, Item> itemByMap = itemService.findItemByCodes(context, itemCodes).collect(Collectors.toMap(Item::getCode, item -> item));
+        Map<String, Item> itemByMap;
+        try (Stream<Item> stream = itemService.findItemByCodes(context, itemCodes)) {
+            itemByMap = stream.collect(Collectors.toMap(Item::getCode, item -> item, (existing, replacement) -> existing));
+        }
 
         // Lay va xu lu danh sach Lot
-        Map<String, LotMaster> lotByMap = lotService.findByCodes(context, lotCodes).collect(Collectors.toMap(LotMaster::getCode, lot -> lot));
+        Map<String, LotMaster> lotByMap;
+        try (Stream<LotMaster> stream = lotService.findByCodes(context, lotCodes)) {
+            lotByMap = stream.collect(Collectors.toMap(LotMaster::getCode, lot -> lot, (existing, replacement) -> existing));
+        }
 
         List<LotTransaction> processEntities = new ArrayList<>();
 

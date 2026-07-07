@@ -39,6 +39,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND ih.transaction IN :types
                 AND ih.status = 1
                 AND ih.refType IS NULL AND ih.refCode IS NULL
+                AND ih.syncStatus IS NULL
                  AND NOT EXISTS (
                       SELECT 1
                       FROM InvHeader c
@@ -51,6 +52,31 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                                          @Param("fromDate") Instant fromDate,
                                                          @Param("toDate") Instant toDate,
                                                          @Param("types") List<String> types);
+
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :companyId
+                AND ih.transDate >= :fromDate
+                AND ih.transDate <= :toDate
+                AND ih.transaction IN :types
+                AND ih.status = 1
+                AND ih.syncStatus = 'FAILED'
+            """)
+    List<InvHeader> findAllByTypeInAndPeriodAndCompanyIdAndSyncStatus(@Param("companyId") Long companyId,
+                                                         @Param("fromDate") Instant fromDate,
+                                                         @Param("toDate") Instant toDate,
+                                                         @Param("types") List<String> types);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE InvHeader ih
+            SET ih.syncStatus = :syncStatus
+            WHERE ih.companyId = :companyId
+            AND ih.id IN :ids
+            """)
+    void updateSyncStatusByIdIn(@Param("ids") List<Long> ids,
+                                @Param("companyId") Long companyId, @Param("syncStatus") String syncStatus);
 
     Optional<InvHeader> findByCompanyIdAndId(Long cid, Long id);
 
