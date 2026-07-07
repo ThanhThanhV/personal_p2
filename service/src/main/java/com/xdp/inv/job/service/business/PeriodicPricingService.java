@@ -123,59 +123,66 @@ public class PeriodicPricingService {
     @Transactional
     public RevaluationResult reValuation(RequestContext context, YearMonth period) {
 
-        List<Long> headerIdsNeedSync = new ArrayList<>();
-
         Instant fromDate = period.atDay(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
         Instant toDate = period.atEndOfMonth().atTime(LocalTime.MAX).atZone(DateUtils.DEFAULT_ZONE_ID).toInstant();
 
-        List<InvHeader> invHeaders = invHeaderRepo.findAllByTypeInAndPeriodAndCompanyId(
+        // old header failed before
+        List<Long> failedHeaders = invHeaderRepo.findAllByTypeInAndPeriodAndCompanyIdAndSyncStatus(
+                context.getCompanyId(),
+                fromDate,
+                toDate,
+                List.of("GI")).stream().map(InvHeader::getId).toList();
+
+        List<Long> headerIdsNeedSync = new ArrayList<>(failedHeaders);
+
+        // new header to sync
+        List<InvHeader> pendingHeaders = invHeaderRepo.findAllByTypeInAndPeriodAndCompanyId(
                         context.getCompanyId(),
                         fromDate,
                         toDate,
                         List.of("GI"));
 
-        if (invHeaders.isEmpty()) {
-            throw new BusinessException("InvHeaders to sync GL is empty");
+        if (!pendingHeaders.isEmpty()) {
+
+            Set<Long> headerIds = pendingHeaders.stream().map(InvHeader::getId).collect(Collectors.toSet());
+            List<InvTransaction> invTransactions = invTransactionRepo
+                    .findByCompanyIdAndInvHeaderIdIn(context.getCompanyId(), headerIds);
+            List<InvAccounting> invAccountings = invAccountingRepo.getInvAccountByHeaders(
+                    context.getCompanyId(),
+                    headerIds);
+            List<PricingPeriodBalance> balances = balanceRepo
+                    .findByCompanyIdAndPeriod(context.getCompanyId(), period.toString());
+
+            // Tạo Cancel
+            invHeaderService.createCancelDocument(context, headerIds, "repost");
+
+            Set<String> refCodes = pendingHeaders.stream().map(InvHeader::getCode).collect(Collectors.toSet());
+
+            List<Long> cancelHeaderIds = invHeaderRepo.findCancelHeaderIdsByRefCodes(
+                    context.getCompanyId(),
+                    refCodes
+            );
+
+            // Tạo Header mới
+            List<Long> newHeaderIds = createNewHeaderAndTransaction(
+                    context,
+                    pendingHeaders,
+                    invTransactions,
+                    invAccountings,
+                    balances,
+                    period
+            );
+
+            // Push Cancel
+            headerIdsNeedSync.addAll(cancelHeaderIds);
+            // Push Header mới
+            headerIdsNeedSync.addAll(newHeaderIds);
+
         }
 
-        Set<Long> headerIds = invHeaders.stream().map(InvHeader::getId).collect(Collectors.toSet());
-
-        List<InvTransaction> invTransactions = invTransactionRepo
-                .findByCompanyIdAndInvHeaderIdIn(context.getCompanyId(), headerIds);
-
-        List<InvAccounting> invAccountings = invAccountingRepo.getInvAccountByHeaders(
-                        context.getCompanyId(),
-                        headerIds);
-
-        List<PricingPeriodBalance> balances = balanceRepo
-                .findByCompanyIdAndPeriod(context.getCompanyId(), period.toString());
-
-        // Tạo Cancel
-        invHeaderService.createCancelDocument(context, headerIds, "repost");
-
-        Set<String> refCodes = invHeaders.stream()
-                .map(InvHeader::getCode)
-                .collect(Collectors.toSet());
-
-        List<Long> cancelHeaderIds = invHeaderRepo.findCancelHeaderIdsByRefCodes(
-                context.getCompanyId(),
-                refCodes
-        );
-
-        // Tạo Header mới
-        List<Long> newHeaderIds = createNewHeaderAndTransaction(
-                context,
-                invHeaders,
-                invTransactions,
-                invAccountings,
-                balances,
-                period
-        );
-
-        // Push Cancel
-        headerIdsNeedSync.addAll(cancelHeaderIds);
-        // Push Header mới
-        headerIdsNeedSync.addAll(newHeaderIds);
+        if (headerIdsNeedSync.isEmpty()) {
+            throw new BusinessException("InvHeaders to sync GL is empty");
+        }
 
         return new RevaluationResult(headerIdsNeedSync);
     }
@@ -230,15 +237,22 @@ public class PeriodicPricingService {
         }
 
         List<Long> failed = new ArrayList<>();
+        List<Long> success = new ArrayList<>();
 
         for (Long id : result.getHeaderIdsNeedSync()) {
             try {
                 integrationService.syncErpGL(context, id);
+                success.add(id);
             } catch (Exception ex) {
-                failed.add(id);
                 log.error("Sync ERP failed. HeaderId={}", id, ex);
+                failed.add(id);
             }
         }
+
+        // update status sync GL success
+        invHeaderRepo.updateSyncStatusByIdIn(success, context.getCompanyId(), "SUCCESS");
+        // update status sync GL failed
+        invHeaderRepo.updateSyncStatusByIdIn(failed, context.getCompanyId(), "FAILED");
 
         if (!failed.isEmpty()) {
             throw new BusinessException("ERP Sync failed: " + failed);
