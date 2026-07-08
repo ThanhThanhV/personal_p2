@@ -87,20 +87,18 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
 
         // Resolve source location
         LocationDetails sourceDetails = new LocationDetails();
-        String sourceWarehouseCode = resolveAndValidateLocation(
+        resolveAndValidateLocation(
                 context, record.getLocationCode(), true, checkId,
                 refResponse, showError, infoMessages, sourceDetails
         );
 
-        if (sourceWarehouseCode == null) {
-            return;
-        }
-
         // Set resolved source fields on record
-        record.setSiteCode(sourceDetails.getSiteCode());
-        record.setWarehouseCode(sourceDetails.getWarehouseCode());
-        record.setLocationCode(sourceDetails.getLocationCode());
-        record.setLocationType(sourceDetails.getLocationType());
+        if (sourceDetails.getWarehouseCode() != null) {
+            record.setSiteCode(sourceDetails.getSiteCode());
+            record.setWarehouseCode(sourceDetails.getWarehouseCode());
+            record.setLocationCode(sourceDetails.getLocationCode());
+            record.setLocationType(sourceDetails.getLocationType());
+        }
 
         // Resolve target location
         String targetLocationCode = null;
@@ -123,22 +121,20 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         }
 
         LocationDetails targetDetails = new LocationDetails();
-        String targetWarehouseCode = resolveAndValidateLocation(
+        resolveAndValidateLocation(
                 context, targetLocationCode, false, checkId,
                 refResponse, showError, infoMessages, targetDetails
         );
 
-        if (targetWarehouseCode == null) {
-            return;
-        }
-
         // Validate: No transfer from warehouse to location or vice versa
-        boolean isSourceWarehouse = Objects.equals(sourceDetails.getWarehouseCode(), sourceDetails.getLocationCode());
-        boolean isTargetWarehouse = Objects.equals(targetDetails.getWarehouseCode(), targetDetails.getLocationCode());
-        if (isSourceWarehouse != isTargetWarehouse) {
-            handleInfoMessages(showError, infoMessages, checkId, "location",
-                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type);
-            return;
+        if (sourceDetails.getWarehouseCode() != null && targetDetails.getWarehouseCode() != null) {
+            boolean isSourceWarehouse = Objects.equals(sourceDetails.getWarehouseCode(), sourceDetails.getLocationCode());
+            boolean isTargetWarehouse = Objects.equals(targetDetails.getWarehouseCode(), targetDetails.getLocationCode());
+            if (isSourceWarehouse != isTargetWarehouse) {
+                handleInfoMessages(showError, infoMessages, checkId, "location",
+                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type);
+                return;
+            }
         }
 
         // Resolve or generate refCode (transferCode)
@@ -195,10 +191,12 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         }
 
         // Update target details
-        targetTransaction.setSiteCode(targetDetails.getSiteCode());
-        targetTransaction.setWarehouseCode(targetDetails.getWarehouseCode());
-        targetTransaction.setLocationCode(targetDetails.getLocationCode());
-        targetTransaction.setLocationType(targetDetails.getLocationType());
+        if (targetDetails.getWarehouseCode() != null) {
+            targetTransaction.setSiteCode(targetDetails.getSiteCode());
+            targetTransaction.setWarehouseCode(targetDetails.getWarehouseCode());
+            targetTransaction.setLocationCode(targetDetails.getLocationCode());
+            targetTransaction.setLocationType(targetDetails.getLocationType());
+        }
 
         // Put source & target in DTO map
         refResponse.getInvTransactionDTOMap().put(srcTransaction.getId(), srcTransaction);
@@ -326,8 +324,6 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         String locationField = isSource ? "location" : "toLocation";
 
         if (ObjectUtils.isEmpty(locationCode)) {
-            handleInfoMessages(showError, infoMessages, checkId, locationField,
-                    ApplicationConstants.ValidationCode.warehouse_location_validate_required);
             return null;
         }
 
