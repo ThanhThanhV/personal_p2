@@ -63,7 +63,7 @@ public class ItemExchange extends PersistableEntity<Long> {
                 .rate(request.getRate())
                 .fromUnit(request.getFromUnit())
                 .toUnit(request.getToUnit())
-                .lock(false)
+                .lock(request.getLock() != null ? request.getLock() : false)
                 .build();
     }
 
