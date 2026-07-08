@@ -29,8 +29,17 @@ public class ItemExchangeRequest {
     @Schema(description = "Tỷ lệ/tỷ giá")
     BigDecimal rate;
 
+    @Schema(description = "Khóa")
+    Boolean lock;
+
     public static ItemExchangeRequest of(ItemExchange item) {
-        return ItemExchangeRequest.builder().itemCode(item.getItemCode()).fromUnit(item.getFromUnit()).toUnit(item.getToUnit()).rate(item.getRate()).build();
+        return ItemExchangeRequest.builder()
+                .itemCode(item.getItemCode())
+                .fromUnit(item.getFromUnit())
+                .toUnit(item.getToUnit())
+                .rate(item.getRate())
+                .lock(item.getLock())
+                .build();
     }
 
 }
