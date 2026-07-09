@@ -285,7 +285,7 @@ public class InvAuditService {
         // log.info("---> InvAuditService.startRequest() ---> workflowCode: {}, entityName: {}, rootType: {}", workflowConfig.getWorkflowCode(), entityName, null);
 
         Map<String, Object> variables = MapUtils.processMapperData(JsonObject.mapFrom(entity).getMap());
-        workflowService.startRequest(context, entity.getId(), entityName, null, entity.getName(), variables);
+        workflowService.startRequest(context, entity.getId(), entityName, "AUDIT", entity.getName(), variables);
 
         entity.setStatus(ApplicationConstants.STATUS_PENDING);
         invAuditRepo.save(entity);
