@@ -46,5 +46,6 @@ public class CategoryRequest {
     @Builder.Default
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+    private String prefix;
 
 }

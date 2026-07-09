@@ -1,8 +1,9 @@
 package com.xdp.inv.event.handler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.pos.PosEventConstants;
-import com.xdp.inv.dto.pos.PosEventMessage;
+import com.xdp.scm_inv.sdk.dto.pos.DoHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
+import com.xdp.scm_inv.sdk.dto.pos.PosEventMessage;
 import com.xdp.inv.service.pos.PosInvService;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.handler.AbstractHandler;
@@ -11,14 +12,18 @@ import com.xdp.lib.tenant.TenantNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.List;
 import java.util.Map;
 
 /**
  * Handler xử lý POS DO events từ Kafka topic "erp.pos.do.event".
- *
+ * <p>
  * Phân nhánh theo event:
- *   - CREATE → PosInvService.processCreate() → tạo phiếu GI + approved ngay
- *   - CANCEL → PosInvService.processCancel() → reverse tồn kho
+ * - CREATE → handleCreate() — hỗ trợ cả single payload (retry) và list payloads (approve batch)
+ * - CANCEL → processCancel()
+ * <p>
+ * Với list payloads: xử lý từng item độc lập — item lỗi được log + skip,
+ * status ERROR đã được PosStatusUpdateService publish trước khi rethrow.
  */
 @Slf4j
 public class PosDoHandler extends AbstractHandler<Map<String, Object>> {
@@ -33,15 +38,12 @@ public class PosDoHandler extends AbstractHandler<Map<String, Object>> {
 
     @Override
     public String getType() {
-        // Type này phải khớp với key trong EventRequest để framework route đúng
         return "PosDoEvent";
     }
 
     @Override
     public Object process(EventRequest<Map<String, Object>> record) {
-        if (record == null) {
-            return null;
-        }
+        if (record == null) return null;
 
         Long cid = record.getCompanyId();
         try {
@@ -53,33 +55,57 @@ public class PosDoHandler extends AbstractHandler<Map<String, Object>> {
                 return null;
             }
 
-            // Deserialize payload thành PosEventMessage
             PosEventMessage message = getObjectMapper().convertValue(payload, PosEventMessage.class);
-
-            log.info("---> PosDoHandler.process() ---> event={}, traceId={}, billId={}",
-                    message.getEvent(),
-                    message.getTraceId(),
-                    message.getPayload() != null ? message.getPayload().getBillId() : "N/A"
-            );
-
             String event = message.getEvent();
 
+            int count = message.getPayloads() != null ? message.getPayloads().size() : 0;
+            log.info("---> PosDoHandler.process() ---> event={}, traceId={}, count={}", event, message.getTraceId(), count);
+
             if (PosEventConstants.EVENT_CREATE.equals(event)) {
-                return getPosInvService().processCreate(message);
+                handleCreate(message);
             } else if (PosEventConstants.EVENT_CANCEL.equals(event)) {
                 getPosInvService().processCancel(message);
-                return null;
             } else {
                 log.warn("---> PosDoHandler.process() ---> Unknown event type: {}", event);
             }
 
         } catch (TenantNotFoundException e) {
-            log.error("---> PosDoHandler.process() ---> Tenant not found for cid={}: {}", cid, e.getMessage(), e);
+            log.error("---> PosDoHandler.process() ---> Tenant not found cid={}: {}", cid, e.getMessage(), e);
         } catch (Exception e) {
-            log.error("---> PosDoHandler.process() ---> Error processing message: {}", e.getMessage(), e);
+            log.error("---> PosDoHandler.process() ---> Error: {}", e.getMessage(), e);
         }
 
         return null;
+    }
+
+    /**
+     * Xử lý CREATE event.
+     * - payloads != null → approve batch: iterate từng item, lỗi item nào thì skip tiếp tục
+     * - payload đơn (list 1 phần tử) → retry single: xử lý như cũ
+     */
+    private void handleCreate(PosEventMessage message) {
+        List<DoHeaderDTO> list = message.getPayloads();
+        if (list == null || list.isEmpty()) {
+            log.warn("---> PosDoHandler.handleCreate() ---> payloads null/rỗng, skip. traceId={}", message.getTraceId());
+            return;
+        }
+
+        int success = 0, failed = 0;
+        for (DoHeaderDTO dto : list) {
+            try {
+                boolean warehouse = PosEventConstants.INTEGRATION_STATUS_SUCCESS.equals(dto.getWarehouseStatus());
+                if (warehouse) continue; // hoàn thành thì bỏ qua
+                getPosInvService().processCreate(message.getCompanyId(), message.getUserId(), dto);
+                success++;
+            } catch (Exception e) {
+                // PosInvService đã publish ERROR status trước khi rethrow — chỉ log và tiếp tục
+                log.error("---> PosDoHandler.handleCreate() ---> billId={} failed, skip: {}", dto.getBillId(), e.getMessage());
+                failed++;
+            }
+        }
+        if (list.size() > 1) {
+            log.info("---> PosDoHandler.handleCreate() ---> batch done: success={}, failed={}, traceId={}", success, failed, message.getTraceId());
+        }
     }
 
     private void setTenant(Long cid) throws TenantNotFoundException {

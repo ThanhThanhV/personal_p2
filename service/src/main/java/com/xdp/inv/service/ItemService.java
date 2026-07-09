@@ -573,6 +573,12 @@ public class ItemService {
             // String dynamicKey = categoryInfo.createDynamicKey();
             // Create parameters for pattern replacement
             Map<String, Object> params = categoryInfo.createPatternParams();
+            Category category = categoryService.findById(context, request.getGoodsGroupId());
+            if (category == null || StringUtils.isBlank(category.getPrefix()) ) {
+                throw new BusinessException("Cannot found prefix");
+            }
+            params.put("PREFIX", category.getPrefix());
+            params.put("prefix", category.getPrefix());
             // Add item-specific parameters
             // params.put("name", request.getName());
             // params.put("unit", request.getUnit());

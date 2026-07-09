@@ -1,6 +1,5 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.pos.DoHeaderDTO;
 import com.xdp.inv.model.pos.DoHeader;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;

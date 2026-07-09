@@ -70,6 +70,8 @@ public class Category extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String description;
 
+    String prefix;
+
     public CategoryDTO toCategoryDTO() {
         return CategoryDTO.builder()
                 .id(getId())
@@ -84,6 +86,7 @@ public class Category extends PersistableEntity<Long> {
                 .locale(getLocale())
                 .props(getProps())
                 .description(getDescription())
+                .prefix(getPrefix())
                 .companyId(getCompanyId())
                 .version(getVersion())
                 .createDate(getCreateDate())
@@ -118,6 +121,7 @@ public class Category extends PersistableEntity<Long> {
                 .type(type)
                 .itemType(dto.getItemType())
                 .description(dto.getDescription())
+                .prefix(dto.getPrefix())
                 .build();
     }
 
@@ -145,6 +149,7 @@ public class Category extends PersistableEntity<Long> {
                 .type(dto.getType())
                 .itemType(dto.getItemType())
                 .description(dto.getDescription())
+                .prefix(dto.getPrefix())
                 .build();
     }
 
@@ -172,6 +177,7 @@ public class Category extends PersistableEntity<Long> {
                 .type(dto.getType())
                 .itemType(dto.getItemType())
                 .description(dto.getDescription())
+                .prefix(dto.getPrefix())
                 .build();
     }
 
@@ -186,6 +192,7 @@ public class Category extends PersistableEntity<Long> {
         this.setDescription(request.getDescription());
         this.setLocale(request.getLocale());
         this.setUpdateBy(context.getRequester());
+        this.setPrefix(request.getPrefix());
         this.setParentId(request.getParentId());
         this.setAccountId(request.getAccountId());
         this.setRevenueAccount(request.getRevenueAccount());
@@ -201,6 +208,7 @@ public class Category extends PersistableEntity<Long> {
     public void updateSyncMD(RequestContext context, CategoryRequest request) {
         this.setName(request.getName());
         this.setDescription(request.getDescription());
+        this.setPrefix(request.getPrefix());
         this.setLocale(request.getLocale());
         this.setUpdateBy(context.getRequester());
         this.setParentId(request.getParentId());

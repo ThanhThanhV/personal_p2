@@ -2,8 +2,8 @@ package com.xdp.inv.service.pos;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.pos.PosEventConstants;
-import com.xdp.inv.dto.pos.PosEventMessage;
+import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
+import com.xdp.scm_inv.sdk.dto.pos.PosEventMessage;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -31,7 +31,9 @@ public class DoProducerService {
         eventRequest.setPayload(message);
 
         byte[] payload = objectMapper.writeValueAsBytes(eventRequest);
-        String key = (message.getPayload() != null) ? message.getPayload().getBillId() : null;
+        String key = (message.getPayloads() != null && !message.getPayloads().isEmpty())
+                ? message.getPayloads().get(0).getBillId()
+                : null;
 
         log.info("---> DoProducerService.send() ---> topic={}, event={}, traceId={}, billId={}",
                 PosEventConstants.TOPIC,
