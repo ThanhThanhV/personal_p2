@@ -190,7 +190,8 @@ public class InventoryInboundOutboundService {
         }
 
         return map.values().stream()
-                .sorted(Comparator.comparing(InventoryInboundOutboundRequest::getQuantity).reversed())
+                .filter(Objects::nonNull) // Cách nhanh nhất: Bỏ qua các phần tử null hoàn toàn
+                .sorted(Comparator.comparing(InventoryInboundOutboundRequest::getQuantity, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 

@@ -948,7 +948,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_master_id = it.lot_code
+                WHERE lh1.lot_code = it.lot_code
                   AND lh1.item_code = it.item_code
                   AND lh1.company_id = :companyId
                 ORDER BY lh1.trans_date DESC
@@ -1651,7 +1651,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN LATERAL (
             SELECT lh1.unit_cost
             FROM scm_inv_service.lot_history lh1
-            WHERE lh1.lot_master_id = it.lot_code
+            WHERE lh1.lot_code = it.lot_code
             AND lh1.item_code = it.item_code
             AND lh1.trans_date <= ih.trans_date
             AND lh1.company_id = :companyId

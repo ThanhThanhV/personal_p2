@@ -20,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -44,6 +45,7 @@ public class WarehouseInventoryService {
 
     private static final BigDecimal ZERO = BigDecimal.ZERO;
 
+    @Transactional(readOnly = true)
     public List<TransactionResponse> report(Long companyId, InventoryReportFilter search) {
         if (search.getReportMonth() == null) {
             search.setReportMonth(LocalDate.now().withDayOfYear(1));
@@ -324,7 +326,7 @@ public class WarehouseInventoryService {
 
         void add(TransactionRequest t) {
             String loai = t.getTransactionType();
-            BigDecimal qty = t.getQuantity();
+            BigDecimal qty = (t.getQuantity() != null) ? t.getQuantity() : ZERO;
             switch (loai) {
                 case "Nhập hàng":
                     slNhapTk = slNhapTk.add(qty);

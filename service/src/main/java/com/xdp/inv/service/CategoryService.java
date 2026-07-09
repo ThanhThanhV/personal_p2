@@ -117,6 +117,7 @@ public class CategoryService {
 
         category.update(context, request);
         Category updatedCategory = repo.save(category);
+        repo.flush();
 
         // Cap nhap thuoc tinh va attribute cua hang hoa lien quan den category
         updateCategoryWithConditions(context, category, request);
