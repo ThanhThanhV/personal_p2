@@ -69,8 +69,10 @@ public class CategoryDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
+    String prefix;
+
     public CategoryDTO(Long id, String code, String type, String name, Long parentId, String itemType, String accountId,
-                       String revenueAccount, String cogsAccount, Map<String, Object> locale, Map<String, Object> props, String description,
+                       String revenueAccount, String cogsAccount, Map<String, Object> locale, Map<String, Object> props, String description, String prefix,
                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                        String updateBy, Long version, Integer status) {
         this.id = id;
@@ -85,6 +87,7 @@ public class CategoryDTO extends XDPBaseDTO implements CacheId<Long> {
         this.locale = locale;
         this.props = props;
         this.description = description;
+        this.prefix = prefix;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }

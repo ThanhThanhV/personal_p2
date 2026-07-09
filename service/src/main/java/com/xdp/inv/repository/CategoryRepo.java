@@ -22,7 +22,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.CategoryDTO(
                 c.id, c.code, c.type, c.name, c.parentId, c.itemType, c.accountId,
-                c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description,
+                c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description, c.prefix,
                 c.companyId, c.createDate, c.createBy, c.modifiedDate,
                 c.updateBy, c.version, c.status
             )
@@ -40,7 +40,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.CategoryDTO(
                 c.id, c.code, c.type, c.name, c.parentId, c.itemType, c.accountId,
-                c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description,
+                c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description, c.prefix,
                 c.companyId, c.createDate, c.createBy, c.modifiedDate,
                 c.updateBy, c.version, c.status
             )
@@ -58,7 +58,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.CategoryDTO(
                 c.id, c.code, c.type, c.name, c.parentId, c.itemType, c.accountId,
-                c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description,
+                c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description, c.prefix,
                 c.companyId, c.createDate, c.createBy, c.modifiedDate,
                 c.updateBy, c.version, c.status
             )
