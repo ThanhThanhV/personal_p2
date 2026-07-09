@@ -1,10 +1,11 @@
-package com.xdp.inv.dto.pos;
+package com.xdp.scm_inv.sdk.dto.pos;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -14,8 +15,7 @@ import java.util.UUID;
  * Consumer (scm-inv, invoice, accounting, bom) đều subscribe cùng topic
  * nhưng dùng consumer group riêng biệt → mỗi service nhận đủ message.
  *
- * Payload dùng DoHeaderDTO (đã bao gồm cả details + payment)
- * → có thể share sang các service khác (invoice, accounting, bom).
+ * Payload dùng List<DoHeaderDTO> (batch) — hỗ trợ cả approve batch và retry single.
  */
 @Data
 @Builder
@@ -27,7 +27,7 @@ public class PosEventMessage {
 
     // ===================== Metadata =====================
 
-    /** Loại sự kiện: CREATE | CANCEL */
+    /** Loại sự kiện: CREATE | CANCEL | SYNC_INVOICE */
     String event;
 
     /** Nguồn phát sinh event, mặc định "POS" */
@@ -51,52 +51,26 @@ public class PosEventMessage {
     // ===================== Payload =====================
 
     /**
-     * DTO phiếu DO từ POS — bao gồm đầy đủ:
+     * Danh sách DoHeaderDTO (batch) — bao gồm đầy đủ:
      *   - header info (billId, customerId, deliDate, ...)
      *   - details: List<DoDetailsDTO>  (chi tiết hàng hóa)
      *   - payment: List<DoPaymentDTO>  (thông tin thanh toán)
+     *   - status fields: warehouseStatus, invoiceStatus, paymentStatus, bomStatus
      *
-     * Dùng DTO thay vì Model để có thể share sang các service khác
-     * (invoice-service, accounting-service, bom-service).
+     * Approve batch: nhiều item.
+     * Retry single: 1 item (wrap vào list).
+     * Cancel: 1 item.
      */
-    DoHeaderDTO payload;
-
-    // ===================== Retry flags =====================
-
-    /** Các cờ xác định luồng nào cần xử lý (mặc định true cho tất cả) */
-    @Builder.Default
-    boolean warehouse = true;
-
-    @Builder.Default
-    boolean invoice = true;
-
-    @Builder.Default
-    boolean payment = true;
-
-    @Builder.Default
-    boolean bom = true;
+    List<DoHeaderDTO> payloads;
 
     // ===================== Factory methods =====================
 
-    public static PosEventMessage ofCreate(Long companyId, String userId, DoHeaderDTO payload) {
+    public static PosEventMessage ofCreate(Long companyId, String userId, List<DoHeaderDTO> payloads) {
         return PosEventMessage.builder()
                 .event(PosEventConstants.EVENT_CREATE)
                 .companyId(companyId)
                 .userId(userId)
-                .payload(payload)
-                .build();
-    }
-
-    public static PosEventMessage ofRetry(Long companyId, String userId, DoHeaderDTO payload, boolean warehouse, boolean invoice, boolean payment, boolean bom) {
-        return PosEventMessage.builder()
-                .event(PosEventConstants.EVENT_CREATE)
-                .companyId(companyId)
-                .userId(userId)
-                .payload(payload)
-                .warehouse(warehouse)
-                .invoice(invoice)
-                .payment(payment)
-                .bom(bom)
+                .payloads(payloads)
                 .build();
     }
 
@@ -105,7 +79,25 @@ public class PosEventMessage {
                 .event(PosEventConstants.EVENT_CANCEL)
                 .companyId(companyId)
                 .userId(userId)
-                .payload(payload)
+                .payloads(List.of(payload))
+                .build();
+    }
+
+    public static PosEventMessage ofRetry(Long companyId, String userId, DoHeaderDTO payload) {
+        return PosEventMessage.builder()
+                .event(PosEventConstants.EVENT_CREATE)
+                .companyId(companyId)
+                .userId(userId)
+                .payloads(List.of(payload))
+                .build();
+    }
+
+    public static PosEventMessage ofSyncInvoice(Long companyId, String userId, DoHeaderDTO payload) {
+        return PosEventMessage.builder()
+                .event(PosEventConstants.SYNC_INVOICE)
+                .companyId(companyId)
+                .userId(userId)
+                .payloads(List.of(payload))
                 .build();
     }
 }

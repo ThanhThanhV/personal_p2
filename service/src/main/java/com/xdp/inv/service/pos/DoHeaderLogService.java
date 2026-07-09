@@ -2,7 +2,7 @@ package com.xdp.inv.service.pos;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.pos.DoHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.pos.DoHeaderDTO;
 import com.xdp.inv.model.pos.DoHeaderLog;
 import com.xdp.inv.repository.DoHeaderLogRepo;
 import com.xdp.lib.utils.MapperUtils;
@@ -29,20 +29,21 @@ public class DoHeaderLogService {
      * Sử dụng REQUIRES_NEW để đảm bảo có transaction riêng
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public String logRequest(Long cid, String uid, DoHeaderDTO request) {
+    public String logRequest(Long cid, String uid, DoHeaderDTO request, String type) {
         try {
             String requestId = UUID.randomUUID().toString();
             DoHeaderLog doHeaderLog = MapperUtils.map(request, DoHeaderLog.class);
             doHeaderLog.setRequestId(requestId);
             doHeaderLog.setCompanyId(cid);
             doHeaderLog.setUpdateBy(uid);
+            doHeaderLog.setType(type);
             doHeaderLog.setDetailsData(request.getDetails() != null ? objectMapper.writeValueAsString(request.getDetails()) : null);
             doHeaderLog.setPaymentData(request.getPayment() != null ? objectMapper.writeValueAsString(request.getPayment()) : null);
             doHeaderLog.setProcessingStatus("pending");
             doHeaderLog.setId(null);
             doHeaderLog.setRawData(objectMapper.writeValueAsString(request));
             doHeaderLogRepo.save(doHeaderLog);
-            log.info("Logged integration request with ID: {}", requestId);
+            log.info("Logged integration request with ID: {}, type: {}", requestId, type);
             return requestId;
         } catch (Exception e) {
             log.error("Failed to log integration request", e);

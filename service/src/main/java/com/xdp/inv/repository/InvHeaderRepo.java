@@ -94,6 +94,26 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("status") Integer status
     );
 
+
+
+    boolean existsByCompanyIdAndBillId(Long companyId, String billId);
+
+    Optional<InvHeader> findByCompanyIdAndRefCodeAndRefType(Long companyId, String refCode, String refType);
+
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :companyId
+              AND ih.billId = :billId
+              AND ih.transCode = :transCode
+              AND ih.status = :status
+            """)
+    Optional<InvHeader> findActiveByCompanyIdAndBillId(
+            @Param("companyId") Long companyId,
+            @Param("billId") String billId,
+            @Param("transCode") String transCode,
+            @Param("status") Integer status
+    );
+
     boolean existsAllByCompanyIdAndCode(Long cid, String code);
 
     boolean existsAllByCompanyIdAndRefCodeInAndStatusIn(Long cid, Set<String> refCode, Set<Integer> status);

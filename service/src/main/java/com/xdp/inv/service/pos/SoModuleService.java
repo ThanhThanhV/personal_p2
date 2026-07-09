@@ -1,10 +1,7 @@
 package com.xdp.inv.service.pos;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.pos.PageResult;
+import com.xdp.scm_inv.sdk.dto.pos.PageResult;
 import com.xdp.lib.dto.BaseResponse;
-import com.xdp.md.sdk.dto.UnitDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
