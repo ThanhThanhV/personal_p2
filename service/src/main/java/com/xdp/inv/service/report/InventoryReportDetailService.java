@@ -50,7 +50,7 @@ public class InventoryReportDetailService {
         log.info("Before start: {}, After start: {}", beforeStart.size(), afterStart.size());
 
         Map<InventoryReportService.ItemSiteWarehouseKey, OpeningBalanceRequest> openingMap = inventoryReportService.calculateOpeningBalance(beforeStart);
-        Map<InventoryReportService.PeriodKey, PeriodTransactionRequest> periodMap = inventoryReportService.calculatePeriodTransactions(afterStart);
+        Map<InventoryReportService.PeriodKey, PeriodTransactionRequest> periodMap = inventoryReportService.calculatePeriodTransactions(afterStart, openingMap);
 
         Map<String, String> siteNameMap = inventoryReportService.fetchSiteNameMap(companyId);
         Map<String, String> warehouseNameMap = inventoryReportService.fetchWarehouseNameMap(companyId);
