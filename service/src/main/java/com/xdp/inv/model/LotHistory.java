@@ -16,6 +16,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
@@ -29,6 +30,7 @@ import java.util.*;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
+@Immutable
 @Table(
         name = "lot_history",
         indexes = {
@@ -148,6 +150,7 @@ public class LotHistory extends PersistableEntity<Long> {
     Map<String, Object> oldData;
 
     @Type(ListArrayType.class)
+    @Convert(disableConversion = true)
     @Column(name = "source_his_ids", columnDefinition = "bigint[]")
     List<Long> sourceHisIds;
 
