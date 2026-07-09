@@ -41,7 +41,7 @@ public class InventoryReportService {
     record ItemSiteWarehouseKey(String itemCode, String siteCode, String warehouseCode) {
     }
 
-    record PeriodKey(String itemCode, String siteCode, String warehouseCode, String day) {
+    record PeriodKey(String itemCode, String siteCode, String warehouseCode) {
     }
 
     public List<InventoryReportResponse> report(Long companyId, InventoryReportFilter search) {
@@ -70,7 +70,7 @@ public class InventoryReportService {
         log.info("Before start: {}, After start: {}", beforeStart.size(), afterStart.size());
 
         Map<ItemSiteWarehouseKey, OpeningBalanceRequest> openingMap = calculateOpeningBalance(beforeStart);
-        Map<PeriodKey, PeriodTransactionRequest> periodMap = calculatePeriodTransactions(afterStart);
+        Map<PeriodKey, PeriodTransactionRequest> periodMap = calculatePeriodTransactions(afterStart, openingMap);
 
         Map<String, String> siteNameMap = fetchSiteNameMap(companyId);
         Map<String, String> warehouseNameMap = fetchWarehouseNameMap(companyId);
@@ -258,21 +258,39 @@ public class InventoryReportService {
         }
     }
 
-    public Map<PeriodKey, PeriodTransactionRequest> calculatePeriodTransactions(List<TransactionRequest> transactions) {
-        DateTimeFormatter monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM");
+    public Map<PeriodKey, PeriodTransactionRequest> calculatePeriodTransactions(
+            List<TransactionRequest> transactions,
+            Map<ItemSiteWarehouseKey, OpeningBalanceRequest> openingMap) {
         Map<PeriodKey, PeriodTransactionRequest> map = new HashMap<>();
         for (TransactionRequest t : transactions) {
-            String month = t.getTransDate().format(monthFormatter);
-            // Dùng month làm key thay vì transDateTime
-            var key = new PeriodKey(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode(), month);
-            PeriodTransactionRequest pt = map.computeIfAbsent(key,
+
+                    PeriodKey key = new PeriodKey(
+                            t.getItemCode(),
+                            t.getSiteCode(),
+                            t.getWarehouseCode());
+
+            PeriodTransactionRequest pt = map.computeIfAbsent(
+                    key,
                     k -> PeriodTransactionRequest.builder()
-                            .itemCode(k.itemCode())
-                            .siteCode(k.siteCode())
-                            .warehouseCode(k.warehouseCode())
-                            .period(month)
+                            .itemCode(k.itemCode)
+                            .siteCode(k.siteCode)
+                            .warehouseCode(k.warehouseCode)
                             .build());
             addToPeriodTransaction(pt, t);
+        }
+
+        // Bổ sung các item chỉ có tồn đầu nhưng không có phát sinh trong kỳ
+        for (ItemSiteWarehouseKey key : openingMap.keySet()) {
+
+            map.computeIfAbsent(new PeriodKey(
+                            key.itemCode,
+                            key.siteCode,
+                            key.warehouseCode),
+                    k -> PeriodTransactionRequest.builder()
+                            .itemCode(k.itemCode)
+                            .warehouseCode(k.siteCode)
+                            .siteCode(k.warehouseCode)
+                            .build());
         }
         return map;
     }
