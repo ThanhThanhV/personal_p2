@@ -17,13 +17,7 @@ public interface InvAuditResponse {
     //kỳ kiểm kê
     String getPeriod();
 
-    @Deprecated
-    Long getWarehouseId();
-
     String getWarehouseCode();
-
-    @Deprecated
-    Long getSiteId();
 
     String getSiteCode();
 
@@ -33,8 +27,6 @@ public interface InvAuditResponse {
     Instant getFromDate();
 
     Instant getToDate();
-
-    String getInvolveId();
 
     String getDescription();
 
@@ -47,6 +39,5 @@ public interface InvAuditResponse {
     String getUpdateBy();
 
     Instant getModifiedDate();
-
 
 }
