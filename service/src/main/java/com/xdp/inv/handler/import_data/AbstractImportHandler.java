@@ -430,9 +430,38 @@ public abstract class AbstractImportHandler implements ImportHandler {
             RefTransactionResponse response,
             ImportErrors errors
     ) {
-        // Gan TransType
-        TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(header.getTransCode());
+        Long checkId = header.getId();
+        String transCode = header.getTransCode();
+
+        if (ObjectUtils.isEmpty(transCode)) {
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_required_trans_code);
+            return;
+        }
+
+        TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(transCode);
+        if (ObjectUtils.isEmpty(transactionTypeDTO)) {
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_found_trans_code);
+            return;
+        }
+
         header.setTransType(transactionTypeDTO.getType());
+
+        // Validate that the transaction type prefix matches the current import handler type
+        String transType = transactionTypeDTO.getType();
+        if (ObjectUtils.isEmpty(transType)) {
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_found_transaction_type);
+            return;
+        }
+        transType = transType.toUpperCase();
+        String transactionType = (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
+                                  transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                                  ? transType
+                                  : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+
+        if (!getType().name().equalsIgnoreCase(transactionType)) {
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_equals_transaction);
+            return;
+        }
 
         // Don vi tinh
         UnitInfo unitInfo = response.getUnitInfo();
@@ -450,27 +479,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             header.setExchangeRate(BigDecimal.ONE);
         }
 
-        Long checkId = header.getId();
-        String transCode = header.getTransCode();
         Instant documentDate = header.getDocumentDate();
         String currency = header.getCurrency();
         String invoiceNo = header.getInvoiceNo();
-
-        if (ObjectUtils.isEmpty(transCode)) {
-            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_required_trans_code);
-            return;
-        }
-
-        if (ObjectUtils.isEmpty(transCode)) {
-            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_required_trans_code);
-            return;
-        }
-
-        // String transactionType = transCode.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
-
-        /*if (TransactionType.GI.name().equals(transactionType)
-                || TransactionType.GR.name().equals(transactionType)) {
-        }*/
 
         // Validate transDate
         validateHeaderTransDate(header, checkId, response, errors);
