@@ -1,11 +1,17 @@
 package com.xdp.scm_inv.sdk.utils;
 
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.SnowflakeId;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Connection;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 @Slf4j
 public class CommonUtils {
@@ -46,6 +52,20 @@ public class CommonUtils {
      */
     public static double round(double value) {
         return round(value, 2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Tự động sinh danh sách số Serial theo định dạng SN-[yyyyMMdd]-[SnowflakeId]
+     */
+    public static List<String> generateSerials(int qty, SnowflakeId snowflakeId) {
+        List<String> serials = new ArrayList<>(qty);
+        String dateStr = DateTimeFormatter.ofPattern("yyyyMMdd")
+                .withZone(ZoneId.systemDefault())
+                .format(Instant.now());
+        for (int i = 0; i < qty; i++) {
+            serials.add("SN-" + dateStr + "-" + snowflakeId.nextId());
+        }
+        return serials;
     }
 
 }
