@@ -1187,6 +1187,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_exists_ref_code("8601", "inv_header.validate.exists.ref_code", "inv_header.validate.exists.ref_code"),
         // Inv Transaction
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
+        inv_transaction_validate_not_found_account_id_detail("9008", "inv_transaction.validate.not_found.account_id_detail", "inv_transaction.validate.not_found.account_id_detail"),
         inv_transaction_validate_not_found_check_row_item_unit_base("9001", "inv_transaction.validate.not_found.check_row.item.unit_base", "inv_transaction.validate.not_found.check_row.item.unit_base"),
         inv_transaction_validate_not_found_check_row_lot("9002", "inv_transaction.validate.not_found.check_row.lot", "inv_transaction.validate.not_found.check_row.lot"),
         inv_transaction_validate_not_found_check_row_lot_enough_quantity("9003", "inv_transaction.validate.not_found.check_row.lot.enough_quantity", "inv_transaction.validate.not_found.check_row.lot.enough_quantity"),
@@ -1200,6 +1201,7 @@ public class ApplicationConstants extends Constants {
         inv_accounting_validate_not_found_account("9200", "inv_accounting.validate.not_found.account", "inv_accounting.validate.not_found.account"),
         inv_accounting_validate_not_found_account_credit("9201", "inv_accounting.validate.not_found.account.credit", "inv_accounting.validate.not_found.account.credit"),
         inv_accounting_validate_not_found_account_debit("9202", "inv_accounting.validate.not_found.account.debit", "inv_accounting.validate.not_found.account.debit"),
+        inv_accounting_import_validate_not_found_account("9203", "inv_accounting.import.validate.not_found.account", "inv_accounting.import.validate.not_found.account"),
         // Inv Audi
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
         // Warehouse

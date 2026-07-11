@@ -56,6 +56,15 @@ public class GrImportHandler extends AbstractImportHandler {
 
         // Lay du lieu tai khoan
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());
+        if (transCoaDTO == null) {
+            errors.addTransaction(
+                    transaction.getCheckId(),
+                    "transCode",
+                    ApplicationConstants.ValidationCode.inv_accounting_import_validate_not_found_account,
+                    header.getTransCode()
+            );
+            return;
+        }
 
         // Build du lieu tai khoan
         invAccountingService.buildInvAccounting(

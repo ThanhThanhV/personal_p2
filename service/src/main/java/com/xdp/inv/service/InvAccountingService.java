@@ -298,6 +298,23 @@ public class InvAccountingService {
 
         String accountId = refType == AccountType.CREDIT.getValue() ? transactionDTO.getCredit() : transactionDTO.getDebit();
 
+        if (ObjectUtils.isEmpty(accountId)) {
+            if (isCredit) {
+                errors.addTransaction(
+                        transactionDTO.getCheckId(),
+                        "credit",
+                        ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit
+                );
+            } else {
+                errors.addTransaction(
+                        transactionDTO.getCheckId(),
+                        "debit",
+                        ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit
+                );
+            }
+            return;
+        }
+
         // Lay danh sach tai khoan
         List<AccountRefDTO> accountRefDTOs = transCoaDTO.getItems()
                 .stream()
@@ -306,7 +323,13 @@ public class InvAccountingService {
                 .toList();
 
         if (ObjectUtils.isEmpty(accountRefDTOs)) {
-            errors.addTransaction(transactionDTO.getCheckId(), "accountId", ApplicationConstants.ValidationCode.inv_transaction_validate_not_found_account_id);
+            errors.addTransaction(
+                    transactionDTO.getCheckId(),
+                    isCredit ? "credit" : "debit",
+                    ApplicationConstants.ValidationCode.inv_transaction_validate_not_found_account_id_detail,
+                    accountId,
+                    isCredit ? "Có" : "Nợ"
+            );
             return;
         }
 
@@ -325,8 +348,9 @@ public class InvAccountingService {
         if (ObjectUtils.isEmpty(itemAccountId)) {
             errors.addTransaction(
                     transactionDTO.getCheckId(),
-                    "accountId",
-                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account
+                    "itemId",
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account,
+                    headerDTO.getTransCode()
             );
             return;
         }

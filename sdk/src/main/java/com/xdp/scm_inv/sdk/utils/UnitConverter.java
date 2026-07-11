@@ -78,7 +78,7 @@ public class UnitConverter {
         for (ItemExchangeDTO exchange : exchanges) {
             addEdge(graph, exchange.getFromUnit(), exchange.getToUnit(), exchange.getRate());
             addEdge(graph, exchange.getToUnit(), exchange.getFromUnit(),
-                    BigDecimal.ONE.divide(exchange.getRate()));
+                    BigDecimal.ONE.divide(exchange.getRate(), 12, java.math.RoundingMode.HALF_UP));
         }
 
         return graph;
