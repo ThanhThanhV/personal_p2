@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.sql.Connection;
 import java.util.*;
@@ -455,8 +456,7 @@ public class GICalculationHandler
                 tran.setUnitCost(
                         totalAmount.divide(
                                 qty,
-                                6,
-                                RoundingMode.HALF_UP
+                                MathContext.DECIMAL128
                         )
                 );
             }
