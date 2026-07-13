@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
@@ -233,7 +234,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     .add(inputQuantity.multiply(adjustFactor));
 
             BigDecimal costPerUnit = adjustDiffAmount
-                    .divide(totalAvailable, 10, RoundingMode.HALF_UP);
+                    .divide(totalAvailable, MathContext.DECIMAL128);
 
             BigDecimal unitCostAfterAdjust =
                     lotUnitCost.add(costPerUnit.multiply(adjustFactor));
