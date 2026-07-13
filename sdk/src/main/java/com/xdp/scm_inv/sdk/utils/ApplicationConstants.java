@@ -1093,6 +1093,7 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_found_lot_source("4101", "lot_transaction.validate.not_found.lot_source", "lot_transaction.validate.not_found.lot_source"),
         lot_transaction_validate_not_found_lot_target("4102", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
         lot_transaction_validate_insufficient_availability("4200", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
+        lot_transaction_validate_insufficient_availability_detail("4201", "lot_transaction.validate.insufficient_availability_detail", "lot_transaction.validate.insufficient_availability_detail"),
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
         item_warehouse_validate_not_found_detail("5001", "item_warehouse.validate.not_found_detail", "item_warehouse.validate.not_found_detail"),
