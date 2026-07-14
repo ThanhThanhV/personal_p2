@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.DoSearchRequest;
 import com.xdp.scm_inv.sdk.dto.pos.DoHeaderDTO;
 import com.xdp.inv.model.pos.DoHeaderLog;
 import com.xdp.inv.service.pos.PosService;
@@ -28,19 +29,33 @@ public class DoApi {
 
     private final PosService posService;
 
-    @GetMapping("search")
+    @PostMapping("search")
     @ActionMapping(action = ApplicationPermission.VIEW)
     @Operation(summary = "Search Delivery Orders including details and payments")
     public ResponseEntity<?> search(
             @Parameter(description = "Id of Company") @RequestHeader Long cid,
-            @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            @RequestBody(required = false) DoSearchRequest req
     ) {
         try {
             Pageable pageable = PageRequest.of(page, size);
-            Page<DoHeaderDTO> result = posService.searchDo(cid, search, pageable);
+            Page<DoHeaderDTO> result = posService.searchDo(cid, req != null ? req : new DoSearchRequest(), pageable);
             return ResponseUtils.handlerSuccess(result);
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("get-all")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    @Operation(summary = "Get all Delivery Orders including details and payments (no pagination)")
+    public ResponseEntity<?> getAll(
+            @Parameter(description = "Id of Company") @RequestHeader Long cid,
+            @RequestBody(required = false) DoSearchRequest req
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(posService.getAllDo(cid, req != null ? req : new DoSearchRequest()));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

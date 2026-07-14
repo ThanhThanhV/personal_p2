@@ -704,24 +704,54 @@ public class PosService {
         return dto;
     }
 
-    public Page<DoHeaderDTO> searchDo(Long cid, String search, Pageable pageable) {
-        return doHeaderRepo.search(cid, search, pageable).map(doHeader -> {
+    public Page<DoHeaderDTO> searchDo(Long cid, com.xdp.inv.dto.request.DoSearchRequest req, Pageable pageable) {
+        List<Long> doIds = resolveDetailFilterDoIds(cid, req);
+        if (doIds != null && doIds.isEmpty()) return org.springframework.data.domain.Page.empty(pageable);
+        return doHeaderRepo.search(cid, req.getSearch(), req.getFromDate(), req.getToDate(), doIds, pageable).map(doHeader -> {
             DoHeaderDTO dto = doHeader.toDTO();
             List<DoDetails> details = detailsRepo.findByCompanyIdAndDoId(cid, dto.getId());
-            if (details != null) {
-                dto.setDetails(DoDetails.toDTOs(details));
-            }
+            if (details != null) dto.setDetails(DoDetails.toDTOs(details));
             List<DoPayment> payments = doPaymentRepo.findByCompanyIdAndDoId(cid, dto.getId());
             if (payments != null) {
-                List<DoPaymentDTO> paymentDTOs = payments.stream().map(p -> {
+                dto.setPayment(payments.stream().map(p -> {
                     DoPaymentDTO paymentDTO = new DoPaymentDTO();
-                    com.xdp.lib.utils.MapperUtils.copy(p, paymentDTO);
+                    MapperUtils.copy(p, paymentDTO);
                     return paymentDTO;
-                }).collect(Collectors.toList());
-                dto.setPayment(paymentDTOs);
+                }).collect(Collectors.toList()));
             }
             return dto;
         });
+    }
+
+    public List<DoHeaderDTO> getAllDo(Long cid, com.xdp.inv.dto.request.DoSearchRequest req) {
+        List<Long> doIds = resolveDetailFilterDoIds(cid, req);
+        if (doIds != null && doIds.isEmpty()) return List.of();
+        List<DoHeader> headers = doHeaderRepo.searchAll(cid, req.getSearch(), req.getFromDate(), req.getToDate(), doIds);
+        if (headers.isEmpty()) return List.of();
+
+        Set<Long> headerIds = headers.stream().map(DoHeader::getId).collect(Collectors.toSet());
+
+        Map<Long, List<DoDetails>> detailsMap = detailsRepo.findByCompanyIdAndDoIdIn(cid, headerIds)
+                .stream().collect(Collectors.groupingBy(DoDetails::getDoId));
+
+        Map<Long, List<DoPayment>> paymentsMap = doPaymentRepo.findByCompanyIdAndDoIdIn(cid, headerIds)
+                .stream().collect(Collectors.groupingBy(DoPayment::getDoId));
+
+        return headers.stream().map(doHeader -> {
+            DoHeaderDTO dto = doHeader.toDTO();
+            dto.setDetails(DoDetails.toDTOs(detailsMap.getOrDefault(dto.getId(), List.of())));
+            dto.setPayment(paymentsMap.getOrDefault(dto.getId(), List.of()).stream().map(p -> {
+                DoPaymentDTO paymentDTO = new DoPaymentDTO();
+                MapperUtils.copy(p, paymentDTO);
+                return paymentDTO;
+            }).collect(Collectors.toList()));
+            return dto;
+        }).collect(Collectors.toList());
+    }
+
+    private List<Long> resolveDetailFilterDoIds(Long cid, com.xdp.inv.dto.request.DoSearchRequest req) {
+        if (ObjectUtils.isEmpty(req.getItemCodes()) && ObjectUtils.isEmpty(req.getInvOrganizationIds())) return null;
+        return detailsRepo.findDoIdsByDetailFilters(cid, req.getItemCodes(), req.getInvOrganizationIds());
     }
 
     public Page<DoHeaderLog> filterLogs(Long cid, String processingStatus, String state, String search, Pageable pageable) {

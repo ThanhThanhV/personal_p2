@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -38,17 +39,33 @@ public interface DoHeaderRepo extends BaseRepo<DoHeader, Long> {
     List<DoHeader> findByCompanyIdAndDoCodeIn(Long cid, List<String> soCode);
 
 
-    @Query(value = "select s" +
-            " from DoHeader s" +
-            " where (s.companyId = :companyId)" +
-            " and s.status =  1" +
-            " and (lower(concat(coalesce(s.doCode,''), coalesce(s.doName,''))) " +
-            " like lower(concat('%', :search,'%') ) or coalesce(:search, '#')='#' )" +
+    @Query("select s from DoHeader s where s.companyId = :companyId and s.status = 1" +
+            " and (:#{#search == null || #search.isEmpty()} = true or lower(concat(coalesce(s.doCode,''), coalesce(s.doName,''))) like lower(concat('%', :search,'%')))" +
+            " and (:#{#fromDate == null} = true or s.deliDate >= :fromDate)" +
+            " and (:#{#toDate == null} = true or s.deliDate <= :toDate)" +
+            " and (:#{#doIds == null || #doIds.isEmpty()} = true or s.id in :doIds)" +
             " order by s.createDate desc")
     Page<DoHeader> search(
             @Param("companyId") Long cid,
             @Param("search") String search,
+            @Param("fromDate") Date fromDate,
+            @Param("toDate") Date toDate,
+            @Param("doIds") Collection<Long> doIds,
             Pageable pageable
+    );
+
+    @Query("select s from DoHeader s where s.companyId = :companyId and s.status = 1" +
+            " and (:#{#search == null || #search.isEmpty()} = true or lower(concat(coalesce(s.doCode,''), coalesce(s.doName,''))) like lower(concat('%', :search,'%')))" +
+            " and (:#{#fromDate == null} = true or s.deliDate >= :fromDate)" +
+            " and (:#{#toDate == null} = true or s.deliDate <= :toDate)" +
+            " and (:#{#doIds == null || #doIds.isEmpty()} = true or s.id in :doIds)" +
+            " order by s.createDate desc")
+    List<DoHeader> searchAll(
+            @Param("companyId") Long cid,
+            @Param("search") String search,
+            @Param("fromDate") Date fromDate,
+            @Param("toDate") Date toDate,
+            @Param("doIds") Collection<Long> doIds
     );
 
     List<DoHeader> findAllByCompanyIdAndStatusAndDoStage(Long cid, Integer status, Integer soStage);
