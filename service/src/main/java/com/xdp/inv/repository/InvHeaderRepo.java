@@ -2296,7 +2296,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                   AND (
                       (c.config::jsonb ->> 'type' = 'SITE' AND ish.site_code = it.site_code)
                       OR
-                      (c.config::jsonb ->> 'type' = 'COMPANY' AND ish.site_code = 0)
+                      (c.config::jsonb ->> 'type' = 'COMPANY' AND ish.site_code = '0')
                   )
                   AND ish.company_id = :companyId
                 ORDER BY ish.create_date DESC
@@ -2352,7 +2352,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_master_id = it.lot_code
+                WHERE lh1.lot_code = it.lot_code
                   AND lh1.item_code = it.item_code
                   AND lh1.trans_date <= ih.trans_date
                   AND lh1.company_id = :companyId

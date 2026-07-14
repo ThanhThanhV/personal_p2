@@ -3,6 +3,7 @@ package com.xdp.inv.job.service.core;
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.job.core.ApplicationJob;
 import com.xdp.inv.job.core.JobUtils;
+import com.xdp.inv.job.dto.request.JobRunRequest;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -22,7 +23,7 @@ public class JobManagerService {
 
     JobLockService lockService;
 
-    public void run(String jobCode, boolean manual, Long cid, String uid) {
+    public void run(String jobCode, JobRunRequest request, boolean manual, Long cid, String uid) {
         ApplicationJob job = findJob(jobCode);
 
         ScmProperties.JobConfig config = properties.getJob(jobCode);
@@ -41,7 +42,7 @@ public class JobManagerService {
                 safeLong(config.getLock().getLeaseTimeSeconds(), 1800L),
                 safeInteger(config.getLock().getRetryAttempts(), 1),
                 safeLong(config.getLock().getRetryDelayMs(), 2000L),
-                () -> job.execute(manual, cid, uid)
+                () -> job.execute(request, manual, cid, uid)
         );
     }
 

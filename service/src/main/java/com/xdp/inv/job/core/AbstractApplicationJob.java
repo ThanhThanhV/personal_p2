@@ -1,6 +1,7 @@
 package com.xdp.inv.job.core;
 
 import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.job.model.JobExecutionLog;
 import com.xdp.inv.job.service.core.JobExecutionLogService;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,7 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
     protected JobExecutionLogService logService;
 
     @Override
-    public final void execute(boolean manual, Long manualCompanyId, String uid) {
+    public final void execute(JobRunRequest request, boolean manual, Long manualCompanyId, String uid) {
         ScmProperties.JobConfig config = properties.getJob(jobCode());
 
         if (config == null || !config.getEnabled()) {
@@ -75,7 +76,7 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
                 continue;
             }
 
-            runCompany(context, companyId, maxAttempts, delayMs);
+            runCompany(request, context, companyId, maxAttempts, delayMs);
         }
     }
 
@@ -87,6 +88,7 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
     }
 
     private void runCompany(
+            JobRunRequest request,
             ApplicationJobContext context,
             Long companyId,
             int maxAttempts,
@@ -95,30 +97,30 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
         Exception lastException = null;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            JobExecutionLog logEntity = null;
+            Long logId = null;
 
             if (enableLogging()) {
-                logEntity = logService.start(
+                logId = logService.start(
                         context,
                         companyId,
                         attempt,
                         maxAttempts
-                );
+                ).getId();
             }
 
             try {
                 if (shouldSkip(context, companyId)) {
-                    if (enableLogging() && logEntity != null) {
-                        logService.skipped(logEntity, "Skipped by condition");
+                    if (enableLogging() && logId != null) {
+                        logService.skipped(logId, "Skipped by condition");
                     }
 
                     return;
                 }
 
-                int totalRecords = doExecute(context, companyId);
+                int totalRecords = doExecute(context, companyId, request);
 
-                if (enableLogging() && logEntity != null) {
-                    logService.success(logEntity, totalRecords);
+                if (enableLogging() && logId != null) {
+                    logService.success(logId, totalRecords);
                 }
 
                 return;
@@ -128,16 +130,16 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
                 boolean retryable = attempt < maxAttempts && shouldRetry(e);
 
                 if (retryable) {
-                    if (enableLogging() && logEntity != null) {
-                        logService.retrying(logEntity, e);
+                    if (enableLogging() && logId != null) {
+                        logService.retrying(logId, e);
                     }
 
                     sleep(delayMs);
                     continue;
                 }
 
-                if (enableLogging() && logEntity != null) {
-                    logService.failed(logEntity, e);
+                if (enableLogging() && logId != null) {
+                    logService.failed(logId, e);
                 }
 
                 break;
@@ -161,22 +163,22 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
         Exception lastException = null;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            JobExecutionLog logEntity = null;
+            Long logId  = null;
 
             if (enableLogging()) {
-                logEntity = logService.start(
+                logId = logService.start(
                         context,
                         0L,
                         attempt,
                         maxAttempts
-                );
+                ).getId();
             }
 
             try {
-                int totalRecords = doExecute(context, 0L);
+                int totalRecords = doExecute(context, 0L, null);
 
-                if (enableLogging() && logEntity != null) {
-                    logService.success(logEntity, totalRecords);
+                if (enableLogging() && logId != null) {
+                    logService.success(logId, totalRecords);
                 }
 
                 return;
@@ -185,8 +187,8 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
 
                 boolean retryable = attempt < maxAttempts && shouldRetry(e);
                 if (retryable) {
-                    if (enableLogging() && logEntity != null) {
-                        logService.retrying(logEntity, e);
+                    if (enableLogging() && logId != null) {
+                        logService.retrying(logId, e);
                     }
 
                     sleep(delayMs);
@@ -194,8 +196,8 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
                     continue;
                 }
 
-                if (enableLogging() && logEntity != null) {
-                    logService.failed(logEntity, e);
+                if (enableLogging() && logId != null) {
+                    logService.failed(logId, e);
                 }
 
                 break;
@@ -262,6 +264,6 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
         }
     }
 
-    protected abstract int doExecute(ApplicationJobContext context, Long companyId) throws Exception;
+    protected abstract int doExecute(ApplicationJobContext context, Long companyId, JobRunRequest request) throws Exception;
 
 }

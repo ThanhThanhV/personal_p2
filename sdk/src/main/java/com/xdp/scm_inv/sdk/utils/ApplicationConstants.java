@@ -892,6 +892,7 @@ public class ApplicationConstants extends Constants {
     public enum JobSchedule {
         JOB_LOG_CLEANUP("job-log-cleanup"),
         WAREHOUSE_MONTHLY_SUMMARY("warehouse-monthly-summary"),
+        PERIODIC_PRICING("periodic-pricing"),
         PARTITION_CREATE("partition-create");
 
         private final String value;

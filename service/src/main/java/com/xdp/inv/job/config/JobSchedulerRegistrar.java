@@ -85,6 +85,7 @@ public class JobSchedulerRegistrar implements SchedulingConfigurer {
         try {
             jobManagerService.run(
                     jobCode,
+                    null,
                     false,
                     null,
                     "system_job"
