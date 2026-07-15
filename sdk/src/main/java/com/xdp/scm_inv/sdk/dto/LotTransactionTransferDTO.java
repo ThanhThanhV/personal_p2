@@ -51,4 +51,13 @@ public class LotTransactionTransferDTO {
     @Schema(description = "Đơn giá vốn vật tư")
     BigDecimal unitCost;
 
+    @Schema(description = "Tên nhà máy / chi nhánh nhận")
+    String siteName;
+
+    @Schema(description = "Tên kho hàng nhận")
+    String warehouseName;
+
+    @Schema(description = "Tên vị trí kho nhận")
+    String locationName;
+
 }

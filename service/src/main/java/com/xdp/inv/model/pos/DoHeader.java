@@ -1,6 +1,6 @@
 package com.xdp.inv.model.pos;
 
-import com.xdp.inv.dto.pos.DoHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.pos.DoHeaderDTO;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.MapperUtils;

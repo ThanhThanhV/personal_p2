@@ -40,8 +40,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     final NamedParameterJdbcTemplate jdbcTemplate;
 
     public List<LotTransactionDTO> getListBy(
-            RequestContext context, Set<Long> headerIds, String refType, Set<Long> ids
-    ) {
+            RequestContext context, Set<Long> headerIds, String refType, Set<Long> ids) {
         try {
             headerIds = ObjectUtils.isNotEmpty(headerIds) ? new HashSet<>(headerIds) : Set.of(-1L);
             refType = Optional.ofNullable(refType).orElse("#");
@@ -115,8 +114,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
 
             String finalRefType = refType;
             return jdbcTemplate.query(
-                    sql, parameters, (rs, rowNum) -> fromResultSet(rs, finalRefType)
-            );
+                    sql, parameters, (rs, rowNum) -> fromResultSet(rs, finalRefType));
         } catch (Exception e) {
             log.error("---> LotTransactionCustomRepo.getListBy() ---> Error when query data: ", e);
             throw new BusinessException(ApplicationConstants.ValidationCode.data_error_when_query, e.getMessage());
@@ -124,13 +122,16 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     public Page<LotTransactionDTO> search(
-            RequestContext context, LotTransactionSearch search, Pageable pageable
-    ) {
+            RequestContext context, LotTransactionSearch search, Pageable pageable) {
         try {
-            search.setKeyword(Optional.ofNullable(search.getKeyword()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
-            search.setRefType(Optional.ofNullable(search.getRefType()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
-            search.setItemCode(Optional.ofNullable(search.getItemCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
-            search.setLotCode(Optional.ofNullable(search.getLotCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setKeyword(
+                    Optional.ofNullable(search.getKeyword()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setRefType(
+                    Optional.ofNullable(search.getRefType()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setItemCode(
+                    Optional.ofNullable(search.getItemCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setLotCode(
+                    Optional.ofNullable(search.getLotCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
             search.setStatus(Optional.ofNullable(search.getStatus()).orElse(-1));
 
             String sql = ("""
@@ -139,7 +140,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             main.lot_code, main.item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
                             main.site_code, main.warehouse_code, main.location_code, main.location_type,
-                            main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost, 
+                            main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                             main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
@@ -168,8 +169,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.id, main.inv_header_id, main.inv_transaction_id,
                                 main.lot_code, main.item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                main.site_code, main.warehouse_code, main.location_code, main.location_type, 
-                                main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost, 
+                                main.site_code, main.warehouse_code, main.location_code, main.location_type,
+                                main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                                 main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
@@ -226,8 +227,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             parameters.addValue("offset", pageable.getOffset());
 
             List<LotTransactionDTO> DTOs = jdbcTemplate.query(
-                    sql, parameters, (rs, rowNum) -> fromResultSet(rs, search.getRefType())
-            );
+                    sql, parameters, (rs, rowNum) -> fromResultSet(rs, search.getRefType()));
 
             int total = countTotalForQuery(context, search);
 
@@ -310,7 +310,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         String textSymbol = "(" + StringUtils.generateSymbolByQuantity(26, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, inv_header_id, inv_transaction_id, lot_code, item_code, site_code, warehouse_code, location_code, location_type, \n");
+        sql.append(
+                "id, inv_header_id, inv_transaction_id, lot_code, item_code, site_code, warehouse_code, location_code, location_type, \n");
         sql.append("ref_code, ref_type, unit, quantity, unit_cost, unit_cost_at_time, \n");
         sql.append("trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
@@ -357,10 +358,12 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 this::insertPrePared,
                 this::updatePrePared,
                 LotTransactionDTO::isNew, // Kiem tra dieu kien tao moi
-                record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
+                record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId())) // Bo sung them
+                                                                                                         // cua Insert
+                                                                                                         // neu chua co
+                                                                                                         // ID tu tao ID
         );
     }
-
 
     public void deleteByTransactionIds(Connection connection, RequestContext context, Set<Long> transactionIds) {
         if (ObjectUtils.isEmpty(transactionIds)) {
@@ -388,13 +391,15 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
+            String messageDetail = MessageContext.getMessage(
+                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[] { message });
             log.error("---> {}.deleteByTransactionIds() ---> Error: {}", getName(), messageDetail);
             throw new BusinessException("1997", messageDetail, e);
         }
     }
 
-    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
+    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto)
+            throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
@@ -426,7 +431,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(26, DbSanitizer.clean(dto.getAction()));
     }
 
-    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
+    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto)
+            throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
         preparedStatement.setObject(1, context.getRequester());
@@ -455,15 +461,15 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(24, dto.getId());
     }
 
-    private void deleteTransactionIdPrepared(PreparedStatement ps, RequestContext context, Long transactionId) throws SQLException {
+    private void deleteTransactionIdPrepared(PreparedStatement ps, RequestContext context, Long transactionId)
+            throws SQLException {
         ps.setLong(1, context.getCompanyId());
         ps.setLong(2, transactionId);
     }
 
     public static LotTransactionDTO fromResultSet(
             ResultSet rs,
-            String refType
-    ) throws SQLException {
+            String refType) throws SQLException {
         LotTransactionDTO dto = new LotTransactionDTO();
 
         dto.setId(rs.getLong("id"));
@@ -504,19 +510,18 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String toRefCode = rs.getString("to_ref_code");
 
             if (ObjectUtils.isNotEmpty(toRefCode)) {
-                LotTransactionTransferDTO lotTransactionTransferDTO =
-                        LotTransactionTransferDTO.builder()
-                                .id(rs.getLong("to_id"))
-                                .refType(rs.getString("to_ref_type"))
-                                .refCode(toRefCode)
-                                .siteCode(rs.getString("to_site_code"))
-                                .warehouseCode(rs.getString("to_warehouse_code"))
-                                .locationCode(rs.getString("to_location_code"))
-                                .locationType(rs.getString("to_location_type"))
-                                .unit(rs.getString("to_unit"))
-                                .quantity(Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO))
-                                .unitCost(Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO))
-                                .build();
+                LotTransactionTransferDTO lotTransactionTransferDTO = LotTransactionTransferDTO.builder()
+                        .id(rs.getLong("to_id"))
+                        .refType(rs.getString("to_ref_type"))
+                        .refCode(toRefCode)
+                        .siteCode(rs.getString("to_site_code"))
+                        .warehouseCode(rs.getString("to_warehouse_code"))
+                        .locationCode(rs.getString("to_location_code"))
+                        .locationType(rs.getString("to_location_type"))
+                        .unit(rs.getString("to_unit"))
+                        .quantity(Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO))
+                        .unitCost(Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO))
+                        .build();
 
                 dto.setLotTransactionTransferDTO(lotTransactionTransferDTO);
             }
@@ -527,8 +532,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
 
     private static Instant toInstant(
             ResultSet rs,
-            String column
-    ) throws SQLException {
+            String column) throws SQLException {
         Timestamp timestamp = rs.getTimestamp(column);
         return timestamp != null
                 ? timestamp.toInstant()

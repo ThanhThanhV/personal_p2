@@ -171,7 +171,7 @@ public class ItemExchangeService {
             return quantity;
         }
 
-        if (fromUnit.equals(baseUnit)) {
+        if (isSameUnit(fromUnit, baseUnit)) {
             return quantity;
         }
 
@@ -184,7 +184,7 @@ public class ItemExchangeService {
             return BigDecimal.ZERO;
         }
 
-        if (fromUnit.equals(toUnit)) {
+        if (isSameUnit(fromUnit, toUnit)) {
             return quantity;
         }
 
@@ -448,6 +448,13 @@ public class ItemExchangeService {
     @Transactional(readOnly = true)
     public Map<String, BigDecimal> convertToAllUnits(RequestContext context, String itemCode, BigDecimal quantity) {
         return convertToAllUnits(context, itemCode, quantity, null);
+    }
+
+    private boolean isSameUnit(String u1, String u2) {
+        if (u1 == null || u2 == null) {
+            return false;
+        }
+        return u1.strip().equalsIgnoreCase(u2.strip());
     }
 
     public Map<String, BigDecimal> convertQuantities(ItemDTO dto, BigDecimal quantity) {

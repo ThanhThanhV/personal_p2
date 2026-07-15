@@ -1,6 +1,6 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.pos.DoHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.pos.DoHeaderDTO;
 import com.xdp.inv.service.pos.PosService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;

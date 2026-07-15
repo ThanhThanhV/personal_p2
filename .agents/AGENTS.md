@@ -62,6 +62,15 @@ Dự án được tổ chức thành 2 module Gradle chính:
 *   **`ItemWarehouseAllocation`**: Ghi nhận lượng hàng tồn kho được giữ trước (reservation) cho các đơn hàng SO, DO hoặc phiếu xuất GI.
 *   **`PricingConfig` & `PricingConfigMethod`**: Thiết lập và quản lý phương pháp tính giá vật tư theo kỳ (`period`) và phạm vi áp dụng (`COMPANY`/`SITE`). *Đã được tích hợp bộ API REST hoàn chỉnh tại `/pricing-config` (CRUD và Search).*
 *   **`PricingPeriodBalance`**: Bảng số dư và cân đối tính toán giá vốn của vật tư theo từng kỳ kế toán.
+*   **`ItemSerial` & `ItemSerialHistory`**: Quản lý, theo dõi số Serial (Serial Number Tracking) bao gồm trạng thái hiện tại (`site_code`, `warehouse_code`, `location_code`, `lot_code`, `serial_status`) và lịch sử biến động (`trans_type`, `command`, `trans_date`).
+*   **`ItemExchange`**: Lưu thông tin quy đổi đơn vị tính (UOM) giữa các đơn vị đo lường khác nhau của vật tư.
+*   **`ItemPackaging`**: Lưu thông tin đặc tả quy cách đóng gói (Packaging Specification) phục vụ WMS độc lập cho từng mã đơn vị tính (UOM) của vật tư:
+    *   `barcode`: Mã vạch của quy cách (ITF-14, SSCC...).
+    *   `length`, `width`, `height`: Kích thước vật lý của thùng/pallet.
+    *   `grossWeight`: Trọng lượng cả bì của thùng/pallet.
+*   **`HandlingUnit` & `HandlingUnitItem`**: Quản lý đơn vị trung chuyển bốc xếp vật lý (Handling Unit - Pallet/Thùng trung chuyển) trong WMS:
+    *   `HandlingUnit`: Định nghĩa mã pallet (`code`), cấu trúc xếp chồng (`parentCode`), vị trí vật lý (`warehouseCode`, `locationCode`) và trạng thái (`status`).
+    *   `HandlingUnitItem`: Khai báo chi tiết hàng hóa chứa bên trong HU (gồm mã vật tư, số lô, số lượng quy đổi và liên kết mã số Serial cụ thể của sản phẩm).
 
 ---
 
@@ -98,6 +107,21 @@ Mọi biến động kho đều được tính toán lại khi chứng từ đư
     *   `ADJ-IN` (Điều chỉnh tăng): Ghi nhận tăng tồn kho và cập nhật lại đơn giá trung bình.
     *   `ADJ-OUT` (Điều chỉnh giảm): Khấu trừ số lượng tồn kho theo đơn giá bình quân hiện tại.
 
+### E. Quản lý Serial (Serial Number Tracking)
+*   **Vật tư quản lý theo Serial (`is_serial = true`):**
+    1.  **Nhập kho (`GR`) & Điều chỉnh tăng (`ADJ-IN`):** 
+        *   Nếu danh sách `serialNumbers` truyền vào trống (do hệ thống tích hợp khác đẩy ngầm hoặc nhà cung cấp không có sẵn Serial), hệ thống sẽ tự động sinh Serial với định dạng `SN-[yyyyMMdd]-[SnowflakeId]` để dán nhãn nội bộ và không làm gián đoạn luồng.
+        *   Kiểm tra trùng lặp serial `IN_STOCK`. Thêm mới bản ghi Serial ở trạng thái `IN_STOCK`, ghi lịch sử `INCREASE`.
+    2.  **Xuất kho (`GI`) & Điều chỉnh giảm (`ADJ-OUT`):** 
+        *   Nếu danh sách `serialNumbers` truyền vào trống, hệ thống sẽ tự động bốc các Serial cũ nhất đang ở trạng thái `IN_STOCK` tại vị trí xuất theo cơ chế FIFO (First-In, First-Out) để tự động xuất và ghi lịch sử `DECREASE`.
+        *   Nếu có truyền danh sách cụ thể, hệ thống sẽ kiểm tra hợp lệ của Serial (phải tồn tại, đang `IN_STOCK` tại đúng vị trí xuất).
+    3.  **Điều chuyển (`TRN`):** 
+        *   Nếu danh sách `serialNumbers` trống, hệ thống tự động bốc các Serial cũ nhất đang `IN_STOCK` tại vị trí nguồn theo cơ chế FIFO để dịch chuyển sang vị trí đích.
+        *   Nếu có truyền danh sách cụ thể, hệ thống kiểm tra và cập nhật trực tiếp địa chỉ vật lý của Serial sang kho đích. Ghi nhận song song 2 dòng lịch sử (`DECREASE` ở nguồn và `INCREASE` ở đích).
+    4.  **Hủy/Đảo chứng từ (Cancellation/Reversal):**
+        *   **Hủy Nhập kho (Cancel GR):** Xóa các bản ghi Serial được tạo từ phiếu nhập gốc khỏi bảng `item_serial` để cho phép tái sử dụng. Ghi lịch sử `DECREASE` (loại `GR_CANCEL`).
+        *   **Hủy Xuất kho (Cancel GI):** Khôi phục trạng thái Serial bị xuất từ `OUT_OF_STOCK` về `IN_STOCK` tại vị trí ban đầu. Ghi lịch sử `INCREASE` (loại `GI_CANCEL`).
+
 ---
 
 ## 5. Đồng bộ dữ liệu & Tích hợp (Kafka Integration)
@@ -106,6 +130,9 @@ Hệ thống liên kết chặt chẽ với các dịch vụ khác thông qua c�
 *   **Đầu vào (Consumers)**: Lắng nghe các topics đồng bộ từ PO, SO, Invoice, GL (ví dụ topic: `scm-inv-service-sync-po-test`, `scm-inv-service-sync-so-test`...).
     *   Khi có sự kiện đồng bộ chứng từ kho mới, `SyncTransactionService` sẽ tìm `SyncHandler` tương ứng (như `GrSyncHandler`, `GiSyncHandler`) để lưu trữ phiếu kho tạm thời và thực hiện tự động duyệt/tính toán kho nếu cấu hình `syncAuto = true`.
 *   **Đầu ra (Publishers)**: Sau khi phiếu kho hạch toán thành công, hệ thống đẩy thông tin hoạch toán kế toán (`InvAccounting`) và đối tượng chiều phân tích (`CoElement`) sang General Ledger (GL - Sổ cái) thông qua Kafka để ghi nhận bút toán tự động.
+*   **Vòng lặp quét mã vạch và xử lý sự kiện (Real-time Barcode Scan Event Loop)**:
+    *   Sử dụng API `/scan-event` và WebSocket (`/topic/scan-events/*`) để tiếp nhận và phát trực tiếp các sự kiện quét mã vạch (như quét thêm dòng hàng hóa `ADD_ROW_ITEM`) từ máy quét PDA cầm tay của thủ kho.
+    *   Tích hợp bộ nhớ đệm phân tán Redis (`RedissonClient`) để lưu tạm các sự kiện quét đang chờ xử lý (`NEW`) với TTL 30 phút, tối ưu hóa tốc độ phản hồi và giảm tải cho PostgreSQL.
 
 ---
 

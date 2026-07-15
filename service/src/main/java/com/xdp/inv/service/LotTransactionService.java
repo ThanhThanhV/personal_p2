@@ -138,20 +138,33 @@ public class LotTransactionService {
             return;
         }
 
-        Set<String> siteCodes = list.stream()
-                .map(LotTransactionDTO::getSiteCode)
-                .filter(StringUtils::isNotEmpty)
-                .collect(Collectors.toSet());
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> locationCodes = new HashSet<>();
 
-        Set<String> warehouseCodes = list.stream()
-                .map(LotTransactionDTO::getWarehouseCode)
-                .filter(StringUtils::isNotEmpty)
-                .collect(Collectors.toSet());
-
-        Set<String> locationCodes = list.stream()
-                .map(LotTransactionDTO::getLocationCode)
-                .filter(StringUtils::isNotEmpty)
-                .collect(Collectors.toSet());
+        list.forEach(dto -> {
+            if (StringUtils.isNotEmpty(dto.getSiteCode())) {
+                siteCodes.add(dto.getSiteCode());
+            }
+            if (StringUtils.isNotEmpty(dto.getWarehouseCode())) {
+                warehouseCodes.add(dto.getWarehouseCode());
+            }
+            if (StringUtils.isNotEmpty(dto.getLocationCode())) {
+                locationCodes.add(dto.getLocationCode());
+            }
+            if (dto.getLotTransactionTransferDTO() != null) {
+                LotTransactionTransferDTO transfer = dto.getLotTransactionTransferDTO();
+                if (StringUtils.isNotEmpty(transfer.getSiteCode())) {
+                    siteCodes.add(transfer.getSiteCode());
+                }
+                if (StringUtils.isNotEmpty(transfer.getWarehouseCode())) {
+                    warehouseCodes.add(transfer.getWarehouseCode());
+                }
+                if (StringUtils.isNotEmpty(transfer.getLocationCode())) {
+                    locationCodes.add(transfer.getLocationCode());
+                }
+            }
+        });
 
         Map<String, SiteDTO> siteMap = new HashMap<>();
         if (ObjectUtils.isNotEmpty(siteCodes)) {
@@ -180,6 +193,22 @@ public class LotTransactionService {
             WarehouseLocationDTO loc = locationMap.get(dto.getLocationCode());
             if (loc != null) {
                 dto.setLocationName(loc.getName());
+            }
+
+            if (dto.getLotTransactionTransferDTO() != null) {
+                LotTransactionTransferDTO transfer = dto.getLotTransactionTransferDTO();
+                SiteDTO transferSite = siteMap.get(transfer.getSiteCode());
+                if (transferSite != null) {
+                    transfer.setSiteName(transferSite.getName());
+                }
+                WarehouseDTO transferWh = warehouseMap.get(transfer.getWarehouseCode());
+                if (transferWh != null) {
+                    transfer.setWarehouseName(transferWh.getName());
+                }
+                WarehouseLocationDTO transferLoc = locationMap.get(transfer.getLocationCode());
+                if (transferLoc != null) {
+                    transfer.setLocationName(transferLoc.getName());
+                }
             }
         });
     }

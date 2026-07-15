@@ -1,6 +1,6 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.pos.PosEventConstants;
+import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.response.InvResponse;
@@ -229,6 +229,32 @@ public class InvHeaderService {
      * @param txRequest Danh sách InvTransactionDTO
      * @return InvHeader đã được lưu (status = NEW, chưa approved)
      */
+    @Transactional
+    public void createAndApproveCancelDocumentForPos(RequestContext context, InvHeader originalHeader) {
+        // 1. Lấy code của phiếu gốc trước khi tạo phiếu hủy
+        String originalCode = originalHeader.getCode();
+
+        // 2. Tạo phiếu hủy (status=NEW, refCode=originalCode, refType=DOCUMENT_CANCEL)
+        createCancelDocument(context, Set.of(originalHeader.getId()), "cancel");
+
+        // 3. Tìm phiếu hủy vừa tạo theo refCode + refType
+        InvHeader cancelHeader = repo.findByCompanyIdAndRefCodeAndRefType(
+                context.getCompanyId(),
+                originalCode,
+                ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
+        ).orElseThrow(() -> new BusinessException(ValidationCode.inv_header_validate_not_found));
+
+        // 4. Approve ngay — đảo ngược tồn kho + set cancel document status=1
+        InvHeaderDTO cancelDTO = getById(context, cancelHeader.getId());
+        processSyncForPos(context, cancelDTO, ApplicationConstants.STATUS_NEW);
+
+        // 5. Cập nhật phiếu gốc → status = CANCELLED (4)
+        repo.updateStatus(context.getCompanyId(), Set.of(originalHeader.getId()), ApplicationConstants.STATUS_CANCELLED);
+
+        log.info("---> InvHeaderService.createAndApproveCancelDocumentForPos() ---> Cancel approved. cancelId={}, originalId={}, refCode={}",
+                cancelHeader.getId(), originalHeader.getId(), originalCode);
+    }
+
     @Transactional
     public InvHeader createInvHeaderForPos(RequestContext context,
                                            InvHeaderDTO headerDTO,

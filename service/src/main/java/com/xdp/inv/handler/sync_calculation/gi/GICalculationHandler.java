@@ -10,6 +10,7 @@ import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
@@ -24,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.sql.Connection;
 import java.util.*;
@@ -426,10 +428,16 @@ public class GICalculationHandler
             ItemWarehouseDTO itemWarehouseDTO,
             BigDecimal qty
     ) {
-        BigDecimal onHand = Optional.ofNullable(itemWarehouseDTO.getOnHand()).orElse(BigDecimal.ZERO);
-        onHand = onHand.subtract(qty);
+        BigDecimal onHand = normalizeQuantity(
+                Optional.ofNullable(itemWarehouseDTO.getOnHand()).orElse(BigDecimal.ZERO)
+        );
+        BigDecimal remainingOnHand = onHand.subtract(normalizeQuantity(qty));
 
-        itemWarehouseDTO.setOnHand(onHand);
+        if (remainingOnHand.signum() < 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
+        }
+
+        itemWarehouseDTO.setOnHand(normalizeQuantity(remainingOnHand));
         updateItemWarehouseQuantity(itemWarehouseDTO);
     }
 
@@ -455,8 +463,7 @@ public class GICalculationHandler
                 tran.setUnitCost(
                         totalAmount.divide(
                                 qty,
-                                6,
-                                RoundingMode.HALF_UP
+                                MathContext.DECIMAL128
                         )
                 );
             }
@@ -1087,19 +1094,34 @@ public class GICalculationHandler
     }
 
     private void updateItemWarehouseQuantity(ItemWarehouseDTO itemWarehouseDTO) {
-        BigDecimal onHand = Optional.ofNullable(itemWarehouseDTO.getOnHand())
-                .orElse(BigDecimal.ZERO);
+        BigDecimal onHand = normalizeQuantity(
+                Optional.ofNullable(itemWarehouseDTO.getOnHand()).orElse(BigDecimal.ZERO)
+        );
 
-        BigDecimal allocatedSo = Optional.ofNullable(itemWarehouseDTO.getAllocatedSo())
-                .orElse(BigDecimal.ZERO);
+        BigDecimal allocatedSo = normalizeQuantity(
+                Optional.ofNullable(itemWarehouseDTO.getAllocatedSo()).orElse(BigDecimal.ZERO)
+        );
 
-        BigDecimal allocatedGi = Optional.ofNullable(itemWarehouseDTO.getAllocatedGi())
-                .orElse(BigDecimal.ZERO);
+        BigDecimal allocatedGi = normalizeQuantity(
+                Optional.ofNullable(itemWarehouseDTO.getAllocatedGi()).orElse(BigDecimal.ZERO)
+        );
 
-        BigDecimal allocated = allocatedSo.add(allocatedGi);
+        BigDecimal allocated = normalizeQuantity(allocatedSo.add(allocatedGi));
+        BigDecimal available = onHand.subtract(allocated);
 
+        if (available.signum() < 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
+        }
+
+        itemWarehouseDTO.setOnHand(onHand);
+        itemWarehouseDTO.setAllocatedSo(allocatedSo);
+        itemWarehouseDTO.setAllocatedGi(allocatedGi);
         itemWarehouseDTO.setAllocated(allocated);
-        itemWarehouseDTO.setAvailable(onHand.subtract(allocated));
+        itemWarehouseDTO.setAvailable(normalizeQuantity(available));
+    }
+
+    private static BigDecimal normalizeQuantity(BigDecimal value) {
+        return value == null || value.signum() == 0 ? BigDecimal.ZERO : value;
     }
 
     private void updateAllocationState(ItemWarehouseAllocationDTO allocation) {

@@ -113,6 +113,7 @@ public class Involve extends BaseEntity<Long> {
         List<Involve> involves = new ArrayList<>();
         users.forEach((user, info) -> {
             involves.add(Involve.builder()
+                    .id(SnowflakeId.getInstance().nextId())
                     .createDate(context.getRequestTime())
                     .entity(entity)
                     .companyId(context.getCompanyId())

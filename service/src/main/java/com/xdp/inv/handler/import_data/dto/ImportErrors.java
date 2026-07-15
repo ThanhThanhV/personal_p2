@@ -40,10 +40,23 @@ public class ImportErrors {
                 .add(buildMessage(field, code));
     }
 
+    public void addTransaction(Long transactionId, String field, ApplicationConstants.ValidationCode code, Object... args) {
+        transactions
+                .computeIfAbsent(transactionId, k -> new ArrayList<>())
+                .add(buildMessage(field, code, args));
+    }
+
     private InfoMessageDTO buildMessage(String field, ApplicationConstants.ValidationCode code) {
         return InfoMessageDTO.builder()
                 .field(field)
                 .message(MessageContext.getMessage(code.getMsg()))
+                .build();
+    }
+
+    private InfoMessageDTO buildMessage(String field, ApplicationConstants.ValidationCode code, Object... args) {
+        return InfoMessageDTO.builder()
+                .field(field)
+                .message(MessageContext.getMessage(code.getMsg(), args))
                 .build();
     }
 
