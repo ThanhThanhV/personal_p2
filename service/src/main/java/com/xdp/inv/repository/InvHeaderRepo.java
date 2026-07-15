@@ -1272,7 +1272,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LEFT JOIN scm_inv_service.lot_history lh
                     ON lh.inv_header_id = ih.id
                     AND lh.item_code = it.item_code
-                    AND lh.lot_master_id = it.lot_code
+                    AND lh.lot_code = it.lot_code
                     AND lh.action = 'GR'
                     AND lh.company_id = :cid
                 WHERE ih.company_id = :cid
@@ -1326,7 +1326,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LEFT JOIN scm_inv_service.lot_history lth
                     ON lth.inv_header_id = ih.id
                     AND lth.item_code = it.item_code
-                    AND lth.lot_master_id = lt.lot_code
+                    AND lth.lot_code = lt.lot_code
                     AND lth."action" = 'GI'
                     AND lth.company_id = :cid
                 LEFT JOIN LATERAL (
@@ -1396,7 +1396,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LEFT JOIN LATERAL (
                     SELECT lh1.unit_cost
                     FROM scm_inv_service.lot_history lh1
-                    WHERE lh1.lot_master_id = it.lot_code
+                    WHERE lh1.lot_code = it.lot_code
                       AND lh1.item_code       = it.item_code
                       AND lh1.trans_date   <= ih.trans_date
                       AND lh1.company_id   = :cid
@@ -1912,6 +1912,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             lt.site_code,
                             lt.warehouse_code,
                             lt.location_code,
+                            it.item_id,
+                            lt.lot_id,
+                            lt.site_id,
+                            lt.warehouse_id,
+                            lt.location_id,
                             i2.pricing_method,
                             lth.command,
                             lt.quantity,
@@ -1957,7 +1962,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         LEFT JOIN LATERAL (
                             SELECT lh1.unit_cost
                             FROM scm_inv_service.lot_history lh1
-                            WHERE lh1.lot_master_id = it.lot_code
+                            WHERE lh1.lot_code = it.lot_code
                               AND lh1.item_code = it.item_code
                               AND lh1.trans_date <= ih.trans_date
                               AND lh1.company_id = :companyId
