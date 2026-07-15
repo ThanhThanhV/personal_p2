@@ -64,9 +64,10 @@ public class DoDetails extends PersistableEntity<Long> {
     private Long storeInvOrgId; // khu vực lưu trữ
     private Long segmentValueId; // trung tam luu tru
 
-    private String workOderError; // luồng xử lý
-    private String arError; // luồng xử lý
-    private String warehouseError; // luồng
+    private String warehouseError; // lỗi luồng xuất kho
+    private String invoiceError;   // lỗi luồng hóa đơn
+    private String paymentError;   // lỗi luồng thanh toán (AR)
+    private String bomError;       // lỗi luồng BOM/work order
 
     public static DoDetails of(Long cid, String uid, DoDetailsDTO doDetailsDTO) {
         DoDetails doDetails = DoDetails.builder()
@@ -85,7 +86,10 @@ public class DoDetails extends PersistableEntity<Long> {
                 .price(doDetailsDTO.getPrice())
                 .taxId(doDetailsDTO.getTaxId())
                 .taxCode(doDetailsDTO.getTaxCode())
-                .arError(doDetailsDTO.getArError())
+                .warehouseError(doDetailsDTO.getWarehouseError())
+                .invoiceError(doDetailsDTO.getInvoiceError())
+                .paymentError(doDetailsDTO.getPaymentError())
+                .bomError(doDetailsDTO.getBomError())
                 .totalPrice(doDetailsDTO.getTotalPrice())
                 .doId(doDetailsDTO.getDoId())
                 .invOrgId(doDetailsDTO.getInvOrgId())
