@@ -5,6 +5,7 @@ import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
@@ -46,6 +47,10 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         return StaticContextAccessor.getBean(ItemExchangeService.class);
     }
 
+    protected PackagingResolverService packagingResolverService() {
+        return StaticContextAccessor.getBean(PackagingResolverService.class);
+    }
+
     @Setter
     @Getter
     private static class LocationDetails {
@@ -84,6 +89,13 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         }
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
+
+        ApplicationConstants.ValidationCode packagingError =
+                packagingResolverService().resolve(context, header.getTransaction(), record);
+        if (packagingError != null) {
+            handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId", packagingError);
+            return;
+        }
 
         // Resolve source location
         LocationDetails sourceDetails = new LocationDetails();
@@ -178,6 +190,10 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
             targetTransaction.setItemName(srcTransaction.getItemName());
             targetTransaction.setUnit(srcTransaction.getUnit());
             targetTransaction.setUnitBase(srcTransaction.getUnitBase());
+            targetTransaction.setItemPackagingId(srcTransaction.getItemPackagingId());
+            targetTransaction.setPackagingCode(srcTransaction.getPackagingCode());
+            targetTransaction.setPackagingBarcode(srcTransaction.getPackagingBarcode());
+            targetTransaction.setPackagingSelectionSource(srcTransaction.getPackagingSelectionSource());
             targetTransaction.setQuantity(srcTransaction.getQuantity());
             targetTransaction.setUnitCost(srcTransaction.getUnitCost());
             targetTransaction.setTotalAmount(srcTransaction.getTotalAmount());

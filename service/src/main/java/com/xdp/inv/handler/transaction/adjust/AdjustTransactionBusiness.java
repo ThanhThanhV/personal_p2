@@ -6,6 +6,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -53,6 +54,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         return StaticContextAccessor.getBean(ItemExchangeService.class);
     }
 
+    protected PackagingResolverService packagingResolverService() {
+        return StaticContextAccessor.getBean(PackagingResolverService.class);
+    }
+
     @Override
     protected void processRecord(
             RequestContext context,
@@ -81,6 +86,13 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
+
+        ApplicationConstants.ValidationCode packagingError =
+                packagingResolverService().resolve(context, header.getTransaction(), record);
+        if (packagingError != null) {
+            handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId", packagingError);
+            return;
+        }
 
         boolean ignoreUpdateLot = false;
 

@@ -32,12 +32,13 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(31, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(35, "?") + ")";
         sql.append("INSERT INTO {db_schema}.inv_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, inv_header_id, lot_code, item_code, site_code, warehouse_code, \n");
         sql.append("credit, debit, coa_id, sob_id, location_code, location_path, location_type, ref_id, ref_code, ref_header_code, quantity, \n");
-        sql.append("unit, unit_cost, total_amount, adjust_diff_amount, state, description) \n");
+        sql.append("unit, item_packaging_id, packaging_code, packaging_barcode, packaging_selection_source, \n");
+        sql.append("unit_cost, total_amount, adjust_diff_amount, state, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -49,7 +50,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 UPDATE {db_schema}.inv_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, lot_code = ?, item_code = ?, \s
                 site_code = ?, warehouse_code = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, location_code = ?, location_path = ?, location_type = ?, \s
-                ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?, unit_cost = ?,
+                ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?,
+                item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
                 total_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -112,11 +114,15 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         ps.setObject(24, DbSanitizer.clean(dto.getRefHeaderCode()));
         ps.setObject(25, dto.getQuantity());
         ps.setObject(26, DbSanitizer.clean(dto.getUnit()));
-        ps.setObject(27, dto.getUnitCost());
-        ps.setObject(28, dto.getTotalAmount());
-        ps.setObject(29, dto.getAdjustDiffAmount());
-        ps.setObject(30, DbSanitizer.clean(dto.getState()));
-        ps.setObject(31, DbSanitizer.clean(dto.getDescription()));
+        ps.setObject(27, dto.getItemPackagingId());
+        ps.setObject(28, DbSanitizer.clean(dto.getPackagingCode()));
+        ps.setObject(29, DbSanitizer.clean(dto.getPackagingBarcode()));
+        ps.setObject(30, DbSanitizer.clean(dto.getPackagingSelectionSource()));
+        ps.setObject(31, dto.getUnitCost());
+        ps.setObject(32, dto.getTotalAmount());
+        ps.setObject(33, dto.getAdjustDiffAmount());
+        ps.setObject(34, DbSanitizer.clean(dto.getState()));
+        ps.setObject(35, DbSanitizer.clean(dto.getDescription()));
     }
 
     private void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
@@ -142,13 +148,17 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         ps.setObject(18, DbSanitizer.clean(dto.getRefHeaderCode()));
         ps.setObject(19, dto.getQuantity());
         ps.setObject(20, DbSanitizer.clean(dto.getUnit()));
-        ps.setObject(21, dto.getUnitCost());
-        ps.setObject(22, dto.getTotalAmount());
-        ps.setObject(23, dto.getAdjustDiffAmount());
-        ps.setObject(24, DbSanitizer.clean(dto.getState()));
-        ps.setObject(25, DbSanitizer.clean(dto.getDescription()));
-        ps.setObject(26, context.getCompanyId());
-        ps.setObject(27, dto.getId());
+        ps.setObject(21, dto.getItemPackagingId());
+        ps.setObject(22, DbSanitizer.clean(dto.getPackagingCode()));
+        ps.setObject(23, DbSanitizer.clean(dto.getPackagingBarcode()));
+        ps.setObject(24, DbSanitizer.clean(dto.getPackagingSelectionSource()));
+        ps.setObject(25, dto.getUnitCost());
+        ps.setObject(26, dto.getTotalAmount());
+        ps.setObject(27, dto.getAdjustDiffAmount());
+        ps.setObject(28, DbSanitizer.clean(dto.getState()));
+        ps.setObject(29, DbSanitizer.clean(dto.getDescription()));
+        ps.setObject(30, context.getCompanyId());
+        ps.setObject(31, dto.getId());
     }
 
     public StringBuilder getUpdateSqlByLot() {

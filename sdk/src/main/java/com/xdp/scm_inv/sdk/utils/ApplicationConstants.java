@@ -948,6 +948,81 @@ public class ApplicationConstants extends Constants {
         private final String partitionColumn;
     }
 
+    /** Cấp đóng gói vật lý của hàng hóa trong WMS. */
+    @Getter
+    @AllArgsConstructor
+    public enum PackagingType {
+        EACH("Đơn vị lẻ nhỏ nhất của hàng hóa"),
+        INNER("Bao gói trung gian nằm bên trong thùng lớn"),
+        CASE("Thùng, hộp hoặc bao dùng để nhập và xuất hàng"),
+        PALLET("Pallet dùng để gom nhiều thùng hoặc nhiều đơn vị hàng");
+        private final String description;
+        public static boolean isValid(String value) {
+            return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
+        }
+    }
+
+    /** Nguồn hình thành barcode của quy cách đóng gói. */
+    @Getter
+    @AllArgsConstructor
+    public enum PackagingBarcodeSource {
+        MANUFACTURER("Barcode do nhà sản xuất in sẵn trên sản phẩm hoặc bao bì"),
+        SUPPLIER("Barcode do nhà cung cấp cấp và gửi kèm hàng hóa"),
+        INTERNAL("Barcode nội bộ do hệ thống doanh nghiệp tự sinh");
+        private final String description;
+        public static boolean isValid(String value) {
+            return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
+        }
+    }
+
+    /** Chuẩn mã barcode được sử dụng để in hoặc quét. */
+    @Getter
+    @AllArgsConstructor
+    public enum PackagingBarcodeType {
+        EAN13("Barcode 13 chữ số thường dùng cho hàng bán lẻ"),
+        UPC("Barcode sản phẩm phổ biến tại thị trường Bắc Mỹ"),
+        GTIN14("Mã thương phẩm toàn cầu 14 chữ số cho cấp bao gói"),
+        ITF14("Dạng barcode in trên thùng carton, biểu diễn GTIN-14"),
+        CODE128("Barcode linh hoạt, phù hợp cho mã quản lý nội bộ"),
+        QR("Mã hai chiều có thể chứa nhiều thông tin"),
+        OTHER("Chuẩn barcode khác chưa được liệt kê");
+        private final String description;
+        public static boolean isValid(String value) {
+            return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
+        }
+    }
+
+    /** Đơn vị dùng để khai báo dài, rộng và cao của quy cách. */
+    @Getter
+    @AllArgsConstructor
+    public enum PackagingDimensionUom {
+        MM("Milimét"), CM("Centimét"), M("Mét");
+        private final String description;
+        public static boolean isValid(String value) {
+            return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
+        }
+    }
+
+    /** Đơn vị dùng để khai báo khối lượng tịnh và cả bì. */
+    @Getter
+    @AllArgsConstructor
+    public enum PackagingWeightUom {
+        G("Gam"), KG("Kilôgam"), T("Tấn"), LB("Pao");
+        private final String description;
+        public static boolean isValid(String value) {
+            return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
+        }
+    }
+
+    /** Nguồn xác định quy cách trên một dòng giao dịch kho. */
+    public enum PackagingSelectionSource {
+        MANUAL,
+        BARCODE,
+        DEFAULT,
+        AUTO_UNIQUE,
+        NONE
+    }
+
     @Getter
     public enum KeyMapper {
         id("id"), code("code"), states("states"), isInit("isInit"), isComplete("isComplete"), to("to"), subject("subject"), content("content"), title("title"),
@@ -1352,6 +1427,39 @@ public class ApplicationConstants extends Constants {
         trans_code_not_found("4101", "trans_code_not_found", "trans_code_not_found"),
         account_type_not_found("4102", "account_type_not_found", "account_type_not_found"),
         code_exists("4103", "code_exists", "code_exists"),
+
+        // Item Packaging import validation codes
+        item_packaging_import_id_required("12001", "item_packaging.import.id.required", "item_packaging.import.id.required"),
+        item_packaging_import_id_duplicate("12002", "item_packaging.import.id.duplicate", "item_packaging.import.id.duplicate"),
+        item_packaging_import_code_duplicate("12003", "item_packaging.import.code.duplicate", "item_packaging.import.code.duplicate"),
+        item_packaging_import_barcode_duplicate("12004", "item_packaging.import.barcode.duplicate", "item_packaging.import.barcode.duplicate"),
+        item_packaging_import_create_only_exists("12005", "item_packaging.import.create_only.exists", "item_packaging.import.create_only.exists"),
+        item_packaging_import_update_only_not_found("12006", "item_packaging.import.update_only.not_found", "item_packaging.import.update_only.not_found"),
+        item_packaging_barcode_exists("12007", "item_packaging.validate.barcode.exists", "item_packaging.validate.barcode.exists"),
+        item_packaging_item_not_found("12008", "item_packaging.validate.item.not_found", "item_packaging.validate.item.not_found"),
+        item_packaging_default_receiving_duplicate("12009", "item_packaging.validate.default_receiving.duplicate", "item_packaging.validate.default_receiving.duplicate"),
+        item_packaging_default_picking_duplicate("12010", "item_packaging.validate.default_picking.duplicate", "item_packaging.validate.default_picking.duplicate"),
+        item_packaging_default_shipping_duplicate("12011", "item_packaging.validate.default_shipping.duplicate", "item_packaging.validate.default_shipping.duplicate"),
+        item_packaging_item_code_required("12012", "item_packaging.validate.item_code.required", "item_packaging.validate.item_code.required"),
+        item_packaging_uom_required("12013", "item_packaging.validate.uom.required", "item_packaging.validate.uom.required"),
+        item_packaging_type_required("12014", "item_packaging.validate.type.required", "item_packaging.validate.type.required"),
+        item_packaging_barcode_source_required("12015", "item_packaging.validate.barcode_source.required", "item_packaging.validate.barcode_source.required"),
+        item_packaging_barcode_type_required("12016", "item_packaging.validate.barcode_type.required", "item_packaging.validate.barcode_type.required"),
+        item_packaging_type_invalid("12017", "item_packaging.validate.type.invalid", "item_packaging.validate.type.invalid"),
+        item_packaging_barcode_source_invalid("12018", "item_packaging.validate.barcode_source.invalid", "item_packaging.validate.barcode_source.invalid"),
+        item_packaging_barcode_type_invalid("12019", "item_packaging.validate.barcode_type.invalid", "item_packaging.validate.barcode_type.invalid"),
+        item_packaging_external_barcode_required("12020", "item_packaging.validate.external_barcode.required", "item_packaging.validate.external_barcode.required"),
+        item_packaging_uom_exchange_not_found("12021", "item_packaging.validate.uom_exchange.not_found", "item_packaging.validate.uom_exchange.not_found"),
+        item_packaging_dimension_incomplete("12022", "item_packaging.validate.dimension.incomplete", "item_packaging.validate.dimension.incomplete"),
+        item_packaging_dimension_positive("12023", "item_packaging.validate.dimension.positive", "item_packaging.validate.dimension.positive"),
+        item_packaging_dimension_uom_invalid("12024", "item_packaging.validate.dimension_uom.invalid", "item_packaging.validate.dimension_uom.invalid"),
+        item_packaging_weight_uom_invalid("12025", "item_packaging.validate.weight_uom.invalid", "item_packaging.validate.weight_uom.invalid"),
+        item_packaging_gross_weight_less_than_net("12026", "item_packaging.validate.gross_weight.less_than_net", "item_packaging.validate.gross_weight.less_than_net"),
+        item_packaging_weight_invalid("12027", "item_packaging.validate.weight.invalid", "item_packaging.validate.weight.invalid"),
+        item_packaging_transaction_not_found("12028", "item_packaging.transaction.not_found", "item_packaging.transaction.not_found"),
+        item_packaging_transaction_item_mismatch("12029", "item_packaging.transaction.item.mismatch", "item_packaging.transaction.item.mismatch"),
+        item_packaging_transaction_uom_mismatch("12030", "item_packaging.transaction.uom.mismatch", "item_packaging.transaction.uom.mismatch"),
+        item_packaging_transaction_barcode_mismatch("12031", "item_packaging.transaction.barcode.mismatch", "item_packaging.transaction.barcode.mismatch"),
         ;
 
 
@@ -1367,6 +1475,22 @@ public class ApplicationConstants extends Constants {
 
         ValidationCode(String msg) {
             this.msg = msg;
+        }
+    }
+
+    /** Chế độ xử lý khi import master data quy cách đóng gói. */
+    @Getter
+    @AllArgsConstructor
+    public enum PackagingImportMode {
+        CREATE_ONLY("Chỉ tạo mới; code đã tồn tại sẽ báo lỗi"),
+        UPDATE_ONLY("Chỉ cập nhật; code chưa tồn tại sẽ báo lỗi"),
+        UPSERT("Code đã tồn tại thì cập nhật, chưa tồn tại thì tạo mới");
+        private final String description;
+        public static PackagingImportMode fromValue(String value) {
+            return Arrays.stream(values())
+                    .filter(v -> v.name().equalsIgnoreCase(value))
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(ValidationCode.request_invalid));
         }
     }
 

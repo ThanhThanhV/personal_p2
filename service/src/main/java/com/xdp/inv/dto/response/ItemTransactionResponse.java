@@ -93,6 +93,14 @@ public interface ItemTransactionResponse {
      */
     String getUnit();
 
+    Long getItemPackagingId();
+
+    String getPackagingCode();
+
+    String getPackagingBarcode();
+
+    String getPackagingSelectionSource();
+
     /**
      * Lấy đơn giá
      */

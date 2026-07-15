@@ -87,6 +87,14 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String unit;
 
+    Long itemPackagingId;
+
+    String packagingCode;
+
+    String packagingBarcode;
+
+    String packagingSelectionSource;
+
     BigDecimal unitCost;
 
     // Total amount = unitCost * quantity
@@ -153,6 +161,10 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .refId(transactionDTO.getId())
                 .quantity(transactionDTO.getQuantity())
                 .unit(transactionDTO.getUnit())
+                .itemPackagingId(transactionDTO.getItemPackagingId())
+                .packagingCode(transactionDTO.getPackagingCode())
+                .packagingBarcode(transactionDTO.getPackagingBarcode())
+                .packagingSelectionSource(transactionDTO.getPackagingSelectionSource())
                 .unitCost(transactionDTO.getUnitCost())
                 .totalAmount(transactionDTO.getTotalAmount())
                 .state(transactionDTO.getState())
@@ -181,6 +193,10 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
         this.unit = dto.getUnit();
+        this.itemPackagingId = dto.getItemPackagingId();
+        this.packagingCode = dto.getPackagingCode();
+        this.packagingBarcode = dto.getPackagingBarcode();
+        this.packagingSelectionSource = dto.getPackagingSelectionSource();
         this.unitCost = dto.getUnitCost();
         this.totalAmount = dto.getTotalAmount();
         this.state = dto.getState();
