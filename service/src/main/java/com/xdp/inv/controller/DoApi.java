@@ -124,8 +124,7 @@ public class DoApi {
             @RequestBody List<Long> doIds
     ) {
         try {
-            posService.approve(cid, uid, doIds);
-            return ResponseUtils.handlerSuccess("Approved successfully");
+            return ResponseUtils.handlerSuccess(posService.approve(cid, uid, doIds));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
