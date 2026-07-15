@@ -15,7 +15,6 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.pos.*;
-import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +34,7 @@ import java.util.stream.Collectors;
  * <p>
  * Cập nhật trạng thái DoHeader qua Spring ApplicationEvent (PosStatusEvent):
  * - Publish event TRONG transaction → @TransactionalEventListener(AFTER_COMPLETION)
- *   fire SAU khi TX commit/rollback → không double-connection pool.
+ * fire SAU khi TX commit/rollback → không double-connection pool.
  * - SUCCESS event publish cuối try block → fire sau commit.
  * - ERROR event publish trong catch block → fire sau rollback.
  */
@@ -208,6 +207,9 @@ public class PosInvService {
                 .stream()
                 .collect(Collectors.toMap(Category::getId, Function.identity()));
 
+        // Validate toàn bộ trước khi map — gom hết lỗi cùng lúc
+        validateGoodsGroupAccounts(items, itemMap, goodsGroupCategoryMap, ignoredGoodsTypeIds, doHeaderDTO.getBillId());
+
         return items.stream()
                 .filter(detail -> !Boolean.TRUE.equals(detail.getGift())) // bỏ quà tặng (không tính kho)
                 .filter(detail -> {
@@ -219,14 +221,14 @@ public class PosInvService {
                     InvTransactionDTO txDTO = new InvTransactionDTO();
                     txDTO.setCompanyId(companyId);
                     txDTO.setId(SnowflakeId.getInstance().nextId());
-                    
+
                     Item item = itemMap.get(detail.getItemId());
                     if (item != null) {
                         txDTO.setItemCode(item.getCode());
                     }
-                    
+
                     txDTO.setQuantity(detail.getQuantity());
-                    
+
                     Warehouse warehouse = warehouseMap.get(detail.getInvOrganizationId());
                     if (warehouse != null) {
                         txDTO.setWarehouseCode(warehouse.getCode());
@@ -234,13 +236,9 @@ public class PosInvService {
                         txDTO.setSiteCode(warehouse.getSiteCode());
                     }
 
-                    if (item != null && item.getGoodsGroupId() != null) {
-                        Category goodsGroupCategory = goodsGroupCategoryMap.get(item.getGoodsGroupId());
-                        if (goodsGroupCategory != null) {
-                            txDTO.setDebit(goodsGroupCategory.getCogsAccount()); // Nợ Tài khoản giá vốn
-                            txDTO.setCredit(goodsGroupCategory.getAccountId()); // Có Tài khoản kho
-                        }
-                    }
+                    Category goodsGroupCategory = goodsGroupCategoryMap.get(item.getGoodsGroupId());
+                    txDTO.setDebit(goodsGroupCategory.getCogsAccount()); // Nợ Tài khoản giá vốn
+                    txDTO.setCredit(goodsGroupCategory.getAccountId()); // Có Tài khoản kho
 
                     txDTO.setUnit(detail.getConvertUnitCode());
                     txDTO.setUnitCost(detail.getUnitPrice() != null ? detail.getUnitPrice() : BigDecimal.ZERO);
@@ -249,6 +247,61 @@ public class PosInvService {
                     return txDTO;
                 })
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Validate tài khoản kế toán cho toàn bộ item trước khi xử lý.
+     * Gom tất cả lỗi của mọi item/nhóm hàng rồi ném một lần — không dừng sớm.
+     */
+    private void validateGoodsGroupAccounts(
+            List<DoDetailsDTO> details,
+            Map<Long, Item> itemMap,
+            Map<Long, Category> goodsGroupCategoryMap,
+            Set<Long> ignoredGoodsTypeIds,
+            String billId
+    ) {
+        StringBuilder errors = new StringBuilder();
+        int line = 0;
+
+        for (DoDetailsDTO detail : details) {
+            line++;
+            if (Boolean.TRUE.equals(detail.getGift())) continue;
+
+            Long itemId = detail.getItemId();
+            Item item = itemMap.get(itemId);
+
+            if (item == null) {
+                errors.append(String.format("[Dòng %d] Không tìm thấy hàng hóa itemId=%s trong hệ thống kho.%n", line, itemId));
+                continue;
+            }
+
+            Long goodsTypeId = item.getGoodsTypeId();
+            if (goodsTypeId != null && ignoredGoodsTypeIds.contains(goodsTypeId)) continue; // loại hàng bỏ qua kho
+
+            Long goodsGroupId = item.getGoodsGroupId();
+            if (goodsGroupId == null) {
+                errors.append(String.format("[Dòng %d] Hàng hóa itemId=%s chưa được gán nhóm hàng hóa (goodsGroup) — không xác định được tài khoản kế toán.%n", line, itemId));
+                continue;
+            }
+
+            Category goodsGroup = goodsGroupCategoryMap.get(goodsGroupId);
+            if (goodsGroup == null) {
+                errors.append(String.format("[Dòng %d] Không tìm thấy nhóm hàng hóa goodsGroupId=%s của hàng hóa itemId=%s.%n", line, goodsGroupId, itemId));
+                continue;
+            }
+
+            String groupLabel = "Nhóm hàng '" + goodsGroup.getCode() + "' (id=" + goodsGroupId + ")";
+            if (goodsGroup.getCogsAccount() == null) {
+                errors.append(String.format("[Dòng %d] %s chưa cấu hình tài khoản giá vốn (cogsAccount). itemId=%s.%n", line, groupLabel, itemId));
+            }
+            if (goodsGroup.getAccountId() == null) {
+                errors.append(String.format("[Dòng %d] %s chưa cấu hình tài khoản kho (accountId). itemId=%s.%n", line, groupLabel, itemId));
+            }
+        }
+
+        if (!errors.isEmpty()) {
+            throw new BusinessException("Phiếu POS billId=" + billId + " có lỗi cấu hình tài khoản kế toán:\n" + errors.toString().stripTrailing());
+        }
     }
 
     /**
