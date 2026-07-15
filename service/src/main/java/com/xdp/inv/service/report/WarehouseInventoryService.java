@@ -395,6 +395,7 @@ public class WarehouseInventoryService {
     ) {
     }
 
+    @Transactional(readOnly = true)
     public List<InputReportsByAccountResponse> reportByAccount(Long companyId, InventoryReportFilter search) {
         LocalDateTime now = LocalDateTime.now();
         List<String> itemCodes = search.getItemCodes();
