@@ -2,6 +2,7 @@ package com.xdp.inv.job.job;
 
 import com.xdp.inv.job.core.AbstractApplicationJob;
 import com.xdp.inv.job.core.ApplicationJobContext;
+import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.job.service.business.PartitionMaintenanceService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
@@ -40,7 +41,8 @@ public class PartitionMaintenanceJob extends AbstractApplicationJob {
     @Override
     protected int doExecute(
             ApplicationJobContext context,
-            Long companyId
+            Long companyId,
+            JobRunRequest request
     ) {
         service.createMonthlyPartitions();
         return 0;

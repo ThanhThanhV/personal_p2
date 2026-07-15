@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.job.core.ApplicationJobContext;
 import com.xdp.inv.job.model.JobExecutionLog;
 import com.xdp.inv.job.repo.JobExecutionLogRepo;
+import com.xdp.lib.exceptions.BusinessException;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -39,27 +40,27 @@ public class JobExecutionLogService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void retrying(JobExecutionLog log, Exception e) {
-        log.markRetrying(e);
-        repo.save(log);
+    public void retrying(Long logId, Exception ex) {
+        JobExecutionLog log = repo.findById(logId).orElseThrow(() -> new BusinessException("JobExecutionLog not found: " + logId));
+        log.markRetrying(ex);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void success(JobExecutionLog log, int totalRecords) {
+    public void success(Long logId, int totalRecords) {
+        JobExecutionLog log = repo.findById(logId).orElseThrow(() -> new BusinessException("JobExecutionLog not found: " + logId));
         log.markSuccess(totalRecords);
-        repo.save(log);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void failed(JobExecutionLog log, Exception e) {
-        log.markFailed(e);
-        repo.save(log);
+    public void failed(Long logId, Exception ex) {
+        JobExecutionLog log = repo.findById(logId).orElseThrow(() -> new BusinessException("JobExecutionLog not found: " + logId));
+        log.markFailed(ex);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void skipped(JobExecutionLog log, String reason) {
+    public void skipped(Long logId, String reason) {
+        JobExecutionLog log = repo.findById(logId).orElseThrow(() -> new BusinessException("JobExecutionLog not found: " + logId));
         log.markSkipped(reason);
-        repo.save(log);
     }
 
     private String toJson(Object value) {
