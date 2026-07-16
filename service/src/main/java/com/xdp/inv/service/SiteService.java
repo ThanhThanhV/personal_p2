@@ -296,19 +296,17 @@ public class SiteService {
 
     @Transactional
     public void syncFromMasterData(RequestContext context, SiteDTO siteDTO) {
-        if (siteDTO.getId() == null) {
-            siteDTO.setId(SnowflakeId.getInstance().nextId());
-        }
-        Optional<Site> site = repo.findByCompanyIdAndId(context.getCompanyId(), siteDTO.getId());
-        if (site.isPresent()) {
-            site.get().updateSyncMD(context, siteDTO);
-        } else {
-            site = Optional.of(Site.syncFromMD(context, siteDTO));
-        }
-        repo.save(site.get());
+        // Lookup theo code (natural key SAP) — id snowflake md-service ≠ scm-inv nên không dùng id để match
+        Site site = repo.findByCompanyIdAndCode(context.getCompanyId(), siteDTO.getCode())
+                .map(existing -> {
+                    existing.updateSyncMD(context, siteDTO);
+                    return existing;
+                })
+                .orElseGet(() -> Site.syncFromMD(context, siteDTO));
+        repo.save(site);
 
         // Put vao cache
-        siteClient.putCache(context, List.of(site.get().toDTO()));
+        siteClient.putCache(context, List.of(site.toDTO()));
     }
 
     public static Map<String, Object> normalizeWarehouseConfig(Site site) {

@@ -86,7 +86,7 @@ public class Site extends PersistableEntity<Long> {
 
     public static Site syncFromMD(RequestContext context, SiteDTO dto) {
         return Site.builder()
-                .id(SnowflakeId.getInstance().nextId())
+                .id(Optional.ofNullable(dto.getId()).orElseGet(() -> SnowflakeId.getInstance().nextId()))
                 .code(dto.getCode())
                 .name(dto.getName())
                 .address(dto.getAddress())

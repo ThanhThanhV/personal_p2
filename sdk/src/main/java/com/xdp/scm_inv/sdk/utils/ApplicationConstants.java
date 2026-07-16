@@ -1245,7 +1245,6 @@ public class ApplicationConstants extends Constants {
         site_validate_required_name("4012", "site_validate_required_name", "site_validate_required_name"),
         site_validate_max_length_code("4013", "site_validate_max_length_code", "site_validate_max_length_code"),
         site_validate_max_length_name("4014", "site_validate_max_length_name", "site_validate_max_length_name"),
-        site_validate_lot_required("4015", "site_validate_lot_required", "site_validate_lot_required"),
 
         // Warehouse validation codes
         warehouse_not_in_site("4018", "warehouse_not_in_site", "warehouse_not_in_site"),
