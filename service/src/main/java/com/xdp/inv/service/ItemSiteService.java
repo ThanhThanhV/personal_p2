@@ -108,6 +108,21 @@ public class ItemSiteService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, ItemSiteDTO> getItemSiteDTOByIdsMap(
+            RequestContext context, Set<Long> siteIds, Set<Long> itemIds) {
+        boolean isCompany = configService.isCompany(context);
+        try (Stream<ItemSite> stream = itemSiteRepo.findByCompanyIdAndItemIdInAndSiteIdIn(
+                context.getCompanyId(), itemIds, siteIds)) {
+            return stream.map(entity -> com.xdp.lib.utils.MapperUtils.copy(entity, new ItemSiteDTO()))
+                    .collect(Collectors.toMap(
+                            dto -> buildKey(isCompany, dto),
+                            Function.identity(),
+                            (oldValue, newValue) -> oldValue
+                    ));
+        }
+    }
+
     private String buildKey(boolean isCompany, ItemSiteDTO dto) {
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)

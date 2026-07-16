@@ -180,7 +180,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, s.code, wh.maxLocationType, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
@@ -196,7 +196,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, s.code, wh.maxLocationType, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
@@ -212,7 +212,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, s.code, wh.maxLocationType, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
@@ -229,7 +229,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, s.code, wh.maxLocationType, wh.status
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.status
                 )
                 FROM Warehouse wh JOIN Site s ON s.id = wh.siteId
                 WHERE wh.companyId = :cid

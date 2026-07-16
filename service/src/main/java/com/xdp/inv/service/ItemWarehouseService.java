@@ -7,6 +7,7 @@ import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
@@ -478,6 +479,21 @@ public class ItemWarehouseService {
                     Function.identity(),
                     (oldVal, newVal) -> oldVal
             ));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByIdsMap(
+            RequestContext context, Set<Long> siteIds, Set<Long> warehouseIds, Set<Long> itemIds) {
+        try (Stream<ItemWarehouse> stream = itemWarehouseRepo
+                .findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
+                        context.getCompanyId(), itemIds, warehouseIds, siteIds)) {
+            return stream.map(entity -> MapperUtils.copy(entity, new ItemWarehouseDTO()))
+                    .collect(Collectors.toMap(
+                            this::buildItemWarehouseKey,
+                            Function.identity(),
+                            (oldValue, newValue) -> oldValue
+                    ));
         }
     }
 

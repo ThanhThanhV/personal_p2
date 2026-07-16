@@ -205,12 +205,31 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    public BigDecimal convertQuantity(RequestContext context, Long itemId, String fromUnit, String toUnit, BigDecimal quantity) {
+        if (quantity == null || quantity.compareTo(BigDecimal.ZERO) <= 0 || isSameUnit(fromUnit, toUnit)) {
+            return quantity == null ? BigDecimal.ZERO : quantity;
+        }
+        ItemDTO itemDTO = getItemWithExchanges(context, itemId)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
+        return convertQuantityCore(itemId, fromUnit, toUnit, quantity, itemDTO);
+    }
+
+    @Transactional(readOnly = true)
     public BigDecimal convertQuantity(RequestContext context,
                                       String itemCode,
                                       String fromUnit,
                                       String toUnit,
                                       BigDecimal quantity,
                                       ItemDTO itemDTO) {
+        return convertQuantityCore(itemCode, fromUnit, toUnit, quantity, itemDTO);
+    }
+
+    private BigDecimal convertQuantityCore(
+            Object itemReference,
+            String fromUnit,
+            String toUnit,
+            BigDecimal quantity,
+            ItemDTO itemDTO) {
         if (quantity == null || quantity.compareTo(BigDecimal.ZERO) <= 0) {
             return BigDecimal.ZERO;
         }
@@ -220,7 +239,7 @@ public class ItemExchangeService {
         }
 
         if (itemDTO == null || itemDTO.getExchanges() == null) {
-            log.warn("itemDTO/exchanges is null for item: {}", itemCode);
+            log.warn("itemDTO/exchanges is null for item: {}", itemReference);
             return quantity;
         }
 
@@ -283,7 +302,7 @@ public class ItemExchangeService {
             }
         }
 
-        log.warn("No conversion rate found for item {} from {} to {}", itemCode, fromUnit, toUnit);
+        log.warn("No conversion rate found for item {} from {} to {}", itemReference, fromUnit, toUnit);
         return quantity;
     }
 

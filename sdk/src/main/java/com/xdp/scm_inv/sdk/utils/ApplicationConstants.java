@@ -1277,6 +1277,9 @@ public class ApplicationConstants extends Constants {
         inv_transaction_validate_not_found_check_row_warehouse_enough_available("9006", "inv_transaction.validate.not_found.check_row.warehouse.enough_available", "inv_transaction.validate.not_found.check_row.warehouse.enough_available"),
         inv_transaction_validate_not_found_check_row_header_used("9006", "inv_transaction.validate.not_found.check_row.header_used", "inv_transaction.validate.not_found.check_row.header_used"),
         inv_transaction_validate_not_found_check_row_has_invoice_ap("9007", "inv_transaction.validate.not_found.check_row.has_invoice_ap", "inv_transaction.validate.not_found.check_row.has_invoice_ap"),
+        inv_transaction_validate_not_blank_item_id("9010", "inv_transaction.validate.not_blank.item_id", "inv_transaction.validate.not_blank.item_id"),
+        inv_transaction_validate_not_blank_site_id("9011", "inv_transaction.validate.not_blank.site_id", "inv_transaction.validate.not_blank.site_id"),
+        inv_transaction_validate_not_blank_warehouse_id("9012", "inv_transaction.validate.not_blank.warehouse_id", "inv_transaction.validate.not_blank.warehouse_id"),
         inv_transaction_validate_invalid_avg_cost_negative("9100", "inv_transaction.validate.invalid.avg_cost.negative", "inv_transaction.validate.invalid.avg_cost.negative"),
         // Inv Accounting
         inv_accounting_validate_not_found_account("9200", "inv_accounting.validate.not_found.account", "inv_accounting.validate.not_found.account"),
@@ -1292,6 +1295,10 @@ public class ApplicationConstants extends Constants {
         warehouse_validate_invalid_type_no_children("11102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),
         warehouse_validate_invalid_type_exceeding_level("11103", "warehouse.validate.invalid.type.exceeding_level", "warehouse.validate.invalid.type.exceeding_level"),
         warehouse_validate_invalid_type_site_used("11104", "warehouse.validate.invalid.type.site_used", "warehouse.validate.invalid.type.site_used"),
+        item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
+        site_validate_not_found_id("11201", "site.validate.not_found.id", "site.validate.not_found.id"),
+        warehouse_validate_not_found_id("11202", "warehouse.validate.not_found.id", "warehouse.validate.not_found.id"),
+        warehouse_validate_not_equals_site_id("11203", "warehouse.validate.not_equals.site_id", "warehouse.validate.not_equals.site_id"),
         // Warehouse Location
         warehouse_location_validate_invalid_leaf("11105", "warehouse_location.validate.invalid.leaf", "warehouse_location.validate.invalid.leaf"),
         warehouse_location_validate_invalid_parent_has_stock("11106", "warehouse_location.validate.invalid.parent_has_stock", "warehouse_location.validate.invalid.parent_has_stock"),
@@ -1320,7 +1327,6 @@ public class ApplicationConstants extends Constants {
         site_validate_required_name("4012", "site_validate_required_name", "site_validate_required_name"),
         site_validate_max_length_code("4013", "site_validate_max_length_code", "site_validate_max_length_code"),
         site_validate_max_length_name("4014", "site_validate_max_length_name", "site_validate_max_length_name"),
-
         // Warehouse validation codes
         warehouse_not_in_site("4018", "warehouse_not_in_site", "warehouse_not_in_site"),
         warehouse_not_found_or_inactive("4019", "warehouse_not_found_or_inactive", "warehouse_not_found_or_inactive"),

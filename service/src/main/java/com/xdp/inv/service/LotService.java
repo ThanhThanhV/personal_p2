@@ -998,7 +998,9 @@ public class LotService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
-        LotMasterDTO lotMasterDTO = lotMasterDTOByMap.get(invTransaction.getRefId());
+        Long lotLookupId = invTransaction.getLotId() != null
+                ? invTransaction.getLotId() : invTransaction.getRefId();
+        LotMasterDTO lotMasterDTO = lotMasterDTOByMap.get(lotLookupId);
         if (ObjectUtils.isEmpty(lotMasterDTO)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
@@ -1055,7 +1057,7 @@ public class LotService {
         lotTransactionDTO.setTotalAmount(invTransaction.getTotalAmount()); // Mang di dieu chinh
         lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-        invTransaction.setLotCode(lotMasterDTO.getCode());
+        invTransaction.setLotId(lotMasterDTO.getId());
 
         if (remainQuantity.compareTo(BigDecimal.ZERO) > 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
@@ -1083,9 +1085,10 @@ public class LotService {
         List<LotMasterDTO> lotMasterDTOsBy = lotMasterDTOs.stream()
                 .filter(lot -> Optional.ofNullable(lot.getQuantity()).orElse(BigDecimal.ZERO)
                         .compareTo(BigDecimal.ZERO) > 0
-                        && Objects.equals(lot.getItemCode(), invTransaction.getItemCode())
-                        && Objects.equals(lot.getSiteCode(), invTransaction.getSiteCode())
-                        && Objects.equals(lot.getWarehouseCode(), invTransaction.getWarehouseCode()))
+                        && (invTransaction.getLotId() == null || Objects.equals(lot.getId(), invTransaction.getLotId()))
+                        && Objects.equals(lot.getItemId(), invTransaction.getItemId())
+                        && Objects.equals(lot.getSiteId(), invTransaction.getSiteId())
+                        && Objects.equals(lot.getWarehouseId(), invTransaction.getWarehouseId()))
                 .sorted(getComparatorBy(pricingMethod))
                 .toList();
 
@@ -1137,7 +1140,7 @@ public class LotService {
             lotTransactionDTO.setUnitBase(baseUnit);
             lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-            invTransaction.setLotCode(lot.getCode());
+            invTransaction.setLotId(lot.getId());
 
             BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost())
                     .orElse(BigDecimal.ZERO);

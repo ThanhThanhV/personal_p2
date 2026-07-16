@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync_calculation.gr;
 
 import com.xdp.inv.handler.ref_usage.RefUsagePoProcessor;
+import com.xdp.inv.dto.integration.RefUsagePoIdDTO;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
@@ -287,9 +288,6 @@ public class GRCalculationHandler
             InvHeaderDTO headerDTO,
             List<InvTransactionDTO> DTOs
     ) {
-        Set<String> itemCodes = DTOs.stream().map(InvTransactionDTO::getItemCode).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, itemCodes);
-
         processRefUsage(
                 context,
                 headerDTO,
@@ -297,9 +295,7 @@ public class GRCalculationHandler
                 ApplicationConstants.Application.scm_po_service,
                 this::validRefUsage,
                 dto -> {
-                    ItemDTO item = itemMap.get(dto.getItemCode());
-                    String targetItemCode = item != null ? item.getCode() : null;
-                    return RefUsagePoDTO.builder()
+                    return RefUsagePoIdDTO.builder()
                             // Nguon du lieu
                             .sourceType(ApplicationConstants.TransactionType.GR.getValue())
                             .sourceCode(dto.getRefHeaderCode())
@@ -308,7 +304,7 @@ public class GRCalculationHandler
                             .targetType(ApplicationConstants.TransactionType.INV_GR.getValue())
                             .targetCode(dto.getHeaderCode())
                             .targetTransId(dto.getId())
-                            .targetItemCode(targetItemCode)
+                            .targetItemId(dto.getItemId())
                             // Thong tin du lieu Dich
                             .quantity(dto.getQuantity())
                             .unit(dto.getUnit())

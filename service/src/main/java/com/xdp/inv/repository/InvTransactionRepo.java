@@ -627,6 +627,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     it.ref_header_code      AS targetCode,
                     it.id                   AS targetTransId,
                     'INV-GR'                AS targetType,
+                    item.id                 AS targetItemId,
                     item.code               AS targetItemCode,
                     it.unit                 AS unit,
                     it.quantity             AS quantity

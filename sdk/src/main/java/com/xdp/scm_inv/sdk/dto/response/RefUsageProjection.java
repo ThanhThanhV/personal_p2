@@ -20,6 +20,8 @@ public interface RefUsageProjection {
 
     String getTargetItemCode();
 
+    Long getTargetItemId();
+
     String getUnit();
 
     BigDecimal getQuantity();
