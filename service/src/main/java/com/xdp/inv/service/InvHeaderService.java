@@ -209,12 +209,8 @@ public class InvHeaderService {
 
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
 
-        Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(
-                context,
-                transType,
-                header,
-                request.getItem()
-        );
+        Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(
+                context, header, transType, request);
 
         dto.setId(header.getId());
         return new InvResponse().buildInfoResponse(dto, infoMessages);
@@ -341,14 +337,31 @@ public class InvHeaderService {
         entity = repo.save(entity);
 
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
-        Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(
-                context,
-                transType,
-                entity,
-                request.getItem()
-        );
+        Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(
+                context, entity, transType, request);
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
+    }
+
+    private Map<Long, List<InfoMessageDTO>> processV2Details(
+            RequestContext context,
+            InvHeader header,
+            String transType,
+            InvRequest request
+    ) {
+        if (ApplicationConstants.TransactionType.TRN.getValue()
+                .equalsIgnoreCase(header.getTransaction())) {
+            if (ObjectUtils.isEmpty(request.getLotItem())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+            }
+            return getTransactionProcessor().process(
+                    context, transType, header, request.getLotItem());
+        }
+        if (ObjectUtils.isEmpty(request.getItem())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+        return getTransactionProcessor().process(
+                context, transType, header, request.getItem());
     }
 
     /*public void updateSite(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {

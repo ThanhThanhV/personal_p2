@@ -93,7 +93,9 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Lô hàng transaction Điều chuyển dto")
     LotTransactionTransferDTO lotTransactionTransferDTO;
 
-    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, String lotCode,
+    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId,
+                             Long lotId, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                             String lotCode,
                              String itemCode, String itemName, String pricingMethod, String unitBase,
                              String siteCode, String warehouseCode, String locationCode, String locationType, String refCode, String refType, String unit,
                              BigDecimal quantity, BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
@@ -103,6 +105,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
         this.id = id;
         this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;
+        this.lotId = lotId;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.lotCode = lotCode;
         this.itemCode = itemCode;
         this.itemName = itemName;
@@ -127,7 +134,9 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     }
 
     // Co Total Amount de dieu chinh don gia
-    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, String lotCode,
+    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId,
+                             Long lotId, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                             String lotCode,
                              String itemCode, String itemName, String pricingMethod, String unitBase,
                              String siteCode, String warehouseCode, String locationCode, String locationType, String refCode, String refType, String unit,
                              BigDecimal quantity, BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
@@ -137,6 +146,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
         this.id = id;
         this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;
+        this.lotId = lotId;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.lotCode = lotCode;
         this.itemCode = itemCode;
         this.itemName = itemName;

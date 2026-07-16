@@ -212,24 +212,35 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getByCodes(RequestContext context, Set<String> codes) {
-        List<WarehouseDTO> results = new ArrayList<>();
+        List<WarehouseDTO> results = new ArrayList<>(getMapByCodes(context, codes).values());
+        fillSiteNames(context, results);
+        return results;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, WarehouseDTO> getMapByCodes(RequestContext context, Set<String> codes) {
+        Map<String, WarehouseDTO> results = new ConcurrentHashMap<>();
+        if (ObjectUtils.isEmpty(codes)) {
+            return results;
+        }
+
         Set<String> finds = new HashSet<>(codes);
         Map<String, WarehouseDTO> cached = warehouseClient.getMapByCodes(context, finds);
 
         if (ObjectUtils.isNotEmpty(cached)) {
-            results.addAll(cached.values());
+            results.putAll(cached);
             finds.removeAll(cached.keySet());
         }
 
         if (ObjectUtils.isEmpty(finds)) {
-            fillSiteNames(context, results);
             return results;
         }
 
         List<WarehouseDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
-        warehouseClient.putCache(context, missDTOs);
-        results.addAll(missDTOs);
-        fillSiteNames(context, results);
+        if (ObjectUtils.isNotEmpty(missDTOs)) {
+            warehouseClient.putCache(context, missDTOs);
+            missDTOs.forEach(dto -> results.put(dto.getCode(), dto));
+        }
         return results;
     }
 

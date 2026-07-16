@@ -1,46 +1,31 @@
 package com.xdp.inv.handler.import_data.transfer;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
-import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
-import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
-import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static com.xdp.inv.utils.MapUtils.add;
+import static com.xdp.inv.utils.MapUtils.resolve;
 
 @Slf4j
 @Component
 public class TransferImportHandler extends AbstractImportHandler {
-
-    @Autowired
-    private PackagingResolverService packagingResolverService;
-
-    @Autowired
-    private ItemRepo itemRepo;
-
-    @Autowired
-    private WarehouseLocationRepo warehouseLocationRepo;
-
-    @Autowired
-    private LotMasterRepo lotMasterRepo;
 
     @Override
     public ApplicationConstants.TransactionType getType() {
@@ -48,666 +33,334 @@ public class TransferImportHandler extends AbstractImportHandler {
     }
 
     @Override
-    public RefTransactionResponse initData(RequestContext context, List<InvHeaderDTO> headers) {
-        resolveIdsToCodesBeforeLoad(headers);
-        return super.initData(context, headers);
-    }
-
-    private void resolveIdsToCodesBeforeLoad(List<InvHeaderDTO> headers) {
-        Set<Long> itemIdsToResolve = new HashSet<>();
-        Set<Long> locationIdsToResolve = new HashSet<>();
-        Set<Long> lotIdsToResolve = new HashSet<>();
-
-        headers.forEach(dto -> {
-            if (dto.getTransactions() != null) {
-                dto.getTransactions().forEach(transaction -> {
-                    // Source Item
-                    if (ObjectUtils.isEmpty(transaction.getItemCode()) && transaction.getItemId() != null) {
-                        itemIdsToResolve.add(transaction.getItemId());
-                    }
-                    // Source Location
-                    if (ObjectUtils.isEmpty(transaction.getLocationCode()) && transaction.getLocationId() != null) {
-                        locationIdsToResolve.add(transaction.getLocationId());
-                    }
-                    // Source Lot (flat)
-                    if (ObjectUtils.isEmpty(transaction.getLotCode()) && transaction.getLotId() != null) {
-                        lotIdsToResolve.add(transaction.getLotId());
-                    }
-
-                    // Target location from data (flat)
-                    if (transaction.getData() != null) {
-                        Object toLocCodeVal = transaction.getData().get("toLocationCode");
-                        Object toLocIdVal = transaction.getData().get("toLocationId");
-                        if (ObjectUtils.isEmpty(toLocCodeVal) && toLocIdVal != null) {
-                            try {
-                                locationIdsToResolve.add(Long.parseLong(toLocIdVal.toString()));
-                            } catch (Exception ignored) {}
-                        }
-
-                        // Target location from nested lotTransactionTransferDTO in data
-                        Object transferObj = transaction.getData().get("lotTransactionTransferDTO");
-                        if (transferObj instanceof Map) {
-                            Map<?, ?> map = (Map<?, ?>) transferObj;
-                            Object tgtLocCode = map.get("locationCode");
-                            Object tgtLocId = map.get("locationId");
-                            if (ObjectUtils.isEmpty(tgtLocCode) && tgtLocId != null) {
-                                try {
-                                    locationIdsToResolve.add(Long.parseLong(tgtLocId.toString()));
-                                } catch (Exception ignored) {}
-                            }
-                        }
-                    }
-
-                    // Source and Target from nested lotTransactions
-                    if (transaction.getLotTransactions() != null) {
-                        transaction.getLotTransactions().forEach(lotTx -> {
-                            if (ObjectUtils.isEmpty(lotTx.getLotCode()) && lotTx.getLotId() != null) {
-                                lotIdsToResolve.add(lotTx.getLotId());
-                            }
-                            if (lotTx.getLotTransactionTransferDTO() != null) {
-                                if (lotTx.getLotTransactionTransferDTO().getLocationId() != null
-                                        && ObjectUtils.isEmpty(lotTx.getLotTransactionTransferDTO().getLocationCode())) {
-                                    locationIdsToResolve.add(lotTx.getLotTransactionTransferDTO().getLocationId());
-                                }
-                            }
-                        });
-                    }
-                });
-            }
-        });
-
-        Map<Long, String> itemIdToCodeMap = new HashMap<>();
-        if (!itemIdsToResolve.isEmpty()) {
-            itemRepo.findAllById(itemIdsToResolve).forEach(item -> {
-                itemIdToCodeMap.put(item.getId(), item.getCode());
-            });
-        }
-
-        Map<Long, String> locationIdToCodeMap = new HashMap<>();
-        if (!locationIdsToResolve.isEmpty()) {
-            warehouseLocationRepo.findAllById(locationIdsToResolve).forEach(loc -> {
-                locationIdToCodeMap.put(loc.getId(), loc.getCode());
-            });
-        }
-
-        Map<Long, String> lotIdToCodeMap = new HashMap<>();
-        if (!lotIdsToResolve.isEmpty()) {
-            lotMasterRepo.findAllById(lotIdsToResolve).forEach(lot -> {
-                lotIdToCodeMap.put(lot.getId(), lot.getCode());
-            });
-        }
-
-        // Populate Codes back to DTOs
-        headers.forEach(dto -> {
-            if (dto.getTransactions() != null) {
-                dto.getTransactions().forEach(transaction -> {
-                    if (ObjectUtils.isEmpty(transaction.getItemCode()) && transaction.getItemId() != null) {
-                        String code = itemIdToCodeMap.get(transaction.getItemId());
-                        if (code != null) transaction.setItemCode(code);
-                    }
-                    if (ObjectUtils.isEmpty(transaction.getLocationCode()) && transaction.getLocationId() != null) {
-                        String code = locationIdToCodeMap.get(transaction.getLocationId());
-                        if (code != null) transaction.setLocationCode(code);
-                    }
-                    if (ObjectUtils.isEmpty(transaction.getLotCode()) && transaction.getLotId() != null) {
-                        String code = lotIdToCodeMap.get(transaction.getLotId());
-                        if (code != null) transaction.setLotCode(code);
-                    }
-
-                    if (transaction.getData() != null) {
-                        Object toLocCodeVal = transaction.getData().get("toLocationCode");
-                        Object toLocIdVal = transaction.getData().get("toLocationId");
-                        if (ObjectUtils.isEmpty(toLocCodeVal) && toLocIdVal != null) {
-                            try {
-                                Long targetLocId = Long.parseLong(toLocIdVal.toString());
-                                String code = locationIdToCodeMap.get(targetLocId);
-                                if (code != null) {
-                                    transaction.getData().put("toLocationCode", code);
-                                }
-                            } catch (Exception ignored) {}
-                        }
-
-                        // Populate for nested lotTransactionTransferDTO in data
-                        Object transferObj = transaction.getData().get("lotTransactionTransferDTO");
-                        if (transferObj instanceof Map) {
-                            Map<String, Object> map = (Map<String, Object>) transferObj;
-                            Object tgtLocCode = map.get("locationCode");
-                            Object tgtLocId = map.get("locationId");
-                            if (ObjectUtils.isEmpty(tgtLocCode) && tgtLocId != null) {
-                                try {
-                                    Long targetLocId = Long.parseLong(tgtLocId.toString());
-                                    String code = locationIdToCodeMap.get(targetLocId);
-                                    if (code != null) {
-                                        map.put("locationCode", code);
-                                    }
-                                } catch (Exception ignored) {}
-                            }
-                        }
-                    }
-
-                    if (transaction.getLotTransactions() != null) {
-                        transaction.getLotTransactions().forEach(lotTx -> {
-                            if (ObjectUtils.isEmpty(lotTx.getLotCode()) && lotTx.getLotId() != null) {
-                                String code = lotIdToCodeMap.get(lotTx.getLotId());
-                                if (code != null) lotTx.setLotCode(code);
-                            }
-                            if (lotTx.getLotTransactionTransferDTO() != null
-                                    && ObjectUtils.isEmpty(lotTx.getLotTransactionTransferDTO().getLocationCode())
-                                    && lotTx.getLotTransactionTransferDTO().getLocationId() != null) {
-                                String code = locationIdToCodeMap.get(lotTx.getLotTransactionTransferDTO().getLocationId());
-                                if (code != null) lotTx.getLotTransactionTransferDTO().setLocationCode(code);
-                            }
-                        });
-                    }
-                });
-            }
-        });
+    protected List<? extends BaseTransactionDTO> getImportRecords(InvHeaderDTO header) {
+        return Optional.ofNullable(header.getLotTransactionDTOs()).orElseGet(List::of);
     }
 
     @Override
-    protected void processBusinessTransaction(
-            RequestContext context,
-            InvHeaderDTO header,
-            InvTransactionDTO transaction,
+    protected void initImportRecord(
+            RequestContext context, InvHeaderDTO header, BaseTransactionDTO record
+    ) {
+        LotTransactionDTO lot = (LotTransactionDTO) record;
+        lot.setCheckId(Optional.ofNullable(lot.getCheckId()).orElse(lot.getId()));
+        lot.setCompanyId(context.getCompanyId());
+        lot.setInvHeaderId(header.getId());
+        lot.setCreateBy(context.getRequester());
+        lot.setUpdateBy(context.getRequester());
+        lot.setCreateDate(context.getRequestTime());
+        lot.setModifiedDate(context.getRequestTime());
+        lot.setStatus(ApplicationConstants.STATUS_NEW);
+        lot.setNew(true);
+    }
+
+    @Override
+    protected void validateImportRecord(
+            InvHeaderDTO header, BaseTransactionDTO record,
             RefTransactionResponse response,
             ImportErrors errors
     ) {
-        Long checkId = transaction.getCheckId();
-
-        // 1. Validate quantity
-        BigDecimal quantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
-        if (quantity.compareTo(BigDecimal.ZERO) <= 0) {
-            errors.addTransaction(
-                    checkId,
-                    "quantity",
-                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity
-            );
-            return;
+        LotTransactionDTO lot = (LotTransactionDTO) record;
+        if (ObjectUtils.isEmpty(lot.getItemCode()) && lot.getItemId() == null) {
+            errors.addTransaction(lot.getCheckId(), "item",
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_item_code);
         }
-
-        // 2. Resolve Item
-        ItemDTO itemDTO = null;
-        if (ObjectUtils.isNotEmpty(transaction.getItemCode())) {
-            itemDTO = response.getItemDTOMap().get(transaction.getItemCode());
+        if (ObjectUtils.isEmpty(lot.getLotCode()) && lot.getLotId() == null) {
+            errors.addTransaction(lot.getCheckId(), "lot",
+                    ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
-        if (itemDTO == null && transaction.getItemId() != null) {
-            itemDTO = response.getItemDTOMap().values().stream()
-                    .filter(item -> Objects.equals(item.getId(), transaction.getItemId()))
-                    .findFirst()
-                    .orElse(null);
+        if (lot.getQuantity() == null || lot.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+            errors.addTransaction(lot.getCheckId(), "quantity",
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity);
         }
-        if (itemDTO == null) {
-            errors.addTransaction(
-                    checkId,
-                    "itemCode",
-                    ApplicationConstants.ValidationCode.item_validate_not_found
-            );
-            return;
-        }
-
-        // 3. Resolve source location
-        String sourceLocationCode = transaction.getLocationCode();
-        WarehouseLocationDTO sourceLocation = null;
-        if (ObjectUtils.isNotEmpty(sourceLocationCode)) {
-            sourceLocation = response.getWarehouseLocationDTOMap().get(sourceLocationCode);
-        }
-        if (sourceLocation == null && transaction.getLocationId() != null) {
-            sourceLocation = response.getWarehouseLocationDTOByIdMap().get(transaction.getLocationId());
-        }
-        if (sourceLocation == null) {
-            errors.addTransaction(
-                    checkId,
-                    "locationCode",
-                    ApplicationConstants.ValidationCode.data_not_found
-            );
-            return;
-        }
-
-        // 4. Resolve target location
-        String targetLocationCode = null;
-        Long targetLocationId = null;
-
-        // Collect from lotTransactions list first
-        if (transaction.getLotTransactions() != null) {
-            for (LotTransactionDTO lotTx : transaction.getLotTransactions()) {
-                if (lotTx.getLotTransactionTransferDTO() != null) {
-                    if (lotTx.getLotTransactionTransferDTO().getLocationCode() != null) {
-                        targetLocationCode = lotTx.getLotTransactionTransferDTO().getLocationCode();
-                    }
-                    if (lotTx.getLotTransactionTransferDTO().getLocationId() != null) {
-                        targetLocationId = lotTx.getLotTransactionTransferDTO().getLocationId();
-                    }
-                    if (targetLocationCode != null || targetLocationId != null) {
-                        break;
-                    }
-                }
-            }
-        }
-
-        // Fallback to data map (containing toLocationCode / toLocationId, or lotTransactionTransferDTO map)
-        if (targetLocationCode == null && targetLocationId == null && transaction.getData() != null) {
-            Object toLocVal = transaction.getData().get("toLocationCode");
-            if (toLocVal != null) {
-                targetLocationCode = toLocVal.toString();
-            }
-            Object toLocIdVal = transaction.getData().get("toLocationId");
-            if (toLocIdVal != null) {
-                try {
-                    targetLocationId = Long.parseLong(toLocIdVal.toString());
-                } catch (Exception ignored) {}
-            }
-
-            Object transferObj = transaction.getData().get("lotTransactionTransferDTO");
-            if (transferObj instanceof Map) {
-                Map<?, ?> map = (Map<?, ?>) transferObj;
-                Object tgtLocCode = map.get("locationCode");
-                if (tgtLocCode != null) targetLocationCode = tgtLocCode.toString();
-                Object tgtLocId = map.get("locationId");
-                if (tgtLocId != null) {
-                    try {
-                        targetLocationId = Long.parseLong(tgtLocId.toString());
-                    } catch (Exception ignored) {}
-                }
-            }
-        }
-
-        WarehouseLocationDTO targetLocation = null;
-        if (ObjectUtils.isNotEmpty(targetLocationCode)) {
-            targetLocation = response.getWarehouseLocationDTOMap().get(targetLocationCode);
-        }
-        if (targetLocation == null && targetLocationId != null) {
-            targetLocation = response.getWarehouseLocationDTOByIdMap().get(targetLocationId);
-        }
-        if (targetLocation == null) {
-            errors.addTransaction(
-                    checkId,
-                    "toLocationCode",
-                    ApplicationConstants.ValidationCode.data_not_found
-            );
-            return;
-        }
-
-        // Validate: No transfer from warehouse to location or vice versa
-        if (sourceLocation.getWarehouseCode() != null && targetLocation.getWarehouseCode() != null) {
-            boolean isSourceWarehouse = Objects.equals(sourceLocation.getWarehouseCode(), sourceLocation.getCode());
-            boolean isTargetWarehouse = Objects.equals(targetLocation.getWarehouseCode(), targetLocation.getCode());
-            if (isSourceWarehouse != isTargetWarehouse) {
-                errors.addTransaction(
-                        checkId,
-                        "locationCode",
-                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type
-                );
-                return;
-            }
-        }
-
-        // Validate packaging specifications
-        ApplicationConstants.ValidationCode packagingError =
-                packagingResolverService.resolve(context, header.getTransaction(), transaction);
-        if (packagingError != null) {
-            errors.addTransaction(
-                    checkId,
-                    "itemPackagingId",
-                    packagingError
-            );
-            return;
-        }
-
-        // 5. Resolve transferCode (refCode)
-        String transferCode = transaction.getRefCode();
-        if (ObjectUtils.isEmpty(transferCode)) {
-            transferCode = "TRANSFER_" + SnowflakeId.getInstance().nextId();
-            transaction.setRefCode(transferCode);
-        }
-
-        // 6. Update source transaction (current transaction object)
-        transaction.setSiteCode(sourceLocation.getSiteCode());
-        SiteDTO sourceSite = response.getSiteDTOMap().get(sourceLocation.getSiteCode());
-        if (sourceSite != null) {
-            transaction.setSiteId(sourceSite.getId());
-        }
-        transaction.setWarehouseCode(sourceLocation.getWarehouseCode());
-        WarehouseDTO sourceWarehouse = response.getWarehouseDTOMap().get(sourceLocation.getWarehouseCode());
-        if (sourceWarehouse != null) {
-            transaction.setWarehouseId(sourceWarehouse.getId());
-        }
-        transaction.setLocationCode(sourceLocation.getCode());
-        transaction.setLocationId(sourceLocation.getId());
-        transaction.setLocationType(sourceLocation.getType());
-        transaction.setItemId(itemDTO.getId());
-
-        // Convert base quantity for source
-        BigDecimal baseQuantity = quantity;
-        String baseUnit = transaction.getUnitBase();
-        if (!Objects.equals(transaction.getUnit(), transaction.getUnitBase()) && ObjectUtils.isNotEmpty(baseQuantity)) {
-            baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemCode(), transaction.getUnit(), baseUnit, quantity);
-        }
-        transaction.setUnitBase(baseUnit);
-        transaction.setBaseQuantity(baseQuantity);
-
-        // 7. Create target transaction
-        InvTransactionDTO targetTransaction = MapperUtils.copy(transaction, new InvTransactionDTO());
-        targetTransaction.setId(SnowflakeId.getInstance().nextId());
-        targetTransaction.setCheckId(targetTransaction.getId());
-        targetTransaction.setNew(true);
-        targetTransaction.setRefCode(transferCode);
-        targetTransaction.setSiteCode(targetLocation.getSiteCode());
-        SiteDTO targetSite = response.getSiteDTOMap().get(targetLocation.getSiteCode());
-        if (targetSite != null) {
-            targetTransaction.setSiteId(targetSite.getId());
-        }
-        targetTransaction.setWarehouseCode(targetLocation.getWarehouseCode());
-        WarehouseDTO targetWarehouse = response.getWarehouseDTOMap().get(targetLocation.getWarehouseCode());
-        if (targetWarehouse != null) {
-            targetTransaction.setWarehouseId(targetWarehouse.getId());
-        }
-        targetTransaction.setLocationCode(targetLocation.getCode());
-        targetTransaction.setLocationId(targetLocation.getId());
-        targetTransaction.setLocationType(targetLocation.getType());
-        targetTransaction.setItemId(itemDTO.getId());
-
-        // Add both to response
-        response.getInvTransactionDTOMap().put(transaction.getId(), transaction);
-        response.getInvTransactionDTOMap().put(targetTransaction.getId(), targetTransaction);
-
-        // 8. Process Lot Transactions (Source and Target)
-        List<LotTransactionDTO> lotTransactionsToProcess = new ArrayList<>();
-        if (ObjectUtils.isNotEmpty(transaction.getLotTransactions())) {
-            lotTransactionsToProcess.addAll(transaction.getLotTransactions());
-        } else if (ObjectUtils.isNotEmpty(transaction.getLotCode()) || transaction.getLotId() != null) {
-            LotTransactionDTO flatLotTx = new LotTransactionDTO();
-            flatLotTx.setLotCode(transaction.getLotCode());
-            flatLotTx.setLotId(transaction.getLotId());
-            flatLotTx.setQuantity(transaction.getQuantity());
-            flatLotTx.setUnit(transaction.getUnit());
-            flatLotTx.setUnitCost(transaction.getUnitCost());
-
-            LotTransactionTransferDTO transferDTO = null;
-            if (transaction.getData() != null) {
-                Object transferObj = transaction.getData().get("lotTransactionTransferDTO");
-                if (transferObj instanceof Map) {
-                    Map<?, ?> map = (Map<?, ?>) transferObj;
-                    transferDTO = LotTransactionTransferDTO.builder()
-                            .locationCode((String) map.get("locationCode"))
-                            .locationId(map.get("locationId") != null ? Long.parseLong(map.get("locationId").toString()) : null)
-                            .siteCode((String) map.get("siteCode"))
-                            .siteId(map.get("siteId") != null ? Long.parseLong(map.get("siteId").toString()) : null)
-                            .warehouseCode((String) map.get("warehouseCode"))
-                            .warehouseId(map.get("warehouseId") != null ? Long.parseLong(map.get("warehouseId").toString()) : null)
-                            .unit((String) map.get("unit"))
-                            .quantity(map.get("quantity") != null ? new BigDecimal(map.get("quantity").toString()) : null)
-                            .build();
-                }
-            }
-            if (transferDTO == null) {
-                transferDTO = LotTransactionTransferDTO.builder()
-                        .locationCode(targetLocation.getCode())
-                        .locationId(targetLocation.getId())
-                        .siteCode(targetLocation.getSiteCode())
-                        .siteId(targetSite != null ? targetSite.getId() : null)
-                        .warehouseCode(targetLocation.getWarehouseCode())
-                        .warehouseId(targetWarehouse != null ? targetWarehouse.getId() : null)
-                        .unit(transaction.getUnit())
-                        .quantity(transaction.getQuantity())
-                        .build();
-            }
-            flatLotTx.setLotTransactionTransferDTO(transferDTO);
-            lotTransactionsToProcess.add(flatLotTx);
-        }
-
-        if (ObjectUtils.isNotEmpty(lotTransactionsToProcess)) {
-            for (LotTransactionDTO lotTx : lotTransactionsToProcess) {
-                LotMasterDTO lotMasterDTO = null;
-                if (ObjectUtils.isNotEmpty(lotTx.getLotCode())) {
-                    lotMasterDTO = response.getLotMasterDTOMap().get(lotTx.getLotCode());
-                }
-                if (lotMasterDTO == null && lotTx.getLotId() != null) {
-                    lotMasterDTO = response.getLotMasterDTOs().stream()
-                            .filter(lot -> Objects.equals(lot.getId(), lotTx.getLotId()))
-                            .findFirst()
-                            .orElse(null);
-                }
-                if (ObjectUtils.isEmpty(lotMasterDTO)) {
-                    errors.addTransaction(
-                            checkId,
-                            "lotTransactions",
-                            ApplicationConstants.ValidationCode.lot_master_validate_not_found
-                    );
-                    continue;
-                }
-
-                BigDecimal checkQty = lotTx.getQuantity();
-                if (!Objects.equals(lotTx.getUnit(), lotMasterDTO.getUnit())) {
-                    checkQty = itemExchangeService.convertQuantity(
-                            context, transaction.getItemCode(), lotTx.getUnit(), lotMasterDTO.getUnit(), lotTx.getQuantity()
-                    );
-                }
-                if (checkQty.compareTo(lotMasterDTO.getAvailable()) > 0) {
-                    errors.addTransaction(
-                            checkId,
-                            "lotTransactions",
-                            ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability
-                    );
-                    continue;
-                }
-
-                // Source Lot Transaction
-                LotTransactionDTO srcLotTx = LotTransactionDTO.create(
-                        context, header.getId(), header.getTransCode(), header.getTransaction(),
-                        transaction, lotMasterDTO, lotTx.getQuantity()
-                );
-                srcLotTx.setId(SnowflakeId.getInstance().nextId());
-                srcLotTx.setNew(true);
-                srcLotTx.setRefCode(transferCode);
-                srcLotTx.setRefType(ApplicationConstants.TransferType.SOURCE.getValue());
-                srcLotTx.setInvTransactionId(transaction.getId());
-                srcLotTx.setSiteCode(transaction.getSiteCode());
-                srcLotTx.setSiteId(transaction.getSiteId());
-                srcLotTx.setWarehouseCode(transaction.getWarehouseCode());
-                srcLotTx.setWarehouseId(transaction.getWarehouseId());
-                srcLotTx.setLocationCode(transaction.getLocationCode());
-                srcLotTx.setLocationId(transaction.getLocationId());
-                srcLotTx.setLocationType(transaction.getLocationType());
-
-                // Target Lot Transaction
-                LotTransactionDTO targetLotTx = MapperUtils.copy(srcLotTx, new LotTransactionDTO());
-                targetLotTx.setId(SnowflakeId.getInstance().nextId());
-                targetLotTx.setNew(true);
-                targetLotTx.setRefType(ApplicationConstants.TransferType.TARGET.getValue());
-                targetLotTx.setInvTransactionId(targetTransaction.getId());
-                targetLotTx.setSiteCode(targetTransaction.getSiteCode());
-                targetLotTx.setSiteId(targetTransaction.getSiteId());
-                targetLotTx.setWarehouseCode(targetTransaction.getWarehouseCode());
-                targetLotTx.setWarehouseId(targetTransaction.getWarehouseId());
-                targetLotTx.setLocationCode(targetLocation.getCode());
-                targetLotTx.setLocationId(targetLocation.getId());
-                targetLotTx.setLocationType(targetLocation.getType());
-                targetLotTx.setSiteId(targetTransaction.getSiteId());
-                targetLotTx.setWarehouseId(targetTransaction.getWarehouseId());
-
-                // Set lotTransactionTransferDTO for source
-                LotTransactionTransferDTO lotTransferDTO = LotTransactionTransferDTO.builder()
-                        .id(targetLotTx.getId())
-                        .refCode(transferCode)
-                        .refType(ApplicationConstants.TransferType.TARGET.getValue())
-                        .siteCode(targetTransaction.getSiteCode())
-                        .siteId(targetTransaction.getSiteId())
-                        .warehouseCode(targetTransaction.getWarehouseCode())
-                        .warehouseId(targetTransaction.getWarehouseId())
-                        .locationCode(targetTransaction.getLocationCode())
-                        .locationId(targetTransaction.getLocationId())
-                        .locationType(targetTransaction.getLocationType())
-                        .unit(lotTx.getUnit())
-                        .quantity(lotTx.getQuantity())
-                        .unitCost(lotTx.getUnitCost())
-                        .build();
-                srcLotTx.setLotTransactionTransferDTO(lotTransferDTO);
-
-                response.getLotTransactionDTOMap().put(srcLotTx.getId(), srcLotTx);
-                response.getLotTransactionDTOMap().put(targetLotTx.getId(), targetLotTx);
-            }
+        if (lot.getLotTransactionTransferDTO() == null) {
+            errors.addTransaction(lot.getCheckId(), "lotTransactionTransferDTO",
+                    ApplicationConstants.ValidationCode.data_not_found);
         }
     }
 
     @Override
-    protected void enrichReferences(
-            RequestContext context,
-            List<InvHeaderDTO> headers,
-            IdCollector idCollector,
+    protected void processImportRecord(
+            RequestContext context, InvHeaderDTO header, BaseTransactionDTO record,
+            RefTransactionResponse response,
+            ImportErrors errors
+    ) {
+        List<LotTransactionDTO> rows = buildTransferRows(
+                context, header, List.of((LotTransactionDTO) record), response);
+        rows.forEach(row -> response.getLotTransactionDTOMap().put(row.getId(), row));
+    }
+
+    @Override
+    protected void storeImportRecord(
+            RefTransactionResponse response,
+            BaseTransactionDTO record
+    ) {
+        // SOURCE and TARGET are stored by processImportRecord.
+    }
+
+    @Override
+    protected void savePrimaryRecords(
+            Connection connection, RequestContext context,
             RefTransactionResponse response
     ) {
-        Set<String> siteCodes = idCollector.getSiteCodes();
-        Set<String> itemCodes = idCollector.getItemCodes();
-        Set<String> lotCodes = new HashSet<>();
-
-        Set<String> locationCodes = headers.stream()
-                .filter(Objects::nonNull)
-                .map(InvHeaderDTO::getTransactions)
-                .filter(Objects::nonNull)
-                .flatMap(List::stream)
-                .map(InvTransactionDTO::getLocationCode)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Set<String> targetLocationCodes = new HashSet<>();
-        headers.stream()
-                .filter(Objects::nonNull)
-                .map(InvHeaderDTO::getTransactions)
-                .filter(Objects::nonNull)
-                .flatMap(List::stream)
-                .forEach(dto -> {
-                    if (dto.getLotTransactions() != null) {
-                        dto.getLotTransactions().forEach(lotTx -> {
-                            if (lotTx.getLotTransactionTransferDTO() != null
-                                    && lotTx.getLotTransactionTransferDTO().getLocationCode() != null) {
-                                targetLocationCodes.add(lotTx.getLotTransactionTransferDTO().getLocationCode());
-                            }
-                        });
-                    }
-                    if (dto.getData() != null) {
-                        Object toLocVal = dto.getData().get("toLocationCode");
-                        if (toLocVal != null) {
-                            targetLocationCodes.add(toLocVal.toString());
-                        }
-
-                        Object transferObj = dto.getData().get("lotTransactionTransferDTO");
-                        if (transferObj instanceof Map) {
-                            Map<?, ?> map = (Map<?, ?>) transferObj;
-                            Object tgtLocCode = map.get("locationCode");
-                            if (tgtLocCode != null) {
-                                targetLocationCodes.add(tgtLocCode.toString());
-                            }
-                        }
-                    }
-                });
-
-        Set<String> allLocationCodes = new HashSet<>();
-        allLocationCodes.addAll(locationCodes);
-        allLocationCodes.addAll(targetLocationCodes);
-
-        Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(allLocationCodes)
-                ? new ConcurrentHashMap<>(
-                warehouseLocationService.findWarehouseByCodes(context, allLocationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a)))
-                : new HashMap<>();
-
-        Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
-
-        // Map and validate locations
-        headers.forEach(dto -> {
-            dto.getTransactions().forEach(transaction -> {
-                if (ObjectUtils.isNotEmpty(transaction.getLotTransactions())) {
-                    transaction.getLotTransactions().forEach(lotTx -> {
-                        if (ObjectUtils.isNotEmpty(lotTx.getLotCode())) {
-                            lotCodes.add(lotTx.getLotCode());
-                        }
-                    });
-                }
-                if (ObjectUtils.isNotEmpty(transaction.getLotCode())) {
-                    lotCodes.add(transaction.getLotCode());
-                }
-
-                String locationCode = transaction.getLocationCode();
-                WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationCode);
-                if (ObjectUtils.isNotEmpty(warehouseResponse)) {
-                    String warehouseCode = warehouseResponse.getCode();
-                    transaction.setWarehouseCode(warehouseCode);
-                    warehouseCodes.add(warehouseCode);
-                    siteCodes.add(warehouseResponse.getSiteCode());
-                }
-
-                // Check target details
-                String targetLocationCode = null;
-                if (transaction.getLotTransactions() != null) {
-                    for (LotTransactionDTO lotTx : transaction.getLotTransactions()) {
-                        if (lotTx.getLotTransactionTransferDTO() != null
-                                && lotTx.getLotTransactionTransferDTO().getLocationCode() != null) {
-                            targetLocationCode = lotTx.getLotTransactionTransferDTO().getLocationCode();
-                            break;
-                        }
-                    }
-                }
-                if (targetLocationCode == null && transaction.getData() != null) {
-                    Object toLocVal = transaction.getData().get("toLocationCode");
-                    if (toLocVal != null) {
-                        targetLocationCode = toLocVal.toString();
-                    }
-                    Object transferObj = transaction.getData().get("lotTransactionTransferDTO");
-                    if (transferObj instanceof Map) {
-                        Map<?, ?> map = (Map<?, ?>) transferObj;
-                        Object tgtLocCode = map.get("locationCode");
-                        if (tgtLocCode != null) targetLocationCode = tgtLocCode.toString();
-                    }
-                }
-                if (targetLocationCode != null) {
-                    WarehouseResponse targetWarehouseResponse = warehouseResponseByMap.get(targetLocationCode);
-                    if (ObjectUtils.isNotEmpty(targetWarehouseResponse)) {
-                        warehouseCodes.add(targetWarehouseResponse.getCode());
-                        siteCodes.add(targetWarehouseResponse.getSiteCode());
-                    }
-                }
-            });
-        });
-
-        if (lotCodes.isEmpty()) lotCodes.add("#");
-
-        // Load LotMasterDTOs and map
-        List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
-        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo
-                .getLotMasterDTOsBy(context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes, 1)
-                .peek(lotMasterDTOs::add)
-                .collect(Collectors.toConcurrentMap(
-                        LotMasterDTO::getCode,
-                        Function.identity(),
-                        (a, b) -> a
-                ));
-        response.setLotMasterDTOs(lotMasterDTOs);
-        response.setLotMasterDTOMap(lotMasterMap);
-
-        // Lay du lieu ItemSite
-        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
-        response.setItemSiteDTOMap(new HashMap<>(itemSiteByMap));
-
-        // Lay du lieu Warehouse neu chua co
-        if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
-            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.getByCodes(context, warehouseCodes).stream()
-                    .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (a, b) -> a));
-            response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
-        }
-
-        // Load WarehouseLocation neu chua co
-        if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
-            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, allLocationCodes);
-            response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
-        }
+        lotTransactionCustomRepo.processSaveAll(connection, context,
+                new ArrayList<>(response.getLotTransactionDTOMap().values()));
     }
 
     @Override
-    protected void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response) {
-        log.info("-----> TransferImportHandler.saveBatchOtherAll() ---> Init...");
-
-        // Save Lot Transaction data
-        List<LotTransactionDTO> lotTransactionDTOs = response.getLotTransactionDTOMap().values().stream().toList();
-        lotTransactionCustomRepo.processSaveAll(connection, context, lotTransactionDTOs);
+    protected void saveBatchOtherAll(
+            Connection connection, RequestContext context,
+            RefTransactionResponse response
+    ) {
+        // Transfer import persists only header and lot_transaction rows.
     }
+
+    @Override
+    protected void saveBatchAll(
+            RequestContext context, List<InvHeaderDTO> headers,
+            RefTransactionResponse response
+    ) {
+        super.saveBatchAll(context, headers, response);
+        response.getHeaderIds().forEach(headerId ->
+                invHeaderRepo.updateTotalAmountByLotTrans(
+                        context.getCompanyId(), headerId,
+                        ApplicationConstants.TransferType.SOURCE.getValue(), Set.of(-1L)));
+    }
+
+    private List<LotTransactionDTO> buildTransferRows(
+            RequestContext context,
+            InvHeaderDTO header,
+            List<LotTransactionDTO> sourceRows,
+            RefTransactionResponse refs
+    ) {
+        enrichReferences(context, sourceRows, refs);
+        List<LotTransactionDTO> result = new ArrayList<>(sourceRows.size() * 2);
+
+        for (LotTransactionDTO request : sourceRows) {
+            Long checkId = Optional.ofNullable(request.getCheckId()).orElse(request.getId());
+            ItemDTO item = resolve(request.getItemCode(), request.getItemId(),
+                    refs.getItemDTOMap(), refs.getItemDTOByIdMap());
+            LotMasterDTO lot = resolve(request.getLotCode(), request.getLotId(),
+                    refs.getLotMasterDTOMap(), refs.getLotMasterDTOByIdMap());
+            if (item == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found);
+            }
+            if (lot == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
+            }
+
+            WarehouseLocationDTO sourceLocation = resolve(
+                    request.getLocationCode(), request.getLocationId(),
+                    refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
+            if (sourceLocation == null) {
+                sourceLocation = resolve(lot.getLocationCode(), lot.getLocationId(),
+                        refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
+            }
+
+            LotTransactionTransferDTO transfer = request.getLotTransactionTransferDTO();
+            if (transfer == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            }
+            WarehouseLocationDTO targetLocation = resolve(
+                    transfer.getLocationCode(), transfer.getLocationId(),
+                    refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
+
+            String sourceWarehouseCode = ObjectUtils.isNotEmpty(request.getWarehouseCode())
+                    ? request.getWarehouseCode() : request.getLocationCode();
+            String targetWarehouseCode = ObjectUtils.isNotEmpty(transfer.getWarehouseCode())
+                    ? transfer.getWarehouseCode() : transfer.getLocationCode();
+            ResolvedPlace source = resolvePlace(sourceWarehouseCode, request.getWarehouseId(),
+                    request.getSiteCode(), request.getSiteId(), sourceLocation, refs);
+            ResolvedPlace target = resolvePlace(targetWarehouseCode, transfer.getWarehouseId(),
+                    transfer.getSiteCode(), transfer.getSiteId(), targetLocation, refs);
+
+            if (source.warehouse == null || source.site == null
+                    || target.warehouse == null || target.site == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+            }
+
+            String transferCode = ObjectUtils.isNotEmpty(request.getRefCode())
+                    ? request.getRefCode()
+                    : "TRANSFER_" + SnowflakeId.getInstance().nextId();
+
+            LotTransactionDTO sourceRow = canonicalRow(context, header, request, item, lot,
+                    source, transferCode, ApplicationConstants.TransferType.SOURCE.getValue());
+            sourceRow.setCheckId(checkId);
+
+            LotTransactionDTO targetRow = canonicalRow(context, header, request, item, lot,
+                    target, transferCode, ApplicationConstants.TransferType.TARGET.getValue());
+            targetRow.setId(Optional.ofNullable(transfer.getId())
+                    .orElse(SnowflakeId.getInstance().nextId()));
+
+            sourceRow.setLotTransactionTransferDTO(LotTransactionTransferDTO.builder()
+                    .id(targetRow.getId())
+                    .refCode(transferCode)
+                    .refType(ApplicationConstants.TransferType.TARGET.getValue())
+                    .siteCode(target.site.getCode()).siteId(target.site.getId())
+                    .warehouseCode(target.warehouse.getCode()).warehouseId(target.warehouse.getId())
+                    .locationCode(target.location == null ? target.warehouse.getCode() : target.location.getCode())
+                    .locationId(target.location == null ? null : target.location.getId())
+                    .locationType(target.location == null
+                            ? ApplicationConstants.WarehouseType.WAREHOUSE.getValue() : target.location.getType())
+                    .unit(targetRow.getUnit()).quantity(targetRow.getQuantity()).unitCost(targetRow.getUnitCost())
+                    .build());
+
+            result.add(sourceRow);
+            result.add(targetRow);
+        }
+        return result;
+    }
+
+    private LotTransactionDTO canonicalRow(
+            RequestContext context, InvHeaderDTO header, LotTransactionDTO request,
+            ItemDTO item, LotMasterDTO lot, ResolvedPlace place,
+            String refCode, String refType
+    ) {
+        LotTransactionDTO row = MapperUtils.copy(request, new LotTransactionDTO());
+        row.setId(SnowflakeId.getInstance().nextId());
+        row.setInvHeaderId(header.getId());
+        row.setInvTransactionId(null);
+        row.setItemCode(item.getCode());
+        row.setItemId(item.getId());
+        row.setLotCode(lot.getCode());
+        row.setLotId(lot.getId());
+        row.setSiteCode(place.site.getCode());
+        row.setSiteId(place.site.getId());
+        row.setWarehouseCode(place.warehouse.getCode());
+        row.setWarehouseId(place.warehouse.getId());
+        row.setLocationCode(place.location == null ? place.warehouse.getCode() : place.location.getCode());
+        row.setLocationId(place.location == null ? null : place.location.getId());
+        row.setLocationType(place.location == null
+                ? ApplicationConstants.WarehouseType.WAREHOUSE.getValue() : place.location.getType());
+        row.setUnit(Optional.ofNullable(request.getUnit()).orElse(lot.getUnit()));
+        row.setUnitCost(Optional.ofNullable(request.getUnitCost()).orElse(lot.getUnitCost()));
+        row.setQuantity(Optional.ofNullable(request.getQuantity()).orElse(BigDecimal.ZERO));
+        row.setRefCode(refCode);
+        row.setRefType(refType);
+        row.setTransCode(header.getTransCode());
+        row.setAction(ApplicationConstants.LotAction.TRANSFER.name());
+        row.setCompanyId(context.getCompanyId());
+        row.setCreateBy(context.getRequester());
+        row.setUpdateBy(context.getRequester());
+        row.setCreateDate(context.getRequestTime());
+        row.setModifiedDate(context.getRequestTime());
+        row.setStatus(ApplicationConstants.STATUS_NEW);
+        row.setNew(true);
+        row.updateTotalAmount();
+        return row;
+    }
+
+    private void enrichReferences(
+            RequestContext context,
+            List<LotTransactionDTO> rows,
+            RefTransactionResponse response
+    ) {
+        Set<String> itemCodes = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
+        Set<String> locationCodes = new HashSet<>();
+        Set<Long> locationIds = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+
+        rows.forEach(row -> {
+            add(row.getItemCode(), itemCodes);
+            add(row.getItemId(), itemIds);
+            add(row.getLotCode(), lotCodes);
+            add(row.getLotId(), lotIds);
+            add(row.getLocationCode(), locationCodes);
+            add(row.getLocationId(), locationIds);
+            add(row.getLocationCode(), warehouseCodes);
+            add(row.getWarehouseCode(), warehouseCodes);
+            add(row.getWarehouseId(), warehouseIds);
+            add(row.getSiteCode(), siteCodes);
+            add(row.getSiteId(), siteIds);
+            if (row.getLotTransactionTransferDTO() != null) {
+                LotTransactionTransferDTO target = row.getLotTransactionTransferDTO();
+                add(target.getLocationCode(), locationCodes);
+                add(target.getLocationId(), locationIds);
+                add(target.getLocationCode(), warehouseCodes);
+                add(target.getWarehouseCode(), warehouseCodes);
+                add(target.getWarehouseId(), warehouseIds);
+                add(target.getSiteCode(), siteCodes);
+                add(target.getSiteId(), siteIds);
+            }
+        });
+
+        Map<String, ItemDTO> itemsByCode = new HashMap<>(response.getItemDTOMap());
+        itemsByCode.putAll(itemClient.getMapByCodes(context, itemCodes));
+        Map<Long, ItemDTO> itemsById = new HashMap<>(itemClient.getMapByIds(context, itemIds));
+        itemsById.values().forEach(item -> itemsByCode.putIfAbsent(item.getCode(), item));
+
+        Map<String, LotMasterDTO> lotsByCode = new HashMap<>(response.getLotMasterDTOMap());
+        lotsByCode.putAll(lotMasterRepo
+                .findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)
+                .map(entity -> MapperUtils.copy(entity, new LotMasterDTO()))
+                .collect(Collectors.toMap(LotMasterDTO::getCode, Function.identity(), (a, b) -> a)));
+        Map<Long, LotMasterDTO> lotsById = lotMasterRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds).stream()
+                .map(entity -> MapperUtils.copy(entity, new LotMasterDTO()))
+                .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity(), (a, b) -> a));
+        lotsById.values().forEach(lot -> lotsByCode.putIfAbsent(lot.getCode(), lot));
+
+        lotsByCode.values().forEach(lot -> {
+            add(lot.getLocationCode(), locationCodes);
+            add(lot.getLocationId(), locationIds);
+            add(lot.getWarehouseCode(), warehouseCodes);
+            add(lot.getSiteCode(), siteCodes);
+        });
+
+        Map<String, WarehouseLocationDTO> locationsByCode =
+                new HashMap<>(response.getWarehouseLocationDTOMap());
+        locationsByCode.putAll(warehouseLocationService.getByCodes(context, locationCodes));
+        Map<Long, WarehouseLocationDTO> locationsById =
+                new HashMap<>(warehouseLocationService.getMapByIds(context, locationIds));
+        locationsById.values().forEach(location -> locationsByCode.putIfAbsent(location.getCode(), location));
+
+        locationsByCode.values().forEach(location -> {
+            add(location.getWarehouseCode(), warehouseCodes);
+            add(location.getSiteCode(), siteCodes);
+        });
+
+        Map<String, WarehouseDTO> warehousesByCode =
+                new HashMap<>(response.getWarehouseDTOMap());
+        warehousesByCode.putAll(warehouseService.getMapByCodes(context, warehouseCodes));
+        Map<Long, WarehouseDTO> warehousesById =
+                new HashMap<>(warehouseService.getMapByIds(context, warehouseIds));
+        warehousesById.values().forEach(warehouse -> warehousesByCode.putIfAbsent(warehouse.getCode(), warehouse));
+        warehousesByCode.values().forEach(warehouse -> add(warehouse.getSiteCode(), siteCodes));
+
+        Map<String, SiteDTO> sitesByCode = new HashMap<>(response.getSiteDTOMap());
+        sitesByCode.putAll(siteClient.getMapByCodes(context, siteCodes));
+        Map<Long, SiteDTO> sitesById = new HashMap<>(siteClient.getMapByIds(context, siteIds));
+        sitesById.values().forEach(site -> sitesByCode.putIfAbsent(site.getCode(), site));
+
+        response.setItemDTOMap(itemsByCode);
+        response.setLotMasterDTOMap(lotsByCode);
+        response.setLotMasterDTOs(new ArrayList<>(lotsByCode.values()));
+        response.setWarehouseLocationDTOMap(locationsByCode);
+        response.setWarehouseDTOMap(warehousesByCode);
+        response.setSiteDTOMap(sitesByCode);
+    }
+
+    private ResolvedPlace resolvePlace(
+            String warehouseCode, Long warehouseId, String siteCode, Long siteId,
+            WarehouseLocationDTO location, RefTransactionResponse refs
+    ) {
+        WarehouseDTO warehouse = location == null
+                ? resolve(warehouseCode, warehouseId,
+                refs.getWarehouseDTOMap(), refs.getWarehouseDTOByIdMap())
+                : refs.getWarehouseDTOMap().get(location.getWarehouseCode());
+        String resolvedSiteCode = location != null ? location.getSiteCode()
+                : (warehouse != null ? warehouse.getSiteCode() : siteCode);
+        SiteDTO site = resolve(resolvedSiteCode, siteId,
+                refs.getSiteDTOMap(), refs.getSiteDTOByIdMap());
+        return new ResolvedPlace(site, warehouse, location);
+    }
+
+    private record ResolvedPlace(SiteDTO site, WarehouseDTO warehouse, WarehouseLocationDTO location) {
+    }
+
 }

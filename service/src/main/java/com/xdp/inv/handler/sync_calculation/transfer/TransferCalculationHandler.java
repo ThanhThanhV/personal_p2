@@ -75,7 +75,27 @@ public class TransferCalculationHandler
     @Override
     @Transactional
     public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
-        return Map.of();
+        if (ObjectUtils.isEmpty(request) || ObjectUtils.isEmpty(request.getHeader())) {
+            return Map.of();
+        }
+
+        InvHeaderDTO header = request.getHeader();
+        Map<String, Object> validate = CalculationValidator.validate(
+                header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
+        );
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .lotTransactions(request.getLotTransactions())
+                .build();
+
+        processCalculation(context, header, result, true, isThrow);
+        validate = result.getValidate();
+        if ("error".equals(validate.get("status"))) {
+            return validate;
+        }
+
+        super.saveBatchAll(context, header, result, true);
+        return validate;
     }
 
     private void processCalculation(

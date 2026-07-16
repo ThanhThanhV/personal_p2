@@ -11,11 +11,34 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class MapUtils extends com.xdp.lib.utils.MapUtils {
+
+    /** Resolve by business code first; use the persistence ID only when code has no match. */
+    public static <T> T resolve(
+            String code,
+            Long id,
+            Map<String, T> byCode,
+            Map<Long, T> byId
+    ) {
+        T result = code != null && !code.isBlank() && byCode != null
+                ? byCode.get(code)
+                : null;
+        return result != null || byId == null ? result : byId.get(id);
+    }
+
+    /** Add non-null values and ignore blank strings when collecting reference keys. */
+    public static <T> void add(T value, Set<T> values) {
+        if (values != null
+                && value != null
+                && (!(value instanceof String text) || !text.isBlank())) {
+            values.add(value);
+        }
+    }
 
     public static BigDecimal safe(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;

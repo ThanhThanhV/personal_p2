@@ -19,15 +19,20 @@ import java.util.stream.Stream;
 @Repository
 public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
+    List<LotTransaction> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
+    List<LotTransaction> findAllByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
+
     Stream<LotTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
     Stream<LotTransaction> findByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeaderId, lt.invTransactionId, lm.code,
+                    lt.id, lt.invHeaderId, lt.invTransactionId,
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                     it.code, it.name, it.pricingMethod, it.unit,
-                    site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    site.code, warehouse.code, COALESCE(location.code, warehouse.code), lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
@@ -81,7 +86,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                     lt.id, lt.invHeaderId, lt.invTransactionId, lm.code,
+                     lt.id, lt.invHeaderId, lt.invTransactionId,
+                     lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                      it.code, it.name, it.pricingMethod, it.unit,
                      site.code, warehouse.code,
                      COALESCE(location.code, lotLocation.code),
@@ -112,9 +118,10 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeaderId, lt.invTransactionId, lm.code,
+                    lt.id, lt.invHeaderId, lt.invTransactionId,
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                     it.code, it.name, it.pricingMethod, it.unit,
-                    site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    site.code, warehouse.code, COALESCE(location.code, warehouse.code), lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
@@ -177,9 +184,10 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeaderId, lt.invTransactionId, lm.code,
+                    lt.id, lt.invHeaderId, lt.invTransactionId,
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                     it.code, it.name, it.pricingMethod, it.unit,
-                    site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    site.code, warehouse.code, COALESCE(location.code, warehouse.code), lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,

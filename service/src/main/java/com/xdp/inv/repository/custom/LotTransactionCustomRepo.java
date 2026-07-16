@@ -49,9 +49,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String sql = ("""
                         SELECT
                             main.id, main.inv_header_id, main.inv_transaction_id,
+                            main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
                             lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                            site.code AS site_code, warehouse.code AS warehouse_code, location.code AS location_code, main.location_type,
+                            site.code AS site_code, warehouse.code AS warehouse_code,
+                            COALESCE(location.code, warehouse.code) AS location_code, main.location_type,
                             main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                             main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
@@ -71,17 +73,22 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 sql = ("""
                             SELECT
                                 main.id, main.inv_header_id, main.inv_transaction_id,
+                                main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
                                 lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                site.code AS site_code, warehouse.code AS warehouse_code, location.code AS location_code, main.location_type,
+                                site.code AS site_code, warehouse.code AS warehouse_code,
+                                COALESCE(location.code, warehouse.code) AS location_code, main.location_type,
                                 main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                                 main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
+                                target.site_id              AS to_site_id,
+                                target.warehouse_id         AS to_warehouse_id,
+                                target.location_id          AS to_location_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
                                 targetSite.code             AS to_site_code,
                                 targetWarehouse.code        AS to_warehouse_code,
-                                targetLocation.code         AS to_location_code,
+                                COALESCE(targetLocation.code, targetWarehouse.code) AS to_location_code,
                                 target.location_type        AS to_location_type,
                                 target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
@@ -93,6 +100,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
                                 LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
+                                    AND target.company_id = main.company_id
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
                                     AND main.ref_code LIKE 'TRANSFER_%'
@@ -146,9 +154,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String sql = ("""
                         SELECT
                             main.id, main.inv_header_id, main.inv_transaction_id,
+                            main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
                             lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                            site.code AS site_code, warehouse.code AS warehouse_code, location.code AS location_code, main.location_type,
+                            site.code AS site_code, warehouse.code AS warehouse_code,
+                            COALESCE(location.code, warehouse.code) AS location_code, main.location_type,
                             main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                             main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
@@ -179,17 +189,22 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 sql = ("""
                             SELECT
                                 main.id, main.inv_header_id, main.inv_transaction_id,
+                                main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
                                 lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                site.code AS site_code, warehouse.code AS warehouse_code, location.code AS location_code, main.location_type,
+                                site.code AS site_code, warehouse.code AS warehouse_code,
+                                COALESCE(location.code, warehouse.code) AS location_code, main.location_type,
                                 main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                                 main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
+                                target.site_id              AS to_site_id,
+                                target.warehouse_id         AS to_warehouse_id,
+                                target.location_id          AS to_location_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
                                 targetSite.code             AS to_site_code,
                                 targetWarehouse.code        AS to_warehouse_code,
-                                targetLocation.code         AS to_location_code,
+                                COALESCE(targetLocation.code, targetWarehouse.code) AS to_location_code,
                                 target.location_type        AS to_location_type,
                                 target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
@@ -201,6 +216,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
                                 LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
+                                    AND target.company_id = main.company_id
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
                                     AND main.ref_code LIKE 'TRANSFER_%'
@@ -283,6 +299,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             LEFT JOIN {db_schema}.item it ON it.id = main.item_id
                             LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
                             JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
+                                AND target.company_id = main.company_id
                                 AND target.ref_type = 'target'
                                 AND main.ref_type = 'source'
                                 AND main.ref_code LIKE 'TRANSFER_%'
@@ -499,6 +516,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setPricingMethod(rs.getString("pricing_method"));
         dto.setUnitBase(rs.getString("unit_base"));
         dto.setStandardCost(rs.getBigDecimal("standard_cost"));
+        dto.setLotId((Long) rs.getObject("lot_id"));
+        dto.setItemId((Long) rs.getObject("item_id"));
+        dto.setSiteId((Long) rs.getObject("site_id"));
+        dto.setWarehouseId((Long) rs.getObject("warehouse_id"));
+        dto.setLocationId((Long) rs.getObject("location_id"));
         dto.setSiteCode(rs.getString("site_code"));
         dto.setWarehouseCode(rs.getString("warehouse_code"));
         dto.setLocationCode(rs.getString("location_code"));
@@ -533,8 +555,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                         .refType(rs.getString("to_ref_type"))
                         .refCode(toRefCode)
                         .siteCode(rs.getString("to_site_code"))
+                        .siteId((Long) rs.getObject("to_site_id"))
                         .warehouseCode(rs.getString("to_warehouse_code"))
+                        .warehouseId((Long) rs.getObject("to_warehouse_id"))
                         .locationCode(rs.getString("to_location_code"))
+                        .locationId((Long) rs.getObject("to_location_id"))
                         .locationType(rs.getString("to_location_type"))
                         .unit(rs.getString("to_unit"))
                         .quantity(Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO))
