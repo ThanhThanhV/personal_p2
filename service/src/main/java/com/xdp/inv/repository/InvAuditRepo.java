@@ -28,9 +28,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.period AS period,
                     ia.fromDate AS fromDate,
                     ia.toDate AS toDate,
-                    null AS warehouseId,
                     ia.warehouseCode AS warehouseCode,
-                    null AS siteId,
                     ia.siteCode AS siteCode,
                     ia.purpose AS purpose,
                     ia.description AS description,
@@ -43,7 +41,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.updateBy AS updateBy,
                     ia.modifiedDate AS modifiedDate
                 FROM InvAudit ia
-                LEFT JOIN Involve i ON i.entityCode = ia.code AND i.role = 'admin'
+                LEFT JOIN Involve i ON i.entityCode = ia.siteCode AND i.role = 'admin'
                 WHERE ia.companyId = :cid
                   AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))
@@ -109,9 +107,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.period AS period,
                     ia.fromDate AS fromDate,
                     ia.toDate AS toDate,
-                    null AS warehouseId,
                     ia.warehouseCode AS warehouseCode,
-                    null AS siteId,
                     ia.siteCode AS siteCode,
                     ia.purpose AS purpose,
                     ia.description AS description,
@@ -124,7 +120,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.updateBy AS updateBy,
                     ia.modifiedDate AS modifiedDate
                 FROM InvAudit ia
-                LEFT JOIN Involve i ON i.entityCode = ia.code AND i.role = 'admin'
+                LEFT JOIN Involve i ON i.entityCode = ia.siteCode AND i.role = 'admin'
                 WHERE ia.companyId = :cid
                   AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))

@@ -453,8 +453,7 @@ public class LotService {
                 // available * inputValue / 100
                 BigDecimal percentQty = available
                         .multiply(inputValue)
-                        .divide(BigDecimal.valueOf(100), 4, RoundingMode.DOWN)
-                        .setScale(0, RoundingMode.FLOOR);
+                        .divide(BigDecimal.valueOf(100), MathContext.DECIMAL128);
 
                 return percentQty.min(available);
             }
@@ -1029,7 +1028,7 @@ public class LotService {
                 currentUnitCost
                         .multiply(currentAvailable)
                         .add(differentialValue)
-                        .divide(currentAvailable, RoundingMode.HALF_UP);
+                        .divide(currentAvailable, MathContext.DECIMAL128);
 
         // Don gia dieu chinh mang cot nay di tinh toan
         invTransaction.setUnitCost(adjustUnitCost);

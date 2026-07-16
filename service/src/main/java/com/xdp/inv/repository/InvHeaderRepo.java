@@ -94,6 +94,26 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("status") Integer status
     );
 
+
+
+    boolean existsByCompanyIdAndBillId(Long companyId, String billId);
+
+    Optional<InvHeader> findByCompanyIdAndRefCodeAndRefType(Long companyId, String refCode, String refType);
+
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :companyId
+              AND ih.billId = :billId
+              AND ih.transCode = :transCode
+              AND ih.status = :status
+            """)
+    Optional<InvHeader> findActiveByCompanyIdAndBillId(
+            @Param("companyId") Long companyId,
+            @Param("billId") String billId,
+            @Param("transCode") String transCode,
+            @Param("status") Integer status
+    );
+
     boolean existsAllByCompanyIdAndCode(Long cid, String code);
 
     boolean existsAllByCompanyIdAndRefCodeInAndStatusIn(Long cid, Set<String> refCode, Set<Integer> status);
@@ -823,7 +843,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON ih.id = it.inv_header_id
                     AND it.company_id = :companyId
                 LEFT JOIN scm_inv_service.lot_master lm
-                    ON it.lot_code = lm.id
+                    ON it.lot_code = lm.code
                     AND lm.company_id = :companyId
                 JOIN scm_inv_service.lot_history lh
                     ON lm.id = lh.lot_master_id
@@ -948,7 +968,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_master_id = it.lot_code
+                WHERE lh1.lot_code = it.lot_code
                   AND lh1.item_code = it.item_code
                   AND lh1.company_id = :companyId
                 ORDER BY lh1.trans_date DESC
@@ -1252,7 +1272,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LEFT JOIN scm_inv_service.lot_history lh
                     ON lh.inv_header_id = ih.id
                     AND lh.item_code = it.item_code
-                    AND lh.lot_master_id = it.lot_code
+                    AND lh.lot_code = it.lot_code
                     AND lh.action = 'GR'
                     AND lh.company_id = :cid
                 WHERE ih.company_id = :cid
@@ -1306,7 +1326,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LEFT JOIN scm_inv_service.lot_history lth
                     ON lth.inv_header_id = ih.id
                     AND lth.item_code = it.item_code
-                    AND lth.lot_master_id = lt.lot_code
+                    AND lth.lot_code = lt.lot_code
                     AND lth."action" = 'GI'
                     AND lth.company_id = :cid
                 LEFT JOIN LATERAL (
@@ -1376,7 +1396,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LEFT JOIN LATERAL (
                     SELECT lh1.unit_cost
                     FROM scm_inv_service.lot_history lh1
-                    WHERE lh1.lot_master_id = it.lot_code
+                    WHERE lh1.lot_code = it.lot_code
                       AND lh1.item_code       = it.item_code
                       AND lh1.trans_date   <= ih.trans_date
                       AND lh1.company_id   = :cid
@@ -1651,7 +1671,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN LATERAL (
             SELECT lh1.unit_cost
             FROM scm_inv_service.lot_history lh1
-            WHERE lh1.lot_master_id = it.lot_code
+            WHERE lh1.lot_code = it.lot_code
             AND lh1.item_code = it.item_code
             AND lh1.trans_date <= ih.trans_date
             AND lh1.company_id = :companyId
@@ -1870,7 +1890,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 CASE WHEN ih.transaction = 'GR' THEN 'Nhập hàng' END AS loai_gd
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-            JOIN scm_inv_service.lot_master lm ON it.lot_code = lm.id AND lm.company_id = :companyId
+            JOIN scm_inv_service.lot_master lm ON it.lot_code = lm.code AND lm.company_id = :companyId
             JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code AND lh.action = 'GR' AND lh.company_id = :companyId and lh.inv_header_id = ih.id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
@@ -1892,6 +1912,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             lt.site_code,
                             lt.warehouse_code,
                             lt.location_code,
+                            it.item_id,
+                            lt.lot_id,
+                            lt.site_id,
+                            lt.warehouse_id,
+                            lt.location_id,
                             i2.pricing_method,
                             lth.command,
                             lt.quantity,
@@ -1937,7 +1962,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         LEFT JOIN LATERAL (
                             SELECT lh1.unit_cost
                             FROM scm_inv_service.lot_history lh1
-                            WHERE lh1.lot_master_id = it.lot_code
+                            WHERE lh1.lot_code = it.lot_code
                               AND lh1.item_code = it.item_code
                               AND lh1.trans_date <= ih.trans_date
                               AND lh1.company_id = :companyId
@@ -2239,7 +2264,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_type
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-            JOIN scm_inv_service.lot_master lm ON it.lot_code = lm.id AND lm.company_id = :companyId
+            JOIN scm_inv_service.lot_master lm ON it.lot_code = lm.code AND lm.company_id = :companyId
             JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code AND lh."action" = 'GR' AND lh.company_id = :companyId and lh.inv_header_id = ih.id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
@@ -2296,7 +2321,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                   AND (
                       (c.config::jsonb ->> 'type' = 'SITE' AND ish.site_code = it.site_code)
                       OR
-                      (c.config::jsonb ->> 'type' = 'COMPANY' AND ish.site_code = 0)
+                      (c.config::jsonb ->> 'type' = 'COMPANY' AND ish.site_code = '0')
                   )
                   AND ish.company_id = :companyId
                 ORDER BY ish.create_date DESC
@@ -2352,7 +2377,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_master_id = it.lot_code
+                WHERE lh1.lot_code = it.lot_code
                   AND lh1.item_code = it.item_code
                   AND lh1.trans_date <= ih.trans_date
                   AND lh1.company_id = :companyId
@@ -2558,7 +2583,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON ih.id = it.inv_header_id
                     AND it.company_id = :companyId
                 LEFT JOIN scm_inv_service.lot_master lm
-                    ON it.lot_code = lm.id
+                    ON it.lot_code = lm.code
                     AND lm.company_id = :companyId
                 JOIN scm_inv_service.lot_history lh
                     ON lm.id = lh.lot_master_id
@@ -2681,7 +2706,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_master_id = it.lot_code
+                WHERE lh1.lot_code = it.lot_code
                   AND lh1.item_code = it.item_code
                   AND lh1.company_id = :companyId
                 ORDER BY lh1.trans_date DESC

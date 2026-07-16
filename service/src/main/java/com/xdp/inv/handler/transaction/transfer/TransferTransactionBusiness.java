@@ -87,20 +87,18 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
 
         // Resolve source location
         LocationDetails sourceDetails = new LocationDetails();
-        String sourceWarehouseCode = resolveAndValidateLocation(
+        resolveAndValidateLocation(
                 context, record.getLocationCode(), true, checkId,
                 refResponse, showError, infoMessages, sourceDetails
         );
 
-        if (sourceWarehouseCode == null) {
-            return;
-        }
-
         // Set resolved source fields on record
-        record.setSiteCode(sourceDetails.getSiteCode());
-        record.setWarehouseCode(sourceDetails.getWarehouseCode());
-        record.setLocationCode(sourceDetails.getLocationCode());
-        record.setLocationType(sourceDetails.getLocationType());
+        if (sourceDetails.getWarehouseCode() != null) {
+            record.setSiteCode(sourceDetails.getSiteCode());
+            record.setWarehouseCode(sourceDetails.getWarehouseCode());
+            record.setLocationCode(sourceDetails.getLocationCode());
+            record.setLocationType(sourceDetails.getLocationType());
+        }
 
         // Resolve target location
         String targetLocationCode = null;
@@ -123,22 +121,20 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         }
 
         LocationDetails targetDetails = new LocationDetails();
-        String targetWarehouseCode = resolveAndValidateLocation(
+        resolveAndValidateLocation(
                 context, targetLocationCode, false, checkId,
                 refResponse, showError, infoMessages, targetDetails
         );
 
-        if (targetWarehouseCode == null) {
-            return;
-        }
-
         // Validate: No transfer from warehouse to location or vice versa
-        boolean isSourceWarehouse = Objects.equals(sourceDetails.getWarehouseCode(), sourceDetails.getLocationCode());
-        boolean isTargetWarehouse = Objects.equals(targetDetails.getWarehouseCode(), targetDetails.getLocationCode());
-        if (isSourceWarehouse != isTargetWarehouse) {
-            handleInfoMessages(showError, infoMessages, checkId, "location",
-                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type);
-            return;
+        if (sourceDetails.getWarehouseCode() != null && targetDetails.getWarehouseCode() != null) {
+            boolean isSourceWarehouse = Objects.equals(sourceDetails.getWarehouseCode(), sourceDetails.getLocationCode());
+            boolean isTargetWarehouse = Objects.equals(targetDetails.getWarehouseCode(), targetDetails.getLocationCode());
+            if (isSourceWarehouse != isTargetWarehouse) {
+                handleInfoMessages(showError, infoMessages, checkId, "location",
+                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type);
+                return;
+            }
         }
 
         // Resolve or generate refCode (transferCode)
@@ -195,10 +191,12 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         }
 
         // Update target details
-        targetTransaction.setSiteCode(targetDetails.getSiteCode());
-        targetTransaction.setWarehouseCode(targetDetails.getWarehouseCode());
-        targetTransaction.setLocationCode(targetDetails.getLocationCode());
-        targetTransaction.setLocationType(targetDetails.getLocationType());
+        if (targetDetails.getWarehouseCode() != null) {
+            targetTransaction.setSiteCode(targetDetails.getSiteCode());
+            targetTransaction.setWarehouseCode(targetDetails.getWarehouseCode());
+            targetTransaction.setLocationCode(targetDetails.getLocationCode());
+            targetTransaction.setLocationType(targetDetails.getLocationType());
+        }
 
         // Put source & target in DTO map
         refResponse.getInvTransactionDTOMap().put(srcTransaction.getId(), srcTransaction);
@@ -262,10 +260,23 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
                 srcLotTx.setRefCode(finalTransferCode);
                 srcLotTx.setRefType(ApplicationConstants.TransferType.SOURCE.getValue());
                 srcLotTx.setInvTransactionId(srcTransaction.getId());
-                srcLotTx.setSiteCode(sourceDetails.getSiteCode());
-                srcLotTx.setWarehouseCode(sourceDetails.getWarehouseCode());
-                srcLotTx.setLocationCode(sourceDetails.getLocationCode());
-                srcLotTx.setLocationType(sourceDetails.getLocationType());
+
+                String resolvedSiteCode = sourceDetails.getSiteCode() != null ? sourceDetails.getSiteCode() : lotMasterDTO.getSiteCode();
+                String resolvedWarehouseCode = sourceDetails.getWarehouseCode() != null ? sourceDetails.getWarehouseCode() : lotMasterDTO.getWarehouseCode();
+                String resolvedLocationCode = sourceDetails.getLocationCode() != null ? sourceDetails.getLocationCode() : lotMasterDTO.getLocationCode();
+                String resolvedLocationType = sourceDetails.getLocationType() != null ? sourceDetails.getLocationType() : lotMasterDTO.getLocationType();
+
+                srcLotTx.setSiteCode(resolvedSiteCode);
+                srcLotTx.setWarehouseCode(resolvedWarehouseCode);
+                srcLotTx.setLocationCode(resolvedLocationCode);
+                srcLotTx.setLocationType(resolvedLocationType);
+
+                if (srcTransaction.getWarehouseCode() == null) {
+                    srcTransaction.setSiteCode(resolvedSiteCode);
+                    srcTransaction.setWarehouseCode(resolvedWarehouseCode);
+                    srcTransaction.setLocationCode(resolvedLocationCode);
+                    srcTransaction.setLocationType(resolvedLocationType);
+                }
 
                 // Target Lot Transaction
                 LotTransactionDTO targetLotTx = refResponse.getLotTransactionDTOMap().values().stream()
@@ -287,20 +298,33 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
                 }
                 targetLotTx.setRefType(ApplicationConstants.TransferType.TARGET.getValue());
                 targetLotTx.setInvTransactionId(targetTransaction.getId());
-                targetLotTx.setSiteCode(targetDetails.getSiteCode());
-                targetLotTx.setWarehouseCode(targetDetails.getWarehouseCode());
-                targetLotTx.setLocationCode(targetDetails.getLocationCode());
-                targetLotTx.setLocationType(targetDetails.getLocationType());
+
+                String targetSiteCode = targetDetails.getSiteCode() != null ? targetDetails.getSiteCode() : (lotTx.getLotTransactionTransferDTO() != null ? lotTx.getLotTransactionTransferDTO().getSiteCode() : null);
+                String targetWarehouseCode = targetDetails.getWarehouseCode() != null ? targetDetails.getWarehouseCode() : (lotTx.getLotTransactionTransferDTO() != null ? lotTx.getLotTransactionTransferDTO().getWarehouseCode() : null);
+                String targetLocationCodeVal = targetDetails.getLocationCode() != null ? targetDetails.getLocationCode() : (lotTx.getLotTransactionTransferDTO() != null ? lotTx.getLotTransactionTransferDTO().getLocationCode() : null);
+                String targetLocationTypeVal = targetDetails.getLocationType() != null ? targetDetails.getLocationType() : (lotTx.getLotTransactionTransferDTO() != null ? lotTx.getLotTransactionTransferDTO().getLocationType() : null);
+
+                targetLotTx.setSiteCode(targetSiteCode);
+                targetLotTx.setWarehouseCode(targetWarehouseCode);
+                targetLotTx.setLocationCode(targetLocationCodeVal);
+                targetLotTx.setLocationType(targetLocationTypeVal);
+
+                if (targetTransaction.getWarehouseCode() == null) {
+                    targetTransaction.setSiteCode(targetSiteCode);
+                    targetTransaction.setWarehouseCode(targetWarehouseCode);
+                    targetTransaction.setLocationCode(targetLocationCodeVal);
+                    targetTransaction.setLocationType(targetLocationTypeVal);
+                }
 
                 // Set lotTransactionTransferDTO on source lot transaction for FE alignment
                 LotTransactionTransferDTO lotTransferDTO = LotTransactionTransferDTO.builder()
                         .id(targetLotTx.getId())
                         .refCode(finalTransferCode)
                         .refType(ApplicationConstants.TransferType.TARGET.getValue())
-                        .siteCode(targetDetails.getSiteCode())
-                        .warehouseCode(targetDetails.getWarehouseCode())
-                        .locationCode(targetDetails.getLocationCode())
-                        .locationType(targetDetails.getLocationType())
+                        .siteCode(targetSiteCode)
+                        .warehouseCode(targetWarehouseCode)
+                        .locationCode(targetLocationCodeVal)
+                        .locationType(targetLocationTypeVal)
                         .unit(lotTx.getUnit())
                         .quantity(lotTx.getQuantity())
                         .unitCost(lotTx.getUnitCost())
@@ -326,8 +350,6 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         String locationField = isSource ? "location" : "toLocation";
 
         if (ObjectUtils.isEmpty(locationCode)) {
-            handleInfoMessages(showError, infoMessages, checkId, locationField,
-                    ApplicationConstants.ValidationCode.warehouse_location_validate_required);
             return null;
         }
 

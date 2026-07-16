@@ -112,6 +112,7 @@ public class ItemService {
         code = TextSanitizer.clean(code);
 
         request.setCode(code);
+        setItemExchange(request);
         // Check code uniqueness after generation
         checkCodeExists(context, request);
         // Create and save item
@@ -145,6 +146,38 @@ public class ItemService {
     public List<ItemExchange> createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
         exchangeRepo.removeAllByItem(item.getCompanyId(), item.getCode());
         return exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
+    }
+
+    private void setItemExchange(ItemRequest request) {
+        if (request == null || StringUtils.isEmpty(request.getUnit())) {
+            return;
+        }
+
+        List<ItemExchangeRequest> exchanges = request.getExchanges();
+        if (exchanges == null) {
+            exchanges = new ArrayList<>();
+            request.setExchanges(exchanges);
+        } else {
+            exchanges = new ArrayList<>(exchanges);
+            request.setExchanges(exchanges);
+        }
+
+        String unit = request.getUnit().trim();
+        String itemCode = request.getCode() != null ? request.getCode().trim() : null;
+
+        // Check xem đã tồn tại conversion unit -> unit chưa
+        boolean exists = exchanges.stream().anyMatch(ex ->
+                unit.equalsIgnoreCase(ex.getFromUnit()) && unit.equalsIgnoreCase(ex.getToUnit()));
+
+        if (!exists) {
+            exchanges.add(ItemExchangeRequest.builder()
+                    .itemCode(itemCode)
+                    .fromUnit(unit)
+                    .toUnit(unit)
+                    .rate(BigDecimal.ONE)
+                    .lock(true)
+                    .build());
+        }
     }
 
     @Transactional
@@ -540,6 +573,12 @@ public class ItemService {
             // String dynamicKey = categoryInfo.createDynamicKey();
             // Create parameters for pattern replacement
             Map<String, Object> params = categoryInfo.createPatternParams();
+            Category category = categoryService.findById(context, request.getGoodsGroupId());
+            if (category == null || StringUtils.isBlank(category.getPrefix()) ) {
+                throw new BusinessException("Cannot found prefix");
+            }
+            params.put("PREFIX", category.getPrefix());
+            params.put("prefix", category.getPrefix());
             // Add item-specific parameters
             // params.put("name", request.getName());
             // params.put("unit", request.getUnit());
@@ -658,6 +697,13 @@ public class ItemService {
             existItems = stream.collect(Collectors.toMap(Item::getCode, Function.identity(), (existing, replacement) -> existing));
         }
 
+        Map<String, List<ItemExchange>> existExchangesMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(itemCodes)) {
+            try (Stream<ItemExchange> stream = exchangeRepo.findActiveByItems(context.getCompanyId(), itemCodes)) {
+                existExchangesMap = stream.collect(Collectors.groupingBy(ItemExchange::getItemCode));
+            }
+        }
+
         // Validate
         Map<Long, Object> errors = validateItems(
                 context, update, autoCode,
@@ -670,6 +716,7 @@ public class ItemService {
         }
 
         List<ItemAttribute> attributeList = new ArrayList<>();
+        List<ItemExchange> exchangeList = new ArrayList<>();
 
         for (ItemRequest req : items) {
             String code = ObjectUtils.isNotEmpty(req.getCode())
@@ -686,6 +733,8 @@ public class ItemService {
             // clean + normalize
             code = TextSanitizer.clean(code);
             req.setCode(code);
+
+            setItemExchange(req);
 
             Item item = existItems.get(code);
 
@@ -716,6 +765,23 @@ public class ItemService {
                     context, item, groupedAttrs, existAttrMap,
                     attributeCategoryMap, update, attributeList
             );
+
+            // Xu ly ItemExchange cho item
+            if (ObjectUtils.isNotEmpty(req.getExchanges())) {
+                List<ItemExchange> currentExchanges = existExchangesMap.getOrDefault(code, Collections.emptyList());
+                for (ItemExchangeRequest exReq : req.getExchanges()) {
+                    boolean alreadyExists = currentExchanges.stream().anyMatch(ex ->
+                            Objects.equals(ex.getFromUnit(), exReq.getFromUnit()) &&
+                            Objects.equals(ex.getToUnit(), exReq.getToUnit()));
+                    if (!alreadyExists) {
+                        Item tempItem = new Item();
+                        tempItem.setCode(code);
+                        tempItem.setCompanyId(context.getCompanyId());
+                        ItemExchange newExchange = ItemExchange.of(context, tempItem, exReq);
+                        exchangeList.add(newExchange);
+                    }
+                }
+            }
         }
 
         // Update Data
@@ -725,6 +791,10 @@ public class ItemService {
         // Insert Data
         if (ObjectUtils.isNotEmpty(insertList)) {
             itemRepo.saveAll(insertList);
+        }
+        // Insert/Update ItemExchange
+        if (ObjectUtils.isNotEmpty(exchangeList)) {
+            exchangeRepo.saveAll(exchangeList);
         }
         // Insert/Update ItemAttribute
         if (ObjectUtils.isNotEmpty(attributeList)) {

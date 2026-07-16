@@ -578,7 +578,7 @@ public class SyncInvoiceService {
                     currentUnitCost
                             .multiply(currentAvailable)
                             .add(differentialValue)
-                            .divide(currentAvailable, RoundingMode.HALF_UP);
+                            .divide(currentAvailable, MathContext.DECIMAL128);
 
             // Gan du lieu
             invTransaction.setUnitCost(adjustUnitCost);

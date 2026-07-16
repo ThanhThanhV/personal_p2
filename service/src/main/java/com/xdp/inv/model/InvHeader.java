@@ -97,6 +97,9 @@ public class InvHeader extends PersistableEntity<Long> {
     // So hoa don
     String invoiceNo;
 
+    @Column(name = "bill_id")
+    String billId;
+
     // So chung tu
     String documentNo;
 
@@ -156,6 +159,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
+                .billId(dto.getBillId())
                 .documentNo(dto.getDocumentNo())
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
@@ -189,6 +193,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
+                .billId(dto.getBillId())
                 .documentNo(dto.getDocumentNo())
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
@@ -249,6 +254,7 @@ public class InvHeader extends PersistableEntity<Long> {
         this.exchangeType = dto.getExchangeType();
         this.exchangeEffectDate = dto.getExchangeEffectDate();
         this.invoiceNo = dto.getInvoiceNo();
+        this.billId = dto.getBillId();
         this.documentNo = dto.getDocumentNo();
         this.documentDate = dto.getDocumentDate();
         this.totalAmount = dto.getTotalAmount();

@@ -144,13 +144,13 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.create_date AS createDate,
                 trans.modified_date AS modifiedDate,
                 trans.update_by AS updateBy,
-                ROUND(COALESCE(iwh.available, 0)::numeric, 2) AS available,
+                COALESCE(iwh.available, 0) AS available,
                 ex_data.exchanges AS exchanges,
                 ex_data.infoExchanges AS infoExchanges,
                 jsonb_build_object(
                     'id', lm.id,
                     'quantity', lm.quantity,
-                    'available', ROUND(COALESCE(lm.available, 0)::numeric, 2),
+                    'available', COALESCE(lm.available, 0),
                     'unitCost', lm.unit_cost,
                 )::text AS lotInfo
             FROM {h-schema}inv_transaction trans
@@ -180,16 +180,13 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                         SELECT jsonb_agg(
                                    jsonb_build_object(
                                        'unit', ex_unit,
-                                       'rate', ROUND(COALESCE(e3.rate, 1)::numeric, 2),
+                                       'rate', COALESCE(e3.rate, 1),
                                        'available',
                                            CASE
                                                WHEN ex_unit = i.unit
-                                                   THEN ROUND(COALESCE(iwh.available, 0)::numeric, 2)
-                                               ELSE ROUND(
-                                                        (COALESCE(iwh.available, 0)
-                                                         / NULLIF(COALESCE(e3.rate, 1), 0)
-                                                        )::numeric,
-                                                        2
+                                                   THEN COALESCE(iwh.available, 0)
+                                               ELSE (COALESCE(iwh.available, 0)
+                                                     / NULLIF(COALESCE(e3.rate, 1), 0)
                                                     )
                                            END
                                    )
@@ -310,14 +307,14 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.create_date AS createDate,
                 trans.modified_date AS modifiedDate,
                 trans.update_by AS updateBy,
-                ROUND(COALESCE(iwh.available, 0)::numeric, 2) AS available,
+                COALESCE(iwh.available, 0) AS available,
                 ex_data.exchanges AS exchanges,
                 ex_data.infoExchanges AS infoExchanges,
                 jsonb_build_object(
                     'id', lm.id,
                     'code', lm.code,
                     'quantity', lm.quantity,
-                    'available', ROUND(COALESCE(lm.available, 0)::numeric, 2),
+                    'available', COALESCE(lm.available, 0),
                     'unitCost', lm.unit_cost
                 )::text AS lotInfo
             FROM {h-schema}inv_transaction trans
@@ -347,16 +344,13 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                         SELECT jsonb_agg(
                                    jsonb_build_object(
                                        'unit', ex_unit,
-                                       'rate', ROUND(COALESCE(e3.rate, 1)::numeric, 2),
+                                       'rate', COALESCE(e3.rate, 1),
                                        'available',
                                            CASE
                                                WHEN ex_unit = i.unit
-                                                   THEN ROUND(COALESCE(iwh.available, 0)::numeric, 2)
-                                               ELSE ROUND(
-                                                        (COALESCE(iwh.available, 0)
-                                                         / NULLIF(COALESCE(e3.rate, 1), 0)
-                                                        )::numeric,
-                                                        2
+                                                   THEN COALESCE(iwh.available, 0)
+                                               ELSE (COALESCE(iwh.available, 0)
+                                                     / NULLIF(COALESCE(e3.rate, 1), 0)
                                                     )
                                            END
                                    )

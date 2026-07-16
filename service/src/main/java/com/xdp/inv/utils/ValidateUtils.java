@@ -266,21 +266,21 @@ public class ValidateUtils {
                 return;
             }
         } else {
-            if (ObjectUtils.isEmpty(inputLocationCode)) {
-                handleInfoMessages(showError, infoMessages, checkId, fieldName,
-                        ApplicationConstants.ValidationCode.warehouse_location_validate_required);
-                return;
-            }
+//            if (ObjectUtils.isEmpty(inputLocationCode)) {
+//                handleInfoMessages(showError, infoMessages, checkId, fieldName,
+//                        ApplicationConstants.ValidationCode.warehouse_location_validate_required);
+//                return;
+//            }
 
             locationDTO = refResponse.getWarehouseLocationDTOMap().get(inputLocationCode);
             if (ObjectUtils.isNotEmpty(locationDTO)) {
                 resolvedWarehouseCode = locationDTO.getWarehouseCode();
 
-                if (locationDTO.getLevel() != null && locationDTO.getLevel() == 0) {
-                    handleInfoMessages(showError, infoMessages, checkId, fieldName,
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_required);
-                    return;
-                }
+//                if (locationDTO.getLevel() != null && locationDTO.getLevel() == 0) {
+//                    handleInfoMessages(showError, infoMessages, checkId, fieldName,
+//                            ApplicationConstants.ValidationCode.warehouse_location_validate_required);
+//                    return;
+//                }
 
                 if (locationDTO.getLevel() != null && locationDTO.getLevel() > 0) {
                     if (Boolean.FALSE.equals(locationDTO.getIsLeaf())) {

@@ -1,6 +1,7 @@
 package com.xdp.inv.job.controller;
 
 import com.xdp.inv.job.dto.request.CreatePartitionRequest;
+import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.job.repo.JobExecutionLogRepo;
 import com.xdp.inv.job.service.business.PartitionMaintenanceService;
 import com.xdp.inv.job.service.core.JobManagerService;
@@ -39,10 +40,11 @@ public class JobController {
     public ResponseEntity<?> runJob(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable JobCode") @PathVariable String jobCode
+            @Parameter(description = "Path Variable JobCode") @PathVariable String jobCode,
+            @RequestBody(required = false) JobRunRequest request
     ) {
         try {
-            jobManagerService.run(jobCode, true, cid, uid);
+            jobManagerService.run(jobCode, request, true, cid, uid);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

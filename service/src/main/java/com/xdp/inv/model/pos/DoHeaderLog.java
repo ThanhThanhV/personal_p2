@@ -1,6 +1,6 @@
 package com.xdp.inv.model.pos;
 
-import com.xdp.inv.dto.pos.DoHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.pos.DoHeaderDTO;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.MapperUtils;
@@ -51,6 +51,7 @@ public class DoHeaderLog extends PersistableEntity<Long> {
     private Boolean isReturn;
     private Long processInstanceId;
     private String state;
+    private String type;
     private Long segmentValueId;
     private Date invoiceDate;
     private String invoiceSerial;

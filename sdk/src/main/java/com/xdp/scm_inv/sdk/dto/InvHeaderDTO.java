@@ -104,6 +104,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Số hóa đơn")
     String invoiceNo;
 
+    @Schema(description = "Bill ID từ POS")
+    String billId;
+
     // So chung tu
     @Schema(description = "Số chứng từ")
     String documentNo;

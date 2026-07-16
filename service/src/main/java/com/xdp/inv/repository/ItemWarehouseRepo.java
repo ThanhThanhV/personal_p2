@@ -112,8 +112,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     FROM {h-schema}item_warehouse iw
                     JOIN {h-schema}item i ON i.code = iw.item_code
                     JOIN {h-schema}site s ON s.code = iw.site_code
-                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_code
-                    LEFT JOIN {h-schema}warehouse l ON l.id = iw.location_code
+                    JOIN {h-schema}warehouse w ON w.code = iw.warehouse_code
+                    LEFT JOIN {h-schema}warehouse l ON l.code = iw.location_code
                     WHERE iw.company_id = :cid
                         AND (
                             LOWER(CONCAT(
