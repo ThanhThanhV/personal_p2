@@ -28,6 +28,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     @Schema(description = "ID vật tư/hàng hóa kho")
     Long itemWarehouseId;
 
+    @Schema(description = "Loại số lượng tồn kho", example = "available")
     String type; // Type tu LOT (available, po, so, etc.)
 
     @Schema(description = "ID kho hàng nhận")

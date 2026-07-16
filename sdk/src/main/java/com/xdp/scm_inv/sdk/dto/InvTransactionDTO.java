@@ -172,9 +172,11 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     List<InvAccountingDTO> invAccountingDTOs;
 
     @Builder.Default
+    @Schema(description = "Danh sách giao dịch lô")
     List<LotTransactionDTO> lotTransactions = new ArrayList<>();
 
     @Builder.Default
+    @Schema(description = "Danh sách thông tin lô hàng")
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
     public static BigDecimal getTotalAmount(String transaction, InvTransactionDTO dto) {

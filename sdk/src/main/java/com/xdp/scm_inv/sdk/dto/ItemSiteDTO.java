@@ -27,6 +27,7 @@ public class ItemSiteDTO extends XDPBaseDTO {
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
+    @Schema(description = "Loại số lượng tồn kho", example = "available")
     String type; // Type tu LOT (available, po, so, etc.)
 
     @Schema(description = "Đơn vị tính giao dịch")
@@ -59,8 +60,10 @@ public class ItemSiteDTO extends XDPBaseDTO {
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
+    @Schema(description = "ID nhóm hàng hóa")
     Long goodsGroupId;
 
+    @Schema(description = "ID loại hàng hóa")
     Long goodsTypeId;
 
     public ItemSiteDTO(Long id, Long siteId, Long itemId,

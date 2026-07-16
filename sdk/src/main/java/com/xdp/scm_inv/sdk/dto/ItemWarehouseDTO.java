@@ -107,6 +107,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     BigDecimal quantityPp = BigDecimal.ZERO;
 
     @Builder.Default
+    @Schema(description = "Danh sách đơn vị tồn kho")
     List<Map<String, Object>> stockUnits = new ArrayList<>();
 
     public static ItemWarehouseDTO toDTO(ItemWarehouseResponse response) {

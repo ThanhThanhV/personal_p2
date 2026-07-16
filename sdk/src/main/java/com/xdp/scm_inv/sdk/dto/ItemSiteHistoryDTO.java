@@ -28,6 +28,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
     @Schema(description = "ID vật tư/hàng hóa nhà máy")
     Long itemSiteId;
 
+    @Schema(description = "Loại số lượng tồn kho", example = "available")
     String type; // Type tu LOT (available, po, so, etc.)
 
     @Schema(description = "ID nhà máy / chi nhánh")
