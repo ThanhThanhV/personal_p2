@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -244,9 +245,53 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
         targetTransaction.setUnitBase(baseUnit);
         targetTransaction.setBaseQuantity(baseQuantity);
 
-        // Process lot transactions (source and target)
+        List<LotTransactionDTO> lotTransactionsToProcess = new ArrayList<>();
         if (ObjectUtils.isNotEmpty(record.getLotTransactions())) {
-            for (LotTransactionDTO lotTx : record.getLotTransactions()) {
+            lotTransactionsToProcess.addAll(record.getLotTransactions());
+        } else if (ObjectUtils.isNotEmpty(record.getLotCode()) || record.getLotId() != null) {
+            LotTransactionDTO flatLotTx = new LotTransactionDTO();
+            flatLotTx.setLotCode(record.getLotCode());
+            flatLotTx.setLotId(record.getLotId());
+            flatLotTx.setQuantity(record.getQuantity());
+            flatLotTx.setUnit(record.getUnit());
+            flatLotTx.setUnitCost(record.getUnitCost());
+
+            LotTransactionTransferDTO transferDTO = null;
+            if (record.getData() != null) {
+                Object transferObj = record.getData().get("lotTransactionTransferDTO");
+                if (transferObj instanceof Map) {
+                    Map<?, ?> map = (Map<?, ?>) transferObj;
+                    transferDTO = LotTransactionTransferDTO.builder()
+                            .locationCode((String) map.get("locationCode"))
+                            .locationId(map.get("locationId") != null ? Long.parseLong(map.get("locationId").toString()) : null)
+                            .siteCode((String) map.get("siteCode"))
+                            .siteId(map.get("siteId") != null ? Long.parseLong(map.get("siteId").toString()) : null)
+                            .warehouseCode((String) map.get("warehouseCode"))
+                            .warehouseId(map.get("warehouseId") != null ? Long.parseLong(map.get("warehouseId").toString()) : null)
+                            .unit((String) map.get("unit"))
+                            .quantity(map.get("quantity") != null ? new BigDecimal(map.get("quantity").toString()) : null)
+                            .build();
+                }
+            }
+            if (transferDTO == null) {
+                transferDTO = LotTransactionTransferDTO.builder()
+                        .locationCode(targetDetails.getLocationCode())
+                        .locationId(targetDetails.getLocationId())
+                        .siteCode(targetDetails.getSiteCode())
+                        .siteId(targetDetails.getSiteId())
+                        .warehouseCode(targetDetails.getWarehouseCode())
+                        .warehouseId(targetDetails.getWarehouseId())
+                        .unit(record.getUnit())
+                        .quantity(record.getQuantity())
+                        .build();
+            }
+            flatLotTx.setLotTransactionTransferDTO(transferDTO);
+            lotTransactionsToProcess.add(flatLotTx);
+        }
+
+        // Process lot transactions (source and target)
+        if (ObjectUtils.isNotEmpty(lotTransactionsToProcess)) {
+            for (LotTransactionDTO lotTx : lotTransactionsToProcess) {
                 LotMasterDTO lotMasterDTO = refResponse.getLotMasterDTOMap().get(lotTx.getLotCode());
                 if (ObjectUtils.isEmpty(lotMasterDTO)) {
                     handleInfoMessages(showError, infoMessages, checkId, "lotMasters",
@@ -332,11 +377,33 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
                 targetLotTx.setLocationCode(targetLocationCodeVal);
                 targetLotTx.setLocationType(targetLocationTypeVal);
 
+                SiteDTO targetSite = refResponse.getSiteDTOMap().get(targetSiteCode);
+                if (targetSite != null) {
+                    targetLotTx.setSiteId(targetSite.getId());
+                }
+                WarehouseDTO targetWarehouse = refResponse.getWarehouseDTOMap().get(targetWarehouseCode);
+                if (targetWarehouse != null) {
+                    targetLotTx.setWarehouseId(targetWarehouse.getId());
+                }
+                WarehouseLocationDTO targetLoc = refResponse.getWarehouseLocationDTOMap().get(targetLocationCodeVal);
+                if (targetLoc != null) {
+                    targetLotTx.setLocationId(targetLoc.getId());
+                }
+
                 if (targetTransaction.getWarehouseCode() == null) {
                     targetTransaction.setSiteCode(targetSiteCode);
                     targetTransaction.setWarehouseCode(targetWarehouseCode);
                     targetTransaction.setLocationCode(targetLocationCodeVal);
                     targetTransaction.setLocationType(targetLocationTypeVal);
+                    if (targetSite != null) {
+                        targetTransaction.setSiteId(targetSite.getId());
+                    }
+                    if (targetWarehouse != null) {
+                        targetTransaction.setWarehouseId(targetWarehouse.getId());
+                    }
+                    if (targetLoc != null) {
+                        targetTransaction.setLocationId(targetLoc.getId());
+                    }
                 }
 
                 // Set lotTransactionTransferDTO on source lot transaction for FE alignment

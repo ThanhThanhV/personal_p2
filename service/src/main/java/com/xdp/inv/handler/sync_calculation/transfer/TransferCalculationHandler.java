@@ -209,15 +209,21 @@ public class TransferCalculationHandler
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_lot_source, isThrow);
                 return;
             }
-            if (sourceDTO.getAvailable().compareTo(BigDecimal.ZERO) <= 0D) {
+            
+            BigDecimal transferQty = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
+            if (transferQty.compareTo(BigDecimal.ZERO) <= 0) {
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity, isThrow);
+                return;
+            }
+            if (sourceDTO.getAvailable().compareTo(transferQty) < 0) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability, isThrow);
                 return;
             }
 
-            // Source: Giam ve 0, Luu ban cu + Lich su
+            // Source: Giam theo transferQty, Luu ban cu + Lich su
             LotMasterDTO oldSourceDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
             // Dieu chinh Lot nguon
-            adjustLotToZero(sourceDTO);
+            adjustSourceLot(sourceDTO, transferQty);
             processLotMasters.add(sourceDTO);
             processLotHistories.add(LotHistoryDTO.buildHistory(
                     sourceDTO, oldSourceDTO, header, dto,
@@ -240,6 +246,9 @@ public class TransferCalculationHandler
                 targetDTO.setSiteId(targetTransactionDTO.getSiteId());
                 targetDTO.setWarehouseId(targetTransactionDTO.getWarehouseId());
                 targetDTO.setLocationId(targetTransactionDTO.getLocationId());
+                targetDTO.setAvailable(BigDecimal.ZERO);
+                targetDTO.setQuantity(BigDecimal.ZERO);
+                targetDTO.setTotalAmount(BigDecimal.ZERO);
                 targetDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
                 targetDTO.setNew(true);
             } else {
@@ -248,7 +257,8 @@ public class TransferCalculationHandler
             }
 
             // Dieu chinh Lot dich
-            mergeLot(targetDTO, oldSourceDTO);
+            BigDecimal sourceUnitCost = oldSourceDTO.getUnitCost();
+            mergeLot(targetDTO, transferQty, sourceUnitCost);
             processLotMasters.add(targetDTO);
             processLotHistories.add(LotHistoryDTO.buildHistory(
                     targetDTO, oldTargetDTO, header, dto, oldSourceDTO.getId(),
@@ -263,30 +273,23 @@ public class TransferCalculationHandler
             String sourceItemWarehouseKey = CalculationBusiness.buildKeyItemWarehouseSource(dto);
             String targetItemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(targetTransactionDTO);
 
-            Object[][] itemWarehouseEntries = {
-                    {sourceItemWarehouseKey, oldSourceDTO},
-                    {targetItemWarehouseKey, targetDTO}
-            };
+            // 1. Process Source ItemWarehouse (decrease)
+            ItemWarehouseDTO sourceItemWarehouseDTO = CalculationBusiness.processItemWarehouse(
+                    sourceItemWarehouseKey, header, sourceDTO, dto, transferQty,
+                    itemWareHouseDTOByMap, processItemWarehouseHistories, false
+            );
+            itemWareHouseDTOByMap.put(sourceItemWarehouseKey, sourceItemWarehouseDTO);
 
-            for (Object[] entry : itemWarehouseEntries) {
-                String key = (String) entry[0];
-                LotMasterDTO lotMasterDTO = (LotMasterDTO) entry[1];
+            // 2. Process Target ItemWarehouse (increase)
+            ItemWarehouseDTO targetItemWarehouseDTO = CalculationBusiness.processItemWarehouse(
+                    targetItemWarehouseKey, header, targetDTO, targetTransactionDTO, transferQty,
+                    itemWareHouseDTOByMap, processItemWarehouseHistories, true
+            );
+            itemWareHouseDTOByMap.put(targetItemWarehouseKey, targetItemWarehouseDTO);
 
-                // Nguon se giam
-                boolean source = key.equals(sourceItemWarehouseKey);
-
-                // Xu ly ItemWarehouse
-                ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.processItemWarehouse(
-                        key, header, lotMasterDTO, dto, null,
-                        itemWareHouseDTOByMap, processItemWarehouseHistories, !source
-                );
-                itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
-
-                // Update totalAvailableByMap
-                BigDecimal available = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(BigDecimal.ZERO);
-                totalSourceAvailableByMap.put(sourceItemSiteKey, available);
-                totalTargetAvailableByMap.put(targetItemSiteKey, available);
-            }
+            // Update totalAvailableByMap
+            totalSourceAvailableByMap.put(sourceItemSiteKey, transferQty);
+            totalTargetAvailableByMap.put(targetItemSiteKey, transferQty);
 
             // Cap nhap Item Site va Item Site History
             CalculationBusiness.processItemSiteForTransfer(
@@ -298,7 +301,7 @@ public class TransferCalculationHandler
                     totalTargetAvailableByMap,
                     itemSiteDTOByMap,
                     processItemSiteHistories,
-                    dto.getUnitCost()
+                    sourceUnitCost
             );
         });
 
@@ -337,27 +340,25 @@ public class TransferCalculationHandler
         }
     }
 
-    private void adjustLotToZero(LotMasterDTO lot) {
-        lot.setAvailable(BigDecimal.ZERO);
-        lot.setStatus(ApplicationConstants.STATUS_INACTIVE);
-        lot.setTotalAmount(BigDecimal.ZERO);
+    private void adjustSourceLot(LotMasterDTO lot, BigDecimal qty) {
+        BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO);
+        lot.setAvailable(lot.getAvailable().subtract(qty));
+        lot.setQuantity(lot.getQuantity().subtract(qty));
+        lot.setTotalAmount(unitCost.multiply(lot.getAvailable()));
+        if (lot.getAvailable().compareTo(BigDecimal.ZERO) <= 0) {
+            lot.setStatus(ApplicationConstants.STATUS_INACTIVE);
+        }
     }
 
-    private void mergeLot(LotMasterDTO target, LotMasterDTO source) {
-        if (ObjectUtils.isEmpty(source)) {
-            return;
-        }
+    private void mergeLot(LotMasterDTO target, BigDecimal qty, BigDecimal unitCost) {
+        target.setAvailable(target.getAvailable().add(qty));
+        target.setQuantity(target.getQuantity().add(qty));
 
-        target.setAvailable(target.getAvailable().add(source.getAvailable()));
-        if (target.isNew()) {
-            target.setQuantity(target.getQuantity().add(source.getQuantity()));
-        }
-
-        BigDecimal unitCost = ObjectUtils.isEmpty(target.getUnitCost()) || Objects.equals(target.getUnitCost(), BigDecimal.ZERO)
-                ? source.getUnitCost()
+        BigDecimal newCost = ObjectUtils.isEmpty(target.getUnitCost()) || Objects.equals(target.getUnitCost(), BigDecimal.ZERO)
+                ? unitCost
                 : target.getUnitCost();
 
-        target.setUnitCost(unitCost);
+        target.setUnitCost(newCost);
         target.setTotalAmount(target.getUnitCost().multiply(target.getAvailable()));
     }
 

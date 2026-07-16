@@ -6,6 +6,9 @@ import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
@@ -18,6 +21,7 @@ import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
@@ -33,6 +37,15 @@ import java.util.stream.Collectors;
 @Component
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public class TransferTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
+
+    @Autowired
+    private ItemRepo itemRepo;
+
+    @Autowired
+    private WarehouseLocationRepo warehouseLocationRepo;
+
+    @Autowired
+    private LotMasterRepo lotMasterRepo;
 
     protected TransferTransactionBusiness getBusiness() {
         return StaticContextAccessor.getBean(TransferTransactionBusiness.class);
@@ -59,6 +72,30 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
             Map<Long, List<InfoMessageDTO>> infoMessages) {
         if (ObjectUtils.isEmpty(records))
             return;
+
+        // Pre-resolve IDs to Codes if present and populate idCollector
+        resolveIdsToCodesBeforeLoad(records, idCollector);
+
+        // Query any missing items or sites that weren't loaded by the base class due to blank codes
+        Set<String> missingItemCodes = records.stream()
+                .map(InvTransactionDTO::getItemCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .filter(code -> !refResponse.getItemDTOMap().containsKey(code))
+                .collect(Collectors.toSet());
+        if (!missingItemCodes.isEmpty()) {
+            Map<String, ItemDTO> missingItems = itemClient.getMapByCodes(context, missingItemCodes);
+            refResponse.getItemDTOMap().putAll(missingItems);
+        }
+
+        Set<String> missingSiteCodes = records.stream()
+                .map(InvTransactionDTO::getSiteCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .filter(code -> !refResponse.getSiteDTOMap().containsKey(code))
+                .collect(Collectors.toSet());
+        if (!missingSiteCodes.isEmpty()) {
+            Map<String, SiteDTO> missingSites = siteClient.getMapByCodes(context, missingSiteCodes);
+            refResponse.getSiteDTOMap().putAll(missingSites);
+        }
 
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
         Set<String> siteCodes = idCollector.getSiteCodes();
@@ -108,7 +145,7 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
         Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(allLocationCodes)
                 ? warehouseLocationService
                         .findWarehouseByCodes(context, allLocationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()))
+                        .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity(), (a, b) -> a))
                 : new HashMap<>();
 
         Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
@@ -162,7 +199,6 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
                         if (ObjectUtils.isNotEmpty(targetWarehouseRes)) {
                             transferDTO.setWarehouseCode(targetWarehouseRes.getCode());
                             transferDTO.setSiteCode(targetWarehouseRes.getSiteCode());
-                            transferDTO.setSiteCode(targetWarehouseRes.getSiteCode());
                             warehouseCodes.add(targetWarehouseRes.getCode());
                             siteCodes.add(targetWarehouseRes.getSiteCode());
                         }
@@ -213,6 +249,156 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
         Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context,
                 allLocationCodes);
         refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
+    }
+
+    private void resolveIdsToCodesBeforeLoad(List<InvTransactionDTO> records, IdCollector idCollector) {
+        Set<Long> itemIdsToResolve = new HashSet<>();
+        Set<Long> locationIdsToResolve = new HashSet<>();
+        Set<Long> lotIdsToResolve = new HashSet<>();
+
+        records.forEach(transaction -> {
+            if (ObjectUtils.isEmpty(transaction.getItemCode()) && transaction.getItemId() != null) {
+                itemIdsToResolve.add(transaction.getItemId());
+            }
+            if (ObjectUtils.isEmpty(transaction.getLocationCode()) && transaction.getLocationId() != null) {
+                locationIdsToResolve.add(transaction.getLocationId());
+            }
+            if (ObjectUtils.isEmpty(transaction.getLotCode()) && transaction.getLotId() != null) {
+                lotIdsToResolve.add(transaction.getLotId());
+            }
+
+            if (transaction.getData() != null) {
+                Object toLocCodeVal = transaction.getData().get("toLocationCode");
+                Object toLocIdVal = transaction.getData().get("toLocationId");
+                if (ObjectUtils.isEmpty(toLocCodeVal) && toLocIdVal != null) {
+                    try {
+                        locationIdsToResolve.add(Long.parseLong(toLocIdVal.toString()));
+                    } catch (Exception ignored) {}
+                }
+
+                Object transferObj = transaction.getData().get("lotTransactionTransferDTO");
+                if (transferObj instanceof Map) {
+                    Map<?, ?> map = (Map<?, ?>) transferObj;
+                    Object tgtLocCode = map.get("locationCode");
+                    Object tgtLocId = map.get("locationId");
+                    if (ObjectUtils.isEmpty(tgtLocCode) && tgtLocId != null) {
+                        try {
+                            locationIdsToResolve.add(Long.parseLong(tgtLocId.toString()));
+                        } catch (Exception ignored) {}
+                    }
+                }
+            }
+
+            if (transaction.getLotTransactions() != null) {
+                transaction.getLotTransactions().forEach(lotTx -> {
+                    if (ObjectUtils.isEmpty(lotTx.getLotCode()) && lotTx.getLotId() != null) {
+                        lotIdsToResolve.add(lotTx.getLotId());
+                    }
+                    if (lotTx.getLotTransactionTransferDTO() != null) {
+                        if (lotTx.getLotTransactionTransferDTO().getLocationId() != null
+                                && ObjectUtils.isEmpty(lotTx.getLotTransactionTransferDTO().getLocationCode())) {
+                            locationIdsToResolve.add(lotTx.getLotTransactionTransferDTO().getLocationId());
+                        }
+                    }
+                });
+            }
+        });
+
+        Map<Long, String> itemIdToCodeMap = new HashMap<>();
+        if (!itemIdsToResolve.isEmpty()) {
+            itemRepo.findAllById(itemIdsToResolve).forEach(item -> {
+                itemIdToCodeMap.put(item.getId(), item.getCode());
+            });
+        }
+
+        Map<Long, String> locationIdToCodeMap = new HashMap<>();
+        if (!locationIdsToResolve.isEmpty()) {
+            warehouseLocationRepo.findAllById(locationIdsToResolve).forEach(loc -> {
+                locationIdToCodeMap.put(loc.getId(), loc.getCode());
+            });
+        }
+
+        Map<Long, String> lotIdToCodeMap = new HashMap<>();
+        if (!lotIdsToResolve.isEmpty()) {
+            lotMasterRepo.findAllById(lotIdsToResolve).forEach(lot -> {
+                lotIdToCodeMap.put(lot.getId(), lot.getCode());
+            });
+        }
+
+        // Populate Codes back to DTOs and add to idCollector
+        records.forEach(transaction -> {
+            if (ObjectUtils.isEmpty(transaction.getItemCode()) && transaction.getItemId() != null) {
+                String code = itemIdToCodeMap.get(transaction.getItemId());
+                if (code != null) {
+                    transaction.setItemCode(code);
+                    idCollector.addItemCode(code);
+                }
+            }
+            if (ObjectUtils.isEmpty(transaction.getLocationCode()) && transaction.getLocationId() != null) {
+                String code = locationIdToCodeMap.get(transaction.getLocationId());
+                if (code != null) {
+                    transaction.setLocationCode(code);
+                    idCollector.addLocationCode(code);
+                }
+            }
+            if (ObjectUtils.isEmpty(transaction.getLotCode()) && transaction.getLotId() != null) {
+                String code = lotIdToCodeMap.get(transaction.getLotId());
+                if (code != null) {
+                    transaction.setLotCode(code);
+                    idCollector.addLotCode(code);
+                }
+            }
+
+            if (transaction.getData() != null) {
+                Object toLocCodeVal = transaction.getData().get("toLocationCode");
+                Object toLocIdVal = transaction.getData().get("toLocationId");
+                if (ObjectUtils.isEmpty(toLocCodeVal) && toLocIdVal != null) {
+                    try {
+                        Long targetLocId = Long.parseLong(toLocIdVal.toString());
+                        String code = locationIdToCodeMap.get(targetLocId);
+                        if (code != null) {
+                            transaction.getData().put("toLocationCode", code);
+                        }
+                    } catch (Exception ignored) {}
+                }
+
+                Object transferObj = transaction.getData().get("lotTransactionTransferDTO");
+                if (transferObj instanceof Map) {
+                    Map<String, Object> map = (Map<String, Object>) transferObj;
+                    Object tgtLocCode = map.get("locationCode");
+                    Object tgtLocId = map.get("locationId");
+                    if (ObjectUtils.isEmpty(tgtLocCode) && tgtLocId != null) {
+                        try {
+                            Long targetLocId = Long.parseLong(tgtLocId.toString());
+                            String code = locationIdToCodeMap.get(targetLocId);
+                            if (code != null) {
+                                map.put("locationCode", code);
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                }
+            }
+
+            if (transaction.getLotTransactions() != null) {
+                transaction.getLotTransactions().forEach(lotTx -> {
+                    if (ObjectUtils.isEmpty(lotTx.getLotCode()) && lotTx.getLotId() != null) {
+                        String code = lotIdToCodeMap.get(lotTx.getLotId());
+                        if (code != null) {
+                            lotTx.setLotCode(code);
+                            idCollector.addLotCode(code);
+                        }
+                    }
+                    if (lotTx.getLotTransactionTransferDTO() != null
+                            && ObjectUtils.isEmpty(lotTx.getLotTransactionTransferDTO().getLocationCode())
+                            && lotTx.getLotTransactionTransferDTO().getLocationId() != null) {
+                        String code = locationIdToCodeMap.get(lotTx.getLotTransactionTransferDTO().getLocationId());
+                        if (code != null) {
+                            lotTx.getLotTransactionTransferDTO().setLocationCode(code);
+                        }
+                    }
+                });
+            }
+        });
     }
 
     @Override
