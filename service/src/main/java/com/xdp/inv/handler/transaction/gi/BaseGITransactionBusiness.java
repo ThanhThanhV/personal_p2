@@ -8,6 +8,7 @@ import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.PackagingResolverService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -62,6 +63,10 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
     protected PackagingResolverService packagingResolverService() {
         return StaticContextAccessor.getBean(PackagingResolverService.class);
+    }
+
+    protected EntityReferenceResolver entityReferenceResolver() {
+        return StaticContextAccessor.getBean(EntityReferenceResolver.class);
     }
 
     @Override
@@ -134,6 +139,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         boolean ignoreUpdateLot = false;
 
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
+        entityReferenceResolver().resolve(record, refResponse);
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {

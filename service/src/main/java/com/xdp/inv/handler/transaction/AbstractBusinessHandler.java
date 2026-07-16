@@ -85,15 +85,15 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
 
     protected String buildGITransactionKey(InvTransactionDTO dto) {
         return StringUtils.buildMultiKey(
-                dto.getSiteCode(), dto.getWarehouseCode(), dto.getLocationCode(),
-                dto.getItemCode(), dto.getUnit(), dto.getQuantity()
+                dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId(),
+                dto.getItemId(), dto.getUnit(), dto.getQuantity()
         );
     }
 
     protected String buildTransactionKey(InvTransactionDTO dto) {
         return StringUtils.buildMultiKey(
-                dto.getSiteCode(), dto.getWarehouseCode(),
-                dto.getItemCode(), dto.getUnit(), dto.getQuantity()
+                dto.getSiteId(), dto.getWarehouseId(),
+                dto.getItemId(), dto.getUnit(), dto.getQuantity()
         );
     }
 

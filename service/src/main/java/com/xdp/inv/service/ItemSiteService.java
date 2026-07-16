@@ -85,23 +85,33 @@ public class ItemSiteService {
                      itemSiteRepo.getItemSitesBy(cid, siteCodes, itemCodes)) {
 
             return s.collect(Collectors.toMap(
-                    i -> buildKey(isCompany, i.getItemCode(), i.getSiteCode()),
+                    i -> buildKey(isCompany, i.getItemId(), i.getSiteId()),
                     Function.identity(),
                     (a, b) -> a
             ));
         }
     }
 
-    private String buildKey(boolean isCompany, ItemSiteDTO dto) {
-        return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode())
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+    public Map<String, ItemSite> loadItemSiteMapByIds(
+            Long cid,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            boolean isCompany
+    ) {
+        try (Stream<ItemSite> stream = itemSiteRepo.findByCompanyIdAndItemIdInAndSiteIdIn(
+                cid, itemIds, siteIds)) {
+            return stream.collect(Collectors.toMap(
+                    itemSite -> buildKey(isCompany, itemSite.getItemId(), itemSite.getSiteId()),
+                    Function.identity(),
+                    (oldValue, newValue) -> oldValue
+            ));
+        }
     }
 
-    public String buildKey(boolean isCompany, String itemCode, String siteCode) {
+    private String buildKey(boolean isCompany, ItemSiteDTO dto) {
         return isCompany
-                ? StringUtils.buildMultiKey(itemCode, "COMPANY")
-                : StringUtils.buildMultiKey(itemCode, siteCode);
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public String buildKey(boolean isCompany, Long itemId, Long siteId) {

@@ -1,7 +1,6 @@
 package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
-import com.xdp.inv.observer.event.WarehouseSummaryEvent;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;

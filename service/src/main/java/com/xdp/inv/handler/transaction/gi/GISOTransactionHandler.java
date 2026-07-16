@@ -94,7 +94,12 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
 
                 BaseTransactionDTO baseDT0 = BaseTransactionDTO
                         .builder()
+                        .itemId(dto.getItemId())
                         .itemCode(dto.getItemCode())
+                        .siteId(dto.getSiteId())
+                        .siteCode(dto.getSiteCode())
+                        .warehouseId(dto.getWarehouseId())
+                        .warehouseCode(dto.getWarehouseCode())
                         .unit(dto.getUnit())
                         .quantity(dto.getQuantity())
                         .refHeaderCode(dto.getHeaderCode())

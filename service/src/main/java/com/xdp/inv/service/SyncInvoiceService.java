@@ -657,7 +657,8 @@ public class SyncInvoiceService {
         Map<String, Object> oldData = new HashMap<>();
 
         if (itemSiteDTO == null) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteCode, itemKey.itemCode, itemKey.unit);
+            LotTransactionDTO reference = transactions.getFirst();
+            ItemSite itemSite = ItemSite.of(context, reference.getSiteId(), reference.getItemId(), itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
 
             itemSiteDTO.setAvailable(totalAvailableByMap.getOrDefault(key, BigDecimal.ZERO));

@@ -30,14 +30,14 @@ public interface ItemPackagingRepo extends BaseRepo<ItemPackaging, Long> {
 
     boolean existsByCompanyIdAndBarcodeAndIdNot(Long companyId, String barcode, Long excludedId);
 
-    List<ItemPackaging> findByCompanyIdAndItemCodeIgnoreCaseAndStatusOrderByPackagingTypeAsc(
-            Long companyId, String itemCode, Integer status);
+    List<ItemPackaging> findByCompanyIdAndItemIdAndStatusOrderByPackagingTypeAsc(
+            Long companyId, Long itemId, Integer status);
 
-    List<ItemPackaging> findByCompanyIdAndItemCodeIgnoreCase(Long companyId, String itemCode);
+    List<ItemPackaging> findByCompanyIdAndItemId(Long companyId, Long itemId);
 
-    List<ItemPackaging> findByCompanyIdAndItemCodeIgnoreCaseAndUomIgnoreCaseAndStatus(
+    List<ItemPackaging> findByCompanyIdAndItemIdAndUomIgnoreCaseAndStatus(
             Long companyId,
-            String itemCode,
+            Long itemId,
             String uom,
             Integer status
     );
@@ -46,24 +46,25 @@ public interface ItemPackagingRepo extends BaseRepo<ItemPackaging, Long> {
 
     List<ItemPackaging> findByCompanyIdAndBarcodeIn(Long companyId, Set<String> barcodes);
 
-    List<ItemPackaging> findByCompanyIdAndItemCodeIn(Long companyId, Set<String> itemCodes);
+    List<ItemPackaging> findByCompanyIdAndItemIdIn(Long companyId, Set<Long> itemIds);
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemPackagingDTO(
-                p.id, p.code, p.itemCode, p.uom, p.packagingType, p.barcode,
+                p.id, p.code, i.code, p.uom, p.packagingType, p.barcode,
                 p.barcodeSource, p.barcodeType,
                 p.length, p.width, p.height, p.dimensionUom, p.netWeight,
                 p.grossWeight, p.weightUom, p.defaultReceiving, p.defaultPicking,
                 p.defaultShipping, p.companyId, p.createDate, p.createBy,
                 p.modifiedDate, p.updateBy, p.version, p.status)
             FROM ItemPackaging p
+            INNER JOIN Item i ON i.id = p.itemId
             WHERE p.companyId = :companyId
               AND (:keyword IS NULL OR :keyword = '' OR
                    UPPER(p.code) LIKE UPPER(CONCAT('%', :keyword, '%')) OR
-                   UPPER(p.itemCode) LIKE UPPER(CONCAT('%', :keyword, '%')) OR
+                   UPPER(i.code) LIKE UPPER(CONCAT('%', :keyword, '%')) OR
                    UPPER(p.uom) LIKE UPPER(CONCAT('%', :keyword, '%')) OR
                    p.barcode LIKE CONCAT('%', :keyword, '%'))
-              AND (:itemCode IS NULL OR UPPER(p.itemCode) = UPPER(:itemCode))
+              AND (:itemCode IS NULL OR UPPER(i.code) = UPPER(:itemCode))
               AND (:uom IS NULL OR UPPER(p.uom) = UPPER(:uom))
               AND (:packagingType IS NULL OR UPPER(p.packagingType) = UPPER(:packagingType))
               AND (:status IS NULL OR p.status = :status)

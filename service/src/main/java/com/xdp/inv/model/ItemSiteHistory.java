@@ -26,19 +26,19 @@ import java.util.Map;
         indexes = {
                 @Index(
                         name = "item_site_history_idx_main",
-                        columnList = "companyId, createDate, siteCode, itemCode"
+                        columnList = "companyId, createDate, siteId, itemId"
                 ),
                 @Index(
                         name = "item_site_history_idx_stock_key",
-                        columnList = "companyId, itemCode, siteCode"
+                        columnList = "companyId, itemId, siteId"
                 ),
                 @Index(
                         name = "item_site_history_idx_item",
-                        columnList = "companyId, itemCode, createDate"
+                        columnList = "companyId, itemId, createDate"
                 ),
                 @Index(
                         name = "item_site_history_idx_site",
-                        columnList = "companyId, siteCode, createDate"
+                        columnList = "companyId, siteId, createDate"
                 ),
                 @Index(
                         name = "item_site_history_idx_header",
@@ -66,9 +66,11 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
 
     String type; // Type tu lot (available, po, so, etc.)
 
-    String siteCode;
+    @Column(nullable = false)
+    Long siteId;
 
-    String itemCode;
+    @Column(nullable = false)
+    Long itemId;
 
     Long invHeaderId;
 

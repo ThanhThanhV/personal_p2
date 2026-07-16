@@ -49,10 +49,11 @@ public class ItemPackagingService {
     public ItemPackagingDTO create(RequestContext context, ItemPackagingRequest request) {
         normalize(request);
         prepareInternalBarcode(context, request);
-        validate(context, request, loadItem(context, request.getItemCode()), null);
-        ItemPackaging entity = ItemPackaging.create(context, request);
+        ItemDTO item = loadItem(context, request.getItemCode());
+        validate(context, request, item, null);
+        ItemPackaging entity = ItemPackaging.create(context, request, item.getId());
         clearOtherDefaults(context, entity, null);
-        ItemPackagingDTO saved = repo.save(entity).toDTO();
+        ItemPackagingDTO saved = repo.save(entity).toDTO(item.getCode());
         putActiveCache(context, saved);
         return saved;
     }
@@ -66,10 +67,11 @@ public class ItemPackagingService {
         evictCache(context, entity);
         normalize(request);
         prepareInternalBarcode(context, request);
-        validate(context, request, loadItem(context, request.getItemCode()), id);
-        entity.update(context, request);
+        ItemDTO item = loadItem(context, request.getItemCode());
+        validate(context, request, item, id);
+        entity.update(context, request, item.getId());
         clearOtherDefaults(context, entity, id);
-        ItemPackagingDTO saved = repo.save(entity).toDTO();
+        ItemPackagingDTO saved = repo.save(entity).toDTO(item.getCode());
         putActiveCache(context, saved);
         return saved;
     }
@@ -83,7 +85,8 @@ public class ItemPackagingService {
         ItemPackaging entity = findEntity(context, id);
         evictCache(context, entity);
         entity.changeStatus(context, status);
-        ItemPackagingDTO saved = repo.save(entity).toDTO();
+        ItemDTO item = itemClient.getMapByIds(context, Set.of(entity.getItemId())).get(entity.getItemId());
+        ItemPackagingDTO saved = repo.save(entity).toDTO(item == null ? null : item.getCode());
         putActiveCache(context, saved);
         return saved;
     }
@@ -103,8 +106,10 @@ public class ItemPackagingService {
 
     @Transactional(readOnly = true)
     public List<ItemPackagingDTO> findActiveByItem(RequestContext context, String itemCode) {
-        return repo.findByCompanyIdAndItemCodeIgnoreCaseAndStatusOrderByPackagingTypeAsc(
-                context.getCompanyId(), itemCode, Constants.ENTITY_ACTIVE).stream().map(ItemPackaging::toDTO).toList();
+        ItemDTO item = loadItem(context, itemCode);
+        return repo.findByCompanyIdAndItemIdAndStatusOrderByPackagingTypeAsc(
+                context.getCompanyId(), item.getId(), Constants.ENTITY_ACTIVE)
+                .stream().map(entity -> entity.toDTO(item.getCode())).toList();
     }
 
     /**
@@ -152,10 +157,13 @@ public class ItemPackagingService {
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
-        return repo.findByCompanyIdAndIdIn(context.getCompanyId(), ids)
-                .stream()
-                .map(ItemPackaging::toDTO)
-                .toList();
+        List<ItemPackaging> entities = repo.findByCompanyIdAndIdIn(context.getCompanyId(), ids);
+        Set<Long> itemIds = entities.stream().map(ItemPackaging::getItemId).collect(java.util.stream.Collectors.toSet());
+        var itemMap = itemClient.getMapByIds(context, itemIds);
+        return entities.stream().map(entity -> {
+            ItemDTO item = itemMap.get(entity.getItemId());
+            return entity.toDTO(item == null ? null : item.getCode());
+        }).toList();
     }
 
     /**
@@ -169,14 +177,17 @@ public class ItemPackagingService {
         if (barcodes == null || barcodes.isEmpty()) {
             return List.of();
         }
-        return repo.findByCompanyIdAndBarcodeInAndStatus(
+        List<ItemPackaging> entities = repo.findByCompanyIdAndBarcodeInAndStatus(
                         context.getCompanyId(),
                         barcodes,
                         Constants.ENTITY_ACTIVE
-                )
-                .stream()
-                .map(ItemPackaging::toDTO)
-                .toList();
+                );
+        Set<Long> itemIds = entities.stream().map(ItemPackaging::getItemId).collect(java.util.stream.Collectors.toSet());
+        var itemMap = itemClient.getMapByIds(context, itemIds);
+        return entities.stream().map(entity -> {
+            ItemDTO item = itemMap.get(entity.getItemId());
+            return entity.toDTO(item == null ? null : item.getCode());
+        }).toList();
     }
 
     private ItemPackaging findEntity(RequestContext context, Long id) {
@@ -249,7 +260,7 @@ public class ItemPackagingService {
         boolean any = Boolean.TRUE.equals(current.getDefaultReceiving())
                 || Boolean.TRUE.equals(current.getDefaultPicking()) || Boolean.TRUE.equals(current.getDefaultShipping());
         if (!any) return;
-        List<ItemPackaging> siblings = repo.findByCompanyIdAndItemCodeIgnoreCase(context.getCompanyId(), current.getItemCode());
+        List<ItemPackaging> siblings = repo.findByCompanyIdAndItemId(context.getCompanyId(), current.getItemId());
         for (ItemPackaging sibling : siblings) {
             if (Objects.equals(sibling.getId(), currentId)) continue;
             evictCache(context, sibling);

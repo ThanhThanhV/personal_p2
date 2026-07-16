@@ -127,11 +127,13 @@ public class PoReceivingBalanceService {
             // delta là phan chenh lech cong/tru vao itemWarehouse.quantityPo
             BigDecimal delta = newQuantity.subtract(oldQuantity);
 
-            String siteCode = siteDTOMap.containsKey(dto.getPoSiteCode()) ? siteDTOMap.get(dto.getPoSiteCode()).getCode() : null;
-            String warehouseCode = warehouseDTOMap.containsKey(dto.getPoWarehouseCode()) ? warehouseDTOMap.get(dto.getPoWarehouseCode()).getCode() : null;
+            SiteDTO site = siteDTOMap.get(dto.getPoSiteCode());
+            WarehouseDTO warehouse = warehouseDTOMap.get(dto.getPoWarehouseCode());
+            String siteCode = site == null ? null : site.getCode();
+            String warehouseCode = warehouse == null ? null : warehouse.getCode();
 
             PoReceivingBalance balance = buildBalance(
-                    context, oldBalance, dto, item, siteCode, warehouseCode,
+                    context, oldBalance, dto, item, site.getId(), warehouse.getId(),
                     poQuantity, grQuantity, invQuantity, newQuantity
             );
 
@@ -139,10 +141,7 @@ public class PoReceivingBalanceService {
 
             if (delta.abs().compareTo(ApplicationConstants.EPSILON) > 0) {
                 updateWarehouseQuantityPo(
-                        item.getCode(),
-                        warehouseCode,
-                        warehouseCode,
-                        siteCode,
+                        item.getUnit(), item.getId(), warehouse.getId(), null, site.getId(),
                         delta,
                         itemWarehouseMap,
                         updatedWarehouseMap
@@ -183,18 +182,18 @@ public class PoReceivingBalanceService {
             PoReceivingBalance oldBalance,
             PoGrInvUsageDTO dto,
             ItemDTO item,
-            String siteCode,
-            String warehouseCode,
+            Long siteId,
+            Long warehouseId,
             BigDecimal poQuantity,
             BigDecimal grQuantity,
             BigDecimal invQuantity,
             BigDecimal quantity
     ) {
         if (oldBalance == null) {
-            return PoReceivingBalance.create(context, dto, item, siteCode, warehouseCode, poQuantity, grQuantity, invQuantity, quantity);
+            return PoReceivingBalance.create(context, dto, item, siteId, warehouseId, poQuantity, grQuantity, invQuantity, quantity);
         }
 
-        oldBalance.update(context, dto, item, siteCode, warehouseCode, poQuantity, grQuantity, invQuantity, quantity);
+        oldBalance.update(context, dto, item, siteId, warehouseId, poQuantity, grQuantity, invQuantity, quantity);
 
         return oldBalance;
     }
@@ -226,19 +225,17 @@ public class PoReceivingBalanceService {
     }
 
     private void updateWarehouseQuantityPo(
-            String itemCode,
-            String warehouseCode,
-            String locationCode,
-            String siteCode,
+            String unit,
+            Long itemId,
+            Long warehouseId,
+            Long locationId,
+            Long siteId,
             BigDecimal delta,
             Map<String, ItemWarehouse> itemWarehouseMap,
             Map<String, ItemWarehouse> updatedWarehouseMap
     ) {
         String key = itemWarehouseService.buildItemWarehouseKey(
-                itemCode,
-                warehouseCode,
-                locationCode,
-                siteCode
+                unit, itemId, siteId, warehouseId, locationId
         );
 
         ItemWarehouse itemWarehouse = itemWarehouseMap.get(key);

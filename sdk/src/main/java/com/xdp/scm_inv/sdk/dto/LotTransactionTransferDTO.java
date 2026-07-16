@@ -26,13 +26,22 @@ public class LotTransactionTransferDTO {
     @Schema(description = "Mã tham chiếu")
     String refCode;
 
+    @Schema(description = "ID nhà máy / chi nhánh nhận")
+    Long siteId;
+
     // Nha may dieu chuyen den
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
+    @Schema(description = "ID kho hàng nhận")
+    Long warehouseId;
+
     // Kho dieu chuyen den
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
+
+    @Schema(description = "ID vị trí kho nhận; null khi nhận trực tiếp tại kho")
+    Long locationId;
 
     // ID cua Vi tri trong Kho
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")

@@ -64,7 +64,7 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
         Set<String> siteCodes = idCollector.getSiteCodes();
         Set<String> itemCodes = idCollector.getItemCodes();
         Set<String> lotCodes = ConcurrentHashMap.newKeySet();
-        Set<String> locationCodes = records.parallelStream()
+        Set<String> locationCodes = records.stream()
                 .filter(Objects::nonNull)
                 .map(InvTransactionDTO::getLocationCode)
                 .filter(Objects::nonNull)

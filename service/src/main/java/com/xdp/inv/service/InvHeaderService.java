@@ -646,23 +646,23 @@ public class InvHeaderService {
         }
 
         // 1. Extract lot codes for check (only source refType)
-        Set<String> lotCodes = currentLotTransactions.stream()
+        Set<Long> lotIds = currentLotTransactions.stream()
                 .filter(lt -> Objects.equals(lt.getRefType(), ApplicationConstants.TransferType.SOURCE.getValue()))
-                .map(LotTransaction::getLotCode)
+                .map(LotTransaction::getLotId)
                 .filter(Objects::nonNull)
-                .filter(code -> !code.trim().isEmpty())
                 .collect(Collectors.toSet());
 
-        if (lotCodes.isEmpty()) {
+        if (lotIds.isEmpty()) {
             return;
         }
 
         // 2. Query all LotMasters in batch
         com.xdp.inv.repository.LotMasterRepo lotMasterRepo = StaticContextAccessor.getBean(com.xdp.inv.repository.LotMasterRepo.class);
-        Map<String, LotMaster> lotMasterMap;
-        try (Stream<LotMaster> lotMasterStream = lotMasterRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)) {
+        Map<Long, LotMaster> lotMasterMap;
+        try (Stream<LotMaster> lotMasterStream = lotMasterRepo.findByCompanyIdAndIdInAndStatus(
+                context.getCompanyId(), lotIds, ApplicationConstants.STATUS_ACTIVE)) {
             lotMasterMap = lotMasterStream.collect(Collectors.toMap(
-                    LotMaster::getCode,
+                    LotMaster::getId,
                     java.util.function.Function.identity(),
                     (a, b) -> a
             ));
@@ -670,11 +670,11 @@ public class InvHeaderService {
 
         // 3. Query all pending quantities in batch
         List<Object[]> pendingQtyList = lotTransactionRepo.sumPendingQuantities(
-                context.getCompanyId(), lotCodes, invHeader.getId()
+                context.getCompanyId(), lotIds, invHeader.getId()
         );
-        Map<String, BigDecimal> pendingQtyMap = pendingQtyList.stream()
+        Map<Long, BigDecimal> pendingQtyMap = pendingQtyList.stream()
                 .collect(Collectors.toMap(
-                        row -> (String) row[0],
+                        row -> (Long) row[0],
                         row -> (BigDecimal) row[1],
                         (a, b) -> a
                 ));
@@ -685,17 +685,17 @@ public class InvHeaderService {
                 continue;
             }
 
-            String lotCode = lt.getLotCode();
-            if (StringUtils.isEmpty(lotCode)) {
+            Long lotId = lt.getLotId();
+            if (lotId == null) {
                 continue;
             }
 
-            LotMaster lotMaster = lotMasterMap.get(lotCode);
+            LotMaster lotMaster = lotMasterMap.get(lotId);
             if (lotMaster == null) {
                 throw new BusinessException(ValidationCode.lot_transaction_validate_not_found_lot);
             }
 
-            BigDecimal pendingQty = pendingQtyMap.getOrDefault(lotCode, BigDecimal.ZERO);
+            BigDecimal pendingQty = pendingQtyMap.getOrDefault(lotId, BigDecimal.ZERO);
             BigDecimal totalRequestedQty = pendingQty.add(Optional.ofNullable(lt.getQuantity()).orElse(BigDecimal.ZERO));
 
             if (totalRequestedQty.compareTo(Optional.ofNullable(lotMaster.getAvailable()).orElse(BigDecimal.ZERO)) > 0) {
@@ -941,7 +941,9 @@ public class InvHeaderService {
                 throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
             }
             invTransactions.forEach(tx -> {
-                if (ObjectUtils.isEmpty(tx.getWarehouseCode()) || ObjectUtils.isEmpty(tx.getLocationCode())) {
+                if (ObjectUtils.isEmpty(tx.getItemId())
+                        || ObjectUtils.isEmpty(tx.getSiteId())
+                        || ObjectUtils.isEmpty(tx.getWarehouseId())) {
                     throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_code);
                 }
             });

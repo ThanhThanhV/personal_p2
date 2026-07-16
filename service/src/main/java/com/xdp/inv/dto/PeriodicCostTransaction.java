@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 @Data
-@Builder
 @NoArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class PeriodicCostTransaction {
@@ -19,14 +18,22 @@ public class PeriodicCostTransaction {
 
     private String warehouseCode;
 
+    private Long warehouseId;
+
     private String lotCode;
+
+    private Long lotId;
 
     private String description;
 
     private String itemCode;
 
+    private Long itemId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     private String siteCode;
+
+    private Long siteId;
 
     @Schema(description = "Đơn vị tính giao dịch")
     private String unit;
@@ -71,10 +78,10 @@ public class PeriodicCostTransaction {
 
     public PeriodicCostTransaction(LotTransaction tx) {
         this.transactionId = tx.getId();
-        this.warehouseCode = tx.getWarehouseCode();
-        this.lotCode = tx.getLotCode();
-        this.itemCode = tx.getItemCode();
-        this.siteCode = tx.getSiteCode();
+        this.warehouseId = tx.getWarehouseId();
+        this.lotId = tx.getLotId();
+        this.itemId = tx.getItemId();
+        this.siteId = tx.getSiteId();
 
         this.unit = tx.getUnit();
 

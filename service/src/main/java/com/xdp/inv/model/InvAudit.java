@@ -30,8 +30,8 @@ import java.util.Optional;
         @Index(name = "inv_audit_idx_company_code", columnList = "companyId, code"),
         @Index(name = "inv_audit_idx_company_status", columnList = "companyId, status"),
         @Index(name = "inv_audit_idx_company_period", columnList = "companyId, period"),
-        @Index(name = "inv_audit_idx_warehouse_code", columnList = "companyId, warehouseCode"),
-        @Index(name = "inv_audit_idx_site_code", columnList = "companyId, siteCode"),
+        @Index(name = "inv_audit_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "inv_audit_idx_site_id", columnList = "companyId, siteId"),
         @Index(name = "inv_audit_idx_from_date", columnList = "companyId, fromDate"),
         @Index(name = "inv_audit_idx_to_date", columnList = "companyId, toDate"),
         @Index(name = "inv_audit_idx_responsible_id", columnList = "companyId, responsibleId"),
@@ -52,11 +52,11 @@ public class InvAudit extends PersistableEntity<Long> {
     // Ky kiem ke
     String period;
 
-    // Kho kiem ke
-    String warehouseCode;
+    @Column(nullable = false)
+    Long warehouseId;
 
-    // Co so kiem ke
-    String siteCode;
+    @Column(nullable = false)
+    Long siteId;
 
     // Tu ngay kiem ke
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
@@ -95,8 +95,8 @@ public class InvAudit extends PersistableEntity<Long> {
                 .period(request.getPeriod())
                 .fromDate(request.getFromDate())
                 .toDate(request.getToDate())
-                .warehouseCode(request.getWarehouseCode())
-                .siteCode(request.getSiteCode())
+                .warehouseId(request.getWarehouseId())
+                .siteId(request.getSiteId())
                 .purpose(request.getPurpose())
                 .description(request.getDescription())
                 .responsibleId(Optional.ofNullable(request.getResponsibleId()).orElse(context.getRequester()))
@@ -118,8 +118,8 @@ public class InvAudit extends PersistableEntity<Long> {
         setPeriod(request.getPeriod());
         setFromDate(request.getFromDate());
         setToDate(request.getToDate());
-        setWarehouseCode(request.getWarehouseCode());
-        setSiteCode(request.getSiteCode());
+        setWarehouseId(request.getWarehouseId());
+        setSiteId(request.getSiteId());
         setPurpose(request.getPurpose());
         setDescription(request.getDescription());
         // Info Audit

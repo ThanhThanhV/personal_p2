@@ -53,7 +53,7 @@ public class PeriodicPricingService {
     private static final int SCALE = 4;
     private static final RoundingMode RM = RoundingMode.HALF_UP;
 
-    public record ItemSiteKey(String itemCode, String siteCode) {
+    public record ItemSiteKey(Long itemId, Long siteId) {
 
     }
 
@@ -274,17 +274,17 @@ public class PeriodicPricingService {
         List<AverageUpdateHistory> historiesToSave = new ArrayList<>();
         List<InvAccounting> accountingsToSave = new ArrayList<>();
 
-        Map<String, PricingPeriodBalance> companyBalanceMap = Collections.emptyMap();
+        Map<Long, PricingPeriodBalance> companyBalanceMap = Collections.emptyMap();
         Map<ItemSiteKey, PricingPeriodBalance> siteBalanceMap = Collections.emptyMap();
 
         if ("COMPANY".equals(level)) {
             companyBalanceMap = balances.stream().collect(Collectors.toMap(
-                            PricingPeriodBalance::getItemCode,
+                            PricingPeriodBalance::getItemId,
                             Function.identity(),
-                            (a, b) -> {throw new BusinessException("Duplicate pricing balance: " + a.getItemCode());}));
+                            (a, b) -> {throw new BusinessException("Duplicate pricing balance: " + a.getItemId());}));
         } else {
             siteBalanceMap = balances.stream().collect(Collectors.toMap(
-                            b -> new ItemSiteKey(b.getItemCode(), b.getSiteCode()),
+                            b -> new ItemSiteKey(b.getItemId(), b.getSiteId()),
                             Function.identity(),
                             (a, b) -> {throw new BusinessException("Duplicate pricing balance");}));
         }
@@ -330,13 +330,13 @@ public class PeriodicPricingService {
                 newTransaction.setVersion(null);
 
                 PricingPeriodBalance balance = "COMPANY".equals(level)
-                        ? companyBalanceMap.get(newTransaction.getItemCode())
-                        : siteBalanceMap.get(new ItemSiteKey(newTransaction.getItemCode(), newTransaction.getSiteCode()));
+                        ? companyBalanceMap.get(newTransaction.getItemId())
+                        : siteBalanceMap.get(new ItemSiteKey(newTransaction.getItemId(), newTransaction.getSiteId()));
 
                 if (balance == null) {
                     throw new BusinessException(String.format("Cannot find pricing balance for item [%s], site [%s]",
-                                    newTransaction.getItemCode(),
-                                    newTransaction.getSiteCode()));
+                                    newTransaction.getItemId(),
+                                    newTransaction.getSiteId()));
                 }
 
                 BigDecimal averageCost = balance.getAverageCost();
@@ -346,7 +346,7 @@ public class PeriodicPricingService {
                 }
 
                 if (averageCost.compareTo(BigDecimal.ZERO) == 0) {
-                    log.warn("Average cost cannot be ZERO. ItemCode: "  + newTransaction.getItemCode());
+                    log.warn("Average cost cannot be ZERO. ItemId: "  + newTransaction.getItemId());
                 }
 
                 newTransaction.setUnitCost(averageCost);
@@ -511,21 +511,21 @@ public class PeriodicPricingService {
     }
 
     private void normalizedIds(String level, PeriodicCostTransaction tx, PricingPeriodBalance balance) {
-        balance.setSiteCode(null);
-        balance.setWarehouseCode(null);
-        balance.setLotCode(null);
+        balance.setSiteId(0L);
+        balance.setWarehouseId(0L);
+        balance.setLotId(null);
 
         switch (level) {
-            case "COMPANY" -> balance.setSiteCode(StringUtils.EMPTY);
-            case "SITE" -> balance.setSiteCode(tx.getSiteCode());
+            case "COMPANY" -> { }
+            case "SITE" -> balance.setSiteId(tx.getSiteId());
             case "WAREHOUSE" -> {
-                balance.setSiteCode(tx.getSiteCode());
-                balance.setWarehouseCode(tx.getWarehouseCode());
+                balance.setSiteId(tx.getSiteId());
+                balance.setWarehouseId(tx.getWarehouseId());
             }
             case "LOT" -> {
-                balance.setSiteCode(tx.getSiteCode());
-                balance.setWarehouseCode(tx.getWarehouseCode());
-                balance.setLotCode(tx.getLotCode());
+                balance.setSiteId(tx.getSiteId());
+                balance.setWarehouseId(tx.getWarehouseId());
+                balance.setLotId(tx.getLotId());
             }
         }
     }
@@ -574,7 +574,7 @@ public class PeriodicPricingService {
         balance.setPricingMethod(ApplicationConstants.PricingMethod.AVERAGE.name());
         balance.setPeriod(period.toString());
 
-        balance.setItemCode(tx.getItemCode());
+        balance.setItemId(tx.getItemId());
         balance.setUnit(tx.getUnit());
 
         if (previous != null) {
@@ -661,10 +661,10 @@ public class PeriodicPricingService {
         PeriodicCostTransaction pseudoTx = new PeriodicCostTransaction();
 
         pseudoTx.setUnit(b.getUnit());
-        pseudoTx.setItemCode(b.getItemCode());
-        pseudoTx.setSiteCode(b.getSiteCode());
-        pseudoTx.setWarehouseCode(b.getWarehouseCode());
-        pseudoTx.setLotCode(b.getLotCode());
+        pseudoTx.setItemId(b.getItemId());
+        pseudoTx.setSiteId(b.getSiteId());
+        pseudoTx.setWarehouseId(b.getWarehouseId());
+        pseudoTx.setLotId(b.getLotId());
 
         return buildCostingKey(level, pseudoTx);
     }
@@ -813,7 +813,7 @@ public class PeriodicPricingService {
                     PricingValidationError.builder()
                             .transactionId(tx.getTransactionId())
                             .description(tx.getDescription())
-                            .itemCode(tx.getItemCode())
+                            .itemId(tx.getItemId())
                             .errorMessage(String.join("; ", violations))
                             .build()
             );
@@ -877,7 +877,7 @@ public class PeriodicPricingService {
             PeriodicCostTransaction fromSource = new PeriodicCostTransaction(source);
             PeriodicCostTransaction fromTarget = new PeriodicCostTransaction(target);
 
-            edge.setItemCode(source.getItemCode());
+            edge.setItemId(source.getItemId());
 
             // normalize quantity (KHÔNG đổi class nên xử lý tại đây)
             edge.setQuantity(fromSource.getQuantity().abs());
@@ -933,17 +933,17 @@ public class PeriodicPricingService {
         validateTransferEdges(transfers);
 
         // Gom nhóm các balance theo itemId
-        Map<String, List<String>> keysByItem = balances.entrySet()
+        Map<Long, List<String>> keysByItem = balances.entrySet()
                 .stream()
                 .collect(Collectors
-                        .groupingBy(e -> e.getValue().getItemCode(),
+                        .groupingBy(e -> e.getValue().getItemId(),
                                 Collectors.mapping(Map.Entry::getKey, Collectors.toList())));
 
         // key = balanceKey (site/kho/lô)
         // value = average cost của node đó
         Map<String, BigDecimal> result = new HashMap<>();
 
-        for (Map.Entry<String, List<String>> entry : keysByItem.entrySet()) {
+        for (Map.Entry<Long, List<String>> entry : keysByItem.entrySet()) {
             // //Đảm bảo mỗi nhóm site/kho có liên quan qua transfer đều có ít nhất một nguồn giá (Opening or Receipt)
             validateOneItem(entry.getValue(), balances, transfers);
             // Giải bài toán tính giá bình quân cho từng item

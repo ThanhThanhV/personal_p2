@@ -54,8 +54,10 @@ public class ItemPackagingImportService {
                 .stream().collect(Collectors.toMap(ItemPackaging::getCode, Function.identity()));
         Map<String, ItemPackaging> existingByBarcode = repo.findByCompanyIdAndBarcodeIn(context.getCompanyId(), barcodes)
                 .stream().collect(Collectors.toMap(ItemPackaging::getBarcode, Function.identity()));
-        List<ItemPackaging> allItemPackagings = repo.findByCompanyIdAndItemCodeIn(context.getCompanyId(), itemCodes);
         Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, itemCodes);
+        Set<Long> itemIds = itemMap.values().stream().map(ItemDTO::getId).collect(Collectors.toSet());
+        List<ItemPackaging> allItemPackagings =
+                repo.findByCompanyIdAndItemIdIn(context.getCompanyId(), itemIds);
 
         Map<String, Long> codeCounts = count(rows, ItemPackagingRequest::getCode);
         Map<String, Long> barcodeCounts = count(rows, ItemPackagingRequest::getBarcode);
@@ -87,12 +89,13 @@ public class ItemPackagingImportService {
             if (!result.isValid()) continue;
 
             ItemPackaging entity;
+            ItemDTO item = itemMap.get(row.getItemCode());
             if (existing == null) {
-                entity = ItemPackaging.create(context, row);
+                entity = ItemPackaging.create(context, row, item.getId());
                 creates++;
             } else {
                 entity = existing;
-                entity.update(context, row);
+                entity.update(context, row, item.getId());
                 updates++;
             }
             clearDefaults(entity, allItemPackagings, context);
@@ -212,7 +215,7 @@ public class ItemPackagingImportService {
 
     private void clearDefaults(ItemPackaging current, List<ItemPackaging> all, RequestContext context) {
         for (ItemPackaging other : all) {
-            if (!Objects.equals(other.getItemCode(), current.getItemCode()) || Objects.equals(other.getId(), current.getId()))
+            if (!Objects.equals(other.getItemId(), current.getItemId()) || Objects.equals(other.getId(), current.getId()))
                 continue;
             if (Boolean.TRUE.equals(current.getDefaultReceiving())) other.setDefaultReceiving(false);
             if (Boolean.TRUE.equals(current.getDefaultPicking())) other.setDefaultPicking(false);

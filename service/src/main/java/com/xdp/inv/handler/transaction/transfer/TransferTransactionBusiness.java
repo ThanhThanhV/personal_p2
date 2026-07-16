@@ -6,6 +6,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.PackagingResolverService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
@@ -49,6 +50,10 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
 
     protected PackagingResolverService packagingResolverService() {
         return StaticContextAccessor.getBean(PackagingResolverService.class);
+    }
+
+    protected EntityReferenceResolver entityReferenceResolver() {
+        return StaticContextAccessor.getBean(EntityReferenceResolver.class);
     }
 
     @Setter
@@ -111,6 +116,7 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
             record.setLocationCode(sourceDetails.getLocationCode());
             record.setLocationType(sourceDetails.getLocationType());
         }
+        entityReferenceResolver().resolve(record, refResponse);
 
         // Resolve target location
         String targetLocationCode = null;
@@ -213,6 +219,7 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
             targetTransaction.setLocationCode(targetDetails.getLocationCode());
             targetTransaction.setLocationType(targetDetails.getLocationType());
         }
+        entityReferenceResolver().resolve(targetTransaction, refResponse);
 
         // Put source & target in DTO map
         refResponse.getInvTransactionDTOMap().put(srcTransaction.getId(), srcTransaction);

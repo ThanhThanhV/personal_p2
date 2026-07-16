@@ -311,8 +311,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
     private IdCollector collectAllIds(List<InvHeaderDTO> headers) {
         IdCollector idCollector = new IdCollector();
 
-        List<CompletableFuture<Void>> tasks = headers.stream()
-                .map(header -> CompletableFuture.runAsync(() -> {
+        // IdCollector uses ordinary collections. Mutating one collector from
+        // multiple pool threads may silently lose reference codes under load.
+        headers.forEach(header -> {
                     if (header.getId() == null) {
                         header.setId(SnowflakeId.getInstance().nextId());
                     }
@@ -331,12 +332,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                         idCollector.addSiteCode(transaction.getSiteCode());
                         idCollector.addRefCode(transaction.getRefCode());
                     }
-                }, CPU_POOL))
-                .toList();
-
-        CompletableFuture.allOf(
-                tasks.toArray(new CompletableFuture[0])
-        ).join();
+                });
 
         return idCollector;
     }
@@ -354,20 +350,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     CompletableFuture.supplyAsync(
                             () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Unit Info: ", e);
-                        return new UnitInfo();
-                    });
+                    );
 
             // Lay danh sach du lieu Ky ngan sach
             CompletableFuture<Map<String, PeriodDTO>> periodF =
                     CompletableFuture.supplyAsync(
                             () -> executeErpMdService.getPeriodByMap(context, idCollector.getDates()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Period: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay danh sach du lieu check Dong mo Ky ngan sach
             CompletableFuture<Map<String, CheckPeriodDTO>> checkPeriodF =
@@ -376,20 +366,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
                                     context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
                             ),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Check Period: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay danh sach du lieu Loai giao dich
             CompletableFuture<Map<String, TransactionTypeDTO>> transactionTypeF =
                     CompletableFuture.supplyAsync(
                             () -> supportService.getTransactionTypeMap(context, idCollector.getTransCodes()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Transaction Type: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay danh sach du lieu Item
             Set<String> filterItemCodes = idCollector.getItemCodes();
@@ -397,20 +381,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     CompletableFuture.supplyAsync(
                             () -> itemClient.getMapByCodes(context, filterItemCodes),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Item: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay danh sach du lieu Site
             CompletableFuture<Map<String, SiteDTO>> siteF =
                     CompletableFuture.supplyAsync(
                             () -> siteClient.getMapByCodes(context, idCollector.getSiteCodes()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Site: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay du lieu Item Warehouse
             CompletableFuture<Map<String, WarehouseDTO>> warehouseF =
@@ -418,10 +396,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                             ? CompletableFuture.supplyAsync(
                             () -> warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Warehouse: ", e);
-                        return Map.of();
-                    })
+                    )
                             : CompletableFuture.completedFuture(Map.of());
 
             // Cho tat ca

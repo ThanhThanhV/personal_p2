@@ -5,6 +5,7 @@ import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.PackagingResolverService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -41,6 +42,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
     protected PackagingResolverService packagingResolverService() {
         return StaticContextAccessor.getBean(PackagingResolverService.class);
+    }
+
+    protected EntityReferenceResolver entityReferenceResolver() {
+        return StaticContextAccessor.getBean(EntityReferenceResolver.class);
     }
 
     @Override
@@ -107,6 +112,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
 
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
+        entityReferenceResolver().resolve(record, refResponse);
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {

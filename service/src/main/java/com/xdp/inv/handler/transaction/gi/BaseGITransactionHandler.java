@@ -48,7 +48,7 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
 
-        Set<String> locationCodes = records.parallelStream()
+        Set<String> locationCodes = records.stream()
                 .filter(Objects::nonNull)
                 .map(InvTransactionDTO::getLocationCode)
                 .filter(Objects::nonNull)

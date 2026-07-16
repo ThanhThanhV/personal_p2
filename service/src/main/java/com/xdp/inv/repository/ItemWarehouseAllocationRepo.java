@@ -36,14 +36,19 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
-                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteCode,
-                iwhr.warehouseCode, iwhr.locationCode, iwhr.locationType,
-                iwhr.itemCode, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId,
+                iwhr.siteId, iwhr.warehouseId, iwhr.locationId, iwhr.itemId, site.code,
+                warehouse.code, location.code, iwhr.locationType,
+                item.code, iwhr.type, iwhr.headerId, iwhr.transactionId,
                 iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
             )
             FROM ItemWarehouseAllocation iwhr
+            JOIN Site site ON site.id = iwhr.siteId
+            JOIN Warehouse warehouse ON warehouse.id = iwhr.warehouseId
+            LEFT JOIN WarehouseLocation location ON location.id = iwhr.locationId
+            JOIN Item item ON item.id = iwhr.itemId
             WHERE iwhr.companyId = :cid
               AND (iwhr.transactionId IN :transactionIds)
               AND ('#' = :type OR iwhr.type = :type)
@@ -59,14 +64,19 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
-                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteCode,
-                iwhr.warehouseCode, iwhr.locationCode, iwhr.locationType,
-                iwhr.itemCode, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId,
+                iwhr.siteId, iwhr.warehouseId, iwhr.locationId, iwhr.itemId, site.code,
+                warehouse.code, location.code, iwhr.locationType,
+                item.code, iwhr.type, iwhr.headerId, iwhr.transactionId,
                 iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
             )
             FROM ItemWarehouseAllocation iwhr
+            JOIN Site site ON site.id = iwhr.siteId
+            JOIN Warehouse warehouse ON warehouse.id = iwhr.warehouseId
+            LEFT JOIN WarehouseLocation location ON location.id = iwhr.locationId
+            JOIN Item item ON item.id = iwhr.itemId
             WHERE iwhr.companyId = :cid
               AND (iwhr.id IN :ids)
               AND ('#' = :type OR iwhr.type = :type)
@@ -82,18 +92,23 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
-                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteCode,
-                iwhr.warehouseCode, iwhr.locationCode, iwhr.locationType,
-                iwhr.itemCode, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId,
+                iwhr.siteId, iwhr.warehouseId, iwhr.locationId, iwhr.itemId, site.code,
+                warehouse.code, location.code, iwhr.locationType,
+                item.code, iwhr.type, iwhr.headerId, iwhr.transactionId,
                 iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
             )
             FROM ItemWarehouseAllocation iwhr
+            JOIN Site site ON site.id = iwhr.siteId
+            JOIN Warehouse warehouse ON warehouse.id = iwhr.warehouseId
+            LEFT JOIN WarehouseLocation location ON location.id = iwhr.locationId
+            JOIN Item item ON item.id = iwhr.itemId
             WHERE iwhr.companyId = :cid
-              AND (iwhr.siteCode IN :siteCodes)
-              AND (iwhr.warehouseCode IN :warehouseCodes)
-              AND (iwhr.itemCode IN :itemCodes)
+              AND (site.code IN :siteCodes)
+              AND (warehouse.code IN :warehouseCodes)
+              AND (item.code IN :itemCodes)
               AND ('#' IN :states OR iwhr.state IN :states)
               AND (iwhr.status = 1)
             """)

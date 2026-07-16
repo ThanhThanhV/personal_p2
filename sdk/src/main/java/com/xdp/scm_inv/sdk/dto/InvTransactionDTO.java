@@ -270,14 +270,19 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .refCode(dto.getRefCode())
                 .refHeaderCode(dto.getRefHeaderCode())
                 .lotCode(dto.getLotCode())
+                .lotId(dto.getLotId())
                 .itemCode(dto.getItemCode())
+                .itemId(dto.getItemId())
                 .siteCode(dto.getSiteCode())
+                .siteId(dto.getSiteId())
                 .warehouseCode(dto.getWarehouseCode())
+                .warehouseId(dto.getWarehouseId())
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
                 .locationCode(dto.getLocationCode())
+                .locationId(dto.getLocationId())
                 .locationPath(dto.getLocationPath())
                 .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
@@ -299,10 +304,15 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         Instant now = context.getRequestTime();
 
         this.itemCode = dto.getItemCode();
+        this.itemId = dto.getItemId();
         this.siteCode = dto.getSiteCode();
+        this.siteId = dto.getSiteId();
         this.warehouseCode = dto.getWarehouseCode();
+        this.warehouseId = dto.getWarehouseId();
         this.locationCode = dto.getLocationCode();
+        this.locationId = dto.getLocationId();
         this.lotCode = dto.getLotCode();
+        this.lotId = dto.getLotId();
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();

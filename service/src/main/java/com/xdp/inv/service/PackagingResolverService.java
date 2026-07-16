@@ -54,18 +54,18 @@ public class PackagingResolverService {
             source = ApplicationConstants.PackagingSelectionSource.BARCODE;
         } else {
             List<ItemPackaging> candidates =
-                    repo.findByCompanyIdAndItemCodeIgnoreCaseAndUomIgnoreCaseAndStatus(
+                    repo.findByCompanyIdAndItemIdAndUomIgnoreCaseAndStatus(
                             context.getCompanyId(),
-                            dto.getItemCode(),
+                            dto.getItemId(),
                             dto.getUnit(),
                             Constants.ENTITY_ACTIVE
                     );
 
-            packaging = selectDefault(candidates, transaction);
+            packaging = selectDefault(candidates, transaction, dto.getItemCode());
             if (packaging != null) {
                 source = ApplicationConstants.PackagingSelectionSource.DEFAULT;
             } else if (candidates.size() == 1) {
-                packaging = candidates.getFirst().toDTO();
+                packaging = candidates.getFirst().toDTO(dto.getItemCode());
                 source = ApplicationConstants.PackagingSelectionSource.AUTO_UNIQUE;
             } else {
                 clear(dto);
@@ -91,7 +91,7 @@ public class PackagingResolverService {
         return null;
     }
 
-    private ItemPackagingDTO selectDefault(List<ItemPackaging> candidates, String transaction) {
+    private ItemPackagingDTO selectDefault(List<ItemPackaging> candidates, String transaction, String itemCode) {
         ApplicationConstants.TransactionType type;
         try {
             type = ApplicationConstants.TransactionType.fromValue(transaction);
@@ -102,7 +102,7 @@ public class PackagingResolverService {
         return candidates.stream()
                 .filter(packaging -> isDefault(packaging, type))
                 .findFirst()
-                .map(ItemPackaging::toDTO)
+                .map(value -> value.toDTO(itemCode))
                 .orElse(null);
     }
 

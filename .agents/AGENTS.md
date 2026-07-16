@@ -48,7 +48,8 @@ Dự án được tổ chức thành 2 module Gradle chính:
 > * `siteId` / `siteIds` $\rightarrow$ `siteCode` / `siteCodes`
 > * `warehouseId` / `warehouseIds` $\rightarrow$ `warehouseCode` / `warehouseCodes`
 > * `locationId` / `locationIds` $\rightarrow$ `locationCode` / `locationCodes`
-> * `lotId` / `lotIds` / `lotMasterId` $\rightarrow$ `lotCode` / `lotCodes`
+> * Entity và database chỉ lưu khóa `lotId` / `lot_id`; không sử dụng `lotMasterId` / `lot_master_id`.
+> * DTO vẫn nhận/trả `lotCode`; backend luôn resolve code sang ID trước, chỉ dùng ID đầu vào khi code không được truyền.
 >
 > Các truy vấn JPA/JPQL và custom repositories đã được cập nhật để thực hiện JOIN và lọc theo trường `Code` (String) thay vì ID.
 

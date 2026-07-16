@@ -40,21 +40,23 @@ public class WarehouseLocationCustomRepo {
                                 x.status,
                                 x.company_id,
                                 x.warehouse_id,
-                                x.warehouse_code,
-                                x.parent_code,
+                                w.code AS warehouse_code,
+                                x.parent_id,
+                                parent.code AS parent_code,
                                 x.code,
                                 x.name,
                                 x.type,
                                 x.description,
                                 x.path_code,
                                 x.path_name,
-                                NULL::text AS parent_name_x,
+                                parent.name AS parent_name_x,
                                 x.modified_date,
                                 1          AS level
                              FROM {db_schema}.warehouse_location x
-                             JOIN {db_schema}.warehouse w ON w.company_id = :cid AND w.code = x.warehouse_code
+                             JOIN {db_schema}.warehouse w ON w.company_id = :cid AND w.id = x.warehouse_id
+                             LEFT JOIN {db_schema}.warehouse_location parent ON parent.id = x.parent_id
                              WHERE x.company_id = :cid
-                               AND x.warehouse_code = :warehouseCode
+                               AND w.code = :warehouseCode
                                AND (
                                  LOWER(CONCAT(COALESCE(x.code, ''), COALESCE(x.name, ''))) LIKE
                                  CONCAT('%%', LOWER(:keyword), '%%')
@@ -68,12 +70,12 @@ public class WarehouseLocationCustomRepo {
                                  OR EXISTS (
                                      SELECT 1
                                      FROM {db_schema}.involve inv
-                                     JOIN {db_schema}.site s ON s.code = inv.entity_code
+                                     JOIN {db_schema}.site s ON s.id = inv.entity_id
                                      WHERE inv.company_id = :cid
                                        AND inv.entity = 'Site'
                                        AND inv.involve_id = :uid
                                        AND s.company_id = :cid
-                                       AND inv.entity_code = w.site_code
+                                       AND inv.entity_id = w.site_id
                                        AND (
                                            inv.role = 'admin'
                                            OR (
@@ -91,8 +93,9 @@ public class WarehouseLocationCustomRepo {
                                     xx.status,
                                     xx.company_id,
                                     xx.warehouse_id,
-                                    xx.warehouse_code,
-                                    xx.parent_code,
+                                    ct.warehouse_code,
+                                    xx.parent_id,
+                                    ct.code AS parent_code,
                                     xx.code,
                                     xx.name,
                                     xx.type,
@@ -103,9 +106,9 @@ public class WarehouseLocationCustomRepo {
                                     xx.modified_date,
                                     ct.level + 1
                              FROM {db_schema}.warehouse_location xx
-                                      INNER JOIN LocationTree ct ON ct.code = xx.parent_code
+                                      INNER JOIN LocationTree ct ON ct.id = xx.parent_id
                              WHERE ct.level < 10
-                               AND xx.warehouse_code = :warehouseCode
+                               AND xx.warehouse_id = ct.warehouse_id
                                AND (xx.status = :status OR :status = -1)
                                AND ('#' IN (:types) OR xx.type IN (:types))
                              )
@@ -143,26 +146,27 @@ public class WarehouseLocationCustomRepo {
             if (hasKeyword) {
                 sql = """
                       WITH RECURSIVE LocationAncestors AS (
-                          SELECT x.id, x.status, x.company_id, x.warehouse_id, x.warehouse_code, x.parent_code, x.code, x.name, x.type, x.description, x.path_code, x.path_name, x.modified_date
+                          SELECT x.id, x.status, x.company_id, x.warehouse_id, w.code AS warehouse_code, x.parent_id, parent.code AS parent_code, x.code, x.name, x.type, x.description, x.path_code, x.path_name, x.modified_date
                           FROM {db_schema}.warehouse_location x
-                          JOIN {db_schema}.warehouse w ON w.company_id = :cid AND w.code = x.warehouse_code
+                          JOIN {db_schema}.warehouse w ON w.company_id = :cid AND w.id = x.warehouse_id
+                          LEFT JOIN {db_schema}.warehouse_location parent ON parent.id = x.parent_id
                           WHERE x.company_id = :cid
                             AND (LOWER(x.code) LIKE CONCAT('%', LOWER(:keyword), '%') OR LOWER(x.name) LIKE CONCAT('%', LOWER(:keyword), '%'))
                             AND (x.status = :status OR :status = -1)
                             AND ('#' IN (:types) OR x.type IN (:types))
-                            AND ('#' IN (:warehouseCodes) OR x.warehouse_code IN (:warehouseCodes))
+                            AND ('#' IN (:warehouseCodes) OR w.code IN (:warehouseCodes))
                             AND (
                               :isPermission = FALSE
                               OR x.create_by = :uid
                               OR EXISTS (
                                   SELECT 1
                                   FROM {db_schema}.involve inv
-                                  JOIN {db_schema}.site s ON s.code = inv.entity_code
+                                  JOIN {db_schema}.site s ON s.id = inv.entity_id
                                   WHERE inv.company_id = :cid
                                     AND inv.entity = 'Site'
                                     AND inv.involve_id = :uid
                                     AND s.company_id = :cid
-                                    AND inv.entity_code = w.site_code
+                                    AND inv.entity_id = w.site_id
                                     AND (
                                         inv.role = 'admin'
                                         OR (
@@ -178,39 +182,40 @@ public class WarehouseLocationCustomRepo {
                           
                           UNION
                           
-                          SELECT xx.id, xx.status, xx.company_id, xx.warehouse_id, xx.warehouse_code, xx.parent_code, xx.code, xx.name, xx.type, xx.description, xx.path_code, xx.path_name, xx.modified_date
+                          SELECT xx.id, xx.status, xx.company_id, xx.warehouse_id, la.warehouse_code, xx.parent_id, parent.code AS parent_code, xx.code, xx.name, xx.type, xx.description, xx.path_code, xx.path_name, xx.modified_date
                           FROM {db_schema}.warehouse_location xx
-                          INNER JOIN LocationAncestors la ON la.parent_code = xx.code
+                          INNER JOIN LocationAncestors la ON la.parent_id = xx.id
+                          LEFT JOIN {db_schema}.warehouse_location parent ON parent.id = xx.parent_id
                           WHERE xx.company_id = :cid
-                            AND xx.warehouse_code = la.warehouse_code
+                            AND xx.warehouse_id = la.warehouse_id
                       )
-                      SELECT DISTINCT ON (ct.id) ct.id, ct.status, ct.company_id, ct.warehouse_id, ct.warehouse_code, ct.parent_code, ct.code, ct.name, ct.type, ct.description, ct.path_code, ct.path_name, ct.modified_date, NULL AS parent_name
+                      SELECT DISTINCT ON (ct.id) ct.id, ct.status, ct.company_id, ct.warehouse_id, ct.warehouse_code, ct.parent_id, ct.parent_code, ct.code, ct.name, ct.type, ct.description, ct.path_code, ct.path_name, ct.modified_date, NULL AS parent_name
                       FROM LocationAncestors ct
                       """;
             } else {
                 sql = """
                       WITH RECURSIVE LocationTree AS (
                           SELECT * FROM (
-                              SELECT x.id, x.status, x.company_id, x.warehouse_id, x.warehouse_code, x.parent_code, x.code, x.name, x.type, x.description, x.path_code, x.path_name, x.modified_date, 1 AS level
+                              SELECT x.id, x.status, x.company_id, x.warehouse_id, w.code AS warehouse_code, x.parent_id, NULL::varchar AS parent_code, x.code, x.name, x.type, x.description, x.path_code, x.path_name, x.modified_date, 1 AS level
                               FROM {db_schema}.warehouse_location x
-                              JOIN {db_schema}.warehouse w ON w.company_id = :cid AND w.code = x.warehouse_code
+                              JOIN {db_schema}.warehouse w ON w.company_id = :cid AND w.id = x.warehouse_id
                               WHERE x.company_id = :cid
-                                AND (x.parent_code IS NULL OR x.parent_code = '')
+                                AND x.parent_id IS NULL
                                 AND (x.status = :status OR :status = -1)
                                 AND ('#' IN (:types) OR x.type IN (:types))
-                                AND ('#' IN (:warehouseCodes) OR x.warehouse_code IN (:warehouseCodes))
+                                AND ('#' IN (:warehouseCodes) OR w.code IN (:warehouseCodes))
                                 AND (
                                   :isPermission = false
                                   OR x.create_by = :uid
                                   OR EXISTS (
                                       SELECT 1
                                       FROM {db_schema}.involve inv
-                                      JOIN {db_schema}.site s ON s.code = inv.entity_code
+                                      JOIN {db_schema}.site s ON s.id = inv.entity_id
                                       WHERE inv.company_id = :cid
                                         AND inv.entity = 'Site'
                                         AND inv.involve_id = :uid
                                         AND s.company_id = :cid
-                                        AND inv.entity_code = w.site_code
+                                        AND inv.entity_id = w.site_id
                                         AND (
                                             inv.role = 'admin'
                                             OR (
@@ -229,16 +234,16 @@ public class WarehouseLocationCustomRepo {
                           
                           UNION ALL
                           
-                          SELECT xx.id, xx.status, xx.company_id, xx.warehouse_id, xx.warehouse_code, xx.parent_code, xx.code, xx.name, xx.type, xx.description, xx.path_code, xx.path_name, xx.modified_date, lt.level + 1
+                          SELECT xx.id, xx.status, xx.company_id, xx.warehouse_id, lt.warehouse_code, xx.parent_id, lt.code AS parent_code, xx.code, xx.name, xx.type, xx.description, xx.path_code, xx.path_name, xx.modified_date, lt.level + 1
                           FROM {db_schema}.warehouse_location xx
-                          INNER JOIN LocationTree lt ON lt.code = xx.parent_code
+                          INNER JOIN LocationTree lt ON lt.id = xx.parent_id
                           WHERE xx.company_id = :cid
                             AND lt.level < 10
-                            AND xx.warehouse_code = lt.warehouse_code
+                            AND xx.warehouse_id = lt.warehouse_id
                             AND (xx.status = :status OR :status = -1)
                             AND ('#' IN (:types) OR xx.type IN (:types))
                       )
-                      SELECT DISTINCT ON (ct.id) ct.id, ct.status, ct.company_id, ct.warehouse_id, ct.warehouse_code, ct.parent_code, ct.code, ct.name, ct.type, ct.description, ct.path_code, ct.path_name, ct.modified_date, NULL AS parent_name
+                      SELECT DISTINCT ON (ct.id) ct.id, ct.status, ct.company_id, ct.warehouse_id, ct.warehouse_code, ct.parent_id, ct.parent_code, ct.code, ct.name, ct.type, ct.description, ct.path_code, ct.path_name, ct.modified_date, NULL AS parent_name
                       FROM LocationTree ct
                       """;
             }
@@ -269,6 +274,7 @@ public class WarehouseLocationCustomRepo {
         dto.setStatus(rs.getInt("status"));
 
         dto.setWarehouseCode(rs.getString("warehouse_code"));
+        dto.setWarehouseId(rs.getLong("warehouse_id"));
 
         dto.setCode(rs.getString("code"));
         dto.setName(rs.getString("name"));
@@ -279,6 +285,7 @@ public class WarehouseLocationCustomRepo {
         dto.setPathName(rs.getString("path_name"));
 
         dto.setParentCode(rs.getString("parent_code"));
+        dto.setParentId(rs.getObject("parent_id", Long.class));
         dto.setParentName(rs.getString("parent_name"));
 
         dto.setModifiedDate(toInstant(rs, "modified_date"));
