@@ -763,10 +763,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             boolean isCompany,
             ItemSiteHistoryDTO dto
     ) {
-        // Group by unit + itemCode + siteCode
+        // Khóa xử lý tồn kho dùng ID; code chỉ dùng tại biên API.
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static String buildKeyItemSite(
@@ -775,8 +775,8 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     ) {
         // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static <T extends BaseTransactionDTO> String buildKeyItemSite(
@@ -785,27 +785,21 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     ) {
         // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId());
     }
 
     public static <T extends BaseTransactionDTO> String buildKeyItemWarehouse(T dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouse(ItemWarehouseDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
         );
     }
 

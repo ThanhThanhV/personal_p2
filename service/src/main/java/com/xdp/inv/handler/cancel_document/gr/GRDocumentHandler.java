@@ -16,6 +16,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
+import com.xdp.inv.dto.integration.RefUsagePoIdDTO;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -341,10 +342,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     }
 
     private RefUsagePoDTO buildPORefUsage(BasicInfoResponse resp, RefUsageProjection p) {
-        ItemDTO item = resp.getItemMap().get(p.getTargetItemCode());
-        String targetItemCode = item != null ? item.getCode() : null;
-
-        return RefUsagePoDTO.builder()
+        return RefUsagePoIdDTO.builder()
                 // Nguon du lieu
                 .sourceType(p.getSourceType())
                 .sourceCode(p.getSourceCode())
@@ -353,7 +351,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 .targetType(p.getTargetType())
                 .targetCode(p.getTargetCode())
                 .targetTransId(p.getTargetTransId())
-                .targetItemCode(targetItemCode)
+                .targetItemId(p.getTargetItemId())
                 // Thong tin du lieu Dich
                 .quantity(p.getQuantity())
                 .unit(p.getUnit())

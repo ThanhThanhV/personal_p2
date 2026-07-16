@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
 
     Optional<InvAccounting> findByCompanyIdAndId(Long companyId, Long id);
+
     List<InvAccounting> findByCompanyIdAndIdInAndStatus(Long companyId, List<Long> ids, Integer status);
 
     List<InvAccounting> findByCompanyIdAndInvTransactionId(Long companyId, Long invTransactionId);
@@ -35,7 +36,6 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
             @Param("invTransactionIds") Set<Long> invTransactionIds
     );
 
-
     @Query("""
                 SELECT
                     acc.id                AS id,
@@ -44,20 +44,20 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                     acc.type              AS type,
                     acc.amount            AS amount,
                     item.id               AS itemId,
-                    trans.itemCode        AS itemCode,
+                    item.code             AS itemCode,
                     trans.sobId           AS sobId,
                     item.name             AS itemName
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
                     JOIN Item item
-                        ON item.code = trans.itemCode
+                        ON item.id = trans.itemId
                 WHERE acc.companyId = :cid
                   AND trans.invHeaderId = :invHeaderId
                   AND acc.status = 1
                 GROUP BY
                     acc.id, acc.invTransactionId, acc.accounting, acc.type,
-                    acc.amount, item.id, trans.itemCode, trans.sobId, item.name
+                    acc.amount, item.id, item.code, trans.sobId, item.name
             """)
     Stream<AccountResponse> getInvAccountByHeader(
             @Param("cid") Long cid,
@@ -73,14 +73,14 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                     acc.amount            AS amount,
                     acc.segmentId         AS segmentId,
                     item.id               AS itemId,
-                    trans.itemCode        AS itemCode,
+                    item.code             AS itemCode,
                     trans.sobId           AS sobId,
                     item.name             AS itemName
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
                     JOIN Item item
-                        ON item.code = trans.itemCode
+                        ON item.id = trans.itemId
                 WHERE acc.companyId = :cid
                   AND (acc.invTransactionId IN :transactionIds)
                   AND acc.status = 1
@@ -99,21 +99,21 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                     acc.refType           AS refType,
                     acc.amount            AS amount,
                     item.id               AS itemId,
-                    trans.itemCode        AS itemCode,
+                    item.code             AS itemCode,
                     trans.sobId           AS sobId,
                     item.name             AS itemName
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
                     JOIN Item item
-                        ON item.code = trans.itemCode
+                        ON item.id = trans.itemId
                 WHERE acc.companyId = :cid
                   AND trans.invHeaderId = :invHeaderId
                   AND ('#' = :refType OR acc.refType = :refType)
                   AND acc.status = 1
                 GROUP BY
                     acc.id, acc.invTransactionId, acc.accounting, acc.type, acc.refType,
-                    acc.amount, item.id, trans.itemCode, trans.sobId, item.name
+                    acc.amount, item.id, item.code, trans.sobId, item.name
             """)
     Stream<AccountResponse> getInvAccountBy(
             @Param("cid") Long cid,
@@ -125,14 +125,14 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
     void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
     @Query("""
-    SELECT acc
-    FROM InvAccounting acc
-        JOIN InvTransaction trans
-            ON acc.invTransactionId = trans.id
-    WHERE acc.companyId = :cid
-      AND trans.invHeaderId IN :invHeaderIds
-      AND acc.status = 1
-""")
+                SELECT acc
+                FROM InvAccounting acc
+                    JOIN InvTransaction trans
+                        ON acc.invTransactionId = trans.id
+                WHERE acc.companyId = :cid
+                  AND trans.invHeaderId IN :invHeaderIds
+                  AND acc.status = 1
+            """)
     List<InvAccounting> getInvAccountByHeaders(
             @Param("cid") Long cid,
             @Param("invHeaderIds") Set<Long> invHeaderIds

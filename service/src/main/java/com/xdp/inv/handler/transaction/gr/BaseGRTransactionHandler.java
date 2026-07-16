@@ -46,7 +46,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
         // Xy ly Other References (GI-SO)
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
-        Set<String> locationCodes = records.parallelStream()
+        Set<String> locationCodes = records.stream()
                 .filter(Objects::nonNull)
                 .map(InvTransactionDTO::getLocationCode)
                 .filter(Objects::nonNull)

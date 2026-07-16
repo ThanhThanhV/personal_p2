@@ -108,16 +108,24 @@ public class InvTransactionResponse {
     @Schema(description = "Lô hàng")
     List<PickItem> lot;
 
-    public static InvTransactionResponse of(InvTransaction invTransaction, List<InvAccounting> accounts, List<PickItem> items) {
+    public static InvTransactionResponse of(
+            InvTransaction invTransaction,
+            String itemCode,
+            String siteCode,
+            String warehouseCode,
+            String locationCode,
+            List<InvAccounting> accounts,
+            List<PickItem> items
+    ) {
         return InvTransactionResponse.builder()
                 .id(invTransaction.getId())
                 .code(invTransaction.getCode())
                 .invHeaderId(invTransaction.getInvHeaderId())
-                .itemId(null)
-                .itemCode(invTransaction.getItemCode())
-                .siteCode(invTransaction.getSiteCode())
-                .warehouseCode(invTransaction.getWarehouseCode())
-                .locationCode(invTransaction.getLocationCode())
+                .itemId(invTransaction.getItemId())
+                .itemCode(itemCode)
+                .siteCode(siteCode)
+                .warehouseCode(warehouseCode)
+                .locationCode(locationCode)
                 .locationPath(invTransaction.getLocationPath())
                 .locationType(invTransaction.getLocationType())
                 .quantity(invTransaction.getQuantity())

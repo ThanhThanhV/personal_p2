@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
+import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.repo.BaseRepo;
@@ -22,7 +23,7 @@ import java.util.stream.Stream;
 @Repository
 public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
-    @Query("""
+    @Query(value = """
     SELECT ih.id
     FROM InvHeader ih
     WHERE ih.companyId = :companyId
@@ -120,68 +121,105 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
-                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.data,
-                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status,
+    @Query(value = """
+            SELECT
+                ih.id AS id,
+                ih.code AS code,
+                ih.type AS type,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType,
+                ih.application AS application,
+                ih.trans_code AS transCode,
+                ih.trans_type AS transType,
+                ih.trans_date AS transDate,
+                ih.transaction AS transaction,
+                ih.period AS period,
+                ih.currency AS currency,
+                ih.exchange_rate AS exchangeRate,
+                ih.exchange_type AS exchangeType,
+                ih.exchange_effect_date AS exchangeEffectDate,
+                ih.invoice_no AS invoiceNo,
+                ih.document_no AS documentNo,
+                ih.document_date AS documentDate,
+                ih.total_amount AS totalAmount,
+                ih.expired_date AS expiredDate,
+                ih.description AS description,
+                CAST(ih.data AS text) AS data,
+                ih.company_id AS companyId,
+                ih.create_date AS createDate,
+                ih.create_by AS createBy,
+                ih.modified_date AS modifiedDate,
+                ih.update_by AS updateBy,
+                ih.version AS version,
+                ih.status AS status,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
-                        AND ih.transType NOT IN ('GI-SO')
-                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND ih.trans_type NOT IN ('GI-SO')
+                        AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
-                            FROM InvHeader c
-                            WHERE c.companyId = ih.companyId
-                                AND c.refCode = ih.code
-                                AND c.refType = 'DOCUMENT-CANCEL'
+                            FROM {h-schema}inv_header c
+                            WHERE c.company_id = ih.company_id
+                                AND c.ref_code = ih.code
+                                AND c.ref_type = 'DOCUMENT-CANCEL'
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
-            )
-            FROM InvHeader ih
-            WHERE ih.companyId = :cid
+                END AS cancelable
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
-                        COALESCE(ih.documentNo, ''),
-                        COALESCE(ih.invoiceNo, '')
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' IN :transactions OR ih.transaction IN :transactions)
-                AND ('#' IN :tranTypes OR ih.transType IN :tranTypes)
-                AND ('#' IN :creators OR ih.createBy IN :creators)
-                AND (:checkFromDate = FALSE OR ih.documentDate >= :fromDocumentDate)
-                AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
-                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_type IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = FALSE OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = FALSE OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
                 AND (
-                  (:statusWork = 0 AND ih.createBy = :uid)
+                  (:statusWork = 0 AND ih.create_by = :uid)
                    OR (:statusWork IN (1, 2)
-                    AND EXISTS (
+                    AND (
+                    EXISTS (
                         SELECT 1
-                        FROM WorkflowTask wt
-                        INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                        WHERE wt.rootId = ih.id
-                            AND wi.involveType = 'user'
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'user'
                             AND wi.role = 'responsible'
-                            AND wi.involveId = :uid
+                            AND wi.involve_id = :uid
                             AND (
-                                (:statusWork = 1 AND wt.status = 0)
-                                OR (:statusWork = 2 AND wt.status IN (1, 3))
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
+                            )
+                        )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'group'
+                            AND wi.role = 'responsible'
+                            AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                            AND (
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
                             )
                         )
                     )
+                    )
                 )
-            ORDER BY ih.createDate DESC
-            """)
-    Page<InvHeaderDTO> searchWithTask(
+            ORDER BY ih.create_date DESC
+            """, nativeQuery = true)
+    Page<InvHeaderProjection> searchWithTask(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -197,75 +235,96 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             Pageable pageable
     );
 
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate,  ih.exchangeType, ih.exchangeEffectDate,
-                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.data,
-                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status,
+    @Query(value = """
+            SELECT
+                ih.id AS id,
+                ih.code AS code,
+                ih.type AS type,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType,
+                ih.application AS application,
+                ih.trans_code AS transCode,
+                ih.trans_type AS transType,
+                ih.trans_date AS transDate,
+                ih.transaction AS transaction,
+                ih.period AS period,
+                ih.currency AS currency,
+                ih.exchange_rate AS exchangeRate,
+                ih.exchange_type AS exchangeType,
+                ih.exchange_effect_date AS exchangeEffectDate,
+                ih.invoice_no AS invoiceNo,
+                ih.document_no AS documentNo,
+                ih.document_date AS documentDate,
+                ih.total_amount AS totalAmount,
+                ih.expired_date AS expiredDate,
+                ih.description AS description,
+                CAST(ih.data AS text) AS data,
+                ih.company_id AS companyId,
+                ih.create_date AS createDate,
+                ih.create_by AS createBy,
+                ih.modified_date AS modifiedDate,
+                ih.update_by AS updateBy,
+                ih.version AS version,
+                ih.status AS status,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
-                        AND ih.transType NOT IN ('GI-SO')
-                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND ih.trans_type NOT IN ('GI-SO')
+                        AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
-                            FROM InvHeader c
-                            WHERE c.companyId = ih.companyId
-                                AND c.refCode = ih.code
-                                AND c.refType = 'DOCUMENT-CANCEL'
+                            FROM {h-schema}inv_header c
+                            WHERE c.company_id = ih.company_id
+                                AND c.ref_code = ih.code
+                                AND c.ref_type = 'DOCUMENT-CANCEL'
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
-            )
-            FROM InvHeader ih
-            WHERE ih.companyId = :cid
+                END AS cancelable
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
-                        COALESCE(ih.documentNo, ''),
-                        COALESCE(ih.invoiceNo, '')
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' IN :transactions OR ih.transaction IN :transactions)
-                AND ('#' IN :tranTypes OR ih.transType IN :tranTypes)
-                AND ('#' IN :creators OR ih.createBy IN :creators)
-                AND (:checkFromDate = FALSE OR ih.documentDate >= :fromDocumentDate)
-                AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
-                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_type IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = FALSE OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = FALSE OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
                 AND (
                        (EXISTS (
                             SELECT 1
-                            FROM Involve i
-                            JOIN Site s ON s.code = i.entityCode
-                            WHERE i.companyId = :cid
+                            FROM {h-schema}involve i
+                            JOIN {h-schema}site s ON s.id = i.entity_id
+                            WHERE i.company_id = :cid
                             	AND i.entity = 'Site'
-                            	AND i.involveId = :uid
-                                AND s.companyId = :cid
+                                AND i.involve_id = :uid
+                                AND s.company_id = :cid
                             	AND (
                                     (
                                         ih.transaction = 'GR'
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM InvTransaction it
-                                            WHERE it.companyId = :cid
-                                                AND it.invHeaderId = ih.id
-                                                AND it.siteCode = i.entityCode
+                                            FROM {h-schema}inv_transaction it
+                                            WHERE it.company_id = :cid
+                                                AND it.inv_header_id = ih.id
+                                                AND it.site_id = i.entity_id
                                         )
                                     )
                                     OR (
                                         ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM LotTransaction lt
-                                            WHERE lt.companyId = :cid
-                                                AND lt.invHeaderId = ih.id
-                                                AND lt.siteCode = i.entityCode
+                                            FROM {h-schema}lot_transaction lt
+                                            WHERE lt.company_id = :cid
+                                                AND lt.inv_header_id = ih.id
+                                                AND lt.site_id = i.entity_id
                                         )
                                     )
                                 )
@@ -274,28 +333,38 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             		OR (
                             			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
+                                            (s.permission = 'READ_ONLY' AND ih.create_by = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
                             	)
                             )
                        )
-                       OR (ih.createBy = :uid)
+                       OR (ih.create_by = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid)
+                                AND wi.involve_id = :uid)
+                       )
+                       OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
                        )
                         
                 )
-            ORDER BY ih.createDate DESC
-            """)
-    Page<InvHeaderDTO> searchAll(
+            ORDER BY ih.create_date DESC
+            """, nativeQuery = true)
+    Page<InvHeaderProjection> searchAll(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -310,68 +379,105 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             Pageable pageable
     );
 
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
-                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.data,
-                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status,
+    @Query(value = """
+            SELECT
+                ih.id AS id,
+                ih.code AS code,
+                ih.type AS type,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType,
+                ih.application AS application,
+                ih.trans_code AS transCode,
+                ih.trans_type AS transType,
+                ih.trans_date AS transDate,
+                ih.transaction AS transaction,
+                ih.period AS period,
+                ih.currency AS currency,
+                ih.exchange_rate AS exchangeRate,
+                ih.exchange_type AS exchangeType,
+                ih.exchange_effect_date AS exchangeEffectDate,
+                ih.invoice_no AS invoiceNo,
+                ih.document_no AS documentNo,
+                ih.document_date AS documentDate,
+                ih.total_amount AS totalAmount,
+                ih.expired_date AS expiredDate,
+                ih.description AS description,
+                CAST(ih.data AS text) AS data,
+                ih.company_id AS companyId,
+                ih.create_date AS createDate,
+                ih.create_by AS createBy,
+                ih.modified_date AS modifiedDate,
+                ih.update_by AS updateBy,
+                ih.version AS version,
+                ih.status AS status,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
-                        AND ih.transType NOT IN ('GI-SO')
-                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND ih.trans_type NOT IN ('GI-SO')
+                        AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
-                            FROM InvHeader c
-                            WHERE c.companyId = ih.companyId
-                                AND c.refCode = ih.code
-                                AND c.refType = 'DOCUMENT-CANCEL'
+                            FROM {h-schema}inv_header c
+                            WHERE c.company_id = ih.company_id
+                                AND c.ref_code = ih.code
+                                AND c.ref_type = 'DOCUMENT-CANCEL'
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
-            )
-            FROM InvHeader ih
-            WHERE ih.companyId = :cid
+                END AS cancelable
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
-                        COALESCE(ih.documentNo, ''),
-                        COALESCE(ih.invoiceNo, '')
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' IN :transactions OR ih.transaction IN :transactions)
-                AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
-                AND ('#' IN :creators OR ih.createBy IN :creators)
-                AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
-                AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
-                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_code IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = false OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
                 AND (
-                  (:statusWork = 0 AND ih.createBy = :uid)
+                  (:statusWork = 0 AND ih.create_by = :uid)
                    OR (:statusWork IN (1, 2)
-                    AND EXISTS (
+                    AND (
+                    EXISTS (
                         SELECT 1
-                        FROM WorkflowTask wt
-                        INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                        WHERE wt.rootId = ih.id
-                            AND wi.involveType = 'user'
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'user'
                             AND wi.role = 'responsible'
-                            AND wi.involveId = :uid
+                            AND wi.involve_id = :uid
                             AND (
-                                (:statusWork = 1 AND wt.status = 0)
-                                OR (:statusWork = 2 AND wt.status IN (1, 3))
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
+                            )
+                        )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'group'
+                            AND wi.role = 'responsible'
+                            AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                            AND (
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
                             )
                         )
                     )
+                    )
                 )
-            ORDER BY ih.documentDate DESC
-            """)
-    List<InvHeaderDTO> searchWithTask(
+            ORDER BY ih.document_date DESC
+            """, nativeQuery = true)
+    List<InvHeaderProjection> searchWithTask(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -386,75 +492,96 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("statusWork") Integer statusWork
     );
 
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
-                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.data,
-                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status,
+    @Query(value = """
+            SELECT
+                ih.id AS id,
+                ih.code AS code,
+                ih.type AS type,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType,
+                ih.application AS application,
+                ih.trans_code AS transCode,
+                ih.trans_type AS transType,
+                ih.trans_date AS transDate,
+                ih.transaction AS transaction,
+                ih.period AS period,
+                ih.currency AS currency,
+                ih.exchange_rate AS exchangeRate,
+                ih.exchange_type AS exchangeType,
+                ih.exchange_effect_date AS exchangeEffectDate,
+                ih.invoice_no AS invoiceNo,
+                ih.document_no AS documentNo,
+                ih.document_date AS documentDate,
+                ih.total_amount AS totalAmount,
+                ih.expired_date AS expiredDate,
+                ih.description AS description,
+                CAST(ih.data AS text) AS data,
+                ih.company_id AS companyId,
+                ih.create_date AS createDate,
+                ih.create_by AS createBy,
+                ih.modified_date AS modifiedDate,
+                ih.update_by AS updateBy,
+                ih.version AS version,
+                ih.status AS status,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
-                        AND ih.transType NOT IN ('GI-SO')
-                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND ih.trans_type NOT IN ('GI-SO')
+                        AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
-                            FROM InvHeader c
-                            WHERE c.companyId = ih.companyId
-                                AND c.refCode = ih.code
-                                AND c.refType = 'DOCUMENT-CANCEL'
+                            FROM {h-schema}inv_header c
+                            WHERE c.company_id = ih.company_id
+                                AND c.ref_code = ih.code
+                                AND c.ref_type = 'DOCUMENT-CANCEL'
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
-            )
-            FROM InvHeader ih
-            WHERE ih.companyId = :cid
+                END AS cancelable
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
-                        COALESCE(ih.documentNo, ''),
-                        COALESCE(ih.invoiceNo, '')
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' IN :transactions OR ih.transaction IN :transactions)
-                AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
-                AND ('#' IN :creators OR ih.createBy IN :creators)
-                AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
-                AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
-                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_code IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = false OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
                 AND (
                        (EXISTS (
                             SELECT 1
-                            FROM Involve i
-                            JOIN Site s ON s.code = i.entityCode
-                            WHERE i.companyId = :cid
+                            FROM {h-schema}involve i
+                            JOIN {h-schema}site s ON s.id = i.entity_id
+                            WHERE i.company_id = :cid
                             	AND i.entity = 'Site'
-                            	AND i.involveId = :uid
-                                AND s.companyId = :cid
+                                AND i.involve_id = :uid
+                                AND s.company_id = :cid
                             	AND (
                                     (
                                         ih.transaction = 'GR'
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM InvTransaction it
-                                            WHERE it.companyId = :cid
-                                                AND it.invHeaderId = ih.id
-                                                AND it.siteCode = i.entityCode
+                                            FROM {h-schema}inv_transaction it
+                                            WHERE it.company_id = :cid
+                                                AND it.inv_header_id = ih.id
+                                                AND it.site_id = i.entity_id
                                         )
                                     )
                                     OR (
                                         ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM LotTransaction lt
-                                            WHERE lt.companyId = :cid
-                                                AND lt.invHeaderId = ih.id
-                                                AND lt.siteCode = i.entityCode
+                                            FROM {h-schema}lot_transaction lt
+                                            WHERE lt.company_id = :cid
+                                                AND lt.inv_header_id = ih.id
+                                                AND lt.site_id = i.entity_id
                                         )
                                     )
                                 )
@@ -463,27 +590,37 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             		OR (
                             			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
+                                            (s.permission = 'READ_ONLY' AND ih.create_by = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
                             	)
                             )
                        )
-                       OR (ih.createBy = :uid)
+                       OR (ih.create_by = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid)
+                                AND wi.involve_id = :uid)
+                       )
+                       OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
                        )
                 )
-            ORDER BY ih.documentDate DESC
-            """)
-    List<InvHeaderDTO> searchAll(
+            ORDER BY ih.document_date DESC
+            """, nativeQuery = true)
+    List<InvHeaderProjection> searchAll(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -497,67 +634,87 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("statuses") Set<Integer> statuses
     );
 
-    @Query("""
+    @Query(value = """
                 SELECT
                     COUNT(ih.id) AS countAll,
-                    SUM(
-                        CASE WHEN EXISTS (
+                    COALESCE(SUM(
+                        CASE WHEN (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid
-                                AND wt.status = 0
-                        ) THEN 1 ELSE 0 END
-                    ) AS countPending,
-                    SUM(
-                        CASE WHEN EXISTS (
+                                AND wi.involve_id = :uid
+                                AND wt.status IN (0, 1)
+                        ) OR EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                              AND wt.status IN (0, 1)
+                        )) THEN 1 ELSE 0 END
+                    ), 0) AS countPending,
+                    COALESCE(SUM(
+                        CASE WHEN (EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid
-                                AND wt.status IN (1, 3)
-                        ) THEN 1 ELSE 0 END
-                    ) AS countApproved,
-                    SUM(
-                        CASE WHEN ih.createBy = :uid THEN 1 ELSE 0 END
-                    ) AS countRequest
+                                AND wi.involve_id = :uid
+                                AND wt.status IN (2, 3)
+                        ) OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                              AND wt.status IN (2, 3)
+                        )) THEN 1 ELSE 0 END
+                    ), 0) AS countApproved,
+                    COALESCE(SUM(
+                        CASE WHEN ih.create_by = :uid THEN 1 ELSE 0 END
+                    ), 0) AS countRequest
 
-                FROM InvHeader ih
-                WHERE ih.companyId = :cid
+                FROM {h-schema}inv_header ih
+                WHERE ih.company_id = :cid
                 AND (
                        (EXISTS (
                             SELECT 1
-                            FROM Involve i
-                            JOIN Site s ON s.code = i.entityCode
-                            WHERE i.companyId = :cid
+                            FROM {h-schema}involve i
+                            JOIN {h-schema}site s ON s.id = i.entity_id
+                            WHERE i.company_id = :cid
                             	AND i.entity = 'Site'
-                            	AND i.involveId = :uid
-                                AND s.companyId = :cid
+                                AND i.involve_id = :uid
+                                AND s.company_id = :cid
                             	AND (
                                     (
                                         ih.transaction = 'GR'
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM InvTransaction it
-                                            WHERE it.companyId = :cid
-                                                AND it.invHeaderId = ih.id
-                                                AND it.siteCode = i.entityCode
+                                            FROM {h-schema}inv_transaction it
+                                            WHERE it.company_id = :cid
+                                                AND it.inv_header_id = ih.id
+                                                AND it.site_id = i.entity_id
                                         )
                                     )
                                     OR (
                                         ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM LotTransaction lt
-                                            WHERE lt.companyId = :cid
-                                                AND lt.invHeaderId = ih.id
-                                                AND lt.siteCode = i.entityCode
+                                            FROM {h-schema}lot_transaction lt
+                                            WHERE lt.company_id = :cid
+                                                AND lt.inv_header_id = ih.id
+                                                AND lt.site_id = i.entity_id
                                         )
                                     )
                                 )
@@ -566,26 +723,36 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             		OR (
                             			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
+                                            (s.permission = 'READ_ONLY' AND ih.create_by = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
                             	)
                             )
                        )
-                       OR (ih.createBy = :uid)
+                       OR (ih.create_by = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid)
+                                AND wi.involve_id = :uid)
+                       )
+                       OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
                        )
                 )
                 AND ih.transaction IN (:transactions)
-            """)
+            """, nativeQuery = true)
     TaskCountResponse countTaskSummary(
             @Param("cid") Long cid,
             @Param("uid") String uid,
@@ -808,13 +975,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // nhập kho
     @Query(value = """
                 SELECT
-                    it.item_code AS itemCode,
+                    item.code AS itemCode,
                     ih.code         AS transactionCode,
                     ih.document_no  AS documentNo,
                     ih.trans_date   AS transDate,
-                    it.lot_code AS lotCode,
-                    it.site_code AS siteCode,
-                    it.warehouse_code AS warehouseCode,
+                    lot.code AS lotCode,
+                    site.code AS siteCode,
+                    warehouse.code AS warehouseCode,
                     it.credit      AS credit,
                     it.debit        AS debit,
                     CASE
@@ -842,12 +1009,16 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 JOIN scm_inv_service.inv_transaction it
                     ON ih.id = it.inv_header_id
                     AND it.company_id = :companyId
+                JOIN scm_inv_service.item item ON item.id = it.item_id
+                JOIN scm_inv_service.site site ON site.id = it.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = it.warehouse_id
                 LEFT JOIN scm_inv_service.lot_master lm
-                    ON it.lot_code = lm.code
+                    ON it.lot_id = lm.id
                     AND lm.company_id = :companyId
+                LEFT JOIN scm_inv_service.lot_master lot ON lot.id = it.lot_id
                 JOIN scm_inv_service.lot_history lh
-                    ON lm.id = lh.lot_master_id
-                    AND lm.item_code = lh.item_code
+                    ON lm.id = lh.lot_id
+                    AND lm.item_id = lh.item_id
                     AND lh."action" = 'GR'
                    and lh.inv_header_id = ih.id
                     AND lh.company_id = :companyId
@@ -860,13 +1031,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho tb
     @Query(value = """
             SELECT
-                it.item_code AS itemCode,
+                i2.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -896,22 +1067,25 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ON it.id = lt.inv_transaction_id
                 AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
-                ON i2.code = it.item_code
+                ON i2.id = it.item_id
                 AND i2.pricing_method = 'AVERAGE'
                 AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
-                AND lth.item_code = it.item_code
+                AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :companyId
             LEFT JOIN LATERAL (
                 SELECT ish.average_cost, ish.create_date
                 FROM scm_inv_service.item_site_history ish
-                WHERE ish.item_code = it.item_code
+                WHERE ish.item_id = it.item_id
                   AND ish.company_id = :companyId
                 ORDER BY ish.create_date DESC
                 LIMIT 1
             ) lh ON true
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GI'
@@ -921,13 +1095,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho khác
     @Query(value = """
             SELECT
-                it.item_code AS itemCode,
+                i2.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -957,23 +1131,26 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ON it.id = lt.inv_transaction_id
                 AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
-                ON i2.code = it.item_code
+                ON i2.id = it.item_id
                 AND i2.pricing_method <> 'AVERAGE'
                 AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
-                AND lth.item_code = it.item_code
+                AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :companyId
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_code = it.lot_code
-                  AND lh1.item_code = it.item_code
+                WHERE lh1.lot_id = it.lot_id
+                  AND lh1.item_id = it.item_id
                   AND lh1.company_id = :companyId
                 ORDER BY lh1.trans_date DESC
                 LIMIT 1
             ) lh ON true
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GI'
@@ -983,13 +1160,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chỉnh
     @Query(value = """
             SELECT
-                it.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1015,6 +1192,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN scm_inv_service.lot_transaction lt
                 ON it.id = lt.inv_transaction_id
                 AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = it.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
@@ -1024,13 +1205,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chỉnh kk
     @Query(value = """
             SELECT
-                lt.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1058,6 +1239,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             INNER JOIN scm_inv_service.lot_transaction lt
                 ON ih.id = lt.inv_header_id
                 AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
@@ -1067,13 +1252,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chuyển
     @Query(value = """
             SELECT
-                lt.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1099,6 +1284,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN scm_inv_service.lot_transaction lt
                 ON lt.inv_header_id = ih.id
                 AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'TRN'
@@ -1108,13 +1297,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // tach lô
     @Query(value = """
             SELECT
-                lh.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lh.lot_master_id    AS lotId,
-                lh.site_code AS siteCode,
-                lh.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1141,10 +1330,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ON ih.id = lm.inv_header_id
                 AND lm.company_id = :companyId
             INNER JOIN scm_inv_service.lot_history lh
-                ON lm.id = lh.lot_master_id
-                AND lm.item_code = lh.item_code
+                ON lm.id = lh.lot_id
+                AND lm.item_id = lh.item_id
                 AND lh.action = 'SPLIT'
                 AND lh.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GR'
@@ -1154,13 +1347,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // dieu_chuyen_gop
     @Query(value = """
             SELECT
-                lh.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lh.lot_master_id    AS lotId,
-                lh.site_code AS siteCode,
-                lh.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1187,10 +1380,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ON ih.id = lm.inv_header_id
                 AND lm.company_id = :companyId
             INNER JOIN scm_inv_service.lot_history lh
-                ON lm.id = lh.lot_master_id
-                AND lm.item_code = lh.item_code
+                ON lm.id = lh.lot_id
+                AND lm.item_id = lh.item_id
                 AND lh.action = 'MERGE'
                 AND lh.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
             """, nativeQuery = true)
@@ -1199,13 +1396,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chỉnh kiểm kê 2
     @Query(value = """
             SELECT
-                lt.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 CASE
                     WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
                     WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
@@ -1228,6 +1425,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             INNER JOIN scm_inv_service.lot_transaction lt
                 ON ih.id = lt.inv_header_id
                 AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
@@ -1237,13 +1438,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 1. NHẬP KHO (GR) 2
     @Query(value = """
                 SELECT
-                    it.item_code,
+                    item.code,
                     ih.code,
                     ih.document_no,
                     ih.trans_date,
-                    it.lot_code,
-                    it.site_code,
-                    it.warehouse_code,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
                     CASE
                       WHEN lh."action" = 'GR' THEN
                       CASE
@@ -1271,10 +1472,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     AND it.company_id = :cid
                 LEFT JOIN scm_inv_service.lot_history lh
                     ON lh.inv_header_id = ih.id
-                    AND lh.item_code = it.item_code
-                    AND lh.lot_code = it.lot_code
+                    AND lh.item_id = it.item_id
+                    AND lh.lot_id = it.lot_id
                     AND lh.action = 'GR'
                     AND lh.company_id = :cid
+                JOIN scm_inv_service.item item ON item.id = it.item_id
+                LEFT JOIN scm_inv_service.lot_master lot ON lot.id = it.lot_id
+                JOIN scm_inv_service.site site ON site.id = it.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = it.warehouse_id
                 WHERE ih.company_id = :cid
                     AND ih.status = 1
                     AND ih.transaction = 'GR'
@@ -1284,13 +1489,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 2. XUẤT KHO tb 2
     @Query(value = """
                 SELECT
-                    it.item_code,
+                    i.code,
                     ih.code,
                     ih.document_no,
                     ih.trans_date,
-                    lt.lot_code,
-                    lt.site_code,
-                    lt.warehouse_code,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
                     CASE
                       WHEN lth."action" = 'GI' THEN
                           CASE
@@ -1320,24 +1525,27 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON it.id = lt.inv_transaction_id
                     AND lt.company_id = :cid
                 JOIN scm_inv_service.item i
-                    ON i.code = it.item_code
+                    ON i.id = it.item_id
                     AND i.pricing_method = 'AVERAGE'
                     AND i.company_id     = :cid
                 LEFT JOIN scm_inv_service.lot_history lth
                     ON lth.inv_header_id = ih.id
-                    AND lth.item_code = it.item_code
-                    AND lth.lot_code = lt.lot_code
+                    AND lth.item_id = it.item_id
+                    AND lth.lot_id = lt.lot_id
                     AND lth."action" = 'GI'
                     AND lth.company_id = :cid
                 LEFT JOIN LATERAL (
                     SELECT ish.average_cost
                     FROM scm_inv_service.item_site_history ish
-                    WHERE ish.item_code = it.item_code
+                    WHERE ish.item_id = it.item_id
                       AND ish.company_id = :cid
                       AND ish.inv_header_id = ih.id
                     ORDER BY ish.create_date DESC
                     LIMIT 1
                 ) lh ON true
+                LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+                JOIN scm_inv_service.site site ON site.id = lt.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
                   AND ih.transaction = 'GI'
@@ -1347,13 +1555,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 3. XUẤT KHO KHÁC
     @Query(value = """
                 SELECT
-                    it.item_code,
+                    i.code,
                     ih.code,
                     ih.document_no,
                     ih.trans_date,
-                    lt.lot_code,
-                    lt.site_code,
-                    lt.warehouse_code,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
                     CASE
                        WHEN ih."transaction" = 'GI' THEN
                             CASE
@@ -1385,24 +1593,27 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON it.id = lt.inv_transaction_id
                     AND lt.company_id = :cid
                 JOIN scm_inv_service.item i
-                    ON i.code = it.item_code
+                    ON i.id = it.item_id
                     AND i.pricing_method <> 'AVERAGE'
                     AND i.company_id     = :cid
                 JOIN scm_inv_service.lot_history lth
                     ON lth.inv_header_id = ih.id
-                    AND lth.item_code = it.item_code
+                    AND lth.item_id = it.item_id
                     AND lth."action" = 'GI'
                     AND lth.company_id = :cid
                 LEFT JOIN LATERAL (
                     SELECT lh1.unit_cost
                     FROM scm_inv_service.lot_history lh1
-                    WHERE lh1.lot_code = it.lot_code
-                      AND lh1.item_code       = it.item_code
+                    WHERE lh1.lot_id = it.lot_id
+                      AND lh1.item_id = it.item_id
                       AND lh1.trans_date   <= ih.trans_date
                       AND lh1.company_id   = :cid
                     ORDER BY lh1.trans_date DESC
                     LIMIT 1
                 ) lh ON true
+                LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+                LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+                LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
                   AND ih.transaction = 'GI'
@@ -1412,13 +1623,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 4. ĐIỀU CHỈNH THƯỜNG 2
     @Query(value = """
                 SELECT
-                    it.item_code,
+                    item.code,
                     ih.code,
                     ih.document_no,
                     ih.trans_date,
-                    lt.lot_code,
-                    lt.site_code,
-                    lt.warehouse_code,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
                     COALESCE(lt.quantity,     0),
                     COALESCE(it.unit_cost,    0),
                     COALESCE(it.total_amount, 0),
@@ -1435,6 +1646,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LEFT JOIN scm_inv_service.lot_transaction lt
                     ON it.id = lt.inv_transaction_id
                     AND lt.company_id = :cid
+                JOIN scm_inv_service.item item ON item.id = it.item_id
+                LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+                LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+                LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
                   AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
@@ -1445,13 +1660,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 5. ĐIỀU CHUYỂN (TRN) 2
     @Query(value = """
                 SELECT
-                    lt.item_code,
+                    item.code,
                     ih.code,
                     ih.document_no,
                     ih.trans_date,
-                    lt.lot_code,
-                    lt.site_code,
-                    lt.warehouse_code,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
                     COALESCE(lt.quantity,  0),
                     COALESCE(lt.unit_cost, 0),
                     COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0),
@@ -1465,6 +1680,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LEFT JOIN scm_inv_service.lot_transaction lt
                     ON lt.inv_header_id = ih.id
                     AND lt.company_id   = :cid
+                LEFT JOIN scm_inv_service.item item ON item.id = lt.item_id
+                LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+                LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+                LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
                   AND ih.transaction = 'TRN'
@@ -1474,13 +1693,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 6. TÁCH LÔ (SPLIT) 2
     @Query(value = """
                 SELECT
-                    lh.item_code,
+                    item.code,
                     ih.code,
                     ih.document_no,
                     lh.trans_date,
-                    lh.lot_master_id,
-                    lh.site_code,
-                    lh.warehouse_code,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
                     COALESCE(lh.quantity,     0),
                     COALESCE(lh.unit_cost,    0),
                     COALESCE(lh.total_amount, 0),
@@ -1495,10 +1714,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON ih.id = lm.inv_header_id
                     AND lm.company_id = :cid
                 JOIN scm_inv_service.lot_history lh
-                    ON lm.id       = lh.lot_master_id
-                    AND lm.item_code = lh.item_code
+                    ON lm.id = lh.lot_id
+                    AND lm.item_id = lh.item_id
                     AND lh.action  = 'SPLIT'
                     AND lh.company_id = :cid
+                JOIN scm_inv_service.item item ON item.id = lh.item_id
+                JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+                JOIN scm_inv_service.site site ON site.id = lh.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
                   AND ih.transaction = 'GR'
@@ -1508,13 +1731,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 7. ĐIỀU CHỈNH KIỂM KÊ 2
     @Query(value = """
                 SELECT
-                    lt.item_code,
+                    item.code,
                     ih.code,
                     ih.document_no,
                     ih.trans_date,
-                    lt.lot_code,
-                    lt.site_code,
-                    lt.warehouse_code,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
                     COALESCE(lt.quantity,  0),
                     COALESCE(lt.unit_cost, 0),
                     COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0),
@@ -1530,6 +1753,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 INNER JOIN scm_inv_service.lot_transaction lt
                     ON ih.id = lt.inv_header_id
                     AND lt.company_id = :cid
+                JOIN scm_inv_service.item item ON item.id = lt.item_id
+                LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+                JOIN scm_inv_service.site site ON site.id = lt.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
                   AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
@@ -1539,13 +1766,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 8. GỘP LÔ (MERGE) 2
     @Query(value = """
                 SELECT
-                    lh.item_code,
+                    item.code,
                     ih.code,
                     ih.document_no,
                     lh.trans_date,
-                    lh.lot_master_id,
-                    lh.site_code,
-                    lh.warehouse_code,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
                     COALESCE(lh.quantity,     0),
                     COALESCE(lh.unit_cost,    0),
                     COALESCE(lh.total_amount, 0),
@@ -1560,10 +1787,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON ih.id = lm.inv_header_id
                     AND lm.company_id = :cid
                 JOIN scm_inv_service.lot_history lh
-                    ON lm.id       = lh.lot_master_id
-                    AND lm.item_code = lh.item_code
+                    ON lm.id = lh.lot_id
+                    AND lm.item_id = lh.item_id
                     AND lh.action  = 'MERGE'
                     AND lh.company_id = :cid
+                JOIN scm_inv_service.item item ON item.id = lh.item_id
+                JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+                JOIN scm_inv_service.site site ON site.id = lh.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
             """, nativeQuery = true)
@@ -1573,13 +1804,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 2. Xuất kho – mặt hàng tính giá trung bình (AVERAGE) – thêm dấu âm
     @Query(value = """
             SELECT
-                it.item_code AS itemCode,
+                i2.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 CASE
                     WHEN lth."action" = 'GI' THEN
                         CASE
@@ -1606,21 +1837,24 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
-            ON i2.code = it.item_code AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
+            ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                             ON lth.inv_header_id = ih.id
-                            AND lth.item_code = it.item_code
+                            AND lth.item_id = it.item_id
                             AND lth."action" = 'GI'
                             AND lth.company_id = :companyId
             LEFT JOIN LATERAL (
             SELECT ish.average_cost
             FROM scm_inv_service.item_site_history ish
-            WHERE ish.item_code = it.item_code
+            WHERE ish.item_id = it.item_id
                 AND ish.company_id = :companyId
                 AND ish.inv_header_id = ih.id
             ORDER BY ish.create_date DESC
             LIMIT 1
             ) lh ON true
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
             AND ih.status = 1
             AND ih.transaction = 'GI'
@@ -1630,13 +1864,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 3. Xuất kho – mặt hàng không tính giá trung bình (FIFO, LIFO,...) – thêm dấu âm
     @Query(value = """
             SELECT
-                it.item_code AS itemCode,
+                i2.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 CASE
                     WHEN ih."transaction" = 'GI' THEN
                         CASE
@@ -1662,22 +1896,25 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
-            ON i2.code = it.item_code AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
+            ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
-                AND lth.item_code = it.item_code
+                AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :companyId
             LEFT JOIN LATERAL (
             SELECT lh1.unit_cost
             FROM scm_inv_service.lot_history lh1
-            WHERE lh1.lot_code = it.lot_code
-            AND lh1.item_code = it.item_code
+            WHERE lh1.lot_id = it.lot_id
+            AND lh1.item_id = it.item_id
             AND lh1.trans_date <= ih.trans_date
             AND lh1.company_id = :companyId
             ORDER BY lh1.trans_date DESC
             LIMIT 1
             ) lh ON true
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
             AND ih.status = 1
             AND ih.transaction = 'GI'
@@ -1687,13 +1924,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 4. Điều chỉnh – thêm dấu âm cho trường hợp ADJ-OUT
     @Query(value = """
             SELECT
-                it.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 CASE
                     WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
                     WHEN ih.transaction = 'ADJ-OUT' THEN -lt.quantity
@@ -1715,6 +1952,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = it.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
             AND ih.status = 1
             AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
@@ -1724,13 +1965,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 5. Điều chỉnh kiểm kê – KHÔNG dấu âm (giống CTE dieu_chinh_kk)
     @Query(value = """
             SELECT
-                lt.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 lt.quantity         AS quantity,
                 lt.unit_cost        AS unitCost,
                 (lt.quantity * lt.unit_cost) AS totalAmount,
@@ -1745,6 +1986,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             INNER JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
             INNER JOIN scm_inv_service.lot_transaction lt
             ON ih.id = lt.inv_header_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
             AND ih.status = 1
             AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
@@ -1754,13 +1999,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 6. Điều chuyển – thêm dấu âm cho kho nguồn (source)
     @Query(value = """
             SELECT
-                lt.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 CASE
                     WHEN lt.ref_type = 'source' THEN -lt.quantity
                     WHEN lt.ref_type = 'target' THEN lt.quantity
@@ -1780,6 +2025,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
+            LEFT JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
             AND ih.status = 1
             AND ih.transaction = 'TRN'
@@ -1789,13 +2038,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 7. Tách lô – thêm dấu âm cho lô giảm (DECREASE)
     @Query(value = """
             SELECT
-                lh.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lh.lot_master_id    AS lotId,
-                lh.site_code AS siteCode,
-                lh.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 CASE
                     WHEN lh.command = 'DECREASE' THEN -lh.quantity
                     WHEN lh.command = 'INCREASE' THEN lh.quantity
@@ -1816,8 +2065,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             INNER JOIN scm_inv_service.lot_master lm
             ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
             INNER JOIN scm_inv_service.lot_history lh
-            ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code
+            ON lm.id = lh.lot_id AND lm.item_id = lh.item_id
             AND lh.action = 'SPLIT' AND lh.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
             WHERE ih.company_id = :companyId
             AND ih.status = 1
             AND ih.transaction = 'GR'
@@ -1827,13 +2080,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 8. Gộp lô – thêm dấu âm cho lô giảm (DECREASE)
     @Query(value = """
             SELECT
-                lh.item_code AS itemCode,
+                item.code AS itemCode,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lh.lot_master_id    AS lotId,
-                lh.site_code AS siteCode,
-                lh.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 CASE
                     WHEN lh.command = 'DECREASE' THEN -lh.quantity
                     WHEN lh.command = 'INCREASE' THEN lh.quantity
@@ -1854,8 +2107,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             INNER JOIN scm_inv_service.lot_master lm
             ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
             INNER JOIN scm_inv_service.lot_history lh
-            ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code
+            ON lm.id = lh.lot_id AND lm.item_id = lh.item_id
             AND lh.action = 'MERGE' AND lh.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
             WHERE ih.company_id = :companyId
             AND ih.status = 1
             """, nativeQuery = true)
@@ -1864,14 +2121,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // Nhập kho (GR)
     @Query(nativeQuery = true, value = """
             SELECT
-                it.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                it.lot_code,
-                it.site_code,
-                it.warehouse_code,
-                lh.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 CASE
                   WHEN lh."action" = 'GR' THEN
                   CASE
@@ -1890,8 +2147,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 CASE WHEN ih.transaction = 'GR' THEN 'Nhập hàng' END AS loai_gd
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-            JOIN scm_inv_service.lot_master lm ON it.lot_code = lm.code AND lm.company_id = :companyId
-            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code AND lh.action = 'GR' AND lh.company_id = :companyId and lh.inv_header_id = ih.id
+            JOIN scm_inv_service.lot_master lm ON it.lot_id = lm.id AND lm.company_id = :companyId
+            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_id AND lm.item_id = lh.item_id AND lh.action = 'GR' AND lh.company_id = :companyId and lh.inv_header_id = ih.id
+            JOIN scm_inv_service.item item ON item.id = it.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = it.lot_id
+            JOIN scm_inv_service.site site ON site.id = it.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = it.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lh.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GR'
@@ -1904,19 +2166,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
                             WITH base AS (
                         SELECT
-                            it.item_code,
+                            i2.code,
                             ih.code AS ma_gd,
                             ih.document_no AS so_ct,
                             ih.trans_date,
-                            lt.lot_code,
-                            lt.site_code,
-                            lt.warehouse_code,
-                            lt.location_code,
-                            it.item_id,
-                            lt.lot_id,
-                            lt.site_id,
-                            lt.warehouse_id,
-                            lt.location_id,
+                            lot.code,
+                            site.code,
+                            warehouse.code,
+                            location.code,
                             i2.pricing_method,
                             lth.command,
                             lt.quantity,
@@ -1928,7 +2185,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             END AS cost,
                                 
                             ROW_NUMBER() OVER (
-                                PARTITION BY ih.id, it.item_code, lt.lot_code, lt.location_code
+                                PARTITION BY ih.id, it.item_id, lt.lot_id, lt.location_id
                                 ORDER BY lth.create_date DESC
                             ) AS rn
                                 
@@ -1938,12 +2195,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         LEFT JOIN scm_inv_service.lot_transaction lt\s
                             ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
                         JOIN scm_inv_service.item i2\s
-                            ON i2.code = it.item_code AND i2.company_id = :companyId
+                            ON i2.id = it.item_id AND i2.company_id = :companyId
                                 
                         -- lot_history chính (có thể gây duplicate)
                         JOIN scm_inv_service.lot_history lth
                             ON lth.inv_header_id = ih.id
-                            AND lth.item_code = it.item_code
+                            AND lth.item_id = it.item_id
                             AND lth.action = 'GI'
                             AND lth.company_id = :companyId
                                 
@@ -1951,7 +2208,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         LEFT JOIN LATERAL (
                             SELECT ish.average_cost
                             FROM scm_inv_service.item_site_history ish
-                            WHERE ish.item_code = it.item_code
+                            WHERE ish.item_id = it.item_id
                               AND ish.inv_header_id = ih.id
                               AND ish.company_id = :companyId
                             ORDER BY ish.create_date DESC
@@ -1962,13 +2219,17 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         LEFT JOIN LATERAL (
                             SELECT lh1.unit_cost
                             FROM scm_inv_service.lot_history lh1
-                            WHERE lh1.lot_code = it.lot_code
-                              AND lh1.item_code = it.item_code
+                            WHERE lh1.lot_id = it.lot_id
+                              AND lh1.item_id = it.item_id
                               AND lh1.trans_date <= ih.trans_date
                               AND lh1.company_id = :companyId
                             ORDER BY lh1.trans_date DESC
                             LIMIT 1
                         ) lh1 ON true
+                        LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+                        LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+                        LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+                        LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
                                 
                         WHERE ih.company_id = :companyId
                           AND ih.status = 1
@@ -2045,7 +2306,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 //            LEFT JOIN LATERAL (
 //                SELECT lh1.unit_cost
 //                FROM scm_inv_service.lot_history lh1
-//                WHERE lh1.lot_master_id = it.lot_code
+//                WHERE lh1.lot_id = it.lot_id
 //                  AND lh1.item_code = it.item_code
 //                  AND lh1.trans_date <= ih.trans_date
 //                  AND lh1.company_id = :companyId
@@ -2061,14 +2322,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // Điều chỉnh (ADJ-IN, ADJ-OUT) từ bảng inv_transaction
     @Query(nativeQuery = true, value = """
             SELECT
-                it.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                lt.lot_code,
-                lt.site_code,
-                lt.warehouse_code,
-                lt.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 CASE
                     WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
                     WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
@@ -2085,6 +2346,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
             LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = it.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
@@ -2094,14 +2360,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // Điều chỉnh kiểm kê (ADJ-IN, ADJ-OUT) qua bảng inv_audit
     @Query(nativeQuery = true, value = """
             SELECT
-                lt.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                lt.lot_code,
-                lt.site_code,
-                lt.warehouse_code,
-                lt.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 CASE
                     WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
                     WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
@@ -2121,6 +2387,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
             JOIN scm_inv_service.lot_transaction lt ON ih.id = lt.inv_header_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
@@ -2130,14 +2401,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // Điều chuyển kho (TRN)
     @Query(nativeQuery = true, value = """
             SELECT
-                lt.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                lt.lot_code,
-                lt.site_code,
-                lt.warehouse_code,
-                lt.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 CASE
                     WHEN lt.ref_type = 'source' THEN lt.quantity
                     WHEN lt.ref_type = 'target' THEN lt.quantity
@@ -2153,6 +2424,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS loai_gd
             FROM scm_inv_service.inv_header ih
             LEFT JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
+            LEFT JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'TRN'
@@ -2162,14 +2438,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // Tách lô (SPLIT)
     @Query(nativeQuery = true, value = """
             SELECT
-                lh.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 lh.trans_date,
-                lh.lot_master_id AS lot_id,
-                lh.site_code,
-                lh.warehouse_code,
-                lh.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 CASE
                     WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.quantity
                     WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.quantity
@@ -2188,7 +2464,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS loai_gd
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
-            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code AND lh.action = 'SPLIT' AND lh.company_id = :companyId
+            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_id AND lm.item_id = lh.item_id AND lh.action = 'SPLIT' AND lh.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lh.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GR'
@@ -2198,14 +2479,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // Gộp lô (MERGE)
     @Query(nativeQuery = true, value = """
             SELECT
-                lh.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 lh.trans_date,
-                lh.lot_master_id AS lot_id,
-                lh.site_code,
-                lh.warehouse_code,
-                lh.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 CASE
                     WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.quantity
                     WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.quantity
@@ -2224,7 +2505,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS loai_gd
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
-            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code AND lh.action = 'MERGE' AND lh.company_id = :companyId
+            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_id AND lm.item_id = lh.item_id AND lh.action = 'MERGE' AND lh.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lh.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GR'
@@ -2233,14 +2519,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     @Query(value = """
             SELECT
-                it.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                it.lot_code,
-                it.site_code,
-                it.warehouse_code,
-                lh.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 it.description,
                 ih.create_by,
                 CASE
@@ -2264,8 +2550,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_type
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-            JOIN scm_inv_service.lot_master lm ON it.lot_code = lm.code AND lm.company_id = :companyId
-            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code AND lh."action" = 'GR' AND lh.company_id = :companyId and lh.inv_header_id = ih.id
+            JOIN scm_inv_service.lot_master lm ON it.lot_id = lm.id AND lm.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = it.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = it.lot_id
+            JOIN scm_inv_service.site site ON site.id = it.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = it.warehouse_id
+            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_id AND lm.item_id = lh.item_id AND lh.action = 'GR' AND lh.company_id = :companyId and lh.inv_header_id = ih.id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lh.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih."transaction" = 'GR'
@@ -2275,14 +2566,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 2. Xuất kho theo phương pháp trung bình (AVERAGE)
     @Query(value = """
             SELECT
-                it.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                lt.lot_code,
-                lt.site_code,
-                lt.warehouse_code,
-                lt.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 it.description,
                 ih.create_by,
                 CASE
@@ -2307,21 +2598,26 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
             LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-            JOIN scm_inv_service.item i2 ON i2.code = it.item_code AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = it.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
+            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                         ON lth.inv_header_id = ih.id
-                        AND lth.item_code = it.item_code
+                        AND lth.item_id = it.item_id
                         AND lth."action" = 'GI'
                         AND lth.company_id = :companyId
             LEFT JOIN LATERAL (
                 SELECT ish.average_cost, ish.create_date
                 FROM scm_inv_service.item_site_history ish
                 INNER JOIN scm_inv_service.config c ON ish.company_id = c.company_id
-                WHERE ish.item_code = it.item_code
+                WHERE ish.item_id = it.item_id
                   AND (
-                      (c.config::jsonb ->> 'type' = 'SITE' AND ish.site_code = it.site_code)
+                      (c.config::jsonb ->> 'type' = 'SITE' AND ish.site_id = it.site_id)
                       OR
-                      (c.config::jsonb ->> 'type' = 'COMPANY' AND ish.site_code = '0')
+                      (c.config::jsonb ->> 'type' = 'COMPANY' AND ish.site_id = 0)
                   )
                   AND ish.company_id = :companyId
                 ORDER BY ish.create_date DESC
@@ -2336,14 +2632,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 3. Xuất kho khác (không AVERAGE)
     @Query(value = """
             SELECT
-                it.item_code,
+                i2.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                lt.lot_code,
-                lt.site_code,
-                lt.warehouse_code,
-                lt.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 it.description,
                 ih.create_by,
                 CASE
@@ -2368,17 +2664,17 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
             LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-            JOIN scm_inv_service.item i2 ON i2.code = it.item_code AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
+            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
-                AND lth.item_code = it.item_code
+                AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :companyId
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_code = it.lot_code
-                  AND lh1.item_code = it.item_code
+                WHERE lh1.lot_id = it.lot_id
+                  AND lh1.item_id = it.item_id
                   AND lh1.trans_date <= ih.trans_date
                   AND lh1.company_id = :companyId
                 ORDER BY lh1.trans_date DESC
@@ -2393,14 +2689,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 4. Điều chỉnh (ADJ-IN, ADJ-OUT) từ inv_transaction
     @Query(value = """
             SELECT
-                it.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                lt.lot_code,
-                lt.site_code,
-                lt.warehouse_code,
-                lt.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 it.description,
                 ih.create_by,
                 lt.quantity,
@@ -2416,6 +2712,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
             LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = it.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih."transaction" IN ('ADJ-IN', 'ADJ-OUT')
@@ -2425,14 +2726,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 5. Điều chỉnh kiểm kê (từ inv_audit)
     @Query(value = """
             SELECT
-                lt.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                lt.lot_code,
-                lt.site_code,
-                lt.warehouse_code,
-                lt.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 ih.description,
                 ih.create_by,
                 lt.quantity,
@@ -2448,6 +2749,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
             INNER JOIN scm_inv_service.lot_transaction lt ON ih.id = lt.inv_header_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih."transaction" IN ('ADJ-IN', 'ADJ-OUT')
@@ -2457,14 +2763,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 6. Điều chuyển (TRN)
     @Query(value = """
             SELECT
-                lt.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
-                lt.lot_code,
-                lt.site_code,
-                lt.warehouse_code,
-                lt.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 ih.description,
                 ih.create_by,
                 lt.quantity,
@@ -2479,6 +2785,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_type
             FROM scm_inv_service.inv_header ih
             LEFT JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
+            LEFT JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih."transaction" = 'TRN'
@@ -2488,14 +2799,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 7. Tách lô (SPLIT)
     @Query(value = """
             SELECT
-                lh.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 lh.trans_date,
-                lh.lot_master_id AS lot_id,
-                lh.site_code,
-                lh.warehouse_code,
-                lh.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 ih.description,
                 ih.create_by,
                 lh.quantity,
@@ -2510,7 +2821,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_type
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
-            INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code AND lh.action = 'SPLIT' AND lh.company_id = :companyId
+            INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_id AND lm.item_id = lh.item_id AND lh.action = 'SPLIT' AND lh.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lh.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GR'
@@ -2520,14 +2836,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 8. Gộp lô (MERGE)
     @Query(value = """
             SELECT
-                lh.item_code,
+                item.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 lh.trans_date,
-                lh.lot_master_id AS lot_id,
-                lh.site_code,
-                lh.warehouse_code,
-                lh.location_code,
+                lot.code,
+                site.code,
+                warehouse.code,
+                location.code,
                 ih.description,
                 ih.create_by,
                 lh.quantity,
@@ -2542,7 +2858,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_type
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
-            INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_code = lh.item_code AND lh.action = 'MERGE' AND lh.company_id = :companyId
+            INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_id AND lm.item_id = lh.item_id AND lh.action = 'MERGE' AND lh.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.lot_master lot ON lot.id = lh.lot_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lh.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
             """, nativeQuery = true)
@@ -2551,13 +2872,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // nhập kho
     @Query(value = """
                 SELECT
-                    it.item_code,
+                    item.code,
                     ih.code AS ma_gd,
                     ih.document_no AS so_ct,
                     ih.trans_date,
-                    it.lot_code,
-                    it.site_code,
-                    it.warehouse_code,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
                     CASE
                       WHEN lh."action" = 'GR' THEN
                       CASE
@@ -2583,14 +2904,18 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON ih.id = it.inv_header_id
                     AND it.company_id = :companyId
                 LEFT JOIN scm_inv_service.lot_master lm
-                    ON it.lot_code = lm.code
+                    ON it.lot_id = lm.id
                     AND lm.company_id = :companyId
                 JOIN scm_inv_service.lot_history lh
-                    ON lm.id = lh.lot_master_id
-                    AND lm.item_code = lh.item_code
+                    ON lm.id = lh.lot_id
+                    AND lm.item_id = lh.item_id
                     AND lh."action" = 'GR'
                    and lh.inv_header_id = ih.id
                     AND lh.company_id = :companyId
+                JOIN scm_inv_service.item item ON item.id = it.item_id
+                LEFT JOIN scm_inv_service.lot_master lot ON lot.id = it.lot_id
+                JOIN scm_inv_service.site site ON site.id = it.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = it.warehouse_id
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
                   AND ih."transaction" = 'GR'
@@ -2600,13 +2925,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho tb
     @Query(value = """
             SELECT
-                it.item_code AS itemCode,
+                i2.code AS itemCode,
                 ih.code AS maGd,
                 ih.document_no AS soCt,
                 ih.trans_date AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 CASE
                     WHEN lth."action" = 'GI' THEN
                       CASE
@@ -2634,23 +2959,30 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ON it.id = lt.inv_transaction_id
                 AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
-                ON i2.code = it.item_code
+                ON i2.id = it.item_id
                 AND i2.pricing_method = 'AVERAGE'
                 AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
-                AND lth.item_code = it.item_code
+                AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :companyId
             LEFT JOIN LATERAL (
                 SELECT ish.average_cost, ish.create_date
                 FROM scm_inv_service.item_site_history ish
-                WHERE ish.item_code = it.item_code
+                WHERE ish.item_id = it.item_id
                   AND ish.company_id = :companyId
                   AND ish.inv_header_id = ih.id
                 ORDER BY ish.create_date DESC
                 LIMIT 1
             ) lh ON true
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GI'
@@ -2661,13 +2993,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho khác
     @Query(value = """
             SELECT
-                it.item_code AS itemCode,
+                i2.code AS itemCode,
                 ih.code AS maGd,
                 ih.document_no AS soCt,
                 ih.trans_date AS transDate,
-                lt.lot_code AS lotCode,
-                lt.site_code AS siteCode,
-                lt.warehouse_code AS warehouseCode,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
                 CASE
                     WHEN ih."transaction" = 'GI' THEN
                     CASE
@@ -2695,23 +3027,26 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ON it.id = lt.inv_transaction_id
                 AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
-                ON i2.code = it.item_code
+                ON i2.id = it.item_id
                 AND i2.pricing_method <> 'AVERAGE'
                 AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
-                AND lth.item_code = it.item_code
+                AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :companyId
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_code = it.lot_code
-                  AND lh1.item_code = it.item_code
+                WHERE lh1.lot_id = it.lot_id
+                  AND lh1.item_id = it.item_id
                   AND lh1.company_id = :companyId
                 ORDER BY lh1.trans_date DESC
                 LIMIT 1
             ) lh ON true
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GI'

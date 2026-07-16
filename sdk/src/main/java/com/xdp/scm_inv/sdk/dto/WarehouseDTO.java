@@ -18,6 +18,9 @@ import java.time.Instant;
 // Danh muc Kho
 public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
 
+    @Schema(description = "ID nhà máy / chi nhánh")
+    Long siteId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
@@ -78,24 +81,26 @@ public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
-    public WarehouseDTO(Long id, String code, String name, String type, String siteCode,
+    public WarehouseDTO(Long id, String code, String name, String type, Long siteId, String siteCode,
                         String maxLocationType, Integer status) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.type = type;
+        this.siteId = siteId;
         this.siteCode = siteCode;
         this.maxLocationType = maxLocationType;
         this.status = status;
     }
 
-    public WarehouseDTO(Long id, String code, String name, String type, String siteCode, String maxLocationType, String description,
+    public WarehouseDTO(Long id, String code, String name, String type, Long siteId, String siteCode, String maxLocationType, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.type = type;
+        this.siteId = siteId;
         this.siteCode = siteCode;
         this.maxLocationType = maxLocationType;
         this.description = description;

@@ -94,13 +94,18 @@ public class InvAuditInvolveResponse {
         workflowConfig.put("refId", getId());
     }
 
-    public static InvAuditInvolveResponse of(InvAudit inv, Map<String, Map<String, Object>> involves) {
+    public static InvAuditInvolveResponse of(
+            InvAudit inv,
+            String warehouseCode,
+            String siteCode,
+            Map<String, Map<String, Object>> involves
+    ) {
         return InvAuditInvolveResponse.builder()
                 .id(inv.getId())
                 .code(inv.getCode())
                 .name(inv.getName())
-                .warehouseCode(inv.getWarehouseCode())
-                .siteCode(inv.getSiteCode())
+                .warehouseCode(warehouseCode)
+                .siteCode(siteCode)
                 .period(inv.getPeriod())
                 .fromDate(inv.getFromDate())
                 .toDate(inv.getToDate())

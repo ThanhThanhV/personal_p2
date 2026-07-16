@@ -33,8 +33,8 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         sql.append("INSERT INTO {db_schema}.lot_master( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, trans_code, trans_type, type, inv_header_id, inv_transaction_id, index, \n");
-        sql.append("item_code, site_code, warehouse_code, receiver_date, expired_date, \n");
-        sql.append("location_code, location_type, quantity, available, unit, unit_cost, total_amount, description) \n");
+        sql.append("item_id, site_id, warehouse_id, receiver_date, expired_date, \n");
+        sql.append("location_id, location_type, quantity, available, unit, unit_cost, total_amount, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -45,9 +45,9 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.lot_master SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, code = ?, trans_code = ?, trans_type = ?, \s
-                type = ?, inv_header_id = ?, inv_transaction_id = ?, index = ?, item_code = ?, \s
-                site_code = ?, warehouse_code = ?, receiver_date = ?, expired_date = ?, \s
-                location_code = ?, location_type = ?, quantity = ?, available = ?,
+                type = ?, inv_header_id = ?, inv_transaction_id = ?, index = ?, item_id = ?, \s
+                site_id = ?, warehouse_id = ?, receiver_date = ?, expired_date = ?, \s
+                location_id = ?, location_type = ?, quantity = ?, available = ?,
                 unit = ?, unit_cost = ?, total_amount = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -99,12 +99,12 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(13, dto.getInvHeaderId());
         preparedStatement.setObject(14, dto.getInvTransactionId());
         preparedStatement.setObject(15, dto.getIndex());
-        preparedStatement.setObject(16, DbSanitizer.clean(dto.getItemCode()));
-        preparedStatement.setObject(17, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(18, DbSanitizer.clean(dto.getWarehouseCode()));
+        preparedStatement.setObject(16, dto.getItemId());
+        preparedStatement.setObject(17, dto.getSiteId());
+        preparedStatement.setObject(18, dto.getWarehouseId());
         preparedStatement.setObject(19, DateUtils.toTimestamp(dto.getReceiverDate()));
         preparedStatement.setObject(20, DateUtils.toTimestamp(dto.getExpiredDate()));
-        preparedStatement.setObject(21, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(21, dto.getLocationId());
         preparedStatement.setObject(22, DbSanitizer.clean(dto.getLocationType()));
         preparedStatement.setObject(23, dto.getQuantity());
         preparedStatement.setObject(24, dto.getAvailable());
@@ -128,12 +128,12 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(9, dto.getInvHeaderId());
         preparedStatement.setObject(10, dto.getInvTransactionId());
         preparedStatement.setObject(11, dto.getIndex());
-        preparedStatement.setObject(12, DbSanitizer.clean(dto.getItemCode()));
-        preparedStatement.setObject(13, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(14, DbSanitizer.clean(dto.getWarehouseCode()));
+        preparedStatement.setObject(12, dto.getItemId());
+        preparedStatement.setObject(13, dto.getSiteId());
+        preparedStatement.setObject(14, dto.getWarehouseId());
         preparedStatement.setObject(15, DateUtils.toTimestamp(dto.getReceiverDate()));
         preparedStatement.setObject(16, DateUtils.toTimestamp(dto.getExpiredDate()));
-        preparedStatement.setObject(17, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(17, dto.getLocationId());
         preparedStatement.setObject(18, DbSanitizer.clean(dto.getLocationType()));
         preparedStatement.setObject(19, dto.getQuantity());
         preparedStatement.setObject(20, dto.getAvailable());

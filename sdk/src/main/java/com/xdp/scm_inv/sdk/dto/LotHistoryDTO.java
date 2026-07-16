@@ -36,17 +36,32 @@ public class LotHistoryDTO extends XDPBaseDTO {
     @Schema(description = "ID inv transaction")
     Long invTransactionId;
 
+    @Schema(description = "ID lô hàng")
+    Long lotId;
+
+    @Schema(description = "ID vật tư / hàng hóa")
+    Long itemId;
+
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "ID nhà máy / chi nhánh nhận")
+    Long siteId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
+
+    @Schema(description = "ID kho hàng nhận")
+    Long warehouseId;
 
     @Schema(description = "Kho mã")
     String warehouseCode;
 
     @Schema(description = "Kho tên")
     String warehouseName;
+
+    @Schema(description = "ID vị trí kho nhận; null khi nhận trực tiếp tại kho")
+    Long locationId;
 
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;

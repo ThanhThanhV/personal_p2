@@ -23,7 +23,7 @@ import java.util.Optional;
         @Index(name = "warehouse_idx_code", columnList = "companyId, code"),
         @Index(name = "warehouse_idx_name", columnList = "companyId, name"),
         @Index(name = "warehouse_idx_type", columnList = "companyId, type"),
-        @Index(name = "warehouse_idx_site_code", columnList = "companyId, siteCode"),
+        @Index(name = "warehouse_idx_site_id", columnList = "companyId, siteId"),
         @Index(name = "warehouse_idx_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -33,7 +33,8 @@ public class Warehouse extends PersistableEntity<Long> {
     @Id
     Long id;
 
-    String siteCode;
+    @Column(nullable = false)
+    Long siteId;
 
     String code;
 
@@ -53,12 +54,12 @@ public class Warehouse extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     String description;
 
-    public static Warehouse of(RequestContext context, WarehouseDTO dto) {
+    public static Warehouse of(RequestContext context, WarehouseDTO dto, Long siteId) {
         return Warehouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .code(dto.getCode())
                 .name(dto.getName())
-                .siteCode(dto.getSiteCode())
+                .siteId(siteId)
                 .description(dto.getDescription())
                 .type(dto.getType())
                 .policy(dto.getPolicy())
@@ -74,9 +75,9 @@ public class Warehouse extends PersistableEntity<Long> {
                 .build();
     }
 
-    public void update(RequestContext context, WarehouseDTO dto) {
+    public void update(RequestContext context, WarehouseDTO dto, Long siteId) {
         this.setName(dto.getName());
-        this.setSiteCode(dto.getSiteCode());
+        this.setSiteId(siteId);
         this.setDescription(dto.getDescription());
         this.setType(dto.getType());
         this.setPolicy(dto.getPolicy());

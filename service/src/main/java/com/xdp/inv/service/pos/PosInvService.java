@@ -224,6 +224,7 @@ public class PosInvService {
 
                     Item item = itemMap.get(detail.getItemId());
                     if (item != null) {
+                        txDTO.setItemId(item.getId());
                         txDTO.setItemCode(item.getCode());
                     }
 
@@ -231,9 +232,10 @@ public class PosInvService {
 
                     Warehouse warehouse = warehouseMap.get(detail.getInvOrganizationId());
                     if (warehouse != null) {
+                        txDTO.setWarehouseId(warehouse.getId());
+                        txDTO.setSiteId(warehouse.getSiteId());
                         txDTO.setWarehouseCode(warehouse.getCode());
                         txDTO.setLocationCode(warehouse.getCode());
-                        txDTO.setSiteCode(warehouse.getSiteCode());
                     }
 
                     Category goodsGroupCategory = goodsGroupCategoryMap.get(item.getGoodsGroupId());

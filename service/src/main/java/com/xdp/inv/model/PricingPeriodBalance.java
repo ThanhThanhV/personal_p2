@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -41,17 +42,20 @@ public class PricingPeriodBalance extends PersistableEntity<Long> {
      */
     private String period;
 
-    private String itemCode;
+    @Column(nullable = false)
+    private Long itemId;
 
     /**
      * COMPANY -> 0
      * SITE -> siteId thực
      */
-    private String siteCode;
+    @Column(nullable = false)
+    private Long siteId;
 
-    private String warehouseCode;
+    @Column(nullable = false)
+    private Long warehouseId;
 
-    private String lotCode;
+    private Long lotId;
 
     private String unit;
 

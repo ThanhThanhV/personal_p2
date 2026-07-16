@@ -23,17 +23,26 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
     @Schema(description = "ID vật tư/hàng hóa kho")
     Long itemWarehouseId;
 
+    @Schema(description = "ID nhà máy / chi nhánh nhận")
+    Long siteId;
+
     @Schema(description = "Nhà máy mã")
     String siteCode;
 
     @Schema(description = "Nhà máy tên")
     String siteName;
 
+    @Schema(description = "ID kho hàng nhận")
+    Long warehouseId;
+
     @Schema(description = "Kho mã")
     String warehouseCode;
 
     @Schema(description = "Kho tên")
     String warehouseName;
+
+    @Schema(description = "ID vị trí kho nhận; null khi nhận trực tiếp tại kho")
+    Long locationId;
 
     @Schema(description = "Location mã")
     String locationCode;
@@ -43,6 +52,9 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
 
     @Schema(description = "Location tên")
     String locationName;
+
+    @Schema(description = "ID vật tư / hàng hóa")
+    Long itemId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
@@ -80,7 +92,9 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
     @Schema(description = "Trạng thái xử lý")
     String state;
 
-    public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId, String siteCode, String warehouseCode,
+    public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId,
+                                      Long siteId, Long warehouseId, Long locationId, Long itemId,
+                                      String siteCode, String warehouseCode,
                                       String locationCode, String locationType, String itemCode,
                                       String type, Long headerId, Long transactionId,
                                       BigDecimal reservedQuantity, BigDecimal executedQuantity,
@@ -90,6 +104,10 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
         this.id = id;
         this.refId = refId;
         this.itemWarehouseId = itemWarehouseId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.itemId = itemId;
         this.siteCode = siteCode;
         this.warehouseCode = warehouseCode;
         this.locationCode = locationCode;
@@ -107,6 +125,7 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
     }
 
     public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId,
+                                      Long siteId, Long warehouseId, Long locationId, Long itemId,
                                       String siteCode, String siteName,
                                       String warehouseCode, String warehouseName,
                                       String locationCode, String locationType, String locationName,
@@ -119,6 +138,10 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
         this.id = id;
         this.refId = refId;
         this.itemWarehouseId = itemWarehouseId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.itemId = itemId;
         this.siteCode = siteCode;
         this.siteName = siteName;
         this.warehouseCode = warehouseCode;

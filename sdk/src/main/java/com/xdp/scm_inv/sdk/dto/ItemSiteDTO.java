@@ -21,9 +21,13 @@ import java.util.Objects;
 // Hang hoa tai Nha may
 public class ItemSiteDTO extends XDPBaseDTO {
 
+    @Schema(description = "ID nhà máy / chi nhánh")
+    Long siteId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
+    @Schema(description = "Loại số lượng tồn kho", example = "available")
     String type; // Type tu LOT (available, po, so, etc.)
 
     @Schema(description = "Đơn vị tính giao dịch")
@@ -47,23 +51,31 @@ public class ItemSiteDTO extends XDPBaseDTO {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
-    @Schema(description = "Tên vật tư / hàng hóa")
-    String itemName;
+    @Schema(description = "ID vật tư / hàng hóa")
+    Long itemId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "Tên vật tư / hàng hóa")
+    String itemName;
+
+    @Schema(description = "ID nhóm hàng hóa")
     Long goodsGroupId;
 
+    @Schema(description = "ID loại hàng hóa")
     Long goodsTypeId;
 
-    public ItemSiteDTO(Long id, String siteCode, String itemCode, String itemName, String type, String unit,
+    public ItemSiteDTO(Long id, Long siteId, Long itemId,
+                       String siteCode, String itemCode, String itemName, String type, String unit,
                        BigDecimal available, BigDecimal lastCost, BigDecimal averageCost,
                        BigDecimal standardCost, BigDecimal unitCost, String description,
                        Long goodsGroupId, Long goodsTypeId,
                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                        String updateBy, Long version, Integer status) {
         this.id = id;
+        this.siteId = siteId;
+        this.itemId = itemId;
         this.siteCode = siteCode;
         this.itemCode = itemCode;
         this.type = type;

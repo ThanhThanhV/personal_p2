@@ -1039,9 +1039,6 @@ public class GICalculationHandler
             InvHeaderDTO headerDTO,
             List<InvTransactionDTO> DTOs
     ) {
-        Set<String> itemCodes = DTOs.stream().map(InvTransactionDTO::getItemCode).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, itemCodes);
-
         processRefUsage(
                 context,
                 headerDTO,
@@ -1049,8 +1046,6 @@ public class GICalculationHandler
                 ApplicationConstants.Application.scm_so_service,
                 this::validRefUsage,
                 dto -> {
-                    ItemDTO item = itemMap.get(dto.getItemCode());
-                    Long targetItemId = item != null ? item.getId() : null;
                     return RefUsageSoDTO.builder()
                             // Nguon du lieu
                             .sourceType(ApplicationConstants.TransactionType.DO.getValue())
@@ -1060,7 +1055,7 @@ public class GICalculationHandler
                             .targetType(ApplicationConstants.TransactionType.INV_GI.getValue())
                             .targetCode(dto.getHeaderCode())
                             .targetTransId(dto.getId())
-                            .targetItemId(targetItemId)
+                            .targetItemId(dto.getItemId())
                             // Thong tin du lieu Dich
                             .quantity(dto.getQuantity())
                             .unit(dto.getUnit())

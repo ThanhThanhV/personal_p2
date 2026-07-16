@@ -39,8 +39,7 @@ public class GrSyncHandler extends BaseSyncHandler {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
-        Set<String> siteCodes = new HashSet<>();
-        Set<String> itemCodes = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
 
@@ -50,13 +49,11 @@ public class GrSyncHandler extends BaseSyncHandler {
 
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
+        }
 
-            if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) {
-                siteCodes.add(transaction.getSiteCode());
-            }
-            if (ObjectUtils.isNotEmpty(transaction.getItemCode())) {
-                itemCodes.add(transaction.getItemCode());
-            }
+        validateTransactionIds(context, invTransactionDTOs);
+        for (InvTransactionDTO transaction : invTransactionDTOs) {
+            itemIds.add(transaction.getItemId());
         }
 
         if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
@@ -68,14 +65,16 @@ public class GrSyncHandler extends BaseSyncHandler {
         }
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
-        Set<String> filterItemCodes = new HashSet<>(itemCodes);
-        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filterItemCodes);
+        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, itemIds);
 
         // Lay thong tin tai khoan tu ERP
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
 
         invTransactionDTOs.forEach(transaction -> {
-            ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemCode(), new ItemDTO());
+            ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
+            if (itemDTO == null || !Objects.equals(itemDTO.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
+            }
             transaction.setShelfLife(itemDTO.getShelfLife());
             transaction.setUnitBase(itemDTO.getUnit());
 

@@ -13,8 +13,10 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -47,11 +49,14 @@ public class InvAuditService {
     final InvAuditDetailRepo invAuditDetailRepo;
     final InvAuditDetailCustomRepo invAuditDetailCustomRepo;
     final LotMasterRepo lotMasterRepo;
+    final WarehouseRepo warehouseRepo;
 
     final LotService lotService;
+    final SiteService siteService;
     final InvolveService involveService;
 
     final SupportService supportService;
+    final EntityReferenceResolver entityReferenceResolver;
     // final WorkflowConfigService workflowConfigService;
     final WorkflowService workflowService;
 
@@ -68,11 +73,12 @@ public class InvAuditService {
 
         // Validate dữ liệu
         validateRequest(request);
+        resolveReferenceIds(context, request);
         InvAudit invAudit = InvAudit.of(context, request);
         invAudit = invAuditRepo.save(invAudit);
         // Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
 //        createAuditDetailsFromLotMasters(context, invAudit);
-        involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), invAudit.getCode(), request.getInvolves());
+        involveService.createInvolve(context, InvAudit.class.getSimpleName(), invAudit.getId(), request.getInvolves());
         return invAudit;
     }
 
@@ -82,8 +88,12 @@ public class InvAuditService {
         if (request.isAllWarehouse()) {
             createAuditDetailsFromLotMasters(context, invAudit);
         } else {
+            Long warehouseId = warehouseRepo.findByCompanyIdAndCode(
+                    context.getCompanyId(), request.getWarehouseCode())
+                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_found_warehouse))
+                    .getId();
             List<LotMaster> lotMasters = lotService.findByCodes(context, request.getLots())
-                    .filter(lot -> request.getWarehouseCode().equals(lot.getWarehouseCode()))
+                    .filter(lot -> warehouseId.equals(lot.getWarehouseId()))
                     .toList();
             // List<LotMaster> lotMasters = invAuditDetailRepo.getLotIdsAudit(context.getCompanyId(), invAudit.getId(), request.getLots());
             createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
@@ -95,12 +105,12 @@ public class InvAuditService {
      */
     private void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit) {
         log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}",
-                invAudit.getSiteCode(), invAudit.getWarehouseCode());
+                invAudit.getSiteId(), invAudit.getWarehouseId());
         // Tìm tất cả LotMaster theo siteId và warehouseId
-        List<LotMaster> lotMasters = lotMasterRepo.findLotByAuditByCode(
+        List<LotMaster> lotMasters = lotMasterRepo.findLotByAuditByIds(
                 context.getCompanyId(),
-                invAudit.getSiteCode(),
-                invAudit.getWarehouseCode(), invAudit.getId()
+                invAudit.getSiteId(),
+                invAudit.getWarehouseId(), invAudit.getId()
         );
         createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
     }
@@ -109,9 +119,9 @@ public class InvAuditService {
      * Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
      */
     public void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit, List<LotMaster> lotMasters) {
-        log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}", invAudit.getSiteCode(), invAudit.getWarehouseCode());
+        log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}", invAudit.getSiteId(), invAudit.getWarehouseId());
         if (lotMasters.isEmpty()) {
-            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}", invAudit.getSiteCode(), invAudit.getWarehouseCode());
+            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}", invAudit.getSiteId(), invAudit.getWarehouseId());
             return;
         }
         log.info("Tìm thấy {} LotMaster để tạo InvAuditDetail", lotMasters.size());
@@ -136,9 +146,10 @@ public class InvAuditService {
         }
         // Validate dữ liệu
         validateRequest(request);
+        resolveReferenceIds(context, request);
         existing.update(context, request);
         existing = invAuditRepo.save(existing);
-        involveService.updateInvolve(context, InvAudit.class.getSimpleName(), existing.getId(), existing.getCode(), request.getInvolves());
+        involveService.updateInvolve(context, InvAudit.class.getSimpleName(), existing.getId(), request.getInvolves());
         return existing;
     }
 
@@ -151,7 +162,11 @@ public class InvAuditService {
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
         Set<Involve> involves = involveService.findById(context, InvAudit.class.getSimpleName(), invAudit.getId());
-        InvAuditInvolveResponse response = InvAuditInvolveResponse.of(invAudit, Involve.toMap(involves));
+        Site site = siteService.findById(context, invAudit.getSiteId());
+        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), invAudit.getWarehouseId())
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        InvAuditInvolveResponse response = InvAuditInvolveResponse.of(
+                invAudit, warehouse.getCode(), site.getCode(), Involve.toMap(involves));
         response.buildConfigWorkflow();
         return response;
     }
@@ -167,20 +182,21 @@ public class InvAuditService {
      */
     @Transactional(readOnly = true)
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
+        entityReferenceResolver.resolve(context.getCompanyId(), search);
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
         if (search.getStatusWork() == -1) {
             return invAuditRepo.search(
                     context.getCompanyId(), context.getRequester(), search.getCode(),
-                    search.getSiteCode(),
-                    search.getWarehouseCode(),
+                    search.getSiteId(),
+                    search.getWarehouseId(),
                     search.getPeriod(), search.getFromDate(), search.getToDate(),
                     search.getCreators(), search.getStatus(), pageable
             );
         }
         return invAuditRepo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getCode(),
-                search.getSiteCode(),
-                search.getWarehouseCode(),
+                search.getSiteId(),
+                search.getWarehouseId(),
                 search.getPeriod(), search.getFromDate(), search.getToDate(),
                 search.getCreators(), search.getStatus(), search.getStatusWork(), pageable
         );
@@ -220,6 +236,19 @@ public class InvAuditService {
                 request.getFromDate().isAfter(request.getToDate())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
+    }
+
+    private void resolveReferenceIds(RequestContext context, InvAuditRequest request) {
+        Site site = siteService.findByCode(context, request.getSiteCode());
+        Warehouse warehouse = warehouseRepo.findByCompanyIdAndCode(
+                        context.getCompanyId(), request.getWarehouseCode())
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.transaction_validate_not_found_warehouse));
+        if (!Objects.equals(warehouse.getSiteId(), site.getId())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
+        request.setSiteId(site.getId());
+        request.setWarehouseId(warehouse.getId());
     }
 
     /**

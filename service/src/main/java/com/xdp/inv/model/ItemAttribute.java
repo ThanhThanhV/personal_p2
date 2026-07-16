@@ -39,6 +39,7 @@ public class ItemAttribute extends PersistableEntity<Long> {
     // @IdSnowflake
     Long id;
 
+    @Column(nullable = false)
     Long itemId;
 
     /**

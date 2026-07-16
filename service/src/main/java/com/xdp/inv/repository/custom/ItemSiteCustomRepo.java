@@ -33,7 +33,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         String textSymbol = "(" + StringUtils.generateSymbolByQuantity(17, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_site( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, type, site_code, item_code, unit, available, last_cost, average_cost, standard_cost, description) \n");
+        sql.append("id, type, site_id, item_id, unit, available, last_cost, average_cost, standard_cost, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -44,7 +44,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.item_site SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                type = ?, site_code = ?, item_code = ?, unit = ?, available = ?, \s
+                type = ?, site_id = ?, item_id = ?, unit = ?, available = ?, \s
                 last_cost = ?, average_cost = ?, standard_cost = ?, description = ?
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -90,8 +90,8 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(10, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(10, dto.getSiteId());
+        preparedStatement.setObject(11, dto.getItemId());
         preparedStatement.setObject(12, DbSanitizer.clean(dto.getUnit()));
         preparedStatement.setObject(13, dto.getAvailable());
         preparedStatement.setObject(14, dto.getLastCost());
@@ -108,8 +108,8 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(6, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(7, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(6, dto.getSiteId());
+        preparedStatement.setObject(7, dto.getItemId());
         preparedStatement.setObject(8, DbSanitizer.clean(dto.getUnit()));
         preparedStatement.setObject(9, dto.getAvailable());
         preparedStatement.setObject(10, dto.getLastCost());

@@ -69,6 +69,7 @@ public class CategoryDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
+    @Schema(description = "Tiền tố sinh mã")
     String prefix;
 
     public CategoryDTO(Long id, String code, String type, String name, Long parentId, String itemType, String accountId,

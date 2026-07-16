@@ -673,8 +673,8 @@ public class LotTransactionService {
                 dto.setAction(invHeader.getTransaction());
                 dto.setInvHeaderId(invHeader.getId());
                 dto.setTransCode(invHeader.getTransCode());
-                dto.setSiteCode(invAudit.getSiteCode());
-                dto.setWarehouseCode(invAudit.getWarehouseCode());
+                dto.setSiteId(invAudit.getSiteId());
+                dto.setWarehouseId(invAudit.getWarehouseId());
                 dto.setQuantity(dto.getDifferentQuantity());
                 transaction = LotTransaction.create(context, invHeader, dto);
             } else {
@@ -760,13 +760,13 @@ public class LotTransactionService {
             boolean showError, Map<Long, List<InfoMessageDTO>> infoMessages,
             Long id, LotTransaction entity
     ) {
-        if (ObjectUtils.isEmpty(entity.getSiteCode())) {
+        if (ObjectUtils.isEmpty(entity.getSiteId())) {
             handleInfoMessages(
                     showError, infoMessages, id, "site",
                     ValidationCode.lot_transaction_not_blank_site_code
             );
         }
-        if (ObjectUtils.isEmpty(entity.getWarehouseCode())) {
+        if (ObjectUtils.isEmpty(entity.getWarehouseId())) {
             handleInfoMessages(
                     showError, infoMessages, id, "warehouse",
                     ValidationCode.lot_transaction_not_blank_warehouse_code

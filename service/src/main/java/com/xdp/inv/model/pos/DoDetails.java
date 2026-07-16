@@ -30,9 +30,7 @@ public class DoDetails extends PersistableEntity<Long> {
     @Id
     @IdSnowflake
     private Long id;
-    @Deprecated
     private Long itemId;
-    private String itemCode;
     private Long centerId;
     private Long invOrganizationId;
     private Long convertUnitId;
@@ -49,9 +47,7 @@ public class DoDetails extends PersistableEntity<Long> {
     private BigDecimal taxAmount;
     private BigDecimal totalPrice;
     private Long doId;
-    @Deprecated
     private Long lotId;
-    private String lotCode;
     private Long lotItemId; // Lo
     private Long positionId; // Vi tri luu kho
     private Long valuationClassId; // mã định khoản
@@ -71,8 +67,7 @@ public class DoDetails extends PersistableEntity<Long> {
 
     public static DoDetails of(Long cid, String uid, DoDetailsDTO doDetailsDTO) {
         DoDetails doDetails = DoDetails.builder()
-                .itemId(null)
-                .itemCode(doDetailsDTO.getItemCode())
+                .itemId(doDetailsDTO.getItemId())
                 .centerId(doDetailsDTO.getCenterId())
                 .invOrganizationId(doDetailsDTO.getInvOrganizationId())
                 .convertUnitId(doDetailsDTO.getConvertUnitId())
@@ -95,8 +90,7 @@ public class DoDetails extends PersistableEntity<Long> {
                 .invOrgId(doDetailsDTO.getInvOrgId())
                 .storeInvOrgId(doDetailsDTO.getStoreInvOrgId())
                 .segmentValueId(doDetailsDTO.getSegmentValueId())
-                .lotId(null)
-                .lotCode(doDetailsDTO.getLotCode())
+                .lotId(doDetailsDTO.getLotId())
                 .lotItemId(doDetailsDTO.getLotItemId())
                 .positionId(doDetailsDTO.getPositionId())
                 .valuationClassId(doDetailsDTO.getValuationClassId())

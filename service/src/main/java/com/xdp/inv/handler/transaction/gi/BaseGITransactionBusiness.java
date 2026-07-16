@@ -7,6 +7,8 @@ import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.PackagingResolverService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -59,6 +61,14 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         return StaticContextAccessor.getBean(ItemExchangeService.class);
     }
 
+    protected PackagingResolverService packagingResolverService() {
+        return StaticContextAccessor.getBean(PackagingResolverService.class);
+    }
+
+    protected EntityReferenceResolver entityReferenceResolver() {
+        return StaticContextAccessor.getBean(EntityReferenceResolver.class);
+    }
+
     @Override
     protected void processRecord(
             RequestContext context,
@@ -96,6 +106,13 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         String pricingMethod = itemDTO.getPricingMethod();
         record.setPricingMethod(pricingMethod);
 
+        ApplicationConstants.ValidationCode packagingError =
+                packagingResolverService().resolve(context, header.getTransaction(), record);
+        if (packagingError != null) {
+            handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId", packagingError);
+            return;
+        }
+
         // Resolve siteCode and lotCode
         SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteCode());
         if (siteDTO != null) {
@@ -113,6 +130,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         boolean ignoreUpdateLot = false;
 
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
+        entityReferenceResolver().resolve(record, refResponse);
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {

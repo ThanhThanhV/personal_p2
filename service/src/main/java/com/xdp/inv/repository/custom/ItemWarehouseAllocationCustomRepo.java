@@ -32,7 +32,7 @@ public class ItemWarehouseAllocationCustomRepo extends AbstractSqlProvider {
         String textSymbol = "(" + StringUtils.generateSymbolByQuantity(22, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_warehouse_allocation( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, ref_id, item_warehouse_id, warehouse_code, location_code, location_type, site_code, item_code, \n");
+        sql.append("id, ref_id, item_warehouse_id, warehouse_id, location_id, location_type, site_id, item_id, \n");
         sql.append("type, header_id, transaction_id, reserved_quantity, executed_quantity, remaining_quantity, state) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
@@ -44,8 +44,8 @@ public class ItemWarehouseAllocationCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.item_warehouse_allocation SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                ref_id = ?, item_warehouse_id = ?, warehouse_code = ?, location_code = ?, \s
-                location_type = ?, site_code = ?, item_code = ?, \s
+                ref_id = ?, item_warehouse_id = ?, warehouse_id = ?, location_id = ?, \s
+                location_type = ?, site_id = ?, item_id = ?, \s
                 type = ?, header_id = ?, transaction_id = ?, reserved_quantity = ?, \s
                 executed_quantity = ?, remaining_quantity = ?, state = ? \s
                 WHERE company_id = ? AND id = ? \s
@@ -93,11 +93,11 @@ public class ItemWarehouseAllocationCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getRefId());
         preparedStatement.setObject(10, dto.getItemWarehouseId());
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getWarehouseCode()));
-        preparedStatement.setObject(12, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(11, dto.getWarehouseId());
+        preparedStatement.setObject(12, dto.getLocationId());
         preparedStatement.setObject(13, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(14, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(15, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(14, dto.getSiteId());
+        preparedStatement.setObject(15, dto.getItemId());
         preparedStatement.setObject(16, DbSanitizer.clean(dto.getType()));
         preparedStatement.setObject(17, dto.getHeaderId());
         preparedStatement.setObject(18, dto.getTransactionId());
@@ -116,11 +116,11 @@ public class ItemWarehouseAllocationCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getRefId());
         preparedStatement.setObject(6, dto.getItemWarehouseId());
-        preparedStatement.setObject(7, DbSanitizer.clean(dto.getWarehouseCode()));
-        preparedStatement.setObject(8, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(7, dto.getWarehouseId());
+        preparedStatement.setObject(8, dto.getLocationId());
         preparedStatement.setObject(9, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(10, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(10, dto.getSiteId());
+        preparedStatement.setObject(11, dto.getItemId());
         preparedStatement.setObject(12, DbSanitizer.clean(dto.getType()));
         preparedStatement.setObject(13, dto.getHeaderId());
         preparedStatement.setObject(14, dto.getTransactionId());

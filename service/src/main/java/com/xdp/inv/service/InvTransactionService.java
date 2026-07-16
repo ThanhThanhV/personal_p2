@@ -17,6 +17,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
@@ -62,6 +63,9 @@ public class InvTransactionService {
 
     @Autowired
     private SiteClient siteClient;
+
+    @Autowired
+    private ItemClient itemClient;
 
     @Autowired
     private WarehouseClient warehouseClient;
@@ -235,13 +239,30 @@ public class InvTransactionService {
             transactions = lotTransactionRepo.findReservedByItemAndWarehouseV2(
                     context.getCompanyId(),
                     invTransaction.getId(),
-                    invTransaction.getItemCode(),
-                    invTransaction.getWarehouseCode(),
+                    invTransaction.getItemId(),
+                    invTransaction.getWarehouseId(),
                     isCompany
             );
         }
 
-        return InvTransactionResponse.of(invTransaction, accounts, transactions);
+        ItemDTO item = itemClient.getMapByIds(context, Set.of(invTransaction.getItemId()))
+                .get(invTransaction.getItemId());
+        SiteDTO site = siteClient.getMapByIds(context, Set.of(invTransaction.getSiteId()))
+                .get(invTransaction.getSiteId());
+        WarehouseDTO warehouse = warehouseClient.getMapByIds(context, Set.of(invTransaction.getWarehouseId()))
+                .get(invTransaction.getWarehouseId());
+        WarehouseLocationDTO location = invTransaction.getLocationId() == null ? null
+                : warehouseLocationService.getMapByIds(context, Set.of(invTransaction.getLocationId()))
+                .get(invTransaction.getLocationId());
+        return InvTransactionResponse.of(
+                invTransaction,
+                item == null ? null : item.getCode(),
+                site == null ? null : site.getCode(),
+                warehouse == null ? null : warehouse.getCode(),
+                location == null ? (warehouse == null ? null : warehouse.getCode()) : location.getCode(),
+                accounts,
+                transactions
+        );
     }
 
     @Transactional(readOnly = true)

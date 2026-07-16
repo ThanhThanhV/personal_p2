@@ -32,7 +32,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         String textSymbol = "(" + StringUtils.generateSymbolByQuantity(33, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_history( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, inv_header_id, inv_transaction_id, lot_code, item_code, site_code, warehouse_code, location_code, location_type, \n");
+        sql.append("id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, location_id, location_type, \n");
         sql.append("trans_date, trans_code, trans_type, week, action, command, type, description, \n");
         sql.append("parent_id, parent_type, quantity, available, transaction_ref, unit, unit_cost, total_amount, old_data) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
@@ -45,8 +45,8 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.lot_history SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                inv_header_id = ?, inv_transaction_id = ?, lot_code = ?, item_code = ?, site_code = ?, \s
-                warehouse_code = ?, location_code = ?, location_type = ?, \s
+                inv_header_id = ?, inv_transaction_id = ?, lot_id = ?, item_id = ?, site_id = ?, \s
+                warehouse_id = ?, location_id = ?, location_type = ?, \s
                 trans_date = ?, trans_code = ?, trans_type = ?, action = ?, command = ?, type = ?, description = ?, \s
                 parent_id = ?, parent_type = ?, quantity = ?, available = ?, transaction_ref = ?, \s
                 unit = ?, unit_cost = ?, total_amount = ?, old_data = ? \s
@@ -95,11 +95,11 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getInvHeaderId());
         preparedStatement.setObject(10, dto.getInvTransactionId());
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getLotCode()));
-        preparedStatement.setObject(12, DbSanitizer.clean(dto.getItemCode()));
-        preparedStatement.setObject(13, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(14, DbSanitizer.clean(dto.getWarehouseCode()));
-        preparedStatement.setObject(15, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(11, dto.getLotId());
+        preparedStatement.setObject(12, dto.getItemId());
+        preparedStatement.setObject(13, dto.getSiteId());
+        preparedStatement.setObject(14, dto.getWarehouseId());
+        preparedStatement.setObject(15, dto.getLocationId());
         preparedStatement.setObject(16, DbSanitizer.clean(dto.getLocationType()));
         preparedStatement.setObject(17, DateUtils.toTimestamp(dto.getTransDate()));
         preparedStatement.setObject(18, DbSanitizer.clean(dto.getTransCode()));
@@ -129,11 +129,11 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getInvHeaderId());
         preparedStatement.setObject(6, dto.getInvTransactionId());
-        preparedStatement.setObject(7, DbSanitizer.clean(dto.getLotCode()));
-        preparedStatement.setObject(8, DbSanitizer.clean(dto.getItemCode()));
-        preparedStatement.setObject(9, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(10, DbSanitizer.clean(dto.getWarehouseCode()));
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(7, dto.getLotId());
+        preparedStatement.setObject(8, dto.getItemId());
+        preparedStatement.setObject(9, dto.getSiteId());
+        preparedStatement.setObject(10, dto.getWarehouseId());
+        preparedStatement.setObject(11, dto.getLocationId());
         preparedStatement.setObject(12, DbSanitizer.clean(dto.getLocationType()));
         preparedStatement.setObject(13, DateUtils.toTimestamp(dto.getTransDate()));
         preparedStatement.setObject(14, DbSanitizer.clean(dto.getTransCode()));

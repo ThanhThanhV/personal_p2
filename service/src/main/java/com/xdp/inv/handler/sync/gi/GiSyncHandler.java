@@ -45,9 +45,10 @@ public class GiSyncHandler extends BaseSyncHandler {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
-        Set<String> siteCodes = new HashSet<>();
-        Set<String> itemCodes = new HashSet<>();
-        Set<String> warehouseCodes = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
         Set<Long> refIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
@@ -66,15 +67,14 @@ public class GiSyncHandler extends BaseSyncHandler {
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
 
-            if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) {
-                siteCodes.add(transaction.getSiteCode());
-            }
-            if (ObjectUtils.isNotEmpty(transaction.getItemCode())) {
-                itemCodes.add(transaction.getItemCode());
-            }
-            if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
-                warehouseCodes.add(transaction.getWarehouseCode());
-            }
+        }
+
+        validateTransactionIds(context, invTransactionDTOs);
+        for (InvTransactionDTO transaction : invTransactionDTOs) {
+            siteIds.add(transaction.getSiteId());
+            itemIds.add(transaction.getItemId());
+            warehouseIds.add(transaction.getWarehouseId());
+            Optional.ofNullable(transaction.getLotId()).ifPresent(lotIds::add);
         }
 
         if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
@@ -85,22 +85,23 @@ public class GiSyncHandler extends BaseSyncHandler {
         /*if (Objects.equals(ApplicationConstants.TransactionType.GI_SO.getValue(), headerDTO.getTransType())) {
         }*/
 
-        // Luu y: Tim kiem xong du lieu itemCodes se bi xoa di ---> Vi the khong mang itemCodes di tim kiem cai khac duoc
-        Set<String> filteritemCodes = new HashSet<>(itemCodes);
-        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filteritemCodes);
+        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, itemIds);
 
         // Lay du lieu ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByIdsMap(context, siteIds, itemIds);
 
         // Lay du lieu ItemWarehouse (Chi lay khi la luong thu cong)
         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap = !syncAuto
-                ? itemWarehouseService.getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes)
+                ? itemWarehouseService.getItemWarehouseDTOByIdsMap(context, siteIds, warehouseIds, itemIds)
                 : new HashMap<>();
 
         ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(headerDTO.getTransType());
         List<LotMasterDTO> lotMasterDTOs = switch (transactionType) {
-            case GI_RET -> lotService.getLotMasterListByRefIds(context, refIds);
-            case SI, GI_SO -> lotService.getLotMasterDTOs(context, Set.of("#"), itemCodes, siteCodes, warehouseCodes);
+            case GI_RET -> ObjectUtils.isNotEmpty(lotIds)
+                    ? new ArrayList<>(lotService.getLotMasterDTOByIds(context, lotIds).values())
+                    : lotService.getLotMasterListByRefIds(context, refIds);
+            case SI, GI_SO -> lotService.getLotMasterDTOGroupByIds(context, itemIds, siteIds, warehouseIds)
+                    .values().stream().flatMap(Collection::stream).toList();
             default -> Collections.emptyList();
         };
 
@@ -110,7 +111,10 @@ public class GiSyncHandler extends BaseSyncHandler {
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
 
         invTransactionDTOs.forEach(transaction -> {
-            ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemCode(), new ItemDTO());
+            ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
+            if (itemDTO == null || !Objects.equals(itemDTO.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
+                throw new com.xdp.lib.exceptions.BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
+            }
             String pricingMethod = itemDTO.getPricingMethod();
 
             BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
@@ -119,7 +123,7 @@ public class GiSyncHandler extends BaseSyncHandler {
                     && baseQuantity.compareTo(BigDecimal.ZERO) > 0) {
                 baseQuantity = itemExchangeService.convertQuantity(
                         context,
-                        transaction.getItemCode(),
+                        transaction.getItemId(),
                         transaction.getUnit(),
                         itemDTO.getUnit(),
                         transaction.getQuantity()

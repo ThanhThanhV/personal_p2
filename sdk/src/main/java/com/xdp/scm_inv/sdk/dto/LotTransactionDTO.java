@@ -93,7 +93,9 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Lô hàng transaction Điều chuyển dto")
     LotTransactionTransferDTO lotTransactionTransferDTO;
 
-    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, String lotCode,
+    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId,
+                             Long lotId, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                             String lotCode,
                              String itemCode, String itemName, String pricingMethod, String unitBase,
                              String siteCode, String warehouseCode, String locationCode, String locationType, String refCode, String refType, String unit,
                              BigDecimal quantity, BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
@@ -103,6 +105,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
         this.id = id;
         this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;
+        this.lotId = lotId;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.lotCode = lotCode;
         this.itemCode = itemCode;
         this.itemName = itemName;
@@ -127,7 +134,9 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     }
 
     // Co Total Amount de dieu chinh don gia
-    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, String lotCode,
+    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId,
+                             Long lotId, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                             String lotCode,
                              String itemCode, String itemName, String pricingMethod, String unitBase,
                              String siteCode, String warehouseCode, String locationCode, String locationType, String refCode, String refType, String unit,
                              BigDecimal quantity, BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
@@ -137,6 +146,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
         this.id = id;
         this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;
+        this.lotId = lotId;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.lotCode = lotCode;
         this.itemCode = itemCode;
         this.itemName = itemName;
@@ -223,6 +237,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                 .invHeaderId(invHeaderId)
                 .invTransactionId(invTransaction.getId())
                 .transCode(transCode)
+                .lotId(lotMasterDTO.getId())
+                .itemId(invTransaction.getItemId())
+                .siteId(invTransaction.getSiteId())
+                .warehouseId(invTransaction.getWarehouseId())
+                .locationId(lotMasterDTO.getLocationId())
                 .itemCode(invTransaction.getItemCode())
                 .siteCode(invTransaction.getSiteCode())
                 .warehouseCode(invTransaction.getWarehouseCode())
@@ -247,17 +266,14 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     public String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto) {
         // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public String buildKeyLotTransaction(LotTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
         );
     }
 

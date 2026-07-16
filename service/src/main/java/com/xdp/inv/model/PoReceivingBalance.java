@@ -48,14 +48,14 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
     Long poTransactionId;
 
     // Item warehouse key
-    @Column
-    String itemCode;
+    @Column(nullable = false)
+    Long itemId;
 
-    @Column
-    String siteCode;
+    @Column(nullable = false)
+    Long siteId;
 
-    @Column
-    String warehouseCode;
+    @Column(nullable = false)
+    Long warehouseId;
 
     // Don vi da duoc quy doi: item.unit
     @Column(nullable = false, length = 50)
@@ -100,8 +100,8 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             RequestContext context,
             PoGrInvUsageDTO dto,
             ItemDTO itemDTO,
-            String siteCode,
-            String warehouseCode,
+            Long siteId,
+            Long warehouseId,
             BigDecimal poQuantity,
             BigDecimal grQuantity,
             BigDecimal invQuantity,
@@ -112,9 +112,9 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .poHeaderCode(dto.getPoHeaderCode())
                 .poTransactionId(dto.getPoTransactionId())
-                .itemCode(itemDTO.getCode())
-                .siteCode(siteCode)
-                .warehouseCode(warehouseCode)
+                .itemId(itemDTO.getId())
+                .siteId(siteId)
+                .warehouseId(warehouseId)
                 .unit(itemDTO.getUnit())
                 .poQuantity(poQuantity)
                 .grQuantity(grQuantity)
@@ -134,17 +134,17 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             RequestContext context,
             PoGrInvUsageDTO dto,
             ItemDTO itemDTO,
-            String siteCode,
-            String warehouseCode,
+            Long siteId,
+            Long warehouseId,
             BigDecimal poQuantity,
             BigDecimal grQuantity,
             BigDecimal invQuantity,
             BigDecimal quantity
     ) {
         this.setPoHeaderCode(dto.getPoHeaderCode());
-        this.setItemCode(itemDTO.getCode());
-        this.setSiteCode(siteCode);
-        this.setWarehouseCode(warehouseCode);
+        this.setItemId(itemDTO.getId());
+        this.setSiteId(siteId);
+        this.setWarehouseId(warehouseId);
         this.setUnit(itemDTO.getUnit());
         this.setPoQuantity(poQuantity);
         this.setGrQuantity(grQuantity);
