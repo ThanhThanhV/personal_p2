@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
 import com.xdp.inv.dto.request.InvHeaderBatch;
+import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.response.InvResponse;
 import com.xdp.inv.dto.response.InvResponseV2;
@@ -593,7 +594,7 @@ public class InvHeaderService {
                     search.getFromDocumentDate(), search.getToDocumentDate(),
                     search.getCheckFromDate(), search.getCheckToDate(),
                     search.getStatuses(), pageable
-            ).map(this::enrichWorkflowConfig);
+            ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
         }
         return repo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getKeyword(),
@@ -601,7 +602,7 @@ public class InvHeaderService {
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.getCheckFromDate(), search.getCheckToDate(),
                 search.getStatuses(), search.getStatusWork(), pageable
-        ).map(this::enrichWorkflowConfig);
+        ).map(InvHeaderProjection::toDTO).map(this::enrichWorkflowConfig);
     }
 
     public TaskCountResponse countTask(RequestContext context, String transaction) {
@@ -1014,7 +1015,7 @@ public class InvHeaderService {
                         search.getFromDocumentDate(), search.getToDocumentDate(),
                         search.getCheckFromDate(), search.getCheckToDate(),
                         search.getStatuses()
-                );
+                ).stream().map(InvHeaderProjection::toDTO).toList();
             } else {
                 headerDTOs = repo.searchWithTask(
                         context.getCompanyId(), context.getRequester(), search.getKeyword(),
@@ -1022,7 +1023,7 @@ public class InvHeaderService {
                         search.getFromDocumentDate(), search.getToDocumentDate(),
                         search.getCheckFromDate(), search.getCheckToDate(),
                         search.getStatuses(), search.getStatusWork()
-                );
+                ).stream().map(InvHeaderProjection::toDTO).toList();
             }
             if (ObjectUtils.isNotEmpty(headerDTOs)) {
                 ids = new HashSet<>(headerDTOs.stream().map(InvHeaderDTO::getId).toList());

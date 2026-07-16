@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
+import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.repo.BaseRepo;
@@ -22,7 +23,7 @@ import java.util.stream.Stream;
 @Repository
 public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
-    @Query("""
+    @Query(value = """
     SELECT ih.id
     FROM InvHeader ih
     WHERE ih.companyId = :companyId
@@ -120,68 +121,105 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
-                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.data,
-                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status,
+    @Query(value = """
+            SELECT
+                ih.id AS id,
+                ih.code AS code,
+                ih.type AS type,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType,
+                ih.application AS application,
+                ih.trans_code AS transCode,
+                ih.trans_type AS transType,
+                ih.trans_date AS transDate,
+                ih.transaction AS transaction,
+                ih.period AS period,
+                ih.currency AS currency,
+                ih.exchange_rate AS exchangeRate,
+                ih.exchange_type AS exchangeType,
+                ih.exchange_effect_date AS exchangeEffectDate,
+                ih.invoice_no AS invoiceNo,
+                ih.document_no AS documentNo,
+                ih.document_date AS documentDate,
+                ih.total_amount AS totalAmount,
+                ih.expired_date AS expiredDate,
+                ih.description AS description,
+                CAST(ih.data AS text) AS data,
+                ih.company_id AS companyId,
+                ih.create_date AS createDate,
+                ih.create_by AS createBy,
+                ih.modified_date AS modifiedDate,
+                ih.update_by AS updateBy,
+                ih.version AS version,
+                ih.status AS status,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
-                        AND ih.transType NOT IN ('GI-SO')
-                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND ih.trans_type NOT IN ('GI-SO')
+                        AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
-                            FROM InvHeader c
-                            WHERE c.companyId = ih.companyId
-                                AND c.refCode = ih.code
-                                AND c.refType = 'DOCUMENT-CANCEL'
+                            FROM {h-schema}inv_header c
+                            WHERE c.company_id = ih.company_id
+                                AND c.ref_code = ih.code
+                                AND c.ref_type = 'DOCUMENT-CANCEL'
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
-            )
-            FROM InvHeader ih
-            WHERE ih.companyId = :cid
+                END AS cancelable
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
-                        COALESCE(ih.documentNo, ''),
-                        COALESCE(ih.invoiceNo, '')
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' IN :transactions OR ih.transaction IN :transactions)
-                AND ('#' IN :tranTypes OR ih.transType IN :tranTypes)
-                AND ('#' IN :creators OR ih.createBy IN :creators)
-                AND (:checkFromDate = FALSE OR ih.documentDate >= :fromDocumentDate)
-                AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
-                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_type IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = FALSE OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = FALSE OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
                 AND (
-                  (:statusWork = 0 AND ih.createBy = :uid)
+                  (:statusWork = 0 AND ih.create_by = :uid)
                    OR (:statusWork IN (1, 2)
-                    AND EXISTS (
+                    AND (
+                    EXISTS (
                         SELECT 1
-                        FROM WorkflowTask wt
-                        INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                        WHERE wt.rootId = ih.id
-                            AND wi.involveType = 'user'
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'user'
                             AND wi.role = 'responsible'
-                            AND wi.involveId = :uid
+                            AND wi.involve_id = :uid
                             AND (
-                                (:statusWork = 1 AND wt.status = 0)
-                                OR (:statusWork = 2 AND wt.status IN (1, 3))
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
+                            )
+                        )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'group'
+                            AND wi.role = 'responsible'
+                            AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                            AND (
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
                             )
                         )
                     )
+                    )
                 )
-            ORDER BY ih.createDate DESC
-            """)
-    Page<InvHeaderDTO> searchWithTask(
+            ORDER BY ih.create_date DESC
+            """, nativeQuery = true)
+    Page<InvHeaderProjection> searchWithTask(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -197,75 +235,96 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             Pageable pageable
     );
 
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate,  ih.exchangeType, ih.exchangeEffectDate,
-                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.data,
-                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status,
+    @Query(value = """
+            SELECT
+                ih.id AS id,
+                ih.code AS code,
+                ih.type AS type,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType,
+                ih.application AS application,
+                ih.trans_code AS transCode,
+                ih.trans_type AS transType,
+                ih.trans_date AS transDate,
+                ih.transaction AS transaction,
+                ih.period AS period,
+                ih.currency AS currency,
+                ih.exchange_rate AS exchangeRate,
+                ih.exchange_type AS exchangeType,
+                ih.exchange_effect_date AS exchangeEffectDate,
+                ih.invoice_no AS invoiceNo,
+                ih.document_no AS documentNo,
+                ih.document_date AS documentDate,
+                ih.total_amount AS totalAmount,
+                ih.expired_date AS expiredDate,
+                ih.description AS description,
+                CAST(ih.data AS text) AS data,
+                ih.company_id AS companyId,
+                ih.create_date AS createDate,
+                ih.create_by AS createBy,
+                ih.modified_date AS modifiedDate,
+                ih.update_by AS updateBy,
+                ih.version AS version,
+                ih.status AS status,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
-                        AND ih.transType NOT IN ('GI-SO')
-                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND ih.trans_type NOT IN ('GI-SO')
+                        AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
-                            FROM InvHeader c
-                            WHERE c.companyId = ih.companyId
-                                AND c.refCode = ih.code
-                                AND c.refType = 'DOCUMENT-CANCEL'
+                            FROM {h-schema}inv_header c
+                            WHERE c.company_id = ih.company_id
+                                AND c.ref_code = ih.code
+                                AND c.ref_type = 'DOCUMENT-CANCEL'
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
-            )
-            FROM InvHeader ih
-            WHERE ih.companyId = :cid
+                END AS cancelable
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
-                        COALESCE(ih.documentNo, ''),
-                        COALESCE(ih.invoiceNo, '')
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' IN :transactions OR ih.transaction IN :transactions)
-                AND ('#' IN :tranTypes OR ih.transType IN :tranTypes)
-                AND ('#' IN :creators OR ih.createBy IN :creators)
-                AND (:checkFromDate = FALSE OR ih.documentDate >= :fromDocumentDate)
-                AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
-                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_type IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = FALSE OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = FALSE OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
                 AND (
                        (EXISTS (
                             SELECT 1
-                            FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
-                            WHERE i.companyId = :cid
+                            FROM {h-schema}involve i
+                            JOIN {h-schema}site s ON s.id = i.entity_id
+                            WHERE i.company_id = :cid
                             	AND i.entity = 'Site'
-                            	AND i.involveId = :uid
-                                AND s.companyId = :cid
+                                AND i.involve_id = :uid
+                                AND s.company_id = :cid
                             	AND (
                                     (
                                         ih.transaction = 'GR'
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM InvTransaction it
-                                            WHERE it.companyId = :cid
-                                                AND it.invHeaderId = ih.id
-                                                AND it.siteId = i.entityId
+                                            FROM {h-schema}inv_transaction it
+                                            WHERE it.company_id = :cid
+                                                AND it.inv_header_id = ih.id
+                                                AND it.site_id = i.entity_id
                                         )
                                     )
                                     OR (
                                         ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM LotTransaction lt
-                                            WHERE lt.companyId = :cid
-                                                AND lt.invHeaderId = ih.id
-                                                AND lt.siteId = i.entityId
+                                            FROM {h-schema}lot_transaction lt
+                                            WHERE lt.company_id = :cid
+                                                AND lt.inv_header_id = ih.id
+                                                AND lt.site_id = i.entity_id
                                         )
                                     )
                                 )
@@ -274,28 +333,38 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             		OR (
                             			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
+                                            (s.permission = 'READ_ONLY' AND ih.create_by = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
                             	)
                             )
                        )
-                       OR (ih.createBy = :uid)
+                       OR (ih.create_by = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid)
+                                AND wi.involve_id = :uid)
+                       )
+                       OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
                        )
                         
                 )
-            ORDER BY ih.createDate DESC
-            """)
-    Page<InvHeaderDTO> searchAll(
+            ORDER BY ih.create_date DESC
+            """, nativeQuery = true)
+    Page<InvHeaderProjection> searchAll(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -310,68 +379,105 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             Pageable pageable
     );
 
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
-                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.data,
-                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status,
+    @Query(value = """
+            SELECT
+                ih.id AS id,
+                ih.code AS code,
+                ih.type AS type,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType,
+                ih.application AS application,
+                ih.trans_code AS transCode,
+                ih.trans_type AS transType,
+                ih.trans_date AS transDate,
+                ih.transaction AS transaction,
+                ih.period AS period,
+                ih.currency AS currency,
+                ih.exchange_rate AS exchangeRate,
+                ih.exchange_type AS exchangeType,
+                ih.exchange_effect_date AS exchangeEffectDate,
+                ih.invoice_no AS invoiceNo,
+                ih.document_no AS documentNo,
+                ih.document_date AS documentDate,
+                ih.total_amount AS totalAmount,
+                ih.expired_date AS expiredDate,
+                ih.description AS description,
+                CAST(ih.data AS text) AS data,
+                ih.company_id AS companyId,
+                ih.create_date AS createDate,
+                ih.create_by AS createBy,
+                ih.modified_date AS modifiedDate,
+                ih.update_by AS updateBy,
+                ih.version AS version,
+                ih.status AS status,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
-                        AND ih.transType NOT IN ('GI-SO')
-                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND ih.trans_type NOT IN ('GI-SO')
+                        AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
-                            FROM InvHeader c
-                            WHERE c.companyId = ih.companyId
-                                AND c.refCode = ih.code
-                                AND c.refType = 'DOCUMENT-CANCEL'
+                            FROM {h-schema}inv_header c
+                            WHERE c.company_id = ih.company_id
+                                AND c.ref_code = ih.code
+                                AND c.ref_type = 'DOCUMENT-CANCEL'
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
-            )
-            FROM InvHeader ih
-            WHERE ih.companyId = :cid
+                END AS cancelable
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
-                        COALESCE(ih.documentNo, ''),
-                        COALESCE(ih.invoiceNo, '')
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' IN :transactions OR ih.transaction IN :transactions)
-                AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
-                AND ('#' IN :creators OR ih.createBy IN :creators)
-                AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
-                AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
-                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_code IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = false OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
                 AND (
-                  (:statusWork = 0 AND ih.createBy = :uid)
+                  (:statusWork = 0 AND ih.create_by = :uid)
                    OR (:statusWork IN (1, 2)
-                    AND EXISTS (
+                    AND (
+                    EXISTS (
                         SELECT 1
-                        FROM WorkflowTask wt
-                        INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                        WHERE wt.rootId = ih.id
-                            AND wi.involveType = 'user'
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'user'
                             AND wi.role = 'responsible'
-                            AND wi.involveId = :uid
+                            AND wi.involve_id = :uid
                             AND (
-                                (:statusWork = 1 AND wt.status = 0)
-                                OR (:statusWork = 2 AND wt.status IN (1, 3))
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
+                            )
+                        )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = ih.id
+                            AND wi.involve_type = 'group'
+                            AND wi.role = 'responsible'
+                            AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                            AND (
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
                             )
                         )
                     )
+                    )
                 )
-            ORDER BY ih.documentDate DESC
-            """)
-    List<InvHeaderDTO> searchWithTask(
+            ORDER BY ih.document_date DESC
+            """, nativeQuery = true)
+    List<InvHeaderProjection> searchWithTask(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -386,75 +492,96 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("statusWork") Integer statusWork
     );
 
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
-                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.data,
-                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status,
+    @Query(value = """
+            SELECT
+                ih.id AS id,
+                ih.code AS code,
+                ih.type AS type,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType,
+                ih.application AS application,
+                ih.trans_code AS transCode,
+                ih.trans_type AS transType,
+                ih.trans_date AS transDate,
+                ih.transaction AS transaction,
+                ih.period AS period,
+                ih.currency AS currency,
+                ih.exchange_rate AS exchangeRate,
+                ih.exchange_type AS exchangeType,
+                ih.exchange_effect_date AS exchangeEffectDate,
+                ih.invoice_no AS invoiceNo,
+                ih.document_no AS documentNo,
+                ih.document_date AS documentDate,
+                ih.total_amount AS totalAmount,
+                ih.expired_date AS expiredDate,
+                ih.description AS description,
+                CAST(ih.data AS text) AS data,
+                ih.company_id AS companyId,
+                ih.create_date AS createDate,
+                ih.create_by AS createBy,
+                ih.modified_date AS modifiedDate,
+                ih.update_by AS updateBy,
+                ih.version AS version,
+                ih.status AS status,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
-                        AND ih.transType NOT IN ('GI-SO')
-                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND ih.trans_type NOT IN ('GI-SO')
+                        AND (ih.ref_type IS NULL OR ih.ref_type <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
-                            FROM InvHeader c
-                            WHERE c.companyId = ih.companyId
-                                AND c.refCode = ih.code
-                                AND c.refType = 'DOCUMENT-CANCEL'
+                            FROM {h-schema}inv_header c
+                            WHERE c.company_id = ih.company_id
+                                AND c.ref_code = ih.code
+                                AND c.ref_type = 'DOCUMENT-CANCEL'
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
-            )
-            FROM InvHeader ih
-            WHERE ih.companyId = :cid
+                END AS cancelable
+            FROM {h-schema}inv_header ih
+            WHERE ih.company_id = :cid
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
-                        COALESCE(ih.documentNo, ''),
-                        COALESCE(ih.invoiceNo, '')
+                        COALESCE(ih.document_no, ''),
+                        COALESCE(ih.invoice_no, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' IN :transactions OR ih.transaction IN :transactions)
-                AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
-                AND ('#' IN :creators OR ih.createBy IN :creators)
-                AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
-                AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
-                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
+                AND ('#' IN (:tranTypes) OR ih.trans_code IN (:tranTypes))
+                AND ('#' IN (:creators) OR ih.create_by IN (:creators))
+                AND (:checkFromDate = false OR ih.document_date >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.document_date <= :toDocumentDate)
+                AND (-1 IN (:statuses) OR ih.status IN (:statuses))
                 AND (
                        (EXISTS (
                             SELECT 1
-                            FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
-                            WHERE i.companyId = :cid
+                            FROM {h-schema}involve i
+                            JOIN {h-schema}site s ON s.id = i.entity_id
+                            WHERE i.company_id = :cid
                             	AND i.entity = 'Site'
-                            	AND i.involveId = :uid
-                                AND s.companyId = :cid
+                                AND i.involve_id = :uid
+                                AND s.company_id = :cid
                             	AND (
                                     (
                                         ih.transaction = 'GR'
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM InvTransaction it
-                                            WHERE it.companyId = :cid
-                                                AND it.invHeaderId = ih.id
-                                                AND it.siteId = i.entityId
+                                            FROM {h-schema}inv_transaction it
+                                            WHERE it.company_id = :cid
+                                                AND it.inv_header_id = ih.id
+                                                AND it.site_id = i.entity_id
                                         )
                                     )
                                     OR (
                                         ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM LotTransaction lt
-                                            WHERE lt.companyId = :cid
-                                                AND lt.invHeaderId = ih.id
-                                                AND lt.siteId = i.entityId
+                                            FROM {h-schema}lot_transaction lt
+                                            WHERE lt.company_id = :cid
+                                                AND lt.inv_header_id = ih.id
+                                                AND lt.site_id = i.entity_id
                                         )
                                     )
                                 )
@@ -463,27 +590,37 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             		OR (
                             			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
+                                            (s.permission = 'READ_ONLY' AND ih.create_by = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
                             	)
                             )
                        )
-                       OR (ih.createBy = :uid)
+                       OR (ih.create_by = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid)
+                                AND wi.involve_id = :uid)
+                       )
+                       OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
                        )
                 )
-            ORDER BY ih.documentDate DESC
-            """)
-    List<InvHeaderDTO> searchAll(
+            ORDER BY ih.document_date DESC
+            """, nativeQuery = true)
+    List<InvHeaderProjection> searchAll(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -497,67 +634,87 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("statuses") Set<Integer> statuses
     );
 
-    @Query("""
+    @Query(value = """
                 SELECT
                     COUNT(ih.id) AS countAll,
-                    SUM(
-                        CASE WHEN EXISTS (
+                    COALESCE(SUM(
+                        CASE WHEN (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid
-                                AND wt.status = 0
-                        ) THEN 1 ELSE 0 END
-                    ) AS countPending,
-                    SUM(
-                        CASE WHEN EXISTS (
+                                AND wi.involve_id = :uid
+                                AND wt.status IN (0, 1)
+                        ) OR EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                              AND wt.status IN (0, 1)
+                        )) THEN 1 ELSE 0 END
+                    ), 0) AS countPending,
+                    COALESCE(SUM(
+                        CASE WHEN (EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid
-                                AND wt.status IN (1, 3)
-                        ) THEN 1 ELSE 0 END
-                    ) AS countApproved,
-                    SUM(
-                        CASE WHEN ih.createBy = :uid THEN 1 ELSE 0 END
-                    ) AS countRequest
+                                AND wi.involve_id = :uid
+                                AND wt.status IN (2, 3)
+                        ) OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                              AND wt.status IN (2, 3)
+                        )) THEN 1 ELSE 0 END
+                    ), 0) AS countApproved,
+                    COALESCE(SUM(
+                        CASE WHEN ih.create_by = :uid THEN 1 ELSE 0 END
+                    ), 0) AS countRequest
 
-                FROM InvHeader ih
-                WHERE ih.companyId = :cid
+                FROM {h-schema}inv_header ih
+                WHERE ih.company_id = :cid
                 AND (
                        (EXISTS (
                             SELECT 1
-                            FROM Involve i
-                            JOIN Site s ON s.id = i.entityId
-                            WHERE i.companyId = :cid
+                            FROM {h-schema}involve i
+                            JOIN {h-schema}site s ON s.id = i.entity_id
+                            WHERE i.company_id = :cid
                             	AND i.entity = 'Site'
-                            	AND i.involveId = :uid
-                                AND s.companyId = :cid
+                                AND i.involve_id = :uid
+                                AND s.company_id = :cid
                             	AND (
                                     (
                                         ih.transaction = 'GR'
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM InvTransaction it
-                                            WHERE it.companyId = :cid
-                                                AND it.invHeaderId = ih.id
-                                                AND it.siteId = i.entityId
+                                            FROM {h-schema}inv_transaction it
+                                            WHERE it.company_id = :cid
+                                                AND it.inv_header_id = ih.id
+                                                AND it.site_id = i.entity_id
                                         )
                                     )
                                     OR (
                                         ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
                                         AND EXISTS (
                                             SELECT 1
-                                            FROM LotTransaction lt
-                                            WHERE lt.companyId = :cid
-                                                AND lt.invHeaderId = ih.id
-                                                AND lt.siteId = i.entityId
+                                            FROM {h-schema}lot_transaction lt
+                                            WHERE lt.company_id = :cid
+                                                AND lt.inv_header_id = ih.id
+                                                AND lt.site_id = i.entity_id
                                         )
                                     )
                                 )
@@ -566,26 +723,36 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             		OR (
                             			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
+                                            (s.permission = 'READ_ONLY' AND ih.create_by = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
                             	)
                             )
                        )
-                       OR (ih.createBy = :uid)
+                       OR (ih.create_by = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ih.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ih.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid)
+                                AND wi.involve_id = :uid)
+                       )
+                       OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ih.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
                        )
                 )
                 AND ih.transaction IN (:transactions)
-            """)
+            """, nativeQuery = true)
     TaskCountResponse countTaskSummary(
             @Param("cid") Long cid,
             @Param("uid") String uid,
