@@ -2,6 +2,7 @@ package com.xdp.inv.job.job;
 
 import com.xdp.inv.job.core.AbstractApplicationJob;
 import com.xdp.inv.job.core.ApplicationJobContext;
+import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.job.service.core.JobLogCleanupService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
@@ -31,7 +32,7 @@ public class JobLogCleanupJob extends AbstractApplicationJob {
     }
 
     @Override
-    protected int doExecute(ApplicationJobContext context, Long companyId) {
+    protected int doExecute(ApplicationJobContext context, Long companyId, JobRunRequest request) {
         return service.cleanupByJobPolicy();
     }
 

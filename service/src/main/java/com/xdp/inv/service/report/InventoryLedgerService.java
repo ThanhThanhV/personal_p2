@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -47,6 +48,7 @@ public class InventoryLedgerService {
     // =====================================================
     // ENTRY POINT
     // =====================================================
+    @Transactional(readOnly = true)
     public List<InventoryByAccountResponse> getReport(Long companyId, String uid) {
 
         // 1. Load dữ liệu gốc (giống CTE giao_dich)
