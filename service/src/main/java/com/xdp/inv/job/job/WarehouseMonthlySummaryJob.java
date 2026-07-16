@@ -4,6 +4,7 @@ import com.xdp.inv.dto.record.WarehouseMonthlySummaryRecord;
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
 import com.xdp.inv.job.core.AbstractApplicationJob;
 import com.xdp.inv.job.core.ApplicationJobContext;
+import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.service.summary.WarehouseMonthlySummaryService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -39,7 +40,8 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
     @Override
     protected int doExecute(
             ApplicationJobContext context,
-            Long companyId
+            Long companyId,
+            JobRunRequest jobRunRequest
     ) {
         LocalDate today = LocalDate.now(DateUtils.DEFAULT_ZONE_ID);
         LocalDate endOfMonth = today.with(TemporalAdjusters.lastDayOfMonth());

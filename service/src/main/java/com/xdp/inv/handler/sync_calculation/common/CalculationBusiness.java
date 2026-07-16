@@ -584,19 +584,17 @@ public class CalculationBusiness {
             Map<String, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
     ) {
-        BigDecimal remainQty = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal requestedQty = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal remainQty = requestedQty;
+        String pricingMethod = pricingMethodItemByMap.get(dto.getItemCode());
 
-        String unit = pricingMethodItemByMap.get(dto.getItemCode());
-        boolean isLot = Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), unit);
+        List<LotMasterDTO> candidateLots = resolveCandidateLots(
+                dto, lotMasterDTOs, pricingMethod, isSync
+        );
 
-        for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
+        for (LotMasterDTO lotMasterDTO : candidateLots) {
             if (remainQty.compareTo(BigDecimal.ZERO) <= 0) {
                 break;
-            }
-
-            // Phuong phap dich danh
-            if (!isSync && isLot && !Objects.equals(lotMasterDTO.getCode(), dto.getLotCode())) {
-                continue;
             }
 
             BigDecimal available = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(BigDecimal.ZERO);
@@ -644,8 +642,68 @@ public class CalculationBusiness {
         }
 
         if (remainQty.compareTo(BigDecimal.ZERO) > 0) {
-            throw new BusinessException("1997", "Không đủ tồn kho cho itemWarehouseKey: " + itemWarehouseKey);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability_detail,
+                    itemWarehouseKey,
+                    dto.getLotCode(),
+                    requestedQty,
+                    remainQty
+            );
         }
+    }
+
+    private static List<LotMasterDTO> resolveCandidateLots(
+            LotTransactionDTO dto,
+            List<LotMasterDTO> lotMasterDTOs,
+            String pricingMethod,
+            boolean isSync
+    ) {
+        List<LotMasterDTO> lots = Optional.ofNullable(lotMasterDTOs)
+                .orElse(Collections.emptyList());
+
+        // Luong sync co co che phan bo rieng va phai giu nguyen hanh vi cu:
+        // duoc phep su dung cac LotMaster cung itemWarehouseKey.
+        if (isSync) {
+            return lots;
+        }
+
+        // LotTransaction duoc tao sau khi phan bo FIFO/LIFO/FEFO/AVERAGE va da gan lotCode.
+        // Khi da co lotCode, buoc phe duyet chi duoc tru dung LotMaster co code tuong ung.
+        if (StringUtils.isNotBlank(dto.getLotCode())) {
+            return lots.stream()
+                    .filter(lot -> Objects.equals(lot.getCode(), dto.getLotCode()))
+                    .toList();
+        }
+
+        if (Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), pricingMethod)) {
+            return Collections.emptyList();
+        }
+
+        List<LotMasterDTO> candidates = new ArrayList<>(lots);
+        Comparator<Instant> dateComparator = Comparator.nullsLast(Comparator.naturalOrder());
+        Comparator<LotMasterDTO> fifoComparator = Comparator
+                .comparing(LotMasterDTO::getReceiverDate, dateComparator)
+                .thenComparing(LotMasterDTO::getCreateDate, dateComparator)
+                .thenComparing(LotMasterDTO::getCode, Comparator.nullsLast(Comparator.naturalOrder()));
+
+        if (Objects.equals(ApplicationConstants.PricingMethod.LIFO.name(), pricingMethod)) {
+            Comparator<Instant> reverseDateComparator = Comparator.nullsLast(Comparator.reverseOrder());
+            candidates.sort(
+                    Comparator.comparing(LotMasterDTO::getReceiverDate, reverseDateComparator)
+                            .thenComparing(LotMasterDTO::getCreateDate, reverseDateComparator)
+                            .thenComparing(LotMasterDTO::getCode, Comparator.nullsLast(Comparator.reverseOrder()))
+            );
+        } else if (Objects.equals(ApplicationConstants.PricingMethod.FEFO.name(), pricingMethod)) {
+            candidates.sort(
+                    Comparator.comparing(LotMasterDTO::getExpiredDate, dateComparator)
+                            .thenComparing(fifoComparator)
+            );
+        } else {
+            // FIFO va AVERAGE deu dung thu tu on dinh khi request khong chi dinh lotCode.
+            candidates.sort(fifoComparator);
+        }
+
+        return candidates;
     }
 
     public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto) {

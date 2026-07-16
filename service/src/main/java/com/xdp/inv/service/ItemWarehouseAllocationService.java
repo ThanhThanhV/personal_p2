@@ -163,8 +163,15 @@ public class ItemWarehouseAllocationService {
             ItemWarehouse itemWarehouse = data.itemWarehouseMap().get(key);
 
             if (ObjectUtils.isEmpty(itemWarehouse)) {
+                ItemDTO item = data.itemDTOMap().get(tran.getItemCode());
+                String itemCode = item != null ? item.getCode() : tran.getItemCode();
+                if (itemCode == null) {
+                    itemCode = "";
+                }
+                String itemName = item != null ? item.getName() : "";
                 throw new BusinessException(
-                        ValidationCode.item_warehouse_validate_not_found
+                        ValidationCode.item_warehouse_validate_not_found_detail,
+                        itemCode, itemName, tran.getWarehouseCode()
                 );
             }
 
@@ -182,7 +189,16 @@ public class ItemWarehouseAllocationService {
             BigDecimal available = MapUtils.safe(itemWarehouse.getAvailable());
 
             if (available.compareTo(qty) < 0) {
-                throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
+                ItemDTO item = data.itemDTOMap().get(tran.getItemCode());
+                String itemCode = item != null ? item.getCode() : tran.getItemCode();
+                if (itemCode == null) {
+                    itemCode = "";
+                }
+                String itemName = item != null ? item.getName() : "";
+                throw new BusinessException(
+                        ValidationCode.item_warehouse_validate_not_enough_detail,
+                        itemCode, itemName, available, qty
+                );
             }
 
             // Tao thong tin Giu Kho
@@ -249,7 +265,16 @@ public class ItemWarehouseAllocationService {
             ItemWarehouse itemWarehouse = itemWarehouseMap.get(key);
 
             if (ObjectUtils.isEmpty(itemWarehouse)) {
-                throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
+                ItemDTO itemDTO = itemDTOMap.get(dto.getItemCode());
+                String itemCode = itemDTO != null ? itemDTO.getCode() : dto.getItemCode();
+                if (itemCode == null) {
+                    itemCode = "";
+                }
+                String itemName = itemDTO != null ? itemDTO.getName() : "";
+                throw new BusinessException(
+                        ValidationCode.item_warehouse_validate_not_found_detail,
+                        itemCode, itemName, dto.getWarehouseCode()
+                );
             }
 
             ItemDTO itemDTO = itemDTOMap.get(dto.getItemCode());
@@ -263,7 +288,15 @@ public class ItemWarehouseAllocationService {
             );
 
             if (MapUtils.safe(itemWarehouse.getAvailable()).compareTo(qty) < 0) {
-                throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
+                String itemCode = itemDTO != null ? itemDTO.getCode() : dto.getItemCode();
+                if (itemCode == null) {
+                    itemCode = "";
+                }
+                String itemName = itemDTO != null ? itemDTO.getName() : "";
+                throw new BusinessException(
+                        ValidationCode.item_warehouse_validate_not_enough_detail,
+                        itemCode, itemName, MapUtils.safe(itemWarehouse.getAvailable()), qty
+                );
             }
 
             allocations.add(ItemWarehouseAllocation.ofSO(context, itemWarehouse, dto, qty));
@@ -399,7 +432,12 @@ public class ItemWarehouseAllocationService {
             BigDecimal remaining = MapUtils.safe(so.getRemainingQuantity());
 
             if (qty.compareTo(remaining.add(ApplicationConstants.EPSILON)) > 0) {
-                throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_not_enough);
+                String itemCode = dto.getItemCode();
+                String itemName = dto.getItemName();
+                throw new BusinessException(
+                        ValidationCode.item_warehouse_allocation_validate_not_enough_detail,
+                        itemCode, itemName, remaining, qty
+                );
             }
 
             // consume SO

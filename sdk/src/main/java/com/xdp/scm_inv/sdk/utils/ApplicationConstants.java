@@ -86,7 +86,8 @@ public class ApplicationConstants extends Constants {
         scm_inv_service("scm-inv-service"),
         scm_po_service("scm-po-service"),
         scm_so_service("scm-so-service"),
-        scm_invoice_service("scm-invoice-service");
+        scm_invoice_service("scm-invoice-service"),
+        pos("pos");
 
         private final String value;
 
@@ -892,6 +893,7 @@ public class ApplicationConstants extends Constants {
     public enum JobSchedule {
         JOB_LOG_CLEANUP("job-log-cleanup"),
         WAREHOUSE_MONTHLY_SUMMARY("warehouse-monthly-summary"),
+        PERIODIC_PRICING("periodic-pricing"),
         PARTITION_CREATE("partition-create");
 
         private final String value;
@@ -1093,12 +1095,16 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_found_lot_source("4101", "lot_transaction.validate.not_found.lot_source", "lot_transaction.validate.not_found.lot_source"),
         lot_transaction_validate_not_found_lot_target("4102", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
         lot_transaction_validate_insufficient_availability("4200", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
+        lot_transaction_validate_insufficient_availability_detail("4201", "lot_transaction.validate.insufficient_availability_detail", "lot_transaction.validate.insufficient_availability_detail"),
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
+        item_warehouse_validate_not_found_detail("5001", "item_warehouse.validate.not_found_detail", "item_warehouse.validate.not_found_detail"),
         item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
+        item_warehouse_validate_not_enough_detail("5002", "item_warehouse.validate.not_enough_detail", "item_warehouse.validate.not_enough_detail"),
         // Item Warehouse Allocation
         item_warehouse_allocation_validate_not_found("5001", "item_warehouse_allocation.validate.not_found", "item_warehouse_allocation.validate.not_found"),
         item_warehouse_allocation_validate_not_enough("5002", "item_warehouse_allocation.validate.not_enough", "item_warehouse_allocation.validate.not_enough"),
+        item_warehouse_allocation_validate_not_enough_detail("5002", "item_warehouse_allocation.validate.not_enough_detail", "item_warehouse_allocation.validate.not_enough_detail"),
         // Item Site
         item_site_validate_not_found("5001", "item_site.validate.not_found", "item_site.validate.not_found"),
         item_site_validate_not_enough_quantity("5002", "item_site.validate.not_enough.quantity", "item_site.validate.not_enough.quantity"),
@@ -1239,7 +1245,6 @@ public class ApplicationConstants extends Constants {
         site_validate_required_name("4012", "site_validate_required_name", "site_validate_required_name"),
         site_validate_max_length_code("4013", "site_validate_max_length_code", "site_validate_max_length_code"),
         site_validate_max_length_name("4014", "site_validate_max_length_name", "site_validate_max_length_name"),
-        site_validate_lot_required("4015", "site_validate_lot_required", "site_validate_lot_required"),
 
         // Warehouse validation codes
         warehouse_not_in_site("4018", "warehouse_not_in_site", "warehouse_not_in_site"),

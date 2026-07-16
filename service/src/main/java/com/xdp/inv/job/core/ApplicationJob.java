@@ -1,10 +1,12 @@
 package com.xdp.inv.job.core;
 
+import com.xdp.inv.job.dto.request.JobRunRequest;
+
 public interface ApplicationJob {
 
     String jobCode();
 
-    void execute(boolean manual, Long manualCompanyId, String uid);
+    void execute(JobRunRequest request, boolean manual, Long manualCompanyId, String uid);
 
     default boolean isGlobalJob() {
         return false;
