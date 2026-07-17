@@ -28,6 +28,34 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     Stream<LotMaster> findByCompanyIdAndIdInAndStatus(Long cid, Set<Long> ids, Integer status);
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId,
+                    lot.invTransactionId, lot.index,
+                    lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
+                    site.code, warehouse.code,
+                    COALESCE(location.code, warehouse.code),
+                    lot.locationType, item.code,
+                    lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
+                    lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            JOIN Item item ON item.id = lot.itemId
+            JOIN Site site ON site.id = lot.siteId
+            JOIN Warehouse warehouse ON warehouse.id = lot.warehouseId
+            LEFT JOIN WarehouseLocation location ON location.id = lot.locationId
+            WHERE lot.companyId = :companyId
+              AND lot.id IN :lotIds
+              AND (:status = -1 OR lot.status = :status)
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsByIds(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("status") Integer status
+    );
+
     Stream<LotMaster> findByCompanyIdAndItemIdInAndSiteIdInAndWarehouseIdInAndStatus(
             Long cid, Set<Long> itemIds, Set<Long> siteIds, Set<Long> warehouseIds, Integer status
     );
@@ -35,6 +63,46 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     Stream<LotMaster> findByCompanyIdAndItemIdInAndSiteIdInAndWarehouseIdInAndLocationIdInAndStatus(
             Long cid, Set<Long> itemIds, Set<Long> siteIds, Set<Long> warehouseIds,
             Set<Long> locationIds, Integer status
+    );
+
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.itemId = :itemId
+              AND lot.siteId = :siteId
+              AND lot.warehouseId = :warehouseId
+              AND ((:locationId = 0 AND lot.locationId IS NULL)
+                   OR lot.locationId = :locationId)
+              AND lot.code = :lotCode
+            """)
+    Optional<LotMaster> findTransferTargetByCode(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("lotCode") String lotCode
+    );
+
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.itemId = :itemId
+              AND lot.siteId = :siteId
+              AND lot.warehouseId = :warehouseId
+              AND ((:locationId = 0 AND lot.locationId IS NULL)
+                   OR lot.locationId = :locationId)
+              AND lot.id = :lotId
+            """)
+    Optional<LotMaster> findTransferTargetById(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("lotId") Long lotId
     );
 
     Optional<LotMaster> findByCompanyIdAndCode(Long companyId, String code);

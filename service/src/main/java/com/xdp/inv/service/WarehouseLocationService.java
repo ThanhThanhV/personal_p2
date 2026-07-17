@@ -176,18 +176,42 @@ public class WarehouseLocationService {
         }
     }
 
-    @Transactional
-    protected void updateHierarchyFields(RequestContext context, WarehouseLocation location) {
+    private WarehouseLocation updateHierarchyFields(RequestContext context, WarehouseLocation location) {
+        location.setIsLeaf(!repo.existsByCompanyIdAndParentId(context.getCompanyId(), location.getId()));
         if (location.getParentId() == null) {
             location.setLevel(1);
-            location.setIsLeaf(true);
+            return null;
         } else {
             WarehouseLocation parent = repo.findByCompanyIdAndId(context.getCompanyId(), location.getParentId())
                     .orElseThrow(() -> new EntityNotFoundException(WarehouseLocation.class, location.getParentId()));
             location.setLevel(parent.getLevel() + 1);
-            location.setIsLeaf(true);
             parent.setIsLeaf(false);
-            repo.save(parent);
+            return repo.save(parent);
+        }
+    }
+
+    private WarehouseLocation refreshLeaf(RequestContext context, Long locationId) {
+        if (locationId == null) {
+            return null;
+        }
+        WarehouseLocation location = repo.findByCompanyIdAndId(context.getCompanyId(), locationId)
+                .orElse(null);
+        if (location == null) {
+            return null;
+        }
+        location.setIsLeaf(!repo.existsByCompanyIdAndParentId(context.getCompanyId(), locationId));
+        return repo.save(location);
+    }
+
+    private void updateLocationCaches(RequestContext context, WarehouseLocation... locations) {
+        List<WarehouseLocationDTO> locationDTOs = Arrays.stream(locations)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity(), (left, right) -> right))
+                .values().stream()
+                .map(location -> toDtoWithReferences(context, location))
+                .toList();
+        if (ObjectUtils.isNotEmpty(locationDTOs)) {
+            warehouseLocationClient.putCache(context, locationDTOs);
         }
     }
 
@@ -201,10 +225,10 @@ public class WarehouseLocationService {
         }
         checkExists(context, dto);
         processPath(context, dto);
-        WarehouseLocation location = repo.save(WarehouseLocation.of(context, dto));
-        updateHierarchyFields(context, location);
+        WarehouseLocation location = WarehouseLocation.of(context, dto);
+        WarehouseLocation parent = updateHierarchyFields(context, location);
         WarehouseLocation saved = repo.save(location);
-        warehouseLocationClient.putCache(context, List.of(toDtoWithReferences(context, saved)));
+        updateLocationCaches(context, saved, parent);
         return saved;
     }
 
@@ -215,18 +239,24 @@ public class WarehouseLocationService {
         String oldName = location.getName();
         String oldCode = location.getCode();
         valid(context, dto);
+        if (dto.getParentId() != null) {
+            WarehouseLocation parent = repo.findByCompanyIdAndId(context.getCompanyId(), dto.getParentId())
+                    .orElseThrow(() -> new EntityNotFoundException(WarehouseLocation.class, dto.getParentId()));
+            validateParentChild(parent, dto);
+        }
         processPath(context, dto);
         location.update(context, dto);
-        if (!Objects.equals(oldParentId, location.getParentId())) {
-            updateHierarchyFields(context, location);
-        }
+        WarehouseLocation parent = updateHierarchyFields(context, location);
         WarehouseLocation updated = repo.save(location);
+        WarehouseLocation oldParent = !Objects.equals(oldParentId, updated.getParentId())
+                ? refreshLeaf(context, oldParentId)
+                : null;
         if (!Objects.equals(oldParentId, dto.getParentId())
                 || !Objects.equals(oldName, dto.getName())
                 || !Objects.equals(oldCode, dto.getCode())) {
             updateDescendantsPaths(context, updated);
         }
-        warehouseLocationClient.putCache(context, List.of(toDtoWithReferences(context, updated)));
+        updateLocationCaches(context, updated, parent, oldParent);
         return updated;
     }
 

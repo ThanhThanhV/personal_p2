@@ -3,10 +3,12 @@ package com.xdp.inv.handler.transaction.transfer;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.apache.commons.lang3.ObjectUtils;
@@ -147,6 +149,17 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         LotTransactionDTO targetRow = row(context, header, request, item, lot, target,
                 transferCode, ApplicationConstants.TransferType.TARGET.getValue());
 
+        String requestedTargetLotCode = ObjectUtils.isNotEmpty(requestedTarget.getLotCode())
+                ? requestedTarget.getLotCode()
+                : requestedTarget.getLotId() != null && requestedTarget.getLotId() > 0
+                    ? null : lot.getCode();
+        LotMasterDTO targetLot = lotService().findTransferTargetLot(
+                context, item.getId(), target.site.getId(), target.warehouse.getId(),
+                target.location == null ? null : target.location.getId(),
+                requestedTargetLotCode, requestedTarget.getLotId());
+        targetRow.setLotId(targetLot == null ? 0L : targetLot.getId());
+        targetRow.setLotCode(targetLot == null ? lot.getCode() : targetLot.getCode());
+
         LotTransactionDTO existingSource = refs.getLotTransactionDTOMap().get(request.getId());
         if (existingSource != null) {
             sourceRow.setId(existingSource.getId());
@@ -161,6 +174,8 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         sourceRow.setLotTransactionTransferDTO(LotTransactionTransferDTO.builder()
                 .id(targetRow.getId()).refCode(transferCode)
                 .refType(ApplicationConstants.TransferType.TARGET.getValue())
+                .itemCode(item.getCode()).itemId(item.getId())
+                .lotCode(targetRow.getLotCode()).lotId(targetRow.getLotId())
                 .siteCode(target.site.getCode()).siteId(target.site.getId())
                 .warehouseCode(target.warehouse.getCode()).warehouseId(target.warehouse.getId())
                 .locationCode(target.location == null ? target.warehouse.getCode() : target.location.getCode())
@@ -171,6 +186,10 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                 .build());
         refs.getLotTransactionDTOMap().put(sourceRow.getId(), sourceRow);
         refs.getLotTransactionDTOMap().put(targetRow.getId(), targetRow);
+    }
+
+    private LotService lotService() {
+        return StaticContextAccessor.getBean(LotService.class);
     }
 
     private LotTransactionDTO row(

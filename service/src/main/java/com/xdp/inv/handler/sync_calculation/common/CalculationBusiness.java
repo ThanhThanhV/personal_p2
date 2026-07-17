@@ -395,13 +395,19 @@ public class CalculationBusiness {
             List<ItemSiteHistoryDTO> histories,
             BigDecimal transactionUnitCost
     ) {
+        String documentReference = ObjectUtils.isNotEmpty(invHeaderDTO.getCode())
+                ? invHeaderDTO.getCode()
+                : ObjectUtils.isNotEmpty(invHeaderDTO.getDocumentNo())
+                    ? invHeaderDTO.getDocumentNo()
+                    : String.valueOf(invHeaderDTO.getId());
+
         // SOURCE: giam
         processItemSite(
                 context,
                 convertItemKey(sourceItemSiteKey),
                 invHeaderDTO,
                 totalSourceAvailableByMap,
-                "---> CREATE FROM TRANSACTION ---> TRANSFER SOURCE",
+                "Điều chuyển xuất theo phiếu " + documentReference,
                 false,
                 itemSiteDTOByMap,
                 histories
@@ -420,7 +426,7 @@ public class CalculationBusiness {
                     targetKey,
                     invHeaderDTO,
                     totalTargetAvailableByMap,
-                    "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET WITH RECALC",
+                    "Điều chuyển nhập và tính lại giá theo phiếu " + documentReference,
                     itemSiteDTOByMap,
                     histories,
                     sourceKey,
@@ -433,7 +439,7 @@ public class CalculationBusiness {
                     targetKey,
                     invHeaderDTO,
                     totalTargetAvailableByMap,
-                    "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET",
+                    "Điều chuyển nhập theo phiếu " + documentReference,
                     true,
                     itemSiteDTOByMap,
                     histories

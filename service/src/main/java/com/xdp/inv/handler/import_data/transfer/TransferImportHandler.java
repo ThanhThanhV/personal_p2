@@ -229,10 +229,23 @@ public class TransferImportHandler extends AbstractImportHandler {
             targetRow.setId(Optional.ofNullable(transfer.getId())
                     .orElse(SnowflakeId.getInstance().nextId()));
 
+            String requestedTargetLotCode = ObjectUtils.isNotEmpty(transfer.getLotCode())
+                    ? transfer.getLotCode()
+                    : transfer.getLotId() != null && transfer.getLotId() > 0
+                        ? null : lot.getCode();
+            LotMasterDTO targetLot = lotService.findTransferTargetLot(
+                    context, item.getId(), target.site.getId(), target.warehouse.getId(),
+                    target.location == null ? null : target.location.getId(),
+                    requestedTargetLotCode, transfer.getLotId());
+            targetRow.setLotId(targetLot == null ? 0L : targetLot.getId());
+            targetRow.setLotCode(targetLot == null ? lot.getCode() : targetLot.getCode());
+
             sourceRow.setLotTransactionTransferDTO(LotTransactionTransferDTO.builder()
                     .id(targetRow.getId())
                     .refCode(transferCode)
                     .refType(ApplicationConstants.TransferType.TARGET.getValue())
+                    .itemCode(item.getCode()).itemId(item.getId())
+                    .lotCode(targetRow.getLotCode()).lotId(targetRow.getLotId())
                     .siteCode(target.site.getCode()).siteId(target.site.getId())
                     .warehouseCode(target.warehouse.getCode()).warehouseId(target.warehouse.getId())
                     .locationCode(target.location == null ? target.warehouse.getCode() : target.location.getCode())
