@@ -294,7 +294,7 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getAll(RequestContext context, WarehouseSearch search) {
-        entityReferenceResolver.resolve(context.getCompanyId(), search);
+        entityReferenceResolver.resolve(context, search);
         List<WarehouseDTO> list = repo.getAll(context.getCompanyId(), search.getTypes(), search.getStatus()).toList();
         fillSiteNames(context, list);
         return list;
@@ -315,7 +315,7 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
-        entityReferenceResolver.resolve(context.getCompanyId(), search);
+        entityReferenceResolver.resolve(context, search);
         List<WarehouseDTO> list = customRepo.getListBy(context, search);
         fillSiteNames(context, list);
         return list;

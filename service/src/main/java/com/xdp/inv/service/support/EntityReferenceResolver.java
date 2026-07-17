@@ -3,81 +3,85 @@ package com.xdp.inv.service.support;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.dto.search.WarehouseSearch;
-import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.repository.WarehouseRepo;
-import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
+import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
-import lombok.RequiredArgsConstructor;
 
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
-/** Resolves FE business codes to persistence IDs without querying per row. */
+/**
+ * Resolves FE business codes to persistence IDs without querying per row.
+ */
 @Service
 @RequiredArgsConstructor
 public class EntityReferenceResolver {
 
-    private final SiteRepo siteRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
+    private final ItemClient itemClient;
+    private final SiteClient siteClient;
+    private final WarehouseClient warehouseClient;
+    private final WarehouseLocationClient warehouseLocationClient;
 
-    public void resolve(long companyId, BasicSearch search) {
+    public void resolve(RequestContext context, BasicSearch search) {
+        if (hasCode(search.getItemCode())) {
+            ItemDTO item = itemClient.getMapByCodes(context, Set.of(search.getItemCode()))
+                    .get(search.getItemCode());
+            search.setItemId(item == null ? null : item.getId());
+        }
         if (hasCode(search.getSiteCode())) {
-            search.setSiteId(siteRepo.findByCompanyIdAndCode(companyId, search.getSiteCode())
-                    .map(site -> site.getId())
-                    .orElse(null));
+            SiteDTO site = siteClient.getMapByCodes(context, Set.of(search.getSiteCode()))
+                    .get(search.getSiteCode());
+            search.setSiteId(site == null ? null : site.getId());
         }
         if (hasCode(search.getWarehouseCode())) {
-            search.setWarehouseId(resolveWarehouseId(companyId, search.getWarehouseCode()));
+            search.setWarehouseId(resolveWarehouseId(context, search.getWarehouseCode()));
         }
         if (hasCode(search.getLocationCode())) {
-            search.setLocationId(warehouseLocationRepo
-                    .findByCompanyIdAndCode(companyId, search.getLocationCode())
-                    .map(location -> location.getId())
-                    .orElse(null));
+            WarehouseLocationDTO location = warehouseLocationClient
+                    .getMapByCodes(context, Set.of(search.getLocationCode()))
+                    .get(search.getLocationCode());
+            search.setLocationId(location == null ? null : location.getId());
         }
     }
 
-    public Long resolveWarehouseId(long companyId, String code) {
+    public Long resolveWarehouseId(RequestContext context, String code) {
         if (!hasCode(code)) {
             return -1L;
         }
-        return warehouseRepo.findByCompanyIdAndCode(companyId, code)
-                .map(warehouse -> warehouse.getId())
-                .orElse(null);
+        WarehouseDTO warehouse = warehouseClient.getMapByCodes(context, Set.of(code)).get(code);
+        return warehouse == null ? null : warehouse.getId();
     }
 
-    public void resolve(long companyId, InvAuditSearch search) {
+    public void resolve(RequestContext context, InvAuditSearch search) {
         if (hasCode(search.getSiteCode())) {
-            search.setSiteId(siteRepo.findByCompanyIdAndCode(companyId, search.getSiteCode())
-                    .map(site -> site.getId())
-                    .orElse(null));
+            SiteDTO site = siteClient.getMapByCodes(context, Set.of(search.getSiteCode()))
+                    .get(search.getSiteCode());
+            search.setSiteId(site == null ? null : site.getId());
         }
         if (hasCode(search.getWarehouseCode())) {
-            search.setWarehouseId(warehouseRepo.findByCompanyIdAndCode(companyId, search.getWarehouseCode())
-                    .map(warehouse -> warehouse.getId())
-                    .orElse(null));
+            search.setWarehouseId(resolveWarehouseId(context, search.getWarehouseCode()));
         }
     }
 
-    public void resolve(long companyId, WarehouseSearch search) {
+    public void resolve(RequestContext context, WarehouseSearch search) {
         if (search == null) {
             return;
         }
         var siteCodes = search.resolveSiteCodes();
         if (!siteCodes.isEmpty()) {
-            try (var sites = siteRepo.findByCompanyIdAndCodeIn(companyId, siteCodes)) {
-                search.setSiteIds(sites.map(site -> site.getId()).collect(java.util.stream.Collectors.toSet()));
-            }
+            search.setSiteIds(siteClient.getMapByCodes(context, siteCodes).values().stream()
+                    .map(SiteDTO::getId)
+                    .collect(Collectors.toSet()));
         }
     }
 
@@ -85,7 +89,9 @@ public class EntityReferenceResolver {
         return StringUtils.isNotBlank(code) && !Objects.equals(code, "#");
     }
 
-    /** Code always wins. An existing ID is used only when its code is absent. */
+    /**
+     * Code always wins. An existing ID is used only when its code is absent.
+     */
     public void resolve(InvTransactionDTO transaction, RefTransactionResponse references) {
         ItemDTO item = null;
         if (StringUtils.isNotBlank(transaction.getItemCode())) {

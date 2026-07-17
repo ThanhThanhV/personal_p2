@@ -37,7 +37,6 @@ public class InvAuditSearch {
 
     static final Set<Integer> DEFAULT_INT_SET = Set.of(DEFAULT_INT);
 
-    @Deprecated
     @Builder.Default
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId = DEFAULT_LONG;
@@ -46,7 +45,6 @@ public class InvAuditSearch {
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode = DEFAULT_STRING;
 
-    @Deprecated
     @Builder.Default
     @Schema(description = "ID kho hàng")
     Long warehouseId = DEFAULT_LONG;
