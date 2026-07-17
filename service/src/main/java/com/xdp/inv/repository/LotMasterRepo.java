@@ -32,6 +32,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             Long cid, Set<Long> itemIds, Set<Long> siteIds, Set<Long> warehouseIds, Integer status
     );
 
+    Stream<LotMaster> findByCompanyIdAndItemIdInAndSiteIdInAndWarehouseIdInAndLocationIdInAndStatus(
+            Long cid, Set<Long> itemIds, Set<Long> siteIds, Set<Long> warehouseIds,
+            Set<Long> locationIds, Integer status
+    );
+
     Optional<LotMaster> findByCompanyIdAndCode(Long companyId, String code);
 
     Stream<LotMaster> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);

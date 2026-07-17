@@ -1529,6 +1529,28 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
+    public Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByIds(
+            RequestContext context,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds,
+            Set<Long> locationIds
+    ) {
+        if (ObjectUtils.isEmpty(locationIds)) {
+            return getLotMasterDTOGroupByIds(context, itemIds, siteIds, warehouseIds);
+        }
+
+        try (Stream<LotMaster> stream = lotMasterRepo
+                .findByCompanyIdAndItemIdInAndSiteIdInAndWarehouseIdInAndLocationIdInAndStatus(
+                        context.getCompanyId(), itemIds, siteIds, warehouseIds, locationIds,
+                        ApplicationConstants.ENTITY_ACTIVE)) {
+            return stream
+                    .map(lot -> MapperUtils.copy(lot, new LotMasterDTO()))
+                    .collect(Collectors.groupingBy(this::buildLotGroupKey));
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Map<String, LotMasterDTO> getLotMasterDTOByMap(
             RequestContext context,
             Set<String> lotCodes
