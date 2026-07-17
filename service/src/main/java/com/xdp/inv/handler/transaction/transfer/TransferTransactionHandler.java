@@ -124,7 +124,9 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
                 .forEach(location -> locations.putIfAbsent(location.getCode(), location));
         locations.values().forEach(location -> {
             add(location.getWarehouseCode(), warehouseCodes);
+            add(location.getWarehouseId(), warehouseIds);
             add(location.getSiteCode(), siteCodes);
+            add(location.getSiteId(), siteIds);
         });
         response.setWarehouseLocationDTOMap(locations);
 
@@ -132,7 +134,10 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
                 new HashMap<>(warehouseService.getMapByCodes(context, warehouseCodes));
         warehouseService.getMapByIds(context, warehouseIds).values()
                 .forEach(warehouse -> warehouses.putIfAbsent(warehouse.getCode(), warehouse));
-        warehouses.values().forEach(warehouse -> add(warehouse.getSiteCode(), siteCodes));
+        warehouses.values().forEach(warehouse -> {
+            add(warehouse.getSiteCode(), siteCodes);
+            add(warehouse.getSiteId(), siteIds);
+        });
         response.setWarehouseDTOMap(warehouses);
 
         Map<String, SiteDTO> sites = new HashMap<>(siteClient.getMapByCodes(context, siteCodes));
@@ -146,14 +151,12 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
             RequestContext context, InvHeader header,
             RefTransactionResponse response, Set<Long> deleteIds
     ) {
+        Set<String> refCodes = Collections.emptySet();
         if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L)) {
-            Set<String> refCodes = lotTransactionRepo
+            refCodes = lotTransactionRepo
                     .findAllByCompanyIdAndIdIn(context.getCompanyId(), deleteIds).stream()
                     .map(LotTransaction::getRefCode).filter(ObjectUtils::isNotEmpty)
                     .collect(Collectors.toSet());
-            if (ObjectUtils.isNotEmpty(refCodes)) {
-                lotTransactionRepo.deleteByCompanyIdAndRefCodeIn(context.getCompanyId(), refCodes);
-            }
         }
 
         DataSource dataSource = null;
@@ -162,6 +165,8 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
+
+            lotTransactionCustomRepo.deleteByRefCodes(connection, context, refCodes);
 
             lotTransactionCustomRepo.processSaveAll(connection, context,
                     new ArrayList<>(response.getLotTransactionDTOMap().values()));

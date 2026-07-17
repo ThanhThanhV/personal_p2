@@ -65,14 +65,14 @@ public class WarehouseService {
         });
     }
 
-    private void valid(RequestContext context, WarehouseDTO dto) {
+    private Site valid(RequestContext context, WarehouseDTO dto) {
         if (StringUtils.isEmpty(dto.getCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_code_required);
         }
         if (StringUtils.isEmpty(dto.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_name_required);
         }
-        if (ObjectUtils.isEmpty(dto.getSiteId())) {
+        if (dto.getSiteId() == null && ObjectUtils.isEmpty(dto.getSiteCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_site_required);
         }
 
@@ -87,12 +87,17 @@ public class WarehouseService {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_weight_unit_required);
         }
 
-        // Validate Site config
-        validateConfigSite(context, dto);
+        // Accept either reference; Warehouse persists siteId, so id wins when both are supplied.
+        Site site = dto.getSiteId() != null
+                ? siteService.findById(context, dto.getSiteId())
+                : siteService.findByCode(context, dto.getSiteCode());
+        dto.setSiteId(site.getId());
+        dto.setSiteCode(site.getCode());
+        validateConfigSite(dto, site);
+        return site;
     }
 
-    private void validateConfigSite(RequestContext context, WarehouseDTO dto) {
-        Site site = siteService.findById(context, dto.getSiteId());
+    private void validateConfigSite(WarehouseDTO dto, Site site) {
         if (!Boolean.TRUE.equals(site.getIsLocation())) {
             if (StringUtils.isNotEmpty(dto.getMaxLocationType())) {
                 throw new BusinessException(
@@ -119,10 +124,9 @@ public class WarehouseService {
 
     @Transactional
     public Warehouse create(RequestContext context, WarehouseDTO dto) {
-        valid(context, dto);
+        Site site = valid(context, dto);
         checkExists(context, dto);
-        Long siteId = siteService.findById(context, dto.getSiteId()).getId();
-        Warehouse warehouse = repo.save(Warehouse.of(context, dto, siteId));
+        Warehouse warehouse = repo.save(Warehouse.of(context, dto, site.getId()));
 
         // Sync Cache
         WarehouseDTO warehouseDTO = MapperUtils.copy(warehouse, new WarehouseDTO());
@@ -137,9 +141,8 @@ public class WarehouseService {
     @Transactional
     public Warehouse update(RequestContext context, Long id, WarehouseDTO dto) {
         Warehouse warehouse = findById(context, id);
-        valid(context, dto);
-        Long siteId = siteService.findById(context, dto.getSiteId()).getId();
-        warehouse.update(context, dto, siteId);
+        Site site = valid(context, dto);
+        warehouse.update(context, dto, site.getId());
         warehouse = repo.save(warehouse);
 
         // Sync Cache
