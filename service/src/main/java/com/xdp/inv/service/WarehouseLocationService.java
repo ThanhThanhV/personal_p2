@@ -100,15 +100,21 @@ public class WarehouseLocationService {
         if (StringUtils.isEmpty(dto.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_name_required);
         }
-        if (ObjectUtils.isEmpty(dto.getWarehouseCode())) {
-            throw new BusinessException("warehouseId is required");
+        if (dto.getWarehouseId() == null && ObjectUtils.isEmpty(dto.getWarehouseCode())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         }
         if (StringUtils.isEmpty(dto.getType())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
         }
 
-        Warehouse warehouse = warehouseRepo.findByCompanyIdAndCode(context.getCompanyId(), dto.getWarehouseCode())
-                .orElseThrow(() -> new EntityNotFoundException(Warehouse.class.getSimpleName(), dto.getWarehouseCode()));
+        // WarehouseLocation persists warehouseId, so warehouseId is authoritative when both are supplied.
+        Warehouse warehouse = dto.getWarehouseId() != null
+                ? warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), dto.getWarehouseId())
+                        .orElseThrow(() -> new EntityNotFoundException(
+                                Warehouse.class.getSimpleName(), dto.getWarehouseId()))
+                : warehouseRepo.findByCompanyIdAndCode(context.getCompanyId(), dto.getWarehouseCode())
+                        .orElseThrow(() -> new EntityNotFoundException(
+                                Warehouse.class.getSimpleName(), dto.getWarehouseCode()));
         dto.setWarehouseCode(warehouse.getCode());
         dto.setWarehouseId(warehouse.getId());
         resolveParentReference(context, dto);
@@ -384,6 +390,8 @@ public class WarehouseLocationService {
                             .code(wh.getCode())
                             .name(wh.getName())
                             .type(wh.getType())
+                            .siteId(wh.getSiteId())
+                            .warehouseId(wh.getId())
                             .warehouseCode(wh.getCode())
                             .parentCode(null)
                             .pathCode(wh.getCode())

@@ -200,16 +200,22 @@ public class ValidateUtils {
     ) {
         String inputLocationCode = record.getLocationCode();
         String inputWarehouseCode = record.getWarehouseCode();
-        WarehouseLocationDTO locationDTO = MapUtils.resolve(
-                inputLocationCode, record.getLocationId(),
-                refResponse.getWarehouseLocationDTOMap(),
-                refResponse.getWarehouseLocationDTOByIdMap());
+        WarehouseLocationDTO locationDTO = resolveByIdThenCode(
+                record.getLocationId(), inputLocationCode,
+                refResponse.getWarehouseLocationDTOByIdMap(),
+                refResponse.getWarehouseLocationDTOMap());
 
-        WarehouseDTO warehouseDTO = MapUtils.resolve(
-                inputWarehouseCode, record.getWarehouseId(),
-                refResponse.getWarehouseDTOMap(), refResponse.getWarehouseDTOByIdMap());
-        if (warehouseDTO == null && locationDTO != null) {
-            warehouseDTO = refResponse.getWarehouseDTOMap().get(locationDTO.getWarehouseCode());
+        WarehouseDTO warehouseDTO = null;
+        if (locationDTO != null) {
+            // WarehouseLocation persists warehouseId; prefer that relationship over FE warehouse fields.
+            warehouseDTO = resolveByIdThenCode(
+                    locationDTO.getWarehouseId(), locationDTO.getWarehouseCode(),
+                    refResponse.getWarehouseDTOByIdMap(), refResponse.getWarehouseDTOMap());
+        }
+        if (warehouseDTO == null) {
+            warehouseDTO = resolveByIdThenCode(
+                    record.getWarehouseId(), inputWarehouseCode,
+                    refResponse.getWarehouseDTOByIdMap(), refResponse.getWarehouseDTOMap());
         }
         if (warehouseDTO == null && ObjectUtils.isNotEmpty(inputLocationCode)) {
             warehouseDTO = refResponse.getWarehouseDTOMap().get(inputLocationCode);
@@ -228,11 +234,14 @@ public class ValidateUtils {
 
         String requestedSiteCode = overrideSiteCode != null
                 ? overrideSiteCode : record.getSiteCode();
-        SiteDTO siteDTO = MapUtils.resolve(
-                requestedSiteCode, record.getSiteId(),
-                refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
+        // Warehouse persists siteId; prefer that relationship over FE site fields.
+        SiteDTO siteDTO = resolveByIdThenCode(
+                warehouseDTO.getSiteId(), warehouseDTO.getSiteCode(),
+                refResponse.getSiteDTOByIdMap(), refResponse.getSiteDTOMap());
         if (siteDTO == null) {
-            siteDTO = refResponse.getSiteDTOMap().get(warehouseDTO.getSiteCode());
+            siteDTO = resolveByIdThenCode(
+                    record.getSiteId(), requestedSiteCode,
+                    refResponse.getSiteDTOByIdMap(), refResponse.getSiteDTOMap());
         }
         if (siteDTO == null) {
             handleInfoMessages(showError, infoMessages, checkId, "site",
@@ -315,6 +324,15 @@ public class ValidateUtils {
         record.setLocationId(locationDTO.getId());
         record.setLocationCode(locationDTO.getCode());
         record.setLocationType(locationDTO.getType());
+    }
+
+    private static <T> T resolveByIdThenCode(
+            Long id, String code, Map<Long, T> byId, Map<String, T> byCode
+    ) {
+        T result = id != null && byId != null ? byId.get(id) : null;
+        return result != null || byCode == null || ObjectUtils.isEmpty(code)
+                ? result
+                : byCode.get(code);
     }
 
 }
