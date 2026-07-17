@@ -315,6 +315,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     Page<LotMasterResponse> search(
             @Param("cid") Long cid,
             @Param("uid") String uid,
+            @Param("keyword") String keyword,
             @Param("siteCodes") Set<String> siteCodes,
             @Param("warehouseCodes") Set<String> warehouseCodes,
             @Param("locationCode") String locationCode,
