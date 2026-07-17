@@ -3,11 +3,13 @@
 Migration PostgreSQL này:
 
 - Đặt location_id = NULL khi location_id = warehouse_id.
-- Áp dụng cho sáu bảng:
+- Áp dụng cho tám bảng:
   - item_warehouse
   - item_warehouse_history
   - lot_master
   - lot_history
+  - inv_transaction
+  - lot_transaction
   - item_warehouse_allocation
   - warehouse_monthly_summary
 - Thêm lot_history.lot_id nếu chưa tồn tại.
@@ -18,7 +20,7 @@ Migration PostgreSQL này:
 
 - Schema mặc định: scm_inv_service.
 - Nên backup và dừng các job ghi dữ liệu trong thời gian chạy.
-- item_warehouse_history, lot_history và warehouse_monthly_summary có thể là bảng phân vùng lớn. Chạy trong khung bảo trì.
+- item_warehouse_history, lot_history và warehouse_monthly_summary có thể là bảng phân vùng lớn; inv_transaction và lot_transaction cũng có thể có nhiều dữ liệu. Chạy trong khung bảo trì.
 - Script idempotent và không ghi đè lot_id đã có giá trị.
 
 ## 1. Kiểm tra trước migration
@@ -38,6 +40,14 @@ WHERE location_id IS NOT NULL AND location_id = warehouse_id
 UNION ALL
 SELECT 'lot_history', COUNT(*)
 FROM scm_inv_service.lot_history
+WHERE location_id IS NOT NULL AND location_id = warehouse_id
+UNION ALL
+SELECT 'inv_transaction', COUNT(*)
+FROM scm_inv_service.inv_transaction
+WHERE location_id IS NOT NULL AND location_id = warehouse_id
+UNION ALL
+SELECT 'lot_transaction', COUNT(*)
+FROM scm_inv_service.lot_transaction
 WHERE location_id IS NOT NULL AND location_id = warehouse_id
 UNION ALL
 SELECT 'item_warehouse_allocation', COUNT(*)
@@ -112,6 +122,16 @@ SET location_id = NULL
 WHERE location_id IS NOT NULL
   AND location_id = warehouse_id;
 
+UPDATE scm_inv_service.inv_transaction
+SET location_id = NULL
+WHERE location_id IS NOT NULL
+  AND location_id = warehouse_id;
+
+UPDATE scm_inv_service.lot_transaction
+SET location_id = NULL
+WHERE location_id IS NOT NULL
+  AND location_id = warehouse_id;
+
 UPDATE scm_inv_service.item_warehouse_allocation
 SET location_id = NULL
 WHERE location_id IS NOT NULL
@@ -145,6 +165,14 @@ BEGIN
         UNION ALL
         SELECT COUNT(*)
         FROM scm_inv_service.lot_history
+        WHERE location_id IS NOT NULL AND location_id = warehouse_id
+        UNION ALL
+        SELECT COUNT(*)
+        FROM scm_inv_service.inv_transaction
+        WHERE location_id IS NOT NULL AND location_id = warehouse_id
+        UNION ALL
+        SELECT COUNT(*)
+        FROM scm_inv_service.lot_transaction
         WHERE location_id IS NOT NULL AND location_id = warehouse_id
         UNION ALL
         SELECT COUNT(*)
@@ -200,7 +228,7 @@ CREATE INDEX IF NOT EXISTS lot_history_idx_lot_id
 
 ## 4. Kiểm tra sau migration
 
-Kết quả phải bằng 0 cho cả sáu bảng:
+Kết quả phải bằng 0 cho cả tám bảng:
 
 ~~~sql
 SELECT 'item_warehouse' AS table_name, COUNT(*) AS invalid_rows
@@ -217,6 +245,14 @@ WHERE location_id IS NOT NULL AND location_id = warehouse_id
 UNION ALL
 SELECT 'lot_history', COUNT(*)
 FROM scm_inv_service.lot_history
+WHERE location_id IS NOT NULL AND location_id = warehouse_id
+UNION ALL
+SELECT 'inv_transaction', COUNT(*)
+FROM scm_inv_service.inv_transaction
+WHERE location_id IS NOT NULL AND location_id = warehouse_id
+UNION ALL
+SELECT 'lot_transaction', COUNT(*)
+FROM scm_inv_service.lot_transaction
 WHERE location_id IS NOT NULL AND location_id = warehouse_id
 UNION ALL
 SELECT 'item_warehouse_allocation', COUNT(*)
