@@ -941,7 +941,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 lm.site_id, s.name,
                 lm.warehouse_id, w.name,
                 i.code, i.name,
-                inventoryAgeGroup
+                inventoryAgeGroup,
+                s.code, w.code
             """, nativeQuery = true)
     List<Object[]> findInventoryByAgeGroup(@Param("companyId") Long companyId);
 }

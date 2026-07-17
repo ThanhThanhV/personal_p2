@@ -2169,6 +2169,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             i2.pricing_method,
                             lth.command,
                             lt.quantity,
+                            it.item_id AS item_id,
+                            lt.lot_id AS lot_id,
+                            lt.site_id AS site_id,
+                            lt.warehouse_id AS warehouse_id,
+                            lt.location_id AS location_id,
                            \s
                             -- cost theo từng loại
                             CASE\s
@@ -2669,6 +2674,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ORDER BY lh1.trans_date DESC
                 LIMIT 1
             ) lh ON true
+                 LEFT JOIN scm_inv_service.lot_master lot
+                     ON lot.id = lt.lot_id
+                 LEFT JOIN scm_inv_service.site site
+                     ON site.id = lt.site_id
+                 LEFT JOIN scm_inv_service.warehouse warehouse
+                     ON warehouse.id = lt.warehouse_id
+                 LEFT JOIN scm_inv_service.warehouse_location location
+                     ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
               AND ih.transaction = 'GI'
@@ -2894,8 +2907,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON it.lot_id = lot.id
                     AND lot.company_id = :companyId
                 JOIN scm_inv_service.lot_history lh
-                    ON lm.id = lh.lot_id
-                    AND lm.item_id = lh.item_id
+                    ON lot.id = lh.lot_id
+                    AND lot.item_id = lh.item_id
                     AND lh."action" = 'GR'
                    and lh.inv_header_id = ih.id
                     AND lh.company_id = :companyId
