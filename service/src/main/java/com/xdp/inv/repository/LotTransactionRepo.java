@@ -144,6 +144,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId,
                     lot.code, lt.unit, item.code, site.code, warehouse.code, lt.quantity
                 )
                 FROM LotTransaction lt
@@ -162,6 +163,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId,
                     lot.code, lt.invTransactionId, lt.unit, item.code, site.code, warehouse.code, lt.quantity
                 )
                 FROM LotTransaction lt

@@ -11,7 +11,9 @@ import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SiteRepo;
+import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,8 @@ public class InventoryWarehouseTypeReportService {
     final ItemRepo itemRepository;
     final UnitSharedService unitSharedService;
     final SiteRepo siteRepository;
+    final ConfigService configService;
+
 
     public List<WarehouseTypeReportResponse> generateReport(Long companyId, InventoryReportFilter search) {
         // Xử lý thời gian mặc định
@@ -96,6 +100,8 @@ public class InventoryWarehouseTypeReportService {
         // Set để thống kê location thiếu
         Set<String> missingLocationIds = new HashSet<>();
 
+        int exScale = configService.getExScale(companyId);
+
         for (Map.Entry<ItemLocationPeriodKey, PeriodTransactionSRequest> entry : periodMap.entrySet()) {
             ItemLocationPeriodKey key = entry.getKey();
             PeriodTransactionSRequest pt = entry.getValue();
@@ -155,10 +161,10 @@ public class InventoryWarehouseTypeReportService {
             dto.setItemName(item.getName());
             dto.setUnitName(unit != null ? unit.getName() : "");
             dto.setPeriod(key.getPeriod());
-            dto.setOpeningQuantity(tonDau);
-            dto.setPeriodInQuantity(nhapTk);
-            dto.setPeriodOutQuantity(xuatTk.abs());
-            dto.setClosingQuantity(tonCuoi);
+            dto.setOpeningQuantity(ConfigUtils.scale(tonDau, exScale));
+            dto.setPeriodInQuantity(ConfigUtils.scale(nhapTk, exScale));
+            dto.setPeriodOutQuantity(ConfigUtils.scale(xuatTk.abs(), exScale));
+            dto.setClosingQuantity(ConfigUtils.scale(tonCuoi, exScale));
 
             result.add(dto);
         }

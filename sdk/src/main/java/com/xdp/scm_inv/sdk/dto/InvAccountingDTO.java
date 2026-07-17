@@ -67,6 +67,9 @@ public class InvAccountingDTO extends XDPBaseDTO {
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "Internal item ID copied from the inventory transaction for accounting traceability")
+    Long itemId;
+
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
@@ -150,6 +153,7 @@ public class InvAccountingDTO extends XDPBaseDTO {
                 .type(type)
                 .refType(refType)
                 .amount(amountExtractor.apply(invTransactionDTO))
+                .itemId(invTransactionDTO.getItemId())
                 .itemCode(invTransactionDTO.getItemCode())
                 .itemName(invTransactionDTO.getItemName())
                 .description(description)

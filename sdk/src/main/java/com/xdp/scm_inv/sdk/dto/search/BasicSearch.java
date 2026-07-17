@@ -58,8 +58,8 @@ public class BasicSearch {
     @Schema(description = "Mã lô hàng")
     String lotCode = DEFAULT_STRING;
 
-    @Deprecated
     @Builder.Default
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId = DEFAULT_LONG;
 
     @Builder.Default
@@ -70,16 +70,16 @@ public class BasicSearch {
     @Schema(description = "Mã kho")
     String warehouseCode = DEFAULT_STRING;
 
-    @Deprecated
     @Builder.Default
+    @Schema(description = "ID kho")
     Long warehouseId = DEFAULT_LONG;
 
     @Builder.Default
     @Schema(description = "Mã vị trí kho")
     String locationCode = DEFAULT_STRING;
 
-    @Deprecated
     @Builder.Default
+    @Schema(description = "ID vị trí kho")
     Long locationId = DEFAULT_LONG;
 
     @Builder.Default

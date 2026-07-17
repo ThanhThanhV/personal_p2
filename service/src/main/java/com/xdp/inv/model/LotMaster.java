@@ -75,7 +75,6 @@ public class LotMaster extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long itemId;
 
-
     @Column(nullable = false)
     Long siteId;
 

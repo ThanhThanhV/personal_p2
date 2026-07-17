@@ -18,13 +18,21 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@Table(indexes = {
-        @Index(name = "item_site_idx_item_id", columnList = "companyId, itemId"),
-        @Index(name = "item_site_idx_site_id", columnList = "companyId, siteId"),
-        @Index(name = "item_site_idx_item_site_id", columnList = "companyId, itemId, siteId"),
-        @Index(name = "item_site_idx_type", columnList = "companyId, type"),
-        @Index(name = "item_site_idx_status", columnList = "companyId, status"),
-})
+@Table(
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_item_site_company_site_item",
+                        columnNames = {"companyId", "siteId", "itemId"}
+                )
+        },
+        indexes = {
+                @Index(name = "item_site_idx_item_id", columnList = "companyId, itemId"),
+                @Index(name = "item_site_idx_site_id", columnList = "companyId, siteId"),
+                @Index(name = "item_site_idx_item_site_id", columnList = "companyId, itemId, siteId"),
+                @Index(name = "item_site_idx_type", columnList = "companyId, type"),
+                @Index(name = "item_site_idx_status", columnList = "companyId, status"),
+        }
+)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemSite extends PersistableEntity<Long> {

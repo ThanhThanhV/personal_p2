@@ -152,6 +152,10 @@ public class GiImportHandler extends AbstractImportHandler {
 
                 String locationCode = transaction.getLocationCode();
 
+                if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
+                    warehouseCodes.add(transaction.getWarehouseCode());
+                }
+
                 WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationCode);
                 if (ObjectUtils.isNotEmpty(warehouseResponse)) {
                     String warehouseCode = warehouseResponse.getCode();
@@ -196,7 +200,12 @@ public class GiImportHandler extends AbstractImportHandler {
 
     @Override
     protected void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response) {
-        log.info("---> GrImportHandler.saveBatchOtherAll() ---> Init...");
+        log.info("---> GiImportHandler.saveBatchOtherAll() ---> Init...");
+
+        if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
+            invAccountingCustomRepo.processSaveAll(
+                    connection, context, response.getInvAccountingDTOs());
+        }
 
         // Luu du lieu Giao dich Lot
         List<LotTransactionDTO> lotTransactionDTOs = response.getLotTransactionDTOMap().values().stream().toList();

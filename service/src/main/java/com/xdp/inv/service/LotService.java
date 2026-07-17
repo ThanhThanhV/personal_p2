@@ -152,6 +152,7 @@ public class LotService {
         return lotMasterRepo.search(
                 context.getCompanyId(),
                 context.getRequester(),
+                search.getKeyword(),
                 search.getSiteCodes(),
                 search.getWarehouseCodes(),
                 search.getLocationCode(),
@@ -1500,11 +1501,11 @@ public class LotService {
         if (ObjectUtils.isEmpty(lotIds)) {
             return Collections.emptyMap();
         }
-        try (Stream<LotMaster> stream = lotMasterRepo.findByCompanyIdAndIdInAndStatus(
+        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsByIds(
                 context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE)) {
             return stream.collect(Collectors.toMap(
-                    LotMaster::getId,
-                    lot -> MapperUtils.copy(lot, new LotMasterDTO()),
+                    LotMasterDTO::getId,
+                    Function.identity(),
                     (oldValue, newValue) -> oldValue
             ));
         }
@@ -1520,6 +1521,75 @@ public class LotService {
         try (Stream<LotMaster> stream = lotMasterRepo
                 .findByCompanyIdAndItemIdInAndSiteIdInAndWarehouseIdInAndStatus(
                         context.getCompanyId(), itemIds, siteIds, warehouseIds,
+                        ApplicationConstants.ENTITY_ACTIVE)) {
+            return stream
+                    .map(lot -> MapperUtils.copy(lot, new LotMasterDTO()))
+                    .collect(Collectors.groupingBy(this::buildLotGroupKey));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public LotMasterDTO findTransferTargetLot(
+            RequestContext context,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Long locationId,
+            String lotCode,
+            Long lotId
+    ) {
+        if (itemId == null || siteId == null || warehouseId == null) {
+            return null;
+        }
+
+        Long storageLocationId = Optional.ofNullable(locationId).orElse(0L);
+        Optional<LotMaster> target = Optional.empty();
+        if (ObjectUtils.isNotEmpty(lotCode)) {
+            target = lotMasterRepo.findTransferTargetByCode(
+                    context.getCompanyId(), itemId, siteId, warehouseId,
+                    storageLocationId, lotCode);
+        }
+        if (target.isEmpty() && lotId != null && lotId > 0) {
+            target = lotMasterRepo.findTransferTargetById(
+                    context.getCompanyId(), itemId, siteId, warehouseId,
+                    storageLocationId, lotId);
+        }
+
+        return target.map(entity -> MapperUtils.copy(entity, new LotMasterDTO()))
+                .orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, LotMasterDTO> getLotMasterDTOByIdsAnyStatus(
+            RequestContext context, Set<Long> lotIds
+    ) {
+        if (ObjectUtils.isEmpty(lotIds)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsByIds(
+                context.getCompanyId(), lotIds, -1)) {
+            return stream.collect(Collectors.toMap(
+                    LotMasterDTO::getId,
+                    Function.identity(),
+                    (oldValue, newValue) -> oldValue));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByIds(
+            RequestContext context,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds,
+            Set<Long> locationIds
+    ) {
+        if (ObjectUtils.isEmpty(locationIds)) {
+            return getLotMasterDTOGroupByIds(context, itemIds, siteIds, warehouseIds);
+        }
+
+        try (Stream<LotMaster> stream = lotMasterRepo
+                .findByCompanyIdAndItemIdInAndSiteIdInAndWarehouseIdInAndLocationIdInAndStatus(
+                        context.getCompanyId(), itemIds, siteIds, warehouseIds, locationIds,
                         ApplicationConstants.ENTITY_ACTIVE)) {
             return stream
                     .map(lot -> MapperUtils.copy(lot, new LotMasterDTO()))

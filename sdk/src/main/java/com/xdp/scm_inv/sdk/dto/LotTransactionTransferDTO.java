@@ -26,6 +26,18 @@ public class LotTransactionTransferDTO {
     @Schema(description = "Mã tham chiếu")
     String refCode;
 
+    @Schema(description = "ID vật tư / hàng hóa nhận")
+    Long itemId;
+
+    @Schema(description = "Mã vật tư / hàng hóa nhận")
+    String itemCode;
+
+    @Schema(description = "ID lô nhận; bằng 0 khi chưa có lô tương ứng")
+    Long lotId;
+
+    @Schema(description = "Mã lô nhận")
+    String lotCode;
+
     @Schema(description = "ID nhà máy / chi nhánh nhận")
     Long siteId;
 

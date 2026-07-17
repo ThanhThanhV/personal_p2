@@ -81,9 +81,13 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                                 main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
+                                target.lot_id               AS to_lot_id,
+                                target.item_id              AS to_item_id,
                                 target.site_id              AS to_site_id,
                                 target.warehouse_id         AS to_warehouse_id,
                                 target.location_id          AS to_location_id,
+                                targetLot.code              AS to_lot_code,
+                                targetItem.code             AS to_item_code,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
                                 targetSite.code             AS to_site_code,
@@ -106,6 +110,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                     AND main.ref_code LIKE 'TRANSFER_%'
                                     AND target.id != main.id
                                 LEFT JOIN {db_schema}.site targetSite ON targetSite.id = target.site_id
+                                LEFT JOIN {db_schema}.lot_master targetLot ON targetLot.id = target.lot_id
+                                LEFT JOIN {db_schema}.item targetItem ON targetItem.id = target.item_id
                                 LEFT JOIN {db_schema}.warehouse targetWarehouse ON targetWarehouse.id = target.warehouse_id
                                 LEFT JOIN {db_schema}.warehouse_location targetLocation ON targetLocation.id = target.location_id
                                 LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
@@ -197,9 +203,13 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                                 main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
+                                target.lot_id               AS to_lot_id,
+                                target.item_id              AS to_item_id,
                                 target.site_id              AS to_site_id,
                                 target.warehouse_id         AS to_warehouse_id,
                                 target.location_id          AS to_location_id,
+                                targetLot.code              AS to_lot_code,
+                                targetItem.code             AS to_item_code,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
                                 targetSite.code             AS to_site_code,
@@ -222,6 +232,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                     AND main.ref_code LIKE 'TRANSFER_%'
                                     AND target.id != main.id
                                 LEFT JOIN {db_schema}.site targetSite ON targetSite.id = target.site_id
+                                LEFT JOIN {db_schema}.lot_master targetLot ON targetLot.id = target.lot_id
+                                LEFT JOIN {db_schema}.item targetItem ON targetItem.id = target.item_id
                                 LEFT JOIN {db_schema}.warehouse targetWarehouse ON targetWarehouse.id = target.warehouse_id
                                 LEFT JOIN {db_schema}.warehouse_location targetLocation ON targetLocation.id = target.location_id
                                 LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
@@ -383,6 +395,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
+    public StringBuilder getDeleteRefCodesSql() {
+        String sql = "DELETE FROM {db_schema}.lot_transaction WHERE company_id = ? AND ref_code = ?";
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
+    }
+
     public void processSaveAll(Connection connection, RequestContext context, List<LotTransactionDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
@@ -429,6 +446,40 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String messageDetail = MessageContext.getMessage(
                     ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[] { message });
             log.error("---> {}.deleteByTransactionIds() ---> Error: {}", getName(), messageDetail);
+            throw new BusinessException("1997", messageDetail, e);
+        }
+    }
+
+    public void deleteByRefCodes(Connection connection, RequestContext context, Set<String> refCodes) {
+        if (ObjectUtils.isEmpty(refCodes)) {
+            return;
+        }
+
+        int batchSize = getBatchSize();
+        StringBuilder deleteSql = getDeleteRefCodesSql();
+
+        try (PreparedStatement psDelete = connection.prepareStatement(deleteSql.toString())) {
+            int count = 0;
+
+            for (String refCode : refCodes) {
+                deleteRefCodePrepared(psDelete, context, refCode);
+                psDelete.addBatch();
+                count++;
+
+                if (count % batchSize == 0) {
+                    psDelete.executeBatch();
+                }
+            }
+
+            psDelete.executeBatch();
+            log.info("---> {}.deleteByRefCodes() ---> Count: {}", getName(), count);
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage(
+                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[] { message });
+            log.error("---> {}.deleteByRefCodes() ---> Error: {}", getName(), messageDetail, e);
             throw new BusinessException("1997", messageDetail, e);
         }
     }
@@ -502,6 +553,12 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         ps.setLong(2, transactionId);
     }
 
+    private void deleteRefCodePrepared(PreparedStatement ps, RequestContext context, String refCode)
+            throws SQLException {
+        ps.setLong(1, context.getCompanyId());
+        ps.setString(2, refCode);
+    }
+
     public static LotTransactionDTO fromResultSet(
             ResultSet rs,
             String refType) throws SQLException {
@@ -552,6 +609,10 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             if (ObjectUtils.isNotEmpty(toRefCode)) {
                 LotTransactionTransferDTO lotTransactionTransferDTO = LotTransactionTransferDTO.builder()
                         .id(rs.getLong("to_id"))
+                        .lotId((Long) rs.getObject("to_lot_id"))
+                        .lotCode(rs.getString("to_lot_code"))
+                        .itemId((Long) rs.getObject("to_item_id"))
+                        .itemCode(rs.getString("to_item_code"))
                         .refType(rs.getString("to_ref_type"))
                         .refCode(toRefCode)
                         .siteCode(rs.getString("to_site_code"))

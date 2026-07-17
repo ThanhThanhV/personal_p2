@@ -498,6 +498,30 @@ public class ItemWarehouseService {
     }
 
     @Transactional(readOnly = true)
+    public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByIdsMap(
+            RequestContext context,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds,
+            Set<Long> locationIds,
+            Set<Long> itemIds
+    ) {
+        if (ObjectUtils.isEmpty(locationIds)) {
+            return getItemWarehouseDTOByIdsMap(context, siteIds, warehouseIds, itemIds);
+        }
+
+        try (Stream<ItemWarehouse> stream = itemWarehouseRepo
+                .findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdInAndLocationIdIn(
+                        context.getCompanyId(), itemIds, warehouseIds, siteIds, locationIds)) {
+            return stream.map(entity -> MapperUtils.copy(entity, new ItemWarehouseDTO()))
+                    .collect(Collectors.toMap(
+                            this::buildItemWarehouseKey,
+                            Function.identity(),
+                            (oldValue, newValue) -> oldValue
+                    ));
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,
             Set<String> siteCodes,

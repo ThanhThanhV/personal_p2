@@ -2,6 +2,8 @@ package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.AverageCostByFactoryResponse;
 import com.xdp.inv.repository.ItemSiteHistoryRepo;
+import com.xdp.inv.service.ConfigService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -15,11 +17,12 @@ import java.util.stream.Collectors;
 public class AverageCostByFactoryService {
 
     final ItemSiteHistoryRepo itemSiteHistoryRepo;
+    final ConfigService configService;
 
     public List<AverageCostByFactoryResponse> generateReport(Long companyId) {
         log.info("Fetching average cost for company: {}", companyId);
         List<Object[]> rawData = itemSiteHistoryRepo.getItemSiteHistory(companyId);
-        return mapToDtoList(rawData);
+        return mapToDtoList(rawData, companyId);
     }
 
     private AverageCostByFactoryResponse mapToDto(Object[] row) {
@@ -36,9 +39,16 @@ public class AverageCostByFactoryService {
                 .build();
     }
 
-    private List<AverageCostByFactoryResponse> mapToDtoList(List<Object[]> rawData) {
-        return rawData.stream()
+    private List<AverageCostByFactoryResponse> mapToDtoList(List<Object[]> rawData, Long cid) {
+        List<AverageCostByFactoryResponse> result = rawData.stream()
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
+        int scale = configService.getScale(cid);
+
+        // normalized response
+        for(AverageCostByFactoryResponse r : result) {
+            r.setAverageCost(ConfigUtils.scaleDouble(r.getAverageCost(), scale));
+        }
+        return result;
     }
 }

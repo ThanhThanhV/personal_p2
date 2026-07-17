@@ -114,6 +114,11 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         List<Map<String, Object>> stockUnits = StringUtils.parseToList(response.getStockUnits());
 
         return ItemWarehouseDTO.builder()
+                .id(response.getId())
+                .itemId(response.getItemId())
+                .siteId(response.getSiteId())
+                .warehouseId(response.getWarehouseId())
+                .locationId(response.getLocationId())
                 .itemCode(response.getItemCode())
                 .itemName(response.getItemName())
                 .unit(response.getUnit())
@@ -121,6 +126,8 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 .siteName(response.getSiteName())
                 .warehouseCode(response.getWarehouseCode())
                 .warehouseName(response.getWarehouseName())
+                .locationCode(response.getLocationCode())
+                .locationName(response.getLocationName())
                 .available(response.getAvailable())
                 .onHand(response.getOnHand())
                 .allocated(response.getAllocated())
@@ -314,14 +321,15 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         if (this == o) return true;
         if (!(o instanceof ItemWarehouseDTO that)) return false;
         return Objects.equals(unit, that.unit)
-                && Objects.equals(itemCode, that.itemCode)
-                && Objects.equals(siteCode, that.siteCode)
-                && Objects.equals(warehouseCode, that.warehouseCode);
+                && Objects.equals(itemId, that.itemId)
+                && Objects.equals(siteId, that.siteId)
+                && Objects.equals(warehouseId, that.warehouseId)
+                && Objects.equals(locationId, that.locationId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(unit, itemCode, siteCode, warehouseCode);
+        return Objects.hash(unit, itemId, siteId, warehouseId, locationId);
     }
 
 }

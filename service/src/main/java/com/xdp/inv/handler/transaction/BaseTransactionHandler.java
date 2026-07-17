@@ -9,6 +9,7 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -150,6 +151,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         // 3.1, Bo dung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
         enrichReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
+        completeStorageReferences(context, idCollector, refResponse);
 
         // 4, Goi handler nghiep vu tuong ung
         BusinessHandler<H> handler = getBusinessHandler();
@@ -165,6 +167,8 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         if (ObjectUtils.isNotEmpty(infoMessages)) {
             return infoMessages;
         }
+
+        ValidateUtils.normalizeStorageForPersistence(refResponse);
 
         // 7, Luu batch toan bo du lieu
         persistAll(context, invHeader, refResponse, deleteIds);
@@ -184,8 +188,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             idCollector.addRecordId(record.getId());
             idCollector.addItemCode(record.getItemCode());
             idCollector.addWarehouseCode(record.getWarehouseCode());
+            idCollector.addWarehouseId(record.getWarehouseId());
             idCollector.addSiteCode(record.getSiteCode());
+            idCollector.addSiteId(record.getSiteId());
             idCollector.addLocationCode(record.getLocationCode());
+            idCollector.addLocationId(record.getLocationId());
             idCollector.addLotCode(record.getLotCode());
             idCollector.addRefCode(record.getRefCode());
         });
@@ -234,66 +241,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         }
     }
 
-    /*protected RefTransactionResponse loadReferences(
-            RequestContext context,
-            InvHeader invHeader,
-            IdCollector idCollector,
-            Set<Long> deleteIds
-    ) {
-        log.info(
-                "---> BaseTransactionHandler.loadReferences() | recordIds(size={}), deleteIds(size={}), itemIds(size={}), warehouseIds(size={})",
-                idCollector.getRecordIds() != null ? idCollector.getRecordIds().size() : 0,
-                deleteIds != null ? deleteIds.size() : 0,
-                idCollector.getItemIds() != null ? idCollector.getItemIds().size() : 0,
-                idCollector.getWarehouseIds() != null ? idCollector.getWarehouseIds().size() : 0
-        );
-
-        try {
-            Set<Long> filterItemIds = new HashSet<>(idCollector.getItemIds());
-
-            CompletableFuture<Map<Long, ItemDTO>> itemF =
-                    CompletableFuture.supplyAsync(
-                            () -> itemClient.getMapByIds(context, filterItemIds),
-                            IO_POOL
-                    );
-
-            CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
-                    CompletableFuture.supplyAsync(
-                            () -> warehouseService.getMapDTOByIds(
-                                    context, idCollector.getWarehouseIds()),
-                            IO_POOL
-                    );
-
-            CompletableFuture<Map<Long, InvTransactionDTO>> invTransactionF =
-                    CompletableFuture.supplyAsync(
-                            () -> invTransactionService.getMapDTOByIds(
-                                    context, idCollector.getRecordIds(), deleteIds),
-                            IO_POOL
-                    );
-
-            CompletableFuture.allOf(itemF, warehouseF, invTransactionF).join();
-
-            Map<Long, ItemDTO> itemMap = itemF.join();
-            Map<Long, WarehouseDTO> warehouseMap = warehouseF.join();
-            Map<Long, InvTransactionDTO> invTransactionMap = invTransactionF.join();
-
-            log.info("---> BaseTransactionHandler.loadReferences() ---> Result | item={}, warehouse={}, invTransaction={}",
-                    itemMap.size(), warehouseMap.size(), invTransactionMap.size());
-
-            RefTransactionResponse response = new RefTransactionResponse();
-            response.setItemDTOMap(itemMap);
-            response.setWarehouseDTOMap(warehouseMap);
-            response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionMap));
-            response.setCompany(configService.isCompany(context));
-
-            return response;
-        } catch (CompletionException e) {
-            Throwable root = e.getCause() != null ? e.getCause() : e;
-            log.error("---> BaseTransactionHandler.loadReferences() ---> FAILED: ", root);
-            throw new BusinessException("Load reference data failed: " + root.getMessage());
-        }
-    }*/
-
     // Cho phep handler con override them ref (VD: GI can load itemWarehouse, itemSite...)
     protected void enrichReferences(
             RequestContext context,
@@ -305,6 +252,73 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         // Mac dinh trong, child override khi can
+    }
+
+    protected void completeStorageReferences(
+            RequestContext context,
+            IdCollector collector,
+            RefTransactionResponse response
+    ) {
+        Map<String, WarehouseLocationDTO> locations = new HashMap<>(response.getWarehouseLocationDTOMap());
+        locations.putAll(warehouseLocationService.getByCodes(context, collector.getLocationCodes()));
+
+        warehouseLocationService
+                .getMapByIds(context, collector.getLocationIds())
+                .values()
+                .forEach(location -> locations.put(location.getCode(), location));
+        response.setWarehouseLocationDTOMap(locations);
+
+        Set<String> warehouseCodes = new HashSet<>(collector.getWarehouseCodes());
+        Set<Long> warehouseIds = new HashSet<>(collector.getWarehouseIds());
+        warehouseCodes.addAll(collector.getLocationCodes());
+        warehouseIds.addAll(collector.getLocationIds());
+
+        locations.values().stream()
+                .map(WarehouseLocationDTO::getWarehouseCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .forEach(warehouseCodes::add);
+
+        locations.values().stream()
+                .map(WarehouseLocationDTO::getWarehouseId)
+                .filter(Objects::nonNull)
+                .forEach(warehouseIds::add);
+
+        Map<String, WarehouseDTO> warehouses = new HashMap<>(response.getWarehouseDTOMap());
+        warehouses.putAll(warehouseService.getMapByCodes(context, warehouseCodes));
+
+        warehouseService
+                .getMapByIds(context, warehouseIds)
+                .values()
+                .forEach(warehouse -> warehouses.put(warehouse.getCode(), warehouse));
+        response.setWarehouseDTOMap(warehouses);
+
+        Set<String> siteCodes = new HashSet<>(collector.getSiteCodes());
+        Set<Long> siteIds = new HashSet<>(collector.getSiteIds());
+        warehouses.values()
+                .stream()
+                .map(WarehouseDTO::getSiteCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .forEach(siteCodes::add);
+
+        warehouses.values()
+                .stream()
+                .map(WarehouseDTO::getSiteId)
+                .filter(Objects::nonNull)
+                .forEach(siteIds::add);
+
+        locations.values()
+                .stream()
+                .map(WarehouseLocationDTO::getSiteCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .forEach(siteCodes::add);
+
+        Map<String, SiteDTO> sites = new HashMap<>(response.getSiteDTOMap());
+        sites.putAll(siteClient.getMapByCodes(context, siteCodes));
+        siteClient
+                .getMapByIds(context, siteIds)
+                .values()
+                .forEach(site -> sites.put(site.getCode(), site));
+        response.setSiteDTOMap(sites);
     }
 
     // Child provides BusinessHandler implementation

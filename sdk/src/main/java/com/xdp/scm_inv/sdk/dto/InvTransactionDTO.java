@@ -203,10 +203,12 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     }
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
-                             Long invHeaderId, String itemCode, String unitBase,
+                             Long invHeaderId, Long lotId, String lotCode, Long itemId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
-                             Instant transDate, String siteCode, String warehouseCode, String credit, String debit, Long coaId, Long sobId,
-                             String locationCode, String locationPath, String locationType, BigDecimal quantity, String unit,
+                             Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
+                             String credit, String debit, Long coaId, Long sobId,
+                             Long locationId, String locationCode, String locationPath, String locationType,
+                             BigDecimal quantity, String unit,
                              Long itemPackagingId, String packagingCode, String packagingBarcode,
                              String packagingSelectionSource,
                              BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
@@ -219,6 +221,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.refCode = refCode;
         this.refHeaderCode = refHeaderCode;
         this.invHeaderId = invHeaderId;
+        setLotId(lotId);
+        this.lotCode = lotCode;
+        setItemId(itemId);
         this.itemCode = itemCode;
         this.unitBase = unitBase;
         this.shelfLife = shelfLife;
@@ -227,12 +232,15 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.transType = transType;
         this.transaction = transaction;
         this.transDate = transDate;
+        setSiteId(siteId);
         this.siteCode = siteCode;
+        setWarehouseId(warehouseId);
         this.warehouseCode = warehouseCode;
         this.credit = credit;
         this.debit = debit;
         this.coaId = coaId;
         this.sobId = sobId;
+        setLocationId(locationId);
         this.locationCode = locationCode;
         this.locationPath = locationPath;
         this.locationType = locationType;

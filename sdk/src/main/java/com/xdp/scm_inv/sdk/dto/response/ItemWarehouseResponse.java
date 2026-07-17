@@ -1,11 +1,26 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import java.math.BigDecimal;
 
 public interface ItemWarehouseResponse {
 
+    @Schema(description = "Internal ID of the item-warehouse stock record")
     Long getId();
+
+    @Schema(description = "Internal warehouse ID represented by this stock record")
+    Long getWarehouseId();
+
+    @Schema(description = "Internal warehouse-location ID; null for warehouse-level stock")
+    Long getLocationId();
+
+    @Schema(description = "Internal site or branch ID represented by this stock record")
+    Long getSiteId();
+
+    @Schema(description = "Internal item ID represented by this stock record")
+    Long getItemId();
 
     String getCode();
 

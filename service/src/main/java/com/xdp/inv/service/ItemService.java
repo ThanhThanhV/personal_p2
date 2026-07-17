@@ -489,13 +489,13 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
-        entityReferenceResolver.resolve(context.getCompanyId(), search);
+        entityReferenceResolver.resolve(context, search);
         return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getLocationId(), search.getIds(), search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
-        entityReferenceResolver.resolve(context.getCompanyId(), search);
+        entityReferenceResolver.resolve(context, search);
         return itemRepo.getByWarehouseSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getIds(), search.getKeyword(), pageable);
     }
 
@@ -506,13 +506,13 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context, String warehouseCode, BasicSearch search, Pageable pageable) {
-        Long warehouseId = entityReferenceResolver.resolveWarehouseId(context.getCompanyId(), warehouseCode);
+        Long warehouseId = entityReferenceResolver.resolveWarehouseId(context, warehouseCode);
         return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
     public List<ItemSuggestResponse> searchItemWarehouseNoPage(RequestContext context, String warehouseCode, BasicSearch search) {
-        Long warehouseId = entityReferenceResolver.resolveWarehouseId(context.getCompanyId(), warehouseCode);
+        Long warehouseId = entityReferenceResolver.resolveWarehouseId(context, warehouseCode);
         return itemRepo.searchItemWarehouseNoPage(context.getCompanyId(), warehouseId, search.getKeyword());
     }
 

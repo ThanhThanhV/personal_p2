@@ -180,6 +180,10 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
         history.setId(SnowflakeId.getInstance().nextId());
         history.setItemWarehouseId(source.getId());
+        history.setItemId(source.getItemId());
+        history.setSiteId(source.getSiteId());
+        history.setWarehouseId(source.getWarehouseId());
+        history.setLocationId(source.getLocationId());
         history.setVersion(0L);
         history.setNew(true);
 

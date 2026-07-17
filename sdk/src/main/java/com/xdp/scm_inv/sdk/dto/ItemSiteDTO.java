@@ -115,13 +115,13 @@ public class ItemSiteDTO extends XDPBaseDTO {
         if (this == o) return true;
         if (!(o instanceof ItemSiteDTO that)) return false;
         return Objects.equals(unit, that.unit)
-                && Objects.equals(itemCode, that.itemCode)
-                && Objects.equals(siteCode, that.siteCode);
+                && Objects.equals(itemId, that.itemId)
+                && Objects.equals(siteId, that.siteId);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(unit, itemCode, siteCode);
+        return Objects.hash(unit, itemId, siteId);
     }
 
 }

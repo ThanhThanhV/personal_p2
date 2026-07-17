@@ -6,6 +6,7 @@ import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -14,8 +15,6 @@ import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
-
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 
 import java.time.Instant;
 import java.util.List;
@@ -137,21 +136,21 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
-                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                    it.pricingMethod, it.standardCost,
-                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
-                    gg.accountId, gg.revenueAccount, gg.cogsAccount,
-                    it.vendorId, it.orgId,
-                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                    it.updateBy, it.version, it.status
-                )
-                FROM Item it
-                INNER JOIN Category gg ON gg.id = it.goodsGroupId
-                INNER JOIN Category gt ON gt.id = it.goodsTypeId
-                WHERE it.companyId = :companyId
-                  AND """ + TRANSLATE_IT + """
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+                it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
+                it.pricingMethod, it.standardCost,
+                it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
+                gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                it.vendorId, it.orgId,
+                it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                it.updateBy, it.version, it.status
+            )
+            FROM Item it
+            INNER JOIN Category gg ON gg.id = it.goodsGroupId
+            INNER JOIN Category gt ON gt.id = it.goodsTypeId
+            WHERE it.companyId = :companyId
+              AND """ + TRANSLATE_IT + """
                   AND (-1 IN :goodsTypeIds OR it.goodsTypeId IN :goodsTypeIds)
                   AND (-1 IN :goodsGroupIds OR it.goodsGroupId IN :goodsGroupIds)
                   AND (-1 IN :goodsOriginIds OR it.goodsOriginId IN :goodsOriginIds)
@@ -466,7 +465,6 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("keyword") String keyword,
             Pageable pageable
     );
-
 
     @Query(value = """
             SELECT i.id AS id,

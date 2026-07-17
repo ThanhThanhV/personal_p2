@@ -65,13 +65,6 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
                     ApplicationConstants.ValidationCode.inv_header_validate_required_item_code
             );
         }
-        if (ObjectUtils.isEmpty(record.getSiteCode())) {
-            handleInfoMessages(
-                    showError, infoMessages, checkId, "site",
-                    ApplicationConstants.ValidationCode.inv_header_validate_required_site_code
-            );
-        }
-
         //  Kiem tra co phai Loai dieu chinh khong?
         boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
 

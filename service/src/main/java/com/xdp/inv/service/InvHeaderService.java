@@ -209,8 +209,7 @@ public class InvHeaderService {
 
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
 
-        Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(
-                context, header, transType, request);
+        Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
 
         dto.setId(header.getId());
         return new InvResponse().buildInfoResponse(dto, infoMessages);
@@ -337,8 +336,7 @@ public class InvHeaderService {
         entity = repo.save(entity);
 
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
-        Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(
-                context, entity, transType, request);
+        Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
@@ -360,8 +358,7 @@ public class InvHeaderService {
         if (ObjectUtils.isEmpty(request.getItem())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
-        return getTransactionProcessor().process(
-                context, transType, header, request.getItem());
+        return getTransactionProcessor().process(context, transType, header, request.getItem());
     }
 
     /*public void updateSite(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
