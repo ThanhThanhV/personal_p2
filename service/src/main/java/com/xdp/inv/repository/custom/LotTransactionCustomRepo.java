@@ -383,6 +383,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
+    public StringBuilder getDeleteRefCodesSql() {
+        String sql = "DELETE FROM {db_schema}.lot_transaction WHERE company_id = ? AND ref_code = ?";
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
+    }
+
     public void processSaveAll(Connection connection, RequestContext context, List<LotTransactionDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
@@ -429,6 +434,40 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String messageDetail = MessageContext.getMessage(
                     ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[] { message });
             log.error("---> {}.deleteByTransactionIds() ---> Error: {}", getName(), messageDetail);
+            throw new BusinessException("1997", messageDetail, e);
+        }
+    }
+
+    public void deleteByRefCodes(Connection connection, RequestContext context, Set<String> refCodes) {
+        if (ObjectUtils.isEmpty(refCodes)) {
+            return;
+        }
+
+        int batchSize = getBatchSize();
+        StringBuilder deleteSql = getDeleteRefCodesSql();
+
+        try (PreparedStatement psDelete = connection.prepareStatement(deleteSql.toString())) {
+            int count = 0;
+
+            for (String refCode : refCodes) {
+                deleteRefCodePrepared(psDelete, context, refCode);
+                psDelete.addBatch();
+                count++;
+
+                if (count % batchSize == 0) {
+                    psDelete.executeBatch();
+                }
+            }
+
+            psDelete.executeBatch();
+            log.info("---> {}.deleteByRefCodes() ---> Count: {}", getName(), count);
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage(
+                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[] { message });
+            log.error("---> {}.deleteByRefCodes() ---> Error: {}", getName(), messageDetail, e);
             throw new BusinessException("1997", messageDetail, e);
         }
     }
@@ -500,6 +539,12 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             throws SQLException {
         ps.setLong(1, context.getCompanyId());
         ps.setLong(2, transactionId);
+    }
+
+    private void deleteRefCodePrepared(PreparedStatement ps, RequestContext context, String refCode)
+            throws SQLException {
+        ps.setLong(1, context.getCompanyId());
+        ps.setString(2, refCode);
     }
 
     public static LotTransactionDTO fromResultSet(
