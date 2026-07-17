@@ -12,6 +12,8 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.ConfigService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -42,6 +44,7 @@ public class WarehouseInventoryService {
     private final SiteRepo siteRepo;
     private final UnitSharedService unitSharedService;
     private final CategoryRepo categoryRepo;
+    private final ConfigService configService;
 
     private static final BigDecimal ZERO = BigDecimal.ZERO;
 
@@ -92,6 +95,7 @@ public class WarehouseInventoryService {
 
         // 6. Xây dựng danh sách chi tiết (giống bảng trong_ky join với ton_dau)
         List<TransactionResponse> details = new ArrayList<>();
+        int exScale = configService.getExScale(companyId);
         for (Map.Entry<GroupKey, TrongKy> entry : trongKyMap.entrySet()) {
             GroupKey gk = entry.getKey();
             TrongKy tk = entry.getValue();
@@ -136,10 +140,10 @@ public class WarehouseInventoryService {
                     gk.warehouseCode(),
                     wh != null ? wh.getName() : null,
                     periodMonth,
-                    slTonDau,
-                    slNhapTk,
-                    slXuatTk,
-                    slTonCuoi
+                    ConfigUtils.scale(slTonDau, exScale),
+                    ConfigUtils.scale(slNhapTk, exScale),
+                    ConfigUtils.scale(slXuatTk, exScale),
+                    ConfigUtils.scale(slTonCuoi, exScale)
             ));
         }
 

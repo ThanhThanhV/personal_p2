@@ -36,7 +36,7 @@ public class InventoryByAccountResponse {
 
     BigDecimal quantity; // số lượng
     BigDecimal unitCost; // đơn giá
-    BigDecimal thanhTien; // thành tiền
+    BigDecimal amount; // thành tiền
 
     String credit; // tài khoản có
     String debit; // tài khoản nợ
