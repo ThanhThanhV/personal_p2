@@ -82,6 +82,18 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
+    @Schema(description = "ID quy cách đóng gói")
+    Long itemPackagingId;
+
+    @Schema(description = "Mã quy cách đóng gói snapshot")
+    String packagingCode;
+
+    @Schema(description = "Barcode quy cách đóng gói snapshot")
+    String packagingBarcode;
+
+    @Schema(description = "Nguồn lựa chọn quy cách")
+    String packagingSelectionSource;
+
     @Schema(description = "Đơn giá vốn vật tư")
     BigDecimal unitCost;
 
@@ -145,6 +157,10 @@ public class ItemTransactionResponseDTO {
                 .credit(source.getCredit())
                 .quantity(source.getQuantity())
                 .unit(source.getUnit())
+                .itemPackagingId(source.getItemPackagingId())
+                .packagingCode(source.getPackagingCode())
+                .packagingBarcode(source.getPackagingBarcode())
+                .packagingSelectionSource(source.getPackagingSelectionSource())
                 .unitCost(source.getUnitCost())
                 .totalAmount(source.getTotalAmount())
                 .adjustDiffAmount(source.getAdjustDiffAmount())

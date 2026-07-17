@@ -1,46 +1,33 @@
 package com.xdp.inv.handler.transaction.transfer;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
-import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
-import com.xdp.lib.utils.MapperUtils;
-import lombok.AccessLevel;
-import lombok.experimental.FieldDefaults;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-@Slf4j
 @Component
-@FieldDefaults(level = AccessLevel.PROTECTED)
-public class TransferTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
+public class TransferTransactionHandler extends BaseTransactionHandler<LotTransactionDTO> {
 
-    protected TransferTransactionBusiness getBusiness() {
-        return StaticContextAccessor.getBean(TransferTransactionBusiness.class);
-    }
+    private final TransferTransactionBusiness business;
 
-    @Override
-    protected BusinessHandler<InvTransactionDTO> getBusinessHandler() {
-        return getBusiness();
+    public TransferTransactionHandler(TransferTransactionBusiness business) {
+        this.business = business;
     }
 
     @Override
@@ -49,229 +36,153 @@ public class TransferTransactionHandler extends BaseTransactionHandler<InvTransa
     }
 
     @Override
-    protected void enrichReferences(
-            RequestContext context,
-            boolean showError,
-            InvHeader invHeader,
-            IdCollector idCollector,
-            RefTransactionResponse refResponse,
-            List<InvTransactionDTO> records,
-            Map<Long, List<InfoMessageDTO>> infoMessages) {
-        if (ObjectUtils.isEmpty(records))
-            return;
-
-        Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
-        Set<String> siteCodes = idCollector.getSiteCodes();
-        Set<String> itemCodes = idCollector.getItemCodes();
-        Set<String> lotCodes = ConcurrentHashMap.newKeySet();
-        Set<String> locationCodes = records.parallelStream()
-                .filter(Objects::nonNull)
-                .map(InvTransactionDTO::getLocationCode)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        // Also collect target locations, sites, and warehouses from
-        // lotTransactionTransferDTO
-        Set<String> targetLocationCodes = ConcurrentHashMap.newKeySet();
-        Set<String> targetSiteCodes = ConcurrentHashMap.newKeySet();
-        Set<String> targetWarehouseCodes = ConcurrentHashMap.newKeySet();
-
-        records.forEach(dto -> {
-            if (ObjectUtils.isNotEmpty(dto.getLotTransactions())) {
-                dto.getLotTransactions().forEach(lotTx -> {
-                    LotTransactionTransferDTO transferDTO = lotTx.getLotTransactionTransferDTO();
-                    if (ObjectUtils.isNotEmpty(transferDTO)) {
-                        if (transferDTO.getLocationCode() != null) {
-                            targetLocationCodes.add(transferDTO.getLocationCode());
-                        }
-                        if (transferDTO.getSiteCode() != null) {
-                            targetSiteCodes.add(transferDTO.getSiteCode());
-                        }
-                        if (transferDTO.getWarehouseCode() != null) {
-                            targetWarehouseCodes.add(transferDTO.getWarehouseCode());
-                        }
-                    }
-                });
-            }
-            if (dto.getData() != null) {
-                Object toLocVal = dto.getData().get("toLocationCode");
-                if (toLocVal != null) {
-                    targetLocationCodes.add(toLocVal.toString());
-                }
-            }
-        });
-
-        Set<String> allLocationCodes = new HashSet<>();
-        allLocationCodes.addAll(locationCodes);
-        allLocationCodes.addAll(targetLocationCodes);
-
-        Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(allLocationCodes)
-                ? warehouseLocationService
-                        .findWarehouseByCodes(context, allLocationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()))
-                : new HashMap<>();
-
-        Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
-        warehouseCodes.addAll(idCollector.getWarehouseCodes());
-        warehouseCodes.addAll(targetWarehouseCodes);
-        siteCodes.addAll(targetSiteCodes);
-
-        // Assign IDs, collect lot IDs and load existing target transactions if any
-        Set<String> refCodes = ConcurrentHashMap.newKeySet();
-        records.forEach(dto -> {
-            Long newId = SnowflakeId.getInstance().nextId();
-            Long id = Optional.ofNullable(dto.getId()).orElse(newId);
-            dto.setCheckId(id);
-            if (id > 0)
-                invTransactionIds.add(id);
-            else
-                dto.setId(newId);
-
-            if (ObjectUtils.isNotEmpty(dto.getRefCode())) {
-                refCodes.add(dto.getRefCode());
-            }
-
-            if (ObjectUtils.isNotEmpty(dto.getLotTransactions())) {
-                dto.getLotTransactions().forEach(lotTx -> {
-                    if (lotTx.getLotCode() != null) {
-                        lotCodes.add(lotTx.getLotCode());
-                    }
-                });
-            }
-
-            if (ObjectUtils.isNotEmpty(dto.getWarehouseCode())) {
-                warehouseCodes.add(dto.getWarehouseCode());
-            }
-
-            String sourceLocationCode = dto.getLocationCode();
-            WarehouseResponse sourceWarehouseRes = warehouseResponseByMap.get(sourceLocationCode);
-            if (ObjectUtils.isNotEmpty(sourceWarehouseRes)) {
-                String warehouseCode = sourceWarehouseRes.getCode();
-                dto.setWarehouseCode(warehouseCode);
-                warehouseCodes.add(warehouseCode);
-                siteCodes.add(sourceWarehouseRes.getSiteCode());
-            }
-
-            // Also check target details of lotTransactionTransferDTO
-            if (ObjectUtils.isNotEmpty(dto.getLotTransactions())) {
-                dto.getLotTransactions().forEach(lotTx -> {
-                    LotTransactionTransferDTO transferDTO = lotTx.getLotTransactionTransferDTO();
-                    if (ObjectUtils.isNotEmpty(transferDTO) && transferDTO.getLocationCode() != null) {
-                        WarehouseResponse targetWarehouseRes = warehouseResponseByMap
-                                .get(transferDTO.getLocationCode());
-                        if (ObjectUtils.isNotEmpty(targetWarehouseRes)) {
-                            transferDTO.setWarehouseCode(targetWarehouseRes.getCode());
-                            transferDTO.setSiteCode(targetWarehouseRes.getSiteCode());
-                            transferDTO.setSiteCode(targetWarehouseRes.getSiteCode());
-                            warehouseCodes.add(targetWarehouseRes.getCode());
-                            siteCodes.add(targetWarehouseRes.getSiteCode());
-                        }
-                    }
-                });
-            }
-        });
-
-        // Load existing inv_transactions by refCodes to populate target
-        // inv_transactions
-        if (ObjectUtils.isNotEmpty(refCodes)) {
-            List<InvTransaction> existingTxs = invTransactionRepo.findByCompanyIdAndRefCodeIn(context.getCompanyId(),
-                    refCodes);
-            for (InvTransaction tx : existingTxs) {
-                if (!refResponse.getInvTransactionDTOMap().containsKey(tx.getId())) {
-                    InvTransactionDTO txDTO = MapperUtils.copy(tx, new InvTransactionDTO());
-                    txDTO.setNew(false);
-                    refResponse.getInvTransactionDTOMap().put(txDTO.getId(), txDTO);
-                }
-            }
-        }
-
-        if (lotCodes.isEmpty())
-            lotCodes.add("#");
-
-        // Load LotMasterDTOs and map
-        List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
-        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
-                context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes,
-                ApplicationConstants.STATUS_ACTIVE)
-                .peek(lotMasterDTOs::add)
-                .collect(Collectors.toConcurrentMap(
-                        LotMasterDTO::getCode,
-                        Function.identity(),
-                        (a, b) -> a));
-        refResponse.setLotMasterDTOs(lotMasterDTOs);
-        refResponse.setLotMasterDTOMap(lotMasterMap);
-
-        // Load ItemSite
-        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
-        refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
-
-        // Load Warehouse
-        Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, warehouseCodes);
-        refResponse.setWarehouseDTOMap(warehouseDTOMap);
-
-        // Load WarehouseLocation
-        Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context,
-                allLocationCodes);
-        refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
+    protected BusinessHandler<LotTransactionDTO> getBusinessHandler() {
+        return business;
     }
 
     @Override
-    protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse,
-            Set<Long> deleteIds) {
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
-        List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
+    protected RefTransactionResponse loadReferences(
+            RequestContext context, InvHeader header,
+            IdCollector collector, Set<Long> deleteIds
+    ) {
+        RefTransactionResponse response = new RefTransactionResponse();
+        Set<Long> ids = new HashSet<>(collector.getRecordIds());
+        if (ObjectUtils.isNotEmpty(deleteIds)) ids.addAll(deleteIds);
+        if (ObjectUtils.isNotEmpty(ids)) {
+            lotTransactionRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), ids)
+                    .forEach(entity -> response.getLotTransactionDTOMap().put(
+                            entity.getId(), MapperUtils.copy(entity, new LotTransactionDTO())));
+        }
+        response.setCompany(configService.isCompany(context));
+        return response;
+    }
 
-        // Find and include target inv_transaction IDs in deleteIds if they correspond
-        // to deleted refCodes
-        Set<String> deletedRefCodes = deleteIds.stream()
-                .map(id -> refResponse.getInvTransactionDTOMap().get(id))
-                .filter(Objects::nonNull)
-                .map(InvTransactionDTO::getRefCode)
-                .filter(ObjectUtils::isNotEmpty)
-                .collect(Collectors.toSet());
+    @Override
+    protected void enrichReferences(
+            RequestContext context, boolean showError, InvHeader header,
+            IdCollector collector, RefTransactionResponse response,
+            List<LotTransactionDTO> records,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        Set<String> itemCodes = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
+        Set<String> locationCodes = new HashSet<>();
+        Set<Long> locationIds = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> targetTransactionIds = new HashSet<>();
 
-        if (ObjectUtils.isNotEmpty(deletedRefCodes)) {
-            List<InvTransaction> targetTxs = invTransactionRepo.findByCompanyIdAndRefCodeIn(context.getCompanyId(),
-                    deletedRefCodes);
-            targetTxs.stream()
-                    .map(InvTransaction::getId)
-                    .forEach(deleteIds::add);
+        records.forEach(row -> {
+            collect(row, itemCodes, itemIds, lotCodes, lotIds, locationCodes, locationIds,
+                    warehouseCodes, warehouseIds, siteCodes, siteIds);
+            LotTransactionTransferDTO target = row.getLotTransactionTransferDTO();
+            if (target != null) {
+                add(target.getLocationCode(), locationCodes); add(target.getLocationId(), locationIds);
+                add(target.getLocationCode(), warehouseCodes);
+                add(target.getWarehouseCode(), warehouseCodes); add(target.getWarehouseId(), warehouseIds);
+                add(target.getSiteCode(), siteCodes); add(target.getSiteId(), siteIds);
+                add(target.getId(), targetTransactionIds);
+            }
+        });
+        if (ObjectUtils.isNotEmpty(targetTransactionIds)) {
+            lotTransactionRepo.findAllByCompanyIdAndIdIn(
+                            context.getCompanyId(), targetTransactionIds)
+                    .forEach(entity -> response.getLotTransactionDTOMap().put(
+                            entity.getId(), MapperUtils.copy(entity, new LotTransactionDTO())));
+        }
+
+        Map<String, ItemDTO> items = new HashMap<>(itemClient.getMapByCodes(context, itemCodes));
+        itemClient.getMapByIds(context, itemIds).values()
+                .forEach(item -> items.putIfAbsent(item.getCode(), item));
+        response.setItemDTOMap(items);
+
+        Map<String, LotMasterDTO> lots = lotMasterRepo
+                .findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)
+                .map(entity -> MapperUtils.copy(entity, new LotMasterDTO()))
+                .collect(Collectors.toMap(LotMasterDTO::getCode, Function.identity(), (a, b) -> a));
+        lotMasterRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds).stream()
+                .map(entity -> MapperUtils.copy(entity, new LotMasterDTO()))
+                .forEach(lot -> lots.putIfAbsent(lot.getCode(), lot));
+        lots.values().forEach(lot -> {
+            add(lot.getLocationCode(), locationCodes); add(lot.getLocationId(), locationIds);
+            add(lot.getWarehouseCode(), warehouseCodes); add(lot.getSiteCode(), siteCodes);
+        });
+        response.setLotMasterDTOMap(lots);
+        response.setLotMasterDTOs(new ArrayList<>(lots.values()));
+
+        Map<String, WarehouseLocationDTO> locations =
+                new HashMap<>(warehouseLocationService.getByCodes(context, locationCodes));
+        warehouseLocationService.getMapByIds(context, locationIds).values()
+                .forEach(location -> locations.putIfAbsent(location.getCode(), location));
+        locations.values().forEach(location -> {
+            add(location.getWarehouseCode(), warehouseCodes); add(location.getSiteCode(), siteCodes);
+        });
+        response.setWarehouseLocationDTOMap(locations);
+
+        Map<String, WarehouseDTO> warehouses =
+                new HashMap<>(warehouseService.getMapByCodes(context, warehouseCodes));
+        warehouseService.getMapByIds(context, warehouseIds).values()
+                .forEach(warehouse -> warehouses.putIfAbsent(warehouse.getCode(), warehouse));
+        warehouses.values().forEach(warehouse -> add(warehouse.getSiteCode(), siteCodes));
+        response.setWarehouseDTOMap(warehouses);
+
+        Map<String, SiteDTO> sites = new HashMap<>(siteClient.getMapByCodes(context, siteCodes));
+        siteClient.getMapByIds(context, siteIds).values()
+                .forEach(site -> sites.putIfAbsent(site.getCode(), site));
+        response.setSiteDTOMap(sites);
+    }
+
+    @Override
+    protected void persistAll(
+            RequestContext context, InvHeader header,
+            RefTransactionResponse response, Set<Long> deleteIds
+    ) {
+        if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L)) {
+            Set<String> refCodes = lotTransactionRepo
+                    .findAllByCompanyIdAndIdIn(context.getCompanyId(), deleteIds).stream()
+                    .map(LotTransaction::getRefCode).filter(ObjectUtils::isNotEmpty)
+                    .collect(Collectors.toSet());
+            if (ObjectUtils.isNotEmpty(refCodes)) {
+                lotTransactionRepo.deleteByCompanyIdAndRefCodeIn(context.getCompanyId(), refCodes);
+            }
         }
 
         DataSource dataSource = null;
         Connection connection = null;
         try {
             dataSource = getDataSource(context);
-            connection = DataSourceUtils.getConnection(dataSource);
+            connection = org.springframework.jdbc.datasource.DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
-
-            if (ObjectUtils.isNotEmpty(deleteIds)) {
-                invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
-            }
-
-            refResponse.getDeleteTransactionIds().addAll(deleteIds);
-            if (ObjectUtils.isNotEmpty(refResponse.getDeleteTransactionIds())) {
-                lotTransactionCustomRepo.deleteByTransactionIds(connection, context,
-                        refResponse.getDeleteTransactionIds());
-                invAccountingCustomRepo.deleteByTransactionIds(connection, context,
-                        refResponse.getDeleteTransactionIds());
-            }
-
-            if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
-                invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
-            }
-
-            if (ObjectUtils.isNotEmpty(lotTransactionDTOs)) {
-                lotTransactionCustomRepo.processSaveAll(connection, context, lotTransactionDTOs);
-            }
-
+            lotTransactionCustomRepo.processSaveAll(connection, context,
+                    new ArrayList<>(response.getLotTransactionDTOMap().values()));
+            invHeaderCustomRepo.updateAmount(connection, context, header);
             connection.commit();
-        } catch (Exception e) {
-            log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
+        } catch (Exception exception) {
+            throw new BusinessException("1997", exception.getMessage());
         } finally {
-            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
-            DataSourceUtils.releaseConnection(connection, dataSource);
+            org.springframework.jdbc.datasource.DataSourceUtils.releaseConnection(connection, dataSource);
         }
+    }
+
+    private void collect(
+            LotTransactionDTO row, Set<String> itemCodes, Set<Long> itemIds,
+            Set<String> lotCodes, Set<Long> lotIds, Set<String> locationCodes,
+            Set<Long> locationIds, Set<String> warehouseCodes, Set<Long> warehouseIds,
+            Set<String> siteCodes, Set<Long> siteIds
+    ) {
+        add(row.getItemCode(), itemCodes); add(row.getItemId(), itemIds);
+        add(row.getLotCode(), lotCodes); add(row.getLotId(), lotIds);
+        add(row.getLocationCode(), locationCodes); add(row.getLocationId(), locationIds);
+        add(row.getLocationCode(), warehouseCodes);
+        add(row.getWarehouseCode(), warehouseCodes); add(row.getWarehouseId(), warehouseIds);
+        add(row.getSiteCode(), siteCodes); add(row.getSiteId(), siteIds);
+    }
+
+    private static <T> void add(T value, Set<T> set) {
+        com.xdp.inv.utils.MapUtils.add(value, set);
     }
 }

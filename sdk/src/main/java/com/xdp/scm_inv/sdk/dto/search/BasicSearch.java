@@ -42,9 +42,24 @@ public class BasicSearch {
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = DEFAULT_INT;
 
+    @Builder.Default
+    @Schema(description = "ID vật tư / hàng hóa")
+    Long itemId = DEFAULT_LONG;
+
+    @Builder.Default
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode = DEFAULT_STRING;
+
+    @Builder.Default
+    @Schema(description = "ID lô hàng")
+    Long lotId = DEFAULT_LONG;
+
+    @Builder.Default
+    @Schema(description = "Mã lô hàng")
+    String lotCode = DEFAULT_STRING;
+
     @Deprecated
     @Builder.Default
-    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId = DEFAULT_LONG;
 
     @Builder.Default
@@ -55,9 +70,17 @@ public class BasicSearch {
     @Schema(description = "Mã kho")
     String warehouseCode = DEFAULT_STRING;
 
+    @Deprecated
+    @Builder.Default
+    Long warehouseId = DEFAULT_LONG;
+
     @Builder.Default
     @Schema(description = "Mã vị trí kho")
     String locationCode = DEFAULT_STRING;
+
+    @Deprecated
+    @Builder.Default
+    Long locationId = DEFAULT_LONG;
 
     @Builder.Default
     @Schema(description = "Mã định danh (ID)")
@@ -191,8 +214,32 @@ public class BasicSearch {
         this.warehouseCode = ObjectUtils.isEmpty(warehouseCode) ? DEFAULT_STRING : warehouseCode;
     }
 
+    public void setItemId(Long itemId) {
+        this.itemId = ObjectUtils.isEmpty(itemId) ? DEFAULT_LONG : itemId;
+    }
+
+    public void setItemCode(String itemCode) {
+        this.itemCode = ObjectUtils.isEmpty(itemCode) ? DEFAULT_STRING : itemCode;
+    }
+
+    public void setLotId(Long lotId) {
+        this.lotId = ObjectUtils.isEmpty(lotId) ? DEFAULT_LONG : lotId;
+    }
+
+    public void setLotCode(String lotCode) {
+        this.lotCode = ObjectUtils.isEmpty(lotCode) ? DEFAULT_STRING : lotCode;
+    }
+
+    public void setWarehouseId(Long warehouseId) {
+        this.warehouseId = ObjectUtils.isEmpty(warehouseId) ? DEFAULT_LONG : warehouseId;
+    }
+
     public void setLocationCode(String locationCode) {
         this.locationCode = ObjectUtils.isEmpty(locationCode) ? DEFAULT_STRING : locationCode;
+    }
+
+    public void setLocationId(Long locationId) {
+        this.locationId = ObjectUtils.isEmpty(locationId) ? DEFAULT_LONG : locationId;
     }
 
     public void setId(Long id) {

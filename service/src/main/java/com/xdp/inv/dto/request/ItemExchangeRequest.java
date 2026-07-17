@@ -32,9 +32,9 @@ public class ItemExchangeRequest {
     @Schema(description = "Khóa")
     Boolean lock;
 
-    public static ItemExchangeRequest of(ItemExchange item) {
+    public static ItemExchangeRequest of(ItemExchange item, String itemCode) {
         return ItemExchangeRequest.builder()
-                .itemCode(item.getItemCode())
+                .itemCode(itemCode)
                 .fromUnit(item.getFromUnit())
                 .toUnit(item.getToUnit())
                 .rate(item.getRate())

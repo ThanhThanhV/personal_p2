@@ -63,7 +63,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         Set<String> lotCodes = ConcurrentHashMap.newKeySet();
 
         // Gan ID, collect lot codes
-        records.parallelStream().forEach(dto -> {
+        records.stream().forEach(dto -> {
             Long newId = SnowflakeId.getInstance().nextId();
             Long id = Optional.ofNullable(dto.getId()).orElse(newId);
             dto.setCheckId(id);
@@ -91,7 +91,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         refResponse.setLotMasterDTOMap(lotMasterMap);
 
         // Load Warehouse Location and Warehouse details based on locationCodes
-        Set<String> locationCodes = records.parallelStream()
+        Set<String> locationCodes = records.stream()
                 .filter(Objects::nonNull)
                 .map(InvTransactionDTO::getLocationCode)
                 .filter(Objects::nonNull)

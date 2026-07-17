@@ -20,13 +20,14 @@ public interface PricingRunErrorRepo extends BaseRepo<PricingRunError, Long> {
         pre.pricingRunId,
         pre.transactionId,
         pre.description,
-        pre.itemCode,
+        item.code,
         pre.errorMessage,
         it.code,
         ih.transaction,
         ih.transDate
     )
     FROM PricingRunError pre
+    LEFT JOIN Item item ON item.id = pre.itemId
     LEFT JOIN InvTransaction it ON pre.transactionId = it.id
     LEFT JOIN InvHeader ih ON ih.id = it.invHeaderId
     WHERE pre.companyId = :companyId AND pre.pricingRunId = :pricingRunId

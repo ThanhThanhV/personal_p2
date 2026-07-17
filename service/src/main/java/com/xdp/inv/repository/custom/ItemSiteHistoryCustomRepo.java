@@ -33,7 +33,7 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         String textSymbol = "(" + StringUtils.generateSymbolByQuantity(24, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_site_history( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, item_site_id, type, site_code, item_code, inv_header_id, transaction_ids, \n");
+        sql.append("id, item_site_id, type, site_id, item_id, inv_header_id, transaction_ids, \n");
         sql.append("unit, quantity, available, last_cost, average_cost, standard_cost, week, action, command, old_data) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
@@ -45,7 +45,7 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.item_site_history SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                item_site_id = ?, type = ?, site_code = ?, item_code = ?, inv_header_id = ?, transaction_ids = ?, \s
+                item_site_id = ?, type = ?, site_id = ?, item_id = ?, inv_header_id = ?, transaction_ids = ?, \s
                 unit = ?, quantity = ?, available = ?, last_cost = ?, average_cost = ?, standard_cost = ?, action = ?, command = ?, old_data = ?
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -92,8 +92,8 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getItemSiteId());
         preparedStatement.setObject(10, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(12, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(11, dto.getSiteId());
+        preparedStatement.setObject(12, dto.getItemId());
         preparedStatement.setObject(13, dto.getInvHeaderId());
         preparedStatement.setObject(14, toJson(dto.getTransactionIds()));
         preparedStatement.setObject(15, DbSanitizer.clean(dto.getUnit()));
@@ -117,8 +117,8 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getItemSiteId());
         preparedStatement.setObject(6, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(7, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(8, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(7, dto.getSiteId());
+        preparedStatement.setObject(8, dto.getItemId());
         preparedStatement.setObject(9, dto.getInvHeaderId());
         preparedStatement.setObject(10, toJson(dto.getTransactionIds()));
         preparedStatement.setObject(11, DbSanitizer.clean(dto.getUnit()));

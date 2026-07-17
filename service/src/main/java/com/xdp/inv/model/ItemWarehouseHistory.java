@@ -25,23 +25,23 @@ import java.util.Map;
         indexes = {
                 @Index(
                         name = "item_warehouse_history_idx_main",
-                        columnList = "companyId, transDate, siteCode, warehouseCode, itemCode"
+                        columnList = "companyId, transDate, siteId, warehouseId, itemId"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_stock_key",
-                        columnList = "companyId, itemCode, siteCode, warehouseCode, locationCode"
+                        columnList = "companyId, itemId, siteId, warehouseId, locationId"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_item",
-                        columnList = "companyId, itemCode, transDate"
+                        columnList = "companyId, itemId, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_warehouse",
-                        columnList = "companyId, warehouseCode, transDate"
+                        columnList = "companyId, warehouseId, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_location",
-                        columnList = "companyId, warehouseCode, locationCode, transDate"
+                        columnList = "companyId, warehouseId, locationId, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_header",
@@ -77,15 +77,18 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     String type; // Type tu lot (available, po, so, etc.)
 
-    String warehouseCode;
+    @Column(nullable = false)
+    Long warehouseId;
 
-    String locationCode;
+    Long locationId;
 
     String locationType;
 
-    String siteCode;
+    @Column(nullable = false)
+    Long siteId;
 
-    String itemCode;
+    @Column(nullable = false)
+    Long itemId;
 
     Long invHeaderId;
 

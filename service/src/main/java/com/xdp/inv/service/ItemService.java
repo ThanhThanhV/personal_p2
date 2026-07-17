@@ -19,6 +19,7 @@ import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -88,6 +89,7 @@ public class ItemService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
+    private final EntityReferenceResolver entityReferenceResolver;
     private final UnitSharedService unitSharedService;
 
     private final ItemClient itemClient;
@@ -144,7 +146,7 @@ public class ItemService {
     }
 
     public List<ItemExchange> createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
-        exchangeRepo.removeAllByItem(item.getCompanyId(), item.getCode());
+        exchangeRepo.removeAllByItem(item.getCompanyId(), item.getId());
         return exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
     }
 
@@ -487,12 +489,14 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
-        return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteCode(), search.getWarehouseCode(), search.getLocationCode(), search.getIds(), search.getKeyword(), pageable);
+        entityReferenceResolver.resolve(context.getCompanyId(), search);
+        return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getLocationId(), search.getIds(), search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
-        return itemRepo.getByWarehouseSuggest(context.getCompanyId(), search.getSiteCode(), search.getWarehouseCode(), search.getIds(), search.getKeyword(), pageable);
+        entityReferenceResolver.resolve(context.getCompanyId(), search);
+        return itemRepo.getByWarehouseSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getIds(), search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
@@ -502,12 +506,14 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context, String warehouseCode, BasicSearch search, Pageable pageable) {
-        return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseCode, search.getKeyword(), pageable);
+        Long warehouseId = entityReferenceResolver.resolveWarehouseId(context.getCompanyId(), warehouseCode);
+        return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
     public List<ItemSuggestResponse> searchItemWarehouseNoPage(RequestContext context, String warehouseCode, BasicSearch search) {
-        return itemRepo.searchItemWarehouseNoPage(context.getCompanyId(), warehouseCode, search.getKeyword());
+        Long warehouseId = entityReferenceResolver.resolveWarehouseId(context.getCompanyId(), warehouseCode);
+        return itemRepo.searchItemWarehouseNoPage(context.getCompanyId(), warehouseId, search.getKeyword());
     }
 
     /*@Transactional(readOnly = true)
@@ -699,8 +705,12 @@ public class ItemService {
 
         Map<String, List<ItemExchange>> existExchangesMap = new HashMap<>();
         if (ObjectUtils.isNotEmpty(itemCodes)) {
-            try (Stream<ItemExchange> stream = exchangeRepo.findActiveByItems(context.getCompanyId(), itemCodes)) {
-                existExchangesMap = stream.collect(Collectors.groupingBy(ItemExchange::getItemCode));
+            Map<Long, String> itemCodeById = existItems.values().stream()
+                    .collect(Collectors.toMap(Item::getId, Item::getCode));
+            try (Stream<ItemExchange> stream = exchangeRepo.findByCompanyIdAndItemIdIn(
+                    context.getCompanyId(), itemCodeById.keySet())) {
+                existExchangesMap = stream.collect(Collectors.groupingBy(
+                        exchange -> itemCodeById.get(exchange.getItemId())));
             }
         }
 
@@ -1500,9 +1510,9 @@ public class ItemService {
         if (itemWarehouses.isEmpty()) {
             return Collections.emptyList();
         }
-        Set<String> itemCodes = itemWarehouses.stream().map(ItemWarehouse::getItemCode).collect(Collectors.toSet());
+        Set<Long> itemIds = itemWarehouses.stream().map(ItemWarehouse::getItemId).collect(Collectors.toSet());
 
-        return itemRepo.findAllByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes);
+        return itemRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), itemIds);
     }
 
 }

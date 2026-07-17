@@ -177,8 +177,8 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 Map<String, WarehouseDTO> warehouseMap = warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes());
                 if (ObjectUtils.isNotEmpty(warehouseMap)) {
                     for (InvHeaderDTO header : headers) {
-                        if (header.getTransactions() != null) {
-                            for (InvTransactionDTO transaction : header.getTransactions()) {
+                        if (ObjectUtils.isNotEmpty(getImportRecords(header))) {
+                            for (BaseTransactionDTO transaction : getImportRecords(header)) {
                                 if (ObjectUtils.isEmpty(transaction.getSiteCode()) && ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
                                     WarehouseDTO wh = warehouseMap.get(transaction.getWarehouseCode());
                                     if (wh != null) {
@@ -222,22 +222,22 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
             boolean hasTransactionError = false;
             // Xu ly transactions
-            for (InvTransactionDTO transaction : header.getTransactions()) {
+            for (BaseTransactionDTO transaction : getImportRecords(header)) {
                 // Build du lieu Transaction
-                initTransaction(context, header, transaction);
+                initImportRecord(context, header, transaction);
 
                 // Validate transaction
-                validateTransaction(header, transaction, response, errors);
+                validateImportRecord(header, transaction, response, errors);
                 if (errors.getTransactions().containsKey(transaction.getCheckId())) {
                     hasTransactionError = true;
                     continue;
                 }
 
                 // Xu ly nghiep vu Giao dich
-                processBusinessTransaction(context, header, transaction, response, errors);
+                processImportRecord(context, header, transaction, response, errors);
 
                 // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
-                response.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+                storeImportRecord(response, transaction);
             }
 
             if (hasTransactionError) {
@@ -300,19 +300,51 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setNew(true);
     }
 
-    protected abstract void processBusinessTransaction(
+    protected List<? extends BaseTransactionDTO> getImportRecords(InvHeaderDTO header) {
+        return Optional.ofNullable(header.getTransactions()).orElseGet(List::of);
+    }
+
+    protected void initImportRecord(
+            RequestContext context, InvHeaderDTO header, BaseTransactionDTO record
+    ) {
+        initTransaction(context, header, (InvTransactionDTO) record);
+    }
+
+    protected void validateImportRecord(
+            InvHeaderDTO header, BaseTransactionDTO record,
+            RefTransactionResponse response, ImportErrors errors
+    ) {
+        validateTransaction(header, (InvTransactionDTO) record, response, errors);
+    }
+
+    protected void processImportRecord(
+            RequestContext context, InvHeaderDTO header, BaseTransactionDTO record,
+            RefTransactionResponse response, ImportErrors errors
+    ) {
+        processBusinessTransaction(context, header, (InvTransactionDTO) record, response, errors);
+    }
+
+    protected void storeImportRecord(RefTransactionResponse response, BaseTransactionDTO record) {
+        InvTransactionDTO transaction = (InvTransactionDTO) record;
+        response.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+    }
+
+    protected void processBusinessTransaction(
             RequestContext context,
             InvHeaderDTO header,
             InvTransactionDTO transaction,
             RefTransactionResponse response,
             ImportErrors errors
-    );
+    ) {
+        throw new UnsupportedOperationException("Import record processor is not configured");
+    }
 
     private IdCollector collectAllIds(List<InvHeaderDTO> headers) {
         IdCollector idCollector = new IdCollector();
 
-        List<CompletableFuture<Void>> tasks = headers.stream()
-                .map(header -> CompletableFuture.runAsync(() -> {
+        // IdCollector uses ordinary collections. Mutating one collector from
+        // multiple pool threads may silently lose reference codes under load.
+        headers.forEach(header -> {
                     if (header.getId() == null) {
                         header.setId(SnowflakeId.getInstance().nextId());
                     }
@@ -320,7 +352,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     idCollector.addTransCode(header.getTransCode());
                     idCollector.addDate(header.getTransDate());
 
-                    for (InvTransactionDTO transaction : header.getTransactions()) {
+                    for (BaseTransactionDTO transaction : getImportRecords(header)) {
                         if (transaction.getId() == null) {
                             transaction.setId(SnowflakeId.getInstance().nextId());
                         }
@@ -331,12 +363,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                         idCollector.addSiteCode(transaction.getSiteCode());
                         idCollector.addRefCode(transaction.getRefCode());
                     }
-                }, CPU_POOL))
-                .toList();
-
-        CompletableFuture.allOf(
-                tasks.toArray(new CompletableFuture[0])
-        ).join();
+                });
 
         return idCollector;
     }
@@ -354,20 +381,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     CompletableFuture.supplyAsync(
                             () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Unit Info: ", e);
-                        return new UnitInfo();
-                    });
+                    );
 
             // Lay danh sach du lieu Ky ngan sach
             CompletableFuture<Map<String, PeriodDTO>> periodF =
                     CompletableFuture.supplyAsync(
                             () -> executeErpMdService.getPeriodByMap(context, idCollector.getDates()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Period: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay danh sach du lieu check Dong mo Ky ngan sach
             CompletableFuture<Map<String, CheckPeriodDTO>> checkPeriodF =
@@ -376,20 +397,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
                                     context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
                             ),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Check Period: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay danh sach du lieu Loai giao dich
             CompletableFuture<Map<String, TransactionTypeDTO>> transactionTypeF =
                     CompletableFuture.supplyAsync(
                             () -> supportService.getTransactionTypeMap(context, idCollector.getTransCodes()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Transaction Type: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay danh sach du lieu Item
             Set<String> filterItemCodes = idCollector.getItemCodes();
@@ -397,20 +412,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     CompletableFuture.supplyAsync(
                             () -> itemClient.getMapByCodes(context, filterItemCodes),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Item: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay danh sach du lieu Site
             CompletableFuture<Map<String, SiteDTO>> siteF =
                     CompletableFuture.supplyAsync(
                             () -> siteClient.getMapByCodes(context, idCollector.getSiteCodes()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Site: ", e);
-                        return Map.of();
-                    });
+                    );
 
             // Lay du lieu Item Warehouse
             CompletableFuture<Map<String, WarehouseDTO>> warehouseF =
@@ -418,10 +427,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                             ? CompletableFuture.supplyAsync(
                             () -> warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes()),
                             IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Warehouse: ", e);
-                        return Map.of();
-                    })
+                    )
                             : CompletableFuture.completedFuture(Map.of());
 
             // Cho tat ca
@@ -648,7 +654,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             connection.setAutoCommit(false);
 
             // Luu du lieu Giao dich
-            invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
+            savePrimaryRecords(connection, context, response);
 
             // Luu du lieu Ton kho
             // itemWarehouseCustomRepo.processSaveAll(connection, context, itemWarehouseDTOs);
@@ -672,6 +678,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         // Luu InvHeader
         invHeaderRepo.updateTotalAmount(context.getCompanyId(), response.getHeaderIds());
+    }
+
+    protected void savePrimaryRecords(
+            Connection connection, RequestContext context, RefTransactionResponse response
+    ) {
+        List<InvTransactionDTO> records = new ArrayList<>(response.getInvTransactionDTOMap().values());
+        invTransactionCustomRepo.processSaveAll(connection, context, records);
     }
 
     protected abstract void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response);

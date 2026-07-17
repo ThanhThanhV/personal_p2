@@ -20,77 +20,92 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
     /**
      * Tìm kiếm InvStatistic theo companyId và các điều kiện lọc
      */
-    @Query("""
+    @Query(value = """
                 SELECT DISTINCT
                     ia.id AS id,
                     ia.code AS code,
                     ia.name AS name,
                     ia.period AS period,
-                    ia.fromDate AS fromDate,
-                    ia.toDate AS toDate,
-                    ia.warehouseCode AS warehouseCode,
-                    ia.siteCode AS siteCode,
+                    ia.from_date AS fromDate,
+                    ia.to_date AS toDate,
+                    warehouse.code AS warehouseCode,
+                    site.code AS siteCode,
                     ia.purpose AS purpose,
                     ia.description AS description,
-                    i.involveId AS involveId,
-                    ia.responsibleId AS responsibleId,
+                    i.involve_id AS involveId,
+                    ia.responsible_id AS responsibleId,
                     ia.state AS state,
                     ia.status AS status,
-                    ia.createBy AS createBy,
-                    ia.createDate AS createDate,
-                    ia.updateBy AS updateBy,
-                    ia.modifiedDate AS modifiedDate
-                FROM InvAudit ia
-                LEFT JOIN Involve i ON i.entityCode = ia.siteCode AND i.role = 'admin'
-                WHERE ia.companyId = :cid
+                    ia.create_by AS createBy,
+                    ia.create_date AS createDate,
+                    ia.update_by AS updateBy,
+                    ia.modified_date AS modifiedDate
+                FROM {h-schema}inv_audit ia
+                INNER JOIN {h-schema}site site ON site.id = ia.site_id
+                INNER JOIN {h-schema}warehouse warehouse ON warehouse.id = ia.warehouse_id
+                LEFT JOIN {h-schema}involve i ON i.entity_id = ia.site_id
+                    AND i.entity = 'Site'
+                    AND i.company_id = ia.company_id
+                    AND i.role = 'admin'
+                WHERE ia.company_id = :cid
                   AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))
-                  AND (CAST(:fromDate AS timestamp) IS NULL OR ia.fromDate >= :fromDate)
-                  AND (CAST(:toDate AS timestamp) IS NULL OR ia.toDate <= :toDate)
-                  AND ('#' = :siteCode OR ia.siteCode = :siteCode)
-                  AND ('#' = :warehouseCode OR ia.warehouseCode = :warehouseCode)
-                  AND ('#' IN :creators OR ia.createBy IN :creators)
+                  AND (CAST(:fromDate AS timestamp) IS NULL OR ia.from_date >= :fromDate)
+                  AND (CAST(:toDate AS timestamp) IS NULL OR ia.to_date <= :toDate)
+                  AND (-1 = :siteId OR ia.site_id = :siteId)
+                  AND (-1 = :warehouseId OR ia.warehouse_id = :warehouseId)
+                  AND ('#' IN (:creators) OR ia.create_by IN (:creators))
                   AND (-1 = :status OR ia.status = :status)
                   AND (
                        (EXISTS (
                             SELECT 1
-                            FROM Involve i
-                            JOIN Site s ON s.code = i.entityCode
-                            WHERE i.companyId = :cid
+                            FROM {h-schema}involve i
+                            JOIN {h-schema}site s ON s.id = i.entity_id
+                            WHERE i.company_id = :cid
                             	AND i.entity = 'Site'
-                            	AND (s.code = ia.siteCode)
-                            	AND i.involveId = :uid
+                                AND s.id = ia.site_id
+                                AND i.involve_id = :uid
                             	AND (
                             		i.role = 'admin'
                             		OR (
                             			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND ia.createBy = :uid)
+                                            (s.permission = 'READ_ONLY' AND ia.create_by = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
                             	)
                             )
                        )
-                       OR (ia.createBy = :uid)
+                       OR (ia.create_by = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ia.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ia.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid)
+                                AND wi.involve_id = :uid)
+                       )
+                       OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ia.id
+                              AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
                        )
                 )
-                ORDER BY ia.createDate DESC
-            """)
+                ORDER BY ia.create_date DESC
+            """, nativeQuery = true)
     Page<InvAuditResponse> search(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("code") String code,
-            @Param("siteCode") String siteCode,
-            @Param("warehouseCode") String warehouseCode,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
@@ -99,63 +114,84 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             Pageable pageable
     );
 
-    @Query("""
+    @Query(value = """
                 SELECT DISTINCT
                     ia.id AS id,
                     ia.code AS code,
                     ia.name AS name,
                     ia.period AS period,
-                    ia.fromDate AS fromDate,
-                    ia.toDate AS toDate,
-                    ia.warehouseCode AS warehouseCode,
-                    ia.siteCode AS siteCode,
+                    ia.from_date AS fromDate,
+                    ia.to_date AS toDate,
+                    warehouse.code AS warehouseCode,
+                    site.code AS siteCode,
                     ia.purpose AS purpose,
                     ia.description AS description,
-                    i.involveId AS involveId,
-                    ia.responsibleId AS responsibleId,
+                    i.involve_id AS involveId,
+                    ia.responsible_id AS responsibleId,
                     ia.state AS state,
                     ia.status AS status,
-                    ia.createBy AS createBy,
-                    ia.createDate AS createDate,
-                    ia.updateBy AS updateBy,
-                    ia.modifiedDate AS modifiedDate
-                FROM InvAudit ia
-                LEFT JOIN Involve i ON i.entityCode = ia.siteCode AND i.role = 'admin'
-                WHERE ia.companyId = :cid
+                    ia.create_by AS createBy,
+                    ia.create_date AS createDate,
+                    ia.update_by AS updateBy,
+                    ia.modified_date AS modifiedDate
+                FROM {h-schema}inv_audit ia
+                INNER JOIN {h-schema}site site ON site.id = ia.site_id
+                INNER JOIN {h-schema}warehouse warehouse ON warehouse.id = ia.warehouse_id
+                LEFT JOIN {h-schema}involve i ON i.entity_id = ia.site_id
+                    AND i.entity = 'Site'
+                    AND i.company_id = ia.company_id
+                    AND i.role = 'admin'
+                WHERE ia.company_id = :cid
                   AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))
-                  AND (CAST(:fromDate AS timestamp) IS NULL OR ia.fromDate >= :fromDate)
-                  AND (CAST(:toDate AS timestamp) IS NULL OR ia.toDate <= :toDate)
-                  AND ('#' = :siteCode OR ia.siteCode = :siteCode)
-                  AND ('#' = :warehouseCode OR ia.warehouseCode = :warehouseCode)
-                  AND ('#' IN :creators OR ia.createBy IN :creators)
+                  AND (CAST(:fromDate AS timestamp) IS NULL OR ia.from_date >= :fromDate)
+                  AND (CAST(:toDate AS timestamp) IS NULL OR ia.to_date <= :toDate)
+                  AND (-1 = :siteId OR ia.site_id = :siteId)
+                  AND (-1 = :warehouseId OR ia.warehouse_id = :warehouseId)
+                  AND ('#' IN (:creators) OR ia.create_by IN (:creators))
                   AND (-1 = :status OR ia.status = :status)
                   AND (
-                  (:statusWork = 0 AND ia.createBy = :uid)
+                  (:statusWork = 0 AND ia.create_by = :uid)
                    OR (:statusWork IN (1, 2)
-                    AND EXISTS (
+                    AND (
+                    EXISTS (
                         SELECT 1
-                        FROM WorkflowTask wt
-                        INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                        WHERE wt.rootId = ia.id
-                            AND wi.involveType = 'user'
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        WHERE wt.root_id = ia.id
+                            AND wi.involve_type = 'user'
                             AND wi.role = 'responsible'
-                            AND wi.involveId = :uid
+                            AND wi.involve_id = :uid
                             AND (
-                                (:statusWork = 1 AND wt.status = 0)
-                                OR (:statusWork = 2 AND wt.status IN (1, 3))
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
+                            )
+                        )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = ia.id
+                            AND wi.involve_type = 'group'
+                            AND wi.role = 'responsible'
+                            AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                            AND (
+                                (:statusWork = 1 AND wt.status IN (0, 1))
+                                OR (:statusWork = 2 AND wt.status IN (2, 3))
                             )
                         )
                     )
+                    )
                  )
-                ORDER BY ia.createDate DESC
-            """)
+                ORDER BY ia.create_date DESC
+            """, nativeQuery = true)
     Page<InvAuditResponse> searchWithTask(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("code") String code,
-            @Param("siteCode") String siteCode,
-            @Param("warehouseCode") String warehouseCode,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
@@ -165,71 +201,96 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             Pageable pageable
     );
 
-    @Query("""
+    @Query(value = """
                 SELECT
                     COUNT(ia.id) AS countAll,
-                    SUM(
-                        CASE WHEN EXISTS (
+                    COALESCE(SUM(
+                        CASE WHEN (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ia.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ia.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid
-                                AND wt.status = 0
-                        ) THEN 1 ELSE 0 END
-                    ) AS countPending,
-                    SUM(
-                        CASE WHEN EXISTS (
+                                AND wi.involve_id = :uid
+                                AND wt.status IN (0, 1)
+                        ) OR EXISTS (
+                            SELECT 1 FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ia.id AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                              AND wt.status IN (0, 1)
+                        )) THEN 1 ELSE 0 END
+                    ), 0) AS countPending,
+                    COALESCE(SUM(
+                        CASE WHEN (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ia.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ia.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid
-                                AND wt.status IN (1, 3)
-                        ) THEN 1 ELSE 0 END
-                    ) AS countApproved,
-                    SUM(
-                        CASE WHEN ia.createBy = :uid THEN 1 ELSE 0 END
-                    ) AS countRequest
+                                AND wi.involve_id = :uid
+                                AND wt.status IN (2, 3)
+                        ) OR EXISTS (
+                            SELECT 1 FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = ia.id AND wi.involve_type = 'group'
+                              AND wi.role = 'responsible'
+                              AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                              AND wt.status IN (2, 3)
+                        )) THEN 1 ELSE 0 END
+                    ), 0) AS countApproved,
+                    COALESCE(SUM(
+                        CASE WHEN ia.create_by = :uid THEN 1 ELSE 0 END
+                    ), 0) AS countRequest
 
-                FROM InvAudit ia
-                WHERE ia.companyId = :cid
+                FROM {h-schema}inv_audit ia
+                WHERE ia.company_id = :cid
                    AND (
                        (EXISTS (
                             SELECT 1
-                            FROM Involve i
-                            JOIN Site s ON s.code = i.entityCode
-                            WHERE i.companyId = :cid
+                            FROM {h-schema}involve i
+                            JOIN {h-schema}site s ON s.id = i.entity_id
+                            WHERE i.company_id = :cid
                             	AND i.entity = 'Site'
-                            	AND (i.entityCode = ia.siteCode)
-                            	AND i.involveId = :uid
+                                AND (s.id = ia.site_id)
+                                AND i.involve_id = :uid
                             	AND (
                             		i.role = 'admin'
                             		OR (
                             			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND ia.createBy = :uid)
+                                            (s.permission = 'READ_ONLY' AND ia.create_by = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
                             	)
                             )
                        )
-                       OR (ia.createBy = :uid)
+                       OR (ia.create_by = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowTask wt
-                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                            WHERE wt.rootId = ia.id
-                                AND wi.involveType = 'user'
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = ia.id
+                                AND wi.involve_type = 'user'
                                 AND wi.role = 'responsible'
-                                AND wi.involveId = :uid)
-                   ))
-            """)
+                                AND wi.involve_id = :uid)
+                   )
+                   OR EXISTS (
+                        SELECT 1 FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = ia.id AND wi.involve_type = 'group'
+                          AND wi.role = 'responsible'
+                          AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                   )
+                   )
+            """, nativeQuery = true)
     TaskCountResponse countTaskSummary(
             @Param("cid") Long cid,
             @Param("uid") String uid
@@ -258,22 +319,35 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             """)
     Optional<InvAudit> findByCompanyIdAndId(Long cid, Long id);
 
-    @Query("""
+    @Query(value = """
             SELECT COUNT(ia.id)
-            FROM InvAudit ia
-            WHERE ia.companyId = :cid
+            FROM {h-schema}inv_audit ia
+            WHERE ia.company_id = :cid
               AND ia.status = 2
-              AND EXISTS (
+              AND (
+              EXISTS (
                     SELECT 1
-                    FROM WorkflowTask wt
-                    INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
-                    WHERE wt.rootId = ia.id
-                      AND wi.involveType = 'user'
+                    FROM {h-schema}workflow_task wt
+                    INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                    WHERE wt.root_id = ia.id
+                      AND wi.involve_type = 'user'
                       AND wi.role = 'responsible'
-                      AND wi.involveId = :createBy
-                      AND wt.status = 0
+                      AND wi.involve_id = :createBy
+                      AND wt.status IN (0, 1)
               )
-            """)
+              OR EXISTS (
+                    SELECT 1
+                    FROM {h-schema}workflow_task wt
+                    INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                    INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                    WHERE wt.root_id = ia.id
+                      AND wi.involve_type = 'group'
+                      AND wi.role = 'responsible'
+                      AND array_position(wg.involve_ids, :createBy) IS NOT NULL
+                      AND wt.status IN (0, 1)
+              )
+              )
+            """, nativeQuery = true)
     long countPending(Long cid, String createBy);
 
 }

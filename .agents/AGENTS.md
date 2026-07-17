@@ -48,7 +48,8 @@ Dự án được tổ chức thành 2 module Gradle chính:
 > * `siteId` / `siteIds` $\rightarrow$ `siteCode` / `siteCodes`
 > * `warehouseId` / `warehouseIds` $\rightarrow$ `warehouseCode` / `warehouseCodes`
 > * `locationId` / `locationIds` $\rightarrow$ `locationCode` / `locationCodes`
-> * `lotId` / `lotIds` / `lotMasterId` $\rightarrow$ `lotCode` / `lotCodes`
+> * Entity và database chỉ lưu khóa `lotId` / `lot_id`; không sử dụng `lotMasterId` / `lot_master_id`.
+> * DTO vẫn nhận/trả `lotCode`; backend luôn resolve code sang ID trước, chỉ dùng ID đầu vào khi code không được truyền.
 >
 > Các truy vấn JPA/JPQL và custom repositories đã được cập nhật để thực hiện JOIN và lọc theo trường `Code` (String) thay vì ID.
 
@@ -100,7 +101,24 @@ Mọi biến động kho đều được tính toán lại khi chứng từ đư
 *   **Đồng bộ SO**: Cập nhật số lượng đã xuất kho thực tế về đơn bán hàng (SO) qua `RefUsageSoProcessor`.
 
 ### C. Điều chuyển (Transfer - `TransferCalculationHandler`)
-*   Điều chuyển nội bộ (`TRN-IN`) thực chất là một cặp giao dịch ghi nhận giảm số lượng ở kho nguồn (Source) và tăng số lượng ở kho đích (Target).
+*   **Cơ chế hoạt động**: Giao dịch điều chuyển thực chất là một cặp biến động giảm tại kho nguồn (Source) và tăng tại kho đích (Target).
+*   **Hỗ trợ số lượng tùy ý (Một phần hoặc Toàn bộ)**:
+    1.  **Kiểm tra tính khả dụng**: Hệ thống kiểm tra lượng cần chuyển `transferQty` với lượng sẵn có của lô hàng tại kho nguồn (`sourceDTO.available`). Nếu không đủ, hệ thống sẽ báo lỗi `lot_transaction_validate_insufficient_availability`.
+    2.  **Khấu trừ nguồn**: Giảm đúng `transferQty` khỏi `available` và `quantity` của lô hàng tại kho nguồn (`sourceDTO`), tự động chuyển trạng thái lô nguồn thành `INACTIVE` nếu lượng khả dụng bằng 0. Giảm lượng tương ứng tại kho nguồn (`ItemWarehouse` nguồn).
+    3.  **Tăng nhận tại đích**: Cộng thêm đúng `transferQty` vào `available` và `quantity` của lô hàng tại kho đích (`targetDTO`). Nếu lô hàng chưa từng tồn tại ở kho đích, hệ thống sẽ tự động nhân bản thông tin lô và sinh mã ID mới. Tăng lượng tương ứng tại kho đích (`ItemWarehouse` đích).
+    4.  **Tính toán lại Giá trung bình & Lịch sử**:
+        *   Nếu điều chuyển khác Nhà máy (`Site` nguồn khác `Site` đích), hệ thống gọi `processItemSiteWithCostRecalculation` để cập nhật số lượng khả dụng của `item_site` đích và tính toán lại Đơn giá trung bình di động (`averageCost`) của vật tư tại nhà máy đích dựa trên giá trị chuyển đến từ nhà máy nguồn (lấy theo giá trung bình của nhà máy nguồn, hoặc fallback sang đơn giá giao dịch) sử dụng phép chia độ chính xác cao `MathContext.DECIMAL128`.
+        *   Nếu cùng nhà máy (`Site`), hệ thống chỉ thực hiện cộng/trừ số lượng khả dụng ở `item_site` mà không làm thay đổi giá trị trung bình.
+        *   Tạo đầy đủ 2 dòng lịch sử biến động cho mỗi bảng (`lot_history`, `item_warehouse_history`, `item_site_history`): 1 dòng giảm (Command `DECREASE`) ở nguồn và 1 dòng tăng (Command `INCREASE`) ở đích.
+*   **Hỗ trợ điều chuyển vòng**: Nhờ cơ chế trừ/cộng lượng thực tế và ghi nhận lịch sử đầy đủ theo dòng thời gian, hệ thống hỗ trợ tốt các nghiệp vụ điều chuyển đi điều chuyển lại giữa các kho/nhà máy mà không bao giờ bị lệch lũy kế hoặc báo cáo.
+*   **Tự động ánh xạ và bù đắp chéo ID và Code (Cả Luồng Lưu và Import)**:
+    *   Hỗ trợ tiền xử lý tự động giải quyết (pre-resolve) mã vật tư, vị trí kho và số lô từ ID nếu Client/Frontend chỉ truyền ID mà không truyền Code hoặc ngược lại, đảm bảo hệ thống luôn có đủ cả Code và ID.
+    *   Khắc phục lỗi ghi thiếu các trường ID (`siteId`, `warehouseId`, `locationId`) ở các dòng giao dịch đích và giao dịch lô đích (`targetTransaction`, `targetLotTx`), đảm bảo lưu trữ chính xác vào cơ sở dữ liệu.
+*   **Import dữ liệu điều chuyển (`TransferImportHandler`)**:
+    *   Hỗ trợ import dữ liệu chuyển kho hàng loạt thông qua API `/import-data` (TransactionType = `TRN`).
+    *   Tự động phân tích và tải trước (resolve) thông tin của cả vị trí nguồn (`locationCode`) và vị trí đích (`toLocationCode` lấy từ trường `data` hoặc `lotTransactionTransferDTO`).
+    *   Tự động nhân bản và sinh ra cặp giao dịch tương ứng: giao dịch nguồn (`srcTransaction` với `refType = SOURCE`) và giao dịch đích (`targetTransaction` với `refType = TARGET`) liên kết qua một `transferCode` (refCode) duy nhất.
+    *   Xác thực số lượng lớn hơn 0 và kiểm tra số lô ở vị trí nguồn phải đủ lượng khả dụng trước khi tạo phiếu.
 
 ### D. Kiểm kê & Điều chỉnh (Adjustment - `AdjustCalculationHandler`)
 *   Xử lý chênh lệch kiểm kê:
@@ -121,6 +139,18 @@ Mọi biến động kho đều được tính toán lại khi chứng từ đư
     4.  **Hủy/Đảo chứng từ (Cancellation/Reversal):**
         *   **Hủy Nhập kho (Cancel GR):** Xóa các bản ghi Serial được tạo từ phiếu nhập gốc khỏi bảng `item_serial` để cho phép tái sử dụng. Ghi lịch sử `DECREASE` (loại `GR_CANCEL`).
         *   **Hủy Xuất kho (Cancel GI):** Khôi phục trạng thái Serial bị xuất từ `OUT_OF_STOCK` về `IN_STOCK` tại vị trí ban đầu. Ghi lịch sử `INCREASE` (loại `GI_CANCEL`).
+
+### F. Xóa và Điều chỉnh phiếu xuất kho (GI Migration & Adjustments)
+Hệ thống cung cấp cơ chế di chuyển/sửa lỗi dữ liệu cho các phiếu xuất kho (GI) ở mọi trạng thái:
+1.  **Xóa phiếu xuất kho GI (`/migrate-data/gi/delete`)**:
+    *   Cho phép xóa các phiếu ở trạng thái nháp (5), chờ duyệt (2), từ chối (3), hủy (4).
+    *   Nghiêm cấm xóa phiếu đã phê duyệt (1).
+    *   Với phiếu chờ duyệt (2), hệ thống thực hiện hoàn lại lượng hàng giữ chỗ (allocated) trong `ItemWarehouse` trước khi xóa toàn bộ cấu trúc phiếu trong DB (gồm `inv_header`, `inv_transaction`, `lot_transaction`, `inv_accounting`, `item_warehouse_allocation`).
+2.  **Điều chỉnh giao dịch xuất kho GI (`/migrate-data/gi/adjust`)**:
+    *   Hỗ trợ sửa số lượng (`newQuantity`), đơn giá (`newUnitCost`), đổi lô hàng (`newLotId`), hoặc xóa dòng chi tiết (`delete = true`).
+    *   Với phiếu chờ duyệt (2): Tự động tính chênh lệch để cập nhật lại số lượng giữ chỗ và số lượng khả dụng trong `ItemWarehouse`, đồng thời sửa đổi `item_warehouse_allocation`.
+    *   Với phiếu đã duyệt (1): Cập nhật trực tiếp các dòng lịch sử (`lot_history`, `item_warehouse_history`, `item_site_history`), sau đó chạy lại **tuần tự lũy kế (Sequential Recalculation)** cho các master và lịch sử phía sau để đảm bảo tính đồng nhất số dư.
+    *   Đồng bộ ngược lại `ref_usage` ở phân hệ PO và gọi đồng bộ số dư PO qua `syncFromGrHeaderCodes`.
 
 ---
 

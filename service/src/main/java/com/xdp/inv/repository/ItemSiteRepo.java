@@ -15,26 +15,31 @@ import java.util.stream.Stream;
 @Repository
 public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
 
-    @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteCode = :siteCode AND itemSite.itemCode = :itemCode")
+    @Query("SELECT itemSite FROM ItemSite itemSite JOIN Site site ON site.id = itemSite.siteId JOIN Item item ON item.id = itemSite.itemId WHERE itemSite.companyId = :companyId AND site.code = :siteCode AND item.code = :itemCode")
     Optional<ItemSite> findByCompanyIdAndSiteCodeAndItemCode(@Param("companyId") Long companyId,
                                                              @Param("siteCode") String siteCode,
                                                              @Param("itemCode") String itemCode);
 
-    @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteCode = :siteCode AND itemSite.itemCode = :itemCode AND itemSite.unit = :unit")
+    @Query("SELECT itemSite FROM ItemSite itemSite JOIN Site site ON site.id = itemSite.siteId JOIN Item item ON item.id = itemSite.itemId WHERE itemSite.companyId = :companyId AND site.code = :siteCode AND item.code = :itemCode AND itemSite.unit = :unit")
     Optional<ItemSite> findByCompanyIdAndSiteCodeAndItemCodeAndUnit(@Param("companyId") Long companyId,
                                                                     @Param("siteCode") String siteCode,
                                                                     @Param("itemCode") String itemCode,
                                                                     @Param("unit") String unit);
 
-    @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteCode = :siteCode")
+    Optional<ItemSite> findByCompanyIdAndSiteIdAndItemIdAndUnit(
+            Long companyId, Long siteId, Long itemId, String unit);
+
+    @Query("SELECT itemSite FROM ItemSite itemSite JOIN Site site ON site.id = itemSite.siteId WHERE itemSite.companyId = :companyId AND site.code = :siteCode")
     List<ItemSite> findByCompanyIdAndSiteCode(@Param("companyId") Long companyId, @Param("siteCode") String siteCode);
 
     @Query("""
             SELECT is
             FROM ItemSite is
+            JOIN Site site ON site.id = is.siteId
+            JOIN Item item ON item.id = is.itemId
             WHERE is.companyId = :cid
-              AND ('#' IN :siteCodes OR is.siteCode IN :siteCodes)
-              AND (is.itemCode IN :itemCodes)
+              AND ('#' IN :siteCodes OR site.code IN :siteCodes)
+              AND (item.code IN :itemCodes)
               AND is.status = 1
             """)
     Stream<ItemSite> getItemSitesBy(
@@ -43,19 +48,24 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
             @Param("itemCodes") Set<String> itemCodes
     );
 
+    Stream<ItemSite> findByCompanyIdAndItemIdInAndSiteIdIn(
+            Long companyId, Set<Long> itemIds, Set<Long> siteIds
+    );
+
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteDTO(
-                    is.id, is.siteCode, is.itemCode, i.name, is.type, is.unit,
+                    is.id, is.siteId, is.itemId, site.code, i.code, i.name, is.type, is.unit,
                     is.available, is.lastCost, is.averageCost, is.standardCost, is.unitCost, is.description,
                     i.goodsGroupId, i.goodsTypeId,
                     is.companyId, is.createDate, is.createBy, is.modifiedDate,
                     is.updateBy, is.version, is.status
                 )
             FROM ItemSite is
-            LEFT JOIN Item i ON i.code = is.itemCode AND i.companyId = is.companyId
+            LEFT JOIN Item i ON i.id = is.itemId AND i.companyId = is.companyId
+            JOIN Site site ON site.id = is.siteId
             WHERE is.companyId   = :companyId
-              AND ('#' IN :siteCodes       OR is.siteCode       IN :siteCodes)
-              AND ('#' IN :itemCodes       OR is.itemCode       IN :itemCodes)
+              AND ('#' IN :siteCodes       OR site.code IN :siteCodes)
+              AND ('#' IN :itemCodes       OR i.code IN :itemCodes)
               AND (-1L IN :goodsGroupIds OR i.goodsGroupId  IN :goodsGroupIds)
               AND (-1L IN :goodsTypeIds  OR i.goodsTypeId   IN :goodsTypeIds)
               AND is.status = 1

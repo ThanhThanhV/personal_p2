@@ -60,10 +60,10 @@ public class InventoryReportService {
         }
         LocalDateTime start = search.getReportMonth().atStartOfDay();
 
-        List<TransactionRequest> beforeStart = allTransactions.parallelStream()
+        List<TransactionRequest> beforeStart = allTransactions.stream()
                 .filter(t -> t.getTransDate() != null && t.getTransDate().isBefore(start))
                 .collect(Collectors.toList());
-        List<TransactionRequest> afterStart = allTransactions.parallelStream()
+        List<TransactionRequest> afterStart = allTransactions.stream()
                 .filter(t -> t.getTransDate() != null && !t.getTransDate().isBefore(start))
                 .collect(Collectors.toList());
 

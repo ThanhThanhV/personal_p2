@@ -30,7 +30,7 @@ public class WarehouseClient extends AnnotationCacheService<Long, WarehouseDTO> 
 
     @Override
     public String getPrefix() {
-        return "scm:inventory:warehouse";
+        return "scm:inventory:warehouse:v2";
     }
 
     @Override

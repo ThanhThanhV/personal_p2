@@ -5,10 +5,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -22,9 +19,9 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "item_site_idx_item_code", columnList = "companyId, itemCode"),
-        @Index(name = "item_site_idx_site_code", columnList = "companyId, siteCode"),
-        @Index(name = "item_site_idx_item_site_code", columnList = "companyId, itemCode, siteCode"),
+        @Index(name = "item_site_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "item_site_idx_site_id", columnList = "companyId, siteId"),
+        @Index(name = "item_site_idx_item_site_id", columnList = "companyId, itemId, siteId"),
         @Index(name = "item_site_idx_type", columnList = "companyId, type"),
         @Index(name = "item_site_idx_status", columnList = "companyId, status"),
 })
@@ -36,9 +33,11 @@ public class ItemSite extends PersistableEntity<Long> {
     // @IdSnowflake
     Long id;
 
-    String siteCode;
+    @Column(nullable = false)
+    Long siteId;
 
-    String itemCode;
+    @Column(nullable = false)
+    Long itemId;
 
     BigDecimal unitCost;
 
@@ -56,12 +55,12 @@ public class ItemSite extends PersistableEntity<Long> {
 
     String description;
 
-    public static ItemSite of(RequestContext context, String siteCode, String itemCode, String unit) {
+    public static ItemSite of(RequestContext context, Long siteId, Long itemId, String unit) {
         return ItemSite.builder()
                 .companyId(context.getCompanyId())
                 .id(SnowflakeId.getInstance().nextId())
-                .siteCode(siteCode)
-                .itemCode(itemCode)
+                .siteId(siteId)
+                .itemId(itemId)
                 .unit(unit)
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())

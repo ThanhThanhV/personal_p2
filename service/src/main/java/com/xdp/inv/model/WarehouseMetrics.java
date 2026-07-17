@@ -19,9 +19,9 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "warehouse_metrics_site_code_idx", columnList = "companyId, siteCode"),
-        @Index(name = "warehouse_metrics_warehouse_code_idx", columnList = "companyId, warehouseCode"),
-        @Index(name = "warehouse_metrics_item_code_idx", columnList = "companyId, itemCode"),
+        @Index(name = "warehouse_metrics_site_id_idx", columnList = "companyId, siteId"),
+        @Index(name = "warehouse_metrics_warehouse_id_idx", columnList = "companyId, warehouseId"),
+        @Index(name = "warehouse_metrics_item_id_idx", columnList = "companyId, itemId"),
         @Index(name = "warehouse_metrics_period_idx", columnList = "companyId, period"),
         @Index(name = "warehouse_metrics_type_idx", columnList = "companyId, type"),
         @Index(name = "warehouse_metrics_scope_idx", columnList = "companyId, scope"),
@@ -33,17 +33,11 @@ public class WarehouseMetrics extends PersistableEntity<Long> {
     @Id
     @IdSnowflake
     Long id;
-    @Deprecated
     private Long siteId;
-    private String siteCode;
 
-    @Deprecated
     private Long warehouseId;
-    private String warehouseCode;
 
-    @Deprecated
     private Long itemId;
-    private String itemCode;
     private String period;
 
     */

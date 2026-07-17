@@ -51,6 +51,9 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Schema(description = "Index")
     Long index;
 
+    @Schema(description = "ID vật tư dùng nội bộ")
+    Long itemId;
+
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
@@ -60,8 +63,14 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Schema(description = "ID vật tư/hàng hóa tài khoản")
     String itemAccountId;
 
+    @Schema(description = "ID nhà máy/chi nhánh dùng nội bộ")
+    Long siteId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
+
+    @Schema(description = "ID kho dùng nội bộ")
+    Long warehouseId;
 
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
@@ -82,6 +91,9 @@ public class LotMasterDTO extends XDPBaseDTO {
     )*/
     @Schema(description = "Ngày hết hạn giao dịch")
     Instant expiredDate;
+
+    @Schema(description = "ID vị trí kho dùng nội bộ")
+    Long locationId;
 
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;
@@ -295,28 +307,22 @@ public class LotMasterDTO extends XDPBaseDTO {
     public String buildKeyLotMaster(LotMasterDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
         );
     }
 
     public String buildKeyItemWarehouse(LotMasterDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
         );
     }
 
     public String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {
         // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), "0")
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
 }

@@ -158,6 +158,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
     Map<String, Object> data;
 
     @Builder.Default
+    @Schema(description = "Cấu hình quy trình phê duyệt")
     Map<String, Object> workflowConfig = new HashMap<>();
 
     // Danh sach du lieu giao dich

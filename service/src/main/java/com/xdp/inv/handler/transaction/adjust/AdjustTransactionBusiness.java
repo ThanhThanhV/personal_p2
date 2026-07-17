@@ -6,6 +6,8 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.PackagingResolverService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -53,6 +55,14 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         return StaticContextAccessor.getBean(ItemExchangeService.class);
     }
 
+    protected PackagingResolverService packagingResolverService() {
+        return StaticContextAccessor.getBean(PackagingResolverService.class);
+    }
+
+    protected EntityReferenceResolver entityReferenceResolver() {
+        return StaticContextAccessor.getBean(EntityReferenceResolver.class);
+    }
+
     @Override
     protected void processRecord(
             RequestContext context,
@@ -82,10 +92,18 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
 
+        ApplicationConstants.ValidationCode packagingError =
+                packagingResolverService().resolve(context, header.getTransaction(), record);
+        if (packagingError != null) {
+            handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId", packagingError);
+            return;
+        }
+
         boolean ignoreUpdateLot = false;
 
         // Resolve location and warehouse
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
+        entityReferenceResolver().resolve(record, refResponse);
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
