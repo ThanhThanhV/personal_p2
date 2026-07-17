@@ -9,6 +9,7 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -166,6 +167,8 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         if (ObjectUtils.isNotEmpty(infoMessages)) {
             return infoMessages;
         }
+
+        ValidateUtils.normalizeStorageForPersistence(refResponse);
 
         // 7, Luu batch toan bo du lieu
         persistAll(context, invHeader, refResponse, deleteIds);

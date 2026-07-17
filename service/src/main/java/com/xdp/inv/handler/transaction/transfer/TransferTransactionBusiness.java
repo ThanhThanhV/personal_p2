@@ -106,16 +106,25 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         applyStorage(request, sourceStorage);
         applyStorage(requestedTarget, targetStorage);
 
-        WarehouseLocationDTO sourceLocation = resolve(
-                request.getLocationCode(), request.getLocationId(),
-                refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
-        if (sourceLocation == null) {
-            sourceLocation = resolve(lot.getLocationCode(), lot.getLocationId(),
-                    refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
+        if (!matchesLotSource(request, item, lot)) {
+            handleInfoMessages(showError, infoMessages, checkId, "location",
+                    ApplicationConstants.ValidationCode.invalid_request);
+            return;
         }
-        WarehouseLocationDTO targetLocation = resolve(
-                requestedTarget.getLocationCode(), requestedTarget.getLocationId(),
-                refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
+        if (sameStorage(request, requestedTarget)) {
+            handleInfoMessages(showError, infoMessages, checkId, "toLocation",
+                    ApplicationConstants.ValidationCode.invalid_request);
+            return;
+        }
+
+        WarehouseLocationDTO sourceLocation = request.getLocationId() == null
+                ? null
+                : resolve(request.getLocationCode(), request.getLocationId(),
+                    refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
+        WarehouseLocationDTO targetLocation = requestedTarget.getLocationId() == null
+                ? null
+                : resolve(requestedTarget.getLocationCode(), requestedTarget.getLocationId(),
+                    refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
 
         String sourceWarehouseCode = ObjectUtils.isNotEmpty(request.getWarehouseCode())
                 ? request.getWarehouseCode() : request.getLocationCode();
@@ -241,6 +250,58 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         target.setLocationCode(source.getLocationCode());
         target.setLocationId(source.getLocationId());
         target.setLocationType(source.getLocationType());
+    }
+
+    private boolean matchesLotSource(
+            LotTransactionDTO source,
+            ItemDTO item,
+            LotMasterDTO lot
+    ) {
+        if (!sameReference(
+                source.getItemId(), item.getId(),
+                source.getItemCode(), item.getCode())) {
+            return false;
+        }
+        if (!sameReference(
+                lot.getItemId(), item.getId(),
+                lot.getItemCode(), item.getCode())) {
+            return false;
+        }
+        if (!sameReference(
+                source.getSiteId(), lot.getSiteId(),
+                source.getSiteCode(), lot.getSiteCode())) {
+            return false;
+        }
+        if (!sameReference(
+                source.getWarehouseId(), lot.getWarehouseId(),
+                source.getWarehouseCode(), lot.getWarehouseCode())) {
+            return false;
+        }
+        return source.getLocationId() == null
+                || sameReference(
+                    source.getLocationId(), lot.getLocationId(),
+                    source.getLocationCode(), lot.getLocationCode());
+    }
+
+    private boolean sameStorage(
+            LotTransactionDTO source,
+            LotTransactionTransferDTO target
+    ) {
+        return sameReference(
+                    source.getWarehouseId(), target.getWarehouseId(),
+                    source.getWarehouseCode(), target.getWarehouseCode())
+                && Objects.equals(source.getLocationId(), target.getLocationId());
+    }
+
+    private boolean sameReference(
+            Long firstId, Long secondId,
+            String firstCode, String secondCode
+    ) {
+        if (firstId != null && secondId != null) {
+            return Objects.equals(firstId, secondId);
+        }
+        return ObjectUtils.isNotEmpty(firstCode)
+                && Objects.equals(firstCode, secondCode);
     }
 
     private record Place(SiteDTO site, WarehouseDTO warehouse, WarehouseLocationDTO location) {

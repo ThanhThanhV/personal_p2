@@ -166,7 +166,9 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
             connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
-            lotTransactionCustomRepo.deleteByRefCodes(connection, context, refCodes);
+            if (ObjectUtils.isNotEmpty(refCodes)) {
+                lotTransactionCustomRepo.deleteByRefCodes(connection, context, refCodes);
+            }
 
             lotTransactionCustomRepo.processSaveAll(connection, context,
                     new ArrayList<>(response.getLotTransactionDTOMap().values()));

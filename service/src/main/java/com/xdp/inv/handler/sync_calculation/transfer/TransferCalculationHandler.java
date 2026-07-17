@@ -139,6 +139,7 @@ public class TransferCalculationHandler
         List<LotTransactionDTO> targetTransactions = lotTransactions.stream()
                 .filter(this::isTargetTransaction)
                 .toList();
+
         Map<String, LotTransactionDTO> targetTransactionByRefCode = targetTransactions.stream()
                 .filter(dto -> ObjectUtils.isNotEmpty(dto.getRefCode()))
                 .collect(Collectors.toMap(
@@ -148,7 +149,7 @@ public class TransferCalculationHandler
                 ));
 
         List<LotTransactionDTO> sourceTransactions = lotTransactions.stream()
-                .filter(dto -> !isTargetTransaction(dto))
+                .filter(this::isSourceTransaction)
                 .toList();
 
         // Helper Xu ly Source va Target
@@ -241,7 +242,7 @@ public class TransferCalculationHandler
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_lot_source, isThrow);
                 return;
             }
-            
+
             BigDecimal transferQty = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
             if (transferQty.compareTo(BigDecimal.ZERO) <= 0) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity, isThrow);
@@ -394,10 +395,17 @@ public class TransferCalculationHandler
         target.setTotalAmount(target.getUnitCost().multiply(target.getAvailable()));
     }
 
+    private boolean isSourceTransaction(LotTransactionDTO dto) {
+        return Objects.equals(
+                ApplicationConstants.TransferType.SOURCE.getValue(),
+                Optional.ofNullable(dto.getRefType()).orElse("").toLowerCase()
+        );
+    }
+
     private boolean isTargetTransaction(LotTransactionDTO dto) {
         return Objects.equals(
                 ApplicationConstants.TransferType.TARGET.getValue(),
-                Optional.ofNullable(dto.getRefType()).orElse("").toLowerCase()
+                Optional.ofNullable(dto.getLotTransactionTransferDTO().getRefType()).orElse("").toLowerCase()
         );
     }
 

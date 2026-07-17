@@ -15,6 +15,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -166,8 +167,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     List<InvTransactionDTO> transactions;
 
     // Danh sach du lieu giao dich lo
+    @Builder.Default
     @Schema(description = "Danh sách giao dịch lô chi tiết")
-    List<LotTransactionDTO> lotTransactionDTOs;
+    List<LotTransactionDTO> lotTransactions = new ArrayList<>();
 
     public Instant getTransDate() {
         return ObjectUtils.isEmpty(transDate)

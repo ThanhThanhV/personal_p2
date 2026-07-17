@@ -128,6 +128,10 @@ public class GrImportHandler extends AbstractImportHandler {
     @Override
     protected void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response) {
         log.info("---> GrImportHandler.saveBatchOtherAll() ---> Init...");
+        if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
+            invAccountingCustomRepo.processSaveAll(
+                    connection, context, response.getInvAccountingDTOs());
+        }
     }
 
 }

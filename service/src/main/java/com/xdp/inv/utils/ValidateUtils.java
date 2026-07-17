@@ -200,23 +200,43 @@ public class ValidateUtils {
     ) {
         String inputLocationCode = record.getLocationCode();
         String inputWarehouseCode = record.getWarehouseCode();
-        WarehouseLocationDTO locationDTO = resolveByIdThenCode(
-                record.getLocationId(), inputLocationCode,
-                refResponse.getWarehouseLocationDTOByIdMap(),
-                refResponse.getWarehouseLocationDTOMap());
+        WarehouseLocationDTO locationDTO = resolveByCodeThenId(
+                inputLocationCode, record.getLocationId(),
+                refResponse.getWarehouseLocationDTOMap(),
+                refResponse.getWarehouseLocationDTOByIdMap());
 
-        WarehouseDTO warehouseDTO = null;
+        boolean hasWarehouseInput = record.getWarehouseId() != null
+                || ObjectUtils.isNotEmpty(inputWarehouseCode);
+        WarehouseDTO requestedWarehouseDTO = resolveByCodeThenId(
+                inputWarehouseCode, record.getWarehouseId(),
+                refResponse.getWarehouseDTOMap(), refResponse.getWarehouseDTOByIdMap());
+        if (hasWarehouseInput && requestedWarehouseDTO == null) {
+            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+            return;
+        }
+
+        WarehouseDTO locationWarehouseDTO = null;
         if (locationDTO != null) {
-            // WarehouseLocation persists warehouseId; prefer that relationship over FE warehouse fields.
-            warehouseDTO = resolveByIdThenCode(
-                    locationDTO.getWarehouseId(), locationDTO.getWarehouseCode(),
-                    refResponse.getWarehouseDTOByIdMap(), refResponse.getWarehouseDTOMap());
+            locationWarehouseDTO = resolveByCodeThenId(
+                    locationDTO.getWarehouseCode(), locationDTO.getWarehouseId(),
+                    refResponse.getWarehouseDTOMap(), refResponse.getWarehouseDTOByIdMap());
         }
-        if (warehouseDTO == null) {
-            warehouseDTO = resolveByIdThenCode(
-                    record.getWarehouseId(), inputWarehouseCode,
-                    refResponse.getWarehouseDTOByIdMap(), refResponse.getWarehouseDTOMap());
+        if (requestedWarehouseDTO != null && locationWarehouseDTO != null) {
+            boolean sameWarehouse =
+                    (requestedWarehouseDTO.getId() != null
+                            && Objects.equals(requestedWarehouseDTO.getId(), locationWarehouseDTO.getId()))
+                    || (ObjectUtils.isNotEmpty(requestedWarehouseDTO.getCode())
+                            && Objects.equals(requestedWarehouseDTO.getCode(), locationWarehouseDTO.getCode()));
+            if (!sameWarehouse) {
+                handleInfoMessages(showError, infoMessages, checkId, fieldName,
+                        ApplicationConstants.ValidationCode.invalid_request);
+                return;
+            }
         }
+
+        WarehouseDTO warehouseDTO = requestedWarehouseDTO != null
+                ? requestedWarehouseDTO : locationWarehouseDTO;
         if (warehouseDTO == null && ObjectUtils.isNotEmpty(inputLocationCode)) {
             warehouseDTO = refResponse.getWarehouseDTOMap().get(inputLocationCode);
         }
@@ -234,15 +254,34 @@ public class ValidateUtils {
 
         String requestedSiteCode = overrideSiteCode != null
                 ? overrideSiteCode : record.getSiteCode();
-        // Warehouse persists siteId; prefer that relationship over FE site fields.
-        SiteDTO siteDTO = resolveByIdThenCode(
-                warehouseDTO.getSiteId(), warehouseDTO.getSiteCode(),
-                refResponse.getSiteDTOByIdMap(), refResponse.getSiteDTOMap());
-        if (siteDTO == null) {
-            siteDTO = resolveByIdThenCode(
-                    record.getSiteId(), requestedSiteCode,
-                    refResponse.getSiteDTOByIdMap(), refResponse.getSiteDTOMap());
+        boolean hasSiteInput = record.getSiteId() != null
+                || ObjectUtils.isNotEmpty(requestedSiteCode);
+        SiteDTO requestedSiteDTO = resolveByCodeThenId(
+                requestedSiteCode, record.getSiteId(),
+                refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
+        if (hasSiteInput && requestedSiteDTO == null) {
+            handleInfoMessages(showError, infoMessages, checkId, "site",
+                    ApplicationConstants.ValidationCode.inv_header_validate_not_found_site);
+            return;
         }
+
+        SiteDTO warehouseSiteDTO = resolveByCodeThenId(
+                warehouseDTO.getSiteCode(), warehouseDTO.getSiteId(),
+                refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
+        if (requestedSiteDTO != null && warehouseSiteDTO != null) {
+            boolean sameSite =
+                    (requestedSiteDTO.getId() != null
+                            && Objects.equals(requestedSiteDTO.getId(), warehouseSiteDTO.getId()))
+                    || (ObjectUtils.isNotEmpty(requestedSiteDTO.getCode())
+                            && Objects.equals(requestedSiteDTO.getCode(), warehouseSiteDTO.getCode()));
+            if (!sameSite) {
+                handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                        ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
+                return;
+            }
+        }
+
+        SiteDTO siteDTO = requestedSiteDTO != null ? requestedSiteDTO : warehouseSiteDTO;
         if (siteDTO == null) {
             handleInfoMessages(showError, infoMessages, checkId, "site",
                     ObjectUtils.isEmpty(requestedSiteCode) && record.getSiteId() == null
@@ -285,7 +324,8 @@ public class ValidateUtils {
 
         if (locationDTO == null
                 || Objects.equals(locationDTO.getCode(), warehouseDTO.getCode())
-                || Objects.equals(locationDTO.getLevel(), 0)) {
+                || locationDTO.getLevel() == null
+                || locationDTO.getLevel() <= 0) {
             handleInfoMessages(showError, infoMessages, checkId, fieldName,
                     ApplicationConstants.ValidationCode.warehouse_location_validate_required);
             return;
@@ -326,13 +366,108 @@ public class ValidateUtils {
         record.setLocationType(locationDTO.getType());
     }
 
-    private static <T> T resolveByIdThenCode(
-            Long id, String code, Map<Long, T> byId, Map<String, T> byCode
+    public static void normalizeStorageForPersistence(RefTransactionResponse references) {
+        if (references == null) return;
+
+        references.getInvTransactionDTOMap().values()
+                .forEach(dto -> normalizeStorageForPersistence(dto, references));
+        references.getLotTransactionDTOMap().values()
+                .forEach(dto -> normalizeStorageForPersistence(dto, references));
+    }
+
+    private static void normalizeStorageForPersistence(
+            BaseTransactionDTO dto, RefTransactionResponse references
     ) {
-        T result = id != null && byId != null ? byId.get(id) : null;
-        return result != null || byCode == null || ObjectUtils.isEmpty(code)
-                ? result
-                : byCode.get(code);
+        StorageReference storage = resolveStorage(
+                dto.getWarehouseCode(), dto.getWarehouseId(),
+                dto.getLocationCode(), dto.getLocationId(), references);
+        if (storage.warehouseId == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        }
+        dto.setWarehouseId(storage.warehouseId);
+        dto.setWarehouseCode(storage.warehouseCode);
+        dto.setLocationId(storage.locationId);
+        if (storage.locationCode != null) dto.setLocationCode(storage.locationCode);
+    }
+
+    private static StorageReference resolveStorage(
+            String warehouseCode, Long warehouseId,
+            String locationCode, Long locationId,
+            RefTransactionResponse references
+    ) {
+        WarehouseLocationDTO location = resolveByCodeThenId(
+                locationCode, locationId,
+                references.getWarehouseLocationDTOMap(),
+                references.getWarehouseLocationDTOByIdMap());
+        WarehouseDTO warehouse = resolveByCodeThenId(
+                warehouseCode, warehouseId,
+                references.getWarehouseDTOMap(), references.getWarehouseDTOByIdMap());
+
+        if (warehouse == null && location != null) {
+            warehouse = resolveByCodeThenId(
+                    location.getWarehouseCode(), location.getWarehouseId(),
+                    references.getWarehouseDTOMap(), references.getWarehouseDTOByIdMap());
+        }
+        if (warehouse == null && ObjectUtils.isNotEmpty(locationCode)) {
+            warehouse = references.getWarehouseDTOMap().get(locationCode);
+        }
+        if (warehouse == null && locationId != null) {
+            warehouse = references.getWarehouseDTOByIdMap().get(locationId);
+        }
+
+        Long resolvedWarehouseId = warehouse != null ? warehouse.getId() : warehouseId;
+        String resolvedWarehouseCode = warehouse != null ? warehouse.getCode() : warehouseCode;
+        if (resolvedWarehouseId == null && location != null) {
+            resolvedWarehouseId = location.getWarehouseId();
+        }
+        if (ObjectUtils.isEmpty(resolvedWarehouseCode) && location != null) {
+            resolvedWarehouseCode = location.getWarehouseCode();
+        }
+
+        boolean realLocation = location != null
+                && location.getId() != null
+                && location.getLevel() != null
+                && location.getLevel() > 0
+                && !Objects.equals(location.getId(), resolvedWarehouseId)
+                && ((resolvedWarehouseId != null
+                        && Objects.equals(location.getWarehouseId(), resolvedWarehouseId))
+                    || (ObjectUtils.isNotEmpty(resolvedWarehouseCode)
+                        && Objects.equals(location.getWarehouseCode(), resolvedWarehouseCode)));
+
+        Long resolvedLocationId = location == null
+                ? (Objects.equals(locationId, resolvedWarehouseId) ? null : locationId)
+                : (realLocation ? location.getId() : null);
+
+        return new StorageReference(
+                resolvedWarehouseId,
+                resolvedWarehouseCode,
+                resolvedLocationId,
+                realLocation ? location.getCode() : locationCode);
+    }
+
+    private static <T> T resolveByCodeThenId(
+            String code, Long id, Map<String, T> byCode, Map<Long, T> byId
+    ) {
+        T result = byCode != null && ObjectUtils.isNotEmpty(code) ? byCode.get(code) : null;
+        return result != null || byId == null || id == null ? result : byId.get(id);
+    }
+
+    private static final class StorageReference {
+        private final Long warehouseId;
+        private final String warehouseCode;
+        private final Long locationId;
+        private final String locationCode;
+
+        private StorageReference(
+                Long warehouseId, String warehouseCode,
+                Long locationId, String locationCode
+        ) {
+            this.warehouseId = warehouseId;
+            this.warehouseCode = warehouseCode;
+            this.locationId = locationId;
+            this.locationCode = locationCode;
+        }
     }
 
 }
