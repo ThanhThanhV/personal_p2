@@ -9,7 +9,9 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.user.share.UserService;
@@ -36,6 +38,7 @@ public class ShiftHandoverReportService {
     private final UnitSharedService unitSharedService;
     private final LotMasterRepo lotMasterRepo;
     private final UserService userService;
+    private final ConfigService configService;
 
     public List<ShiftHandoverReportResponse> generateReport(Long companyId, InventoryReportFilter search, String uid) {
         // 1. Lấy tất cả giao dịch từ các nguồn
@@ -101,12 +104,14 @@ public class ShiftHandoverReportService {
 
         // 7. Tổng hợp (group by) theo các trường không tổng hợp
         Map<String, ShiftHandoverReportResponse> summaryMap = new HashMap<>();
+        int scale = configService.getScale(companyId);
+        int exScale = configService.getExScale(companyId);
         for (ShiftHandoverReportRowRequest row : detailRows) {
             String key = buildGroupKey(row);
             ShiftHandoverReportResponse summary = summaryMap.computeIfAbsent(key, k -> createSummaryFromRow(row));
-            summary.setTotalQuantity(safeAdd(summary.getTotalQuantity(), row.getQuantity()));
-            summary.setTotalUnitCost(safeAdd(summary.getTotalUnitCost(), row.getUnitCost()));
-            summary.setTotalAmount(safeAdd(summary.getTotalAmount(), row.getAmount()));
+            summary.setTotalQuantity(ConfigUtils.scale(safeAdd(summary.getTotalQuantity(), row.getQuantity()), exScale));
+            summary.setTotalUnitCost(ConfigUtils.scale(safeAdd(summary.getTotalUnitCost(), row.getUnitCost()), scale));
+            summary.setTotalAmount(ConfigUtils.scale(safeAdd(summary.getTotalAmount(), row.getAmount()), scale));
         }
 
         // 8. Sắp xếp theo tổng số lượng giảm dần

@@ -12,7 +12,9 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.SiteRepo;
+import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.user.share.UserService;
@@ -39,6 +41,7 @@ public class SlowMovingReportService {
     private final UnitSharedService unitSharedService;
     private final LotMasterRepo lotMasterRepo;
     private final UserService userService;
+    private final ConfigService configService;
 
     public List<SlowMovingResponse> generateReport(Long companyId, InventoryReportFilter search, String uid) {
         // 1. Lấy tất cả giao dịch từ các nguồn
@@ -105,9 +108,20 @@ public class SlowMovingReportService {
         }
 
         // 7. Chuyển đổi từng dòng chi tiết thành response
-        return detailRows.stream()
+        List<SlowMovingResponse> result = detailRows.stream()
                 .map(this::convertToResponse).sorted(Comparator.comparing(SlowMovingResponse::getStorageDays,
                         Comparator.nullsLast(Comparator.reverseOrder()))).collect(Collectors.toList());
+        // normalized response
+        int scale = configService.getScale(companyId);
+        int exScale = configService.getExScale(companyId);
+        for (SlowMovingResponse r : result) {
+            r.setQuantity(ConfigUtils.scale(r.getQuantity(), exScale));
+            r.setUnitCost(ConfigUtils.scale(r.getUnitCost(), scale));
+            r.setAmount(ConfigUtils.scale(r.getAmount(), scale));
+            r.setAvailable(ConfigUtils.scale(r.getAvailable(), exScale));
+        }
+
+        return result;
     }
 
     // ========== CÁC HÀM HỖ TRỢ ==========

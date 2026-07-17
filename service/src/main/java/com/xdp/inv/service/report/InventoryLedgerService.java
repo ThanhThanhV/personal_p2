@@ -7,8 +7,10 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.utils.RowMapperUtils;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.AccessLevel;
@@ -42,6 +44,7 @@ public class InventoryLedgerService {
     final LotMasterRepo lotMasterRepo;
     final ExecuteErpMdService executeErpMdService;
     final UnitSharedService unitSharedService;
+    final ConfigService configService;
 
     Map<String, AccountDTO> accountMap; // lưu để lấy tên tài khoản
 
@@ -109,7 +112,7 @@ public class InventoryLedgerService {
         d.setWarehouseCode(RowMapperUtils.getString(r, 6));
         d.setQuantity(RowMapperUtils.getBigDecimal(r, 7));
         d.setUnitCost(RowMapperUtils.getBigDecimal(r, 8));
-        d.setThanhTien(RowMapperUtils.getBigDecimal(r, 9));
+        d.setAmount(RowMapperUtils.getBigDecimal(r, 9));
         d.setTransactionType(RowMapperUtils.getString(r, 10));
         d.setCredit(RowMapperUtils.getString(r, 11));
         d.setDebit(RowMapperUtils.getString(r, 12));
@@ -190,6 +193,9 @@ public class InventoryLedgerService {
                         (existing, replacement) -> existing
                 ));
 
+        int scale = configService.getScale(cid);
+        int exScale = configService.getExScale(cid);
+
         for (InventoryByAccountResponse r : list) {
             Item item = itemMap.get(r.getItemCode());
             if (item != null) {
@@ -224,6 +230,13 @@ public class InventoryLedgerService {
                     r.setCreditName(r.getCredit()); // fallback
                 }
             }
+
+            // scale value
+            r.setQuantity(ConfigUtils.scale(r.getQuantity(), exScale));
+            r.setUnitCost(ConfigUtils.scale(r.getUnitCost(), scale));
+            r.setAmount(ConfigUtils.scale(r.getAmount(), scale));
+            r.setDebitAmount(ConfigUtils.scale(r.getDebitAmount(), scale));
+            r.setCreditAmount(ConfigUtils.scale(r.getCreditAmount(), scale));
         }
     }
 
@@ -251,7 +264,7 @@ public class InventoryLedgerService {
         for (InventoryByAccountResponse r : list) {
             String groupKey = buildGroupKey(r);
 
-            BigDecimal amount = safe(r.getThanhTien());
+            BigDecimal amount = safe(r.getAmount());
 
             // Credit
             if (r.getCredit() != null) {
@@ -381,7 +394,7 @@ public class InventoryLedgerService {
         BeanUtils.copyProperties(source, clone, "ghiNo", "ghiCo", "quantity", "unitCost", "thanhTien", "accountName");
         clone.setQuantity(source.getQuantity());
         clone.setUnitCost(source.getUnitCost());
-        clone.setThanhTien(source.getThanhTien());
+        clone.setAmount(source.getAmount());
         clone.setDebitAmount(sum.debitAmount.abs());
         clone.setCreditAmount(sum.creditAmount.abs());
 
@@ -410,7 +423,7 @@ public class InventoryLedgerService {
                 } else {
                     existing.setQuantity(existing.getQuantity().add(row.getQuantity()));
                     existing.setUnitCost(existing.getUnitCost().add(row.getUnitCost()));
-                    existing.setThanhTien(existing.getThanhTien().add(row.getThanhTien()));
+                    existing.setAmount(existing.getAmount().add(row.getAmount()));
                     existing.setDebitAmount(existing.getDebitAmount().add(row.getDebitAmount()));
                     existing.setCreditAmount(existing.getCreditAmount().add(row.getCreditAmount()).abs());
                     return existing;

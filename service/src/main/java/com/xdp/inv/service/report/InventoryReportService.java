@@ -11,6 +11,8 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.ConfigService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +39,8 @@ public class InventoryReportService {
     private final SiteRepo siteRepo;
     private final UnitSharedService unitSharedService;
     private final CategoryRepo categoryRepo;
+    private final ConfigService configService;
+
 
     record ItemSiteWarehouseKey(String itemCode, String siteCode, String warehouseCode) {
     }
@@ -77,7 +81,7 @@ public class InventoryReportService {
         Map<String, ItemInfo> itemInfoMap = fetchItemInfoMap(companyId);
 
         List<FullDataRequest> fullDataList = buildFullData(periodMap, openingMap,
-                itemInfoMap, siteNameMap, warehouseNameMap);
+                itemInfoMap, siteNameMap, warehouseNameMap, companyId);
 
         log.info("FullData size: {}", fullDataList.size());
 
@@ -348,7 +352,10 @@ public class InventoryReportService {
                                                 Map<ItemSiteWarehouseKey, OpeningBalanceRequest> openingMap,
                                                 Map<String, ItemInfo> itemInfoMap,
                                                 Map<String, String> siteNameMap,
-                                                Map<String, String> warehouseNameMap) {
+                                                Map<String, String> warehouseNameMap,
+                                                Long cid) {
+        int scale = configService.getScale(cid);
+        int exScale = configService.getExScale(cid);
         List<FullDataRequest> result = new ArrayList<>(periodMap.size());
         for (Map.Entry<PeriodKey, PeriodTransactionRequest> entry : periodMap.entrySet()) {
             PeriodKey key = entry.getKey();
@@ -391,14 +398,14 @@ public class InventoryReportService {
                     .subtract(ob.getSlDcTuDk()).add(ob.getSlDcDenDk())
                     .subtract(ob.getSlTachGiamDk()).add(ob.getSlTachTangDk())
                     .subtract(ob.getSlGopGiamDk()).add(ob.getSlGopTangDk());
-            fd.setSlTonDau(slTonDau.abs());
+            fd.setSlTonDau(ConfigUtils.scale(slTonDau.abs(), exScale));
 
             BigDecimal gtTonDau = ob.getGtNhapDk().subtract(ob.getGtXuatDk())
                     .add(ob.getGtDcTangDk()).subtract(ob.getGtDcGiamDk())
                     .subtract(ob.getGtDcTuDk()).add(ob.getGtDcDenDk())
                     .subtract(ob.getGtTachGiamDk()).add(ob.getGtTachTangDk())
                     .subtract(ob.getGtGopGiamDk()).add(ob.getGtGopTangDk());
-            fd.setGtTonDau(gtTonDau.abs());
+            fd.setGtTonDau(ConfigUtils.scale(gtTonDau.abs(), scale));
 
             // Period inbound
             BigDecimal SlNhapTK = pt.getSlNhapTk()
@@ -407,12 +414,12 @@ public class InventoryReportService {
                     .add(pt.getSlTachTangTk())
                     .add(pt.getSlGopTangTk());
 
-            fd.setSlNhapTk(pt.getSlNhapTk()
+            fd.setSlNhapTk(ConfigUtils.scale(pt.getSlNhapTk()
                     .add(pt.getSlDcTangTk())
                     .add(pt.getSlDcDenTk())
                     .add(pt.getSlTachTangTk())
                     .add(pt.getSlGopTangTk())
-                    .abs());
+                    .abs(), exScale));
 
             BigDecimal GtNhapTK = pt.getGtNhapTk()
                     .add(pt.getGtDcTangTk())
@@ -420,12 +427,12 @@ public class InventoryReportService {
                     .add(pt.getGtTachTangTk())
                     .add(pt.getGtGopTangTk());
 
-            fd.setGtNhapTk(pt.getGtNhapTk()
+            fd.setGtNhapTk(ConfigUtils.scale(pt.getGtNhapTk()
                     .add(pt.getGtDcTangTk())
                     .add(pt.getGtDcDenTk())
                     .add(pt.getGtTachTangTk())
                     .add(pt.getGtGopTangTk())
-                    .abs());
+                    .abs(), scale));
 
             // Period outbound
             BigDecimal SlXuatTK = pt.getSlXuatTk()
@@ -434,12 +441,12 @@ public class InventoryReportService {
                     .add(pt.getSlTachGiamTk())
                     .add(pt.getSlGopGiamTk());
 
-            fd.setSlXuatTk(pt.getSlXuatTk()
+            fd.setSlXuatTk(ConfigUtils.scale(pt.getSlXuatTk()
                     .add(pt.getSlDcGiamTk())
                     .add(pt.getSlDcTuTk())
                     .add(pt.getSlTachGiamTk())
                     .add(pt.getSlGopGiamTk())
-                    .abs());
+                    .abs(), exScale));
 
             BigDecimal GtXuatTK = pt.getGtXuatTk()
                     .add(pt.getGtDcGiamTk())
@@ -447,16 +454,16 @@ public class InventoryReportService {
                     .add(pt.getGtTachGiamTk())
                     .add(pt.getGtGopGiamTk());
 
-            fd.setGtXuatTk(pt.getGtXuatTk()
+            fd.setGtXuatTk(ConfigUtils.scale(pt.getGtXuatTk()
                     .add(pt.getGtDcGiamTk())
                     .add(pt.getGtDcTuTk())
                     .add(pt.getGtTachGiamTk())
                     .add(pt.getGtGopGiamTk())
-                    .abs());
+                    .abs(), scale));
 
             // Closing balance
-            fd.setSlTonCuoi(slTonDau.add(SlNhapTK).add(SlXuatTK));
-            fd.setGtTonCuoi(gtTonDau.add(GtNhapTK).add(GtXuatTK));
+            fd.setSlTonCuoi(ConfigUtils.scale(slTonDau.add(SlNhapTK).add(SlXuatTK), exScale));
+            fd.setGtTonCuoi(ConfigUtils.scale(gtTonDau.add(GtNhapTK).add(GtXuatTK), scale));
 
 
             result.add(fd);
