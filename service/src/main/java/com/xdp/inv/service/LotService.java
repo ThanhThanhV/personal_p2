@@ -152,6 +152,7 @@ public class LotService {
         return lotMasterRepo.search(
                 context.getCompanyId(),
                 context.getRequester(),
+                search.getKeyword(),
                 search.getSiteCodes(),
                 search.getWarehouseCodes(),
                 search.getLocationCode(),
