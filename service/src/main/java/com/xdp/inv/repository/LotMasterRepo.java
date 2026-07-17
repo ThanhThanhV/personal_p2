@@ -207,24 +207,40 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     LEFT JOIN {h-schema}warehouse warehouse ON warehouse.id = lot.warehouse_id
                     LEFT JOIN {h-schema}warehouse_location wl ON wl.id = lot.location_id
                     WHERE lot.company_id = :cid
-                      AND ('#' IN :siteCodes OR site.code IN :siteCodes)
-                      AND ('#' IN :warehouseCodes OR warehouse.code IN :warehouseCodes)
-                      AND ('#' IN :itemCodes OR item.code IN :itemCodes)
-                      AND ('#' = :locationCode OR wl.code = :locationCode)
-                      AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
-                      AND (LOWER(
+                        AND (
+                            LOWER(
+                                 CONCAT(
+                                     COALESCE(lot.code, ''),
+                                     COALESCE(item.code, ''),
+                                     COALESCE(item.name, ''),
+                                     COALESCE(site.code, ''),
+                                     COALESCE(site.name, ''),
+                                     COALESCE(warehouse.code, ''),
+                                     COALESCE(warehouse.name, ''),
+                                     COALESCE(wl.code, ''),
+                                     COALESCE(wl.name, '')
+                                 )
+                            )
+                            LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                        )
+                        AND ('#' IN :siteCodes OR site.code IN :siteCodes)
+                        AND ('#' IN :warehouseCodes OR warehouse.code IN :warehouseCodes)
+                        AND ('#' IN :itemCodes OR item.code IN :itemCodes)
+                        AND ('#' = :locationCode OR wl.code = :locationCode)
+                        AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
+                        AND (LOWER(
                             CONCAT(
                                 COALESCE(item.code, ''),
                                 COALESCE(item.name, '')
                             )
                         ) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
-                      )
-                      AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
-                      AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
-                      AND (:fromUnitCost IS NULL OR :fromUnitCost = -1 OR lot.unit_cost >= :fromUnitCost)
-                      AND (:toUnitCost IS NULL OR :toUnitCost = -1 OR lot.unit_cost <= :toUnitCost)
-                      AND (-1 = :status OR lot.status = :status)
-                      AND (EXISTS (
+                        )
+                        AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
+                        AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
+                        AND (:fromUnitCost IS NULL OR :fromUnitCost = -1 OR lot.unit_cost >= :fromUnitCost)
+                        AND (:toUnitCost IS NULL OR :toUnitCost = -1 OR lot.unit_cost <= :toUnitCost)
+                        AND (-1 = :status OR lot.status = :status)
+                        AND (EXISTS (
                             SELECT 1
                              FROM {h-schema}involve i
                              JOIN {h-schema}site s
@@ -244,8 +260,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                      )
                                    )
                             )
-                      )
-                    ORDER BY lot.create_date DESC
+                        )
+                        ORDER BY lot.create_date DESC
                     """,
             countQuery = """
                     SELECT COUNT(*)

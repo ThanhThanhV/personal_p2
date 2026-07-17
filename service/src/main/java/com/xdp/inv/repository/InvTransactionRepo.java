@@ -713,10 +713,11 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                site.code, warehouse.code, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
                 trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -729,6 +730,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 INNER JOIN Site site ON site.id = trans.siteId
                 INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
                 LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
             WHERE trans.companyId = :cid
               AND trans.id IN :ids
               AND (-1 IN (:ignoreIds) OR trans.id NOT IN (:ignoreIds))
@@ -743,10 +745,11 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                site.code, warehouse.code, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
                 trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -759,6 +762,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             INNER JOIN Site site ON site.id = trans.siteId
             INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
             LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+            LEFT JOIN LotMaster lot ON lot.id = trans.lotId
             WHERE trans.companyId = :cid
               AND (trans.invHeaderId IN :invHeaderIds)
             ORDER BY trans.createDate DESC
@@ -771,10 +775,11 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                site.code, warehouse.code, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
                 trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -787,6 +792,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 INNER JOIN Site site ON site.id = trans.siteId
                 INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
                 LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
             WHERE trans.companyId = :cid
               AND it.status = 1
               AND trans.invHeaderId = :invHeaderId
@@ -802,10 +808,11 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, it.code, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                site.code, warehouse.code, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
                 trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -818,6 +825,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 INNER JOIN Site site ON site.id = trans.siteId
                 INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
                 LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
             WHERE trans.companyId = :cid
               AND (trans.refCode IN :refCodes)
               AND header.status = :status
