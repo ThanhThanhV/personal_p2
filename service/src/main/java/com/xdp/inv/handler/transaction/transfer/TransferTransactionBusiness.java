@@ -81,6 +81,16 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                     ApplicationConstants.ValidationCode.data_not_found);
             return;
         }
+        ItemDTO targetItem = ObjectUtils.isNotEmpty(requestedTarget.getItemCode())
+                || requestedTarget.getItemId() != null
+                ? resolve(requestedTarget.getItemCode(), requestedTarget.getItemId(),
+                    refs.getItemDTOMap(), refs.getItemDTOByIdMap())
+                : item;
+        if (targetItem == null) {
+            handleInfoMessages(showError, infoMessages, checkId, "toItem",
+                    ApplicationConstants.ValidationCode.item_validate_not_found);
+            return;
+        }
 
         if (ObjectUtils.isEmpty(request.getLocationCode())
                 && request.getLocationId() == null) {
@@ -146,15 +156,17 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                 ? request.getRefCode() : "TRANSFER_" + SnowflakeId.getInstance().nextId();
         LotTransactionDTO sourceRow = row(context, header, request, item, lot, source,
                 transferCode, ApplicationConstants.TransferType.SOURCE.getValue());
-        LotTransactionDTO targetRow = row(context, header, request, item, lot, target,
+        LotTransactionDTO targetRow = row(context, header, request, targetItem, lot, target,
                 transferCode, ApplicationConstants.TransferType.TARGET.getValue());
+        targetRow.setUnit(Optional.ofNullable(requestedTarget.getUnit()).orElse(targetItem.getUnit()));
+        targetRow.setUnitBase(targetItem.getUnit());
 
         String requestedTargetLotCode = ObjectUtils.isNotEmpty(requestedTarget.getLotCode())
                 ? requestedTarget.getLotCode()
                 : requestedTarget.getLotId() != null && requestedTarget.getLotId() > 0
                     ? null : lot.getCode();
         LotMasterDTO targetLot = lotService().findTransferTargetLot(
-                context, item.getId(), target.site.getId(), target.warehouse.getId(),
+                context, targetItem.getId(), target.site.getId(), target.warehouse.getId(),
                 target.location == null ? null : target.location.getId(),
                 requestedTargetLotCode, requestedTarget.getLotId());
         targetRow.setLotId(targetLot == null ? 0L : targetLot.getId());
@@ -174,7 +186,7 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         sourceRow.setLotTransactionTransferDTO(LotTransactionTransferDTO.builder()
                 .id(targetRow.getId()).refCode(transferCode)
                 .refType(ApplicationConstants.TransferType.TARGET.getValue())
-                .itemCode(item.getCode()).itemId(item.getId())
+                .itemCode(targetItem.getCode()).itemId(targetItem.getId())
                 .lotCode(targetRow.getLotCode()).lotId(targetRow.getLotId())
                 .siteCode(target.site.getCode()).siteId(target.site.getId())
                 .warehouseCode(target.warehouse.getCode()).warehouseId(target.warehouse.getId())
@@ -202,6 +214,10 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         row.setInvHeaderId(header.getId());
         row.setInvTransactionId(null);
         row.setItemCode(item.getCode()); row.setItemId(item.getId());
+        row.setItemName(item.getName());
+        row.setPricingMethod(item.getPricingMethod());
+        row.setStandardCost(item.getStandardCost());
+        row.setUnitBase(item.getUnit());
         row.setLotCode(lot.getCode()); row.setLotId(lot.getId());
         row.setSiteCode(place.site.getCode()); row.setSiteId(place.site.getId());
         row.setWarehouseCode(place.warehouse.getCode()); row.setWarehouseId(place.warehouse.getId());

@@ -279,6 +279,10 @@ public class TransferCalculationHandler
             if (ObjectUtils.isEmpty(targetDTO)) {
                 // Tao lo dich
                 targetDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
+                targetDTO.setItemId(targetTransactionDTO.getItemId());
+                targetDTO.setItemCode(targetTransactionDTO.getItemCode());
+                targetDTO.setItemName(targetTransactionDTO.getItemName());
+                targetDTO.setUnit(targetTransactionDTO.getUnit());
                 String code = generateCode(context, Map.of(GenCodeType.ITEM.getValue(), targetDTO.getItemCode()));
                 targetDTO.setCode(code);
                 targetDTO.setTransCode(header.getTransCode());
@@ -503,13 +507,24 @@ public class TransferCalculationHandler
         if (ObjectUtils.isEmpty(targetDTO.getLotCode())) {
             targetDTO.setLotCode(sourceDTO.getLotCode());
         }
-        targetDTO.setItemCode(sourceDTO.getItemCode());
-        targetDTO.setItemId(sourceDTO.getItemId());
-        targetDTO.setItemName(sourceDTO.getItemName());
-        targetDTO.setPricingMethod(sourceDTO.getPricingMethod());
-        targetDTO.setUnitBase(sourceDTO.getUnitBase());
-        targetDTO.setStandardCost(sourceDTO.getStandardCost());
-        targetDTO.setUnit(sourceDTO.getUnit());
+        targetDTO.setItemId(Optional.ofNullable(targetDTO.getItemId()).orElse(sourceDTO.getItemId()));
+        boolean sameItem = Objects.equals(sourceDTO.getItemId(), targetDTO.getItemId());
+        if (sameItem) {
+            targetDTO.setItemCode(ObjectUtils.isNotEmpty(targetDTO.getItemCode())
+                    ? targetDTO.getItemCode() : sourceDTO.getItemCode());
+            targetDTO.setItemName(ObjectUtils.isNotEmpty(targetDTO.getItemName())
+                    ? targetDTO.getItemName() : sourceDTO.getItemName());
+            targetDTO.setPricingMethod(ObjectUtils.isNotEmpty(targetDTO.getPricingMethod())
+                    ? targetDTO.getPricingMethod() : sourceDTO.getPricingMethod());
+            targetDTO.setStandardCost(Optional.ofNullable(targetDTO.getStandardCost())
+                    .orElse(sourceDTO.getStandardCost()));
+        }
+        targetDTO.setUnitBase(ObjectUtils.isNotEmpty(targetDTO.getUnitBase())
+                ? targetDTO.getUnitBase()
+                : ObjectUtils.isNotEmpty(targetDTO.getUnit())
+                    ? targetDTO.getUnit() : sourceDTO.getUnitBase());
+        targetDTO.setUnit(ObjectUtils.isNotEmpty(targetDTO.getUnit())
+                ? targetDTO.getUnit() : targetDTO.getUnitBase());
         targetDTO.setQuantity(Optional.ofNullable(targetDTO.getQuantity()).orElse(sourceDTO.getQuantity()));
         targetDTO.setUnitCost(Optional.ofNullable(targetDTO.getUnitCost()).orElse(sourceDTO.getUnitCost()));
     }
@@ -517,8 +532,8 @@ public class TransferCalculationHandler
     private String buildTargetLotTransactionKey(LotTransactionDTO sourceDTO, LotTransactionDTO targetDTO) {
         return StringUtils.buildKey(
                 Optional.ofNullable(targetDTO.getLotId()).orElse(0L),
-                sourceDTO.getUnitBase(),
-                sourceDTO.getItemId(),
+                targetDTO.getUnitBase(),
+                targetDTO.getItemId(),
                 targetDTO.getSiteId(),
                 targetDTO.getWarehouseId(),
                 targetDTO.getLocationId()

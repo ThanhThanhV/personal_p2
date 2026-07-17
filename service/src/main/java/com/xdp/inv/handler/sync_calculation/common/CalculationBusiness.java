@@ -417,10 +417,10 @@ public class CalculationBusiness {
         ItemSiteKey sourceKey = convertItemKey(sourceItemSiteKey);
         ItemSiteKey targetKey = convertItemKey(targetItemSiteKey);
 
-        boolean isDifferentSite = !Objects.equals(sourceKey.siteId, targetKey.siteId);
+        boolean isDifferentPricingBucket = !Objects.equals(sourceKey, targetKey);
 
-        if (isDifferentSite) {
-            // Recalculate average cost for target site
+        if (isDifferentPricingBucket) {
+            // Only the receiving pricing bucket recalculates average cost.
             processItemSiteWithCostRecalculation(
                     context,
                     targetKey,
@@ -433,7 +433,7 @@ public class CalculationBusiness {
                     transactionUnitCost
             );
         } else {
-            // Same site, just increase available quantity
+            // Same pricing bucket: transfer only changes storage quantity.
             processItemSite(
                     context,
                     targetKey,

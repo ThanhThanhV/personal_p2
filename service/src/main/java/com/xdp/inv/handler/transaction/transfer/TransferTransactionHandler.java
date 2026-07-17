@@ -80,6 +80,8 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
                     warehouseCodes, warehouseIds, siteCodes, siteIds);
             LotTransactionTransferDTO target = row.getLotTransactionTransferDTO();
             if (target != null) {
+                add(target.getItemCode(), itemCodes);
+                add(target.getItemId(), itemIds);
                 add(target.getLocationCode(), locationCodes);
                 add(target.getLocationId(), locationIds);
                 add(target.getLocationCode(), warehouseCodes);

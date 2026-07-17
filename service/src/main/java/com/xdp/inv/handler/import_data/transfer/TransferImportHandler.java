@@ -154,6 +154,14 @@ public class TransferImportHandler extends AbstractImportHandler {
             if (transfer == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
             }
+            ItemDTO targetItem = ObjectUtils.isNotEmpty(transfer.getItemCode())
+                    || transfer.getItemId() != null
+                    ? resolve(transfer.getItemCode(), transfer.getItemId(),
+                        refs.getItemDTOMap(), refs.getItemDTOByIdMap())
+                    : item;
+            if (targetItem == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found);
+            }
 
             if (ObjectUtils.isEmpty(request.getLocationCode())
                     && request.getLocationId() == null) {
@@ -224,17 +232,19 @@ public class TransferImportHandler extends AbstractImportHandler {
                     source, transferCode, ApplicationConstants.TransferType.SOURCE.getValue());
             sourceRow.setCheckId(checkId);
 
-            LotTransactionDTO targetRow = canonicalRow(context, header, request, item, lot,
+            LotTransactionDTO targetRow = canonicalRow(context, header, request, targetItem, lot,
                     target, transferCode, ApplicationConstants.TransferType.TARGET.getValue());
             targetRow.setId(Optional.ofNullable(transfer.getId())
                     .orElse(SnowflakeId.getInstance().nextId()));
+            targetRow.setUnit(Optional.ofNullable(transfer.getUnit()).orElse(targetItem.getUnit()));
+            targetRow.setUnitBase(targetItem.getUnit());
 
             String requestedTargetLotCode = ObjectUtils.isNotEmpty(transfer.getLotCode())
                     ? transfer.getLotCode()
                     : transfer.getLotId() != null && transfer.getLotId() > 0
                         ? null : lot.getCode();
             LotMasterDTO targetLot = lotService.findTransferTargetLot(
-                    context, item.getId(), target.site.getId(), target.warehouse.getId(),
+                    context, targetItem.getId(), target.site.getId(), target.warehouse.getId(),
                     target.location == null ? null : target.location.getId(),
                     requestedTargetLotCode, transfer.getLotId());
             targetRow.setLotId(targetLot == null ? 0L : targetLot.getId());
@@ -244,7 +254,7 @@ public class TransferImportHandler extends AbstractImportHandler {
                     .id(targetRow.getId())
                     .refCode(transferCode)
                     .refType(ApplicationConstants.TransferType.TARGET.getValue())
-                    .itemCode(item.getCode()).itemId(item.getId())
+                    .itemCode(targetItem.getCode()).itemId(targetItem.getId())
                     .lotCode(targetRow.getLotCode()).lotId(targetRow.getLotId())
                     .siteCode(target.site.getCode()).siteId(target.site.getId())
                     .warehouseCode(target.warehouse.getCode()).warehouseId(target.warehouse.getId())
@@ -272,6 +282,10 @@ public class TransferImportHandler extends AbstractImportHandler {
         row.setInvTransactionId(null);
         row.setItemCode(item.getCode());
         row.setItemId(item.getId());
+        row.setItemName(item.getName());
+        row.setPricingMethod(item.getPricingMethod());
+        row.setStandardCost(item.getStandardCost());
+        row.setUnitBase(item.getUnit());
         row.setLotCode(lot.getCode());
         row.setLotId(lot.getId());
         row.setSiteCode(place.site.getCode());
@@ -330,6 +344,8 @@ public class TransferImportHandler extends AbstractImportHandler {
             add(row.getSiteId(), siteIds);
             if (row.getLotTransactionTransferDTO() != null) {
                 LotTransactionTransferDTO target = row.getLotTransactionTransferDTO();
+                add(target.getItemCode(), itemCodes);
+                add(target.getItemId(), itemIds);
                 add(target.getLocationCode(), locationCodes);
                 add(target.getLocationId(), locationIds);
                 add(target.getLocationCode(), warehouseCodes);
