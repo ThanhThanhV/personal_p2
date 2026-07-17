@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -110,11 +111,14 @@ public class ItemSiteService {
 
     @Transactional(readOnly = true)
     public Map<String, ItemSiteDTO> getItemSiteDTOByIdsMap(
-            RequestContext context, Set<Long> siteIds, Set<Long> itemIds) {
+            RequestContext context,
+            Set<Long> siteIds, Set<Long> itemIds
+    ) {
         boolean isCompany = configService.isCompany(context);
+        Set<Long> findSiteIds = isCompany ? Set.of(0L) : siteIds;
         try (Stream<ItemSite> stream = itemSiteRepo.findByCompanyIdAndItemIdInAndSiteIdIn(
-                context.getCompanyId(), itemIds, siteIds)) {
-            return stream.map(entity -> com.xdp.lib.utils.MapperUtils.copy(entity, new ItemSiteDTO()))
+                context.getCompanyId(), itemIds, findSiteIds)) {
+            return stream.map(entity -> MapperUtils.copy(entity, new ItemSiteDTO()))
                     .collect(Collectors.toMap(
                             dto -> buildKey(isCompany, dto),
                             Function.identity(),
