@@ -78,13 +78,13 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
                 .collect(Collectors.groupingBy(LotTransactionDTO::getInvHeaderId));
 
         return invHeaderRepo.getByIds(context.getCompanyId(), ids)
-                .peek(header -> header.setLotTransactionDTOs(transactionByHeaderId.getOrDefault(header.getId(), Collections.emptyList())))
+                .peek(header -> header.setLotTransactions(transactionByHeaderId.getOrDefault(header.getId(), Collections.emptyList())))
                 .collect(Collectors.toList());
     }
 
     @Override
     protected List<LotTransactionDTO> getTransactions(InvHeaderDTO header) {
-        return header.getLotTransactionDTOs();
+        return header.getLotTransactions();
     }
 
     @Override

@@ -395,13 +395,19 @@ public class CalculationBusiness {
             List<ItemSiteHistoryDTO> histories,
             BigDecimal transactionUnitCost
     ) {
+        String documentReference = ObjectUtils.isNotEmpty(invHeaderDTO.getCode())
+                ? invHeaderDTO.getCode()
+                : ObjectUtils.isNotEmpty(invHeaderDTO.getDocumentNo())
+                    ? invHeaderDTO.getDocumentNo()
+                    : String.valueOf(invHeaderDTO.getId());
+
         // SOURCE: giam
         processItemSite(
                 context,
                 convertItemKey(sourceItemSiteKey),
                 invHeaderDTO,
                 totalSourceAvailableByMap,
-                "---> CREATE FROM TRANSACTION ---> TRANSFER SOURCE",
+                "Điều chuyển xuất theo phiếu " + documentReference,
                 false,
                 itemSiteDTOByMap,
                 histories
@@ -411,29 +417,29 @@ public class CalculationBusiness {
         ItemSiteKey sourceKey = convertItemKey(sourceItemSiteKey);
         ItemSiteKey targetKey = convertItemKey(targetItemSiteKey);
 
-        boolean isDifferentSite = !Objects.equals(sourceKey.siteId, targetKey.siteId);
+        boolean isDifferentPricingBucket = !Objects.equals(sourceKey, targetKey);
 
-        if (isDifferentSite) {
-            // Recalculate average cost for target site
+        if (isDifferentPricingBucket) {
+            // Only the receiving pricing bucket recalculates average cost.
             processItemSiteWithCostRecalculation(
                     context,
                     targetKey,
                     invHeaderDTO,
                     totalTargetAvailableByMap,
-                    "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET WITH RECALC",
+                    "Điều chuyển nhập và tính lại giá theo phiếu " + documentReference,
                     itemSiteDTOByMap,
                     histories,
                     sourceKey,
                     transactionUnitCost
             );
         } else {
-            // Same site, just increase available quantity
+            // Same pricing bucket: transfer only changes storage quantity.
             processItemSite(
                     context,
                     targetKey,
                     invHeaderDTO,
                     totalTargetAvailableByMap,
-                    "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET",
+                    "Điều chuyển nhập theo phiếu " + documentReference,
                     true,
                     itemSiteDTOByMap,
                     histories
@@ -743,31 +749,43 @@ public class CalculationBusiness {
     public static String buildKeyItemWarehouse(LotMasterDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouse(LotTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouseSource(LotTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouseTarget(
             LotTransactionDTO dto,
-            LotTransactionTransferDTO transferDTO) {
-
+            LotTransactionTransferDTO transferDTO
+    ) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId(), transferDTO.getLocationId()
+                dto.getItemId(),
+                transferDTO.getSiteId(),
+                transferDTO.getWarehouseId(),
+                transferDTO.getLocationId()
         );
     }
 
@@ -775,7 +793,10 @@ public class CalculationBusiness {
         return StringUtils.buildKey(
                 dto.getId(),
                 dto.getUnit(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
@@ -783,7 +804,10 @@ public class CalculationBusiness {
         return StringUtils.buildKey(
                 dto.getLotId(),
                 dto.getUnitBase(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 

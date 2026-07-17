@@ -80,6 +80,8 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
                     warehouseCodes, warehouseIds, siteCodes, siteIds);
             LotTransactionTransferDTO target = row.getLotTransactionTransferDTO();
             if (target != null) {
+                add(target.getItemCode(), itemCodes);
+                add(target.getItemId(), itemIds);
                 add(target.getLocationCode(), locationCodes);
                 add(target.getLocationId(), locationIds);
                 add(target.getLocationCode(), warehouseCodes);
@@ -166,7 +168,9 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
             connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
-            lotTransactionCustomRepo.deleteByRefCodes(connection, context, refCodes);
+            if (ObjectUtils.isNotEmpty(refCodes)) {
+                lotTransactionCustomRepo.deleteByRefCodes(connection, context, refCodes);
+            }
 
             lotTransactionCustomRepo.processSaveAll(connection, context,
                     new ArrayList<>(response.getLotTransactionDTOMap().values()));

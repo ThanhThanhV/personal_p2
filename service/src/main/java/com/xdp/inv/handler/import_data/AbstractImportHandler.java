@@ -47,6 +47,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Supplier;
 
 @Slf4j
 public abstract class AbstractImportHandler implements ImportHandler {
@@ -119,6 +120,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Autowired
     protected ItemClient itemClient;
+
+    @Autowired
+    protected TenantManager tenantManager;
 
     @Autowired
     @Qualifier("ioPool")
@@ -382,56 +386,46 @@ public abstract class AbstractImportHandler implements ImportHandler {
         try {
             // Lay danh sach du lieu Unit Info
             CompletableFuture<UnitInfo> unitInfoF =
-                    CompletableFuture.supplyAsync(
-                            () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()),
-                            IO_POOL
-                    );
+                    loadReferenceAsync(context, "unitInfo",
+                            () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()));
 
             // Lay danh sach du lieu Ky ngan sach
             CompletableFuture<Map<String, PeriodDTO>> periodF =
-                    CompletableFuture.supplyAsync(
-                            () -> executeErpMdService.getPeriodByMap(context, idCollector.getDates()),
-                            IO_POOL
-                    );
+                    loadReferenceAsync(context, "period",
+                            () -> executeErpMdService.getPeriodByMap(
+                                    context, idCollector.getDates()));
 
             // Lay danh sach du lieu check Dong mo Ky ngan sach
             CompletableFuture<Map<String, CheckPeriodDTO>> checkPeriodF =
-                    CompletableFuture.supplyAsync(
+                    loadReferenceAsync(context, "checkPeriod",
                             () -> executeErpMdService.getCheckPeriodByMap(
                                     context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
-                            ),
-                            IO_POOL
-                    );
+                            ));
 
             // Lay danh sach du lieu Loai giao dich
             CompletableFuture<Map<String, TransactionTypeDTO>> transactionTypeF =
-                    CompletableFuture.supplyAsync(
-                            () -> supportService.getTransactionTypeMap(context, idCollector.getTransCodes()),
-                            IO_POOL
-                    );
+                    loadReferenceAsync(context, "transactionType",
+                            () -> supportService.getTransactionTypeMap(
+                                    context, idCollector.getTransCodes()));
 
             // Lay danh sach du lieu Item
             Set<String> filterItemCodes = idCollector.getItemCodes();
             CompletableFuture<Map<String, ItemDTO>> itemF =
-                    CompletableFuture.supplyAsync(
-                            () -> itemClient.getMapByCodes(context, filterItemCodes),
-                            IO_POOL
-                    );
+                    loadReferenceAsync(context, "item",
+                            () -> itemClient.getMapByCodes(context, filterItemCodes));
 
             // Lay danh sach du lieu Site
             CompletableFuture<Map<String, SiteDTO>> siteF =
-                    CompletableFuture.supplyAsync(
-                            () -> siteClient.getMapByCodes(context, idCollector.getSiteCodes()),
-                            IO_POOL
-                    );
+                    loadReferenceAsync(context, "site",
+                            () -> siteClient.getMapByCodes(
+                                    context, idCollector.getSiteCodes()));
 
             // Lay du lieu Item Warehouse
             CompletableFuture<Map<String, WarehouseDTO>> warehouseF =
                     ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())
-                            ? CompletableFuture.supplyAsync(
-                            () -> warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes()),
-                            IO_POOL
-                    )
+                            ? loadReferenceAsync(context, "warehouse",
+                            () -> warehouseClient.getMapByCodes(
+                                    context, idCollector.getWarehouseCodes()))
                             : CompletableFuture.completedFuture(Map.of());
 
             // Cho tat ca
@@ -453,6 +447,22 @@ public abstract class AbstractImportHandler implements ImportHandler {
         } catch (CompletionException e) {
             throw new BusinessException("---> Failed to load reference data", e.getCause());
         }
+    }
+
+    private <T> CompletableFuture<T> loadReferenceAsync(
+            RequestContext context, String referenceName, Supplier<T> supplier
+    ) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                tenantManager.setCurrentTenant(context.getCompanyId().toString());
+                return supplier.get();
+            } catch (Exception exception) {
+                log.error(
+                        "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | error={}",
+                        referenceName, context.getCompanyId(), exception.getMessage(), exception);
+                throw new CompletionException(exception);
+            }
+        }, IO_POOL);
     }
 
     protected void enrichReferences(
@@ -691,7 +701,8 @@ public abstract class AbstractImportHandler implements ImportHandler {
     }
 
     protected void saveBatchAll(RequestContext context, List<InvHeaderDTO> headers, RefTransactionResponse response) {
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
+        ValidateUtils.normalizeStorageForPersistence(response);
+        // List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
         // List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(response.getItemWarehouseDTOMap().values());
 
         //
@@ -707,9 +718,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
             // Luu du lieu Ton kho
             // itemWarehouseCustomRepo.processSaveAll(connection, context, itemWarehouseDTOs);
-
-            // Luu du lieu Tai khoan
-            invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
 
             // Luu du lieu Phieu
             invHeaderCustomRepo.processSaveAll(connection, context, headers);

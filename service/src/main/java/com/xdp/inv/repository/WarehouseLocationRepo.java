@@ -39,6 +39,8 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     List<WarehouseLocation> findByCompanyIdAndParentId(Long companyId, Long parentId);
 
+    boolean existsByCompanyIdAndParentId(Long companyId, Long parentId);
+
     List<WarehouseLocation> findByCompanyIdAndParentIdIsNull(Long companyId);
 
     List<WarehouseLocation> findByCompanyIdAndIsLeafTrue(Long companyId);

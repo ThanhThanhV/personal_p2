@@ -9,6 +9,7 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -167,6 +168,8 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             return infoMessages;
         }
 
+        ValidateUtils.normalizeStorageForPersistence(refResponse);
+
         // 7, Luu batch toan bo du lieu
         persistAll(context, invHeader, refResponse, deleteIds);
 
@@ -256,53 +259,65 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             IdCollector collector,
             RefTransactionResponse response
     ) {
-        Map<String, WarehouseLocationDTO> locations =
-                new HashMap<>(response.getWarehouseLocationDTOMap());
-        locations.putAll(warehouseLocationService.getByCodes(
-                context, collector.getLocationCodes()));
-        warehouseLocationService.getMapByIds(context, collector.getLocationIds())
-                .values().forEach(location -> locations.put(location.getCode(), location));
+        Map<String, WarehouseLocationDTO> locations = new HashMap<>(response.getWarehouseLocationDTOMap());
+        locations.putAll(warehouseLocationService.getByCodes(context, collector.getLocationCodes()));
+
+        warehouseLocationService
+                .getMapByIds(context, collector.getLocationIds())
+                .values()
+                .forEach(location -> locations.put(location.getCode(), location));
         response.setWarehouseLocationDTOMap(locations);
 
         Set<String> warehouseCodes = new HashSet<>(collector.getWarehouseCodes());
         Set<Long> warehouseIds = new HashSet<>(collector.getWarehouseIds());
         warehouseCodes.addAll(collector.getLocationCodes());
         warehouseIds.addAll(collector.getLocationIds());
+
         locations.values().stream()
                 .map(WarehouseLocationDTO::getWarehouseCode)
                 .filter(ObjectUtils::isNotEmpty)
                 .forEach(warehouseCodes::add);
+
         locations.values().stream()
                 .map(WarehouseLocationDTO::getWarehouseId)
                 .filter(Objects::nonNull)
                 .forEach(warehouseIds::add);
 
-        Map<String, WarehouseDTO> warehouses =
-                new HashMap<>(response.getWarehouseDTOMap());
+        Map<String, WarehouseDTO> warehouses = new HashMap<>(response.getWarehouseDTOMap());
         warehouses.putAll(warehouseService.getMapByCodes(context, warehouseCodes));
-        warehouseService.getMapByIds(context, warehouseIds)
-                .values().forEach(warehouse -> warehouses.put(warehouse.getCode(), warehouse));
+
+        warehouseService
+                .getMapByIds(context, warehouseIds)
+                .values()
+                .forEach(warehouse -> warehouses.put(warehouse.getCode(), warehouse));
         response.setWarehouseDTOMap(warehouses);
 
         Set<String> siteCodes = new HashSet<>(collector.getSiteCodes());
         Set<Long> siteIds = new HashSet<>(collector.getSiteIds());
-        warehouses.values().stream()
+        warehouses.values()
+                .stream()
                 .map(WarehouseDTO::getSiteCode)
                 .filter(ObjectUtils::isNotEmpty)
                 .forEach(siteCodes::add);
-        warehouses.values().stream()
+
+        warehouses.values()
+                .stream()
                 .map(WarehouseDTO::getSiteId)
                 .filter(Objects::nonNull)
                 .forEach(siteIds::add);
-        locations.values().stream()
+
+        locations.values()
+                .stream()
                 .map(WarehouseLocationDTO::getSiteCode)
                 .filter(ObjectUtils::isNotEmpty)
                 .forEach(siteCodes::add);
 
         Map<String, SiteDTO> sites = new HashMap<>(response.getSiteDTOMap());
         sites.putAll(siteClient.getMapByCodes(context, siteCodes));
-        siteClient.getMapByIds(context, siteIds)
-                .values().forEach(site -> sites.put(site.getCode(), site));
+        siteClient
+                .getMapByIds(context, siteIds)
+                .values()
+                .forEach(site -> sites.put(site.getCode(), site));
         response.setSiteDTOMap(sites);
     }
 
