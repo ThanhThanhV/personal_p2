@@ -26,6 +26,9 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Tên Kho cha / Kho tổng")
     String warehouseName;
 
+    @Schema(description = "ID nhà máy / chi nhánh dùng nội bộ")
+    Long siteId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
@@ -110,20 +113,28 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
         this.status = status;
     }
 
-    public WarehouseLocationDTO(Long id, String code, String name, String type, String warehouseCode, Long parentId, String parentCode,
-                                String pathCode, String pathName, Integer level, String description,
+    public WarehouseLocationDTO(Long id, String code, String name, String type,
+                                Long warehouseId, String warehouseCode,
+                                Long siteId, String siteCode,
+                                Long parentId, String parentCode,
+                                String pathCode, String pathName, Integer level,
+                                Boolean isLeaf, String description,
                                 Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                 String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.type = type;
+        this.warehouseId = warehouseId;
         this.warehouseCode = warehouseCode;
+        this.siteId = siteId;
+        this.siteCode = siteCode;
         this.parentId = parentId;
         this.parentCode = parentCode;
         this.pathCode = pathCode;
         this.pathName = pathName;
         this.level = level;
+        this.isLeaf = isLeaf;
         this.description = description;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);

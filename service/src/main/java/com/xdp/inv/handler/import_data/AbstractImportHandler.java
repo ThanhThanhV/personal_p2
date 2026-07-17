@@ -162,6 +162,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         // 3. Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
         enrichReferences(context, headers, idCollector, response);
+        completeStorageReferences(context, idCollector, response);
 
         return response;
     }
@@ -358,9 +359,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
                         }
                         transaction.setCheckId(transaction.getId());
                         idCollector.addLocationCode(transaction.getLocationCode());
+                        idCollector.addLocationId(transaction.getLocationId());
                         idCollector.addItemCode(transaction.getItemCode());
                         idCollector.addWarehouseCode(transaction.getWarehouseCode());
+                        idCollector.addWarehouseId(transaction.getWarehouseId());
                         idCollector.addSiteCode(transaction.getSiteCode());
+                        idCollector.addSiteId(transaction.getSiteId());
                         idCollector.addRefCode(transaction.getRefCode());
                     }
                 });
@@ -458,6 +462,57 @@ public abstract class AbstractImportHandler implements ImportHandler {
             RefTransactionResponse response
     ) {
         // Mac dinh trong, child override khi can
+    }
+
+    protected void completeStorageReferences(
+            RequestContext context,
+            IdCollector collector,
+            RefTransactionResponse response
+    ) {
+        Map<String, WarehouseLocationDTO> locations =
+                new HashMap<>(response.getWarehouseLocationDTOMap());
+        locations.putAll(warehouseLocationService.getByCodes(
+                context, collector.getLocationCodes()));
+        warehouseLocationService.getMapByIds(context, collector.getLocationIds())
+                .values().forEach(location -> locations.put(location.getCode(), location));
+        response.setWarehouseLocationDTOMap(locations);
+
+        Set<String> warehouseCodes = new HashSet<>(collector.getWarehouseCodes());
+        Set<Long> warehouseIds = new HashSet<>(collector.getWarehouseIds());
+        warehouseCodes.addAll(collector.getLocationCodes());
+        warehouseIds.addAll(collector.getLocationIds());
+        locations.values().stream()
+                .map(WarehouseLocationDTO::getWarehouseCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .forEach(warehouseCodes::add);
+        locations.values().stream()
+                .map(WarehouseLocationDTO::getWarehouseId)
+                .filter(Objects::nonNull)
+                .forEach(warehouseIds::add);
+
+        Map<String, WarehouseDTO> warehouses =
+                new HashMap<>(response.getWarehouseDTOMap());
+        warehouses.putAll(warehouseService.getMapByCodes(context, warehouseCodes));
+        warehouseService.getMapByIds(context, warehouseIds)
+                .values().forEach(warehouse -> warehouses.put(warehouse.getCode(), warehouse));
+        response.setWarehouseDTOMap(warehouses);
+
+        Set<String> siteCodes = new HashSet<>(collector.getSiteCodes());
+        Set<Long> siteIds = new HashSet<>(collector.getSiteIds());
+        warehouses.values().stream()
+                .map(WarehouseDTO::getSiteCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .forEach(siteCodes::add);
+        warehouses.values().stream()
+                .map(WarehouseDTO::getSiteId)
+                .filter(Objects::nonNull)
+                .forEach(siteIds::add);
+
+        Map<String, SiteDTO> sites = new HashMap<>(response.getSiteDTOMap());
+        sites.putAll(siteClient.getMapByCodes(context, siteCodes));
+        siteClient.getMapByIds(context, siteIds)
+                .values().forEach(site -> sites.put(site.getCode(), site));
+        response.setSiteDTOMap(sites);
     }
 
     private void validateHeader(
@@ -580,12 +635,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "item", ValidationCode.inv_header_validate_required_item_code);
             return;
         }
-        if (ObjectUtils.isEmpty(transaction.getSiteCode())) {
-            errors.addTransaction(checkId, "site", ValidationCode.inv_header_validate_required_site_code);
-        } else if (!response.getSiteDTOMap().containsKey(transaction.getSiteCode())) {
-            errors.addTransaction(checkId, "site", ValidationCode.inv_header_validate_not_found_site);
-        }
-
         //  Kiem tra co phai Loai dieu chinh khong?
         boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
 

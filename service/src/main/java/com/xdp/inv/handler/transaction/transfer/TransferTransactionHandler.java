@@ -9,15 +9,14 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -81,10 +80,13 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
                     warehouseCodes, warehouseIds, siteCodes, siteIds);
             LotTransactionTransferDTO target = row.getLotTransactionTransferDTO();
             if (target != null) {
-                add(target.getLocationCode(), locationCodes); add(target.getLocationId(), locationIds);
+                add(target.getLocationCode(), locationCodes);
+                add(target.getLocationId(), locationIds);
                 add(target.getLocationCode(), warehouseCodes);
-                add(target.getWarehouseCode(), warehouseCodes); add(target.getWarehouseId(), warehouseIds);
-                add(target.getSiteCode(), siteCodes); add(target.getSiteId(), siteIds);
+                add(target.getWarehouseCode(), warehouseCodes);
+                add(target.getWarehouseId(), warehouseIds);
+                add(target.getSiteCode(), siteCodes);
+                add(target.getSiteId(), siteIds);
                 add(target.getId(), targetTransactionIds);
             }
         });
@@ -108,8 +110,10 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
                 .map(entity -> MapperUtils.copy(entity, new LotMasterDTO()))
                 .forEach(lot -> lots.putIfAbsent(lot.getCode(), lot));
         lots.values().forEach(lot -> {
-            add(lot.getLocationCode(), locationCodes); add(lot.getLocationId(), locationIds);
-            add(lot.getWarehouseCode(), warehouseCodes); add(lot.getSiteCode(), siteCodes);
+            add(lot.getLocationCode(), locationCodes);
+            add(lot.getLocationId(), locationIds);
+            add(lot.getWarehouseCode(), warehouseCodes);
+            add(lot.getSiteCode(), siteCodes);
         });
         response.setLotMasterDTOMap(lots);
         response.setLotMasterDTOs(new ArrayList<>(lots.values()));
@@ -119,7 +123,8 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
         warehouseLocationService.getMapByIds(context, locationIds).values()
                 .forEach(location -> locations.putIfAbsent(location.getCode(), location));
         locations.values().forEach(location -> {
-            add(location.getWarehouseCode(), warehouseCodes); add(location.getSiteCode(), siteCodes);
+            add(location.getWarehouseCode(), warehouseCodes);
+            add(location.getSiteCode(), siteCodes);
         });
         response.setWarehouseLocationDTOMap(locations);
 
@@ -155,16 +160,19 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
         Connection connection = null;
         try {
             dataSource = getDataSource(context);
-            connection = org.springframework.jdbc.datasource.DataSourceUtils.getConnection(dataSource);
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
+
             lotTransactionCustomRepo.processSaveAll(connection, context,
                     new ArrayList<>(response.getLotTransactionDTOMap().values()));
+
             invHeaderCustomRepo.updateAmount(connection, context, header);
+
             connection.commit();
         } catch (Exception exception) {
             throw new BusinessException("1997", exception.getMessage());
         } finally {
-            org.springframework.jdbc.datasource.DataSourceUtils.releaseConnection(connection, dataSource);
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
 
@@ -174,12 +182,17 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
             Set<Long> locationIds, Set<String> warehouseCodes, Set<Long> warehouseIds,
             Set<String> siteCodes, Set<Long> siteIds
     ) {
-        add(row.getItemCode(), itemCodes); add(row.getItemId(), itemIds);
-        add(row.getLotCode(), lotCodes); add(row.getLotId(), lotIds);
-        add(row.getLocationCode(), locationCodes); add(row.getLocationId(), locationIds);
+        add(row.getItemCode(), itemCodes);
+        add(row.getItemId(), itemIds);
+        add(row.getLotCode(), lotCodes);
+        add(row.getLotId(), lotIds);
+        add(row.getLocationCode(), locationCodes);
+        add(row.getLocationId(), locationIds);
         add(row.getLocationCode(), warehouseCodes);
-        add(row.getWarehouseCode(), warehouseCodes); add(row.getWarehouseId(), warehouseIds);
-        add(row.getSiteCode(), siteCodes); add(row.getSiteId(), siteIds);
+        add(row.getWarehouseCode(), warehouseCodes);
+        add(row.getWarehouseId(), warehouseIds);
+        add(row.getSiteCode(), siteCodes);
+        add(row.getSiteId(), siteIds);
     }
 
     private static <T> void add(T value, Set<T> set) {

@@ -3,6 +3,7 @@ package com.xdp.inv.handler.transaction.transfer;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
@@ -78,6 +79,32 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                     ApplicationConstants.ValidationCode.data_not_found);
             return;
         }
+
+        if (ObjectUtils.isEmpty(request.getLocationCode())
+                && request.getLocationId() == null) {
+            request.setLocationCode(lot.getLocationCode());
+            request.setLocationId(lot.getLocationId());
+        }
+        InvTransactionDTO sourceStorage = storageOf(
+                request.getSiteCode(), request.getSiteId(),
+                request.getWarehouseCode(), request.getWarehouseId(),
+                request.getLocationCode(), request.getLocationId());
+        ValidateUtils.resolveWarehouseOrLocation(
+                context, sourceStorage, refs, showError, infoMessages,
+                checkId, "location", null);
+
+        InvTransactionDTO targetStorage = storageOf(
+                requestedTarget.getSiteCode(), requestedTarget.getSiteId(),
+                requestedTarget.getWarehouseCode(), requestedTarget.getWarehouseId(),
+                requestedTarget.getLocationCode(), requestedTarget.getLocationId());
+        ValidateUtils.resolveWarehouseOrLocation(
+                context, targetStorage, refs, showError, infoMessages,
+                checkId, "toLocation", null);
+        if (infoMessages.containsKey(checkId)) {
+            return;
+        }
+        applyStorage(request, sourceStorage);
+        applyStorage(requestedTarget, targetStorage);
 
         WarehouseLocationDTO sourceLocation = resolve(
                 request.getLocationCode(), request.getLocationId(),
@@ -179,6 +206,41 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         SiteDTO site = resolve(actualSiteCode, siteId,
                 refs.getSiteDTOMap(), refs.getSiteDTOByIdMap());
         return new Place(site, warehouse, location);
+    }
+
+    private InvTransactionDTO storageOf(
+            String siteCode, Long siteId,
+            String warehouseCode, Long warehouseId,
+            String locationCode, Long locationId
+    ) {
+        return InvTransactionDTO.builder()
+                .siteCode(siteCode).siteId(siteId)
+                .warehouseCode(warehouseCode).warehouseId(warehouseId)
+                .locationCode(locationCode).locationId(locationId)
+                .build();
+    }
+
+    private void applyStorage(LotTransactionDTO target, InvTransactionDTO source) {
+        target.setSiteCode(source.getSiteCode());
+        target.setSiteId(source.getSiteId());
+        target.setWarehouseCode(source.getWarehouseCode());
+        target.setWarehouseId(source.getWarehouseId());
+        target.setLocationCode(source.getLocationCode());
+        target.setLocationId(source.getLocationId());
+        target.setLocationType(source.getLocationType());
+    }
+
+    private void applyStorage(
+            LotTransactionTransferDTO target,
+            InvTransactionDTO source
+    ) {
+        target.setSiteCode(source.getSiteCode());
+        target.setSiteId(source.getSiteId());
+        target.setWarehouseCode(source.getWarehouseCode());
+        target.setWarehouseId(source.getWarehouseId());
+        target.setLocationCode(source.getLocationCode());
+        target.setLocationId(source.getLocationId());
+        target.setLocationType(source.getLocationType());
     }
 
     private record Place(SiteDTO site, WarehouseDTO warehouse, WarehouseLocationDTO location) {

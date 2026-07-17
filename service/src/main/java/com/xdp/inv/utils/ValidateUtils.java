@@ -198,138 +198,123 @@ public class ValidateUtils {
             String fieldName, // "location" hoặc "toLocation"
             String overrideSiteCode
     ) {
-        String siteCode = overrideSiteCode != null ? overrideSiteCode : record.getSiteCode();
-        if (ObjectUtils.isEmpty(siteCode)) {
-            String tempWhCode = null;
-            String inputLocationCode = record.getLocationCode();
-            String inputWarehouseCode = record.getWarehouseCode();
-
-            if (ObjectUtils.isNotEmpty(inputWarehouseCode)) {
-                tempWhCode = inputWarehouseCode;
-            } else if (ObjectUtils.isNotEmpty(inputLocationCode)) {
-                WarehouseLocationDTO loc = refResponse.getWarehouseLocationDTOMap().get(inputLocationCode);
-                if (loc != null) {
-                    tempWhCode = loc.getWarehouseCode();
-                } else {
-                    tempWhCode = inputLocationCode;
-                }
-            }
-
-            if (tempWhCode != null) {
-                WarehouseDTO wh = refResponse.getWarehouseDTOMap().get(tempWhCode);
-                if (wh != null) {
-                    siteCode = wh.getSiteCode();
-                }
-            }
-        }
-
-        if (ObjectUtils.isNotEmpty(siteCode)) {
-            record.setSiteCode(siteCode);
-        }
-
-        SiteDTO siteDTO = null;
-        if (ObjectUtils.isNotEmpty(siteCode)) {
-            siteDTO = refResponse.getSiteDTOMap().get(siteCode);
-        }
-
-        String configType = ApplicationConstants.SITE_CONFIG_LOCATION;
-        if (siteDTO != null) {
-            configType = siteDTO.getWarehouseOrLocation();
-        }
-
         String inputLocationCode = record.getLocationCode();
         String inputWarehouseCode = record.getWarehouseCode();
+        WarehouseLocationDTO locationDTO = MapUtils.resolve(
+                inputLocationCode, record.getLocationId(),
+                refResponse.getWarehouseLocationDTOMap(),
+                refResponse.getWarehouseLocationDTOByIdMap());
 
-        String resolvedWarehouseCode;
-        String resolvedLocationCode;
-        String locationType;
-        WarehouseLocationDTO locationDTO;
-
-        if (ApplicationConstants.SITE_CONFIG_WAREHOUSE.equalsIgnoreCase(configType)) {
-            String codeToCheck = ObjectUtils.isNotEmpty(inputWarehouseCode) ? inputWarehouseCode : inputLocationCode;
-
-            if (ObjectUtils.isEmpty(codeToCheck)) {
-                handleInfoMessages(showError, infoMessages, checkId, "warehouse",
-                        ApplicationConstants.ValidationCode.warehouse_code_required);
-                return;
-            }
-
-            WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().get(codeToCheck);
-            if (ObjectUtils.isNotEmpty(warehouseDTO) && ObjectUtils.isNotEmpty(warehouseDTO.getCode())) {
-                resolvedWarehouseCode = warehouseDTO.getCode();
-                resolvedLocationCode = warehouseDTO.getCode();
-                locationType = Optional.ofNullable(warehouseDTO.getType())
-                        .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
-            } else {
-                handleInfoMessages(showError, infoMessages, checkId, "warehouse",
-                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                return;
-            }
-        } else {
-//            if (ObjectUtils.isEmpty(inputLocationCode)) {
-//                handleInfoMessages(showError, infoMessages, checkId, fieldName,
-//                        ApplicationConstants.ValidationCode.warehouse_location_validate_required);
-//                return;
-//            }
-
-            locationDTO = refResponse.getWarehouseLocationDTOMap().get(inputLocationCode);
-            if (ObjectUtils.isNotEmpty(locationDTO)) {
-                resolvedWarehouseCode = locationDTO.getWarehouseCode();
-
-//                if (locationDTO.getLevel() != null && locationDTO.getLevel() == 0) {
-//                    handleInfoMessages(showError, infoMessages, checkId, fieldName,
-//                            ApplicationConstants.ValidationCode.warehouse_location_validate_required);
-//                    return;
-//                }
-
-                if (locationDTO.getLevel() != null && locationDTO.getLevel() > 0) {
-                    if (Boolean.FALSE.equals(locationDTO.getIsLeaf())) {
-                        handleInfoMessages(showError, infoMessages, checkId, fieldName,
-                                ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
-                    }
-                }
-                resolvedLocationCode = locationDTO.getCode();
-                locationType = locationDTO.getType();
-            } else {
-                WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().get(inputLocationCode);
-                if (ObjectUtils.isNotEmpty(warehouseDTO)) {
-                    handleInfoMessages(showError, infoMessages, checkId, fieldName,
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_required);
-                } else {
-                    handleInfoMessages(showError, infoMessages, checkId, fieldName,
-                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                }
-                return;
-            }
+        WarehouseDTO warehouseDTO = MapUtils.resolve(
+                inputWarehouseCode, record.getWarehouseId(),
+                refResponse.getWarehouseDTOMap(), refResponse.getWarehouseDTOByIdMap());
+        if (warehouseDTO == null && locationDTO != null) {
+            warehouseDTO = refResponse.getWarehouseDTOMap().get(locationDTO.getWarehouseCode());
         }
-
-        record.setWarehouseCode(resolvedWarehouseCode);
-        record.setLocationCode(resolvedLocationCode);
-        if (ObjectUtils.isNotEmpty(locationType)) {
-            record.setLocationType(locationType);
+        if (warehouseDTO == null && ObjectUtils.isNotEmpty(inputLocationCode)) {
+            warehouseDTO = refResponse.getWarehouseDTOMap().get(inputLocationCode);
         }
-
-        WarehouseDTO whDTO = refResponse.getWarehouseDTOMap().get(resolvedWarehouseCode);
-        if (whDTO == null || ObjectUtils.isEmpty(whDTO.getCode())) {
+        if (warehouseDTO == null && locationDTO == null && record.getLocationId() != null) {
+            warehouseDTO = refResponse.getWarehouseDTOByIdMap().get(record.getLocationId());
+        }
+        if (warehouseDTO == null) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
-                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+                    ObjectUtils.isEmpty(inputWarehouseCode) && record.getWarehouseId() == null
+                            && ObjectUtils.isEmpty(inputLocationCode)
+                            ? ApplicationConstants.ValidationCode.warehouse_code_required
+                            : ApplicationConstants.ValidationCode.warehouse_validate_not_found);
             return;
         }
 
-        String configWarehouse = whDTO.getMaxLocationType();
-        if (ObjectUtils.isNotEmpty(configWarehouse)) {
-            String targetType = locationType;
-            boolean isSameLocation = Objects.equals(resolvedLocationCode, resolvedWarehouseCode);
-            String errField = isSameLocation ? "warehouse" : fieldName;
-
-            if (!configWarehouse.equalsIgnoreCase(targetType)) {
-                handleInfoMessages(
-                        showError, infoMessages, checkId, errField,
-                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,
-                        configWarehouse
-                );
-            }
+        String requestedSiteCode = overrideSiteCode != null
+                ? overrideSiteCode : record.getSiteCode();
+        SiteDTO siteDTO = MapUtils.resolve(
+                requestedSiteCode, record.getSiteId(),
+                refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
+        if (siteDTO == null) {
+            siteDTO = refResponse.getSiteDTOMap().get(warehouseDTO.getSiteCode());
         }
+        if (siteDTO == null) {
+            handleInfoMessages(showError, infoMessages, checkId, "site",
+                    ObjectUtils.isEmpty(requestedSiteCode) && record.getSiteId() == null
+                            ? ApplicationConstants.ValidationCode.inv_header_validate_required_site_code
+                            : ApplicationConstants.ValidationCode.inv_header_validate_not_found_site);
+            return;
+        }
+
+        boolean warehouseMatchesSite =
+                (warehouseDTO.getSiteId() != null && siteDTO.getId() != null
+                        && Objects.equals(warehouseDTO.getSiteId(), siteDTO.getId()))
+                || (ObjectUtils.isNotEmpty(warehouseDTO.getSiteCode())
+                        && Objects.equals(warehouseDTO.getSiteCode(), siteDTO.getCode()));
+        if (!warehouseMatchesSite) {
+            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
+            return;
+        }
+
+        record.setSiteId(siteDTO.getId());
+        record.setSiteCode(siteDTO.getCode());
+        record.setWarehouseId(warehouseDTO.getId());
+        record.setWarehouseCode(warehouseDTO.getCode());
+
+        boolean siteUsesLocation = Boolean.TRUE.equals(siteDTO.getIsLocation());
+        if (!siteUsesLocation) {
+            if (locationDTO != null
+                    && locationDTO.getLevel() != null
+                    && locationDTO.getLevel() > 0) {
+                handleInfoMessages(showError, infoMessages, checkId, fieldName,
+                        ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse);
+                return;
+            }
+            record.setLocationId(null);
+            record.setLocationCode(warehouseDTO.getCode());
+            record.setLocationType(Optional.ofNullable(warehouseDTO.getType())
+                    .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue()));
+            return;
+        }
+
+        if (locationDTO == null
+                || Objects.equals(locationDTO.getCode(), warehouseDTO.getCode())
+                || Objects.equals(locationDTO.getLevel(), 0)) {
+            handleInfoMessages(showError, infoMessages, checkId, fieldName,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_required);
+            return;
+        }
+
+        boolean locationMatchesWarehouse =
+                (locationDTO.getWarehouseId() != null && warehouseDTO.getId() != null
+                        && Objects.equals(locationDTO.getWarehouseId(), warehouseDTO.getId()))
+                || Objects.equals(locationDTO.getWarehouseCode(), warehouseDTO.getCode());
+        if (!locationMatchesWarehouse
+                || (ObjectUtils.isNotEmpty(locationDTO.getSiteCode())
+                    && !Objects.equals(locationDTO.getSiteCode(), siteDTO.getCode()))) {
+            handleInfoMessages(showError, infoMessages, checkId, fieldName,
+                    ApplicationConstants.ValidationCode.invalid_request);
+            return;
+        }
+
+        if (Boolean.FALSE.equals(locationDTO.getIsLeaf())) {
+            handleInfoMessages(showError, infoMessages, checkId, fieldName,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+            return;
+        }
+
+        String maxLocationType = warehouseDTO.getMaxLocationType();
+        if (ObjectUtils.isNotEmpty(maxLocationType)
+                && !ApplicationConstants.WarehouseType.fromValue(maxLocationType)
+                    .allowType(ApplicationConstants.WarehouseType.fromValue(locationDTO.getType()))) {
+            handleInfoMessages(
+                    showError, infoMessages, checkId, fieldName,
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,
+                    maxLocationType
+            );
+            return;
+        }
+
+        record.setLocationId(locationDTO.getId());
+        record.setLocationCode(locationDTO.getCode());
+        record.setLocationType(locationDTO.getType());
     }
 
 }

@@ -4,6 +4,7 @@ import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -85,7 +86,7 @@ public class TransferImportHandler extends AbstractImportHandler {
             ImportErrors errors
     ) {
         List<LotTransactionDTO> rows = buildTransferRows(
-                context, header, List.of((LotTransactionDTO) record), response);
+                context, header, List.of((LotTransactionDTO) record), response, errors);
         rows.forEach(row -> response.getLotTransactionDTOMap().put(row.getId(), row));
     }
 
@@ -130,7 +131,8 @@ public class TransferImportHandler extends AbstractImportHandler {
             RequestContext context,
             InvHeaderDTO header,
             List<LotTransactionDTO> sourceRows,
-            RefTransactionResponse refs
+            RefTransactionResponse refs,
+            ImportErrors errors
     ) {
         enrichReferences(context, sourceRows, refs);
         List<LotTransactionDTO> result = new ArrayList<>(sourceRows.size() * 2);
@@ -160,6 +162,35 @@ public class TransferImportHandler extends AbstractImportHandler {
             if (transfer == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
             }
+
+            if (ObjectUtils.isEmpty(request.getLocationCode())
+                    && request.getLocationId() == null) {
+                request.setLocationCode(lot.getLocationCode());
+                request.setLocationId(lot.getLocationId());
+            }
+            Map<Long, List<InfoMessageDTO>> storageErrors = new HashMap<>();
+            InvTransactionDTO sourceStorage = storageOf(
+                    request.getSiteCode(), request.getSiteId(),
+                    request.getWarehouseCode(), request.getWarehouseId(),
+                    request.getLocationCode(), request.getLocationId());
+            ValidateUtils.resolveWarehouseOrLocation(
+                    context, sourceStorage, refs, true, storageErrors,
+                    checkId, "location", null);
+
+            InvTransactionDTO targetStorage = storageOf(
+                    transfer.getSiteCode(), transfer.getSiteId(),
+                    transfer.getWarehouseCode(), transfer.getWarehouseId(),
+                    transfer.getLocationCode(), transfer.getLocationId());
+            ValidateUtils.resolveWarehouseOrLocation(
+                    context, targetStorage, refs, true, storageErrors,
+                    checkId, "toLocation", null);
+            if (!storageErrors.isEmpty()) {
+                errors.addTransactionErrors(storageErrors);
+                continue;
+            }
+            applyStorage(request, sourceStorage);
+            applyStorage(transfer, targetStorage);
+
             WarehouseLocationDTO targetLocation = resolve(
                     transfer.getLocationCode(), transfer.getLocationId(),
                     refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
@@ -358,6 +389,41 @@ public class TransferImportHandler extends AbstractImportHandler {
         SiteDTO site = resolve(resolvedSiteCode, siteId,
                 refs.getSiteDTOMap(), refs.getSiteDTOByIdMap());
         return new ResolvedPlace(site, warehouse, location);
+    }
+
+    private InvTransactionDTO storageOf(
+            String siteCode, Long siteId,
+            String warehouseCode, Long warehouseId,
+            String locationCode, Long locationId
+    ) {
+        return InvTransactionDTO.builder()
+                .siteCode(siteCode).siteId(siteId)
+                .warehouseCode(warehouseCode).warehouseId(warehouseId)
+                .locationCode(locationCode).locationId(locationId)
+                .build();
+    }
+
+    private void applyStorage(LotTransactionDTO target, InvTransactionDTO source) {
+        target.setSiteCode(source.getSiteCode());
+        target.setSiteId(source.getSiteId());
+        target.setWarehouseCode(source.getWarehouseCode());
+        target.setWarehouseId(source.getWarehouseId());
+        target.setLocationCode(source.getLocationCode());
+        target.setLocationId(source.getLocationId());
+        target.setLocationType(source.getLocationType());
+    }
+
+    private void applyStorage(
+            LotTransactionTransferDTO target,
+            InvTransactionDTO source
+    ) {
+        target.setSiteCode(source.getSiteCode());
+        target.setSiteId(source.getSiteId());
+        target.setWarehouseCode(source.getWarehouseCode());
+        target.setWarehouseId(source.getWarehouseId());
+        target.setLocationCode(source.getLocationCode());
+        target.setLocationId(source.getLocationId());
+        target.setLocationType(source.getLocationType());
     }
 
     private record ResolvedPlace(SiteDTO site, WarehouseDTO warehouse, WarehouseLocationDTO location) {
