@@ -71,13 +71,15 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
-                    wl.id, wl.code, wl.name, wl.type, warehouse.code, wl.parentId, parent.code,
-                    wl.pathCode, wl.pathName, wl.level, wl.description,
+                    wl.id, wl.code, wl.name, wl.type,
+                    warehouse.id, warehouse.code, site.id, site.code, wl.parentId, parent.code,
+                    wl.pathCode, wl.pathName, wl.level, wl.isLeaf, wl.description,
                     wl.companyId, wl.createDate, wl.createBy, wl.modifiedDate,
                     wl.updateBy, wl.version, wl.status
                 )
                 FROM WarehouseLocation wl
                 JOIN Warehouse warehouse ON warehouse.id = wl.warehouseId
+                JOIN Site site ON site.id = warehouse.siteId
                 LEFT JOIN WarehouseLocation parent ON parent.id = wl.parentId
                 WHERE wl.companyId = :cid
                   AND (wl.id IN :ids)
@@ -90,13 +92,15 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
-                    wl.id, wl.code, wl.name, wl.type, warehouse.code, wl.parentId, parent.code,
-                    wl.pathCode, wl.pathName, wl.level, wl.description,
+                    wl.id, wl.code, wl.name, wl.type,
+                    warehouse.id, warehouse.code, site.id, site.code, wl.parentId, parent.code,
+                    wl.pathCode, wl.pathName, wl.level, wl.isLeaf, wl.description,
                     wl.companyId, wl.createDate, wl.createBy, wl.modifiedDate,
                     wl.updateBy, wl.version, wl.status
                 )
                 FROM WarehouseLocation wl
                 JOIN Warehouse warehouse ON warehouse.id = wl.warehouseId
+                JOIN Site site ON site.id = warehouse.siteId
                 LEFT JOIN WarehouseLocation parent ON parent.id = wl.parentId
                 WHERE wl.companyId = :cid
                   AND (wl.code IN :codes)

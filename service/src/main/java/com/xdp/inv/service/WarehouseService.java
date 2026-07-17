@@ -72,7 +72,7 @@ public class WarehouseService {
         if (StringUtils.isEmpty(dto.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_name_required);
         }
-        if (ObjectUtils.isEmpty(dto.getSiteCode())) {
+        if (ObjectUtils.isEmpty(dto.getSiteId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_site_required);
         }
 
@@ -88,20 +88,31 @@ public class WarehouseService {
         }
 
         // Validate Site config
-        validateConfigSite(context, dto.getSiteCode(), "warehouse");
+        validateConfigSite(context, dto);
     }
 
-    private void validateConfigSite(RequestContext context, String siteCode, String checkType) {
-        Site site = siteService.findByCode(context, siteCode);
-        Map<String, Object> warehouseConfig = SiteService.normalizeWarehouseConfig(site);
-        ApplicationConstants.WarehouseType maxType = ApplicationConstants.WarehouseType.fromValue(
-                warehouseConfig.get("maxType").toString()
-        );
+    private void validateConfigSite(RequestContext context, WarehouseDTO dto) {
+        Site site = siteService.findById(context, dto.getSiteId());
+        if (!Boolean.TRUE.equals(site.getIsLocation())) {
+            if (StringUtils.isNotEmpty(dto.getMaxLocationType())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse
+                );
+            }
+            return;
+        }
 
-        ApplicationConstants.WarehouseType newType = ApplicationConstants.WarehouseType.fromValue(checkType);
-        if (!maxType.allowType(newType)) {
+        if (StringUtils.isEmpty(dto.getMaxLocationType())) {
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_exceeding_level
+                    ApplicationConstants.ValidationCode.warehouse_type_required
+            );
+        }
+
+        ApplicationConstants.WarehouseType maxType =
+                ApplicationConstants.WarehouseType.fromValue(dto.getMaxLocationType());
+        if (maxType == ApplicationConstants.WarehouseType.WAREHOUSE) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type
             );
         }
     }
@@ -110,7 +121,7 @@ public class WarehouseService {
     public Warehouse create(RequestContext context, WarehouseDTO dto) {
         valid(context, dto);
         checkExists(context, dto);
-        Long siteId = siteService.findByCode(context, dto.getSiteCode()).getId();
+        Long siteId = siteService.findById(context, dto.getSiteId()).getId();
         Warehouse warehouse = repo.save(Warehouse.of(context, dto, siteId));
 
         // Sync Cache
@@ -127,7 +138,7 @@ public class WarehouseService {
     public Warehouse update(RequestContext context, Long id, WarehouseDTO dto) {
         Warehouse warehouse = findById(context, id);
         valid(context, dto);
-        Long siteId = siteService.findByCode(context, dto.getSiteCode()).getId();
+        Long siteId = siteService.findById(context, dto.getSiteId()).getId();
         warehouse.update(context, dto, siteId);
         warehouse = repo.save(warehouse);
 
