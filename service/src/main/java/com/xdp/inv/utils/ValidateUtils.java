@@ -343,7 +343,7 @@ public class ValidateUtils {
             return;
         }
 
-        if (Boolean.FALSE.equals(locationDTO.getIsLeaf())) {
+        if (!Boolean.TRUE.equals(locationDTO.getIsLeaf())) {
             handleInfoMessages(showError, infoMessages, checkId, fieldName,
                     ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
             return;

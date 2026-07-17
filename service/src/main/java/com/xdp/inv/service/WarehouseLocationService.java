@@ -62,7 +62,9 @@ public class WarehouseLocationService {
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseLocationDTO dto) {
         repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode()).ifPresent(location -> {
-            throw new BusinessException(ApplicationConstants.ValidationCode.code_exists);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_exists_code
+            );
         });
     }
 
@@ -73,7 +75,8 @@ public class WarehouseLocationService {
             WarehouseType currentTypeEnum = WarehouseType.fromValue(dto.getType());
             if (!maxTypeEnum.allowType(currentTypeEnum)) {
                 throw new BusinessException(
-                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_exceeding_level
+                        ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_type_exceeding_level,
+                        maxTypeEnum.getValue()
                 );
             }
         }
@@ -94,17 +97,25 @@ public class WarehouseLocationService {
     }
 
     private void valid(RequestContext context, WarehouseLocationDTO dto) {
-        if (StringUtils.isEmpty(dto.getCode())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_code_required);
+        if (StringUtils.isBlank(dto.getCode())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_required_code
+            );
         }
-        if (StringUtils.isEmpty(dto.getName())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_name_required);
+        if (StringUtils.isBlank(dto.getName())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_required_name
+            );
         }
         if (dto.getWarehouseId() == null && ObjectUtils.isEmpty(dto.getWarehouseCode())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_required_warehouse
+            );
         }
-        if (StringUtils.isEmpty(dto.getType())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
+        if (StringUtils.isBlank(dto.getType())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_required_type
+            );
         }
 
         // WarehouseLocation persists warehouseId, so warehouseId is authoritative when both are supplied.
@@ -150,7 +161,9 @@ public class WarehouseLocationService {
             return;
         }
         if (!Objects.equals(parent.getWarehouseId(), dto.getWarehouseId())) {
-            throw new BusinessException("Parent location must belong to the selected warehouse");
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_parent_warehouse
+            );
         }
         dto.setParentId(parent.getId());
         dto.setParentCode(parent.getCode());
@@ -162,14 +175,14 @@ public class WarehouseLocationService {
 
         if (!parentType.canHaveChild()) {
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_no_children,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_type_no_children,
                     parentType.getValue()
             );
         }
 
         if (!parentType.isValidChild(childType.getValue())) {
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.warehouse_invalid_child_type,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_child_type,
                     parentType.getValue(),
                     parentType.getChildValue()
             );
@@ -362,8 +375,12 @@ public class WarehouseLocationService {
         Map<Long, WarehouseLocationDTO> cached = warehouseLocationClient.getCacheByIds(context, finds);
 
         if (ObjectUtils.isNotEmpty(cached)) {
-            results.putAll(cached);
-            finds.removeAll(cached.keySet());
+            cached.values().stream()
+                    .filter(this::isWarehouseReference)
+                    .forEach(location -> {
+                        results.put(location.getId(), location);
+                        finds.remove(location.getId());
+                    });
         }
 
         if (ObjectUtils.isEmpty(finds)) {
@@ -391,8 +408,12 @@ public class WarehouseLocationService {
         Map<String, WarehouseLocationDTO> cached = warehouseLocationClient.getMapByCodes(context, finds);
 
         if (ObjectUtils.isNotEmpty(cached)) {
-            results.putAll(cached);
-            finds.removeAll(cached.keySet());
+            cached.values().stream()
+                    .filter(this::isWarehouseReference)
+                    .forEach(location -> {
+                        results.put(location.getCode(), location);
+                        finds.remove(location.getCode());
+                    });
         }
 
         if (ObjectUtils.isEmpty(finds)) {
@@ -446,6 +467,13 @@ public class WarehouseLocationService {
         }
 
         return results;
+    }
+
+    private boolean isWarehouseReference(WarehouseLocationDTO location) {
+        return location != null
+                && Objects.equals(location.getId(), location.getWarehouseId())
+                && Objects.equals(location.getCode(), location.getWarehouseCode())
+                && (location.getLevel() == null || location.getLevel() <= 0);
     }
 
     public Map<String, LocationResolved> buildLocationMap(Long companyId) {
