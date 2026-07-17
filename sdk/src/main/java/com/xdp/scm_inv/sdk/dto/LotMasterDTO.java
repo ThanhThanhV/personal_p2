@@ -149,7 +149,9 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     // Co thong invTransactionRefId
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
-                        Long invTransactionRefId, Long index, String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        Long invTransactionRefId, Long index,
+                        Long itemId, Long siteId, Long warehouseId, Long locationId,
+                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
                         Instant receiverDate, Instant expiredDate, BigDecimal quantity,
                         BigDecimal available, String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
@@ -162,6 +164,10 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.invTransactionId = invTransactionId;
         this.invTransactionRefId = invTransactionRefId;
         this.index = index;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.siteCode = siteCode;
         this.warehouseCode = warehouseCode;
         this.locationCode = locationCode;
@@ -181,7 +187,8 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     // Co thong tin Co ban
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
-                        Long index, String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
                         Instant receiverDate, Instant expiredDate, BigDecimal quantity, BigDecimal available,
                         String unit, BigDecimal unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
@@ -193,6 +200,10 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;
         this.index = index;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.siteCode = siteCode;
         this.warehouseCode = warehouseCode;
         this.locationCode = locationCode;
@@ -212,7 +223,8 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     // Co thong tin cua hang hoa bo sung
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode, Long invTransactionId,
-                        Long index, String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
+                        Long index, Long itemId, Long siteId, Long warehouseId, Long locationId,
+                        String siteCode, String warehouseCode, String locationCode, String locationType, String itemCode,
                         String itemName, String itemAccountId, Instant receiverDate, Instant expiredDate,
                         BigDecimal quantity, BigDecimal available, String unit,
                         BigDecimal unitCost, BigDecimal totalAmount, String description,
@@ -226,6 +238,10 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.invHeaderCode = invHeaderCode;
         this.invTransactionId = invTransactionId;
         this.index = index;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.siteCode = siteCode;
         this.warehouseCode = warehouseCode;
         this.locationCode = locationCode;
@@ -251,8 +267,14 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .transCode(source.getTransCode())
                 .type(source.getType())
                 .invHeaderId(source.getInvHeaderId())
+                .invHeaderCode(source.getInvHeaderCode())
                 .invTransactionId(source.getInvTransactionId())
+                .invTransactionRefId(source.getInvTransactionRefId())
                 .index(source.getIndex())
+                .itemId(source.getItemId())
+                .siteId(source.getSiteId())
+                .warehouseId(source.getWarehouseId())
+                .locationId(source.getLocationId())
                 .itemCode(source.getItemCode())
                 .siteCode(source.getSiteCode())
                 .warehouseCode(source.getWarehouseCode())
@@ -271,7 +293,9 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .createBy(source.getCreateBy())
                 .modifiedDate(source.getModifiedDate())
                 .updateBy(source.getUpdateBy())
+                .version(source.getVersion())
                 .status(source.getStatus())
+                .isNew(source.isNew())
                 .build();
     }
 
@@ -280,12 +304,17 @@ public class LotMasterDTO extends XDPBaseDTO {
         return LotMasterDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .invHeaderId(headerDTO.getId())
+                .invHeaderCode(headerDTO.getCode())
                 .invTransactionId(transactionDTO.getId())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .index(0L)
                 .code(lotCode)
                 .transCode(headerDTO.getTransCode())
                 //.type(dto.getType())
+                .itemId(transactionDTO.getItemId())
+                .siteId(transactionDTO.getSiteId())
+                .warehouseId(transactionDTO.getWarehouseId())
+                .locationId(transactionDTO.getLocationId())
                 .itemCode(transactionDTO.getItemCode())
                 .siteCode(transactionDTO.getSiteCode())
                 .warehouseCode(transactionDTO.getWarehouseCode())

@@ -36,7 +36,7 @@ public class ItemExchangeService {
 
     @Transactional
     public ItemExchange create(RequestContext context, ItemExchangeRequest request) {
-        ItemDTO itemDTO = getItemWithExchanges(context, request.getItemCode())
+        ItemDTO itemDTO = resolveItem(context, request)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
         validateUnique(context, itemDTO.getId(), request);
         Item tempItem = new Item();
@@ -50,7 +50,7 @@ public class ItemExchangeService {
     public ItemExchange update(RequestContext context, Long id, ItemExchangeRequest request) {
         ItemExchange existing = findById(context, id);
         // If changing unique tuple, ensure uniqueness
-        ItemDTO itemDTO = getItemWithExchanges(context, request.getItemCode())
+        ItemDTO itemDTO = resolveItem(context, request)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
         if (!existing.getItemId().equals(itemDTO.getId()) ||
                 !existing.getFromUnit().equals(request.getFromUnit()) ||
@@ -89,6 +89,19 @@ public class ItemExchangeService {
     @Transactional(readOnly = true)
     public Optional<ItemDTO> getItemWithExchanges(RequestContext context, Long itemId) {
         return itemClient.getById(context, itemId);
+    }
+
+    private Optional<ItemDTO> resolveItem(
+            RequestContext context,
+            ItemExchangeRequest request
+    ) {
+        if (ObjectUtils.isNotEmpty(request.getItemId())) {
+            return getItemWithExchanges(context, request.getItemId());
+        }
+        if (ObjectUtils.isNotEmpty(request.getItemCode())) {
+            return getItemWithExchanges(context, request.getItemCode());
+        }
+        return Optional.empty();
     }
 
     @Transactional(readOnly = true)

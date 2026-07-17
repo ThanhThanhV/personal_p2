@@ -32,6 +32,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             Long cid, Set<Long> itemIds, Set<Long> siteIds, Set<Long> warehouseIds, Integer status
     );
 
+    Stream<LotMaster> findByCompanyIdAndItemIdInAndSiteIdInAndWarehouseIdInAndLocationIdInAndStatus(
+            Long cid, Set<Long> itemIds, Set<Long> siteIds, Set<Long> warehouseIds,
+            Set<Long> locationIds, Integer status
+    );
+
     Optional<LotMaster> findByCompanyIdAndCode(Long companyId, String code);
 
     Stream<LotMaster> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
@@ -591,6 +596,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
                     site.code, warehouse.code, location.code, lot.locationType, item.code,
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
@@ -623,6 +629,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
                     site.code, warehouse.code, location.code, lot.locationType, item.code,
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
@@ -648,6 +655,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
                     site.code, warehouse.code, location.code, lot.locationType, i.code,
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
@@ -672,6 +680,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
                     site.code, warehouse.code, location.code, lot.locationType, item.code,
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
@@ -701,6 +710,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
+                    lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
                     site.code, warehouse.code, location.code, lot.locationType, i.code, lot.receiverDate, lot.expiredDate,
                     lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
@@ -724,6 +734,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
+                    lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
                     site.code, warehouse.code, location.code, lot.locationType, item.code, lot.receiverDate, lot.expiredDate,
                     lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
@@ -752,6 +763,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
                     site.code, warehouse.code, location.code, lot.locationType, i.code, i.name,
                     i.accountId, lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
@@ -772,6 +784,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
                     site.code, warehouse.code, location.code, lot.locationType, i.code, i.name,
                     i.accountId, lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
@@ -822,6 +835,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     inv_header_id,
                     site_id,
                     warehouse_id,
+                    location_id,
                     item_id,
                     ref_header_code,
                     lot_id
@@ -872,8 +886,12 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             
             SELECT
                 it.ref_id           AS transactionId,
+                it.site_id          AS siteId,
                 site.code           AS siteCode,
+                it.warehouse_id     AS warehouseId,
                 warehouse.code      AS warehouseCode,
+                it.location_id      AS locationId,
+                it.item_id          AS itemId,
                 item.code           AS itemCode,
             
                 gh.id               AS headerId,

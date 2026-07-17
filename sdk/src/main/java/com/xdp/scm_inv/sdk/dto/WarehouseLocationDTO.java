@@ -103,12 +103,26 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
-    public WarehouseLocationDTO(Long id, String code, String name, String type, String warehouseCode, String parentCode, Integer status) {
+    public WarehouseLocationDTO(
+            Long id,
+            String code,
+            String name,
+            String type,
+            Long warehouseId,
+            String warehouseCode,
+            Long siteId,
+            Long parentId,
+            String parentCode,
+            Integer status
+    ) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.type = type;
+        this.warehouseId = warehouseId;
         this.warehouseCode = warehouseCode;
+        this.siteId = siteId;
+        this.parentId = parentId;
         this.parentCode = parentCode;
         this.status = status;
     }

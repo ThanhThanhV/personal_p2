@@ -31,6 +31,9 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "ID đầu phiếu kho (InvHeader ID)")
     Long invHeaderId;
 
+    @Schema(description = "Internal item ID of the inventory transaction")
+    Long itemId;
+
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
@@ -40,17 +43,26 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, FEFO, LOT...)")
     String itemPricingMethod;
 
+    @Schema(description = "Internal site or branch ID of the inventory transaction")
+    Long siteId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
     @Schema(description = "Tên nhà máy / chi nhánh")
     String siteName;
 
+    @Schema(description = "Internal warehouse ID of the inventory transaction")
+    Long warehouseId;
+
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
 
     @Schema(description = "Tên kho hàng")
     String warehouseName;
+
+    @Schema(description = "Internal warehouse-location ID; null when the transaction is recorded directly at warehouse level")
+    Long locationId;
 
     @Schema(description = "Mã vị trí kho")
     String locationCode;
@@ -60,6 +72,9 @@ public class ItemTransactionResponseDTO {
 
     @Schema(description = "Loại vị trí kho (ZONE, RACK, ROW, BIN...)")
     String locationType;
+
+    @Schema(description = "Internal lot-master ID referenced by the inventory transaction")
+    Long lotId;
 
     @Schema(description = "Mã số lô hàng")
     String lotCode;
@@ -143,13 +158,18 @@ public class ItemTransactionResponseDTO {
                 .refCode(source.getRefCode())
                 .refHeaderCode(source.getRefHeaderCode())
                 .invHeaderId(source.getInvHeaderId())
+                .itemId(source.getItemId())
                 .itemName(source.getItemName())
                 .itemCode(source.getItemCode())
                 .itemPricingMethod(source.getItemPricingMethod())
+                .siteId(source.getSiteId())
                 .siteCode(source.getSiteCode())
+                .warehouseId(source.getWarehouseId())
                 .warehouseCode(source.getWarehouseCode())
+                .locationId(source.getLocationId())
                 .locationCode(source.getLocationCode())
                 .locationType(source.getLocationType())
+                .lotId(source.getLotId())
                 .lotCode(source.getLotCode())
                 .coaId(source.getCoaId())
                 .sobId(source.getSobId())

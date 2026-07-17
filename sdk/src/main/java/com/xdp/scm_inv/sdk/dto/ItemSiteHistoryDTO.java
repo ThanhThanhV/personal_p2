@@ -131,6 +131,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
             String command
     ) {
         ItemSiteHistoryDTO history = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
+        fillReferenceIds(history, itemSiteDTO);
         history.setId(SnowflakeId.getInstance().nextId());
         history.setItemSiteId(itemSiteDTO.getId());
         history.setVersion(0L);
@@ -154,6 +155,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
                                                   Map<String, Object> oldData,
                                                   boolean increase) {
         ItemSiteHistoryDTO history = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
+        fillReferenceIds(history, itemSiteDTO);
         history.setId(SnowflakeId.getInstance().nextId());
         history.setItemSiteId(itemSiteDTO.getId());
         history.setVersion(0L);
@@ -177,6 +179,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
                                                   Map<String, Object> oldData
     ) {
         ItemSiteHistoryDTO history = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
+        fillReferenceIds(history, itemSiteDTO);
         history.setId(SnowflakeId.getInstance().nextId());
         history.setItemSiteId(itemSiteDTO.getId());
         history.setVersion(0L);
@@ -193,6 +196,14 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
         history.setWeek(DateUtils.getWeekCurrent());
 
         return history;
+    }
+
+    private static void fillReferenceIds(
+            ItemSiteHistoryDTO history,
+            ItemSiteDTO itemSiteDTO
+    ) {
+        history.setItemId(itemSiteDTO.getItemId());
+        history.setSiteId(itemSiteDTO.getSiteId());
     }
 
     private static String getCommand(String type) {

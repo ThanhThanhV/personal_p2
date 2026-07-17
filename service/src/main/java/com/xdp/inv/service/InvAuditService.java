@@ -182,7 +182,7 @@ public class InvAuditService {
      */
     @Transactional(readOnly = true)
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
-        entityReferenceResolver.resolve(context.getCompanyId(), search);
+        entityReferenceResolver.resolve(context, search);
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
         if (search.getStatusWork() == -1) {
             return invAuditRepo.search(

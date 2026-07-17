@@ -121,10 +121,11 @@ public class TransferCalculationHandler
         // Cau hinh theo Hang hoa hoac Nha may
         boolean isCompany = configService.isCompany(context);
 
-        Set<String> lotCodes = new HashSet<>();
-        Set<String> itemCodes = new HashSet<>();
-        Set<String> siteCodes = new HashSet<>();
-        Set<String> warehouseCodes = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> locationIds = new HashSet<>();
         //
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
         Map<String, BigDecimal> totalSourceAvailableByMap = new HashMap<>();
@@ -155,9 +156,10 @@ public class TransferCalculationHandler
             String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(dto);
             lotTransactionMap.put(lotTransactionKey, dto);
 
-            Optional.ofNullable(dto.getItemCode()).ifPresent(itemCodes::add);
-            Optional.ofNullable(dto.getSiteCode()).ifPresent(siteCodes::add);
-            Optional.ofNullable(dto.getWarehouseCode()).ifPresent(warehouseCodes::add);
+            Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(dto.getSiteId()).ifPresent(siteIds::add);
+            Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(dto.getLocationId()).ifPresent(locationIds::add);
 
             return lotTransactionKey;
         };
@@ -166,7 +168,9 @@ public class TransferCalculationHandler
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(sourceDTO.getUnitBase(), sourceDTO.getUnit())) {
                 // Gan cho TransactionDTO
-                BigDecimal baseQuantity = itemExchangeService.convertQuantity(context, sourceDTO.getItemCode(), sourceDTO.getUnit(), sourceDTO.getUnitBase(), sourceDTO.getQuantity());
+                BigDecimal baseQuantity = itemExchangeService.convertQuantity(
+                        context, sourceDTO.getItemId(), sourceDTO.getUnit(),
+                        sourceDTO.getUnitBase(), sourceDTO.getQuantity());
                 sourceDTO.setUnit(sourceDTO.getUnitBase());
                 sourceDTO.setQuantity(baseQuantity);
             }
@@ -182,19 +186,27 @@ public class TransferCalculationHandler
             putTransactionToMap.apply(targetDTO);
 
             // Xu ly sourceDTO
-            Optional.ofNullable(sourceDTO.getLotCode()).ifPresent(lotCodes::add);
+            Optional.ofNullable(sourceDTO.getLotId()).ifPresent(lotIds::add);
             putTransactionToMap.apply(sourceDTO);
         });
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
-                .getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes);
+                .getItemWarehouseDTOByIdsMap(context, siteIds, warehouseIds, locationIds, itemIds);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap =
+                itemSiteService.getItemSiteDTOByIdsMap(context, siteIds, itemIds);
 
         // Lay du lieu va Map LotMaster
-        Map<String, LotMasterDTO> lotMasterDTOByMap = lotService.getLotMasterDTOByMap(context, lotCodes, itemCodes, siteCodes, warehouseCodes);
+        Map<String, LotMasterDTO> lotMasterDTOByMap = lotService
+                .getLotMasterDTOByIds(context, lotIds)
+                .values().stream()
+                .collect(Collectors.toMap(
+                        CalculationBusiness::buildKeyLotMaster,
+                        Function.identity(),
+                        (oldValue, newValue) -> oldValue
+                ));
 
         if (lotMasterDTOByMap.isEmpty()) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_not_found, isThrow);

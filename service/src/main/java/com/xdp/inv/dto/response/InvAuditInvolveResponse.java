@@ -48,8 +48,12 @@ public class InvAuditInvolveResponse {
     private String description;
     @Schema(description = "Mã kho hàng")
     private String warehouseCode;
+    @Schema(description = "Internal warehouse ID covered by this inventory audit")
+    private Long warehouseId;
     @Schema(description = "Mã nhà máy / chi nhánh")
     private String siteCode;
+    @Schema(description = "Internal site or branch ID covered by this inventory audit")
+    private Long siteId;
 
     // Muc dich
     @Schema(description = "Purpose")
@@ -104,7 +108,9 @@ public class InvAuditInvolveResponse {
                 .id(inv.getId())
                 .code(inv.getCode())
                 .name(inv.getName())
+                .warehouseId(inv.getWarehouseId())
                 .warehouseCode(warehouseCode)
+                .siteId(inv.getSiteId())
                 .siteCode(siteCode)
                 .period(inv.getPeriod())
                 .fromDate(inv.getFromDate())

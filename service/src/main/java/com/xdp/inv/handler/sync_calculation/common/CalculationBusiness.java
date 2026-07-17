@@ -580,12 +580,12 @@ public class CalculationBusiness {
             String itemWarehouseKey,
             boolean isSync,
             List<LotHistoryDTO> processLotHistories,
-            Map<String, String> pricingMethodItemByMap,
+            Map<Long, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
     ) {
         BigDecimal requestedQty = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
         BigDecimal remainQty = requestedQty;
-        String pricingMethod = pricingMethodItemByMap.get(dto.getItemCode());
+        String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
 
         List<LotMasterDTO> candidateLots = resolveCandidateLots(
                 dto, lotMasterDTOs, pricingMethod, isSync
@@ -644,7 +644,7 @@ public class CalculationBusiness {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability_detail,
                     itemWarehouseKey,
-                    dto.getLotCode(),
+                    dto.getLotId(),
                     requestedQty,
                     remainQty
             );
@@ -660,18 +660,16 @@ public class CalculationBusiness {
         List<LotMasterDTO> lots = Optional.ofNullable(lotMasterDTOs)
                 .orElse(Collections.emptyList());
 
-        // Luong sync co co che phan bo rieng va phai giu nguyen hanh vi cu:
-        // duoc phep su dung cac LotMaster cung itemWarehouseKey.
-        if (isSync) {
-            return lots;
+        // LotTransaction da duoc gan lotId sau khi phan bo. Buoc phe duyet chi tru dung lot nay.
+        if (dto.getLotId() != null) {
+            return lots.stream()
+                    .filter(lot -> Objects.equals(lot.getId(), dto.getLotId()))
+                    .toList();
         }
 
-        // LotTransaction duoc tao sau khi phan bo FIFO/LIFO/FEFO/AVERAGE va da gan lotCode.
-        // Khi da co lotCode, buoc phe duyet chi duoc tru dung LotMaster co code tuong ung.
-        if (StringUtils.isNotBlank(dto.getLotCode())) {
-            return lots.stream()
-                    .filter(lot -> Objects.equals(lot.getCode(), dto.getLotCode()))
-                    .toList();
+        // Luong sync chua co lotId duoc phep phan bo tren cac lot cung itemWarehouseKey.
+        if (isSync) {
+            return lots;
         }
 
         if (Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), pricingMethod)) {
@@ -683,14 +681,14 @@ public class CalculationBusiness {
         Comparator<LotMasterDTO> fifoComparator = Comparator
                 .comparing(LotMasterDTO::getReceiverDate, dateComparator)
                 .thenComparing(LotMasterDTO::getCreateDate, dateComparator)
-                .thenComparing(LotMasterDTO::getCode, Comparator.nullsLast(Comparator.naturalOrder()));
+                .thenComparing(LotMasterDTO::getId, Comparator.nullsLast(Comparator.naturalOrder()));
 
         if (Objects.equals(ApplicationConstants.PricingMethod.LIFO.name(), pricingMethod)) {
             Comparator<Instant> reverseDateComparator = Comparator.nullsLast(Comparator.reverseOrder());
             candidates.sort(
                     Comparator.comparing(LotMasterDTO::getReceiverDate, reverseDateComparator)
                             .thenComparing(LotMasterDTO::getCreateDate, reverseDateComparator)
-                            .thenComparing(LotMasterDTO::getCode, Comparator.nullsLast(Comparator.reverseOrder()))
+                            .thenComparing(LotMasterDTO::getId, Comparator.nullsLast(Comparator.reverseOrder()))
             );
         } else if (Objects.equals(ApplicationConstants.PricingMethod.FEFO.name(), pricingMethod)) {
             candidates.sort(
@@ -698,7 +696,7 @@ public class CalculationBusiness {
                             .thenComparing(fifoComparator)
             );
         } else {
-            // FIFO va AVERAGE deu dung thu tu on dinh khi request khong chi dinh lotCode.
+            // FIFO va AVERAGE deu dung thu tu on dinh khi request khong chi dinh lotId.
             candidates.sort(fifoComparator);
         }
 
@@ -722,21 +720,21 @@ public class CalculationBusiness {
             siteId = dto.getLotTransactionTransferDTO().getSiteId();
         }
 
-        // Group by unit + itemCode + siteCode
+        // Group by unit + itemId + siteId
         return isCompany
                 ? StringUtils.buildMultiKey(unit, itemId, 0L)
                 : StringUtils.buildMultiKey(unit, itemId, siteId);
     }
 
     public static String buildKeyItemSite(boolean isCompany, InvTransactionDTO dto) {
-        // Group by unit + itemCode + siteCode
+        // Group by unit + itemId + siteId
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {
-        // Group by unit + itemCode + siteCode
+        // Group by unit + itemId + siteId
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
@@ -788,20 +786,6 @@ public class CalculationBusiness {
                 dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
         );
     }
-
-    /*public static String buildKeyLotTransaction(
-            LotTransactionDTO dto,
-            LotTransactionTransferDTO transferDTO
-    ) {
-        return StringUtils.buildKey(
-                dto.getLotCode(),
-                dto.getUnitBase(),
-                dto.getItemCode(),
-                transferDTO.getSiteCode(),
-                transferDTO.getWarehouseCode(),
-                transferDTO.getLocationCode()
-        );
-    }*/
 
     public static ItemSiteKey convertItemKey(String itemSiteKey) {
         try {

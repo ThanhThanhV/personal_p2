@@ -177,6 +177,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     }
 
     public LotTransactionDTO(
+            Long lotId,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Long locationId,
             String lotCode,
             String unit,
             String itemCode,
@@ -184,6 +189,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
             String warehouseCode,
             BigDecimal quantity
     ) {
+        this.lotId = lotId;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.lotCode = lotCode;
         this.unit = unit;
         this.itemCode = itemCode;
@@ -193,6 +203,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     }
 
     public LotTransactionDTO(
+            Long lotId,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Long locationId,
             String lotCode,
             Long invTransactionId,
             String unit,
@@ -201,6 +216,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
             String warehouseCode,
             BigDecimal quantity
     ) {
+        this.lotId = lotId;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.lotCode = lotCode;
         this.invTransactionId = invTransactionId;
         this.unit = unit;
