@@ -1,7 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.ItemSite;
-import com.xdp.inv.service.SyncInvoiceService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -805,17 +804,21 @@ public class CalculationBusiness {
     }*/
 
     public static ItemSiteKey convertItemKey(String itemSiteKey) {
-        String[] parts = StringUtils.splitKey(itemSiteKey, 3);
+        try {
+            String[] parts = StringUtils.splitKey(itemSiteKey, 3);
 
-        if (ObjectUtils.isEmpty(parts) || parts.length != 3) {
-            throw new IllegalArgumentException("Invalid itemSiteKey: " + itemSiteKey);
+            if (ObjectUtils.isEmpty(parts) || parts.length != 3) {
+                throw new IllegalArgumentException("Invalid itemSiteKey: " + itemSiteKey);
+            }
+
+            String unit = parts[0];
+            Long itemId = Long.valueOf(parts[1]);
+            Long siteId = "NULL".equalsIgnoreCase(parts[2]) ? 0L : Long.parseLong(parts[2]);
+
+            return new ItemSiteKey(unit, itemId, siteId);
+        } catch (Exception e) {
+            throw new BusinessException("Failed to convert itemSiteKey: " + itemSiteKey, e);
         }
-
-        String unit = parts[0];
-        Long itemId = Long.valueOf(parts[1]);
-        Long siteId = "NULL".equalsIgnoreCase(parts[2]) ? 0L : Long.valueOf(parts[2]);
-
-        return new ItemSiteKey(unit, itemId, siteId);
     }
 
     public record ItemSiteKey(
