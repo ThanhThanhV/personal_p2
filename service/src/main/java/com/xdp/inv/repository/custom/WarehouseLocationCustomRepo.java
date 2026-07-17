@@ -200,7 +200,7 @@ public class WarehouseLocationCustomRepo {
                               FROM {db_schema}.warehouse_location x
                               JOIN {db_schema}.warehouse w ON w.company_id = :cid AND w.id = x.warehouse_id
                               WHERE x.company_id = :cid
-                                AND x.parent_id IS NULL
+                                AND (x.parent_id IS NULL OR x.parent_id = 0)
                                 AND (x.status = :status OR :status = -1)
                                 AND ('#' IN (:types) OR x.type IN (:types))
                                 AND ('#' IN (:warehouseCodes) OR w.code IN (:warehouseCodes))
