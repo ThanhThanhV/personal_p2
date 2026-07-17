@@ -152,6 +152,10 @@ public class GiImportHandler extends AbstractImportHandler {
 
                 String locationCode = transaction.getLocationCode();
 
+                if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
+                    warehouseCodes.add(transaction.getWarehouseCode());
+                }
+
                 WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationCode);
                 if (ObjectUtils.isNotEmpty(warehouseResponse)) {
                     String warehouseCode = warehouseResponse.getCode();

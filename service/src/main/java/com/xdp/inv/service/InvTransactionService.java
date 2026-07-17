@@ -349,8 +349,8 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<ItemTransactionResponseDTO> getInvHeaderByList(RequestContext context, Long invHeader, BasicSearch search) {
-        List<ItemTransactionResponseDTO> list = invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus())
+    public List<ItemTransactionResponseDTO> getInvHeaderByList(RequestContext context, Long invHeaderId, BasicSearch search) {
+        List<ItemTransactionResponseDTO> list = invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeaderId, search.getKeyword(), search.getStatus())
                 .map(ItemTransactionResponseDTO::of)
                 .toList();
         enrichItemTransactionResponseDTOs(context, list);
