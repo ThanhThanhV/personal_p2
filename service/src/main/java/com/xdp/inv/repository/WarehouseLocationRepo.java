@@ -310,7 +310,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             JOIN Warehouse warehouse ON warehouse.id = wl.warehouseId
             WHERE wl.companyId = :companyId
               AND warehouse.code = :warehouseCode
-              AND wl.parentId IS NULL
+              AND (wl.parentId IS NULL OR wl.parentId = 0)
               AND wl.status = :status
             ORDER BY wl.code ASC
             """)
