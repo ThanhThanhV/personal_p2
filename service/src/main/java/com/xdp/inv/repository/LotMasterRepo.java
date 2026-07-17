@@ -255,6 +255,22 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     LEFT JOIN {h-schema}warehouse warehouse ON warehouse.id = lot.warehouse_id
                     LEFT JOIN {h-schema}warehouse_location wl ON wl.id = lot.location_id
                     WHERE lot.company_id = :cid
+                      AND (
+                          LOWER(
+                                CONCAT(
+                                    COALESCE(lot.code, ''),
+                                    COALESCE(item.code, ''),
+                                    COALESCE(item.name, ''),
+                                    COALESCE(site.code, ''),
+                                    COALESCE(site.name, ''),
+                                    COALESCE(warehouse.code, ''),
+                                    COALESCE(warehouse.name, ''),
+                                    COALESCE(wl.code, ''),
+                                    COALESCE(wl.name, '')
+                                )
+                          )
+                          LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                      )
                       AND ('#' IN :siteCodes OR site.code IN :siteCodes)
                       AND ('#' IN :warehouseCodes OR warehouse.code IN :warehouseCodes)
                       AND ('#' IN :itemCodes OR item.code IN :itemCodes)
