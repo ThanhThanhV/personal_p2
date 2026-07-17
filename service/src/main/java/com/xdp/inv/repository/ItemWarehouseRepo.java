@@ -48,6 +48,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     )
                     SELECT 
                         iw.id               AS id,
+                        iw.item_id          AS itemId,
+                        iw.site_id          AS siteId,
+                        iw.warehouse_id     AS warehouseId,
+                        iw.location_id      AS locationId,
                         -- Warehouse
                         w.code              AS warehouseCode,
                         w.name              AS warehouseName,
@@ -175,6 +179,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     )
                     SELECT 
                         iw.id               AS id,
+                        iw.item_id          AS itemId,
+                        iw.site_id          AS siteId,
+                        iw.warehouse_id     AS warehouseId,
+                        iw.location_id      AS locationId,
                         -- Warehouse
                         w.code              AS warehouseCode,
                         w.name              AS warehouseName,
@@ -273,6 +281,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     )
                     SELECT 
                         iw.id               AS id,
+                        iw.item_id          AS itemId,
+                        iw.site_id          AS siteId,
+                        iw.warehouse_id     AS warehouseId,
+                        iw.location_id      AS locationId,
                         -- Warehouse
                         w.code              AS warehouseCode,
                         w.name              AS warehouseName,
@@ -339,6 +351,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             value = """
                     SELECT
                         i.id                 AS id,
+                        i.id                 AS itemId,
+                        w.id                 AS warehouseId,
+                        w.site_id            AS siteId,
                         SUM(iw.available)    AS available,
                         i.unit               AS unit,
                         i.code               AS code,
@@ -359,6 +374,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         i.code,
                         i.name,
                         w.code,
+                        w.id,
+                        w.site_id,
                         i.pricing_method
                     """,
             nativeQuery = true
@@ -373,6 +390,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             value = """
                     SELECT
                         i.id                 AS id,
+                        i.id                 AS itemId,
+                        w.id                 AS warehouseId,
+                        w.site_id            AS siteId,
+                        l.id                 AS locationId,
                         SUM(iw.available)    AS available,
                         i.unit               AS unit,
                         i.code               AS code,
@@ -395,6 +416,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         i.code,
                         i.name,
                         w.code,
+                        w.id,
+                        w.site_id,
+                        l.id,
                         i.pricing_method
                     """,
             nativeQuery = true
@@ -408,6 +432,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query(value = """
             SELECT
+                base.item_id          AS itemId,
+                base.site_id          AS siteId,
+                base.warehouse_id     AS warehouseId,
                 i.code              AS itemCode,
                 i.name              AS itemName,
                 i.unit,
@@ -512,6 +539,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             WHERE ('#' IN (:itemCodes) OR i.code IN (:itemCodes))
             
             GROUP BY
+                base.item_id, base.site_id, base.warehouse_id,
                 i.code, i.name, i.unit,
                 s.code, s.name,
                 w.code, w.name,
@@ -645,6 +673,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     @Query(value = """
             SELECT
                 iw.id               AS id,
+                iw.item_id          AS itemId,
+                iw.site_id          AS siteId,
+                iw.warehouse_id     AS warehouseId,
+                iw.location_id      AS locationId,
                 NULL                AS warehouseCode,
                 NULL                AS warehouseName,
                 NULL                AS locationCode,

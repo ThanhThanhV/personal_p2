@@ -50,7 +50,7 @@ public interface ItemPackagingRepo extends BaseRepo<ItemPackaging, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemPackagingDTO(
-                p.id, p.code, i.code, p.uom, p.packagingType, p.barcode,
+                p.id, p.code, p.itemId, i.code, p.uom, p.packagingType, p.barcode,
                 p.barcodeSource, p.barcodeType,
                 p.length, p.width, p.height, p.dimensionUom, p.netWeight,
                 p.grossWeight, p.weightUom, p.defaultReceiving, p.defaultPicking,

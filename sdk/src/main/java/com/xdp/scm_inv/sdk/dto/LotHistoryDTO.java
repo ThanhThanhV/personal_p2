@@ -145,12 +145,21 @@ public class LotHistoryDTO extends XDPBaseDTO {
     ) {
         LotHistoryDTO historyDTO = MapperUtils.copy(lotMasterDTO, new LotHistoryDTO());
 
+        // Id
         historyDTO.setId(SnowflakeId.getInstance().nextId());
+        historyDTO.setLotId(lotMasterDTO.getId());
+        historyDTO.setItemId(lotMasterDTO.getItemId());
+        historyDTO.setSiteId(lotMasterDTO.getSiteId());
+        historyDTO.setWarehouseId(lotMasterDTO.getWarehouseId());
+        historyDTO.setLocationId(lotMasterDTO.getLocationId());
+
+        // Code
         historyDTO.setLotCode(lotMasterDTO.getCode());
         historyDTO.setItemCode(lotMasterDTO.getItemCode());
         historyDTO.setSiteCode(lotMasterDTO.getSiteCode());
         historyDTO.setWarehouseCode(lotMasterDTO.getWarehouseCode());
         historyDTO.setLocationCode(lotMasterDTO.getLocationCode());
+
         historyDTO.setLocationType(lotMasterDTO.getLocationType());
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMasterDTO.class.getSimpleName());
@@ -265,7 +274,9 @@ public class LotHistoryDTO extends XDPBaseDTO {
             LotTransactionDTO lotTransactionDTO,
             String command
     ) {
-        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), lotTransactionDTO.getQuantity(), command);
+        LotHistoryDTO historyDTO = build(
+                newDTO, invHeaderDTO, lotTransactionDTO.getInvTransactionId(),
+                lotTransactionDTO.getQuantity(), command);
 
         if (ObjectUtils.isNotEmpty(oldDTO)) {
             historyDTO.setOldData(buildOldData(oldDTO));
@@ -299,11 +310,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
             Long parentId,
             String command
     ) {
-        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), lotTransactionDTO.getQuantity(), command);
-
-        if (ObjectUtils.isNotEmpty(oldDTO)) {
-            historyDTO.setOldData(buildOldData(oldDTO));
-        }
+        LotHistoryDTO historyDTO = buildHistory(newDTO, oldDTO, invHeaderDTO, lotTransactionDTO, command);
 
         if (ObjectUtils.isNotEmpty(parentId)) {
             historyDTO.setParentId(parentId);

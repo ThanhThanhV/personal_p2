@@ -23,6 +23,9 @@ public class ItemExchangeDTO extends XDPBaseDTO {
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "Internal item ID whose units are converted by this exchange rule; preferred over itemCode")
+    Long itemId;
+
     @Schema(description = "Tỷ lệ/tỷ giá")
     BigDecimal rate;
 
@@ -36,10 +39,11 @@ public class ItemExchangeDTO extends XDPBaseDTO {
     @Schema(description = "Lock")
     Boolean lock = false;
 
-    public ItemExchangeDTO(Long id, String itemCode, BigDecimal rate, String fromUnit, String toUnit, Boolean lock,
+    public ItemExchangeDTO(Long id, Long itemId, String itemCode, BigDecimal rate, String fromUnit, String toUnit, Boolean lock,
                            Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                            String updateBy, Long version, Integer status) {
         this.id = id;
+        this.itemId = itemId;
         this.itemCode = itemCode;
         this.rate = rate;
         this.fromUnit = fromUnit;

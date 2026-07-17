@@ -29,6 +29,9 @@ public class ItemPackagingDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mã vật tư", example = "LAPTOP-01")
     String itemCode;
 
+    @Schema(description = "Internal item ID that owns this packaging specification; preferred key for persistence and lookup")
+    Long itemId;
+
     @Schema(description = "Đơn vị tính", example = "BOX")
     String uom;
 
@@ -75,7 +78,7 @@ public class ItemPackagingDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mặc định xuất hàng")
     Boolean defaultShipping;
 
-    public ItemPackagingDTO(Long id, String code, String itemCode, String uom, String packagingType,
+    public ItemPackagingDTO(Long id, String code, Long itemId, String itemCode, String uom, String packagingType,
                             String barcode, String barcodeSource, String barcodeType,
                             BigDecimal length, BigDecimal width, BigDecimal height, String dimensionUom,
                             BigDecimal netWeight, BigDecimal grossWeight, String weightUom,
@@ -84,6 +87,7 @@ public class ItemPackagingDTO extends XDPBaseDTO implements CacheId<Long> {
                             String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
+        this.itemId = itemId;
         this.itemCode = itemCode;
         this.uom = uom;
         this.packagingType = packagingType;
