@@ -190,8 +190,6 @@ public class InvAuditService {
                     search.getSiteId(),
                     search.getWarehouseId(),
                     search.getPeriod(), search.getFromDate(), search.getToDate(),
-                    search.getFromDate() != null, search.getToDate() != null,
-                    search.getCreators().contains("#"),
                     search.getCreators(), search.getStatus(), pageable
             );
         }
@@ -200,8 +198,6 @@ public class InvAuditService {
                 search.getSiteId(),
                 search.getWarehouseId(),
                 search.getPeriod(), search.getFromDate(), search.getToDate(),
-                search.getFromDate() != null, search.getToDate() != null,
-                search.getCreators().contains("#"),
                 search.getCreators(), search.getStatus(), search.getStatusWork(), pageable
         );
     }
