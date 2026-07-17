@@ -743,31 +743,43 @@ public class CalculationBusiness {
     public static String buildKeyItemWarehouse(LotMasterDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouse(LotTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouseSource(LotTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouseTarget(
             LotTransactionDTO dto,
-            LotTransactionTransferDTO transferDTO) {
-
+            LotTransactionTransferDTO transferDTO
+    ) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId(), transferDTO.getLocationId()
+                dto.getItemId(),
+                transferDTO.getSiteId(),
+                transferDTO.getWarehouseId(),
+                transferDTO.getLocationId()
         );
     }
 
@@ -775,7 +787,10 @@ public class CalculationBusiness {
         return StringUtils.buildKey(
                 dto.getId(),
                 dto.getUnit(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
@@ -783,7 +798,10 @@ public class CalculationBusiness {
         return StringUtils.buildKey(
                 dto.getLotId(),
                 dto.getUnitBase(),
-                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 

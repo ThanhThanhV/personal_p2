@@ -1373,7 +1373,7 @@ public class GrPoMigrationService {
 
             // Ghi nhận Lot Transaction
             buildLotTransactionParameters(batchParams.lotTxInserts, companyId, creator, context,
-                    lotIdToUse, invHeaderId, invTxId, itemId, siteId, getLong(tx, "warehouse_id"), convertedQty, item);
+                    lotIdToUse, invHeaderId, invTxId, itemId, siteId, getLong(tx, "warehouse_id"), getLong(tx, "location_id"), getString(tx, "location_type"), convertedQty, item);
 
 
             // Bút toán kế toán Nợ/Có đối ứng
@@ -1427,11 +1427,7 @@ public class GrPoMigrationService {
     ) {
         Long warehouseId = getLong(tx, "warehouse_id");
         Long locationId = getLong(tx, "location_id");
-        String locationType = getString(tx, "location_type");
-        if (locationId == null) {
-            locationId = warehouseId;
-            locationType = "warehouse";
-        }
+        String locationType = locationId == null ? "warehouse" : getString(tx, "location_type");
 
         txInserts.add(new MapSqlParameterSource()
                 .addValue("id", invTxId)
@@ -1480,8 +1476,8 @@ public class GrPoMigrationService {
                 .addValue("itemWarehouseId", iw.id)
                 .addValue("type", TYPE_AVAILABLE)
                 .addValue("warehouseId", getLong(tx, "warehouse_id"))
-                .addValue("locationId", getLong(tx, "warehouse_id"))
-                .addValue("locationType", "warehouse")
+                .addValue("locationId", getLong(tx, "location_id"))
+                .addValue("locationType", getLong(tx, "location_id") == null ? "warehouse" : getString(tx, "location_type"))
                 .addValue("siteId", siteId)
                 .addValue("itemId", itemId)
                 .addValue("invHeaderId", invHeaderId)
@@ -1571,8 +1567,8 @@ public class GrPoMigrationService {
                 .addValue("itemId", item.id)
                 .addValue("siteId", siteId)
                 .addValue("warehouseId", getLong(tx, "warehouse_id"))
-                .addValue("locationId", getLong(tx, "warehouse_id"))
-                .addValue("locationType", "warehouse")
+                .addValue("locationId", getLong(tx, "location_id"))
+                .addValue("locationType", getLong(tx, "location_id") == null ? "warehouse" : getString(tx, "location_type"))
                 .addValue("receiverDate", receiverDate)
                 .addValue("expiredDate", expiredDate)
                 .addValue("quantity", convertedQty)
@@ -1600,8 +1596,8 @@ public class GrPoMigrationService {
                 .addValue("status", 1)
                 .addValue("lotMasterId", lotId)
                 .addValue("warehouseId", getLong(tx, "warehouse_id"))
-                .addValue("locationId", getLong(tx, "warehouse_id"))
-                .addValue("locationType", "warehouse")
+                .addValue("locationId", getLong(tx, "location_id"))
+                .addValue("locationType", getLong(tx, "location_id") == null ? "warehouse" : getString(tx, "location_type"))
                 .addValue("siteId", siteId)
                 .addValue("itemId", itemId)
                 .addValue("invHeaderId", invHeaderId)
@@ -1625,7 +1621,7 @@ public class GrPoMigrationService {
 
     private void buildLotTransactionParameters(
             List<MapSqlParameterSource> lotTxInserts, Long companyId, String creator, RequestContext context,
-            Long lotId, Long invHeaderId, Long invTxId, Long itemId, Long siteId, Long warehouseId,
+            Long lotId, Long invHeaderId, Long invTxId, Long itemId, Long siteId, Long warehouseId, Long locationId, String locationType,
             BigDecimal convertedQty, ItemMeta item
     ) {
         lotTxInserts.add(new MapSqlParameterSource()
@@ -1642,8 +1638,8 @@ public class GrPoMigrationService {
                 .addValue("itemId", itemId)
                 .addValue("siteId", siteId)
                 .addValue("warehouseId", warehouseId)
-                .addValue("locationId", warehouseId)
-                .addValue("locationType", "warehouse")
+                .addValue("locationId", locationId)
+                .addValue("locationType", locationId == null ? "warehouse" : locationType)
                 .addValue("quantity", convertedQty)
                 .addValue("unit", item.unit)
                 .addValue("action", ACTION_GR)
@@ -1858,7 +1854,7 @@ public class GrPoMigrationService {
                         .addValue("companyId", companyId)
                         .addValue("siteId", wState.siteId)
                         .addValue("warehouseId", wState.warehouseId)
-                        .addValue("locationId", wState.warehouseId)
+                        .addValue("locationId", null)
                         .addValue("locationType", "warehouse")
                         .addValue("itemId", wState.itemId)
                         .addValue("unit", wState.unit)
