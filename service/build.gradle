@@ -23,6 +23,7 @@ dependencies {
     implementation "com.xdp.erp:accounting-share-v2"
     //
     implementation project(":sdk")
+    implementation project(":report")
 
     // Spring Boot
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'

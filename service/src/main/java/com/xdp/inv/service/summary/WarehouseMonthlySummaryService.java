@@ -88,6 +88,13 @@ public class WarehouseMonthlySummaryService {
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> prevMap =
                 toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, prevMonthDate));
 
+        if (prevMap.isEmpty() && summaryRepo.existsInventoryHistoryBefore(cid, fromDate)) {
+            throw new BusinessException(
+                    "Previous monthly summary is missing for " + prevMonthDate
+                            + "; rebuild summaries sequentially from the first transaction month"
+            );
+        }
+
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> currentMap =
                 toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, monthDate));
 

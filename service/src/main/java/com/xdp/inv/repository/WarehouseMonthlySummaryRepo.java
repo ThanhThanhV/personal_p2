@@ -15,6 +15,28 @@ import java.util.stream.Stream;
 @Repository
 public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMonthlySummary, Long> {
 
+    @Query(value = """
+            SELECT
+                EXISTS (
+                    SELECT 1
+                    FROM scm_inv_service.inv_header header
+                    WHERE header.company_id = :companyId
+                      AND header.status = 1
+                      AND header.trans_date < :beforeDate
+                )
+                OR EXISTS (
+                    SELECT 1
+                    FROM scm_inv_service.item_warehouse_history history
+                    WHERE history.company_id = :companyId
+                      AND history.status = 1
+                      AND history.trans_date < :beforeDate
+                )
+            """, nativeQuery = true)
+    boolean existsInventoryHistoryBefore(
+            @Param("companyId") Long companyId,
+            @Param("beforeDate") Instant beforeDate
+    );
+
     @Query("""
             SELECT s
             FROM WarehouseMonthlySummary s

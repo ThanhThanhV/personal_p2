@@ -1,6 +1,5 @@
 package com.xdp.inv.job.job;
 
-import com.xdp.inv.dto.record.WarehouseMonthlySummaryRecord;
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
 import com.xdp.inv.job.core.AbstractApplicationJob;
 import com.xdp.inv.job.core.ApplicationJobContext;
@@ -15,7 +14,7 @@ import lombok.experimental.FieldDefaults;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
+import java.time.YearMonth;
 import java.util.List;
 
 @Component
@@ -43,20 +42,19 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
             Long companyId,
             JobRunRequest jobRunRequest
     ) {
-        LocalDate today = LocalDate.now(DateUtils.DEFAULT_ZONE_ID);
-        LocalDate endOfMonth = today.with(TemporalAdjusters.lastDayOfMonth());
+        YearMonth summaryMonth = YearMonth.from(LocalDate.now(DateUtils.DEFAULT_ZONE_ID)).minusMonths(1);
 
         WarehouseMonthlySummaryRequest request = WarehouseMonthlySummaryRequest.builder()
-                .fromDate(today)
-                .toDate(endOfMonth)
-                .action(ApplicationConstants.WarehouseMonthlySummaryAction.CALCULATE_BALANCE.getValue())
+                .year(summaryMonth.getYear())
+                .month(summaryMonth.getMonthValue())
+                .action(ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH.getValue())
                 .build();
 
-        List<WarehouseMonthlySummaryRecord> result = service.executeCalculate(
+        service.execute(
                 RequestContext.of(companyId, "system_job"),
                 request
         );
-        return result.size();
+        return 1;
     }
 
 }
