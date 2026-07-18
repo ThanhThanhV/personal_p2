@@ -104,9 +104,9 @@ public class ItemHistoryReportCustomRepo extends BaseReportCustomRepo {
                            ih.code, ih.document_no, ih.trans_date, lot.code,
                            CASE WHEN history.command = 'DECREASE' THEN -lt.quantity
                                 WHEN history.command = 'INCREASE' THEN lt.quantity END,
-                           COALESCE(cost.average_cost, 0),
-                           CASE WHEN history.command = 'DECREASE' THEN -(lt.quantity * COALESCE(cost.average_cost, 0))
-                                WHEN history.command = 'INCREASE' THEN lt.quantity * COALESCE(cost.average_cost, 0) END,
+                           COALESCE(lt.unit_cost, cost.average_cost, 0),
+                           CASE WHEN history.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, cost.average_cost, 0))
+                                WHEN history.command = 'INCREASE' THEN lt.quantity * COALESCE(lt.unit_cost, cost.average_cost, 0) END,
                            'Xuất hàng', ih.canceled, ih.ref_code, ih.ref_type
                     FROM eligible_header ih
                     JOIN {{schema}}.inv_transaction it
@@ -117,7 +117,13 @@ public class ItemHistoryReportCustomRepo extends BaseReportCustomRepo {
                       ON item.id = it.item_id AND item.company_id = :companyId AND item.pricing_method = 'AVERAGE'
                     JOIN {{schema}}.lot_history history
                       ON history.inv_header_id = ih.id
+                     AND (history.inv_transaction_id = it.id OR ih.ref_type = 'DOCUMENT-CANCEL')
                      AND history.item_id = it.item_id
+                     AND history.lot_id = lt.lot_id
+                     AND history.site_id = lt.site_id
+                     AND history.warehouse_id = lt.warehouse_id
+                     AND history.location_id IS NOT DISTINCT FROM lt.location_id
+                     AND ABS(COALESCE(history.quantity, 0)) = ABS(COALESCE(lt.quantity, 0))
                      AND history.action = 'GI'
                      AND history.company_id = :companyId
                     LEFT JOIN LATERAL (
@@ -144,9 +150,9 @@ public class ItemHistoryReportCustomRepo extends BaseReportCustomRepo {
                            ih.code, ih.document_no, ih.trans_date, lot.code,
                            CASE WHEN history.command = 'DECREASE' THEN -lt.quantity
                                 WHEN history.command = 'INCREASE' THEN lt.quantity END,
-                           COALESCE(cost.unit_cost, 0),
-                           CASE WHEN history.command = 'DECREASE' THEN -(lt.quantity * COALESCE(cost.unit_cost, 0))
-                                WHEN history.command = 'INCREASE' THEN lt.quantity * COALESCE(cost.unit_cost, 0) END,
+                           COALESCE(lt.unit_cost, cost.unit_cost, 0),
+                           CASE WHEN history.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, cost.unit_cost, 0))
+                                WHEN history.command = 'INCREASE' THEN lt.quantity * COALESCE(lt.unit_cost, cost.unit_cost, 0) END,
                            'Xuất hàng', ih.canceled, ih.ref_code, ih.ref_type
                     FROM eligible_header ih
                     JOIN {{schema}}.inv_transaction it
@@ -157,7 +163,13 @@ public class ItemHistoryReportCustomRepo extends BaseReportCustomRepo {
                       ON item.id = it.item_id AND item.company_id = :companyId AND item.pricing_method <> 'AVERAGE'
                     JOIN {{schema}}.lot_history history
                       ON history.inv_header_id = ih.id
+                     AND (history.inv_transaction_id = it.id OR ih.ref_type = 'DOCUMENT-CANCEL')
                      AND history.item_id = it.item_id
+                     AND history.lot_id = lt.lot_id
+                     AND history.site_id = lt.site_id
+                     AND history.warehouse_id = lt.warehouse_id
+                     AND history.location_id IS NOT DISTINCT FROM lt.location_id
+                     AND ABS(COALESCE(history.quantity, 0)) = ABS(COALESCE(lt.quantity, 0))
                      AND history.action = 'GI'
                      AND history.company_id = :companyId
                     LEFT JOIN LATERAL (

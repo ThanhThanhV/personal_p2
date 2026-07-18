@@ -4,6 +4,7 @@ import com.xdp.inv.dto.report.projection.WarehouseMonthlyAmountProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyQtyProjection;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -16,21 +17,14 @@ import java.util.stream.Stream;
 public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMonthlySummary, Long> {
 
     @Query(value = """
-            SELECT
-                EXISTS (
-                    SELECT 1
-                    FROM scm_inv_service.inv_header header
-                    WHERE header.company_id = :companyId
-                      AND header.status = 1
-                      AND header.trans_date < :beforeDate
-                )
-                OR EXISTS (
-                    SELECT 1
-                    FROM scm_inv_service.item_warehouse_history history
-                    WHERE history.company_id = :companyId
-                      AND history.status = 1
-                      AND history.trans_date < :beforeDate
-                )
+            SELECT EXISTS (
+                SELECT 1
+                FROM scm_inv_service.lot_history history
+                WHERE history.company_id = :companyId
+                  AND history.status = 1
+                  AND history.trans_date < :beforeDate
+                  AND history.command IN ('INCREASE', 'DECREASE')
+            )
             """, nativeQuery = true)
     boolean existsInventoryHistoryBefore(
             @Param("companyId") Long companyId,
@@ -38,65 +32,134 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
     );
 
     @Query("""
-            SELECT s
-            FROM WarehouseMonthlySummary s
-            WHERE s.companyId = :companyId
-              AND s.monthDate = :monthDate
+            SELECT summary
+            FROM WarehouseMonthlySummary summary
+            WHERE summary.companyId = :companyId
+              AND summary.monthDate = :monthDate
             """)
-    Stream<WarehouseMonthlySummary> findByCompanyIdAndMonthDate(
+    Stream<WarehouseMonthlySummary> findCurrentByCompanyIdAndMonthDate(
             @Param("companyId") Long companyId,
             @Param("monthDate") LocalDate monthDate
     );
 
+    @Query("""
+            SELECT summary
+            FROM WarehouseMonthlySummary summary
+            WHERE summary.companyId = :companyId
+              AND summary.monthDate = :monthDate
+              AND summary.status = 1
+              AND summary.closed = true
+            """)
+    Stream<WarehouseMonthlySummary> findClosedByCompanyIdAndMonthDate(
+            @Param("companyId") Long companyId,
+            @Param("monthDate") LocalDate monthDate
+    );
+
+    @Modifying
+    @Query("""
+            UPDATE WarehouseMonthlySummary summary
+            SET summary.closed = false,
+                summary.closedDate = null,
+                summary.modifiedDate = :modifiedDate,
+                summary.updateBy = :requester
+            WHERE summary.companyId = :companyId
+              AND summary.monthDate > :monthDate
+              AND summary.status = 1
+              AND summary.closed = true
+            """)
+    int invalidateClosedMonthsAfter(
+            @Param("companyId") Long companyId,
+            @Param("monthDate") LocalDate monthDate,
+            @Param("modifiedDate") Instant modifiedDate,
+            @Param("requester") String requester
+    );
+
     @Query(value = """
+            WITH quantity_movement AS (
+                -- GR, GI, ADJ, TRN và các dòng đảo khi hủy chứng từ.
+                SELECT
+                    history.company_id,
+                    history.site_id,
+                    history.warehouse_id,
+                    history.location_id,
+                    history.location_type,
+                    history.item_id,
+                    history.unit,
+                    history.command,
+                    ABS(COALESCE(history.quantity, 0)) AS quantity
+                FROM scm_inv_service.item_warehouse_history history
+                WHERE history.company_id = :companyId
+                  AND history.status = 1
+                  AND history.trans_date >= :fromDate
+                  AND history.trans_date < :toDate
+                  AND history.command IN ('INCREASE', 'DECREASE')
+                  AND COALESCE(history.action, '') NOT IN ('SPLIT', 'MERGE')
+
+                UNION ALL
+
+                -- Tách/gộp không đi qua item_warehouse_history nhưng có thể đổi location.
+                SELECT
+                    history.company_id,
+                    history.site_id,
+                    history.warehouse_id,
+                    history.location_id,
+                    history.location_type,
+                    history.item_id,
+                    history.unit,
+                    history.command,
+                    ABS(COALESCE(history.quantity, 0)) AS quantity
+                FROM scm_inv_service.lot_history history
+                WHERE history.company_id = :companyId
+                  AND history.status = 1
+                  AND history.trans_date >= :fromDate
+                  AND history.trans_date < :toDate
+                  AND history.action IN ('SPLIT', 'MERGE')
+                  AND history.command IN ('INCREASE', 'DECREASE')
+            )
             SELECT
-                h.company_id AS companyId,
-                h.site_id AS siteId,
+                movement.company_id AS companyId,
+                movement.site_id AS siteId,
                 site.code AS siteCode,
-                h.warehouse_id AS warehouseId,
+                movement.warehouse_id AS warehouseId,
                 warehouse.code AS warehouseCode,
-                h.location_id AS locationId,
+                movement.location_id AS locationId,
                 location.code AS locationCode,
-                COALESCE(MAX(h.location_type), MAX(w.type)) AS locationType,
-                h.item_id AS itemId,
+                COALESCE(
+                    MAX(movement.location_type),
+                    CASE WHEN movement.location_id IS NULL
+                         THEN MAX(warehouse.type)
+                         ELSE MAX(location.type)
+                    END
+                ) AS locationType,
+                movement.item_id AS itemId,
                 item.code AS itemCode,
-                MAX(h.unit) AS unit,
-            
-                SUM(
-                    CASE WHEN h.command = 'INCREASE'
-                         THEN ABS(COALESCE(h.quantity, 0))
-                         ELSE 0
-                    END
-                ) AS importQty,
-            
-                SUM(
-                    CASE WHEN h.command = 'DECREASE'
-                         THEN ABS(COALESCE(h.quantity, 0))
-                         ELSE 0
-                    END
-                ) AS exportQty
-            
-            FROM scm_inv_service.item_warehouse_history h
-            JOIN scm_inv_service.site site ON site.id = h.site_id
-            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = h.warehouse_id
-            JOIN scm_inv_service.item item ON item.id = h.item_id
-            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = h.location_id
-            LEFT JOIN scm_inv_service.warehouse w
-                ON w.company_id = h.company_id
-               AND w.id = COALESCE(h.location_id, h.warehouse_id)
-            WHERE h.company_id = :companyId
-              AND h.trans_date >= :fromDate
-              AND h.trans_date < :toDate
-              AND h.status = 1
+                MAX(movement.unit) AS unit,
+                SUM(CASE WHEN movement.command = 'INCREASE' THEN movement.quantity ELSE 0 END) AS importQty,
+                SUM(CASE WHEN movement.command = 'DECREASE' THEN movement.quantity ELSE 0 END) AS exportQty
+            FROM quantity_movement movement
+            JOIN scm_inv_service.site site
+              ON site.id = movement.site_id
+             AND site.company_id = movement.company_id
+            JOIN scm_inv_service.warehouse warehouse
+              ON warehouse.id = movement.warehouse_id
+             AND warehouse.company_id = movement.company_id
+             AND warehouse.site_id = movement.site_id
+            JOIN scm_inv_service.item item
+              ON item.id = movement.item_id
+             AND item.company_id = movement.company_id
+            LEFT JOIN scm_inv_service.warehouse_location location
+              ON location.id = movement.location_id
+             AND location.company_id = movement.company_id
+             AND location.warehouse_id = movement.warehouse_id
             GROUP BY
-                h.company_id,
-                h.site_id,
+                movement.company_id,
+                movement.site_id,
                 site.code,
-                h.warehouse_id,
+                movement.warehouse_id,
                 warehouse.code,
-                h.location_id,
+                movement.location_id,
                 location.code,
-                h.item_id,
+                movement.item_id,
                 item.code
             """, nativeQuery = true)
     Stream<WarehouseMonthlyQtyProjection> sumQtyByMonth(
@@ -106,266 +169,198 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
     );
 
     @Query(value = """
-            WITH money_movement AS (
-            
-                -- 1. GR - nhập kho
+            WITH amount_movement AS (
+                -- GR: lot_history giữ đúng giá nhập và cả command đảo khi hủy.
                 SELECT
-                    ih.company_id,
-                    it.site_id,
-                    it.warehouse_id,
-                    it.location_id AS location_id,
-                    it.location_type AS location_type,
-                    it.item_id,
-                    it.unit AS unit,
-                    CASE
-                        WHEN lh.command = 'DECREASE'
-                            THEN -ABS(COALESCE(lh.total_amount, 0))
-                        ELSE ABS(COALESCE(lh.total_amount, 0))
-                    END AS amount
-                FROM scm_inv_service.inv_header ih
-                JOIN scm_inv_service.inv_transaction it
-                    ON it.inv_header_id = ih.id
-                   AND it.company_id = ih.company_id
-                JOIN scm_inv_service.lot_history lh
-                    ON lh.inv_transaction_id = it.id
-                   AND lh.action = 'GR'
-                   AND lh.company_id = ih.company_id
-                WHERE ih.company_id = :companyId
-                  AND ih.status = 1
-                  AND ih.transaction = 'GR'
-                  AND ih.trans_date >= :fromDate
-                  AND ih.trans_date < :toDate
-            
+                    history.company_id,
+                    history.site_id,
+                    history.warehouse_id,
+                    history.location_id,
+                    history.location_type,
+                    history.item_id,
+                    history.unit,
+                    history.command,
+                    ABS(COALESCE(history.total_amount, 0)) AS amount
+                FROM scm_inv_service.lot_history history
+                JOIN scm_inv_service.inv_header header
+                  ON header.id = history.inv_header_id
+                 AND header.company_id = history.company_id
+                 AND header.status = 1
+                WHERE history.company_id = :companyId
+                  AND history.status = 1
+                  AND history.trans_date >= :fromDate
+                  AND history.trans_date < :toDate
+                  AND history.action = 'GR'
+                  AND history.command IN ('INCREASE', 'DECREASE')
+
                 UNION ALL
-            
-                -- 2. GI average
+
+                -- GI: handler đã gán unit_cost thực tế (AVERAGE/FIFO/LIFO/FEFO/LOT) vào lot_transaction.
                 SELECT
-                    ih.company_id,
-                    lt.site_id,
-                    lt.warehouse_id,
-                    lt.location_id AS location_id,
-                    lt.location_type AS location_type,
-                    it.item_id,
-                    lt.unit AS unit,
-                    CASE
-                        WHEN lth.command = 'DECREASE'
-                            THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(ish.average_cost, 0))
-                        WHEN lth.command = 'INCREASE'
-                            THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(ish.average_cost, 0))
-                        ELSE 0
-                    END AS amount
-                FROM scm_inv_service.inv_header ih
-                JOIN scm_inv_service.inv_transaction it
-                    ON it.inv_header_id = ih.id
-                   AND it.company_id = ih.company_id
-                JOIN scm_inv_service.lot_transaction lt
-                    ON lt.inv_transaction_id = it.id
-                   AND lt.company_id = ih.company_id
-                JOIN scm_inv_service.item i
-                    ON i.id = it.item_id
-                   AND i.company_id = ih.company_id
-                   AND i.pricing_method = 'AVERAGE'
-                JOIN scm_inv_service.lot_history lth
-                    ON lth.inv_transaction_id = lt.id
-                   AND lth.action = 'GI'
-                   AND lth.company_id = ih.company_id
+                    history.company_id,
+                    history.site_id,
+                    history.warehouse_id,
+                    history.location_id,
+                    history.location_type,
+                    history.item_id,
+                    COALESCE(lot_tx.unit, history.unit) AS unit,
+                    history.command,
+                    ABS(COALESCE(history.quantity, 0) * COALESCE(lot_tx.unit_cost, history.unit_cost, 0)) AS amount
+                FROM scm_inv_service.lot_history history
+                JOIN scm_inv_service.inv_header header
+                  ON header.id = history.inv_header_id
+                 AND header.company_id = history.company_id
+                 AND header.status = 1
                 LEFT JOIN LATERAL (
-                    SELECT h.average_cost
-                    FROM scm_inv_service.item_site_history h
-                    WHERE h.company_id = ih.company_id
-                      AND h.site_id = lt.site_id
-                      AND h.item_id = it.item_id
-                      AND h.inv_header_id = ih.id
-                    ORDER BY h.create_date DESC
+                    SELECT candidate.unit, candidate.unit_cost
+                    FROM scm_inv_service.lot_transaction candidate
+                    WHERE candidate.company_id = history.company_id
+                      AND candidate.inv_header_id = history.inv_header_id
+                      AND candidate.item_id = history.item_id
+                      AND candidate.lot_id = history.lot_id
+                      AND candidate.site_id = history.site_id
+                      AND candidate.warehouse_id = history.warehouse_id
+                      AND candidate.location_id IS NOT DISTINCT FROM history.location_id
+                      AND ABS(COALESCE(candidate.quantity, 0)) = ABS(COALESCE(history.quantity, 0))
+                    ORDER BY
+                        CASE WHEN candidate.inv_transaction_id = history.inv_transaction_id THEN 0 ELSE 1 END,
+                        candidate.id DESC
                     LIMIT 1
-                ) ish ON true
-                WHERE ih.company_id = :companyId
-                  AND ih.status = 1
-                  AND ih.transaction = 'GI'
-                  AND ih.trans_date >= :fromDate
-                  AND ih.trans_date < :toDate
-            
+                ) lot_tx ON TRUE
+                WHERE history.company_id = :companyId
+                  AND history.status = 1
+                  AND history.trans_date >= :fromDate
+                  AND history.trans_date < :toDate
+                  AND history.action = 'GI'
+                  AND history.command IN ('INCREASE', 'DECREASE')
+
                 UNION ALL
-            
-                -- 3. GI non-average
+
+                -- Điều chỉnh tăng/giảm, bao gồm kiểm kê và dòng đảo.
                 SELECT
-                    ih.company_id,
-                    lt.site_id,
-                    lt.warehouse_id,
-                    lt.location_id AS location_id,
-                    lt.location_type AS location_type,
-                    it.item_id,
-                    lt.unit AS unit,
-                    CASE
-                        WHEN lth.command = 'DECREASE'
-                            THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(price.unit_cost, 0))
-                        WHEN lth.command = 'INCREASE'
-                            THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(price.unit_cost, 0))
-                        ELSE 0
-                    END AS amount
-                FROM scm_inv_service.inv_header ih
-                JOIN scm_inv_service.inv_transaction it
-                    ON it.inv_header_id = ih.id
-                   AND it.company_id = ih.company_id
-                JOIN scm_inv_service.lot_transaction lt
-                    ON lt.inv_transaction_id = it.id
-                   AND lt.company_id = ih.company_id
-                JOIN scm_inv_service.item i
-                    ON i.id = it.item_id
-                   AND i.company_id = ih.company_id
-                   AND i.pricing_method <> 'AVERAGE'
-                JOIN scm_inv_service.lot_history lth
-                    ON lth.inv_transaction_id = lt.id
-                   AND lth.action = 'GI'
-                   AND lth.company_id = ih.company_id
+                    history.company_id,
+                    history.site_id,
+                    history.warehouse_id,
+                    history.location_id,
+                    history.location_type,
+                    history.item_id,
+                    COALESCE(lot_tx.unit, history.unit) AS unit,
+                    history.command,
+                    ABS(COALESCE(history.quantity, 0) * COALESCE(lot_tx.unit_cost, history.unit_cost, 0)) AS amount
+                FROM scm_inv_service.lot_history history
+                JOIN scm_inv_service.inv_header header
+                  ON header.id = history.inv_header_id
+                 AND header.company_id = history.company_id
+                 AND header.status = 1
                 LEFT JOIN LATERAL (
-                    SELECT lh1.unit_cost
-                    FROM scm_inv_service.lot_history lh1
-                    WHERE lh1.company_id = ih.company_id
-                      AND lh1.lot_id = lt.lot_id
-                      AND lh1.item_id = it.item_id
-                    ORDER BY lh1.trans_date DESC
+                    SELECT candidate.unit, candidate.unit_cost
+                    FROM scm_inv_service.lot_transaction candidate
+                    WHERE candidate.company_id = history.company_id
+                      AND candidate.inv_transaction_id = history.inv_transaction_id
+                      AND candidate.lot_id = history.lot_id
+                      AND candidate.site_id = history.site_id
+                      AND candidate.warehouse_id = history.warehouse_id
+                      AND candidate.location_id IS NOT DISTINCT FROM history.location_id
+                      AND ABS(COALESCE(candidate.quantity, 0)) = ABS(COALESCE(history.quantity, 0))
+                    ORDER BY candidate.id DESC
                     LIMIT 1
-                ) price ON true
-                WHERE ih.company_id = :companyId
-                  AND ih.status = 1
-                  AND ih.transaction = 'GI'
-                  AND ih.trans_date >= :fromDate
-                  AND ih.trans_date < :toDate
-            
+                ) lot_tx ON TRUE
+                WHERE history.company_id = :companyId
+                  AND history.status = 1
+                  AND history.trans_date >= :fromDate
+                  AND history.trans_date < :toDate
+                  AND history.action IN ('ADJ-IN', 'ADJ-OUT')
+                  AND history.command IN ('INCREASE', 'DECREASE')
+
                 UNION ALL
-            
-                -- 4. ADJ-IN / ADJ-OUT
+
+                -- Điều chuyển: giá đi và đến được giữ theo từng lot_transaction.
                 SELECT
-                    ih.company_id,
-                    COALESCE(lt.site_id, it.site_id) AS site_id,
-                    COALESCE(lt.warehouse_id, it.warehouse_id) AS warehouse_id,
-                    COALESCE(lt.location_id, it.location_id) AS location_id,
-                    COALESCE(lt.location_type, it.location_type) AS location_type,
-                    it.item_id,
-                    COALESCE(lt.unit, it.unit) AS unit,
-                    CASE
-                        WHEN ih.transaction = 'ADJ-IN'
-                            THEN ABS(COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0))
-                        WHEN ih.transaction = 'ADJ-OUT'
-                            THEN -ABS(COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0))
-                        ELSE 0
-                    END AS amount
-                FROM scm_inv_service.inv_header ih
-                JOIN scm_inv_service.inv_transaction it
-                    ON it.inv_header_id = ih.id
-                   AND it.company_id = ih.company_id
-                LEFT JOIN scm_inv_service.lot_transaction lt
-                    ON lt.inv_transaction_id = it.id
-                   AND lt.company_id = ih.company_id
-                WHERE ih.company_id = :companyId
-                  AND ih.status = 1
-                  AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
-                  AND ih.trans_date >= :fromDate
-                  AND ih.trans_date < :toDate
-            
+                    header.company_id,
+                    lot_tx.site_id,
+                    lot_tx.warehouse_id,
+                    lot_tx.location_id,
+                    lot_tx.location_type,
+                    lot_tx.item_id,
+                    lot_tx.unit,
+                    CASE WHEN LOWER(lot_tx.ref_type) = 'source' THEN 'DECREASE' ELSE 'INCREASE' END AS command,
+                    ABS(COALESCE(lot_tx.quantity, 0) * COALESCE(lot_tx.unit_cost, 0)) AS amount
+                FROM scm_inv_service.inv_header header
+                JOIN scm_inv_service.lot_transaction lot_tx
+                  ON lot_tx.inv_header_id = header.id
+                 AND lot_tx.company_id = header.company_id
+                WHERE header.company_id = :companyId
+                  AND header.status = 1
+                  AND header.transaction = 'TRN'
+                  AND header.trans_date >= :fromDate
+                  AND header.trans_date < :toDate
+                  AND LOWER(COALESCE(lot_tx.ref_type, '')) IN ('source', 'target')
+
                 UNION ALL
-            
-                -- 5. TRN
+
+                -- Tách/gộp dùng ngày thao tác thực tế trên lot_history, không dùng ngày header nhập lô.
                 SELECT
-                    ih.company_id,
-                    lt.site_id,
-                    lt.warehouse_id,
-                    lt.location_id AS location_id,
-                    lt.location_type AS location_type,
-                    lt.item_id,
-                    lt.unit AS unit,
-                    CASE
-                        WHEN lt.ref_type = 'source'
-                            THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
-                        WHEN lt.ref_type = 'target'
-                            THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
-                        ELSE 0
-                    END AS amount
-                FROM scm_inv_service.inv_header ih
-                JOIN scm_inv_service.lot_transaction lt
-                    ON lt.inv_header_id = ih.id
-                   AND lt.company_id = ih.company_id
-                WHERE ih.company_id = :companyId
-                  AND ih.status = 1
-                  AND ih.transaction = 'TRN'
-                  AND ih.trans_date >= :fromDate
-                  AND ih.trans_date < :toDate
-            
-                UNION ALL
-            
-                -- 6. SPLIT / MERGE
-                SELECT
-                    ih.company_id,
-                    lh.site_id,
-                    lh.warehouse_id,
-                    lh.location_id AS location_id,
-                    lh.location_type AS location_type,
-                    lh.item_id,
-                    lh.unit AS unit,
-                    CASE
-                        WHEN lh.command = 'INCREASE'
-                            THEN ABS(COALESCE(lh.total_amount, 0))
-                        WHEN lh.command = 'DECREASE'
-                            THEN -ABS(COALESCE(lh.total_amount, 0))
-                        ELSE 0
-                    END AS amount
-                FROM scm_inv_service.inv_header ih
-                JOIN scm_inv_service.lot_history lh
-                    ON lh.inv_header_id = ih.id
-                   AND lh.company_id = ih.company_id
-                   AND lh.action IN ('SPLIT', 'MERGE')
-                WHERE ih.company_id = :companyId
-                  AND ih.status = 1
-                  AND ih.trans_date >= :fromDate
-                  AND ih.trans_date < :toDate
+                    history.company_id,
+                    history.site_id,
+                    history.warehouse_id,
+                    history.location_id,
+                    history.location_type,
+                    history.item_id,
+                    history.unit,
+                    history.command,
+                    ABS(COALESCE(history.total_amount, 0)) AS amount
+                FROM scm_inv_service.lot_history history
+                WHERE history.company_id = :companyId
+                  AND history.status = 1
+                  AND history.trans_date >= :fromDate
+                  AND history.trans_date < :toDate
+                  AND history.action IN ('SPLIT', 'MERGE')
+                  AND history.command IN ('INCREASE', 'DECREASE')
             )
-            
             SELECT
-                mm.company_id AS companyId,
-                mm.site_id AS siteId,
+                movement.company_id AS companyId,
+                movement.site_id AS siteId,
                 site.code AS siteCode,
-                mm.warehouse_id AS warehouseId,
+                movement.warehouse_id AS warehouseId,
                 warehouse.code AS warehouseCode,
-                mm.location_id AS locationId,
+                movement.location_id AS locationId,
                 location.code AS locationCode,
-                mm.item_id AS itemId,
+                COALESCE(
+                    MAX(movement.location_type),
+                    CASE WHEN movement.location_id IS NULL
+                         THEN MAX(warehouse.type)
+                         ELSE MAX(location.type)
+                    END
+                ) AS locationType,
+                movement.item_id AS itemId,
                 item.code AS itemCode,
-            
-                MAX(mm.unit) AS unit,
-                COALESCE(MAX(mm.location_type), MAX(w.type)) AS locationType,
-            
-                SUM(
-                    CASE WHEN mm.amount > 0
-                         THEN mm.amount
-                         ELSE 0
-                    END
-                ) AS importAmount,
-            
-                SUM(
-                    CASE WHEN mm.amount < 0
-                         THEN ABS(mm.amount)
-                         ELSE 0
-                    END
-                ) AS exportAmount
-            
-            FROM money_movement mm
-            JOIN scm_inv_service.site site ON site.id = mm.site_id
-            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = mm.warehouse_id
-            JOIN scm_inv_service.item item ON item.id = mm.item_id
-            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = mm.location_id
-            LEFT JOIN scm_inv_service.warehouse w
-                ON w.company_id = mm.company_id
-               AND w.id = mm.location_id
+                MAX(movement.unit) AS unit,
+                SUM(CASE WHEN movement.command = 'INCREASE' THEN movement.amount ELSE 0 END) AS importAmount,
+                SUM(CASE WHEN movement.command = 'DECREASE' THEN movement.amount ELSE 0 END) AS exportAmount
+            FROM amount_movement movement
+            JOIN scm_inv_service.site site
+              ON site.id = movement.site_id
+             AND site.company_id = movement.company_id
+            JOIN scm_inv_service.warehouse warehouse
+              ON warehouse.id = movement.warehouse_id
+             AND warehouse.company_id = movement.company_id
+             AND warehouse.site_id = movement.site_id
+            JOIN scm_inv_service.item item
+              ON item.id = movement.item_id
+             AND item.company_id = movement.company_id
+            LEFT JOIN scm_inv_service.warehouse_location location
+              ON location.id = movement.location_id
+             AND location.company_id = movement.company_id
+             AND location.warehouse_id = movement.warehouse_id
             GROUP BY
-                mm.company_id,
-                mm.site_id,
+                movement.company_id,
+                movement.site_id,
                 site.code,
-                mm.warehouse_id,
+                movement.warehouse_id,
                 warehouse.code,
-                mm.location_id,
+                movement.location_id,
                 location.code,
-                mm.item_id,
+                movement.item_id,
                 item.code
             """, nativeQuery = true)
     Stream<WarehouseMonthlyAmountProjection> sumAmountByMonth(
@@ -373,5 +368,4 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate
     );
-
 }

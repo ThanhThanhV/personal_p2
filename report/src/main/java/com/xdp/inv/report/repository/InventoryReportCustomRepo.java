@@ -138,7 +138,8 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                         header.code,
                         header.trans_date,
                         header.transaction,
-                        header.ref_code
+                        header.ref_code,
+                        header.ref_type
                     FROM {{schema}}.inv_header header
                     CROSS JOIN effective_range
                     WHERE header.company_id = :companyId
@@ -205,8 +206,8 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                              WHEN lth.command = 'INCREASE' THEN ABS(COALESCE(lt.quantity, 0))
                              ELSE 0
                         END,
-                        CASE WHEN lth.command = 'DECREASE' THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(cost.average_cost, 0))
-                             WHEN lth.command = 'INCREASE' THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(cost.average_cost, 0))
+                        CASE WHEN lth.command = 'DECREASE' THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, cost.average_cost, 0))
+                             WHEN lth.command = 'INCREASE' THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, cost.average_cost, 0))
                              ELSE 0
                         END
                     FROM eligible_header ih
@@ -222,7 +223,14 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                      AND item.pricing_method = 'AVERAGE'
                     JOIN {{schema}}.lot_history lth
                       ON lth.inv_header_id = ih.id
+                     -- DOCUMENT-CANCEL lưu tham chiếu giao dịch gốc trong lot_history.
+                     AND (lth.inv_transaction_id = it.id OR ih.ref_type = 'DOCUMENT-CANCEL')
                      AND lth.item_id = it.item_id
+                     AND lth.lot_id = lt.lot_id
+                     AND lth.site_id = lt.site_id
+                     AND lth.warehouse_id = lt.warehouse_id
+                     AND lth.location_id IS NOT DISTINCT FROM lt.location_id
+                     AND ABS(COALESCE(lth.quantity, 0)) = ABS(COALESCE(lt.quantity, 0))
                      AND lth.action = 'GI'
                      AND lth.company_id = :companyId
                     LEFT JOIN LATERAL (
@@ -261,8 +269,8 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                              WHEN lth.command = 'INCREASE' THEN ABS(COALESCE(lt.quantity, 0))
                              ELSE 0
                         END,
-                        CASE WHEN lth.command = 'DECREASE' THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(cost.unit_cost, 0))
-                             WHEN lth.command = 'INCREASE' THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(cost.unit_cost, 0))
+                        CASE WHEN lth.command = 'DECREASE' THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, cost.unit_cost, 0))
+                             WHEN lth.command = 'INCREASE' THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, cost.unit_cost, 0))
                              ELSE 0
                         END
                     FROM eligible_header ih
@@ -278,7 +286,14 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                      AND item.pricing_method <> 'AVERAGE'
                     JOIN {{schema}}.lot_history lth
                       ON lth.inv_header_id = ih.id
+                     -- DOCUMENT-CANCEL lưu tham chiếu giao dịch gốc trong lot_history.
+                     AND (lth.inv_transaction_id = it.id OR ih.ref_type = 'DOCUMENT-CANCEL')
                      AND lth.item_id = it.item_id
+                     AND lth.lot_id = lt.lot_id
+                     AND lth.site_id = lt.site_id
+                     AND lth.warehouse_id = lt.warehouse_id
+                     AND lth.location_id IS NOT DISTINCT FROM lt.location_id
+                     AND ABS(COALESCE(lth.quantity, 0)) = ABS(COALESCE(lt.quantity, 0))
                      AND lth.action = 'GI'
                      AND lth.company_id = :companyId
                     LEFT JOIN LATERAL (
@@ -287,6 +302,7 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                         WHERE history.lot_id = it.lot_id
                           AND history.item_id = it.item_id
                           AND history.company_id = :companyId
+                          AND history.trans_date <= ih.trans_date
                         ORDER BY history.trans_date DESC
                         LIMIT 1
                     ) cost ON TRUE
@@ -333,6 +349,12 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                     WHERE ih.company_id = :companyId
                       AND ih.status = 1
                       AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM {{schema}}.inv_audit audit
+                          WHERE audit.company_id = :companyId
+                            AND audit.code = ih.ref_code
+                      )
                       AND ih.trans_date < :endTime
                       AND (:filterItems = FALSE OR item.code IN (:itemCodes))
                       AND (:filterSites = FALSE OR site.code IN (:siteCodes))
@@ -360,7 +382,9 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                     JOIN {{schema}}.inv_transaction it
                       ON it.inv_header_id = ih.id
                      AND it.company_id = :companyId
-                    JOIN {{schema}}.inv_audit audit ON audit.code = ih.ref_code
+                    JOIN {{schema}}.inv_audit audit
+                      ON audit.code = ih.ref_code
+                     AND audit.company_id = :companyId
                     JOIN {{schema}}.lot_transaction lt
                       ON lt.inv_header_id = ih.id
                      AND lt.company_id = :companyId
@@ -381,17 +405,17 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                     -- 6. Điều chuyển kho.
                     SELECT
                         6,
-                        CASE WHEN lt.ref_type = 'source' THEN 'TRANSFER_OUT' ELSE 'TRANSFER_IN' END,
+                        CASE WHEN LOWER(lt.ref_type) = 'source' THEN 'TRANSFER_OUT' ELSE 'TRANSFER_IN' END,
                         ih.code,
                         lot.code,
                         item.id,
                         site.id,
                         warehouse.id,
                         ih.trans_date,
-                        CASE WHEN lt.ref_type = 'source' THEN -ABS(COALESCE(lt.quantity, 0))
+                        CASE WHEN LOWER(lt.ref_type) = 'source' THEN -ABS(COALESCE(lt.quantity, 0))
                              ELSE ABS(COALESCE(lt.quantity, 0))
                         END,
-                        CASE WHEN lt.ref_type = 'source' THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
+                        CASE WHEN LOWER(lt.ref_type) = 'source' THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
                              ELSE ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
                         END
                     FROM eligible_header ih
@@ -408,6 +432,7 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                     WHERE ih.company_id = :companyId
                       AND ih.status = 1
                       AND ih.transaction = 'TRN'
+                      AND LOWER(COALESCE(lt.ref_type, '')) IN ('source', 'target')
                       AND ih.trans_date < :endTime
                       AND (:filterItems = FALSE OR item.code IN (:itemCodes))
                       AND (:filterSites = FALSE OR site.code IN (:siteCodes))
@@ -431,24 +456,22 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                         CASE WHEN lh.command = 'DECREASE' THEN -ABS(COALESCE(lh.total_amount, 0))
                              ELSE ABS(COALESCE(lh.total_amount, 0))
                         END
-                    FROM eligible_header ih
-                    JOIN {{schema}}.inv_transaction it
-                      ON it.inv_header_id = ih.id
-                     AND it.company_id = :companyId
-                    JOIN {{schema}}.lot_master lot
-                      ON lot.inv_header_id = ih.id
+                    FROM {{schema}}.lot_history lh
+                    JOIN {{schema}}.inv_header ih
+                      ON ih.id = lh.inv_header_id
+                     AND ih.company_id = :companyId
+                     AND ih.status = 1
+                    LEFT JOIN {{schema}}.lot_master lot
+                      ON lot.id = lh.lot_id
                      AND lot.company_id = :companyId
-                    JOIN {{schema}}.lot_history lh
-                      ON lh.lot_id = lot.id
-                     AND lh.item_id = lot.item_id
-                     AND lh.action = 'SPLIT'
-                     AND lh.company_id = :companyId
                     JOIN {{schema}}.item item ON item.id = lh.item_id AND item.company_id = :companyId
                     JOIN {{schema}}.site site ON site.id = lh.site_id AND site.company_id = :companyId
                     JOIN {{schema}}.warehouse warehouse ON warehouse.id = lh.warehouse_id AND warehouse.company_id = :companyId
-                    WHERE ih.company_id = :companyId
-                      AND ih.status = 1
-                      AND ih.transaction = 'GR'
+                    WHERE lh.company_id = :companyId
+                      AND lh.status = 1
+                      AND lh.action = 'SPLIT'
+                      AND lh.command IN ('INCREASE', 'DECREASE')
+                      AND lh.trans_date >= (SELECT movement_start FROM effective_range)
                       AND lh.trans_date < :endTime
                       AND (:filterItems = FALSE OR item.code IN (:itemCodes))
                       AND (:filterSites = FALSE OR site.code IN (:siteCodes))
@@ -472,34 +495,29 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                         CASE WHEN lh.command = 'DECREASE' THEN -ABS(COALESCE(lh.total_amount, 0))
                              ELSE ABS(COALESCE(lh.total_amount, 0))
                         END
-                    FROM eligible_header ih
-                    JOIN {{schema}}.inv_transaction it
-                      ON it.inv_header_id = ih.id
-                     AND it.company_id = :companyId
-                    JOIN {{schema}}.lot_master lot
-                      ON lot.inv_header_id = ih.id
+                    FROM {{schema}}.lot_history lh
+                    JOIN {{schema}}.inv_header ih
+                      ON ih.id = lh.inv_header_id
+                     AND ih.company_id = :companyId
+                     AND ih.status = 1
+                    LEFT JOIN {{schema}}.lot_master lot
+                      ON lot.id = lh.lot_id
                      AND lot.company_id = :companyId
-                    JOIN {{schema}}.lot_history lh
-                      ON lh.lot_id = lot.id
-                     AND lh.item_id = lot.item_id
-                     AND lh.action = 'MERGE'
-                     AND lh.company_id = :companyId
                     JOIN {{schema}}.item item ON item.id = lh.item_id AND item.company_id = :companyId
                     JOIN {{schema}}.site site ON site.id = lh.site_id AND site.company_id = :companyId
                     JOIN {{schema}}.warehouse warehouse ON warehouse.id = lh.warehouse_id AND warehouse.company_id = :companyId
-                    WHERE ih.company_id = :companyId
-                      AND ih.status = 1
+                    WHERE lh.company_id = :companyId
+                      AND lh.status = 1
+                      AND lh.action = 'MERGE'
+                      AND lh.command IN ('INCREASE', 'DECREASE')
+                      AND lh.trans_date >= (SELECT movement_start FROM effective_range)
                       AND lh.trans_date < :endTime
                       AND (:filterItems = FALSE OR item.code IN (:itemCodes))
                       AND (:filterSites = FALSE OR site.code IN (:siteCodes))
                       AND (:filterWarehouses = FALSE OR warehouse.code IN (:warehouseCodes))
                 ),
-                ranked_movement AS (
-                    SELECT raw_movement.*,
-                           ROW_NUMBER() OVER (
-                               PARTITION BY transaction_code, lot_code, item_id, site_id, warehouse_id
-                               ORDER BY branch_priority
-                           ) AS duplicate_rank
+                unique_movement AS (
+                    SELECT DISTINCT *
                     FROM raw_movement
                 ),
                 aggregated AS (
@@ -541,7 +559,7 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                         COALESCE(SUM(ABS(m.signed_value)) FILTER (WHERE m.trans_date >= :startTime AND m.movement_type = 'MERGE_IN'), 0) AS merge_in_value,
                         COALESCE(summary.opening_quantity, 0) + COALESCE(SUM(m.signed_quantity), 0) AS closing_quantity,
                         COALESCE(summary.opening_value, 0) + COALESCE(SUM(m.signed_value), 0) AS closing_value
-                    FROM ranked_movement m
+                    FROM unique_movement m
                     FULL OUTER JOIN base_summary summary
                       ON summary.item_id = m.item_id
                      AND summary.site_id = m.site_id
@@ -564,8 +582,7 @@ public class InventoryReportCustomRepo extends BaseReportCustomRepo {
                       ON item_type.id = item.goods_type_id
                      AND item_type.company_id = :companyId
                      AND item_type.type = 'goods-type'
-                    WHERE (m.duplicate_rank = 1 OR m.duplicate_rank IS NULL)
-                      AND (:filterItems = FALSE OR item.code IN (:itemCodes))
+                    WHERE (:filterItems = FALSE OR item.code IN (:itemCodes))
                       AND (:filterSites = FALSE OR site.code IN (:siteCodes))
                       AND (:filterWarehouses = FALSE OR warehouse.code IN (:warehouseCodes))
                     GROUP BY

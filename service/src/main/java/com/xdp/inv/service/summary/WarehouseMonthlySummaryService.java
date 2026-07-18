@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -31,6 +31,10 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Slf4j
 public class WarehouseMonthlySummaryService {
+
+    private static final BigDecimal BALANCE_TOLERANCE = new BigDecimal("0.000001");
+
+    private static final int AVERAGE_COST_SCALE = 6;
 
     private final WarehouseMonthlySummaryRepo summaryRepo;
 
@@ -86,7 +90,7 @@ public class WarehouseMonthlySummaryService {
                 .toInstant();
 
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> prevMap =
-                toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, prevMonthDate));
+                toSummaryMap(summaryRepo.findClosedByCompanyIdAndMonthDate(cid, prevMonthDate));
 
         if (prevMap.isEmpty() && summaryRepo.existsInventoryHistoryBefore(cid, fromDate)) {
             throw new BusinessException(
@@ -96,7 +100,7 @@ public class WarehouseMonthlySummaryService {
         }
 
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> currentMap =
-                toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, monthDate));
+                toSummaryMap(summaryRepo.findCurrentByCompanyIdAndMonthDate(cid, monthDate));
 
         Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> movementMap =
                 loadMovement(cid, fromDate, toDate);
@@ -130,10 +134,7 @@ public class WarehouseMonthlySummaryService {
                     .add(importAmount)
                     .subtract(exportAmount);
 
-            // Clean up residual value if closing quantity is zero
-            if (closingQty.compareTo(BigDecimal.ZERO) == 0) {
-                closingAmount = BigDecimal.ZERO;
-            }
+            closingAmount = validateAndNormalizeClosingBalance(key, closingQty, closingAmount, monthDate);
 
             WarehouseMonthlySummary entity = currentMap.computeIfAbsent(
                     key,
@@ -187,13 +188,17 @@ public class WarehouseMonthlySummaryService {
             saveList.add(entity);
         }
 
+        int invalidatedMonths = summaryRepo.invalidateClosedMonthsAfter(
+                cid, monthDate, now, context.getRequester()
+        );
         summaryRepo.saveAll(saveList);
 
         log.info(
-                "Rebuild WarehouseMonthlySummary done companyId={}, month={}, rows={}",
+                "Rebuild WarehouseMonthlySummary done companyId={}, month={}, rows={}, invalidatedFutureMonths={}",
                 cid,
                 monthDate,
-                saveList.size()
+                saveList.size(),
+                invalidatedMonths
         );
     }
 
@@ -222,11 +227,12 @@ public class WarehouseMonthlySummaryService {
                 .toInstant();
 
         Instant periodTo = toDate
+                .plusDays(1)
                 .atStartOfDay(DateUtils.DEFAULT_ZONE_ID)
                 .toInstant();
 
         Map<WarehouseSummaryKey, WarehouseMonthlySummary> baseMap =
-                toSummaryMap(summaryRepo.findByCompanyIdAndMonthDate(cid, baseMonthDate));
+                toSummaryMap(summaryRepo.findClosedByCompanyIdAndMonthDate(cid, baseMonthDate));
 
         Map<WarehouseSummaryKey, WarehouseMonthlySummaryDTO> openingMap = loadMovement(cid, openingFrom, openingTo);
 
@@ -328,9 +334,7 @@ public class WarehouseMonthlySummaryService {
                 .add(nvl(opening.getImportAmount()))
                 .subtract(nvl(opening.getExportAmount()));
 
-        if (openingQty.compareTo(BigDecimal.ZERO) == 0) {
-            openingAmount = BigDecimal.ZERO;
-        }
+        openingAmount = normalizeResidual(openingQty, openingAmount);
 
         BigDecimal importQty = nvl(period.getImportQty());
         BigDecimal exportQty = nvl(period.getExportQty());
@@ -346,9 +350,7 @@ public class WarehouseMonthlySummaryService {
                 .add(importAmount)
                 .subtract(exportAmount);
 
-        if (closingQty.compareTo(BigDecimal.ZERO) == 0) {
-            closingAmount = BigDecimal.ZERO;
-        }
+        closingAmount = normalizeResidual(closingQty, closingAmount);
 
         return new WarehouseMonthlySummaryRecord(
                 cid,
@@ -427,8 +429,8 @@ public class WarehouseMonthlySummaryService {
                     throw new BusinessException("fromDate/toDate is required");
                 }
 
-                if (!request.getFromDate().isBefore(request.getToDate())) {
-                    throw new BusinessException("fromDate must be before toDate");
+                if (request.getFromDate().isAfter(request.getToDate())) {
+                    throw new BusinessException("fromDate must not be after toDate");
                 }
             }
         }
@@ -442,7 +444,40 @@ public class WarehouseMonthlySummaryService {
             return BigDecimal.ZERO;
         }
 
-        return nvl(amount).divide(qty, MathContext.DECIMAL128);
+        return nvl(amount).divide(qty, AVERAGE_COST_SCALE, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal validateAndNormalizeClosingBalance(
+            WarehouseSummaryKey key,
+            BigDecimal closingQty,
+            BigDecimal closingAmount,
+            LocalDate monthDate
+    ) {
+        if (closingQty.compareTo(BALANCE_TOLERANCE.negate()) < 0) {
+            throw new BusinessException(
+                    "Negative closing quantity at month=" + monthDate + ", key=" + key + ", quantity=" + closingQty
+            );
+        }
+
+        if (closingQty.abs().compareTo(BALANCE_TOLERANCE) <= 0) {
+            if (closingAmount.abs().compareTo(BALANCE_TOLERANCE) > 0) {
+                throw new BusinessException(
+                        "Closing amount remains while quantity is zero at month=" + monthDate
+                                + ", key=" + key + ", amount=" + closingAmount
+                );
+            }
+            return BigDecimal.ZERO;
+        }
+
+        return closingAmount;
+    }
+
+    private BigDecimal normalizeResidual(BigDecimal quantity, BigDecimal amount) {
+        if (quantity.abs().compareTo(BALANCE_TOLERANCE) <= 0
+                && amount.abs().compareTo(BALANCE_TOLERANCE) <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return amount;
     }
 
     private BigDecimal nvl(BigDecimal value) {
