@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
@@ -3050,5 +3051,467 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<Object[]> loadOtherOutboundK(
             @Param("companyId") Long companyId);
 
+    // ================== Các query theo InvHeaderFilter cho báo cáo tồn kho (giữ nguyên dữ liệu trả về theo mã - code) ==================
+
+    // nhập kho (theo filter)
+    @Query(value = """
+                SELECT
+                    item.code,
+                    ih.code AS ma_gd,
+                    ih.document_no AS so_ct,
+                    ih.trans_date,
+                    lot.code,
+                    site.code,
+                    warehouse.code,
+                    CASE
+                      WHEN lh."action" = 'GR' THEN
+                      CASE
+                          WHEN lh.command = 'DECREASE' THEN -lh.quantity
+                          ELSE lh.quantity
+                      END
+                  END AS quantity,
+                  lh.unit_cost,
+                  CASE
+                      WHEN lh."action" = 'GR' THEN
+                         CASE WHEN lh.command = 'DECREASE' THEN -lh.total_amount
+                            ELSE lh.total_amount
+                         END
+                  END AS thanh_tien,
+                    CASE
+                        WHEN ih."transaction" = 'GR' THEN 'Nhập hàng'
+                    END AS loai_gd,
+                    ih.canceled,
+                    ih.ref_code,
+                    ih.ref_type
+                FROM scm_inv_service.inv_header ih
+                JOIN scm_inv_service.inv_transaction it
+                    ON ih.id = it.inv_header_id
+                    AND it.company_id = :#{#filter.companyId}
+                LEFT JOIN scm_inv_service.lot_master lot
+                    ON it.lot_id = lot.id
+                    AND lot.company_id = :#{#filter.companyId}
+                JOIN scm_inv_service.lot_history lh
+                    ON lot.id = lh.lot_id
+                    AND lot.item_id = lh.item_id
+                    AND lh."action" = 'GR'
+                   and lh.inv_header_id = ih.id
+                    AND lh.company_id = :#{#filter.companyId}
+                JOIN scm_inv_service.item item ON item.id = it.item_id
+                JOIN scm_inv_service.site site ON site.id = it.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = it.warehouse_id
+                WHERE ih.company_id = :#{#filter.companyId}
+                  AND ih.status = 1
+                  AND ih."transaction" = 'GR'
+                  AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+                  AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
+                  AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
+                  AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+                  AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
+                  AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
+            """, nativeQuery = true)
+    List<Object[]> loadInboundKByFilter(@Param("filter") InvHeaderFilter filter);
+
+    // xuất kho tb (theo filter)
+    @Query(value = """
+            SELECT
+                i2.code AS itemCode,
+                ih.code AS maGd,
+                ih.document_no AS soCt,
+                ih.trans_date AS transDate,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
+                CASE
+                    WHEN lth."action" = 'GI' THEN
+                      CASE
+                          WHEN lth.command = 'DECREASE' THEN -lt.quantity
+                          WHEN lth.command = 'INCREASE' THEN lt.quantity
+                      END
+                    END AS quantity,
+                lh.average_cost,
+                CASE
+                    WHEN lth."action" = 'GI' THEN
+                    CASE
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
+                    END
+                END AS thanhTien,
+                'Xuất hàng' AS loaiGd,
+                ih.canceled,
+                ih.ref_code,
+                ih.ref_type
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :#{#filter.companyId}
+            LEFT JOIN scm_inv_service.lot_transaction lt
+                ON it.id = lt.inv_transaction_id
+                AND lt.company_id = :#{#filter.companyId}
+            JOIN scm_inv_service.item i2
+                ON i2.id = it.item_id
+                AND i2.pricing_method = 'AVERAGE'
+                AND i2.company_id = :#{#filter.companyId}
+            JOIN scm_inv_service.lot_history lth
+                ON lth.inv_header_id = ih.id
+                AND lth.item_id = it.item_id
+                AND lth."action" = 'GI'
+                AND lth.company_id = :#{#filter.companyId}
+            LEFT JOIN LATERAL (
+                SELECT ish.average_cost, ish.create_date
+                FROM scm_inv_service.item_site_history ish
+                WHERE ish.item_id = it.item_id
+                  AND ish.company_id = :#{#filter.companyId}
+                  AND ish.inv_header_id = ih.id
+                ORDER BY ish.create_date DESC
+                LIMIT 1
+            ) lh ON true
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
+            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
+            WHERE ih.company_id = :#{#filter.companyId}
+              AND ih.status = 1
+              AND ih.transaction = 'GI'
+              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR i2.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR i2.name IN (:#{#filter.itemNameList}))
+              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR EXISTS (SELECT 1 FROM scm_inv_service.site fs WHERE fs.id = it.site_id AND fs.code IN (:#{#filter.siteCodeList})))
+              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR EXISTS (SELECT 1 FROM scm_inv_service.warehouse fw WHERE fw.id = it.warehouse_id AND fw.code IN (:#{#filter.warehouseCodeList})))
+              AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
+              AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
+            """, nativeQuery = true)
+    List<Object[]> loadOutboundAlertKByFilter(@Param("filter") InvHeaderFilter filter);
+
+    // xuất kho khác (theo filter)
+    @Query(value = """
+            SELECT
+                i2.code AS itemCode,
+                ih.code AS maGd,
+                ih.document_no AS soCt,
+                ih.trans_date AS transDate,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
+                CASE
+                WHEN ih."transaction" = 'GI' THEN
+                    CASE
+                        WHEN lth.command = 'DECREASE' THEN -lt.quantity
+                        WHEN lth.command = 'INCREASE' THEN lt.quantity
+                    END
+                END AS quantity,
+                lh.unit_cost,
+                CASE
+                    WHEN lth."action" = 'GI' THEN
+                    CASE
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
+                    END
+                END AS thanhTien,
+                'Xuất hàng' AS loaiGd,
+                ih.canceled,
+                ih.ref_code,
+                ih.ref_type
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :#{#filter.companyId}
+            LEFT JOIN scm_inv_service.lot_transaction lt
+                ON it.id = lt.inv_transaction_id
+                AND lt.company_id = :#{#filter.companyId}
+            JOIN scm_inv_service.item i2
+                ON i2.id = it.item_id
+                AND i2.pricing_method <> 'AVERAGE'
+                AND i2.company_id = :#{#filter.companyId}
+            JOIN scm_inv_service.lot_history lth
+                ON lth.inv_header_id = ih.id
+                AND lth.item_id = it.item_id
+                AND lth."action" = 'GI'
+                AND lth.company_id = :#{#filter.companyId}
+            LEFT JOIN LATERAL (
+                SELECT lh1.unit_cost, lh1.trans_date
+                FROM scm_inv_service.lot_history lh1
+                WHERE lh1.lot_id = it.lot_id
+                  AND lh1.item_id = it.item_id
+                  AND lh1.company_id = :#{#filter.companyId}
+                ORDER BY lh1.trans_date DESC
+                LIMIT 1
+            ) lh ON true
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            WHERE ih.company_id = :#{#filter.companyId}
+              AND ih.status = 1
+              AND ih.transaction = 'GI'
+              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR i2.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR i2.name IN (:#{#filter.itemNameList}))
+              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
+              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
+              AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
+            """, nativeQuery = true)
+    List<Object[]> loadOtherOutboundKByFilter(@Param("filter") InvHeaderFilter filter);
+
+    // điều chỉnh (theo filter)
+    @Query(value = """
+            SELECT
+                item.code AS itemCode,
+                ih.code             AS transactionCode,
+                ih.document_no      AS documentNo,
+                ih.trans_date       AS transDate,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
+                it.credit          AS credit,
+                it.debit            AS debit,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
+                    WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
+                END AS quantity,
+                COALESCE(it.unit_cost, 0) AS unitCost,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN it.total_amount
+                    WHEN ih.transaction = 'ADJ-OUT' THEN it.total_amount
+                END AS totalAmount,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+                    WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+                END AS transactionType,
+                ih.canceled,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :#{#filter.companyId}
+            LEFT JOIN scm_inv_service.lot_transaction lt
+                ON it.id = lt.inv_transaction_id
+                AND lt.company_id = :#{#filter.companyId}
+            JOIN scm_inv_service.item item ON item.id = it.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            WHERE ih.company_id = :#{#filter.companyId}
+              AND ih.status = 1
+              AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
+              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
+              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
+              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
+              AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
+            """, nativeQuery = true)
+    List<InvHeaderResponse> loadAdjustmentByFilter(@Param("filter") InvHeaderFilter filter);
+
+    // điều chỉnh kiểm kê (theo filter)
+    @Query(value = """
+            SELECT
+                item.code AS itemCode,
+                ih.code             AS transactionCode,
+                ih.document_no      AS documentNo,
+                ih.trans_date       AS transDate,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
+                it.credit          AS credit,
+                it.debit            AS debit,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
+                    WHEN ih.transaction = 'ADJ-OUT' THEN -lt.quantity
+                END AS quantity,
+                COALESCE(lt.unit_cost, 0) AS unitCost,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN (lt.quantity * lt.unit_cost)
+                    WHEN ih.transaction = 'ADJ-OUT' THEN -(lt.quantity * lt.unit_cost)
+                END AS totalAmount,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+                    WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+                END AS transactionType,
+                ih.canceled,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :#{#filter.companyId}
+            INNER JOIN scm_inv_service.inv_audit ia
+                ON ih.ref_code = ia.code
+            INNER JOIN scm_inv_service.lot_transaction lt
+                ON ih.id = lt.inv_header_id
+                AND lt.company_id = :#{#filter.companyId}
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            WHERE ih.company_id = :#{#filter.companyId}
+              AND ih.status = 1
+              AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
+              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
+              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
+              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
+              AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
+            """, nativeQuery = true)
+    List<InvHeaderResponse> loadStockTakeAdjustmentByFilter(@Param("filter") InvHeaderFilter filter);
+
+    // điều chuyển (theo filter)
+    @Query(value = """
+            SELECT
+                item.code AS itemCode,
+                ih.code             AS transactionCode,
+                ih.document_no      AS documentNo,
+                ih.trans_date       AS transDate,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
+                it.credit          AS credit,
+                it.debit            AS debit,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN lt.quantity
+                    WHEN lt.ref_type = 'target' THEN lt.quantity
+                END AS quantity,
+                COALESCE(lt.unit_cost, 0) AS unitCost,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN (lt.quantity * lt.unit_cost)
+                    WHEN lt.ref_type = 'target' THEN (lt.quantity * lt.unit_cost)
+                END AS totalAmount,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
+                    WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
+                END AS transactionType,
+                ih.canceled,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :#{#filter.companyId}
+            LEFT JOIN scm_inv_service.lot_transaction lt
+                ON lt.inv_header_id = ih.id
+                AND lt.company_id = :#{#filter.companyId}
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
+            LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            WHERE ih.company_id = :#{#filter.companyId}
+              AND ih.status = 1
+              AND ih.transaction = 'TRN'
+              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
+              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
+              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
+              AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
+            """, nativeQuery = true)
+    List<InvHeaderResponse> loadTransferByFilter(@Param("filter") InvHeaderFilter filter);
+
+    // tach lô (theo filter)
+    @Query(value = """
+            SELECT
+                item.code AS itemCode,
+                ih.code             AS transactionCode,
+                ih.document_no      AS documentNo,
+                lh.trans_date       AS transDate,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
+                it.credit          AS credit,
+                it.debit            AS debit,
+                CASE
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.quantity
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.quantity
+                END AS quantity,
+                COALESCE(lh.unit_cost, 0) AS unitCost,
+                CASE
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.total_amount
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.total_amount
+                END AS totalAmount,
+                CASE
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN 'Tách lô giảm'
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN 'Lô tách mới'
+                END AS transactionType,
+                ih.canceled,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :#{#filter.companyId}
+            INNER JOIN scm_inv_service.lot_master lot
+                ON ih.id = lot.inv_header_id
+                AND lot.company_id = :#{#filter.companyId}
+            INNER JOIN scm_inv_service.lot_history lh
+                ON lot.id = lh.lot_id
+                AND lot.item_id = lh.item_id
+                AND lh.action = 'SPLIT'
+                AND lh.company_id = :#{#filter.companyId}
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
+            WHERE ih.company_id = :#{#filter.companyId}
+              AND ih.status = 1
+              AND ih.transaction = 'GR'
+              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
+              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
+              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.startDate == null} = true OR lh.trans_date >= :#{#filter.startDate})
+              AND (:#{#filter.endDate == null} = true OR lh.trans_date < :#{#filter.endDate})
+            """, nativeQuery = true)
+    List<InvHeaderResponse> loadLotSplitByFilter(@Param("filter") InvHeaderFilter filter);
+
+    // dieu_chuyen_gop (theo filter)
+    @Query(value = """
+            SELECT
+                item.code AS itemCode,
+                ih.code             AS transactionCode,
+                ih.document_no      AS documentNo,
+                lh.trans_date       AS transDate,
+                lot.code AS lotCode,
+                site.code AS siteCode,
+                warehouse.code AS warehouseCode,
+                it.credit          AS credit,
+                it.debit            AS debit,
+                CASE
+                    WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.quantity
+                    WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.quantity
+                END AS quantity,
+                COALESCE(lh.unit_cost, 0) AS unitCost,
+                CASE
+                    WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.total_amount
+                    WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.total_amount
+                END AS totalAmount,
+                CASE
+                    WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN 'Gộp lô giảm'
+                    WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN 'Gộp lô tăng'
+                END AS transactionType,
+                ih.canceled,
+                ih.ref_code AS refCode,
+                ih.ref_type AS refType
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :#{#filter.companyId}
+            INNER JOIN scm_inv_service.lot_master lot
+                ON ih.id = lot.inv_header_id
+                AND lot.company_id = :#{#filter.companyId}
+            INNER JOIN scm_inv_service.lot_history lh
+                ON lot.id = lh.lot_id
+                AND lot.item_id = lh.item_id
+                AND lh.action = 'MERGE'
+                AND lh.company_id = :#{#filter.companyId}
+            JOIN scm_inv_service.item item ON item.id = lh.item_id
+            JOIN scm_inv_service.site site ON site.id = lh.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
+            WHERE ih.company_id = :#{#filter.companyId}
+              AND ih.status = 1
+              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
+              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
+              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.startDate == null} = true OR lh.trans_date >= :#{#filter.startDate})
+              AND (:#{#filter.endDate == null} = true OR lh.trans_date < :#{#filter.endDate})
+            """, nativeQuery = true)
+    List<InvHeaderResponse> loadTransferMergeByFilter(@Param("filter") InvHeaderFilter filter);
 
 }
