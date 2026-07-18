@@ -115,6 +115,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             if (itemDTO == null || !Objects.equals(itemDTO.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
             }
+            transaction.setItemCode(itemDTO.getCode());
 
             BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity())
                     .orElse(BigDecimal.ZERO);

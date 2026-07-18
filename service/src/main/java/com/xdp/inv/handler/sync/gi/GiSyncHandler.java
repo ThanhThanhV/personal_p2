@@ -7,6 +7,7 @@ import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
@@ -113,8 +114,9 @@ public class GiSyncHandler extends BaseSyncHandler {
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
             if (itemDTO == null || !Objects.equals(itemDTO.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
-                throw new com.xdp.lib.exceptions.BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
             }
+            transaction.setItemCode(itemDTO.getCode());
             String pricingMethod = itemDTO.getPricingMethod();
 
             BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
