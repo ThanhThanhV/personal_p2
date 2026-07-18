@@ -1,5 +1,6 @@
 package com.xdp.inv.service.report;
 
+import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.request.OpeningBalanceRequest;
 import com.xdp.inv.dto.report.request.PeriodTransactionRequest;
 import com.xdp.inv.dto.report.request.TransactionRequest;
@@ -21,9 +22,9 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -52,24 +53,36 @@ public class InventoryReportService {
         long startTime = System.currentTimeMillis();
         log.info("Starting report generation for company: {}", companyId);
 
-        List<TransactionRequest> allTransactions = loadAllTransactions(companyId);
-//        log.info("Loaded {} transactions", allTransactionsT.size());
-//        // (Tuỳ chọn) Lọc theo một item để debug, có thể bỏ comment nếu cần
-//             List<TransactionRequest> allTransactions = allTransactionsT.parallelStream()
-//                     .filter(t -> t.getItemCode().equals(614472738736640L))
-//                     .collect(Collectors.toList());
-//        System.out.printf( allTransactions + "");
-        if (search.getReportMonth() == null) {
-            search.setReportMonth(LocalDate.now().withDayOfYear(1));
-        }
-        LocalDateTime start = search.getReportMonth().atStartOfDay();
+        // startDate mặc định là đầu năm hiện tại, endDate mặc định là thời điểm hiện tại (giống hành vi cũ)
+        Instant startInstant = Optional.ofNullable(search.getStartDate())
+                .orElseGet(() -> LocalDate.now().withDayOfYear(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
+        Instant endInstant = Optional.ofNullable(search.getEndDate())
+                .orElseGet(Instant::now);
 
-        List<TransactionRequest> beforeStart = allTransactions.stream()
-                .filter(t -> t.getTransDate() != null && t.getTransDate().isBefore(start))
-                .collect(Collectors.toList());
-        List<TransactionRequest> afterStart = allTransactions.stream()
-                .filter(t -> t.getTransDate() != null && !t.getTransDate().isBefore(start))
-                .collect(Collectors.toList());
+        InvHeaderFilter openingFilter = InvHeaderFilter.builder()
+                .companyId(companyId)
+                .itemCodeList(search.getItemCodeList())
+                .itemNameList(search.getItemNameList())
+                .siteCodeList(search.getSiteCodeList())
+                .warehouseCodeList(search.getWarehouseCodeList())
+                .startDate(null)
+                .endDate(startInstant)
+                .build();
+
+        InvHeaderFilter periodFilter = InvHeaderFilter.builder()
+                .companyId(companyId)
+                .itemCodeList(search.getItemCodeList())
+                .itemNameList(search.getItemNameList())
+                .siteCodeList(search.getSiteCodeList())
+                .warehouseCodeList(search.getWarehouseCodeList())
+                .startDate(startInstant)
+                .endDate(endInstant)
+                .build();
+
+        // Lọc theo startDate/endDate/mã hàng/kho ngay trong query để DB chỉ trả về đúng dữ liệu cần,
+        // thay vì tải toàn bộ lịch sử giao dịch rồi lọc lại bằng stream ở tầng service.
+        List<TransactionRequest> beforeStart = loadAllTransactionsByFilter(openingFilter);
+        List<TransactionRequest> afterStart = loadAllTransactionsByFilter(periodFilter);
 
         log.info("Before start: {}, After start: {}", beforeStart.size(), afterStart.size());
 
@@ -128,6 +141,38 @@ public class InventoryReportService {
         transfer.stream().map(TransactionRequest::convertDTO).forEach(list::add);
         lotSplit.stream().map(TransactionRequest::convertDTO).forEach(list::add);
         transferMerge.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        return new ArrayList<>(list.stream()
+                .collect(Collectors.toMap(
+                        t -> Arrays.asList(t.getTransactionCode(), t.getLotCode(), t.getItemCode(), t.getSiteCode(), t.getWarehouseCode()),
+                        Function.identity(),
+                        (existing, replacement) -> existing
+                ))
+                .values());
+    }
+
+    public List<TransactionRequest> loadAllTransactionsByFilter(InvHeaderFilter filter) {
+
+        List<TransactionRequest> list = new ArrayList<>();
+
+        // Lọc trực tiếp bằng InvHeaderFilter (company/mã hàng/mã kho/khoảng ngày) ngay tại query
+        var inbound = invHeaderRepo.loadInboundKByFilter(filter);
+        var outboundAlert = invHeaderRepo.loadOutboundAlertKByFilter(filter);
+        var otherOutbound = invHeaderRepo.loadOtherOutboundKByFilter(filter);
+        var adjustment = invHeaderRepo.loadAdjustmentByFilter(filter);
+        var stockTakeAdjustment = invHeaderRepo.loadStockTakeAdjustmentByFilter(filter);
+        var transfer = invHeaderRepo.loadTransferByFilter(filter);
+        var lotSplit = invHeaderRepo.loadLotSplitByFilter(filter);
+        var transferMerge = invHeaderRepo.loadTransferMergeByFilter(filter);
+
+        inbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        outboundAlert.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        otherOutbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        adjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        stockTakeAdjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transfer.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        lotSplit.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transferMerge.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+
         return new ArrayList<>(list.stream()
                 .collect(Collectors.toMap(
                         t -> Arrays.asList(t.getTransactionCode(), t.getLotCode(), t.getItemCode(), t.getSiteCode(), t.getWarehouseCode()),

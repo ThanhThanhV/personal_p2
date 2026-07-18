@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -27,12 +28,21 @@ public class InventoryReportFilter {
     @Schema(description = "ID nhà máy / chi nhánh")
     private String siteId;
     @Schema(description = "Start ngày")
-    private LocalDate startDate;
+    private Instant startDate;
     @Schema(description = "End ngày")
-    private LocalDate endDate;
+    private Instant endDate;
     @Schema(description = "From ngày")
     private LocalDateTime fromDate;
     @Schema(description = "To ngày")
     private LocalDateTime toDate;
+
+    @Schema(description = "Danh sách mã kho hàng")
+    private List<String> warehouseCodeList;
+    @Schema(description = "Danh sách mã vật tư / hàng hóa")
+    private List<String> itemCodeList;
+    @Schema(description = "Danh sách tên vật tư / hàng hóa")
+    private List<String> itemNameList;
+    @Schema(description = "Danh sách mã nhà máy / chi nhánh")
+    private List<String> siteCodeList;
 
 }

@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Function;
@@ -43,8 +44,13 @@ public class InventoryWarehouseTypeReportService {
 
     public List<WarehouseTypeReportResponse> generateReport(Long companyId, InventoryReportFilter search) {
         // Xử lý thời gian mặc định
-        LocalDate startDate = search.getStartDate();
-        LocalDate endDate = search.getEndDate();
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate startDate = Optional.ofNullable(search.getStartDate())
+                .map(instant -> instant.atZone(zone).toLocalDate())
+                .orElse(null);
+        LocalDate endDate = Optional.ofNullable(search.getEndDate())
+                .map(instant -> instant.atZone(zone).toLocalDate())
+                .orElse(null);
         LocalDate now = LocalDate.now();
 
         if (startDate == null) {
