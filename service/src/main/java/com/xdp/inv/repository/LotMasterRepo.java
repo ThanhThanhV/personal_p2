@@ -34,7 +34,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     lot.invTransactionId, lot.index,
                     lot.itemId, lot.siteId, lot.warehouseId, lot.locationId,
                     site.code, warehouse.code,
-                    COALESCE(location.code, warehouse.code),
+                    location.code,
                     lot.locationType, item.code,
                     lot.receiverDate, lot.expiredDate, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,

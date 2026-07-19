@@ -10,7 +10,7 @@ public final class PosEventConstants {
     // ===================== Kafka =====================
 
     /** Topic duy nhất cho toàn bộ POS events */
-    public static final String TOPIC = "erp.pos.do.event1";
+    public static final String TOPIC = "erp.pos.do.event";
 
     // ===================== Event types =====================
 

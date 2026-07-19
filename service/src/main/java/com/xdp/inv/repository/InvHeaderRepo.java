@@ -1610,8 +1610,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     LIMIT 1
                 ) lh ON true
                 LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-                LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-                LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+                JOIN scm_inv_service.site site ON site.id = lt.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
                   AND ih.transaction = 'GI'
@@ -1646,8 +1646,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     AND lt.company_id = :cid
                 JOIN scm_inv_service.item item ON item.id = it.item_id
                 LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-                LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-                LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+                JOIN scm_inv_service.site site ON site.id = lt.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
                   AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
@@ -1678,10 +1678,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LEFT JOIN scm_inv_service.lot_transaction lt
                     ON lt.inv_header_id = ih.id
                     AND lt.company_id   = :cid
-                LEFT JOIN scm_inv_service.item item ON item.id = lt.item_id
+                JOIN scm_inv_service.item item ON item.id = lt.item_id
                 LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-                LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-                LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+                JOIN scm_inv_service.site site ON site.id = lt.site_id
+                JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
                   AND ih.transaction = 'TRN'
@@ -1950,8 +1950,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
             JOIN scm_inv_service.item item ON item.id = it.item_id
             LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
             AND ih.status = 1
             AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
@@ -2021,10 +2021,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
-            LEFT JOIN scm_inv_service.item item ON item.id = lt.item_id
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
             LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             WHERE ih.company_id = :companyId
             AND ih.status = 1
             AND ih.transaction = 'TRN'
@@ -2225,9 +2225,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             LIMIT 1
                         ) lh1 ON true
                         LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-                        LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-                        LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
-                        LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
+                        JOIN scm_inv_service.site site ON site.id = lt.site_id
+                        JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+                        JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
                                 
                         WHERE ih.company_id = :companyId
                           AND ih.status = 1
@@ -2346,8 +2346,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
             JOIN scm_inv_service.item item ON item.id = it.item_id
             LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
@@ -2421,11 +2421,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
                 END AS loai_gd
             FROM scm_inv_service.inv_header ih
-            LEFT JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
-            LEFT JOIN scm_inv_service.item item ON item.id = lt.item_id
+            JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
             LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
@@ -2561,7 +2561,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 2. Xuất kho theo phương pháp trung bình (AVERAGE)
     @Query(value = """
             SELECT
-                item.code,
+                i2.code,
                 ih.code AS ma_gd,
                 ih.document_no AS so_ct,
                 ih.trans_date,
@@ -2593,10 +2593,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
             LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-            JOIN scm_inv_service.item item ON item.id = it.item_id
             LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
@@ -2717,8 +2716,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
             JOIN scm_inv_service.item item ON item.id = it.item_id
             LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
@@ -2788,10 +2787,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_type
             FROM scm_inv_service.inv_header ih
             LEFT JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
-            LEFT JOIN scm_inv_service.item item ON item.id = lt.item_id
+            JOIN scm_inv_service.item item ON item.id = lt.item_id
             LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1
@@ -2977,8 +2976,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 LIMIT 1
             ) lh ON true
             LEFT JOIN scm_inv_service.lot_master lot ON lot.id = lt.lot_id
-            LEFT JOIN scm_inv_service.site site ON site.id = lt.site_id
-            LEFT JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
+            JOIN scm_inv_service.site site ON site.id = lt.site_id
+            JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
             WHERE ih.company_id = :companyId
               AND ih.status = 1

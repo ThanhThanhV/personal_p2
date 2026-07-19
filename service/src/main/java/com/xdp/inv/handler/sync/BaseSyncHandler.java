@@ -198,6 +198,11 @@ public abstract class BaseSyncHandler implements SyncHandler {
             if (!Objects.equals(warehouse.getSiteId(), transaction.getSiteId())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
             }
+
+            // Always enrich codes from the validated master data. Incoming codes may be
+            // missing or stale, while the IDs are the authoritative references.
+            transaction.setSiteCode(site.getCode());
+            transaction.setWarehouseCode(warehouse.getCode());
         }
     }
 

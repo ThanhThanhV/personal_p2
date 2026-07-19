@@ -1,7 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.gr;
 
 import com.xdp.inv.handler.ref_usage.RefUsagePoProcessor;
-import com.xdp.inv.dto.integration.RefUsagePoIdDTO;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
@@ -302,7 +301,7 @@ public class GRCalculationHandler
                 ApplicationConstants.Application.scm_po_service,
                 this::validRefUsage,
                 dto -> {
-                    return RefUsagePoIdDTO.builder()
+                    return RefUsagePoDTO.builder()
                             // Nguon du lieu
                             .sourceType(ApplicationConstants.TransactionType.GR.getValue())
                             .sourceCode(dto.getRefHeaderCode())
