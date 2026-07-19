@@ -19,11 +19,11 @@ public interface DoDetailsRepo extends BaseRepo<DoDetails, Long> {
 
     @org.springframework.data.jpa.repository.Query(
             "select distinct d.doId from DoDetails d where d.companyId = :cid" +
-            " and (:#{#itemIds == null || #itemIds.isEmpty()} = true or d.itemId in :itemIds)" +
+            " and (:#{#itemCodes == null || #itemCodes.isEmpty()} = true or d.itemCode in :itemCodes)" +
             " and (:#{#invOrgIds == null || #invOrgIds.isEmpty()} = true or d.invOrganizationId in :invOrgIds)")
     List<Long> findDoIdsByDetailFilters(
             @org.springframework.data.repository.query.Param("cid") Long cid,
-            @org.springframework.data.repository.query.Param("itemIds") Collection<Long> itemIds,
+            @org.springframework.data.repository.query.Param("itemCodes") Collection<String> itemCodes,
             @org.springframework.data.repository.query.Param("invOrgIds") Collection<Long> invOrgIds
     );
 

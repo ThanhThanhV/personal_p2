@@ -31,6 +31,7 @@ public class DoDetails extends PersistableEntity<Long> {
     @IdSnowflake
     private Long id;
     private Long itemId;
+    private String itemCode;
     private Long centerId;
     private Long invOrganizationId;
     private Long convertUnitId;
@@ -68,6 +69,7 @@ public class DoDetails extends PersistableEntity<Long> {
     public static DoDetails of(Long cid, String uid, DoDetailsDTO doDetailsDTO) {
         DoDetails doDetails = DoDetails.builder()
                 .itemId(doDetailsDTO.getItemId())
+                .itemCode(doDetailsDTO.getItemCode())
                 .centerId(doDetailsDTO.getCenterId())
                 .invOrganizationId(doDetailsDTO.getInvOrganizationId())
                 .convertUnitId(doDetailsDTO.getConvertUnitId())
