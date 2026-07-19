@@ -216,14 +216,8 @@ public class InvHeaderService {
     }
 
     /**
-     * Tạo InvHeader + InvTransaction cho luồng POS (không qua workflow).
-     * Khác createV2 ở chỗ: bỏ qua validate transactionType từ MD
-     * và cho phép set code thủ công (dùng billId làm code).
-     *
-     * @param context   RequestContext
-     * @param headerDTO InvHeaderDTO đã được build sẵn (code, transType, ...)
-     * @param txRequest Danh sách InvTransactionDTO
-     * @return InvHeader đã được lưu (status = NEW, chưa approved)
+     * Tạo phiếu hủy (cancel document) và approve ngay — dùng cho luồng POS cancel.
+     * Sau khi create, tự động approve để đảo ngược tồn kho (LotMaster, ItemWarehouse, ItemSite).
      */
     @Transactional
     public void createAndApproveCancelDocumentForPos(RequestContext context, InvHeader originalHeader) {
