@@ -285,7 +285,10 @@ public class LotTransactionService {
         Map<String, ItemDTO> itemByMap = itemClient.getMapByCodes(context, itemCodes);
 
         // Lay & xu ly danh sach Lot
-        List<LotMaster> lotMasters = lotService.findByCodes(context, lotCodes).toList();
+        List<LotMaster> lotMasters;
+        try (Stream<LotMaster> stream = lotService.findByCodes(context, lotCodes)) {
+            lotMasters = stream.toList();
+        }
 
         Map<String, LotMaster> lotByMap = lotMasters.stream()
                 .collect(Collectors.toMap(
@@ -300,12 +303,13 @@ public class LotTransactionService {
                 .collect(Collectors.toSet());
 
         // Query warehouse
-        Map<String, Warehouse> warehouseByMap = warehouseService
-                .findWarehouseByCodes(context, locationCodes)
-                .collect(Collectors.toMap(
-                        Warehouse::getCode,
-                        Function.identity()
-                ));
+        Map<String, Warehouse> warehouseByMap;
+        try (Stream<Warehouse> warehouseStream = warehouseService.findWarehouseByCodes(context, locationCodes)) {
+            warehouseByMap = warehouseStream.collect(Collectors.toMap(
+                    Warehouse::getCode,
+                    Function.identity()
+            ));
+        }
 
         DTOs.forEach(dto -> {
             dto.setNew(true);
@@ -433,7 +437,10 @@ public class LotTransactionService {
         Map<String, ItemDTO> itemByMap = itemClient.getMapByCodes(context, itemCodes);
 
         // Lay & xu ly danh sach Lot
-        List<LotMaster> lotMasters = lotService.findByCodes(context, lotCodes).toList();
+        List<LotMaster> lotMasters;
+        try (Stream<LotMaster> stream = lotService.findByCodes(context, lotCodes)) {
+            lotMasters = stream.toList();
+        }
 
         Map<String, LotMaster> lotByMap = lotMasters.stream()
                 .collect(Collectors.toMap(
@@ -463,12 +470,13 @@ public class LotTransactionService {
         allWarehouseCodes.addAll(locationCodes);
 
         // Query warehouse
-        Map<String, Warehouse> warehouseByMap = warehouseService
-                .findWarehouseByCodes(context, allWarehouseCodes)
-                .collect(Collectors.toMap(
-                        Warehouse::getCode,
-                        Function.identity()
-                ));
+        Map<String, Warehouse> warehouseByMap;
+        try (Stream<Warehouse> warehouseStream = warehouseService.findWarehouseByCodes(context, allWarehouseCodes)) {
+            warehouseByMap = warehouseStream.collect(Collectors.toMap(
+                    Warehouse::getCode,
+                    Function.identity()
+            ));
+        }
 
         if (allWarehouseCodes.size() != warehouseByMap.size()) {
             throw new BusinessException(ValidationCode.warehouse_validate_not_found);

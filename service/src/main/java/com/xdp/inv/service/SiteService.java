@@ -203,7 +203,10 @@ public class SiteService {
             return results;
         }
 
-        List<SiteDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
+        List<SiteDTO> missDTOs;
+        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds))) {
+            missDTOs = stream.toList();
+        }
         siteClient.putCache(context, missDTOs);
         results.addAll(missDTOs);
         return results;
@@ -211,7 +214,9 @@ public class SiteService {
 
     @Transactional(readOnly = true)
     public List<SiteDTO> findByCodes(RequestContext context, Set<String> codes) {
-        return repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            return stream.toList();
+        }
     }
 
     @Transactional(readOnly = true)
