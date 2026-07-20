@@ -23,14 +23,12 @@ public class InfoExchangeDTO {
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
-    @Deprecated
     @Schema(description = "ID kho hàng")
     Long warehouseId;
 
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
 
-    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 

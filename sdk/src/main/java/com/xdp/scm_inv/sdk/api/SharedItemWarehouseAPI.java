@@ -97,4 +97,14 @@ public class SharedItemWarehouseAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<InfoExchangeDTO> getInfoExchangesBySearch(RequestContext context, ItemWarehouseSearch search) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item-warehouse/get-info-exchanges/by-search")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
 }

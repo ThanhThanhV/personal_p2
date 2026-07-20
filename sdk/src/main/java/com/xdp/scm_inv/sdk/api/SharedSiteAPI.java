@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -40,6 +41,30 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<SiteDTO> findByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/site/find-by-ids")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<Long, SiteDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/site/find-map-by-ids")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<Long, SiteDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        return findMapByIds(context, ids);
+    }
+
     public List<SiteDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
@@ -58,6 +83,20 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
         return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
+    }
+
+    public Map<String, SiteDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/site/find-map-by-codes")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<String, SiteDTO> getMapByCodes(RequestContext context, Set<String> codes) {
+        return findMapByCodes(context, codes);
     }
 
 }

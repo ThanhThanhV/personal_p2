@@ -37,6 +37,10 @@ public class ItemWarehouseSearch extends BasicSearch {
     @Schema(description = "Vật tư/hàng hóa codes")
     Set<String> itemCodes = DEFAULT_STRING_SET;
 
+    @Builder.Default
+    @Schema(description = "Vật tư/hàng hóa IDs")
+    Set<Long> itemIds = Set.of();
+
     public void setItemCode(String itemCode) {
         this.itemCode = ObjectUtils.isEmpty(itemCode) ? BasicSearch.DEFAULT_STRING : itemCode;
     }

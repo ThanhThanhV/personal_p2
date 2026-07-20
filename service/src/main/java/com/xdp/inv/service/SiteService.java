@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -214,8 +215,41 @@ public class SiteService {
 
     @Transactional(readOnly = true)
     public List<SiteDTO> findByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyList();
+        }
         try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
             return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, SiteDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            return stream.collect(Collectors.toMap(SiteDTO::getCode, Function.identity(), (existing, replacement) -> existing));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<SiteDTO> findByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, SiteDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            return stream.collect(Collectors.toMap(SiteDTO::getId, Function.identity(), (existing, replacement) -> existing));
         }
     }
 
