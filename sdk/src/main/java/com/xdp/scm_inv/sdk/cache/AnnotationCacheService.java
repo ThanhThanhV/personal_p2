@@ -359,9 +359,11 @@ public abstract class AnnotationCacheService<ID, DTO extends CacheId<ID>> extend
 
         void putItem(RequestContext context, DTO item) {
             try {
-                KEY key = metadata.extractKey(item);
-                if (key != null) {
-                    getCache().put(context, key, item.getId());
+                if (item != null && item.getId() != null) {
+                    KEY key = metadata.extractKey(item);
+                    if (key != null) {
+                        getCache().put(context, key, item.getId());
+                    }
                 }
             } catch (Exception e) {
                 log.error("Failed to cache index: {}", metadata.getIndexName(), e);
@@ -375,24 +377,42 @@ public abstract class AnnotationCacheService<ID, DTO extends CacheId<ID>> extend
 
             List<DTO> results = new ArrayList<>();
 
-            // Get ID mappings from index cache
-            Map<KEY, ID> mapping = getCache().get(context, keys);
+            List<Set<KEY>> keyBatches = partitionSet(keys, 200);
+            Map<KEY, ID> mapping = new HashMap<>();
+            for (Set<KEY> batch : keyBatches) {
+                Map<KEY, ID> batchMapping = getCache().get(context, batch);
+                if (batchMapping != null && !batchMapping.isEmpty()) {
+                    mapping.putAll(batchMapping);
+                }
+            }
 
             Set<KEY> missingKeys = new HashSet<>(keys);
 
-            if (mapping != null && !mapping.isEmpty()) {
-                // Get DTOs by IDs
-                results.addAll(parent.getByIds(context, new HashSet<>(mapping.values())));
-                missingKeys.removeAll(mapping.keySet());
+            if (!mapping.isEmpty()) {
+                List<Set<ID>> idBatches = partitionSet(new HashSet<>(mapping.values()), 200);
+                for (Set<ID> batch : idBatches) {
+                    List<DTO> foundDtos = parent.getByIds(context, batch);
+                    if (ObjectUtils.isNotEmpty(foundDtos)) {
+                        results.addAll(foundDtos);
+                        for (DTO dto : foundDtos) {
+                            KEY key = metadata.extractKey(dto);
+                            if (key != null) {
+                                missingKeys.remove(key);
+                            }
+                        }
+                    }
+                }
             }
 
-            // Fetch missing from database
             if (!missingKeys.isEmpty()) {
-                @SuppressWarnings("unchecked")
-                List<DTO> fetched = parent.fetchByIndex(context, metadata.getIndexName(), missingKeys);
-                if (ObjectUtils.isNotEmpty(fetched)) {
-                    parent.putCache(context, fetched);
-                    results.addAll(fetched);
+                List<Set<KEY>> missingBatches = partitionSet(missingKeys, 200);
+                for (Set<KEY> batch : missingBatches) {
+                    @SuppressWarnings("unchecked")
+                    List<DTO> fetched = parent.fetchByIndex(context, metadata.getIndexName(), batch);
+                    if (ObjectUtils.isNotEmpty(fetched)) {
+                        parent.putCache(context, fetched);
+                        results.addAll(fetched);
+                    }
                 }
             }
 
@@ -405,50 +425,83 @@ public abstract class AnnotationCacheService<ID, DTO extends CacheId<ID>> extend
                 return results;
             }
 
-            // Get mapping key -> id from index cache
-            Map<KEY, ID> mapping = getCache().get(context, keys);
+            List<Set<KEY>> keyBatches = partitionSet(keys, 200);
+            Map<KEY, ID> mapping = new HashMap<>();
+            for (Set<KEY> batch : keyBatches) {
+                Map<KEY, ID> batchMapping = getCache().get(context, batch);
+                if (batchMapping != null && !batchMapping.isEmpty()) {
+                    mapping.putAll(batchMapping);
+                }
+            }
 
             Set<KEY> missingKeys = new HashSet<>(keys);
 
             // Cache hit
-            if (mapping != null && !mapping.isEmpty()) {
-                Map<ID, DTO> cached =
-                        parent.getCacheByIds(context, new HashSet<>(mapping.values()));
+            if (!mapping.isEmpty()) {
+                List<Set<ID>> idBatches = partitionSet(new HashSet<>(mapping.values()), 200);
+                Map<ID, DTO> cached = new HashMap<>();
+                for (Set<ID> batch : idBatches) {
+                    Map<ID, DTO> batchCached = parent.getCacheByIds(context, batch);
+                    if (batchCached != null && !batchCached.isEmpty()) {
+                        cached.putAll(batchCached);
+                    }
+                }
 
                 mapping.forEach((key, id) -> {
                     DTO dto = cached.get(id);
                     if (dto != null) {
                         results.put(key, dto);
+                        missingKeys.remove(key);
                     }
                 });
-
-                missingKeys.removeAll(mapping.keySet());
             }
 
-            // Cache miss → fetch DB
+            // Cache miss → fetch DB in batches of 200
             if (!missingKeys.isEmpty()) {
-                @SuppressWarnings("unchecked")
-                List<DTO> fetched = parent.fetchByIndex(
-                        context,
-                        metadata.getIndexName(),
-                        (Set<Object>) missingKeys
-                );
+                List<Set<KEY>> missingBatches = partitionSet(missingKeys, 200);
+                for (Set<KEY> batch : missingBatches) {
+                    @SuppressWarnings("unchecked")
+                    List<DTO> fetched = parent.fetchByIndex(
+                            context,
+                            metadata.getIndexName(),
+                            (Set<Object>) batch
+                    );
 
-                if (ObjectUtils.isNotEmpty(fetched)) {
-                    // put cache
-                    parent.putCache(context, fetched);
+                    if (ObjectUtils.isNotEmpty(fetched)) {
+                        // put cache
+                        parent.putCache(context, fetched);
 
-                    // map key -> dto
-                    for (DTO dto : fetched) {
-                        KEY key = metadata.extractKey(dto);
-                        if (key != null) {
-                            results.put(key, dto);
+                        // map key -> dto
+                        for (DTO dto : fetched) {
+                            KEY key = metadata.extractKey(dto);
+                            if (key != null) {
+                                results.put(key, dto);
+                            }
                         }
                     }
                 }
             }
 
             return results;
+        }
+
+        private static <T> List<Set<T>> partitionSet(Set<T> set, int batchSize) {
+            if (set == null || set.isEmpty()) {
+                return Collections.emptyList();
+            }
+            List<Set<T>> batches = new ArrayList<>();
+            Set<T> currentBatch = new HashSet<>(batchSize);
+            for (T element : set) {
+                currentBatch.add(element);
+                if (currentBatch.size() >= batchSize) {
+                    batches.add(currentBatch);
+                    currentBatch = new HashSet<>(batchSize);
+                }
+            }
+            if (!currentBatch.isEmpty()) {
+                batches.add(currentBatch);
+            }
+            return batches;
         }
 
         // ============= DELETE OPERATIONS =============

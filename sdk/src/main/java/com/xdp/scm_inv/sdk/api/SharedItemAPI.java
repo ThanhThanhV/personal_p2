@@ -11,9 +11,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.apache.commons.lang3.ObjectUtils;
 
 @Service
 public class SharedItemAPI extends XDPAbstractApiClient {
@@ -62,6 +66,20 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         );
     }
 
+    public Map<String, ItemDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item/find-map-by-codes")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<String, ItemDTO> getMapByCodes(RequestContext context, Set<String> codes) {
+        return findMapByCodes(context, codes);
+    }
+
     public List<ItemDTO> getItemWithInfoExchanges(RequestContext context, ItemSearch search) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
@@ -78,3 +96,4 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         }, false);
     }
 }
+
