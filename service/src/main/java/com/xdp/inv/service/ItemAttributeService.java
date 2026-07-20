@@ -92,14 +92,16 @@ public class ItemAttributeService {
         }
 
         // Neu khong co request thi xu ly lay tu dong
-        List<ItemAttribute> existing = itemAttributeRepo
-                .findByCompanyIdAndItemId(companyId, itemId)
-                .toList();
+        List<ItemAttribute> existing;
+        try (Stream<ItemAttribute> stream = itemAttributeRepo.findByCompanyIdAndItemId(companyId, itemId)) {
+            existing = stream.toList();
+        }
 
         if (ObjectUtils.isEmpty(existing)) {
-            List<Attribute> attributes = attributeRepo
-                    .findByCompanyIdAndCategoryId(companyId, categoryId)
-                    .toList();
+            List<Attribute> attributes;
+            try (Stream<Attribute> stream = attributeRepo.findByCompanyIdAndCategoryId(companyId, categoryId)) {
+                attributes = stream.toList();
+            }
 
             if (ObjectUtils.isNotEmpty(attributes)) {
                 List<ItemAttribute> listSave = attributes.stream()
@@ -120,15 +122,15 @@ public class ItemAttributeService {
 
     @Transactional(readOnly = true)
     public List<AttributeDTO> getItemAttributes(RequestContext context, Long categoryId, Long itemId) {
-        List<ItemAttribute> itemAttributes = itemAttributeRepo
-                .findByCompanyIdAndItemId(context.getCompanyId(), itemId)
-                .toList();
+        List<ItemAttribute> itemAttributes;
+        try (Stream<ItemAttribute> stream = itemAttributeRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId)) {
+            itemAttributes = stream.toList();
+        }
 
         if (ObjectUtils.isEmpty(itemAttributes)) {
-            return attributeRepo.findByCompanyIdAndCategoryId(
-                            context.getCompanyId(), categoryId)
-                    .map(this::toDTO)
-                    .toList();
+            try (Stream<Attribute> stream = attributeRepo.findByCompanyIdAndCategoryId(context.getCompanyId(), categoryId)) {
+                return stream.map(this::toDTO).toList();
+            }
         }
 
         return itemAttributes.stream()
