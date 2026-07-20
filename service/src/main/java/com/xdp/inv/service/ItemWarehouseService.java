@@ -158,29 +158,29 @@ public class ItemWarehouseService {
     ) {
         if (ObjectUtils.isEmpty(DTOs)) return List.of();
 
-        Set<String> itemCodes = DTOs.stream()
-                .map(InfoExchangeDTO::getItemCode)
+        Set<Long> itemIds = DTOs.stream()
+                .map(InfoExchangeDTO::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         List<ItemWarehouseDTO> itemWarehouseDTOs =
-                itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), itemCodes).toList();
+                itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), itemIds).toList();
 
         Map<String, InfoExchangeDTO> grouped = new HashMap<>();
 
         DTOs.forEach(dto -> {
-            String siteCode = dto.getSiteCode();
-            String warehouseCode = dto.getWarehouseCode();
-            String itemCode = dto.getItemCode();
+            Long siteId = dto.getSiteId();
+            Long warehouseId = dto.getWarehouseId();
+            Long itemId = dto.getItemId();
 
             Predicate<ItemWarehouseDTO> filter = o -> true;
 
-            if (ObjectUtils.isNotEmpty(siteCode) && ObjectUtils.isNotEmpty(warehouseCode) && ObjectUtils.isNotEmpty(itemCode)) {
-                filter = filter.and(o -> Objects.equals(o.getSiteCode(), siteCode) && Objects.equals(o.getWarehouseCode(), warehouseCode) && Objects.equals(o.getItemCode(), itemCode));
-            } else if (ObjectUtils.isNotEmpty(siteCode) && ObjectUtils.isNotEmpty(itemCode)) {
-                filter = filter.and(o -> Objects.equals(o.getSiteCode(), siteCode) && Objects.equals(o.getItemCode(), itemCode));
-            } else if (ObjectUtils.isNotEmpty(itemCode)) {
-                filter = filter.and(o -> Objects.equals(o.getItemCode(), itemCode));
+            if (ObjectUtils.isNotEmpty(siteId) && ObjectUtils.isNotEmpty(warehouseId) && ObjectUtils.isNotEmpty(itemId)) {
+                filter = filter.and(o -> Objects.equals(o.getSiteId(), siteId) && Objects.equals(o.getWarehouseId(), warehouseId) && Objects.equals(o.getItemId(), itemId));
+            } else if (ObjectUtils.isNotEmpty(siteId) && ObjectUtils.isNotEmpty(itemId)) {
+                filter = filter.and(o -> Objects.equals(o.getSiteId(), siteId) && Objects.equals(o.getItemId(), itemId));
+            } else if (ObjectUtils.isNotEmpty(itemId)) {
+                filter = filter.and(o -> Objects.equals(o.getItemId(), itemId));
             }
 
             BigDecimal available = itemWarehouseDTOs
@@ -190,17 +190,17 @@ public class ItemWarehouseService {
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
 
             dto.setAvailable(available);
-            grouped.put(StringUtils.buildMultiKey(siteCode, warehouseCode, itemCode), dto);
+            grouped.put(StringUtils.buildMultiKey(siteId, warehouseId, itemId), dto);
         });
 
         // Luu y: Tim kiem xong du lieu itemCodes se bi xoa di ---> Vi the khong mang itemCodes di tim kiem cai khac duoc
-        Set<String> filterItemCodes = new HashSet<>(itemCodes);
-        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filterItemCodes);
+        Set<Long> filterItemIds = new HashSet<>(itemIds);
+        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByIds(context, filterItemIds);
 
         List<InfoExchangeDTO> infoExchangeDTOs = new ArrayList<>();
 
         for (InfoExchangeDTO dto : grouped.values()) {
-            ItemDTO itemDTO = itemDTOByMap.get(dto.getItemCode());
+            ItemDTO itemDTO = itemDTOByMap.get(dto.getItemId());
             if (ObjectUtils.isEmpty(itemDTO)) continue;
 
             List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getExchanges();
@@ -210,6 +210,9 @@ public class ItemWarehouseService {
                 info.setItemCode(dto.getItemCode());
                 info.setWarehouseCode(dto.getWarehouseCode());
                 info.setSiteCode(dto.getSiteCode());
+                info.setItemId(dto.getItemId());
+                info.setWarehouseId(dto.getWarehouseId());
+                info.setSiteId(dto.getSiteId());
                 info.setTotalQuantity(dto.getAvailable());
                 info.setAvailable(dto.getAvailable());
                 info.setUnit(itemDTO.getUnit());

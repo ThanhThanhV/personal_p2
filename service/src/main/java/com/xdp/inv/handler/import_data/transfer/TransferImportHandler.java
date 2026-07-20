@@ -239,16 +239,33 @@ public class TransferImportHandler extends AbstractImportHandler {
             targetRow.setUnit(Optional.ofNullable(transfer.getUnit()).orElse(targetItem.getUnit()));
             targetRow.setUnitBase(targetItem.getUnit());
 
-            String requestedTargetLotCode = ObjectUtils.isNotEmpty(transfer.getLotCode())
-                    ? transfer.getLotCode()
-                    : transfer.getLotId() != null && transfer.getLotId() > 0
-                        ? null : lot.getCode();
-            LotMasterDTO targetLot = lotService.findTransferTargetLot(
-                    context, targetItem.getId(), target.site.getId(), target.warehouse.getId(),
-                    target.location == null ? null : target.location.getId(),
-                    requestedTargetLotCode, transfer.getLotId());
+            boolean sameStorageAndItem = sameReference(item.getId(), targetItem.getId(), item.getCode(), targetItem.getCode())
+                    && sameReference(source.site.getId(), target.site.getId(), source.site.getCode(), target.site.getCode())
+                    && sameReference(source.warehouse.getId(), target.warehouse.getId(), source.warehouse.getCode(), target.warehouse.getCode())
+                    && Objects.equals(source.location == null ? null : source.location.getId(), target.location == null ? null : target.location.getId());
+
+            boolean isAutoFindTargetLot = header != null
+                    && (Boolean.TRUE.equals(header.getAutoFindTargetLot())
+                        || (header.getData() != null && Boolean.TRUE.equals(header.getData().get("autoFindTargetLot"))));
+            boolean hasSpecifiedTargetLot = ObjectUtils.isNotEmpty(transfer.getLotCode())
+                    || (transfer.getLotId() != null && transfer.getLotId() > 0);
+
+            LotMasterDTO targetLot = null;
+            if (sameStorageAndItem && (isAutoFindTargetLot || hasSpecifiedTargetLot)) {
+                targetLot = lot;
+            } else if (hasSpecifiedTargetLot || isAutoFindTargetLot) {
+                String requestedTargetLotCode = ObjectUtils.isNotEmpty(transfer.getLotCode())
+                        ? transfer.getLotCode()
+                        : hasSpecifiedTargetLot ? null : lot.getCode();
+                targetLot = lotService.findTransferTargetLot(
+                        context, targetItem.getId(), target.site.getId(), target.warehouse.getId(),
+                        target.location == null ? null : target.location.getId(),
+                        requestedTargetLotCode, transfer.getLotId());
+            }
+
             targetRow.setLotId(targetLot == null ? 0L : targetLot.getId());
-            targetRow.setLotCode(targetLot == null ? lot.getCode() : targetLot.getCode());
+            targetRow.setLotCode(targetLot != null ? targetLot.getCode()
+                    : ObjectUtils.isNotEmpty(transfer.getLotCode()) ? transfer.getLotCode() : lot.getCode());
 
             sourceRow.setLotTransactionTransferDTO(LotTransactionTransferDTO.builder()
                     .id(targetRow.getId())

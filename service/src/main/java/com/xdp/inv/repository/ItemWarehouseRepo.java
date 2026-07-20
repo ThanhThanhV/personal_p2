@@ -649,12 +649,12 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
                 LEFT JOIN WarehouseLocation lc ON lc.id = iwh.locationId
             WHERE iwh.companyId = :companyId
-              AND (it.code IN :itemCodes)
+              AND (iwh.itemId IN :itemIds)
               AND (iwh.status = 1)
             """)
     Stream<ItemWarehouseDTO> getItemWareHouseDTOsBy(
             @Param("companyId") Long companyId,
-            @Param("itemCodes") Set<String> itemCodes
+            @Param("itemIds") Set<Long> itemIds
     );
 
     @Query("""

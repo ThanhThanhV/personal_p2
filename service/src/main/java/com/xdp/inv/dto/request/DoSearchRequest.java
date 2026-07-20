@@ -10,6 +10,6 @@ public class DoSearchRequest {
     private String search;
     private Date fromDate;
     private Date toDate;
-    private List<Long> itemIds;
+    private List<String> itemCodes;
     private List<Long> invOrganizationIds;
 }

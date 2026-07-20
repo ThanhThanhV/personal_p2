@@ -223,7 +223,8 @@ public class GRCalculationHandler
             // Cap nhap transaction cuoi cung theo ngay
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
 
-            // Gan LotCode cho Transaction
+            // Gan LotId va LotCode cho Transaction
+            tranDTO.setLotId(lotMasterDTO.getId());
             tranDTO.setLotCode(lotMasterDTO.getCode());
 
             // Map ID lot voi Transaction

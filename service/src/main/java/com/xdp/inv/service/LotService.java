@@ -1542,7 +1542,7 @@ public class LotService {
             return null;
         }
 
-        Long storageLocationId = Optional.ofNullable(locationId).orElse(0L);
+        Long storageLocationId = (locationId != null && locationId > 0) ? locationId : null;
         Optional<LotMaster> target = Optional.empty();
         if (ObjectUtils.isNotEmpty(lotCode)) {
             target = lotMasterRepo.findTransferTargetByCode(
@@ -1553,6 +1553,14 @@ public class LotService {
             target = lotMasterRepo.findTransferTargetById(
                     context.getCompanyId(), itemId, siteId, warehouseId,
                     storageLocationId, lotId);
+        }
+        if (target.isEmpty()) {
+            List<LotMaster> candidates = lotMasterRepo.findTransferTargetsByPlace(
+                    context.getCompanyId(), itemId, siteId, warehouseId,
+                    storageLocationId, org.springframework.data.domain.PageRequest.of(0, 1));
+            if (!candidates.isEmpty()) {
+                target = Optional.of(candidates.get(0));
+            }
         }
 
         return target.map(entity -> MapperUtils.copy(entity, new LotMasterDTO()))
