@@ -184,6 +184,21 @@ public class ItemController {
         }
     }
 
+    @PostMapping("find-map-by-codes")
+    @Operation(summary = "Find map item by Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findMapByCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findMapByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/gi/{id}")
     @Operation(summary = "Get item by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
