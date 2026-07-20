@@ -250,7 +250,10 @@ public class WarehouseService {
             return results;
         }
 
-        List<WarehouseDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
+        List<WarehouseDTO> missDTOs;
+        try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds))) {
+            missDTOs = stream.toList();
+        }
         if (ObjectUtils.isNotEmpty(missDTOs)) {
             warehouseClient.putCache(context, missDTOs);
             missDTOs.forEach(dto -> results.put(dto.getCode(), dto));
@@ -260,7 +263,10 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> findByCodes(RequestContext context, Set<String> codes) {
-        List<WarehouseDTO> list = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+        List<WarehouseDTO> list;
+        try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            list = stream.toList();
+        }
         fillSiteNames(context, list);
         return list;
     }

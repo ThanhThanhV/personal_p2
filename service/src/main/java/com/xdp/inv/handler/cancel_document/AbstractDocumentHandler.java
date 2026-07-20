@@ -39,6 +39,7 @@ import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 public abstract class AbstractDocumentHandler implements DocumentHandler {
@@ -423,14 +424,18 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 transactionDTOs.stream().collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
 
         // Thong tin tai khoan
-        Map<Long, List<AccountResponse>> accountGroupMap = getInvAccountingService()
-                .getAccountByTransactionIds(context, transactionIds)
-                .collect(Collectors.groupingBy(AccountResponse::getInvTransactionId));
+        Map<Long, List<AccountResponse>> accountGroupMap;
+        try (Stream<AccountResponse> stream = getInvAccountingService()
+                .getAccountByTransactionIds(context, transactionIds)) {
+            accountGroupMap = stream.collect(Collectors.groupingBy(AccountResponse::getInvTransactionId));
+        }
 
         // Thong tin giao dich Lo
-        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap = lotTransactionRepo
-                .findTransactionByLotCodes(context.getCompanyId(), lotCodes)
-                .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap;
+        try (Stream<LotTransactionDTO> stream = lotTransactionRepo
+                .findTransactionByLotCodes(context.getCompanyId(), lotCodes)) {
+            lotTransactionGroupMap = stream.collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        }
 
         // Thong tin ton kho
         Map<String, ItemWarehouseDTO> itemWarehouseMap = getItemWarehouseService()

@@ -39,6 +39,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -153,21 +154,21 @@ public class ExportReferenceLoader {
         if (ObjectUtils.isEmpty(idCollector.getLocationCodes())) {
             return CompletableFuture.completedFuture(Map.of());
         }
-        return CompletableFuture.supplyAsync(
-                () -> warehouseLocationService.findWarehouseByCodes(
-                                context,
-                                idCollector.getLocationCodes()
-                        )
-                        .collect(Collectors.toMap(
-                                WarehouseResponse::getCode,
-                                Function.identity(),
-                                (a, b) -> a
-                        )),
-                IO_POOL
-        ).exceptionally(e -> {
-            log.error("---> Error fetching Warehouse Path: ", e);
-            return Map.of();
-        });
+        java.util.function.Supplier<Map<String, WarehouseResponse>> supplier = () -> {
+            try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(
+                    context, idCollector.getLocationCodes())) {
+                return stream.collect(Collectors.toMap(
+                        WarehouseResponse::getCode,
+                        Function.identity(),
+                        (a, b) -> a
+                ));
+            }
+        };
+        return CompletableFuture.supplyAsync(supplier, IO_POOL)
+                .exceptionally(e -> {
+                    log.error("---> Error fetching Warehouse Path: ", e);
+                    return Map.of();
+                });
     }
 
     public CompletableFuture<Map<String, SiteDTO>> loadSiteMap(
@@ -406,15 +407,14 @@ public class ExportReferenceLoader {
         if (ObjectUtils.isEmpty(idCollector.getLocationCodes())) {
             return Map.of();
         }
-        return warehouseLocationService.findWarehouseByCodes(
-                        context,
-                        idCollector.getLocationCodes()
-                )
-                .collect(Collectors.toMap(
-                        WarehouseResponse::getCode,
-                        Function.identity(),
-                        (a, b) -> a
-                ));
+        try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(
+                context, idCollector.getLocationCodes())) {
+            return stream.collect(Collectors.toMap(
+                    WarehouseResponse::getCode,
+                    Function.identity(),
+                    (a, b) -> a
+            ));
+        }
     }
 
 }
