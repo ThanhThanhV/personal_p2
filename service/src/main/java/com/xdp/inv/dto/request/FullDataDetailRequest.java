@@ -25,12 +25,12 @@ public class FullDataDetailRequest {
     private String itemType;
     @Schema(description = "Unit tên")
     private String unitName;
-    @Schema(description = "Mã nhà máy / chi nhánh")
-    private String siteCode;
+    @Schema(description = "ID nhà máy / chi nhánh")
+    private Long siteId;
     @Schema(description = "Nhà máy tên")
     private String siteName;
-    @Schema(description = "Mã kho hàng")
-    private String warehouseCode;
+    @Schema(description = "ID kho hàng")
+    private Long warehouseId;
     @Schema(description = "Kho tên")
     private String warehouseName;
     @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")

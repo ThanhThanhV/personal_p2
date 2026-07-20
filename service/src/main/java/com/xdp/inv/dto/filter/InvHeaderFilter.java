@@ -15,9 +15,9 @@ import java.util.List;
 @AllArgsConstructor
 public class InvHeaderFilter {
     private Long companyId;
-    private List<String> warehouseCodeList;
-    private List<String> siteCodeList;
-    private List<String> itemCodeList;
+    private List<Long> warehouseIdList;
+    private List<Long> siteIdList;
+    private List<Long> itemIdList;
     private List<String> itemNameList;
     private Instant startDate;
     private Instant endDate;

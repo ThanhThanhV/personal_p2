@@ -366,7 +366,12 @@ public class ShiftHandoverReportService {
         if (obj instanceof Timestamp) {
             return ((Timestamp) obj).toLocalDateTime();
         }
-        // Có thể xử lý thêm các kiểu khác nếu cần
+        if (obj instanceof LocalDateTime) {
+            return (LocalDateTime) obj;
+        }
+        if (obj instanceof java.time.Instant) {
+            return ((java.time.Instant) obj).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
+        }
         return null;
     }
 

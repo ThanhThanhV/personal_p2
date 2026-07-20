@@ -14,22 +14,13 @@ import java.math.BigDecimal;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class PeriodTransactionRequest {
     @Schema(description = "ID vật tư / hàng hóa")
-    @Deprecated
     private Long itemId;
-    @Schema(description = "Mã vật tư / hàng hóa")
-    private String itemCode;
 
     @Schema(description = "ID nhà máy / chi nhánh")
-    @Deprecated
     private Long siteId;
-    @Schema(description = "Mã nhà máy / chi nhánh")
-    private String siteCode;
 
     @Schema(description = "ID kho hàng")
-    @Deprecated
     private Long warehouseId;
-    @Schema(description = "Mã kho hàng")
-    private String warehouseCode;
 
     @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     private String period;
@@ -99,10 +90,10 @@ public class PeriodTransactionRequest {
     private BigDecimal gtGopTangTk = BigDecimal.ZERO;
 
     // Constructor tiện lợi
-    public PeriodTransactionRequest(String itemCode, String siteCode, String warehouseCode, String period) {
-        this.itemCode = itemCode;
-        this.siteCode = siteCode;
-        this.warehouseCode = warehouseCode;
+    public PeriodTransactionRequest(Long itemId, Long siteId, Long warehouseId, String period) {
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
         this.period = period;
     }
 }
