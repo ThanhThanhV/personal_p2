@@ -976,13 +976,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // nhập kho
     @Query(value = """
                 SELECT
-                    item.code AS itemCode,
+                    item.id AS itemId,
                     ih.code         AS transactionCode,
                     ih.document_no  AS documentNo,
                     ih.trans_date   AS transDate,
-                    lot.code AS lotCode,
-                    site.code AS siteCode,
-                    warehouse.code AS warehouseCode,
+                    lot.id AS lotId,
+                    site.id AS siteId,
+                    warehouse.id AS warehouseId,
                     it.credit      AS credit,
                     it.debit        AS debit,
                     CASE
@@ -1031,13 +1031,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho tb
     @Query(value = """
             SELECT
-                i2.code AS itemCode,
+                i2.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1095,13 +1095,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho khác
     @Query(value = """
             SELECT
-                i2.code AS itemCode,
+                i2.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1160,13 +1160,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chỉnh
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1205,13 +1205,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chỉnh kk
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1252,13 +1252,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chuyển
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1297,13 +1297,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // tach lô
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1346,13 +1346,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // dieu_chuyen_gop
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -1394,13 +1394,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chỉnh kiểm kê 2
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
                     WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
@@ -1800,13 +1800,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 2. Xuất kho – mặt hàng tính giá trung bình (AVERAGE) – thêm dấu âm
     @Query(value = """
             SELECT
-                i2.code AS itemCode,
+                i2.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN lth."action" = 'GI' THEN
                         CASE
@@ -1860,13 +1860,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 3. Xuất kho – mặt hàng không tính giá trung bình (FIFO, LIFO,...) – thêm dấu âm
     @Query(value = """
             SELECT
-                i2.code AS itemCode,
+                i2.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN ih."transaction" = 'GI' THEN
                         CASE
@@ -1920,13 +1920,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 4. Điều chỉnh – thêm dấu âm cho trường hợp ADJ-OUT
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
                     WHEN ih.transaction = 'ADJ-OUT' THEN -lt.quantity
@@ -1961,13 +1961,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 5. Điều chỉnh kiểm kê – KHÔNG dấu âm (giống CTE dieu_chinh_kk)
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 lt.quantity         AS quantity,
                 lt.unit_cost        AS unitCost,
                 (lt.quantity * lt.unit_cost) AS totalAmount,
@@ -1995,13 +1995,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 6. Điều chuyển – thêm dấu âm cho kho nguồn (source)
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN lt.ref_type = 'source' THEN -lt.quantity
                     WHEN lt.ref_type = 'target' THEN lt.quantity
@@ -2034,13 +2034,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 7. Tách lô – thêm dấu âm cho lô giảm (DECREASE)
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN lh.command = 'DECREASE' THEN -lh.quantity
                     WHEN lh.command = 'INCREASE' THEN lh.quantity
@@ -2075,13 +2075,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 8. Gộp lô – thêm dấu âm cho lô giảm (DECREASE)
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN lh.command = 'DECREASE' THEN -lh.quantity
                     WHEN lh.command = 'INCREASE' THEN lh.quantity
@@ -2872,13 +2872,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // nhập kho
     @Query(value = """
                 SELECT
-                    item.code,
+                    item.id,
                     ih.code AS ma_gd,
                     ih.document_no AS so_ct,
                     ih.trans_date,
-                    lot.code,
-                    site.code,
-                    warehouse.code,
+                    lot.id,
+                    site.id,
+                    warehouse.id,
                     CASE
                       WHEN lh."action" = 'GR' THEN
                       CASE
@@ -2888,7 +2888,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                   END AS quantity,
                   lh.unit_cost,
                   CASE
-                      WHEN lh."action" = 'GR' THEN  
+                      WHEN lh."action" = 'GR' THEN
                          CASE WHEN lh.command = 'DECREASE' THEN -lh.total_amount
                             ELSE lh.total_amount
                          END
@@ -2924,13 +2924,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho tb
     @Query(value = """
             SELECT
-                i2.code AS itemCode,
+                i2.id AS itemId,
                 ih.code AS maGd,
                 ih.document_no AS soCt,
                 ih.trans_date AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN lth."action" = 'GI' THEN
                       CASE
@@ -2989,13 +2989,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho khác
     @Query(value = """
             SELECT
-                i2.code AS itemCode,
+                i2.id AS itemId,
                 ih.code AS maGd,
                 ih.document_no AS soCt,
                 ih.trans_date AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN ih."transaction" = 'GI' THEN
                     CASE
@@ -3055,13 +3055,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // nhập kho (theo filter)
     @Query(value = """
                 SELECT
-                    item.code,
+                    item.id,
                     ih.code AS ma_gd,
                     ih.document_no AS so_ct,
                     ih.trans_date,
-                    lot.code,
-                    site.code,
-                    warehouse.code,
+                    lot.id,
+                    site.id,
+                    warehouse.id,
                     CASE
                       WHEN lh."action" = 'GR' THEN
                       CASE
@@ -3101,10 +3101,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHERE ih.company_id = :#{#filter.companyId}
                   AND ih.status = 1
                   AND ih."transaction" = 'GR'
-                  AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+                  AND (:#{#filter.itemIdList == null || #filter.itemIdList.isEmpty()} = true OR item.id IN (:#{#filter.itemIdList}))
                   AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
-                  AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
-                  AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+                  AND (:#{#filter.siteIdList == null || #filter.siteIdList.isEmpty()} = true OR site.id IN (:#{#filter.siteIdList}))
+                  AND (:#{#filter.warehouseIdList == null || #filter.warehouseIdList.isEmpty()} = true OR warehouse.id IN (:#{#filter.warehouseIdList}))
                   AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
                   AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)
@@ -3113,13 +3113,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho tb (theo filter)
     @Query(value = """
             SELECT
-                i2.code AS itemCode,
+                i2.id AS itemId,
                 ih.code AS maGd,
                 ih.document_no AS soCt,
                 ih.trans_date AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                     WHEN lth."action" = 'GI' THEN
                       CASE
@@ -3171,10 +3171,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
               AND ih.transaction = 'GI'
-              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR i2.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemIdList == null || #filter.itemIdList.isEmpty()} = true OR i2.id IN (:#{#filter.itemIdList}))
               AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR i2.name IN (:#{#filter.itemNameList}))
-              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR EXISTS (SELECT 1 FROM scm_inv_service.site fs WHERE fs.id = it.site_id AND fs.code IN (:#{#filter.siteCodeList})))
-              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR EXISTS (SELECT 1 FROM scm_inv_service.warehouse fw WHERE fw.id = it.warehouse_id AND fw.code IN (:#{#filter.warehouseCodeList})))
+              AND (:#{#filter.siteIdList == null || #filter.siteIdList.isEmpty()} = true OR EXISTS (SELECT 1 FROM scm_inv_service.site fs WHERE fs.id = it.site_id AND fs.id IN (:#{#filter.siteIdList})))
+              AND (:#{#filter.warehouseIdList == null || #filter.warehouseIdList.isEmpty()} = true OR EXISTS (SELECT 1 FROM scm_inv_service.warehouse fw WHERE fw.id = it.warehouse_id AND fw.id IN (:#{#filter.warehouseIdList})))
               AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
               AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)
@@ -3183,13 +3183,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // xuất kho khác (theo filter)
     @Query(value = """
             SELECT
-                i2.code AS itemCode,
+                i2.id AS itemId,
                 ih.code AS maGd,
                 ih.document_no AS soCt,
                 ih.trans_date AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 CASE
                 WHEN ih."transaction" = 'GI' THEN
                     CASE
@@ -3240,10 +3240,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
               AND ih.transaction = 'GI'
-              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR i2.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemIdList == null || #filter.itemIdList.isEmpty()} = true OR i2.id IN (:#{#filter.itemIdList}))
               AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR i2.name IN (:#{#filter.itemNameList}))
-              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
-              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.siteIdList == null || #filter.siteIdList.isEmpty()} = true OR site.id IN (:#{#filter.siteIdList}))
+              AND (:#{#filter.warehouseIdList == null || #filter.warehouseIdList.isEmpty()} = true OR warehouse.id IN (:#{#filter.warehouseIdList}))
               AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
               AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)
@@ -3252,13 +3252,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chỉnh (theo filter)
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -3291,10 +3291,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
               AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
-              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemIdList == null || #filter.itemIdList.isEmpty()} = true OR item.id IN (:#{#filter.itemIdList}))
               AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
-              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
-              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.siteIdList == null || #filter.siteIdList.isEmpty()} = true OR site.id IN (:#{#filter.siteIdList}))
+              AND (:#{#filter.warehouseIdList == null || #filter.warehouseIdList.isEmpty()} = true OR warehouse.id IN (:#{#filter.warehouseIdList}))
               AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
               AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)
@@ -3303,13 +3303,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chỉnh kiểm kê (theo filter)
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -3344,10 +3344,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
               AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
-              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemIdList == null || #filter.itemIdList.isEmpty()} = true OR item.id IN (:#{#filter.itemIdList}))
               AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
-              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
-              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.siteIdList == null || #filter.siteIdList.isEmpty()} = true OR site.id IN (:#{#filter.siteIdList}))
+              AND (:#{#filter.warehouseIdList == null || #filter.warehouseIdList.isEmpty()} = true OR warehouse.id IN (:#{#filter.warehouseIdList}))
               AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
               AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)
@@ -3356,13 +3356,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // điều chuyển (theo filter)
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 ih.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -3395,10 +3395,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
               AND ih.transaction = 'TRN'
-              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemIdList == null || #filter.itemIdList.isEmpty()} = true OR item.id IN (:#{#filter.itemIdList}))
               AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
-              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
-              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.siteIdList == null || #filter.siteIdList.isEmpty()} = true OR site.id IN (:#{#filter.siteIdList}))
+              AND (:#{#filter.warehouseIdList == null || #filter.warehouseIdList.isEmpty()} = true OR warehouse.id IN (:#{#filter.warehouseIdList}))
               AND (:#{#filter.startDate == null} = true OR ih.trans_date >= :#{#filter.startDate})
               AND (:#{#filter.endDate == null} = true OR ih.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)
@@ -3407,13 +3407,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // tach lô (theo filter)
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -3450,10 +3450,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
               AND ih.transaction = 'GR'
-              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemIdList == null || #filter.itemIdList.isEmpty()} = true OR item.id IN (:#{#filter.itemIdList}))
               AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
-              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
-              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.siteIdList == null || #filter.siteIdList.isEmpty()} = true OR site.id IN (:#{#filter.siteIdList}))
+              AND (:#{#filter.warehouseIdList == null || #filter.warehouseIdList.isEmpty()} = true OR warehouse.id IN (:#{#filter.warehouseIdList}))
               AND (:#{#filter.startDate == null} = true OR lh.trans_date >= :#{#filter.startDate})
               AND (:#{#filter.endDate == null} = true OR lh.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)
@@ -3462,13 +3462,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // dieu_chuyen_gop (theo filter)
     @Query(value = """
             SELECT
-                item.code AS itemCode,
+                item.id AS itemId,
                 ih.code             AS transactionCode,
                 ih.document_no      AS documentNo,
                 lh.trans_date       AS transDate,
-                lot.code AS lotCode,
-                site.code AS siteCode,
-                warehouse.code AS warehouseCode,
+                lot.id AS lotId,
+                site.id AS siteId,
+                warehouse.id AS warehouseId,
                 it.credit          AS credit,
                 it.debit            AS debit,
                 CASE
@@ -3504,10 +3504,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lh.warehouse_id
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
-              AND (:#{#filter.itemCodeList == null || #filter.itemCodeList.isEmpty()} = true OR item.code IN (:#{#filter.itemCodeList}))
+              AND (:#{#filter.itemIdList == null || #filter.itemIdList.isEmpty()} = true OR item.id IN (:#{#filter.itemIdList}))
               AND (:#{#filter.itemNameList == null || #filter.itemNameList.isEmpty()} = true OR item.name IN (:#{#filter.itemNameList}))
-              AND (:#{#filter.siteCodeList == null || #filter.siteCodeList.isEmpty()} = true OR site.code IN (:#{#filter.siteCodeList}))
-              AND (:#{#filter.warehouseCodeList == null || #filter.warehouseCodeList.isEmpty()} = true OR warehouse.code IN (:#{#filter.warehouseCodeList}))
+              AND (:#{#filter.siteIdList == null || #filter.siteIdList.isEmpty()} = true OR site.id IN (:#{#filter.siteIdList}))
+              AND (:#{#filter.warehouseIdList == null || #filter.warehouseIdList.isEmpty()} = true OR warehouse.id IN (:#{#filter.warehouseIdList}))
               AND (:#{#filter.startDate == null} = true OR lh.trans_date >= :#{#filter.startDate})
               AND (:#{#filter.endDate == null} = true OR lh.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)

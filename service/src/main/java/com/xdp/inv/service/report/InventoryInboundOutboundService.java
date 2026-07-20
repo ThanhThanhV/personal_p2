@@ -113,7 +113,7 @@ public class InventoryInboundOutboundService {
 
         for (InventoryInboundOutboundRequest t : list) {
 
-            Item item = itemMap.get(t.getItemCode());
+            Item item = itemMap.get(t.getItemId());
             if (item != null) {
                 t.setItemCode(item.getCode());
                 t.setItemName(item.getName());
@@ -123,17 +123,21 @@ public class InventoryInboundOutboundService {
                     t.setUnitName(u.getName());
             }
 
-            LotMaster lot = lotMap.get(t.getLotCode());
+            LotMaster lot = lotMap.get(t.getLotId());
             if (lot != null)
                 t.setLotCode(lot.getCode());
 
-            Site s = siteMap.get(t.getSiteCode());
-            if (s != null)
+            Site s = siteMap.get(t.getSiteId());
+            if (s != null) {
+                t.setSiteCode(s.getCode());
                 t.setSiteName(s.getName());
+            }
 
-            Warehouse w = whMap.get(t.getWarehouseCode());
-            if (w != null)
+            Warehouse w = whMap.get(t.getWarehouseId());
+            if (w != null) {
+                t.setWarehouseCode(w.getCode());
                 t.setWarehouseName(w.getName());
+            }
         }
     }
 

@@ -122,11 +122,10 @@ public class InventoryWarehouseTypeReportService {
                 continue;
             }
 
-            // Lấy location resolved - inner join với wh_resolved
+            // Lấy location resolved - không bỏ qua nếu không tìm thấy vị trí kho
             LocationResolved loc = locationMap.get(key.getLocationCode());
             if (loc == null) {
                 missingLocationIds.add(key.getLocationCode());
-                continue; // bỏ qua, giống inner join của SQL
             }
 
             UnitInfo unit = unitMap.get(item.getUnit());
@@ -159,10 +158,10 @@ public class InventoryWarehouseTypeReportService {
 
             WarehouseTypeReportResponse dto = new WarehouseTypeReportResponse();
             dto.setSiteName(site != null ? site.getName() : "");
-            dto.setWarehouse(loc.getWarehouse());
-            dto.setZone(loc.getZone());
-            dto.setRack(loc.getRack());
-            dto.setCell(loc.getCell());
+            dto.setWarehouse(loc != null ? loc.getWarehouse() : null);
+            dto.setZone(loc != null ? loc.getZone() : null);
+            dto.setRack(loc != null ? loc.getRack() : null);
+            dto.setCell(loc != null ? loc.getCell() : null);
             dto.setItemCode(item.getCode());
             dto.setItemName(item.getName());
             dto.setUnitName(unit != null ? unit.getName() : "");
@@ -176,7 +175,7 @@ public class InventoryWarehouseTypeReportService {
         }
 
         if (!missingLocationIds.isEmpty()) {
-            log.warn("Có {} locationId bị bỏ qua do không có trong bảng warehouse: {}", missingLocationIds.size(), missingLocationIds);
+            log.warn("Có {} locationId không tìm thấy trong bảng warehouse (vẫn được đưa vào báo cáo): {}", missingLocationIds.size(), missingLocationIds);
         }
 
         // Sắp xếp
