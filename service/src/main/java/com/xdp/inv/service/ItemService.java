@@ -338,6 +338,26 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public List<ItemDTO> findDTOByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, ItemDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
+            return stream.collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (existing, replacement) -> existing));
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Stream<Item> findItemByCodes(RequestContext context, Set<String> codes) {
         if (ObjectUtils.isEmpty(codes)) {
             return Stream.empty();

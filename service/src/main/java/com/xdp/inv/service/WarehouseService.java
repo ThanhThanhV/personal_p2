@@ -263,12 +263,54 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> findByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyList();
+        }
         List<WarehouseDTO> list;
         try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
             list = stream.toList();
         }
         fillSiteNames(context, list);
         return list;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, WarehouseDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        List<WarehouseDTO> list;
+        try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            list = stream.toList();
+        }
+        fillSiteNames(context, list);
+        return list.stream().collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (existing, replacement) -> existing));
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> findDTOByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        List<WarehouseDTO> list;
+        try (Stream<WarehouseDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            list = stream.toList();
+        }
+        fillSiteNames(context, list);
+        return list;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, WarehouseDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        List<WarehouseDTO> list;
+        try (Stream<WarehouseDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            list = stream.toList();
+        }
+        fillSiteNames(context, list);
+        return list.stream().collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (existing, replacement) -> existing));
     }
 
     @Transactional(readOnly = true)
