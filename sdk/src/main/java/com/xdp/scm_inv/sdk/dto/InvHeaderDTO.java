@@ -141,6 +141,10 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Tự động đồng bộ tính toán kho")
     Boolean syncAuto = true;
 
+    @Builder.Default
+    @Schema(description = "Tự động tìm và ánh xạ lô phù hợp ở kho đích khi điều chuyển (TRN)")
+    Boolean autoFindTargetLot = false;
+
     // Nguoi phu trach
     @Schema(description = "ID người chịu trách nhiệm")
     String responsibleId;

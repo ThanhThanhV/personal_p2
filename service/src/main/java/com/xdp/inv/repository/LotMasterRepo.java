@@ -72,8 +72,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
               AND lot.itemId = :itemId
               AND lot.siteId = :siteId
               AND lot.warehouseId = :warehouseId
-              AND ((:locationId = 0 AND lot.locationId IS NULL)
-                   OR lot.locationId = :locationId)
+              AND (((:locationId IS NULL OR :locationId = 0) AND (lot.locationId IS NULL OR lot.locationId = 0))
+                   OR (lot.locationId = :locationId))
               AND lot.code = :lotCode
             """)
     Optional<LotMaster> findTransferTargetByCode(
@@ -92,8 +92,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
               AND lot.itemId = :itemId
               AND lot.siteId = :siteId
               AND lot.warehouseId = :warehouseId
-              AND ((:locationId = 0 AND lot.locationId IS NULL)
-                   OR lot.locationId = :locationId)
+              AND (((:locationId IS NULL OR :locationId = 0) AND (lot.locationId IS NULL OR lot.locationId = 0))
+                   OR (lot.locationId = :locationId))
               AND lot.id = :lotId
             """)
     Optional<LotMaster> findTransferTargetById(
@@ -103,6 +103,26 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("warehouseId") Long warehouseId,
             @Param("locationId") Long locationId,
             @Param("lotId") Long lotId
+    );
+
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.itemId = :itemId
+              AND lot.siteId = :siteId
+              AND lot.warehouseId = :warehouseId
+              AND (((:locationId IS NULL OR :locationId = 0) AND (lot.locationId IS NULL OR lot.locationId = 0))
+                   OR (lot.locationId = :locationId))
+            ORDER BY lot.createDate ASC, lot.id ASC
+            """)
+    List<LotMaster> findTransferTargetsByPlace(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            org.springframework.data.domain.Pageable pageable
     );
 
     Optional<LotMaster> findByCompanyIdAndCode(Long companyId, String code);

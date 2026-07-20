@@ -126,6 +126,9 @@ public class InvHeader extends PersistableEntity<Long> {
     @Convert(converter = HashMapConverter.class)
     Map<String, Object> data;
 
+    @Transient
+    Boolean autoFindTargetLot;
+
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
         String transaction =
@@ -165,6 +168,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
                 .data(dto.getData())
+                .autoFindTargetLot(dto.getAutoFindTargetLot())
                 .build();
     }
 
