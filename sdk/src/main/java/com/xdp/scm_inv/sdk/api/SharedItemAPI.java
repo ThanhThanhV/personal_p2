@@ -46,6 +46,30 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<ItemDTO> findByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item/find-by-ids")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<Long, ItemDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item/find-map-by-ids")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<Long, ItemDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        return findMapByIds(context, ids);
+    }
+
     public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)

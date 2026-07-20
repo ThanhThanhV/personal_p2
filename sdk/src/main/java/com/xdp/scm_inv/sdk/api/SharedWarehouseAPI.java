@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -47,6 +48,44 @@ public class SharedWarehouseAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<WarehouseDTO> findByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/warehouse/find-by-ids")
+                .toUriString();
+
+        return exchangeList(
+                url,
+                HttpMethod.POST,
+                ids,
+                createHeader(context),
+                new ParameterizedTypeReference<>() {
+                },
+                false
+        );
+    }
+
+    public Map<Long, WarehouseDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/warehouse/find-map-by-ids")
+                .toUriString();
+
+        return exchange(
+                url,
+                HttpMethod.POST,
+                ids,
+                createHeader(context),
+                new ParameterizedTypeReference<>() {
+                },
+                false
+        );
+    }
+
+    public Map<Long, WarehouseDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        return findMapByIds(context, ids);
+    }
+
     public List<WarehouseDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
@@ -79,6 +118,27 @@ public class SharedWarehouseAPI extends XDPAbstractApiClient {
                 },
                 false
         );
+    }
+
+    public Map<String, WarehouseDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/warehouse/find-map-by-codes")
+                .toUriString();
+
+        return exchange(
+                url,
+                HttpMethod.POST,
+                codes,
+                createHeader(context),
+                new ParameterizedTypeReference<>() {
+                },
+                false
+        );
+    }
+
+    public Map<String, WarehouseDTO> getMapByCodes(RequestContext context, Set<String> codes) {
+        return findMapByCodes(context, codes);
     }
 
     public List<WarehouseDTO> getBySiteIds(RequestContext context, Set<Long> siteIds) {
