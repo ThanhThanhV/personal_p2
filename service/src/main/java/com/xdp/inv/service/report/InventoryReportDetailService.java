@@ -1,5 +1,6 @@
 package com.xdp.inv.service.report;
 
+import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.request.OpeningBalanceRequest;
 import com.xdp.inv.dto.report.request.PeriodTransactionRequest;
 import com.xdp.inv.dto.report.request.TransactionRequest;
@@ -13,8 +14,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -29,26 +31,36 @@ public class InventoryReportDetailService {
         long startTime = System.currentTimeMillis();
         log.info("Starting detail report generation for company: {}", companyId);
 
-        List<TransactionRequest> filteredByItem = inventoryReportService.loadAllTransactions(companyId);
-//        log.info("Loaded {} transactions", allTransactions.size());
+        // startDate mặc định là đầu năm hiện tại, endDate mặc định là thời điểm hiện tại (giống hành vi cũ)
+        Instant startInstant = Optional.ofNullable(search.getStartDate())
+                .orElseGet(() -> LocalDate.now().withDayOfYear(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
+        Instant endInstant = Optional.ofNullable(search.getEndDate())
+                .orElseGet(Instant::now);
 
-        if (search.getReportMonth() == null) {
-            search.setReportMonth(LocalDate.now().withDayOfYear(1));
-        }
-        LocalDateTime start = search.getReportMonth().atStartOfDay();
+        InvHeaderFilter openingFilter = InvHeaderFilter.builder()
+                .companyId(companyId)
+                .itemCodeList(search.getItemCodeList())
+                .itemNameList(search.getItemNameList())
+                .siteCodeList(search.getSiteCodeList())
+                .warehouseCodeList(search.getWarehouseCodeList())
+                .startDate(null)
+                .endDate(startInstant)
+                .build();
 
-//        List<TransactionRequest> filteredByItem = allTransactions.parallelStream()
-//                .filter(t -> t.getItemCode().equals(614472738736640L))
-//                .collect(Collectors.toList());
+        InvHeaderFilter periodFilter = InvHeaderFilter.builder()
+                .companyId(companyId)
+                .itemCodeList(search.getItemCodeList())
+                .itemNameList(search.getItemNameList())
+                .siteCodeList(search.getSiteCodeList())
+                .warehouseCodeList(search.getWarehouseCodeList())
+                .startDate(startInstant)
+                .endDate(endInstant)
+                .build();
 
-// Sau đó mới phân chia theo ngày
-        List<TransactionRequest> beforeStart = filteredByItem.stream()
-                .filter(t -> t.getTransDate() != null && t.getTransDate().isBefore(start))
-                .collect(Collectors.toList());
-
-        List<TransactionRequest> afterStart = filteredByItem.stream()
-                .filter(t -> t.getTransDate() != null && !t.getTransDate().isBefore(start))
-                .collect(Collectors.toList());
+        // Lọc theo startDate/endDate/mã hàng/kho ngay trong query để DB chỉ trả về đúng dữ liệu cần,
+        // thay vì tải toàn bộ lịch sử giao dịch rồi lọc lại bằng stream ở tầng service.
+        List<TransactionRequest> beforeStart = inventoryReportService.loadAllTransactionsByFilter(openingFilter);
+        List<TransactionRequest> afterStart = inventoryReportService.loadAllTransactionsByFilter(periodFilter);
 
         log.info("Before start: {}, After start: {}", beforeStart.size(), afterStart.size());
 
