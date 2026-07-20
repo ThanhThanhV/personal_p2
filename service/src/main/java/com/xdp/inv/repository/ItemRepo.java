@@ -187,8 +187,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.updateBy, it.version, it.status
             )
             FROM Item it
-            INNER JOIN Category gg ON gg.id = it.goodsGroupId
-            INNER JOIN Category gt ON gt.id = it.goodsTypeId
+            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
+            LEFT JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
               AND (it.id IN :ids)
               AND (it.status = 1)
@@ -211,8 +211,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.updateBy, it.version, it.status
             )
             FROM Item it
-            INNER JOIN Category gg ON gg.id = it.goodsGroupId
-            INNER JOIN Category gt ON gt.id = it.goodsTypeId
+            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
+            LEFT JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
               AND (it.code IN :codes)
               AND (it.status = 1)

@@ -328,6 +328,16 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public Map<String, ItemDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)) {
+            return stream.collect(Collectors.toMap(ItemDTO::getCode, Function.identity(), (existing, replacement) -> existing));
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Stream<Item> findItemByCodes(RequestContext context, Set<String> codes) {
         if (ObjectUtils.isEmpty(codes)) {
             return Stream.empty();
