@@ -62,9 +62,11 @@ public class ItemWarehouseService {
         List<ItemWarehouseResponse> itemWarehouseResponses;
         Set<Long> ids = search.getIds();
         if (ObjectUtils.isNotEmpty(ids) && !ids.contains(-1L)) {
-            itemWarehouseResponses = itemWarehouseRepo.findByIds(context.getCompanyId(), ids).toList();
+            try (Stream<ItemWarehouseResponse> stream = itemWarehouseRepo.findByIds(context.getCompanyId(), ids)) {
+                itemWarehouseResponses = stream.toList();
+            }
         } else {
-            itemWarehouseResponses = itemWarehouseRepo.list(
+            try (Stream<ItemWarehouseResponse> stream = itemWarehouseRepo.list(
                     context.getCompanyId(),
                     search.getKeyword(),
                     search.getItemCode(),
@@ -73,7 +75,9 @@ public class ItemWarehouseService {
                     search.getSiteCodes(),
                     search.getItemCodes(),
                     search.getUnits()
-            ).toList();
+            )) {
+                itemWarehouseResponses = stream.toList();
+            }
         }
 
         return itemWarehouseResponses;
