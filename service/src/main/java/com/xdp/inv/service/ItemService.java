@@ -328,6 +328,36 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public Map<String, ItemDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)) {
+            return stream.collect(Collectors.toMap(ItemDTO::getCode, Function.identity(), (existing, replacement) -> existing));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemDTO> findDTOByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, ItemDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
+            return stream.collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (existing, replacement) -> existing));
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Stream<Item> findItemByCodes(RequestContext context, Set<String> codes) {
         if (ObjectUtils.isEmpty(codes)) {
             return Stream.empty();
@@ -397,14 +427,17 @@ public class ItemService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, CategoryDTO> categoryMap =
-                categoryIds.isEmpty()
-                        ? Map.of()
-                        : categoryService.findByIds(context, categoryIds)
-                        .collect(Collectors.toMap(
-                                CategoryDTO::getId,
-                                Function.identity()
-                        ));
+        Map<Long, CategoryDTO> categoryMap;
+        if (categoryIds.isEmpty()) {
+            categoryMap = Map.of();
+        } else {
+            try (Stream<CategoryDTO> categoryStream = categoryService.findByIds(context, categoryIds)) {
+                categoryMap = categoryStream.collect(Collectors.toMap(
+                        CategoryDTO::getId,
+                        Function.identity()
+                ));
+            }
+        }
 
         items.forEach(dto -> {
             dto.setExchanges(exchangeMap.getOrDefault(dto.getCode(), Collections.emptyList()));
@@ -461,7 +494,9 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Map<Long, ItemSuggestResponse> getIdActiveByIds(RequestContext context, Set<Long> ids) {
-        return itemRepo.getIdActiveByIds(context.getCompanyId(), ids).collect(Collectors.toMap(ItemSuggestResponse::getId, item -> item));
+        try (Stream<ItemSuggestResponse> stream = itemRepo.getIdActiveByIds(context.getCompanyId(), ids)) {
+            return stream.collect(Collectors.toMap(ItemSuggestResponse::getId, item -> item));
+        }
     }
 
     @Transactional(readOnly = true)
@@ -501,7 +536,9 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public List<ItemSuggestResponse> getAll(RequestContext context, BasicSearch search) {
-        return itemRepo.getAll(context.getCompanyId(), search.getKeyword()).toList();
+        try (Stream<ItemSuggestResponse> stream = itemRepo.getAll(context.getCompanyId(), search.getKeyword())) {
+            return stream.toList();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -681,10 +718,14 @@ public class ItemService {
             }
         }
 
-        Map<Long, List<ItemAttribute>> existAttrMap = update ? itemAttributeRepo
-                .findByItemCodes(context.getCompanyId(), itemCodes)
-                .collect(Collectors.groupingBy(ItemAttribute::getItemId))
-                : new HashMap<>();
+        Map<Long, List<ItemAttribute>> existAttrMap;
+        if (update) {
+            try (Stream<ItemAttribute> attrStream = itemAttributeRepo.findByItemCodes(context.getCompanyId(), itemCodes)) {
+                existAttrMap = attrStream.collect(Collectors.groupingBy(ItemAttribute::getItemId));
+            }
+        } else {
+            existAttrMap = new HashMap<>();
+        }
 
         // Danh muc tim qua Ids
         Map<Long, CategoryDTO> categoryMap = categoryService.getByIds(context, categoryIds)
