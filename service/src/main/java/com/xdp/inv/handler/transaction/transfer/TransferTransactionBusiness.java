@@ -119,6 +119,11 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                     ApplicationConstants.ValidationCode.lot_master_validate_transfer_location_mismatch);
             return;
         }
+        if (!matchesStorageLevel(request, requestedTarget)) {
+            handleInfoMessages(showError, infoMessages, checkId, "toLocation",
+                    ApplicationConstants.ValidationCode.lot_master_validate_transfer_location_mismatch);
+            return;
+        }
         if (sameStorage(request, requestedTarget)) {
             handleInfoMessages(showError, infoMessages, checkId, "toLocation",
                     ApplicationConstants.ValidationCode.lot_master_validate_transfer_same_storage);
@@ -209,9 +214,13 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                         ? ApplicationConstants.WarehouseType.WAREHOUSE.getValue() : target.location.getType())
                 .unit(targetRow.getUnit()).quantity(targetRow.getQuantity()).unitCost(targetRow.getUnitCost())
                 .build());
-        invAccountingService().processTransferAccounting(
-                context, sourceRow, targetRow, item, targetItem, refs
+        boolean success = invAccountingService().processTransferAccounting(
+                context, sourceRow, targetRow, item, targetItem, refs,
+                showError, infoMessages, checkId
         );
+        if (!success) {
+            return;
+        }
         refs.getLotTransactionDTOMap().put(sourceRow.getId(), sourceRow);
         refs.getLotTransactionDTOMap().put(targetRow.getId(), targetRow);
     }
@@ -332,8 +341,12 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                 source.getWarehouseCode(), lot.getWarehouseCode())) {
             return false;
         }
-        boolean sourceHasLocation = source.getLocationId() != null || ObjectUtils.isNotEmpty(source.getLocationCode());
-        boolean lotHasLocation = lot.getLocationId() != null || ObjectUtils.isNotEmpty(lot.getLocationCode());
+        boolean sourceHasLocation = source.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(source.getLocationCode())
+                    && !Objects.equals(source.getLocationCode(), source.getWarehouseCode()));
+        boolean lotHasLocation = lot.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(lot.getLocationCode())
+                    && !Objects.equals(lot.getLocationCode(), lot.getWarehouseCode()));
 
         if (sourceHasLocation != lotHasLocation) {
             return false;
@@ -346,17 +359,48 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         return true;
     }
 
+    private boolean matchesStorageLevel(
+            LotTransactionDTO source,
+            LotTransactionTransferDTO target
+    ) {
+        boolean sourceHasLocation = source.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(source.getLocationCode())
+                    && !Objects.equals(source.getLocationCode(), source.getWarehouseCode()));
+        boolean targetHasLocation = target.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(target.getLocationCode())
+                    && !Objects.equals(target.getLocationCode(), target.getWarehouseCode()));
+
+        return sourceHasLocation == targetHasLocation;
+    }
+
     private boolean sameStorage(
             LotTransactionDTO source,
             LotTransactionTransferDTO target
     ) {
-        return sameReference(
+        boolean sameSite = sameReference(
                 source.getSiteId(), target.getSiteId(),
-                source.getSiteCode(), target.getSiteCode())
-                && sameReference(
+                source.getSiteCode(), target.getSiteCode());
+        boolean sameWarehouse = sameReference(
                 source.getWarehouseId(), target.getWarehouseId(),
-                source.getWarehouseCode(), target.getWarehouseCode())
-                && Objects.equals(source.getLocationId(), target.getLocationId());
+                source.getWarehouseCode(), target.getWarehouseCode());
+
+        boolean sourceHasLocation = source.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(source.getLocationCode())
+                    && !Objects.equals(source.getLocationCode(), source.getWarehouseCode()));
+        boolean targetHasLocation = target.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(target.getLocationCode())
+                    && !Objects.equals(target.getLocationCode(), target.getWarehouseCode()));
+
+        if (sourceHasLocation != targetHasLocation) {
+            return false;
+        }
+
+        boolean sameLocation = sourceHasLocation
+                ? sameReference(source.getLocationId(), target.getLocationId(),
+                                source.getLocationCode(), target.getLocationCode())
+                : true;
+
+        return sameSite && sameWarehouse && sameLocation;
     }
 
     private boolean sameReference(
