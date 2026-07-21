@@ -112,7 +112,10 @@ public class TransferImportHandler extends AbstractImportHandler {
             Connection connection, RequestContext context,
             RefTransactionResponse response
     ) {
-        // Transfer import persists only header and lot_transaction rows.
+        if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
+            invAccountingCustomRepo.processSaveAll(
+                    connection, context, response.getInvAccountingDTOs());
+        }
     }
 
     @Override
@@ -163,11 +166,6 @@ public class TransferImportHandler extends AbstractImportHandler {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found);
             }
 
-            if (ObjectUtils.isEmpty(request.getLocationCode())
-                    && request.getLocationId() == null) {
-                request.setLocationCode(lot.getLocationCode());
-                request.setLocationId(lot.getLocationId());
-            }
             Map<Long, List<InfoMessageDTO>> storageErrors = new HashMap<>();
             InvTransactionDTO sourceStorage = storageOf(
                     request.getSiteCode(), request.getSiteId(),
@@ -196,7 +194,9 @@ public class TransferImportHandler extends AbstractImportHandler {
                 errors.addTransaction(
                         checkId,
                         sameStorage(request, transfer) ? "toLocation" : "location",
-                        ApplicationConstants.ValidationCode.invalid_request
+                        sameStorage(request, transfer)
+                                ? ApplicationConstants.ValidationCode.lot_master_validate_transfer_same_storage
+                                : ApplicationConstants.ValidationCode.lot_master_validate_transfer_location_mismatch
                 );
                 continue;
             }
@@ -281,6 +281,10 @@ public class TransferImportHandler extends AbstractImportHandler {
                             ? ApplicationConstants.WarehouseType.WAREHOUSE.getValue() : target.location.getType())
                     .unit(targetRow.getUnit()).quantity(targetRow.getQuantity()).unitCost(targetRow.getUnitCost())
                     .build());
+
+            invAccountingService.processTransferAccounting(
+                    context, sourceRow, targetRow, item, targetItem, refs
+            );
 
             result.add(sourceRow);
             result.add(targetRow);
@@ -504,10 +508,18 @@ public class TransferImportHandler extends AbstractImportHandler {
                 source.getWarehouseCode(), lot.getWarehouseCode())) {
             return false;
         }
-        return source.getLocationId() == null
-                || sameReference(
-                source.getLocationId(), lot.getLocationId(),
-                source.getLocationCode(), lot.getLocationCode());
+        boolean sourceHasLocation = source.getLocationId() != null || ObjectUtils.isNotEmpty(source.getLocationCode());
+        boolean lotHasLocation = lot.getLocationId() != null || ObjectUtils.isNotEmpty(lot.getLocationCode());
+
+        if (sourceHasLocation != lotHasLocation) {
+            return false;
+        }
+        if (sourceHasLocation) {
+            return sameReference(
+                    source.getLocationId(), lot.getLocationId(),
+                    source.getLocationCode(), lot.getLocationCode());
+        }
+        return true;
     }
 
     private boolean sameStorage(
@@ -515,6 +527,9 @@ public class TransferImportHandler extends AbstractImportHandler {
             LotTransactionTransferDTO target
     ) {
         return sameReference(
+                source.getSiteId(), target.getSiteId(),
+                source.getSiteCode(), target.getSiteCode())
+                && sameReference(
                 source.getWarehouseId(), target.getWarehouseId(),
                 source.getWarehouseCode(), target.getWarehouseCode())
                 && Objects.equals(source.getLocationId(), target.getLocationId());

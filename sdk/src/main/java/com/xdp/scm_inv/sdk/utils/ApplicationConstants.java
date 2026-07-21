@@ -1229,6 +1229,8 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_not_same_merge_site("7301", "lot_master.validate.not_same.merge.site", "lot_master.validate.not_same.merge.site"),
         lot_master_validate_not_same_merge_warehouse("7302", "lot_master.validate.not_same.merge.warehouse", "lot_master.validate.not_same.merge.warehouse"),
         lot_master_validate_not_same_merge_status("7303", "lot_master.validate.not_same.merge.status", "lot_master.validate.not_same.merge.status"),
+        lot_master_validate_transfer_location_mismatch("7304", "lot_master.validate.transfer_location_mismatch", "lot_master.validate.transfer_location_mismatch"),
+        lot_master_validate_transfer_same_storage("7305", "lot_master.validate.transfer_same_storage", "lot_master.validate.transfer_same_storage"),
         lot_master_validate_not_transfer_quantity_all("7400", "lot_master.validate.not_transfer.quantity.all", "lot_master.validate.not_transfer.quantity.all"),
         lot_master_validate_not_split_quantity_all("7500", "lot_master.validate.not_split.quantity.all", "lot_master.validate.not_split.quantity.all"),
         // Inv Header
