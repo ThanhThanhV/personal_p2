@@ -31,8 +31,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             Long cid, Set<Long> itemIds, Set<Long> warehouseIds, Set<Long> siteIds, Set<Long> locationIds
     );
 
-    List<ItemWarehouse> findByCompanyIdAndItemCodeAndWarehouseCode(Long companyId, String itemCode, String warehouseCode);
-
     Stream<ItemWarehouse> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     @Query(

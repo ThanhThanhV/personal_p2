@@ -504,15 +504,15 @@ public class PosService {
                 if (itemCode != null) {
                     if (PosEventConstants.MELLOW_SIX.equals(prefix)) { // MELLOW_SIX ("5020")
                         if (itemCode.toUpperCase().startsWith("F")) {
-                            invOrgCode = "MLBEP0101"; // Kho bếp Mellow SiX
+                            invOrgCode = "ML00000102"; // Kho bếp Mellow SiX
                         } else if (itemCode.toUpperCase().startsWith("B")) {
-                            invOrgCode = "MLBAR0101"; // Kho bếp Kho Bar
+                            invOrgCode = "ML00000101"; // Kho bếp Kho Bar
                         }
                     } else if (PosEventConstants.GIZA_CODE.equals(prefix)) { // GIZA_CODE ("5018")
                         if (itemCode.toUpperCase().startsWith("B")) {
-                            invOrgCode = "GZSAK0101"; // Kho sake
+                            invOrgCode = "ML00000103"; // Kho sake
                         } else if (itemCode.toUpperCase().startsWith("F")) {
-                            invOrgCode = "GZSUS0101"; // Kho Sushi Ichi
+                            invOrgCode = "GZ00000101"; // Kho Sushi Ichi
                         }
                     }
                 }

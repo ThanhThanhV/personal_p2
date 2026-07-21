@@ -38,7 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -93,10 +92,9 @@ public class InvAuditService {
                     context.getCompanyId(), request.getWarehouseCode())
                     .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_found_warehouse))
                     .getId();
-            List<LotMaster> lotMasters;
-            try (Stream<LotMaster> stream = lotService.findByCodes(context, request.getLots())) {
-                lotMasters = stream.filter(lot -> warehouseId.equals(lot.getWarehouseId())).toList();
-            }
+            List<LotMaster> lotMasters = lotService.findByCodes(context, request.getLots())
+                    .filter(lot -> warehouseId.equals(lot.getWarehouseId()))
+                    .toList();
             // List<LotMaster> lotMasters = invAuditDetailRepo.getLotIdsAudit(context.getCompanyId(), invAudit.getId(), request.getLots());
             createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
         }

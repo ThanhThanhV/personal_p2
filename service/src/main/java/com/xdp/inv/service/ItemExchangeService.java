@@ -21,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -82,46 +81,6 @@ public class ItemExchangeService {
         Optional<ItemDTO> item = getItemWithExchanges(context, itemCode);
         return item.map(itemDTO -> itemExchangeRepo.findByCompanyIdAndItemId(
                 context.getCompanyId(), itemDTO.getId())).orElseGet(List::of);
-    }
-
-    @Transactional(readOnly = true)
-    public List<ItemExchangeDTO> findByItemIds(RequestContext context, Set<Long> itemIds) {
-        if (ObjectUtils.isEmpty(itemIds)) {
-            return Collections.emptyList();
-        }
-        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), itemIds)) {
-            return stream.toList();
-        }
-    }
-
-    @Transactional(readOnly = true)
-    public Map<Long, List<ItemExchangeDTO>> findMapByItemIds(RequestContext context, Set<Long> itemIds) {
-        if (ObjectUtils.isEmpty(itemIds)) {
-            return Collections.emptyMap();
-        }
-        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), itemIds)) {
-            return stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
-        }
-    }
-
-    @Transactional(readOnly = true)
-    public List<ItemExchangeDTO> findByItemCodes(RequestContext context, Set<String> itemCodes) {
-        if (ObjectUtils.isEmpty(itemCodes)) {
-            return Collections.emptyList();
-        }
-        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), itemCodes)) {
-            return stream.toList();
-        }
-    }
-
-    @Transactional(readOnly = true)
-    public Map<String, List<ItemExchangeDTO>> findMapByItemCodes(RequestContext context, Set<String> itemCodes) {
-        if (ObjectUtils.isEmpty(itemCodes)) {
-            return Collections.emptyMap();
-        }
-        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), itemCodes)) {
-            return stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
-        }
     }
 
     /**

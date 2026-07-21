@@ -184,51 +184,6 @@ public class ItemController {
         }
     }
 
-    @PostMapping("find-map-by-codes")
-    @Operation(summary = "Find map item by Codes")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findMapByCodes(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.findMapByCodes(RequestContext.of(cid, uid), codes));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @PostMapping("find-by-ids")
-    @Operation(summary = "Find item by IDs")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findByIds(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.findDTOByIds(RequestContext.of(cid, uid), ids));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @PostMapping("find-map-by-ids")
-    @Operation(summary = "Find map item by IDs")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findMapByIds(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.findMapByIds(RequestContext.of(cid, uid), ids));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
     @GetMapping("/gi/{id}")
     @Operation(summary = "Get item by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -315,36 +270,6 @@ public class ItemController {
             @Parameter(description = "Pageable") Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(itemService.getSiteSuggest(RequestContext.of(cid, uid), search, pageable));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
-
-    @PostMapping("/site-suggest/by-codes")
-    @Operation(summary = "Get item site suggest by itemCodes, siteCodes, warehouseCodes")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getItemSiteSuggestByCodes(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody ItemSearch search
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.getItemSiteSuggestByCodes(RequestContext.of(companyId, requester), search));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
-
-    @PostMapping("/site-suggest/by-ids")
-    @Operation(summary = "Get item site suggest by itemIds, siteIds, warehouseIds")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getItemSiteSuggestByIds(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader(value = "uid", defaultValue = "system") String requester,
-            @RequestBody ItemSearch search
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.getItemSiteSuggestByIds(RequestContext.of(companyId, requester), search));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

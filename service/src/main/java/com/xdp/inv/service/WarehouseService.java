@@ -250,10 +250,7 @@ public class WarehouseService {
             return results;
         }
 
-        List<WarehouseDTO> missDTOs;
-        try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds))) {
-            missDTOs = stream.toList();
-        }
+        List<WarehouseDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
         if (ObjectUtils.isNotEmpty(missDTOs)) {
             warehouseClient.putCache(context, missDTOs);
             missDTOs.forEach(dto -> results.put(dto.getCode(), dto));
@@ -263,54 +260,9 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> findByCodes(RequestContext context, Set<String> codes) {
-        if (ObjectUtils.isEmpty(codes)) {
-            return Collections.emptyList();
-        }
-        List<WarehouseDTO> list;
-        try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
-            list = stream.toList();
-        }
+        List<WarehouseDTO> list = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
         fillSiteNames(context, list);
         return list;
-    }
-
-    @Transactional(readOnly = true)
-    public Map<String, WarehouseDTO> findMapByCodes(RequestContext context, Set<String> codes) {
-        if (ObjectUtils.isEmpty(codes)) {
-            return Collections.emptyMap();
-        }
-        List<WarehouseDTO> list;
-        try (Stream<WarehouseDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
-            list = stream.toList();
-        }
-        fillSiteNames(context, list);
-        return list.stream().collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (existing, replacement) -> existing));
-    }
-
-    @Transactional(readOnly = true)
-    public List<WarehouseDTO> findDTOByIds(RequestContext context, Set<Long> ids) {
-        if (ObjectUtils.isEmpty(ids)) {
-            return Collections.emptyList();
-        }
-        List<WarehouseDTO> list;
-        try (Stream<WarehouseDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
-            list = stream.toList();
-        }
-        fillSiteNames(context, list);
-        return list;
-    }
-
-    @Transactional(readOnly = true)
-    public Map<Long, WarehouseDTO> findMapByIds(RequestContext context, Set<Long> ids) {
-        if (ObjectUtils.isEmpty(ids)) {
-            return Collections.emptyMap();
-        }
-        List<WarehouseDTO> list;
-        try (Stream<WarehouseDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
-            list = stream.toList();
-        }
-        fillSiteNames(context, list);
-        return list.stream().collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (existing, replacement) -> existing));
     }
 
     @Transactional(readOnly = true)
