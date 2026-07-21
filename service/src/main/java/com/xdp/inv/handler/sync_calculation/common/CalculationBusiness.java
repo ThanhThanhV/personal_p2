@@ -584,7 +584,7 @@ public class CalculationBusiness {
             List<LotMasterDTO> lotMasterDTOs,
             InvHeaderDTO invHeaderDTO,
             String itemWarehouseKey,
-            boolean isSync,
+            boolean isSourceOther,
             List<LotHistoryDTO> processLotHistories,
             Map<Long, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
@@ -594,7 +594,7 @@ public class CalculationBusiness {
         String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
 
         List<LotMasterDTO> candidateLots = resolveCandidateLots(
-                dto, lotMasterDTOs, pricingMethod, isSync
+                dto, lotMasterDTOs, pricingMethod, isSourceOther
         );
 
         for (LotMasterDTO lotMasterDTO : candidateLots) {
@@ -661,7 +661,7 @@ public class CalculationBusiness {
             LotTransactionDTO dto,
             List<LotMasterDTO> lotMasterDTOs,
             String pricingMethod,
-            boolean isSync
+            boolean isSourceOther
     ) {
         List<LotMasterDTO> lots = Optional.ofNullable(lotMasterDTOs)
                 .orElse(Collections.emptyList());
@@ -674,7 +674,7 @@ public class CalculationBusiness {
         }
 
         // Luong sync chua co lotId duoc phep phan bo tren cac lot cung itemWarehouseKey.
-        if (isSync) {
+        if (isSourceOther) {
             return lots;
         }
 
