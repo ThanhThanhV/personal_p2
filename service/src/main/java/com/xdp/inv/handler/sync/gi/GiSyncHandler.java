@@ -148,6 +148,8 @@ public class GiSyncHandler extends BaseSyncHandler {
             }
         });
 
+        headerDTO.setTransactions(invTransactionDTOs);
+        headerDTO.setLotTransactions(lotTransactionDTOByMap.values().stream().toList());
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)

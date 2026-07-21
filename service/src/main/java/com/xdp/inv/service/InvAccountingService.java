@@ -46,10 +46,10 @@ public class InvAccountingService {
     final InvAccountingRepo invAccountingRepo;
     final InvTransactionRepo invTransactionRepo;
 
-    final InvHeaderService invHeaderService;
+    // final InvHeaderService invHeaderService;
 
-    final ExecuteErpMdService executeErpMdService;
-    final TransactionTypeSharedService transactionTypeSharedService;
+    // final ExecuteErpMdService executeErpMdService;
+    // final TransactionTypeSharedService transactionTypeSharedService;
 
     /**
      * Tạo mới InvAccounting
@@ -152,14 +152,10 @@ public class InvAccountingService {
             InvTransactionDTO invTransactionDTO,
             RefTransactionResponse refResponse
     ) {
-        // Xac dinh loai tai khoan (credit/debit)
+        // Xac dinh loai tai khoan (credit/debit) cho phieu kho GR, GI, ADJ
         boolean isCreditAccount = false;
-
         ApplicationConstants.TransactionType transType = ApplicationConstants.TransactionType.fromValue(transaction);
-        if (transType == ApplicationConstants.TransactionType.TRN) {
-            isCreditAccount = Objects.equals(ApplicationConstants.TransferType.TARGET.getValue(),
-                    Optional.ofNullable(invTransactionDTO.getRefType()).orElse("").toLowerCase());
-        } else {
+        if (transType != null) {
             switch (transType) {
                 case GR, ADJ_IN -> isCreditAccount = true;
             }

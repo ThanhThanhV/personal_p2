@@ -1302,6 +1302,7 @@ public class ApplicationConstants extends Constants {
         warehouse_validate_not_found_id("11202", "warehouse.validate.not_found.id", "warehouse.validate.not_found.id"),
         warehouse_validate_not_equals_site_id("11203", "warehouse.validate.not_equals.site_id", "warehouse.validate.not_equals.site_id"),
         // Warehouse Location
+        warehouse_location_validate_not_found("11104", "warehouse_location.validate.not_found", "warehouse_location.validate.not_found"),
         warehouse_location_validate_invalid_leaf("11105", "warehouse_location.validate.invalid.leaf", "warehouse_location.validate.invalid.leaf"),
         warehouse_location_validate_invalid_parent_has_stock("11106", "warehouse_location.validate.invalid.parent_has_stock", "warehouse_location.validate.invalid.parent_has_stock"),
         warehouse_location_validate_required("11107", "warehouse_location.validate.required", "warehouse_location.validate.required"),
@@ -1315,6 +1316,7 @@ public class ApplicationConstants extends Constants {
         warehouse_location_validate_invalid_child_type("11115", "warehouse_location.validate.invalid.child_type", "warehouse_location.validate.invalid.child_type"),
         warehouse_location_validate_invalid_type_no_children("11116", "warehouse_location.validate.invalid.type.no_children", "warehouse_location.validate.invalid.type.no_children"),
         warehouse_location_validate_invalid_type_exceeding_level("11117", "warehouse_location.validate.invalid.type.exceeding_level", "warehouse_location.validate.invalid.type.exceeding_level"),
+        warehouse_location_validate_not_belong_warehouse("11118", "warehouse_location.validate.not_belong_warehouse", "warehouse_location.validate.not_belong_warehouse"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

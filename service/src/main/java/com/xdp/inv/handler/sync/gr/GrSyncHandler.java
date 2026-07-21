@@ -83,6 +83,7 @@ public class GrSyncHandler extends BaseSyncHandler {
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
         });
 
+        headerDTO.setTransactions(invTransactionDTOs);
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)
