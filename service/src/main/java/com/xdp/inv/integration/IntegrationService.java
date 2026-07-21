@@ -23,6 +23,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
@@ -169,13 +170,32 @@ public class IntegrationService {
         try (Stream<LotTransaction> stream = lotTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
             lotTransactions = stream.toList();
         }
+        if (ObjectUtils.isEmpty(lotTransactions)) {
+            return Collections.emptyList();
+        }
+
         Set<Long> siteIds = lotTransactions.stream().map(LotTransaction::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> priceManagedSiteIds = getPriceManagedSiteIds(context, siteIds);
 
-        Set<Long> validLotTransIds = lotTransactions.stream()
-                .filter(lot -> lot.getSiteId() != null && priceManagedSiteIds.contains(lot.getSiteId()))
-                .map(LotTransaction::getId)
-                .collect(Collectors.toSet());
+        Map<String, List<LotTransaction>> pairsByRefCode = lotTransactions.stream()
+                .filter(lot -> ObjectUtils.isNotEmpty(lot.getRefCode()))
+                .collect(Collectors.groupingBy(LotTransaction::getRefCode));
+
+        Set<Long> validLotTransIds = new HashSet<>();
+
+        if (ObjectUtils.isNotEmpty(pairsByRefCode)) {
+            for (List<LotTransaction> pair : pairsByRefCode.values()) {
+                boolean allSitesPriceManaged = pair.stream()
+                        .allMatch(lot -> lot.getSiteId() != null && priceManagedSiteIds.contains(lot.getSiteId()));
+                if (allSitesPriceManaged) {
+                    pair.forEach(lot -> validLotTransIds.add(lot.getId()));
+                }
+            }
+        } else {
+            lotTransactions.stream()
+                    .filter(lot -> lot.getSiteId() != null && priceManagedSiteIds.contains(lot.getSiteId()))
+                    .forEach(lot -> validLotTransIds.add(lot.getId()));
+        }
 
         if (ObjectUtils.isEmpty(validLotTransIds)) return Collections.emptyList();
 
@@ -209,6 +229,35 @@ public class IntegrationService {
             InvHeaderDTO headerDTO,
             List<InvAccountingDTO> invAccountingDTOs
     ) {
+        boolean isTransfer = isTransferHeader(headerDTO.getTransaction(), headerDTO.getTransType());
+        if (isTransfer) {
+            List<LotTransactionDTO> lotTransactions = headerDTO.getLotTransactions();
+            if (ObjectUtils.isNotEmpty(lotTransactions)) {
+                Set<Long> siteIds = lotTransactions.stream()
+                        .map(LotTransactionDTO::getSiteId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+                Set<Long> priceManagedSiteIds = getPriceManagedSiteIds(context, siteIds);
+
+                Map<String, List<LotTransactionDTO>> pairsByRefCode = lotTransactions.stream()
+                        .filter(lot -> ObjectUtils.isNotEmpty(lot.getRefCode()))
+                        .collect(Collectors.groupingBy(LotTransactionDTO::getRefCode));
+
+                Set<Long> validLotTransIds = new HashSet<>();
+                for (List<LotTransactionDTO> pair : pairsByRefCode.values()) {
+                    boolean allSitesPriceManaged = pair.stream()
+                            .allMatch(lot -> lot.getSiteId() != null && priceManagedSiteIds.contains(lot.getSiteId()));
+                    if (allSitesPriceManaged) {
+                        pair.forEach(lot -> validLotTransIds.add(lot.getId()));
+                    }
+                }
+
+                return invAccountingDTOs.stream()
+                        .filter(acc -> acc.getLotTransactionId() != null && validLotTransIds.contains(acc.getLotTransactionId()))
+                        .toList();
+            }
+        }
+
         Map<Long, Long> lineSiteMap = buildLineSiteMap(context, headerDTO, invAccountingDTOs);
         Set<Long> priceManagedSiteIds = getPriceManagedSiteIds(context, new HashSet<>(lineSiteMap.values()));
 
