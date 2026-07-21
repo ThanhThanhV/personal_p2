@@ -127,7 +127,12 @@ public class IntegrationService {
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public void syncCancelErpGL(RequestContext context, InvHeaderDTO headerDTO) {
-        if (ObjectUtils.isEmpty(headerDTO) || ObjectUtils.isEmpty(headerDTO.getData())) {
+        if (ObjectUtils.isEmpty(headerDTO)) {
+            return;
+        }
+
+        Map<String, Object> data = headerDTO.getData();
+        if (ObjectUtils.isEmpty(data)) {
             return;
         }
 
@@ -137,18 +142,17 @@ public class IntegrationService {
             Map<String, Object> syncData = new HashMap<>();
             syncData.put("event", "CANCELED");
             syncData.put("uid", Optional.ofNullable(context.getRequester()).orElse("system"));
-            syncData.put("glTransHeaderId", headerDTO.getData().get("erpGLId"));
-            syncData.put("glTransHeaderCode", headerDTO.getData().get("erpGLCode"));
+            syncData.put("glTransHeaderId", data.get("erpGLId"));
+            syncData.put("glTransHeaderCode", data.get("erpGLCode"));
 
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
             eventRequest.setCompanyId(context.getCompanyId());
             eventRequest.setEvent(event);
             eventRequest.setPayload(syncData);
             eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
-            log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), headerDTO.getData());
+            log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), data);
         } catch (Exception e) {
             log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
-            throw new RuntimeException("sync erp gl error: " + e.getMessage(), e);
         }
     }
 

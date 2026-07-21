@@ -100,7 +100,6 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                     acc.segmentId         AS segmentId,
                     item.id               AS itemId,
                     item.code             AS itemCode,
-                    lotTrans.sobId        AS sobId,
                     item.name             AS itemName
                 FROM InvAccounting acc
                     JOIN LotTransaction lotTrans
