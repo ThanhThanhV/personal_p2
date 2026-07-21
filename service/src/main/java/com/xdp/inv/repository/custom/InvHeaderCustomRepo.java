@@ -45,10 +45,10 @@ public class InvHeaderCustomRepo {
 
     public StringBuilder sqlInsertData() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(30, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(28, "?") + ")";
         sql.append("INSERT INTO {db_schema}.inv_header( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, code, application, ref_type, ref_code, site_id, to_site_id, trans_code, trans_type, trans_date, \n");
+        sql.append("id, code, application, ref_type, ref_code, trans_code, trans_type, trans_date, \n");
         sql.append("transaction, type, period, currency, exchange_rate, exchange_type, exchange_effect_date, \n");
         sql.append("document_no, document_date, expired_date, total_amount, description, data) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
@@ -58,11 +58,11 @@ public class InvHeaderCustomRepo {
 
     private StringBuilder sqlUpdateData() {
         String sql = """
-                UPDATE {db_schema}.inv_header SET\s
-                update_by = ?, modified_date = ?, version = ?, status = ? \s
-                period = ?, currency = ?, exchange_rate = ?, exchange_type = ?, exchange_effect_date = ?, \s
-                document_date = ?, expired_date = ?, total_amount = ?, description = ?, data = ? \s
-                WHERE company_id = ? AND id = ?\s
+                UPDATE {db_schema}.inv_header SET
+                update_by = ?, modified_date = ?, version = ?, status = ?,
+                trans_date = ?, period = ?, currency = ?, exchange_rate = ?, exchange_type = ?, exchange_effect_date = ?,
+                document_date = ?, expired_date = ?, total_amount = ?, description = ?, data = ?
+                WHERE company_id = ? AND id = ?
                 """;
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }

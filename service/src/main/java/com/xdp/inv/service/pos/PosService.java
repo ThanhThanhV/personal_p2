@@ -1,29 +1,33 @@
 package com.xdp.inv.service.pos;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.md.CurrencyDTO;
-import com.xdp.inv.dto.pos.DoDetailsDTO;
-import com.xdp.inv.dto.pos.DoHeaderDTO;
-import com.xdp.inv.dto.pos.DoPaymentDTO;
-import com.xdp.inv.dto.pos.PosEventConstants;
-import com.xdp.inv.dto.pos.PosEventMessage;
+import com.xdp.inv.dto.request.DoSearchRequest;
+import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.pos.DoDetails;
 import com.xdp.inv.model.pos.DoHeader;
+import com.xdp.inv.model.pos.DoHeaderLog;
 import com.xdp.inv.model.pos.DoPayment;
 import com.xdp.inv.repository.*;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.utils.MapUtils;
+import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.md.sdk.dto.UnitDTO;
 import com.xdp.md.sdk.dto.crm.CustomerDTO;
 import com.xdp.md.sdk.dto.erp.PaymentMethodDTO;
 import com.xdp.md.sdk.dto.erp.SegmentValueDTO;
 import com.xdp.md.sdk.dto.erp.TaxDTO;
+import com.xdp.scm_inv.sdk.dto.pos.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -35,10 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import com.xdp.inv.model.pos.DoHeaderLog;
+import static com.xdp.scm_inv.sdk.dto.pos.PosEventConstants.SYNC_INVOICE;
 
 @Slf4j
 @Service
@@ -55,20 +56,25 @@ public class PosService {
     private final WarehouseRepo warehouseRepo;
     private final ItemExchangeRepo itemExchangeRepo;
     private final DoHeaderLogRepo doHeaderLogRepo;
+    private final ObjectMapper objectMapper;
+    private final CategoryRepo categoryRepo;
 
     @Transactional
     public DoHeaderDTO create(Long cid, String uid, DoHeaderDTO request) throws Exception {
-        // 1. LUÔN log request trước khi xử lý (trong transaction riêng)
-        String requestId = doHeaderLogService.logRequest(cid, uid, request);
+        // 1. Xác định CREATE hay UPDATE trước để ghi log đúng type
+        DoHeader doHeader = doHeaderRepo.findByCompanyIdAndBillId(cid, request.getBillId()).orElse(null);
+        String actionType = doHeader == null ? PosEventConstants.EVENT_CREATE : PosEventConstants.EVENT_UPDATE;
+
+        // 2. LUÔN log request trước khi xử lý (trong transaction riêng)
+        String requestId = doHeaderLogService.logRequest(cid, uid, request, actionType);
 
         try {
-            // 2. Validation
+            // 3. Validation
             if (ObjectUtils.isEmpty(request.getDetails())) {
                 throw new BusinessException("Danh sách hàng hóa không được để trống");
             }
 
-            // 3. Xử lý logic chính (giống code cũ)
-            DoHeader doHeader = doHeaderRepo.findByCompanyIdAndBillId(cid, request.getBillId()).orElse(null);
+            // 4. Xử lý logic chính
             String message = setDataPOSV2(cid, uid, request);
             if (message != null) {
                 throw new BusinessException(message);
@@ -79,26 +85,14 @@ public class PosService {
                 doHeader = DoHeader.of(request);
                 doHeader.setId(null);
             } else {
-                // tạm thời ko cho update
-                if (doHeader.getState() != null && doHeader.getState().equals("DELETE")) {
-                    throw new BusinessException("Trạng thái đơn đã bị hủy!");
+                // 2. Kiểm tra đã hủy chưa
+                if (PosEventConstants.INTEGRATION_STATUS_CANCELLED.equals(doHeader.getState())) {
+                    throw new BusinessException("Mã billId này đã bị hủy: " + request.getBillId());
                 }
-//                throw new BusinessException("4012", "Đã tồn tại mã billId: " + doHeader.getBillId() + " chức năng hiện không cho phép cập nhật!");
-
-                // revet lại data trước khi cập nhật
-//                try {
-//                    List<ArTransHeaderShareDto> arTransHeaderShareDtos = erpAccountingService.getListByDo(cid, uid, doHeader.getId().toString());
-//                    // Kiểm tra nếu có bất kỳ record nào có transStage = 3
-//                    boolean hasApprovedPayment = arTransHeaderShareDtos.stream().anyMatch(dto -> dto.getTransStage() != null && dto.getTransStage() == 3);
-//
-//                    if (hasApprovedPayment) {
-//                        throw new BusinessException("Không thể cập nhật. Thanh toán đã được duyệt.");
-//                    }
-//                    List<Long> arIds = arTransHeaderShareDtos.stream().map(ArTransHeaderShareDto::getId).toList();
-//                    doHeaderOldDto.setArIds(arIds);
-//                } catch (Exception e) {
-//                    throw new BusinessException("Xảy ra lỗi xử lý lại data đơn bán háng trước đó trước: " + e.getMessage());
-//                }
+                // bản ghi đã được duyệt
+                if (PosEventConstants.STATE_APPROVED.equals(doHeader.getState())) {
+                    throw new BusinessException("Mã billId này đã được duyệt không được phép cập nhật: " + request.getBillId());
+                }
 //                 Cập nhật tất cả các trường từ request
                 doHeader.setDoCode(request.getDoCode());
                 doHeader.setDoName(request.getDoName());
@@ -108,6 +102,7 @@ public class PosService {
                 doHeader.setDeliReqDate(request.getDeliReqDate());
                 doHeader.setDoStage(request.getDoStage());
                 doHeader.setSoType(request.getSoType());
+                doHeader.setSoTypeCode(request.getSoTypeCode());
                 doHeader.setModule(request.getModule());
                 doHeader.setFuncType(request.getFuncType());
                 doHeader.setRefId(request.getRefId());
@@ -126,12 +121,6 @@ public class PosService {
                 doHeader.setInvoiceNo(request.getInvoiceNo());
                 doHeader.setSegmentValueId(request.getSegmentValueId());
                 update = true;
-                // 1. Lấy danh sách DoDetails hiện có từ database
-//                List<DoDetails> existingDetails = detailsRepo.findByCompanyIdAndDoId(cid, doHeader.getId());
-//                doHeaderOldDto.setDoHeader(doHeader);
-//                doHeaderOldDto.setCid(cid);
-//                doHeaderOldDto.setUid(uid);
-//                doHeaderOldDto.setDetails(existingDetails);
             }
 
             doHeader.setFuncType(21);
@@ -141,11 +130,12 @@ public class PosService {
 
             // cập nhật tổng tiền hàng
             setPriceByDetail(doHeader, request.getDetails());
-            doHeader.setWarehouseStatus("PENDING");
-            doHeader.setInvoiceStatus("PENDING");
-            doHeader.setPaymentStatus("PENDING");
-            doHeader.setBomStatus("PENDING");
-            doHeader.setState("PENDING");
+            doHeader.setWarehouseStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+            doHeader.setInvoiceStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+            doHeader.setPaymentStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+            doHeader.setBomStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+            doHeader.setState(PosEventConstants.INTEGRATION_STATUS_PENDING);
+            doHeader.setBomErrors("Luồng bom tạm thời pending; ");
             doHeader = doHeaderRepo.save(doHeader);
 
             // Xử lý DoDetails
@@ -176,7 +166,7 @@ public class PosService {
                         doDetails = existingDetails.stream().filter(d -> d.getId().equals(doDetailsDTO.getId())).findFirst().orElse(new DoDetails());
 
                         // Cập nhật các trường từ DTO
-                        doDetails.setItemCode(doDetailsDTO.getItemCode());
+                        doDetails.setItemId(doDetailsDTO.getItemId());
                         doDetails.setCenterId(doDetailsDTO.getCenterId());
                         doDetails.setInvOrganizationId(doDetailsDTO.getInvOrganizationId());
                         doDetails.setConvertUnitId(doDetailsDTO.getConvertUnitId());
@@ -191,7 +181,7 @@ public class PosService {
                         doDetails.setTaxAmount(doDetailsDTO.getTaxAmount());
                         doDetails.setTotalPrice(doDetailsDTO.getTotalPrice());
                         doDetails.setDoId(doDetailsDTO.getDoId());
-                        doDetails.setLotCode(doDetailsDTO.getLotCode());
+                        doDetails.setLotId(doDetailsDTO.getLotId());
                         doDetails.setLotItemId(doDetailsDTO.getLotItemId());
                         doDetails.setPositionId(doDetailsDTO.getPositionId());
                         doDetails.setValuationClassId(doDetailsDTO.getValuationClassId());
@@ -270,18 +260,21 @@ public class PosService {
 
             DoHeaderDTO finalDTO = convertToFullDTO(cid, doHeader);
 
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    try {
-                        PosEventMessage event = PosEventMessage.ofCreate(cid, uid, finalDTO);
-                        doProducerService.send(event);
-                        log.info("---> PosService.create() afterCommit ---> Kafka sent traceId={}", event.getTraceId());
-                    } catch (Exception e) {
-                        log.error("---> PosService.create() ---> Failed to send Kafka event: {}", e.getMessage(), e);
-                    }
-                }
-            });
+//            boolean isUpdate = update;
+//            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+//                @Override
+//                public void afterCommit() {
+//                    try {
+//                        PosEventMessage event = isUpdate
+//                                ? PosEventMessage.ofUpdate(cid, uid, finalDTO)
+//                                : PosEventMessage.ofCreate(cid, uid, finalDTO);
+//                        doProducerService.send(event);
+//                        log.info("---> PosService.create() afterCommit ---> Kafka sent event={}, traceId={}", event.getEvent(), event.getTraceId());
+//                    } catch (Exception e) {
+//                        log.error("---> PosService.create() ---> Failed to send Kafka event: {}", e.getMessage(), e);
+//                    }
+//                }
+//            });
             doHeaderLogService.logSuccess(requestId, doHeader.getId());
             return finalDTO;
 
@@ -291,6 +284,57 @@ public class PosService {
             doHeaderLogService.logFailure(requestId, errorMessage, request);
             throw e;
         }
+    }
+
+    @Transactional
+    public List<DoHeaderDTO> approve(Long cid, String uid, List<Long> doHeaderIds) {
+        if (ObjectUtils.isEmpty(doHeaderIds)) {
+            throw new BusinessException("Danh sách id không được để trống");
+        }
+
+        List<DoHeader> doHeaders = doHeaderRepo.findByIdIn(new HashSet<>(doHeaderIds));
+        List<DoHeaderDTO> results = new ArrayList<>();
+
+        for (DoHeader doHeader : doHeaders) {
+            if (!cid.equals(doHeader.getCompanyId())) {
+                log.warn("---> PosService.approve() ---> doId={} không thuộc cid={}, skip", doHeader.getId(), cid);
+                continue;
+            }
+
+            String state = doHeader.getState();
+            if (!PosEventConstants.INTEGRATION_STATUS_PENDING.equals(state)) {
+                log.warn("---> PosService.approve() ---> doId={} không ở trạng thái PENDING, state={}, skip", doHeader.getId(), state);
+                continue;
+            }
+
+            doHeader.setWarehouseStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+            doHeader.setInvoiceStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+            doHeader.setPaymentStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+            doHeader.setBomStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+            doHeader.setState(PosEventConstants.STATE_APPROVED);
+            doHeader.setUpdateBy(uid);
+            doHeaderRepo.save(doHeader);
+
+            DoHeaderDTO finalDTO = convertToFullDTO(cid, doHeader);
+            results.add(finalDTO);
+        }
+        if (!results.isEmpty()) {
+            String billIds = results.stream().map(DoHeaderDTO::getBillId).collect(Collectors.joining());
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        PosEventMessage event = PosEventMessage.ofCreate(cid, uid, results);
+                        doProducerService.send(event);
+                        log.info("---> PosService.approve() afterCommit ---> Kafka sent list billId={}, traceId={}", billIds, event.getTraceId());
+                    } catch (Exception e) {
+                        log.error("---> PosService.approve() ---> Kafka failed list billId={}: {}", billIds, e.getMessage(), e);
+                    }
+                }
+            });
+        }
+
+        return results;
     }
 
     private Map<String, Long> getCustomerCodeInfo(Long cid, String uid) {
@@ -369,8 +413,10 @@ public class PosService {
                 ));
         Map<String, Long> itemMap = new ConcurrentHashMap<>();
         Map<String, Item> itemMapObject = new ConcurrentHashMap<>();
+        Map<Long, Item> longItemMap = new ConcurrentHashMap<>();
         itemDTOS.values().parallelStream().forEach(item -> {
             itemMapObject.put(item.getCode(), item);
+            longItemMap.put(item.getId(), item);
             itemMap.put(item.getCode(), item.getId());
         });
 //        Map<String, Long> invOrgMap = erpMdModuleService.listInvOrganization(cid, uid).parallelStream().collect(Collectors.toMap(InvOrganizationDTO::getInvOrganizationCode, InvOrganizationDTO::getId));
@@ -382,12 +428,12 @@ public class PosService {
                         (existing, replacement) -> existing
                 ));
 
-//        Map<Long, List<ItemConvertUnitDTO>> convertUnitMap = erpMdModuleService.getAllItemConvertUnit(cid, uid, ENTITY_ACTIVE).stream().filter(x -> x.getItemCode() != null && x.getConvertUnitId() != null).collect(Collectors.groupingBy(ItemConvertUnitDTO::getItemId, Collectors.toList()));
+//        Map<Long, List<ItemConvertUnitDTO>> convertUnitMap = erpMdModuleService.getAllItemConvertUnit(cid, uid, ENTITY_ACTIVE).stream().filter(x -> x.getItemId() != null && x.getConvertUnitId() != null).collect(Collectors.groupingBy(ItemConvertUnitDTO::getItemId, Collectors.toList()));
 
-        Map<String, List<ItemExchange>> convertUnitMap = itemExchangeRepo.findByCompanyId(cid)
+        Map<Long, List<ItemExchange>> convertUnitMap = itemExchangeRepo.findByCompanyId(cid)
                 .stream()
-                .filter(x -> x.getItemCode() != null && x.getFromUnit() != null)
-                .collect(Collectors.groupingBy(ItemExchange::getItemCode, Collectors.toList()));
+                .filter(x -> x.getItemId() != null && x.getFromUnit() != null)
+                .collect(Collectors.groupingBy(ItemExchange::getItemId, Collectors.toList()));
 
         Map<String, Long> unitMap = getUnitInfo(cid, uid);
         Map<String, Long> taxMap = getTaxCodeInfo(cid, uid);
@@ -396,8 +442,34 @@ public class PosService {
         Map<String, Long> segmentValueMap = segmentValueList.parallelStream()
                 .collect(Collectors.toMap(SegmentValueDTO::getSegmentValueCode, SegmentValueDTO::getId, (existing, replacement) -> existing));
 
+        // Loại hàng hóa thuộc 4 loại này  FG001 (Thành phẩm Omakase), FG002 (Thành phẩm Bar), TPDU001(Thành phẩm đồ uống BEV), TPDV001(Phí dịch vụ);  thì ko tính kho
+        Set<Long> ignoredGoodsTypeIds = categoryRepo.findByCompanyIdAndType(cid, "goods-type")
+                .stream()
+                .filter(c -> c.getCode() != null && PosEventConstants.IGNORED_GOODS_TYPE_CODES.contains(c.getCode()))
+                .map(Category::getId)
+                .collect(Collectors.toSet());
+
         StringBuilder errorMessage = new StringBuilder();
         for (DoDetailsDTO doDetailsDTO : request.getDetails()) {
+
+            // map data trung gian mã code của v1 - v2
+            if (doDetailsDTO.getTaxCode() != null && doDetailsDTO.getTaxCode().equals("8")) {
+                doDetailsDTO.setTaxCode("DR_VAT8");
+            }
+            if (doDetailsDTO.getTaxCode() != null && doDetailsDTO.getTaxCode().equals("5")) {
+                doDetailsDTO.setTaxCode("DR_VAT5");
+            }
+            if (doDetailsDTO.getTaxCode() != null && doDetailsDTO.getTaxCode().equals("10")) {
+                doDetailsDTO.setTaxCode("DR_VAT10");
+            }
+            if (doDetailsDTO.getProfitCenterCode() != null && doDetailsDTO.getProfitCenterCode().equals("Ginza Sushi Ichi")) {
+                doDetailsDTO.setProfitCenterCode("GSI");
+            }
+            if (doDetailsDTO.getProfitCenterCode() != null && doDetailsDTO.getProfitCenterCode().equals("Mellow six")) {
+                doDetailsDTO.setProfitCenterCode("MS");
+            }
+
+
             // Validate itemId
             Long itemId = itemMap.get(doDetailsDTO.getItemCode());
             if (itemId != null) {
@@ -408,47 +480,57 @@ public class PosService {
                 continue;
             }
 
-            // Validate invOrganizationId
-            String billId = request.getBillId();
-            String prefix = "";
-            if (billId != null) {
-                int dashIndex = billId.indexOf("-");
-                if (dashIndex > 0) {
-                    prefix = billId.substring(0, dashIndex);
-                }
+            Item item = longItemMap.get(doDetailsDTO.getItemId());
+            Long goodsTypeId = item != null ? item.getGoodsTypeId() : null;
+
+            if (goodsTypeId == null) {
+                throw new BusinessException("Không tìm thâấy nhóm hàng hóa của itemCode: " + doDetailsDTO.getItemCode());
             }
 
-            String invOrgCode = "";
-            String itemCode = doDetailsDTO.getItemCode();
-            if (itemCode != null) {
-                if (PosEventConstants.MELLOW_SIX.equals(prefix)) { // MELLOW_SIX ("5020")
-                    if (itemCode.toUpperCase().startsWith("F")) {
-                        invOrgCode = "ML00000102"; // Kho bếp Mellow SiX
-                    } else if (itemCode.toUpperCase().startsWith("B")) {
-                        invOrgCode = "ML00000101"; // Kho bếp Kho Bar
-                    }
-                } else if (PosEventConstants.GIZA_CODE.equals(prefix)) { // GIZA_CODE ("5018")
-                    if (itemCode.toUpperCase().startsWith("B")) {
-                        invOrgCode = "ML00000103"; // Kho sake
-                    } else if (itemCode.toUpperCase().startsWith("F")) {
-                        invOrgCode = "GZ00000101"; // Kho Sushi Ichi
+            // Loại hàng hóa thuộc 4 loại này  FG001, FG002, TPDU001, TPDV001; => ko tìm check kho
+            if (!ignoredGoodsTypeIds.contains(goodsTypeId)) {
+                // Validate invOrganizationId
+                String billId = request.getBillId();
+                String prefix = "";
+                if (billId != null) {
+                    int dashIndex = billId.indexOf("-");
+                    if (dashIndex > 0) {
+                        prefix = billId.substring(0, dashIndex);
                     }
                 }
-            }
 
-            if (invOrgCode.isEmpty()) {
-                errorMessage.append("Không tìm thấy mã kho của item ").append(itemCode);
-                doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy mã kho của item " + itemCode);
-                continue;
-            }
+                String invOrgCode = "";
+                String itemCode = doDetailsDTO.getItemCode();
+                if (itemCode != null) {
+                    if (PosEventConstants.MELLOW_SIX.equals(prefix)) { // MELLOW_SIX ("5020")
+                        if (itemCode.toUpperCase().startsWith("F")) {
+                            invOrgCode = "MLBEP0101"; // Kho bếp Mellow SiX
+                        } else if (itemCode.toUpperCase().startsWith("B")) {
+                            invOrgCode = "MLBAR0101"; // Kho bếp Kho Bar
+                        }
+                    } else if (PosEventConstants.GIZA_CODE.equals(prefix)) { // GIZA_CODE ("5018")
+                        if (itemCode.toUpperCase().startsWith("B")) {
+                            invOrgCode = "GZSAK0101"; // Kho sake
+                        } else if (itemCode.toUpperCase().startsWith("F")) {
+                            invOrgCode = "GZSUS0101"; // Kho Sushi Ichi
+                        }
+                    }
+                }
 
-            Long invOrganizationId = invOrgMap.get(invOrgCode);
-            if (invOrganizationId != null) {
-                doDetailsDTO.setInvOrganizationId(invOrganizationId);
-            } else {
-                errorMessage.append("Không tìm thấy mã kho ").append(invOrgCode);
-                doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy mã kho " + invOrgCode);
-                continue;
+                if (invOrgCode.isEmpty()) {
+                    errorMessage.append("Không tìm thấy mã kho của item ").append(itemCode);
+                    doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy mã kho của item " + itemCode);
+                    continue;
+                }
+
+                Long invOrganizationId = invOrgMap.get(invOrgCode);
+                if (invOrganizationId != null) {
+                    doDetailsDTO.setInvOrganizationId(invOrganizationId);
+                } else {
+                    errorMessage.append("Không tìm thấy mã kho ").append(invOrgCode);
+                    doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy mã kho " + invOrgCode);
+                    continue;
+                }
             }
 
             // Validate taxId
@@ -492,7 +574,7 @@ public class PosService {
             }
 
             // Validate convertUnit
-            List<ItemExchange> convertUnitDTOS = convertUnitMap.get(doDetailsDTO.getItemCode());
+            List<ItemExchange> convertUnitDTOS = convertUnitMap.get(doDetailsDTO.getItemId());
             if (ObjectUtils.isEmpty(convertUnitDTOS)) {
                 errorMessage.append("Không tìm thấy đơn vị chuyển đổi của item: ").append(doDetailsDTO.getItemCode()).append("; ");
                 doDetailsDTO.setDetailError("ERR-4011: Không tìm thấy đơn vị chuyển đổi: " + doDetailsDTO.getConvertUnitCode());
@@ -538,73 +620,94 @@ public class PosService {
 
     @Transactional
     public DoHeader processSynCancel(Long cid, String uid, DoHeaderDTO request) {
-        if (ObjectUtils.isEmpty(request.getBillId())) {
-            throw new BusinessException("billId không được để trống");
-        }
+        String requestId = doHeaderLogService.logRequest(cid, uid, request, PosEventConstants.EVENT_CANCEL);
 
-        // 1. Tìm DoHeader theo billId
-        DoHeader doHeader = doHeaderRepo.findByCompanyIdAndBillId(cid, request.getBillId())
-                .orElseThrow(() -> new BusinessException("Không tìm thấy đơn hàng với billId: " + request.getBillId()));
-
-        // 2. Kiểm tra đã hủy chưa
-        if (PosEventConstants.DO_STATE_DELETE.equals(doHeader.getState())) {
-            throw new BusinessException("Mã billId này đã bị hủy rồi: " + request.getBillId());
-        }
-
-        // 3. Cập nhật state = DELETE
-        doHeader.setState(PosEventConstants.DO_STATE_DELETE);
-        doHeader.setWarehouseStatus(PosEventConstants.INTEGRATION_STATUS_CANCELLED);
-        doHeader.setInvoiceStatus(PosEventConstants.INTEGRATION_STATUS_CANCELLED);
-        doHeader.setPaymentStatus(PosEventConstants.INTEGRATION_STATUS_CANCELLED);
-        doHeader.setBomStatus(PosEventConstants.INTEGRATION_STATUS_CANCELLED);
-        doHeader.setUpdateBy(uid);
-        doHeaderRepo.save(doHeader);
-
-        // 4. Sau commit → gửi Kafka CANCEL event để các service xử lý reverse
-        DoHeaderDTO finalDTO = convertToFullDTO(cid, doHeader);
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                try {
-                    PosEventMessage cancelEvent = PosEventMessage.ofCancel(cid, uid, finalDTO);
-                    doProducerService.send(cancelEvent);
-                    log.info("---> PosService.processSynCancel() afterCommit ---> Kafka CANCEL sent, billId={}, traceId={}",
-                            finalDTO.getBillId(), cancelEvent.getTraceId());
-                } catch (Exception e) {
-                    log.error("---> PosService.processSynCancel() ---> Failed to send CANCEL Kafka event: {}", e.getMessage(), e);
-                }
+        try {
+            if (ObjectUtils.isEmpty(request.getBillId())) {
+                throw new BusinessException("billId không được để trống");
             }
-        });
 
-        return doHeader;
+            // 1. Tìm DoHeader theo billId
+            DoHeader doHeader = doHeaderRepo.findByCompanyIdAndBillId(cid, request.getBillId())
+                    .orElseThrow(() -> new BusinessException("Không tìm thấy đơn hàng với billId: " + request.getBillId()));
+
+            // 2. Kiểm tra đã hủy chưa
+            if (PosEventConstants.INTEGRATION_STATUS_CANCELLED.equals(doHeader.getState())) {
+                throw new BusinessException("Mã Đơn hàng billId đã bị hủy: " + request.getBillId());
+            }
+            doHeader.setState(PosEventConstants.INTEGRATION_STATUS_CANCELLED);
+            doHeader.setUpdateBy(uid);
+            doHeaderRepo.save(doHeader);
+
+            // 3. Sau commit → gửi Kafka CANCEL event để các service xử lý reverse
+            DoHeaderDTO finalDTO = convertToFullDTO(cid, doHeader);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        PosEventMessage cancelEvent = PosEventMessage.ofCancel(cid, uid, finalDTO);
+                        doProducerService.send(cancelEvent);
+                        log.info("---> PosService.processSynCancel() afterCommit ---> Kafka CANCEL sent, billId={}, traceId={}",
+                                finalDTO.getBillId(), cancelEvent.getTraceId());
+                    } catch (Exception e) {
+                        log.error("---> PosService.processSynCancel() ---> Failed to send CANCEL Kafka event: {}", e.getMessage(), e);
+                    }
+                }
+            });
+
+            doHeaderLogService.logSuccess(requestId, doHeader.getId());
+            return doHeader;
+
+        } catch (Exception e) {
+            doHeaderLogService.logFailure(requestId, e.getMessage(), request);
+            throw e;
+        }
     }
 
+    @Transactional
     public Object processSynInvoice(Long cid, String uid, DoHeaderDTO request) {
-//        DoHeader doHeader = doHeaderRepo.findByCompanyIdAndBillId(cid, request.getBillId()).orElse(null);
-//        if (doHeader == null) throw new BusinessException("Không tìm thấy đơn hàng với billId: " + request.getBillId());
-//        if (doHeader.getState() != null && doHeader.getState().equals("DELETE")) {
-//            throw new BusinessException("Mã billId này đã bị hủy rồi " + request.getBillId());
-//        }
-//        List<ArTransHeaderShareDto> arTransHeaderShareDtos = erpAccountingService.getListByDo(cid, uid, doHeader.getId().toString());
-//        // Kiểm tra nếu có bất kỳ record nào có transStage = 3
-//        boolean hasApprovedPayment = arTransHeaderShareDtos.stream()
-//                .anyMatch(dto -> dto.getTransStage() != null && dto.getTransStage() == 3);
-//
-//        if (hasApprovedPayment) {
-//            throw new BusinessException("Không thể cập nhật. Thanh toán đã được duyệt.");
-//        }
-//
-//        doHeader.setInvoiceNo(request.getInvoiceNo());
-//        doHeader.setInvoiceDate(request.getInvoiceDate());
-//        doHeader.setInvoiceFormat(request.getInvoiceFormat());
-//        doHeader.setInvoiceSerial(request.getInvoiceSerial());
-//        ArTransHeaderShareDto upInvoice = MapperUtils.map(doHeader, ArTransHeaderShareDto.class);
-//        upInvoice.setInvoiceSign(doHeader.getInvoiceSerial());
-//        upInvoice.setPostingDate(doHeader.getDeliDate());
-//        upInvoice.setDeliveryOrderIds(doHeader.getId().toString()); // trường này bên ar đang lưu id do
-//        erpAccountingService.syncInvoiceByDo(cid, uid, upInvoice);
-//        doHeaderRepo.save(doHeader);
-        return null;
+        String requestId = doHeaderLogService.logRequest(cid, uid, request, PosEventConstants.SYNC_INVOICE);
+
+        try {
+            DoHeader doHeader = doHeaderRepo.findByCompanyIdAndBillId(cid, request.getBillId()).orElse(null);
+            if (doHeader == null)
+                throw new BusinessException("Không tìm thấy đơn hàng với billId: " + request.getBillId());
+
+            doHeader.setInvoiceNo(request.getInvoiceNo());
+            doHeader.setInvoiceDate(request.getInvoiceDate());
+            doHeader.setInvoiceFormat(request.getInvoiceFormat());
+            doHeader.setInvoiceSerial(request.getInvoiceSerial());
+            doHeader.setUpdateBy(uid);
+            doHeaderRepo.save(doHeader);
+
+            // Sau commit -> gửi Kafka SYNC_INVOICE event để các service khác xử lý
+            DoHeaderDTO finalDTO = convertToFullDTO(cid, doHeader);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        PosEventMessage syncEvent = PosEventMessage.builder()
+                                .event(SYNC_INVOICE)
+                                .companyId(cid)
+                                .userId(uid)
+                                .payloads(List.of(finalDTO))
+                                .build();
+                        doProducerService.send(syncEvent);
+                        log.info("---> PosService.processSynInvoice() afterCommit ---> Kafka SYNC_INVOICE sent, billId={}, traceId={}",
+                                finalDTO.getBillId(), syncEvent.getTraceId());
+                    } catch (Exception e) {
+                        log.error("---> PosService.processSynInvoice() ---> Failed to send SYNC_INVOICE Kafka event: {}", e.getMessage(), e);
+                    }
+                }
+            });
+
+            doHeaderLogService.logSuccess(requestId, doHeader.getId());
+            return doHeader;
+
+        } catch (Exception e) {
+            doHeaderLogService.logFailure(requestId, e.getMessage(), request);
+            throw e;
+        }
     }
 
     private DoHeaderDTO convertToFullDTO(Long cid, DoHeader doHeader) {
@@ -617,7 +720,7 @@ public class PosService {
         if (savedPayments != null) {
             List<DoPaymentDTO> paymentDTOs = savedPayments.stream().map(p -> {
                 DoPaymentDTO paymentDTO = new DoPaymentDTO();
-                com.xdp.lib.utils.MapperUtils.copy(p, paymentDTO);
+                MapperUtils.copy(p, paymentDTO);
                 return paymentDTO;
             }).collect(Collectors.toList());
             dto.setPayment(paymentDTOs);
@@ -625,24 +728,54 @@ public class PosService {
         return dto;
     }
 
-    public Page<DoHeaderDTO> searchDo(Long cid, String search, Pageable pageable) {
-        return doHeaderRepo.search(cid, search, pageable).map(doHeader -> {
+    public Page<DoHeaderDTO> searchDo(Long cid, com.xdp.inv.dto.request.DoSearchRequest req, Pageable pageable) {
+        List<Long> doIds = resolveDetailFilterDoIds(cid, req);
+        if (doIds != null && doIds.isEmpty()) return org.springframework.data.domain.Page.empty(pageable);
+        return doHeaderRepo.search(cid, req.getSearch(), req.getFromDate(), req.getToDate(), doIds, pageable).map(doHeader -> {
             DoHeaderDTO dto = doHeader.toDTO();
             List<DoDetails> details = detailsRepo.findByCompanyIdAndDoId(cid, dto.getId());
-            if (details != null) {
-                dto.setDetails(DoDetails.toDTOs(details));
-            }
+            if (details != null) dto.setDetails(DoDetails.toDTOs(details));
             List<DoPayment> payments = doPaymentRepo.findByCompanyIdAndDoId(cid, dto.getId());
             if (payments != null) {
-                List<DoPaymentDTO> paymentDTOs = payments.stream().map(p -> {
+                dto.setPayment(payments.stream().map(p -> {
                     DoPaymentDTO paymentDTO = new DoPaymentDTO();
-                    com.xdp.lib.utils.MapperUtils.copy(p, paymentDTO);
+                    MapperUtils.copy(p, paymentDTO);
                     return paymentDTO;
-                }).collect(Collectors.toList());
-                dto.setPayment(paymentDTOs);
+                }).collect(Collectors.toList()));
             }
             return dto;
         });
+    }
+
+    public List<DoHeaderDTO> getAllDo(Long cid, com.xdp.inv.dto.request.DoSearchRequest req) {
+        List<Long> doIds = resolveDetailFilterDoIds(cid, req);
+        if (doIds != null && doIds.isEmpty()) return List.of();
+        List<DoHeader> headers = doHeaderRepo.searchAll(cid, req.getSearch(), req.getFromDate(), req.getToDate(), doIds);
+        if (headers.isEmpty()) return List.of();
+
+        Set<Long> headerIds = headers.stream().map(DoHeader::getId).collect(Collectors.toSet());
+
+        Map<Long, List<DoDetails>> detailsMap = detailsRepo.findByCompanyIdAndDoIdIn(cid, headerIds)
+                .stream().collect(Collectors.groupingBy(DoDetails::getDoId));
+
+        Map<Long, List<DoPayment>> paymentsMap = doPaymentRepo.findByCompanyIdAndDoIdIn(cid, headerIds)
+                .stream().collect(Collectors.groupingBy(DoPayment::getDoId));
+
+        return headers.stream().map(doHeader -> {
+            DoHeaderDTO dto = doHeader.toDTO();
+            dto.setDetails(DoDetails.toDTOs(detailsMap.getOrDefault(dto.getId(), List.of())));
+            dto.setPayment(paymentsMap.getOrDefault(dto.getId(), List.of()).stream().map(p -> {
+                DoPaymentDTO paymentDTO = new DoPaymentDTO();
+                MapperUtils.copy(p, paymentDTO);
+                return paymentDTO;
+            }).collect(Collectors.toList()));
+            return dto;
+        }).collect(Collectors.toList());
+    }
+
+    private List<Long> resolveDetailFilterDoIds(Long cid, DoSearchRequest req) {
+        if (ObjectUtils.isEmpty(req.getItemCodes()) && ObjectUtils.isEmpty(req.getInvOrganizationIds())) return null;
+        return detailsRepo.findDoIdsByDetailFilters(cid, req.getItemCodes(), req.getInvOrganizationIds());
     }
 
     public Page<DoHeaderLog> filterLogs(Long cid, String processingStatus, String state, String search, Pageable pageable) {
@@ -650,33 +783,125 @@ public class PosService {
     }
 
     @Transactional
-    public void retryIntegration(Long cid, String uid, Long doId, boolean warehouse, boolean invoice, boolean payment, boolean bom) throws Exception {
-        DoHeader doHeader = doHeaderRepo.findByCompanyIdAndId(cid, doId)
-                .orElseThrow(() -> new BusinessException("Không tìm thấy chứng từ với ID: " + doId));
-
-        if (warehouse) {
-            doHeader.setWarehouseStatus("PENDING");
-            doHeader.setWarehouseErrors(null);
-        }
-        if (invoice) {
-            doHeader.setInvoiceStatus("PENDING");
-            doHeader.setInvoiceErrors(null);
-        }
-        if (payment) {
-            doHeader.setPaymentStatus("PENDING");
-            doHeader.setPaymentErrors(null);
-        }
-        if (bom) {
-            doHeader.setBomStatus("PENDING");
-            doHeader.setBomErrors(null);
+    public void retryIntegration(Long cid, String uid, List<Long> doIds) throws Exception {
+        if (ObjectUtils.isEmpty(doIds)) {
+            throw new BusinessException("Danh sách doId không được để trống");
         }
 
-        doHeader.setUpdateBy(uid);
-        doHeaderRepo.save(doHeader);
+        List<DoHeader> headers = doHeaderRepo.findByIdIn(new java.util.HashSet<>(doIds));
+        Map<Long, DoHeader> headerMap = headers.stream()
+                .collect(Collectors.toMap(DoHeader::getId, h -> h));
 
-        DoHeaderDTO fullDTO = convertToFullDTO(cid, doHeader);
-        PosEventMessage event = PosEventMessage.ofRetry(cid, uid, fullDTO, warehouse, invoice, payment, bom);
-        doProducerService.send(event);
-        log.info("---> PosService.retryIntegration() ---> Kafka sent retry event traceId={}, doId={}", event.getTraceId(), doId);
+        List<DoHeaderDTO> results = new ArrayList<>();
+        for (Long doId : doIds) {
+            DoHeader doHeader = headerMap.get(doId);
+            if (doHeader == null || !cid.equals(doHeader.getCompanyId())) {
+                log.warn("---> PosService.retryIntegration() ---> Không tìm thấy doId={} với cid={}, skip", doId, cid);
+                continue;
+            }
+            // Do trạng thái phê duyệt mới được xử lý
+            if (doHeader.getState() != null && !doHeader.getState().equals(PosEventConstants.STATE_APPROVED)) {
+                continue;
+            }
+
+            // Tự suy ra flag retry từ status hiện tại: chỉ retry những luồng đang ERROR
+            boolean warehouse = PosEventConstants.INTEGRATION_STATUS_ERROR.equals(doHeader.getWarehouseStatus());
+            boolean invoice = PosEventConstants.INTEGRATION_STATUS_ERROR.equals(doHeader.getInvoiceStatus());
+            boolean payment = PosEventConstants.INTEGRATION_STATUS_ERROR.equals(doHeader.getPaymentStatus());
+            boolean bom = PosEventConstants.INTEGRATION_STATUS_ERROR.equals(doHeader.getBomStatus());
+
+            if (!warehouse && !invoice && !payment && !bom) {
+                log.info("---> PosService.retryIntegration() ---> doId={} không có luồng nào lỗi, skip", doId);
+                continue;
+            }
+
+            if (warehouse) {
+                doHeader.setWarehouseStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+                doHeader.setWarehouseErrors(null);
+            }
+            if (invoice) {
+                doHeader.setInvoiceStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+                doHeader.setInvoiceErrors(null);
+            }
+            if (payment) {
+                doHeader.setPaymentStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+                doHeader.setPaymentErrors(null);
+            }
+            if (bom) {
+                doHeader.setBomStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
+                doHeader.setBomErrors(null);
+            }
+
+            doHeader.setUpdateBy(uid);
+            doHeaderRepo.save(doHeader);
+
+            DoHeaderDTO fullDTO = convertToFullDTO(cid, doHeader);
+            results.add(fullDTO);
+            log.info("---> PosService.retryIntegration() ---> Kafka retry sent doId={}, warehouse={}, invoice={}, payment={}, bom={}",
+                    doId, warehouse, invoice, payment, bom);
+        }
+
+        if (!results.isEmpty()) {
+            String billIds = results.stream().map(DoHeaderDTO::getBillId).collect(Collectors.joining());
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        PosEventMessage event = PosEventMessage.ofCreate(cid, uid, results);
+                        doProducerService.send(event);
+                        log.info("---> PosService.approve() afterCommit ---> Kafka sent list billId={}, traceId={}", billIds, event.getTraceId());
+                    } catch (Exception e) {
+                        log.error("---> PosService.approve() ---> Kafka failed list billId={}: {}", billIds, e.getMessage(), e);
+                    }
+                }
+            });
+        }
     }
+
+    public DoHeaderLogDto getLogDetail(Long cid, String uid, Long id) {
+        DoHeaderLog d = doHeaderLogRepo.findById(id).orElseThrow(() -> new BusinessException("Không tìm thấy thông tin với id: " + id));
+        DoHeaderLogDto doHeaderLogDto = new DoHeaderLogDto();
+        try {
+            // Copy các trường cơ bản
+            MapperUtils.copy(d, doHeaderLogDto, "detailsData", "paymentData");
+
+            // Deserialize JSON strings
+            if (d.getDetailsData() != null && !d.getDetailsData().isEmpty()) {
+                List<DoDetailsDTO> detailsList = objectMapper.readValue(d.getDetailsData(), new TypeReference<List<DoDetailsDTO>>() {
+                });
+                doHeaderLogDto.setDetailsData(detailsList);
+            } else {
+                doHeaderLogDto.setDetailsData(List.of()); // Empty list thay vì null
+            }
+
+            if (d.getPaymentData() != null && !d.getPaymentData().isEmpty()) {
+                List<DoPaymentDTO> paymentList = objectMapper.readValue(d.getPaymentData(), new TypeReference<List<DoPaymentDTO>>() {
+                });
+                doHeaderLogDto.setPaymentData(paymentList);
+            } else {
+                doHeaderLogDto.setPaymentData(List.of()); // Empty list thay vì null
+            }
+
+        } catch (Exception e) {
+            log.error("Error deserializing JSON for requestId: {}", d.getRequestId(), e);
+            // Fallback: Set empty lists và log error
+            doHeaderLogDto.setDetailsData(List.of());
+            doHeaderLogDto.setPaymentData(List.of());
+        }
+
+        return doHeaderLogDto;
+    }
+
+    public DoHeaderDTO getById(Long cid, Long id, String uid) {
+        DoHeader doHeader = doHeaderRepo.findByCompanyIdAndId(cid, id).orElseThrow(() -> new EntityNotFoundException(DoHeader.class, id));
+        DoHeaderDTO doHeaderDTO = new DoHeaderDTO();
+        MapperUtils.copy(doHeader, doHeaderDTO);
+        var exitDetails = detailsRepo.findByCompanyIdAndStatusAndDoIdOrderByCreateDateAsc(cid, Constants.ENTITY_ACTIVE, id);
+        List<DoDetailsDTO> doDetailsDTOS = DoDetails.toDTOs(exitDetails);
+        doHeaderDTO.setDetails(doDetailsDTOS);
+        List<DoPaymentDTO> paymentDTOS = doPaymentRepo.findByCompanyIdAndDoId(cid, doHeader.getId()).stream().map(x -> MapperUtils.map(x, DoPaymentDTO.class)).toList();
+        doHeaderDTO.setPayment(paymentDTOS);
+        return doHeaderDTO;
+    }
+
 }

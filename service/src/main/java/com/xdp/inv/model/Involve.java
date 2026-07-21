@@ -29,8 +29,8 @@ import java.util.*;
         @Index(name = "involve_type_idx", columnList = "companyId, involveType"),
         @Index(name = "involve_role_idx", columnList = "companyId, role"),
         @Index(name = "involve_involve_id_idx", columnList = "companyId, involveId"),
-        @Index(name = "involve_entity_type_idx", columnList = "companyId, entityCode, involveType"),
-        @Index(name = "involve_entity_role_idx", columnList = "companyId, entityCode, role"),
+        @Index(name = "involve_entity_type_idx", columnList = "companyId, entityId, involveType"),
+        @Index(name = "involve_entity_role_idx", columnList = "companyId, entityId, role"),
 })
 @SuperBuilder
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -58,7 +58,6 @@ public class Involve extends BaseEntity<Long> {
     //follower, direct, manager
     private String role;
     private Long entityId;
-    private String entityCode;
 
     private String entity;
 
@@ -71,7 +70,7 @@ public class Involve extends BaseEntity<Long> {
      * request structure: {role_code: [userId 1, userId 2]}
      * example: {"follower":["user01","user02"],"manager":["user3"]}
      */
-    public static List<Involve> of(RequestContext context, String entity, Long entityId, String entityCode, SiteDTO site) {
+    public static List<Involve> of(RequestContext context, String entity, Long entityId, SiteDTO site) {
         List<Involve> involves = new ArrayList<>();
         if (site != null && site.getInvolves() != null && !site.getInvolves().isEmpty()) {
             Map<String, List<String>> request = site.getInvolves();
@@ -84,7 +83,6 @@ public class Involve extends BaseEntity<Long> {
                                     .companyId(context.getCompanyId())
                                     .entity(entity)
                                     .entityId(entityId)
-                                    .entityCode(entityCode)
                                     .role(role)
                                     .entity(entity)
                                     .involveId(involve)
@@ -101,23 +99,23 @@ public class Involve extends BaseEntity<Long> {
      * request structure: {role_code: [userId 1, userId 2]}
      * example: {"follower":["user01","user02"],"manager":["user3"]}
      */
-    public static List<Involve> of(RequestContext context, String entity, Long entityId, String entityCode, Map<String, Map<String, Map<String, Object>>> request) {
+    public static List<Involve> of(RequestContext context, String entity, Long entityId, Map<String, Map<String, Map<String, Object>>> request) {
         List<Involve> involves = new ArrayList<>();
         request.forEach((role, users) -> {
-            involves.addAll(of(context, entity, entityId, entityCode, role, users));
+            involves.addAll(of(context, entity, entityId, role, users));
         });
         return involves;
     }
 
-    public static List<Involve> of(RequestContext context, String entity, Long entityId, String entityCode, String role, Map<String, Map<String, Object>> users) {
+    public static List<Involve> of(RequestContext context, String entity, Long entityId, String role, Map<String, Map<String, Object>> users) {
         List<Involve> involves = new ArrayList<>();
         users.forEach((user, info) -> {
             involves.add(Involve.builder()
+                    .id(SnowflakeId.getInstance().nextId())
                     .createDate(context.getRequestTime())
                     .entity(entity)
                     .companyId(context.getCompanyId())
                     .entityId(entityId)
-                    .entityCode(entityCode)
                     .role(role)
                     .info(info)
                     .involveId(user)
@@ -141,7 +139,6 @@ public class Involve extends BaseEntity<Long> {
         StringBuilder buffer = new StringBuilder();
         buffer.append(getCompanyId()).append("#");
         buffer.append(getEntityId()).append("#");
-        buffer.append(getEntityCode()).append("#");
         buffer.append(getInvolveType()).append("#");
         buffer.append(getInvolveId()).append("#");
         buffer.append(getRole());

@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -48,17 +49,21 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
 
-        Set<String> locationCodes = records.parallelStream()
+        Set<String> locationCodes = records.stream()
                 .filter(Objects::nonNull)
                 .map(InvTransactionDTO::getLocationCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseResponse> warehouseLocationResByMap = ObjectUtils.isNotEmpty(locationCodes)
-                ? warehouseLocationService
-                .findWarehouseByCodes(context, locationCodes)
-                .collect(Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity()))
-                : new HashMap<>();
+        Map<String, WarehouseResponse> warehouseLocationResByMap;
+        if (ObjectUtils.isNotEmpty(locationCodes)) {
+            try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(context, locationCodes)) {
+                warehouseLocationResByMap = stream.collect(
+                        Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity()));
+            }
+        } else {
+            warehouseLocationResByMap = new HashMap<>();
+        }
 
         // Gan ID, collect lot IDs
         records.forEach(dto -> {

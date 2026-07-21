@@ -2,6 +2,8 @@ package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.report.response.InventoryAgeReportResponse;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.service.ConfigService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -14,12 +16,14 @@ import java.util.*;
 public class InventoryAgeReportService {
 
     private final LotMasterRepo lotMasterRepo;
+    private final ConfigService configService;
 
     private static final List<String> AGE_GROUPS = Arrays.asList(
             "Tồn 1 – 30", "Tồn 31 – 60", "Tồn 61 – 90", "Tồn > 90"
     );
 
     public List<InventoryAgeReportResponse> getInventoryAgeReport(Long companyId) {
+        int exScale = configService.getExScale(companyId);
         // 1. Lấy dữ liệu tồn đã phân nhóm (chỉ các nhóm có tồn thực tế)
         List<Object[]> ageDataRows = lotMasterRepo.findInventoryByAgeGroup(companyId);
         List<InventoryAgeReportResponse> result = new ArrayList<>();
@@ -43,7 +47,7 @@ public class InventoryAgeReportService {
             dto.setItemName(itemName);
             dto.setSiteName(siteName);
             dto.setWarehouseName(warehouseName);
-            dto.setTotalAvailable(totalAvailable);
+            dto.setTotalAvailable(ConfigUtils.scaleDouble(totalAvailable, exScale));
             result.add(dto);
         }
 

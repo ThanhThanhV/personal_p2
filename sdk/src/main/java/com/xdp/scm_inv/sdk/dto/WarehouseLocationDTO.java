@@ -17,8 +17,23 @@ import java.time.Instant;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
 
+    @Schema(description = "ID kho dùng nội bộ")
+    Long warehouseId;
+
     @Schema(description = "Mã Kho cha / Kho tổng")
     String warehouseCode;
+
+    @Schema(description = "Tên Kho cha / Kho tổng")
+    String warehouseName;
+
+    @Schema(description = "ID nhà máy / chi nhánh dùng nội bộ")
+    Long siteId;
+
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Schema(description = "Tên nhà máy / chi nhánh")
+    String siteName;
 
     @Schema(description = "Tên vị trí")
     String name;
@@ -32,6 +47,9 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
 
     @Schema(description = "Loại vị trí (ZONE, RACK, ROW, BIN, etc.)")
     String type;
+
+    @Schema(description = "ID cấp cha dùng nội bộ")
+    Long parentId;
 
     @Schema(description = "Mã cấp cha")
     String parentCode;
@@ -85,29 +103,52 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
-    public WarehouseLocationDTO(Long id, String code, String name, String type, String warehouseCode, String parentCode, Integer status) {
+    public WarehouseLocationDTO(
+            Long id,
+            String code,
+            String name,
+            String type,
+            Long warehouseId,
+            String warehouseCode,
+            Long siteId,
+            Long parentId,
+            String parentCode,
+            Integer status
+    ) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.type = type;
+        this.warehouseId = warehouseId;
         this.warehouseCode = warehouseCode;
+        this.siteId = siteId;
+        this.parentId = parentId;
         this.parentCode = parentCode;
         this.status = status;
     }
 
-    public WarehouseLocationDTO(Long id, String code, String name, String type, String warehouseCode, String parentCode,
-                                String pathCode, String pathName, Integer level, String description,
+    public WarehouseLocationDTO(Long id, String code, String name, String type,
+                                Long warehouseId, String warehouseCode,
+                                Long siteId, String siteCode,
+                                Long parentId, String parentCode,
+                                String pathCode, String pathName, Integer level,
+                                Boolean isLeaf, String description,
                                 Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                 String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.type = type;
+        this.warehouseId = warehouseId;
         this.warehouseCode = warehouseCode;
+        this.siteId = siteId;
+        this.siteCode = siteCode;
+        this.parentId = parentId;
         this.parentCode = parentCode;
         this.pathCode = pathCode;
         this.pathName = pathName;
         this.level = level;
+        this.isLeaf = isLeaf;
         this.description = description;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);

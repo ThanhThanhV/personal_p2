@@ -29,21 +29,28 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     List<WarehouseLocation> findByCompanyId(Long companyId);
 
-    List<WarehouseLocation> findByCompanyIdAndWarehouseCode(Long cid, String warehouseCode);
+    @Query("SELECT location FROM WarehouseLocation location JOIN Warehouse warehouse ON warehouse.id = location.warehouseId WHERE location.companyId = :cid AND warehouse.code = :warehouseCode")
+    List<WarehouseLocation> findByCompanyIdAndWarehouseCode(@Param("cid") Long cid, @Param("warehouseCode") String warehouseCode);
 
-    List<WarehouseLocation> findByCompanyIdAndWarehouseCodeIn(Long companyId, Set<String> warehouseCodes);
+    @Query("SELECT location FROM WarehouseLocation location JOIN Warehouse warehouse ON warehouse.id = location.warehouseId WHERE location.companyId = :companyId AND warehouse.code IN :warehouseCodes")
+    List<WarehouseLocation> findByCompanyIdAndWarehouseCodeIn(@Param("companyId") Long companyId, @Param("warehouseCodes") Set<String> warehouseCodes);
 
-    List<WarehouseLocation> findByCompanyIdAndParentCode(Long companyId, String parentCode);
+    List<WarehouseLocation> findByCompanyIdAndWarehouseIdIn(Long companyId, Set<Long> warehouseIds);
 
-    List<WarehouseLocation> findByCompanyIdAndParentCodeIsNull(Long companyId);
+    List<WarehouseLocation> findByCompanyIdAndParentId(Long companyId, Long parentId);
+
+    boolean existsByCompanyIdAndParentId(Long companyId, Long parentId);
+
+    List<WarehouseLocation> findByCompanyIdAndParentIdIsNull(Long companyId);
 
     List<WarehouseLocation> findByCompanyIdAndIsLeafTrue(Long companyId);
 
     @Query("""
             SELECT wl
             FROM WarehouseLocation wl
+            JOIN Warehouse warehouse ON warehouse.id = wl.warehouseId
             WHERE wl.companyId = :companyId
-              AND wl.warehouseCode = :warehouseCode
+              AND warehouse.code = :warehouseCode
               AND (
                     LOWER(
                         CONCAT(
@@ -66,12 +73,16 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
-                    wl.id, wl.code, wl.name, wl.type, wl.warehouseCode, wl.parentCode,
-                    wl.pathCode, wl.pathName, wl.level, wl.description,
+                    wl.id, wl.code, wl.name, wl.type,
+                    warehouse.id, warehouse.code, site.id, site.code, wl.parentId, parent.code,
+                    wl.pathCode, wl.pathName, wl.level, wl.isLeaf, wl.description,
                     wl.companyId, wl.createDate, wl.createBy, wl.modifiedDate,
                     wl.updateBy, wl.version, wl.status
                 )
                 FROM WarehouseLocation wl
+                JOIN Warehouse warehouse ON warehouse.id = wl.warehouseId
+                JOIN Site site ON site.id = warehouse.siteId
+                LEFT JOIN WarehouseLocation parent ON parent.id = wl.parentId
                 WHERE wl.companyId = :cid
                   AND (wl.id IN :ids)
                 ORDER BY wl.createDate ASC
@@ -83,12 +94,16 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
-                    wl.id, wl.code, wl.name, wl.type, wl.warehouseCode, wl.parentCode,
-                    wl.pathCode, wl.pathName, wl.level, wl.description,
+                    wl.id, wl.code, wl.name, wl.type,
+                    warehouse.id, warehouse.code, site.id, site.code, wl.parentId, parent.code,
+                    wl.pathCode, wl.pathName, wl.level, wl.isLeaf, wl.description,
                     wl.companyId, wl.createDate, wl.createBy, wl.modifiedDate,
                     wl.updateBy, wl.version, wl.status
                 )
                 FROM WarehouseLocation wl
+                JOIN Warehouse warehouse ON warehouse.id = wl.warehouseId
+                JOIN Site site ON site.id = warehouse.siteId
+                LEFT JOIN WarehouseLocation parent ON parent.id = wl.parentId
                 WHERE wl.companyId = :cid
                   AND (wl.code IN :codes)
                 ORDER BY wl.createDate ASC
@@ -103,7 +118,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 SELECT 
                     wl1.id,
                     wl1.code,
-                    wl1.parent_code,
+                    wl1.parent_id,
                     wl1.code::TEXT AS full_path_code,
                     wl1.name::TEXT AS full_path_name,
                     wl1.id AS root_id
@@ -116,12 +131,12 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 SELECT 
                     wl2.id,
                     wl2.code,
-                    wl2.parent_code,
+                    wl2.parent_id,
                     (wl2.code || '||' || wt.full_path_code) AS full_path_code,
                     (wl2.name || '||' || wt.full_path_name) AS full_path_name,
                     wt.root_id
                 FROM {h-schema}warehouse_location wl2
-                JOIN location_tree wt ON wt.parent_code = wl2.code
+                JOIN location_tree wt ON wt.parent_id = wl2.id
             )
             SELECT DISTINCT ON (root_id)
                 root_id AS id,
@@ -138,13 +153,14 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 w.id AS id,
                 w.code AS code,
                 w.name AS name,
-                w.site_code AS site_code,
+                site.code AS site_code,
                 wl.code AS location_code,
                 wl.path_code AS path_code,
                 wl.path_name AS path_name,
                 wl.status AS status
             FROM {h-schema}warehouse_location wl
-            INNER JOIN {h-schema}warehouse w ON w.code = wl.warehouse_code
+            INNER JOIN {h-schema}warehouse w ON w.id = wl.warehouse_id
+            INNER JOIN {h-schema}site site ON site.id = w.site_id
             WHERE wl.company_id = :cid AND wl.id IN (:ids)
             
             UNION ALL
@@ -153,12 +169,13 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 w.id AS id,
                 w.code AS code,
                 w.name AS name,
-                w.site_code AS site_code,
+                site.code AS site_code,
                 w.code AS location_code,
                 NULL AS path_code,
                 NULL AS path_name,
                 w.status AS status
             FROM {h-schema}warehouse w
+            INNER JOIN {h-schema}site site ON site.id = w.site_id
             WHERE w.company_id = :cid 
               AND w.id IN (:ids)
               AND NOT EXISTS (
@@ -174,13 +191,14 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 w.id AS id,
                 w.code AS code,
                 w.name AS name,
-                w.site_code AS site_code,
+                site.code AS site_code,
                 wl.code AS location_code,
                 wl.path_code AS path_code,
                 wl.path_name AS path_name,
                 wl.status AS status
             FROM {h-schema}warehouse_location wl
-            INNER JOIN {h-schema}warehouse w ON w.code = wl.warehouse_code
+            INNER JOIN {h-schema}warehouse w ON w.id = wl.warehouse_id
+            INNER JOIN {h-schema}site site ON site.id = w.site_id
             WHERE wl.company_id = :cid AND wl.code IN (:codes)
             
             UNION ALL
@@ -189,12 +207,13 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                 w.id AS id,
                 w.code AS code,
                 w.name AS name,
-                w.site_code AS site_code,
+                site.code AS site_code,
                 w.code AS location_code,
                 NULL AS path_code,
                 NULL AS path_name,
                 w.status AS status
             FROM {h-schema}warehouse w
+            INNER JOIN {h-schema}site site ON site.id = w.site_id
             WHERE w.company_id = :cid 
               AND w.code IN (:codes)
               AND NOT EXISTS (
@@ -273,8 +292,9 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
     @Query("""
             SELECT wl
             FROM WarehouseLocation wl
+            JOIN Warehouse warehouse ON warehouse.id = wl.warehouseId
             WHERE wl.companyId = :companyId
-              AND (:hasWarehouseCodes = false OR wl.warehouseCode IN :warehouseCodes)
+              AND (:hasWarehouseIds = false OR wl.warehouseId IN :warehouseIds)
               AND wl.status = 1
               AND ('#' = :keyword
                   OR (
@@ -285,17 +305,18 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             """)
     List<WarehouseLocation> findMatchedLocations(
             @Param("companyId") Long companyId,
-            @Param("warehouseCodes") Set<String> warehouseCodes,
-            @Param("hasWarehouseCodes") boolean hasWarehouseCodes,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("hasWarehouseIds") boolean hasWarehouseIds,
             @Param("keyword") String keyword
     );
 
     @Query("""
             SELECT wl
             FROM WarehouseLocation wl
+            JOIN Warehouse warehouse ON warehouse.id = wl.warehouseId
             WHERE wl.companyId = :companyId
-              AND wl.warehouseCode = :warehouseCode
-              AND (wl.parentCode = '' OR wl.parentCode IS NULL)
+              AND warehouse.code = :warehouseCode
+              AND (wl.parentId IS NULL OR wl.parentId = 0)
               AND wl.status = :status
             ORDER BY wl.code ASC
             """)
@@ -305,5 +326,5 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             @Param("status") Integer status
     );
 
-    List<WarehouseLocation> findByCompanyIdAndParentCodeAndStatusOrderByCodeAsc(Long companyId, String parentCode, Integer status);
+    List<WarehouseLocation> findByCompanyIdAndParentIdAndStatusOrderByCodeAsc(Long companyId, Long parentId, Integer status);
 }

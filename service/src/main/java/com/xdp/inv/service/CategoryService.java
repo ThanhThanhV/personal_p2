@@ -117,6 +117,7 @@ public class CategoryService {
 
         category.update(context, request);
         Category updatedCategory = repo.save(category);
+        repo.flush();
 
         // Cap nhap thuoc tinh va attribute cua hang hoa lien quan den category
         updateCategoryWithConditions(context, category, request);
@@ -202,9 +203,10 @@ public class CategoryService {
             return results;
         }
 
-        Map<Long, CategoryDTO> miss = categoryRepo
-                .getCategoriesByIDs(context.getCompanyId(), finds)
-                .collect(Collectors.toMap(CategoryDTO::getId, Function.identity()));
+        Map<Long, CategoryDTO> miss;
+        try (Stream<CategoryDTO> stream = categoryRepo.getCategoriesByIDs(context.getCompanyId(), finds)) {
+            miss = stream.collect(Collectors.toMap(CategoryDTO::getId, Function.identity(), (existing, replacement) -> existing));
+        }
 
         if (miss.isEmpty()) {
             return results;
@@ -218,9 +220,9 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public List<CategoryDTO> getByCodes(RequestContext context, Set<String> codes) {
-        return categoryRepo
-                .getCategoriesByCodes(context.getCompanyId(), codes)
-                .toList();
+        try (Stream<CategoryDTO> stream = categoryRepo.getCategoriesByCodes(context.getCompanyId(), codes)) {
+            return stream.toList();
+        }
     }
 
     @Transactional(readOnly = true)

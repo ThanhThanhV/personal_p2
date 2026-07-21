@@ -42,6 +42,30 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<ItemDTO> findByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item/find-by-ids")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<Long, ItemDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item/find-map-by-ids")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<Long, ItemDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        return findMapByIds(context, ids);
+    }
+
     public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
@@ -62,6 +86,20 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         );
     }
 
+    public Map<String, ItemDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item/find-map-by-codes")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<String, ItemDTO> getMapByCodes(RequestContext context, Set<String> codes) {
+        return findMapByCodes(context, codes);
+    }
+
     public List<ItemDTO> getItemWithInfoExchanges(RequestContext context, ItemSearch search) {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
@@ -77,4 +115,16 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         return exchange(url, HttpMethod.POST, params, createHeader(context), new ParameterizedTypeReference<>() {
         }, false);
     }
+
+    public List<Map<String, Object>> getItemSiteSuggestByCodes(RequestContext context, ItemSearch search) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item/site-suggest/by-codes")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
 }
+

@@ -1,6 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.model.Config;
 import com.xdp.inv.repository.ConfigRepo;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +16,8 @@ import java.util.Map;
 public class ConfigService {
 
     private final static String ITEM_SITE = "item_site";
+    private final static String SCALE = "scale";
+
 
     @Autowired
     private ConfigRepo repo;
@@ -38,6 +42,20 @@ public class ConfigService {
         }
 
         return "COMPANY".equalsIgnoreCase(type.toString());
+    }
+
+    public int getScale(Long cid) {
+        Config config = repo.findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                cid, SCALE, ApplicationConstants.STATUS_ACTIVE).orElse(null);
+        Map<String, Object> configParams = config != null ? config.getConfig() : null;
+        return ConfigUtils.getInt(configParams, "scale", 0);
+    }
+
+    public int getExScale(Long cid) {
+        Config config = repo.findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                cid, SCALE, ApplicationConstants.STATUS_ACTIVE).orElse(null);
+        Map<String, Object> configParams = config != null ? config.getConfig() : null;
+        return ConfigUtils.getInt(configParams, "ex", 3);
     }
 
 }

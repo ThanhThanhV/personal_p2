@@ -66,8 +66,24 @@ public class SoTransactionService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
+        Set<Long> rawItemIds = DTOs.stream()
+                .map(SoTransactionDTO::getItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> rawWarehouseIds = DTOs.stream()
+                .map(SoTransactionDTO::getWarehouseId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> rawSiteIds = DTOs.stream()
+                .map(SoTransactionDTO::getSiteId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
         Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, rawWarehouseCodes);
         Map<String, SiteDTO> siteDTOMap = siteClient.getMapByCodes(context, rawSiteCodes);
+        Map<Long, WarehouseDTO> warehouseDTOByIdMap = warehouseClient.getMapByIds(context, rawWarehouseIds);
+        Map<Long, SiteDTO> siteDTOByIdMap = siteClient.getMapByIds(context, rawSiteIds);
+        Map<Long, ItemDTO> itemDTOByIdMap = itemClient.getMapByIds(context, rawItemIds);
 
         Set<String> itemCodes = new HashSet<>();
         Set<String> warehouseCodes = new HashSet<>();
@@ -76,7 +92,39 @@ public class SoTransactionService {
 
         List<LotTransaction> lotTransactions = new ArrayList<>();
 
+        Set<String> rawItemCodes = DTOs.stream()
+                .map(SoTransactionDTO::getItemCode)
+                .filter(org.apache.commons.lang3.StringUtils::isNotBlank)
+                .collect(Collectors.toSet());
+        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, rawItemCodes);
+
         DTOs.forEach(dto -> {
+            ItemDTO item = org.apache.commons.lang3.StringUtils.isNotBlank(dto.getItemCode())
+                    ? itemDTOMap.get(dto.getItemCode())
+                    : itemDTOByIdMap.get(dto.getItemId());
+            WarehouseDTO warehouse = org.apache.commons.lang3.StringUtils.isNotBlank(dto.getWarehouseCode())
+                    ? warehouseDTOMap.get(dto.getWarehouseCode())
+                    : warehouseDTOByIdMap.get(dto.getWarehouseId());
+            SiteDTO site = org.apache.commons.lang3.StringUtils.isNotBlank(dto.getSiteCode())
+                    ? siteDTOMap.get(dto.getSiteCode())
+                    : siteDTOByIdMap.get(dto.getSiteId());
+
+            if (item != null) {
+                dto.setItemId(item.getId());
+                dto.setItemCode(item.getCode());
+                itemDTOMap.put(item.getCode(), item);
+            }
+            if (warehouse != null) {
+                dto.setWarehouseId(warehouse.getId());
+                dto.setWarehouseCode(warehouse.getCode());
+                warehouseDTOMap.put(warehouse.getCode(), warehouse);
+            }
+            if (site != null) {
+                dto.setSiteId(site.getId());
+                dto.setSiteCode(site.getCode());
+                siteDTOMap.put(site.getCode(), site);
+            }
+
             if (ObjectUtils.isNotEmpty(dto.getItemCode())) {
                 itemCodes.add(dto.getItemCode());
             }
@@ -88,9 +136,6 @@ public class SoTransactionService {
             }
             refCodes.add(dto.getCode());
         });
-
-        // Lay thong tin Hang hoa
-        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, itemCodes);
 
         // Lay thong tin Ton kho
         Map<String, ItemWarehouse> itemWarehouseByMap = itemWarehouseService.getItemWarehouseByMap(context, siteCodes, warehouseCodes, itemCodes);
@@ -117,15 +162,13 @@ public class SoTransactionService {
                 dto.setQuantity(baseQuantity);
             }
 
-            String warehouseCode = dto.getWarehouseCode() != null && warehouseDTOMap.containsKey(dto.getWarehouseCode())
-                    ? warehouseDTOMap.get(dto.getWarehouseCode()).getCode()
-                    : null;
+            WarehouseDTO warehouse = warehouseDTOMap.get(dto.getWarehouseCode());
+            SiteDTO site = siteDTOMap.get(dto.getSiteCode());
 
-            String siteCode = dto.getSiteCode() != null && siteDTOMap.containsKey(dto.getSiteCode())
-                    ? siteDTOMap.get(dto.getSiteCode()).getCode()
-                    : null;
-
-            String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), siteCode, warehouseCode);
+            String key = StringUtils.buildMultiKey(
+                    dto.getUnit(), itemDTO.getId(),
+                    site == null ? null : site.getId(),
+                    warehouse == null ? null : warehouse.getId(), null);
             ItemWarehouse itemWarehouse = itemWarehouseByMap.get(key);
             if (ObjectUtils.isEmpty(itemWarehouse)) {
                 handleInfoMessages(

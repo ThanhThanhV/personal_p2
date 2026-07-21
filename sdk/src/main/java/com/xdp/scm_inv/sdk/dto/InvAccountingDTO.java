@@ -31,6 +31,9 @@ public class InvAccountingDTO extends XDPBaseDTO {
     @Schema(description = "ID inv transaction")
     Long invTransactionId;
 
+    @Schema(description = "ID lot transaction (dành cho giao dịch điều chuyển TRN)")
+    Long lotTransactionId;
+
     @Schema(description = "Accounting")
     String accounting;
 
@@ -67,6 +70,9 @@ public class InvAccountingDTO extends XDPBaseDTO {
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "Internal item ID copied from the inventory transaction for accounting traceability")
+    Long itemId;
+
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
@@ -83,6 +89,55 @@ public class InvAccountingDTO extends XDPBaseDTO {
     @JsonIgnore
     public String getHash(Long cid) {
         return buildHash(cid, getInvTransactionId(), getType(), getRefType(), getAccounting(), getCoaId(), getSobId());
+    }
+
+    public static InvAccountingDTO create(
+            RequestContext context,
+            BaseTransactionDTO transactionDTO,
+            String type,
+            String accounting,
+            String description
+    ) {
+        Long invTransactionId = null;
+        Long lotTransactionId = null;
+        if (transactionDTO instanceof LotTransactionDTO lotTx) {
+            lotTransactionId = lotTx.getId();
+            invTransactionId = lotTx.getInvTransactionId();
+        } else if (transactionDTO instanceof InvTransactionDTO invTx) {
+            invTransactionId = invTx.getId();
+        } else {
+            invTransactionId = transactionDTO.getId();
+        }
+
+        Long coaId = transactionDTO.getCoaId();
+        Long sobId = transactionDTO.getSobId();
+
+        String requester = context.getRequester();
+        Instant now = context.getRequestTime();
+
+        Long refTxId = lotTransactionId != null ? lotTransactionId : invTransactionId;
+        String hash = buildHash(context.getCompanyId(), refTxId, type, null, accounting, coaId, sobId);
+
+        return InvAccountingDTO.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .invTransactionId(invTransactionId)
+                .lotTransactionId(lotTransactionId)
+                .accounting(accounting)
+                .coaId(coaId)
+                .sobId(sobId)
+                .type(type)
+                .amount(transactionDTO.getTotalAmount())
+                .itemCode(transactionDTO.getItemCode())
+                .itemId(transactionDTO.getItemId())
+                .itemName(transactionDTO.getItemName())
+                .description(description)
+                .hash(hash)
+                .companyId(context.getCompanyId())
+                .createBy(requester)
+                .updateBy(requester)
+                .createDate(now)
+                .modifiedDate(now)
+                .build();
     }
 
     public static InvAccountingDTO create(
@@ -150,6 +205,7 @@ public class InvAccountingDTO extends XDPBaseDTO {
                 .type(type)
                 .refType(refType)
                 .amount(amountExtractor.apply(invTransactionDTO))
+                .itemId(invTransactionDTO.getItemId())
                 .itemCode(invTransactionDTO.getItemCode())
                 .itemName(invTransactionDTO.getItemName())
                 .description(description)

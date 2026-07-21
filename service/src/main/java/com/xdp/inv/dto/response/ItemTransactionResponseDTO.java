@@ -1,0 +1,198 @@
+package com.xdp.inv.dto.response;
+
+import com.fasterxml.jackson.annotation.JsonRawValue;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@Schema(description = "DTO Response chi tiết giao dịch vật tư kèm tên hiển thị làm giàu dữ liệu")
+public class ItemTransactionResponseDTO {
+
+    @Schema(description = "ID dòng giao dịch")
+    Long id;
+
+    @Schema(description = "ID dòng tham chiếu chứng từ (PO/SO Line ID)")
+    Long refId;
+
+    @Schema(description = "Mã dòng tham chiếu chứng từ")
+    String refCode;
+
+    @Schema(description = "Mã đầu phiếu tham chiếu chứng từ")
+    String refHeaderCode;
+
+    @Schema(description = "ID đầu phiếu kho (InvHeader ID)")
+    Long invHeaderId;
+
+    @Schema(description = "Internal item ID of the inventory transaction")
+    Long itemId;
+
+    @Schema(description = "Tên vật tư / hàng hóa")
+    String itemName;
+
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
+
+    @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, FEFO, LOT...)")
+    String itemPricingMethod;
+
+    @Schema(description = "Internal site or branch ID of the inventory transaction")
+    Long siteId;
+
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Schema(description = "Tên nhà máy / chi nhánh")
+    String siteName;
+
+    @Schema(description = "Internal warehouse ID of the inventory transaction")
+    Long warehouseId;
+
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
+
+    @Schema(description = "Tên kho hàng")
+    String warehouseName;
+
+    @Schema(description = "Internal warehouse-location ID; null when the transaction is recorded directly at warehouse level")
+    Long locationId;
+
+    @Schema(description = "Mã vị trí kho")
+    String locationCode;
+
+    @Schema(description = "Tên vị trí kho")
+    String locationName;
+
+    @Schema(description = "Loại vị trí kho (ZONE, RACK, ROW, BIN...)")
+    String locationType;
+
+    @Schema(description = "Internal lot-master ID referenced by the inventory transaction")
+    Long lotId;
+
+    @Schema(description = "Mã số lô hàng")
+    String lotCode;
+
+    @Schema(description = "ID tài khoản kế toán (COA ID)")
+    Long coaId;
+
+    @Schema(description = "ID sổ sách kế toán (SOB ID)")
+    Long sobId;
+
+    @Schema(description = "Tài khoản kế toán Nợ")
+    String debit;
+
+    @Schema(description = "Tài khoản kế toán Có")
+    String credit;
+
+    @Schema(description = "Số lượng giao dịch")
+    BigDecimal quantity;
+
+    @Schema(description = "Đơn vị tính giao dịch")
+    String unit;
+
+    @Schema(description = "ID quy cách đóng gói")
+    Long itemPackagingId;
+
+    @Schema(description = "Mã quy cách đóng gói snapshot")
+    String packagingCode;
+
+    @Schema(description = "Barcode quy cách đóng gói snapshot")
+    String packagingBarcode;
+
+    @Schema(description = "Nguồn lựa chọn quy cách")
+    String packagingSelectionSource;
+
+    @Schema(description = "Đơn giá vốn vật tư")
+    BigDecimal unitCost;
+
+    @Schema(description = "Tổng giá trị giao dịch (quantity * unitCost)")
+    BigDecimal totalAmount;
+
+    @Schema(description = "Giá trị chênh lệch điều chỉnh (dành cho kiểm kê)")
+    BigDecimal adjustDiffAmount;
+
+    @Schema(description = "Trạng thái dòng giao dịch")
+    String state;
+
+    @Schema(description = "Mô tả / Ghi chú chi tiết")
+    String description;
+
+    @Schema(description = "Người tạo")
+    String createBy;
+
+    @Schema(description = "Người cập nhật")
+    String updateBy;
+
+    @Schema(description = "Thời gian tạo")
+    Instant createDate;
+
+    @Schema(description = "Thời gian cập nhật")
+    Instant modifiedDate;
+
+    @JsonRawValue
+    @Schema(description = "Thông tin chi tiết của lô hàng dạng JSON String raw (id, quantity, available, unitCost)")
+    String lotInfo;
+
+    @JsonRawValue
+    @Schema(description = "Danh sách các đơn vị quy đổi được chấp nhận dạng JSON Array String raw")
+    String exchanges;
+
+    @JsonRawValue
+    @Schema(description = "Thông tin chi tiết tỷ lệ quy đổi và số lượng khả dụng tương ứng dạng JSON Array String raw")
+    String infoExchanges;
+
+    public static ItemTransactionResponseDTO of(ItemTransactionResponse source) {
+        if (source == null) {
+            return null;
+        }
+        return ItemTransactionResponseDTO.builder()
+                .id(source.getId())
+                .refId(source.getRefId())
+                .refCode(source.getRefCode())
+                .refHeaderCode(source.getRefHeaderCode())
+                .invHeaderId(source.getInvHeaderId())
+                .itemId(source.getItemId())
+                .itemName(source.getItemName())
+                .itemCode(source.getItemCode())
+                .itemPricingMethod(source.getItemPricingMethod())
+                .siteId(source.getSiteId())
+                .siteCode(source.getSiteCode())
+                .warehouseId(source.getWarehouseId())
+                .warehouseCode(source.getWarehouseCode())
+                .locationId(source.getLocationId())
+                .locationCode(source.getLocationCode())
+                .locationType(source.getLocationType())
+                .lotId(source.getLotId())
+                .lotCode(source.getLotCode())
+                .coaId(source.getCoaId())
+                .sobId(source.getSobId())
+                .debit(source.getDebit())
+                .credit(source.getCredit())
+                .quantity(source.getQuantity())
+                .unit(source.getUnit())
+                .itemPackagingId(source.getItemPackagingId())
+                .packagingCode(source.getPackagingCode())
+                .packagingBarcode(source.getPackagingBarcode())
+                .packagingSelectionSource(source.getPackagingSelectionSource())
+                .unitCost(source.getUnitCost())
+                .totalAmount(source.getTotalAmount())
+                .adjustDiffAmount(source.getAdjustDiffAmount())
+                .state(source.getState())
+                .description(source.getDescription())
+                .createBy(source.getCreateBy())
+                .updateBy(source.getUpdateBy())
+                .createDate(source.getCreateDate())
+                .modifiedDate(source.getModifiedDate())
+                .lotInfo(source.getLotInfo())
+                .exchanges(source.getExchanges())
+                .infoExchanges(source.getInfoExchanges())
+                .build();
+    }
+}

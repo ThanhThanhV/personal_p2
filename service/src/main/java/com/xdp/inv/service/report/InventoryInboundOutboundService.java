@@ -8,6 +8,8 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.ConfigService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.AccessLevel;
@@ -38,6 +40,7 @@ public class InventoryInboundOutboundService {
     private final SiteRepo siteRepo;
     private final LotMasterRepo lotMasterRepo;
     private final UnitSharedService unitSharedService;
+    private final ConfigService configService;
 
     public List<InventoryInboundOutboundRequest> getReport(Long companyId, InventoryReportFilter search) {
         List<InventoryInboundOutboundRequest> all = loadAllTransactions(companyId);
@@ -47,7 +50,7 @@ public class InventoryInboundOutboundService {
 
         enrichMasterData(companyId, all);
 
-        return groupAndSort(all);
+        return groupAndSort(all, companyId);
     }
 
     // =====================================================
@@ -110,7 +113,7 @@ public class InventoryInboundOutboundService {
 
         for (InventoryInboundOutboundRequest t : list) {
 
-            Item item = itemMap.get(t.getItemCode());
+            Item item = itemMap.get(t.getItemId());
             if (item != null) {
                 t.setItemCode(item.getCode());
                 t.setItemName(item.getName());
@@ -120,24 +123,28 @@ public class InventoryInboundOutboundService {
                     t.setUnitName(u.getName());
             }
 
-            LotMaster lot = lotMap.get(t.getLotCode());
+            LotMaster lot = lotMap.get(t.getLotId());
             if (lot != null)
                 t.setLotCode(lot.getCode());
 
-            Site s = siteMap.get(t.getSiteCode());
-            if (s != null)
+            Site s = siteMap.get(t.getSiteId());
+            if (s != null) {
+                t.setSiteCode(s.getCode());
                 t.setSiteName(s.getName());
+            }
 
-            Warehouse w = whMap.get(t.getWarehouseCode());
-            if (w != null)
+            Warehouse w = whMap.get(t.getWarehouseId());
+            if (w != null) {
+                t.setWarehouseCode(w.getCode());
                 t.setWarehouseName(w.getName());
+            }
         }
     }
 
     // =====================================================
     // GROUP + SUM + SORT
     // =====================================================
-    private List<InventoryInboundOutboundRequest> groupAndSort(List<InventoryInboundOutboundRequest> list) {
+    private List<InventoryInboundOutboundRequest> groupAndSort(List<InventoryInboundOutboundRequest> list, Long cid) {
 
         record Key(
                 String warehouse,
@@ -153,8 +160,14 @@ public class InventoryInboundOutboundService {
         }
 
         Map<Key, InventoryInboundOutboundRequest> map = new LinkedHashMap<>();
+        int scale = configService.getScale(cid);
+        int exScale = configService.getExScale(cid);
 
         for (InventoryInboundOutboundRequest t : list) {
+
+            t.setQuantity(ConfigUtils.scale(t.getQuantity(), exScale));
+            t.setUnitCost(ConfigUtils.scale(t.getUnitCost(), scale));
+            t.setAmount(ConfigUtils.scale(t.getAmount(), scale));
 
             Key key = new Key(
                     t.getWarehouseName(),
@@ -172,14 +185,14 @@ public class InventoryInboundOutboundService {
                 if (v == null)
                     return t;
 
-                BigDecimal vQty = v.getQuantity() != null ? v.getQuantity() : BigDecimal.ZERO;
-                BigDecimal tQty = t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO;
+                BigDecimal vQty = ConfigUtils.scale(v.getQuantity(), scale);
+                BigDecimal tQty = ConfigUtils.scale(t.getQuantity(), scale);
 
-                BigDecimal vCost = v.getUnitCost() != null ? v.getUnitCost() : BigDecimal.ZERO;
-                BigDecimal tCost = t.getUnitCost() != null ? t.getUnitCost() : BigDecimal.ZERO;
+                BigDecimal vCost = ConfigUtils.scale(v.getUnitCost(), scale);
+                BigDecimal tCost = ConfigUtils.scale(t.getUnitCost(), scale);
 
-                BigDecimal vAmount = v.getAmount() != null ? v.getAmount() : BigDecimal.ZERO;
-                BigDecimal tAmount = t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO;
+                BigDecimal vAmount = ConfigUtils.scale(v.getAmount(), scale);
+                BigDecimal tAmount = ConfigUtils.scale(t.getAmount(), scale);
 
                 v.setQuantity(vQty.add(tQty));
                 v.setUnitCost(vCost.add(tCost));
@@ -190,7 +203,8 @@ public class InventoryInboundOutboundService {
         }
 
         return map.values().stream()
-                .sorted(Comparator.comparing(InventoryInboundOutboundRequest::getQuantity).reversed())
+                .filter(Objects::nonNull) // Cách nhanh nhất: Bỏ qua các phần tử null hoàn toàn
+                .sorted(Comparator.comparing(InventoryInboundOutboundRequest::getQuantity, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 

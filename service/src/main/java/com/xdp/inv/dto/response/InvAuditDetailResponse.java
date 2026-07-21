@@ -27,10 +27,10 @@ public class InvAuditDetailResponse {
     Long auditId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
-    String itemId;
+    Long itemId;
 
     @Schema(description = "Mã lô hàng")
-    String lotId;
+    Long lotId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
@@ -88,10 +88,8 @@ public class InvAuditDetailResponse {
         return InvAuditDetailResponse.builder()
                 .id(detail.getId())
                 .auditId(detail.getAuditId())
-                .itemId(detail.getItemCode())
-                .lotId(detail.getLotCode())
-                .itemCode(detail.getItemCode())
-                .lotCode(detail.getLotCode())
+                .itemId(detail.getItemId())
+                .lotId(detail.getLotId())
                 .auditQuantity(detail.getAuditQuantity())
                 .available(detail.getAvailable())
                 .reason(detail.getReason())

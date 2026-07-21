@@ -27,7 +27,8 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     Stream<Warehouse> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
-    List<Warehouse> findByCompanyIdAndSiteCode(Long cid, String siteCode);
+    @Query("SELECT w FROM Warehouse w JOIN Site s ON s.id = w.siteId WHERE w.companyId = :cid AND s.code = :siteCode")
+    List<Warehouse> findByCompanyIdAndSiteCode(@Param("cid") Long cid, @Param("siteCode") String siteCode);
 
     @Query("""
             SELECT w
@@ -56,7 +57,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             SELECT w
             FROM Warehouse w
             WHERE w.companyId = :companyId
-              AND w.siteCode = :siteCode
+              AND EXISTS (SELECT 1 FROM Site selectedSite WHERE selectedSite.id = w.siteId AND selectedSite.code = :siteCode)
               AND (
                     LOWER(
                         CONCAT(
@@ -67,13 +68,39 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     OR :keyword = '#'
               )
               AND (-1 = :status OR w.status = :status)
+              AND (
+                  :isPermission = FALSE
+                  OR w.createBy = :uid
+                  OR EXISTS (
+                      SELECT 1
+                      FROM Involve inv
+                      JOIN Site s ON s.id = inv.entityId
+                      WHERE inv.companyId = :companyId
+                        AND inv.entity = 'Site'
+                        AND inv.involveId = :uid
+                        AND s.companyId = :companyId
+                        AND s.id = w.siteId
+                        AND (
+                            inv.role = 'admin'
+                            OR (
+                                inv.role = 'member'
+                                AND (
+                                    s.permission = 'READ_GROUP'
+                                    OR (s.permission = 'READ_ONLY' AND w.createBy = :uid)
+                                )
+                            )
+                        )
+                  )
+              )
             ORDER BY w.createDate DESC
             """)
     Page<Warehouse> searchBySiteCode(
             @Param("companyId") Long companyId,
+            @Param("uid") String uid,
             @Param("siteCode") String siteCode,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
+            @Param("isPermission") boolean isPermission,
             Pageable pageable
     );
 
@@ -103,10 +130,10 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                 w.name      AS name,
                 w.code      AS code,
                 w.id        AS id,
-                w.siteCode  AS siteCode,
+                s.code      AS siteCode,
                 s.name      AS siteName
             FROM Warehouse w
-            JOIN Site s ON w.siteCode = s.code
+            JOIN Site s ON w.siteId = s.id
             WHERE w.companyId = :companyId
               AND w.id IN (:ids)
               AND w.status = :status
@@ -123,7 +150,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             SELECT w
             FROM Warehouse w
             WHERE w.companyId = :companyId
-              AND w.siteCode = :siteCode
+              AND EXISTS (SELECT 1 FROM Site s WHERE s.id = w.siteId AND s.code = :siteCode)
               AND (-1 = :status OR w.status = :status)
             ORDER BY w.name, w.createDate DESC
             """)
@@ -138,7 +165,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             FROM Warehouse wh
             WHERE wh.companyId = :companyId
               AND (LOWER(CONCAT(COALESCE(wh.code, ''), COALESCE(wh.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
-              AND wh.siteCode = :siteCode
+              AND wh.siteId = :siteId
               AND wh.type IN (:types)
               AND (-1 = :status OR wh.status = :status)
             ORDER BY wh.name, wh.createDate DESC
@@ -153,11 +180,11 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteCode, wh.maxLocationType, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
-                FROM Warehouse wh
+                FROM Warehouse wh JOIN Site s ON s.id = wh.siteId
                 WHERE wh.companyId = :cid
                   AND (wh.id IN :ids)
                 ORDER BY wh.createDate ASC
@@ -169,11 +196,11 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteCode, wh.maxLocationType, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
-                FROM Warehouse wh
+                FROM Warehouse wh JOIN Site s ON s.id = wh.siteId
                 WHERE wh.companyId = :cid
                   AND (wh.code IN :codes)
                 ORDER BY wh.createDate ASC
@@ -185,12 +212,12 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteCode, wh.maxLocationType, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
                 FROM Warehouse wh
-                INNER JOIN Site s ON wh.siteCode = s.code
+                INNER JOIN Site s ON wh.siteId = s.id
                 WHERE wh.companyId = :cid
                   AND (s.id IN :siteIds)
                 ORDER BY wh.createDate ASC
@@ -202,9 +229,9 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteCode, wh.maxLocationType, wh.status
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.status
                 )
-                FROM Warehouse wh
+                FROM Warehouse wh JOIN Site s ON s.id = wh.siteId
                 WHERE wh.companyId = :cid
                   AND ('#' IN :types OR wh.type IN :types)
                   AND (-1 = :status OR wh.status = :status)
@@ -222,10 +249,10 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     w.code      AS code,
                     w.id        AS id,
                     s.id        AS siteId,
-                    w.siteCode  AS siteCode,
+                    s.code      AS siteCode,
                     s.name      AS siteName
                 FROM Warehouse w
-                INNER JOIN Site s ON w.siteCode = s.code
+                INNER JOIN Site s ON w.siteId = s.id
                 WHERE w.companyId = :cid
                     AND ('#' IN (:types) OR w.type IN (:types))
                 ORDER BY w.name, w.createDate DESC
@@ -246,7 +273,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     @Query("""
             SELECT w
             FROM Warehouse w
-            INNER JOIN Site s ON w.siteCode = s.code
+            INNER JOIN Site s ON w.siteId = s.id
             WHERE w.companyId = :companyId
               AND (s.id IN :siteIds)
               AND (-1 = :status OR w.status = :status)
@@ -262,7 +289,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             SELECT w
             FROM Warehouse w
             WHERE w.companyId = :companyId
-              AND (w.siteCode in :siteCodes)
+              AND EXISTS (SELECT 1 FROM Site s WHERE s.id = w.siteId AND s.code IN :siteCodes)
               AND (-1 = :status OR w.status = :status)
             ORDER BY w.name, w.createDate DESC
             """)

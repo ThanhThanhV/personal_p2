@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -19,51 +20,112 @@ import java.util.Map;
 // Thong tin giao dich
 public class BaseTransactionDTO extends XDPBaseDTO {
 
+    @Schema(description = "Mã định danh giao dịch")
     Long id;
 
+    @Schema(description = "ID kiểm tra")
     Long checkId;
 
+    @Schema(description = "ID vật tư / hàng hóa")
+    Long itemId;
+
+    @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
+    @Schema(description = "Loại vật tư / hàng hóa")
     String itemType;
 
+    @Schema(description = "Đơn vị tính cơ sở")
     String unitBase;
 
+    @Schema(description = "ID kho hàng")
+    Long warehouseId;
+
+    @Schema(description = "Mã kho hàng")
     String warehouseCode;
 
+    @Schema(description = "Tên kho hàng")
+    String warehouseName;
+
+    @Schema(description = "ID vị trí kho")
+    Long locationId;
+
+    @Schema(description = "Mã vị trí kho")
     String locationCode;
 
+    @Schema(description = "Tên vị trí kho")
+    String locationName;
+
+    @Schema(description = "ID lô hàng")
+    Long lotId;
+
+    @Schema(description = "Mã lô hàng")
     String lotCode;
 
+    @Schema(description = "ID nhà máy / chi nhánh")
+    Long siteId;
+
+    @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
+    @Schema(description = "Tên nhà máy / chi nhánh")
+    String siteName;
+
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
+    @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
 
+    @Schema(description = "Số lượng quy đổi theo đơn vị tính cơ sở")
     BigDecimal baseQuantity;
 
+    @Schema(description = "Tỷ lệ quy đổi đơn vị tính")
     BigDecimal rate;
 
+    @Schema(description = "ID phiếu giao dịch")
     Long headerId;
 
+    @Schema(description = "Mã phiếu giao dịch")
     String headerCode;
 
+    @Schema(description = "Mã phiếu tham chiếu")
     String refHeaderCode;
 
+    @Schema(description = "Mã đối tượng tham chiếu")
     String refCode;
 
+    @Schema(description = "ID đối tượng tham chiếu")
     Long refId;
 
+    @Schema(description = "Loại đối tượng tham chiếu (SOURCE/TARGET...)")
+    String refType;
+
+    @Schema(description = "Tài khoản Nợ")
+    String debit;
+
+    @Schema(description = "Tài khoản Có")
+    String credit;
+
+    @Schema(description = "ID hệ thống tài khoản (COA)")
+    Long coaId;
+
+    @Schema(description = "ID sổ cái kế toán (SOB)")
+    Long sobId;
+
     @Builder.Default
+    @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount = BigDecimal.ZERO;
 
     @Builder.Default
+    @Schema(description = "Dữ liệu bổ sung dạng Map JSON")
     Map<String, Object> data = new HashMap<>();
 
     @Builder.Default
+    @Schema(description = "Danh sách thông tin trao đổi")
     List<InfoExchangeDTO> infoExchanges = new ArrayList<>();
 
 }

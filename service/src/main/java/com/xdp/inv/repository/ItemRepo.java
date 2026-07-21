@@ -6,6 +6,7 @@ import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -14,8 +15,6 @@ import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
-
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 
 import java.time.Instant;
 import java.util.List;
@@ -79,13 +78,14 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name as name,
                 wh.unit as unit,
                 i.pricingMethod as pricingMethod,
-                i.companyId as companyId, wh.warehouseCode as warehouseCode,
+                i.companyId as companyId, warehouse.code as warehouseCode,
                 SUM(wh.available) as available
             FROM Item i
-                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode
-            WHERE i.companyId = :companyId and i.status =1 and i.code = :itemCode AND ('#' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
+                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
+                INNER JOIN Warehouse warehouse ON warehouse.id = wh.warehouseId
+            WHERE i.companyId = :companyId and i.status =1 and i.code = :itemCode AND ('#' = :warehouseCode OR warehouse.code = :warehouseCode)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod, i.companyId, wh.warehouseCode
+            GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod, i.companyId, warehouse.code
             ORDER BY i.name DESC
             """)
     Page<ItemStatisticResponse> getItemStatistic(@Param("companyId") Long cid,
@@ -105,15 +105,15 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.cogsAccount as cogsAccount
             
             FROM Item i
-                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode
+                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
                 inner join Category  c on c.id=i.goodsGroupId
-            WHERE i.companyId = :companyId and i.status =1 AND ('#' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
+            WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId, wh.warehouseCode
+            GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId
             ORDER BY i.name DESC
             """)
     Page<ItemSuggestResponse> searchItemWarehouse(@Param("companyId") Long cid,
-                                                  @Param("warehouseCode") String warehouseCode,
+                                                  @Param("warehouseId") Long warehouseId,
                                                   @Param("keyword") String keyword, Pageable pageable);
 
     @Query("""
@@ -124,33 +124,33 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name as name,
                 i.unit as unit
             FROM Item i
-                INNER JOIN ItemWarehouse wh ON i.code = wh.itemCode
-            WHERE i.companyId = :companyId and i.status =1 AND ('#' = :warehouseCode OR wh.warehouseCode = :warehouseCode)
+                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
+            WHERE i.companyId = :companyId and i.status =1 AND (-1L = :warehouseId OR wh.warehouseId = :warehouseId)
               AND """ + TRANSLATE_I + """
-            GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId, wh.warehouseCode
+            GROUP BY i.id, i.code, i.name, i.pricingMethod, i.companyId
             ORDER BY i.name DESC
             """)
     List<ItemSuggestResponse> searchItemWarehouseNoPage(@Param("companyId") Long cid,
-                                                        @Param("warehouseCode") String warehouseCode,
+                                                        @Param("warehouseId") Long warehouseId,
                                                         @Param("keyword") String keyword);
 
 
     @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
-                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                    it.pricingMethod, it.standardCost,
-                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
-                    gg.accountId, gg.revenueAccount, gg.cogsAccount,
-                    it.vendorId, it.orgId,
-                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                    it.updateBy, it.version, it.status
-                )
-                FROM Item it
-                INNER JOIN Category gg ON gg.id = it.goodsGroupId
-                INNER JOIN Category gt ON gt.id = it.goodsTypeId
-                WHERE it.companyId = :companyId
-                  AND """ + TRANSLATE_IT + """
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+                it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
+                it.pricingMethod, it.standardCost,
+                it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
+                gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                it.vendorId, it.orgId,
+                it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                it.updateBy, it.version, it.status
+            )
+            FROM Item it
+            INNER JOIN Category gg ON gg.id = it.goodsGroupId
+            INNER JOIN Category gt ON gt.id = it.goodsTypeId
+            WHERE it.companyId = :companyId
+              AND """ + TRANSLATE_IT + """
                   AND (-1 IN :goodsTypeIds OR it.goodsTypeId IN :goodsTypeIds)
                   AND (-1 IN :goodsGroupIds OR it.goodsGroupId IN :goodsGroupIds)
                   AND (-1 IN :goodsOriginIds OR it.goodsOriginId IN :goodsOriginIds)
@@ -187,8 +187,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.updateBy, it.version, it.status
             )
             FROM Item it
-            INNER JOIN Category gg ON gg.id = it.goodsGroupId
-            INNER JOIN Category gt ON gt.id = it.goodsTypeId
+            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
+            LEFT JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
               AND (it.id IN :ids)
               AND (it.status = 1)
@@ -211,8 +211,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.updateBy, it.version, it.status
             )
             FROM Item it
-            INNER JOIN Category gg ON gg.id = it.goodsGroupId
-            INNER JOIN Category gt ON gt.id = it.goodsTypeId
+            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
+            LEFT JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
               AND (it.code IN :codes)
               AND (it.status = 1)
@@ -348,30 +348,51 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
-               ARRAY(SELECT DISTINCT u FROM unnest(COALESCE(ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),ARRAY []::varchar[])|| ARRAY [i.unit]) AS t(u)) AS exchanges,
+               ARRAY(
+                   SELECT e.from_unit
+                   FROM {h-schema}item_exchange e
+                   WHERE e.company_id = i.company_id
+                     AND e.item_id = i.id
+                     AND e.from_unit IS NOT NULL
+                   UNION
+                   SELECT i.unit
+               ) AS exchanges,
                warehouse.site as site, 
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
-               COALESCE(location.location_availability, '{}'::jsonb) AS locations
-            FROM {h-schema}item_warehouse wh
-                INNER JOIN {h-schema}item  i ON wh.company_id = i.company_id 
-                    AND wh.item_id = i.id
-                    AND i.status = 1
-                    AND wh.available > 0
+               COALESCE(location.location_availability, '{}'::jsonb) AS locations,
+               (
+                   SELECT COALESCE(SUM(iw.available), 0)
+                   FROM {h-schema}item_warehouse iw
+                   WHERE iw.company_id = :cid
+                     AND iw.item_id = i.id
+                     AND (
+                         (-1 = :warehouseId AND -1 = :locationId)
+                         OR (:warehouseId <> -1 AND -1 = :locationId AND iw.warehouse_id = :warehouseId)
+                         OR (-1 = :warehouseId AND :locationId <> -1 AND iw.location_id = :locationId)
+                         OR (:warehouseId <> -1 AND :locationId <> -1 AND (iw.warehouse_id = :warehouseId OR iw.location_id = :locationId))
+                     )
+               ) AS available
+            FROM {h-schema}item i
                 LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
                 LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
-                LEFT JOIN LATERAL (
+                 LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
                         jsonb_object_agg(t.location_id, t.available) AS location_availability
                     FROM (
                         SELECT
-                            iw.location_id,
+                            wl.id AS location_id,
                             SUM(iw.available) AS available
                         FROM {h-schema}item_warehouse iw
+                        INNER JOIN {h-schema}warehouse_location wl ON wl.company_id = iw.company_id
+                            AND wl.id = iw.location_id
+                            AND wl.warehouse_id = iw.warehouse_id
+                            AND wl.status = 1
                         WHERE iw.item_id = i.id
+                          AND iw.company_id = i.company_id
                           AND iw.available > 0
                           AND iw.location_id IS NOT NULL
-                        GROUP BY iw.location_id
+                        GROUP BY wl.id
                     ) t
                 ) AS location ON TRUE
                 LEFT JOIN LATERAL (
@@ -380,42 +401,253 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         jsonb_object_agg(t.warehouse_id, t.available) AS warehouse_availability
                     FROM (
                         SELECT
-                            iw.warehouse_id,
+                            w.id AS warehouse_id,
                             SUM(iw.available) AS available
                         FROM {h-schema}item_warehouse iw
+                        INNER JOIN {h-schema}warehouse w ON w.company_id = iw.company_id
+                            AND w.id = iw.warehouse_id
+                            AND w.status = 1
                         WHERE iw.item_id = i.id
+                          AND iw.company_id = i.company_id
                           AND iw.available > 0
-                        GROUP BY iw.warehouse_id
+                          AND iw.warehouse_id IS NOT NULL
+                        GROUP BY w.id
                     ) t
                 ) AS warehouse ON TRUE
-                LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
-            WHERE wh.company_id = :cid
+            WHERE i.company_id = :cid
                 AND i.status = 1
-                AND site_id= :siteId
+                AND EXISTS (
+                    SELECT 1
+                    FROM {h-schema}item_warehouse wh
+                    WHERE wh.company_id = i.company_id
+                      AND wh.item_id = i.id
+                      AND wh.available > 0
+                      AND (-1 = :siteId OR wh.site_id = :siteId)
+                      AND (
+                          (-1 = :warehouseId AND -1 = :locationId)
+                          OR (:warehouseId <> -1 AND -1 = :locationId AND wh.warehouse_id = :warehouseId)
+                          OR (-1 = :warehouseId AND :locationId <> -1 AND wh.location_id = :locationId)
+                          OR (:warehouseId <> -1 AND :locationId <> -1 AND (wh.warehouse_id = :warehouseId OR wh.location_id = :locationId))
+                      )
+                )
                 AND """ + TRANSLATE_I + """
                 AND (-1 IN :itemIds OR i.id IN :itemIds)
-            GROUP BY    i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, 
-                        c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, 
-                        warehouse.site, warehouse.warehouse_availability, location.location_availability
             ORDER BY i.code DESC
             """,
             countQuery = """
                     SELECT COUNT(*)
-                    FROM {h-schema}item_warehouse wh 
-                        INNER JOIN {h-schema}item i ON wh.company_id = i.company_id AND wh.item_id = i.id AND i.status = 1
-                    WHERE wh.company_id = :cid 
+                    FROM {h-schema}item i
+                    WHERE i.company_id = :cid
                         AND i.status = 1
-                        AND wh.available > 0
-                        AND wh.site_id = :siteId 
+                        AND EXISTS (
+                            SELECT 1
+                            FROM {h-schema}item_warehouse wh
+                            WHERE wh.company_id = i.company_id
+                              AND wh.item_id = i.id
+                              AND wh.available > 0
+                              AND (-1 = :siteId OR wh.site_id = :siteId)
+                              AND (
+                                  (-1 = :warehouseId AND -1 = :locationId)
+                                  OR (:warehouseId <> -1 AND -1 = :locationId AND wh.warehouse_id = :warehouseId)
+                                  OR (-1 = :warehouseId AND :locationId <> -1 AND wh.location_id = :locationId)
+                                  OR (:warehouseId <> -1 AND :locationId <> -1 AND (wh.warehouse_id = :warehouseId OR wh.location_id = :locationId))
+                              )
+                        )
                         AND """ + TRANSLATE_I + """
                         AND (-1 IN :itemIds OR i.id IN :itemIds)
                     """, nativeQuery = true)
     Page<ItemWarehouseSuggestResponse> getItemSiteSuggest(
             @Param("cid") Long cid,
             @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
             @Param("itemIds") Set<Long> itemIds,
             @Param("keyword") String keyword,
             Pageable pageable
+    );
+
+    @Query(value = """
+            SELECT i.id                                                    AS id,
+               i.pricing_method                                        AS pricingMethod,
+               c.account_id                                            AS accountId,
+               c.revenue_account                                       AS revenueAccount,
+               c.cogs_account                                          AS cogsAccount,
+               i.code                                                  AS code,
+               i.name                                                  AS name,
+               i.unit                                                  AS unit,
+               ct.item_type                                            AS itemType,
+               i.max_on_hand                                           AS maxOnHand,
+               i.min_on_hand                                           AS minOnHand,
+               ARRAY(
+                   SELECT e.from_unit
+                   FROM {h-schema}item_exchange e
+                   WHERE e.company_id = i.company_id
+                     AND e.item_id = i.id
+                     AND e.from_unit IS NOT NULL
+                   UNION
+                   SELECT i.unit
+               )                                                       AS exchanges,
+               warehouse.site                                          AS site, 
+               COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
+               COALESCE(location.location_availability, '{}'::jsonb)  AS locations,
+               (
+                   SELECT COALESCE(SUM(iw.available), 0)
+                   FROM {h-schema}item_warehouse iw
+                   LEFT JOIN {h-schema}site s ON s.id = iw.site_id
+                   LEFT JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                   WHERE iw.company_id = :cid
+                     AND iw.item_id = i.id
+                     AND ('#' IN (:siteCodes) OR s.code IN (:siteCodes))
+                     AND ('#' IN (:warehouseCodes) OR w.code IN (:warehouseCodes))
+               )                                                       AS available
+            FROM {h-schema}item i
+                LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
+                LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.warehouse_code, t.available) AS warehouse_availability
+                    FROM (
+                        SELECT
+                            w.code AS warehouse_code,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        INNER JOIN {h-schema}warehouse w ON w.company_id = iw.company_id
+                            AND w.id = iw.warehouse_id
+                            AND w.status = 1
+                        INNER JOIN {h-schema}site s ON s.company_id = iw.company_id
+                            AND s.id = iw.site_id
+                        WHERE iw.item_id = i.id
+                          AND iw.company_id = i.company_id
+                          AND iw.available > 0
+                          AND ('#' IN (:siteCodes) OR s.code IN (:siteCodes))
+                          AND ('#' IN (:warehouseCodes) OR w.code IN (:warehouseCodes))
+                        GROUP BY w.code
+                    ) t
+                ) AS warehouse ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.location_code, t.available) AS location_availability
+                    FROM (
+                        SELECT
+                            wl.code AS location_code,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        INNER JOIN {h-schema}warehouse_location wl ON wl.company_id = iw.company_id
+                            AND wl.id = iw.location_id
+                            AND wl.warehouse_id = iw.warehouse_id
+                            AND wl.status = 1
+                        INNER JOIN {h-schema}warehouse w ON w.company_id = iw.company_id
+                            AND w.id = iw.warehouse_id
+                        INNER JOIN {h-schema}site s ON s.company_id = iw.company_id
+                            AND s.id = iw.site_id
+                        WHERE iw.item_id = i.id
+                          AND iw.company_id = i.company_id
+                          AND iw.available > 0
+                          AND ('#' IN (:siteCodes) OR s.code IN (:siteCodes))
+                          AND ('#' IN (:warehouseCodes) OR w.code IN (:warehouseCodes))
+                        GROUP BY wl.code
+                    ) t
+                ) AS location ON TRUE
+            WHERE i.company_id = :cid
+                AND i.status = 1
+                AND ('#' IN (:itemCodes) OR i.code IN (:itemCodes))
+            ORDER BY i.code DESC
+            """, nativeQuery = true)
+    Stream<ItemWarehouseSuggestResponse> getItemSiteSuggestByCodes(
+            @Param("cid") Long cid,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
+            @Param("itemCodes") Set<String> itemCodes
+    );
+
+    @Query(value = """
+            SELECT i.id                                                    AS id,
+               i.pricing_method                                        AS pricingMethod,
+               c.account_id                                            AS accountId,
+               c.revenue_account                                       AS revenueAccount,
+               c.cogs_account                                          AS cogsAccount,
+               i.code                                                  AS code,
+               i.name                                                  AS name,
+               i.unit                                                  AS unit,
+               ct.item_type                                            AS itemType,
+               i.max_on_hand                                           AS maxOnHand,
+               i.min_on_hand                                           AS minOnHand,
+               ARRAY(
+                   SELECT e.from_unit
+                   FROM {h-schema}item_exchange e
+                   WHERE e.company_id = i.company_id
+                     AND e.item_id = i.id
+                     AND e.from_unit IS NOT NULL
+                   UNION
+                   SELECT i.unit
+               )                                                       AS exchanges,
+               warehouse.site                                          AS site, 
+               COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
+               COALESCE(location.location_availability, '{}'::jsonb)  AS locations,
+               (
+                   SELECT COALESCE(SUM(iw.available), 0)
+                   FROM {h-schema}item_warehouse iw
+                   WHERE iw.company_id = :cid
+                     AND iw.item_id = i.id
+                     AND (-1 IN (:siteIds) OR iw.site_id IN (:siteIds))
+                     AND (-1 IN (:warehouseIds) OR iw.warehouse_id IN (:warehouseIds))
+               )                                                       AS available
+            FROM {h-schema}item i
+                LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
+                LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.warehouse_id, t.available) AS warehouse_availability
+                    FROM (
+                        SELECT
+                            w.id AS warehouse_id,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        INNER JOIN {h-schema}warehouse w ON w.company_id = iw.company_id
+                            AND w.id = iw.warehouse_id
+                            AND w.status = 1
+                        WHERE iw.item_id = i.id
+                          AND iw.company_id = i.company_id
+                          AND iw.available > 0
+                          AND (-1 IN (:siteIds) OR iw.site_id IN (:siteIds))
+                          AND (-1 IN (:warehouseIds) OR w.id IN (:warehouseIds))
+                        GROUP BY w.id
+                    ) t
+                ) AS warehouse ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.location_id, t.available) AS location_availability
+                    FROM (
+                        SELECT
+                            wl.id AS location_id,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        INNER JOIN {h-schema}warehouse_location wl ON wl.company_id = iw.company_id
+                            AND wl.id = iw.location_id
+                            AND wl.warehouse_id = iw.warehouse_id
+                            AND wl.status = 1
+                        WHERE iw.item_id = i.id
+                          AND iw.company_id = i.company_id
+                          AND iw.available > 0
+                          AND (-1 IN (:siteIds) OR iw.site_id IN (:siteIds))
+                          AND (-1 IN (:warehouseIds) OR iw.warehouse_id IN (:warehouseIds))
+                        GROUP BY wl.id
+                    ) t
+                ) AS location ON TRUE
+            WHERE i.company_id = :cid
+                AND i.status = 1
+                AND (-1 IN (:itemIds) OR i.id IN (:itemIds))
+            ORDER BY i.code DESC
+            """, nativeQuery = true)
+    Stream<ItemWarehouseSuggestResponse> getItemSiteSuggestByIds(
+            @Param("cid") Long cid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemIds") Set<Long> itemIds
     );
 
     @Query(value = """
@@ -430,15 +662,19 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                ct.item_type                                            AS itemType,
                i.max_on_hand                                           AS maxOnHand,
                i.min_on_hand                                           AS minOnHand,
-               ARRAY(SELECT DISTINCT u FROM unnest(COALESCE(ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),ARRAY []::varchar[])|| ARRAY [i.unit]) AS t(u)) AS exchanges,
+               ARRAY(
+                   SELECT e.from_unit
+                   FROM {h-schema}item_exchange e
+                   WHERE e.company_id = i.company_id
+                     AND e.item_id = i.id
+                     AND e.from_unit IS NOT NULL
+                   UNION
+                   SELECT i.unit
+               ) AS exchanges,
                warehouse.site as site, 
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
                COALESCE(location.location_availability, '{}'::jsonb) AS locations
-            FROM {h-schema}item_warehouse wh
-                INNER JOIN {h-schema}item  i ON wh.company_id = i.company_id 
-                    AND wh.item_id = i.id
-                    AND i.status = 1
-                    AND wh.available > 0
+            FROM {h-schema}item i
                 LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
                 LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
                 LEFT JOIN LATERAL (
@@ -451,12 +687,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                             SUM(iw.available) AS available
                         FROM {h-schema}item_warehouse iw
                         INNER JOIN {h-schema}warehouse_location wl ON wl.company_id = iw.company_id 
-                            AND wl.code = iw.location_code
-                            AND wl.warehouse_code = iw.warehouse_code
+                            AND wl.id = iw.location_id
+                            AND wl.warehouse_id = iw.warehouse_id
                             AND wl.status = 1
                         WHERE iw.item_id = i.id
+                          AND iw.company_id = i.company_id
                           AND iw.available > 0
-                          AND iw.location_code IS NOT NULL
+                          AND iw.location_id IS NOT NULL
                         GROUP BY wl.id
                     ) t
                 ) AS location ON TRUE
@@ -470,39 +707,51 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                             SUM(iw.available) AS available
                         FROM {h-schema}item_warehouse iw
                         INNER JOIN {h-schema}warehouse w ON w.company_id = iw.company_id 
-                            AND w.code = iw.warehouse_code
+                            AND w.id = iw.warehouse_id
                             AND w.status = 1
                         WHERE iw.item_id = i.id
+                          AND iw.company_id = i.company_id
                           AND iw.available > 0
-                          AND iw.warehouse_code IS NOT NULL
+                          AND iw.warehouse_id IS NOT NULL
                         GROUP BY w.id
                     ) t
                 ) AS warehouse ON TRUE
-                LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
-            WHERE wh.company_id = :cid
+            WHERE i.company_id = :cid
                 AND i.status = 1
-                AND site_id= :siteId
+                AND EXISTS (
+                    SELECT 1
+                    FROM {h-schema}item_warehouse wh
+                    WHERE wh.company_id = i.company_id
+                      AND wh.item_id = i.id
+                      AND wh.available > 0
+                      AND (-1 = :siteId OR wh.site_id = :siteId)
+                      AND (-1 = :warehouseId OR wh.warehouse_id = :warehouseId)
+                )
                 AND """ + TRANSLATE_I + """
                 AND (-1 IN :itemIds OR i.id IN :itemIds)
-            GROUP BY    i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, 
-                        c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, 
-                        warehouse.site, warehouse.warehouse_availability, location.location_availability
             ORDER BY i.code DESC
             """,
             countQuery = """
                     SELECT COUNT(*)
-                    FROM {h-schema}item_warehouse wh 
-                        INNER JOIN {h-schema}item i ON wh.company_id = i.company_id AND wh.item_id = i.id AND i.status = 1
-                    WHERE wh.company_id = :cid 
+                    FROM {h-schema}item i
+                    WHERE i.company_id = :cid
                         AND i.status = 1
-                        AND wh.available > 0
-                        AND wh.site_id = :siteId 
+                        AND EXISTS (
+                            SELECT 1
+                            FROM {h-schema}item_warehouse wh
+                            WHERE wh.company_id = i.company_id
+                              AND wh.item_id = i.id
+                              AND wh.available > 0
+                              AND (-1 = :siteId OR wh.site_id = :siteId)
+                              AND (-1 = :warehouseId OR wh.warehouse_id = :warehouseId)
+                        )
                         AND """ + TRANSLATE_I + """
                         AND (-1 IN :itemIds OR i.id IN :itemIds)
                     """, nativeQuery = true)
     Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(
             @Param("cid") Long cid,
             @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
             @Param("itemIds") Set<Long> itemIds,
             @Param("keyword") String keyword,
             Pageable pageable

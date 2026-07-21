@@ -15,6 +15,8 @@ import java.util.List;
 @Repository
 public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance, Long> {
 
+    List<PricingPeriodBalance> findByCompanyIdAndPeriod(Long companyId, String period);
+
     List<PricingPeriodBalance> findByPricingConfigIdAndPeriodAndCompanyId(
             Long pricingConfigId,
             String period,
@@ -27,10 +29,10 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
         pb.pricingConfigId,
         pb.pricingMethod,
         pb.period,
-        pb.itemCode,
-        pb.siteCode,
-        pb.warehouseCode,
-        pb.lotCode,
+        item.code,
+        CASE WHEN pb.siteId = 0 THEN '0' ELSE site.code END,
+        CASE WHEN pb.warehouseId = 0 THEN '0' ELSE warehouse.code END,
+        lot.code,
         pb.unit,
         pb.openingQty,
         pb.openingAmount,
@@ -47,9 +49,13 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
         pb.transferOutAmount
     )
     FROM PricingPeriodBalance pb
+    JOIN Item item ON item.id = pb.itemId
+    LEFT JOIN Site site ON site.id = pb.siteId
+    LEFT JOIN Warehouse warehouse ON warehouse.id = pb.warehouseId
+    LEFT JOIN LotMaster lot ON lot.id = pb.lotId
     WHERE pb.companyId = :companyId
       AND pb.pricingRunId = :pricingRunId
-      AND COALESCE(:#{#filter.itemCode}, pb.itemCode) = pb.itemCode
+      AND COALESCE(:#{#filter.itemCode}, item.code) = item.code
     """)
     Page<PricingBalanceResponse> findByPricingRunIdAndCompanyId(
             @Param("pricingRunId") Long pricingRunId,

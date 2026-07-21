@@ -30,7 +30,6 @@ public class InvTransactionResponse {
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
-    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
@@ -40,11 +39,20 @@ public class InvTransactionResponse {
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
+    @Schema(description = "Internal site or branch ID of the inventory transaction")
+    Long siteId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
+    @Schema(description = "Internal warehouse ID of the inventory transaction")
+    Long warehouseId;
+
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
+
+    @Schema(description = "Internal warehouse-location ID; null when the transaction is recorded directly at warehouse level")
+    Long locationId;
 
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;
@@ -108,16 +116,27 @@ public class InvTransactionResponse {
     @Schema(description = "Lô hàng")
     List<PickItem> lot;
 
-    public static InvTransactionResponse of(InvTransaction invTransaction, List<InvAccounting> accounts, List<PickItem> items) {
+    public static InvTransactionResponse of(
+            InvTransaction invTransaction,
+            String itemCode,
+            String siteCode,
+            String warehouseCode,
+            String locationCode,
+            List<InvAccounting> accounts,
+            List<PickItem> items
+    ) {
         return InvTransactionResponse.builder()
                 .id(invTransaction.getId())
                 .code(invTransaction.getCode())
                 .invHeaderId(invTransaction.getInvHeaderId())
-                .itemId(null)
-                .itemCode(invTransaction.getItemCode())
-                .siteCode(invTransaction.getSiteCode())
-                .warehouseCode(invTransaction.getWarehouseCode())
-                .locationCode(invTransaction.getLocationCode())
+                .itemId(invTransaction.getItemId())
+                .itemCode(itemCode)
+                .siteId(invTransaction.getSiteId())
+                .siteCode(siteCode)
+                .warehouseId(invTransaction.getWarehouseId())
+                .warehouseCode(warehouseCode)
+                .locationId(invTransaction.getLocationId())
+                .locationCode(locationCode)
                 .locationPath(invTransaction.getLocationPath())
                 .locationType(invTransaction.getLocationType())
                 .quantity(invTransaction.getQuantity())

@@ -39,6 +39,7 @@ import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 public abstract class AbstractDocumentHandler implements DocumentHandler {
@@ -177,7 +178,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     @Override
     @Transactional
-    public void create(RequestContext context, List<InvHeaderDTO> headerDTOs) {
+    public void create(RequestContext context, List<InvHeaderDTO> headerDTOs, String action) {
         Set<Long> ids = new HashSet<>();
         Set<String> codes = new HashSet<>();
         Set<String> transCodes = new HashSet<>();
@@ -196,7 +197,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
         }
 
-        BasicInfoResponse resp = buildBasicInfoResponse(context, codes, transCodes, transactions);
+        BasicInfoResponse resp = buildBasicInfoResponse(context, codes, transCodes, transactions, action);
 
         DocumentResult result = processBuild(context, headerDTOs, resp);
 
@@ -349,9 +350,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             RequestContext context,
             Set<String> codes,
             Set<String> transCodes,
-            Collection<InvTransactionDTO> transactionDTOs
+            Collection<InvTransactionDTO> transactionDTOs,
+            String action
     ) {
-        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs);
+        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs, action);
     }
 
     private BasicInfoResponse buildBasicInfoResponse(
@@ -367,24 +369,27 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             transCodes.add(headerDTO.getTransCode());
         });
 
-        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs);
+        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs, "cancel");
     }
 
     private BasicInfoResponse baseBuilddBasicInfoResponse(
             RequestContext context,
             Set<String> codes,
             Set<String> transCodes,
-            Collection<InvTransactionDTO> transactionDTOs
+            Collection<InvTransactionDTO> transactionDTOs,
+            String action
     ) {
         if (ObjectUtils.isEmpty(codes) || ObjectUtils.isEmpty(transCodes)) {
             throw new BusinessException(ValidationCode.request_required);
         }
 
-        boolean exists = invHeaderRepo.existsAllByCompanyIdAndRefCodeInAndStatusIn(
-                context.getCompanyId(), codes, ApplicationConstants.ALLOW_STATUS
-        );
-        if (exists) {
-            throw new BusinessException(ValidationCode.inv_header_validate_exists_ref_code);
+        if(!"repost".equalsIgnoreCase(action)){
+            boolean exists = invHeaderRepo.existsAllByCompanyIdAndRefCodeInAndStatusIn(
+                    context.getCompanyId(), codes, ApplicationConstants.ALLOW_STATUS
+            );
+            if (exists) {
+                throw new BusinessException(ValidationCode.inv_header_validate_exists_ref_code);
+            }
         }
 
         Set<String> itemCodes = new HashSet<>();
@@ -419,14 +424,18 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 transactionDTOs.stream().collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
 
         // Thong tin tai khoan
-        Map<Long, List<AccountResponse>> accountGroupMap = getInvAccountingService()
-                .getAccountByTransactionIds(context, transactionIds)
-                .collect(Collectors.groupingBy(AccountResponse::getInvTransactionId));
+        Map<Long, List<AccountResponse>> accountGroupMap;
+        try (Stream<AccountResponse> stream = getInvAccountingService()
+                .getAccountByTransactionIds(context, transactionIds)) {
+            accountGroupMap = stream.collect(Collectors.groupingBy(AccountResponse::getInvTransactionId));
+        }
 
         // Thong tin giao dich Lo
-        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap = lotTransactionRepo
-                .findTransactionByLotCodes(context.getCompanyId(), lotCodes)
-                .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap;
+        try (Stream<LotTransactionDTO> stream = lotTransactionRepo
+                .findTransactionByLotCodes(context.getCompanyId(), lotCodes)) {
+            lotTransactionGroupMap = stream.collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        }
 
         // Thong tin ton kho
         Map<String, ItemWarehouseDTO> itemWarehouseMap = getItemWarehouseService()
@@ -759,10 +768,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             boolean isCompany,
             ItemSiteHistoryDTO dto
     ) {
-        // Group by unit + itemCode + siteCode
+        // Khóa xử lý tồn kho dùng ID; code chỉ dùng tại biên API.
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static String buildKeyItemSite(
@@ -771,8 +780,8 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     ) {
         // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static <T extends BaseTransactionDTO> String buildKeyItemSite(
@@ -781,27 +790,21 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     ) {
         // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId());
     }
 
     public static <T extends BaseTransactionDTO> String buildKeyItemWarehouse(T dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouse(ItemWarehouseDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId()
         );
     }
 

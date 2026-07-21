@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -36,10 +37,11 @@ public class ItemExchangeService {
 
     @Transactional
     public ItemExchange create(RequestContext context, ItemExchangeRequest request) {
-        validateUnique(context, request);
-        // Create a temporary Item object for the factory method
+        ItemDTO itemDTO = resolveItem(context, request)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
+        validateUnique(context, itemDTO.getId(), request);
         Item tempItem = new Item();
-        tempItem.setCode(request.getItemCode());
+        tempItem.setId(itemDTO.getId());
         ItemExchange entity = ItemExchange.of(context, tempItem, request);
 
         return itemExchangeRepo.save(entity);
@@ -49,11 +51,14 @@ public class ItemExchangeService {
     public ItemExchange update(RequestContext context, Long id, ItemExchangeRequest request) {
         ItemExchange existing = findById(context, id);
         // If changing unique tuple, ensure uniqueness
-        if (!existing.getItemCode().equals(request.getItemCode()) ||
+        ItemDTO itemDTO = resolveItem(context, request)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
+        if (!existing.getItemId().equals(itemDTO.getId()) ||
                 !existing.getFromUnit().equals(request.getFromUnit()) ||
                 !existing.getToUnit().equals(request.getToUnit())) {
-            validateUnique(context, request);
+            validateUnique(context, itemDTO.getId(), request);
         }
+        existing.setItemId(itemDTO.getId());
         existing.updateFrom(context, request);
         return itemExchangeRepo.save(existing);
     }
@@ -74,7 +79,49 @@ public class ItemExchangeService {
 
     @Transactional(readOnly = true)
     public List<ItemExchange> listActiveByItem(RequestContext context, String itemCode) {
-        return itemExchangeRepo.findActiveByItem(context.getCompanyId(), itemCode);
+        Optional<ItemDTO> item = getItemWithExchanges(context, itemCode);
+        return item.map(itemDTO -> itemExchangeRepo.findByCompanyIdAndItemId(
+                context.getCompanyId(), itemDTO.getId())).orElseGet(List::of);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemExchangeDTO> findByItemIds(RequestContext context, Set<Long> itemIds) {
+        if (ObjectUtils.isEmpty(itemIds)) {
+            return Collections.emptyList();
+        }
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), itemIds)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, List<ItemExchangeDTO>> findMapByItemIds(RequestContext context, Set<Long> itemIds) {
+        if (ObjectUtils.isEmpty(itemIds)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), itemIds)) {
+            return stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemExchangeDTO> findByItemCodes(RequestContext context, Set<String> itemCodes) {
+        if (ObjectUtils.isEmpty(itemCodes)) {
+            return Collections.emptyList();
+        }
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), itemCodes)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, List<ItemExchangeDTO>> findMapByItemCodes(RequestContext context, Set<String> itemCodes) {
+        if (ObjectUtils.isEmpty(itemCodes)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), itemCodes)) {
+            return stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+        }
     }
 
     /**
@@ -83,6 +130,19 @@ public class ItemExchangeService {
     @Transactional(readOnly = true)
     public Optional<ItemDTO> getItemWithExchanges(RequestContext context, Long itemId) {
         return itemClient.getById(context, itemId);
+    }
+
+    private Optional<ItemDTO> resolveItem(
+            RequestContext context,
+            ItemExchangeRequest request
+    ) {
+        if (ObjectUtils.isNotEmpty(request.getItemId())) {
+            return getItemWithExchanges(context, request.getItemId());
+        }
+        if (ObjectUtils.isNotEmpty(request.getItemCode())) {
+            return getItemWithExchanges(context, request.getItemCode());
+        }
+        return Optional.empty();
     }
 
     @Transactional(readOnly = true)
@@ -99,7 +159,7 @@ public class ItemExchangeService {
     public BigDecimal calculateBaseQuantity(RequestContext context, InvTransaction invTransaction) {
         try {
             // Lấy thông tin item để xác định đơn vị cơ sở
-            Optional<ItemDTO> itemOpt = getItemWithExchanges(context, invTransaction.getItemCode());
+            Optional<ItemDTO> itemOpt = getItemWithExchanges(context, invTransaction.getItemId());
             if (itemOpt.isEmpty()) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             }
@@ -112,7 +172,7 @@ public class ItemExchangeService {
             if (!Objects.equals(transactionUnit, baseUnit)) {
                 BigDecimal convertedQuantity = convertQuantity(
                         context,
-                        invTransaction.getItemCode(),
+                        itemDTO.getCode(),
                         transactionUnit,
                         baseUnit,
                         invTransaction.getQuantity()
@@ -131,7 +191,7 @@ public class ItemExchangeService {
             return invTransaction.getQuantity();
 
         } catch (Exception e) {
-            log.error("Error calculating base quantity for item {}: {}", invTransaction.getItemCode(), e.getMessage(), e);
+            log.error("Error calculating base quantity for itemId {}: {}", invTransaction.getItemId(), e.getMessage(), e);
             throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
                     "Failed to calculate base quantity: " + e.getMessage());
         }
@@ -171,7 +231,7 @@ public class ItemExchangeService {
             return quantity;
         }
 
-        if (fromUnit.equals(baseUnit)) {
+        if (isSameUnit(fromUnit, baseUnit)) {
             return quantity;
         }
 
@@ -184,7 +244,7 @@ public class ItemExchangeService {
             return BigDecimal.ZERO;
         }
 
-        if (fromUnit.equals(toUnit)) {
+        if (isSameUnit(fromUnit, toUnit)) {
             return quantity;
         }
 
@@ -199,12 +259,31 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
+    public BigDecimal convertQuantity(RequestContext context, Long itemId, String fromUnit, String toUnit, BigDecimal quantity) {
+        if (quantity == null || quantity.compareTo(BigDecimal.ZERO) <= 0 || isSameUnit(fromUnit, toUnit)) {
+            return quantity == null ? BigDecimal.ZERO : quantity;
+        }
+        ItemDTO itemDTO = getItemWithExchanges(context, itemId)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
+        return convertQuantityCore(itemId, fromUnit, toUnit, quantity, itemDTO);
+    }
+
+    @Transactional(readOnly = true)
     public BigDecimal convertQuantity(RequestContext context,
                                       String itemCode,
                                       String fromUnit,
                                       String toUnit,
                                       BigDecimal quantity,
                                       ItemDTO itemDTO) {
+        return convertQuantityCore(itemCode, fromUnit, toUnit, quantity, itemDTO);
+    }
+
+    private BigDecimal convertQuantityCore(
+            Object itemReference,
+            String fromUnit,
+            String toUnit,
+            BigDecimal quantity,
+            ItemDTO itemDTO) {
         if (quantity == null || quantity.compareTo(BigDecimal.ZERO) <= 0) {
             return BigDecimal.ZERO;
         }
@@ -214,7 +293,7 @@ public class ItemExchangeService {
         }
 
         if (itemDTO == null || itemDTO.getExchanges() == null) {
-            log.warn("itemDTO/exchanges is null for item: {}", itemCode);
+            log.warn("itemDTO/exchanges is null for item: {}", itemReference);
             return quantity;
         }
 
@@ -277,7 +356,7 @@ public class ItemExchangeService {
             }
         }
 
-        log.warn("No conversion rate found for item {} from {} to {}", itemCode, fromUnit, toUnit);
+        log.warn("No conversion rate found for item {} from {} to {}", itemReference, fromUnit, toUnit);
         return quantity;
     }
 
@@ -313,8 +392,8 @@ public class ItemExchangeService {
         return units;
     }
 
-    private void validateUnique(RequestContext context, ItemExchangeRequest request) {
-        itemExchangeRepo.findByUnique(context.getCompanyId(), request.getItemCode(),
+    private void validateUnique(RequestContext context, Long itemId, ItemExchangeRequest request) {
+        itemExchangeRepo.findByUnique(context.getCompanyId(), itemId,
                         request.getFromUnit(), request.getToUnit())
                 .ifPresent(e -> {
                     throw new RuntimeException("Item exchange already exists for item, fromUnit and toUnit");
@@ -448,6 +527,13 @@ public class ItemExchangeService {
     @Transactional(readOnly = true)
     public Map<String, BigDecimal> convertToAllUnits(RequestContext context, String itemCode, BigDecimal quantity) {
         return convertToAllUnits(context, itemCode, quantity, null);
+    }
+
+    private boolean isSameUnit(String u1, String u2) {
+        if (u1 == null || u2 == null) {
+            return false;
+        }
+        return u1.strip().equalsIgnoreCase(u2.strip());
     }
 
     public Map<String, BigDecimal> convertQuantities(ItemDTO dto, BigDecimal quantity) {

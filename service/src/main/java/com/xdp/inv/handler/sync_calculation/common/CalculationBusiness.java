@@ -1,7 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.ItemSite;
-import com.xdp.inv.service.SyncInvoiceService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -111,7 +110,7 @@ public class CalculationBusiness {
 
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteCode, itemKey.itemCode, itemKey.unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GR");
 
@@ -204,7 +203,7 @@ public class CalculationBusiness {
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
 
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteCode, itemKey.itemCode, itemKey.unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GI");
 
@@ -304,7 +303,7 @@ public class CalculationBusiness {
 
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteCode, itemKey.itemCode, itemKey.unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> ADJUST, TYPE: " + increase);
 
@@ -396,13 +395,19 @@ public class CalculationBusiness {
             List<ItemSiteHistoryDTO> histories,
             BigDecimal transactionUnitCost
     ) {
+        String documentReference = ObjectUtils.isNotEmpty(invHeaderDTO.getCode())
+                ? invHeaderDTO.getCode()
+                : ObjectUtils.isNotEmpty(invHeaderDTO.getDocumentNo())
+                    ? invHeaderDTO.getDocumentNo()
+                    : String.valueOf(invHeaderDTO.getId());
+
         // SOURCE: giam
         processItemSite(
                 context,
                 convertItemKey(sourceItemSiteKey),
                 invHeaderDTO,
                 totalSourceAvailableByMap,
-                "---> CREATE FROM TRANSACTION ---> TRANSFER SOURCE",
+                "Điều chuyển xuất theo phiếu " + documentReference,
                 false,
                 itemSiteDTOByMap,
                 histories
@@ -412,29 +417,29 @@ public class CalculationBusiness {
         ItemSiteKey sourceKey = convertItemKey(sourceItemSiteKey);
         ItemSiteKey targetKey = convertItemKey(targetItemSiteKey);
 
-        boolean isDifferentSite = !Objects.equals(sourceKey.siteCode, targetKey.siteCode);
+        boolean isDifferentPricingBucket = !Objects.equals(sourceKey, targetKey);
 
-        if (isDifferentSite) {
-            // Recalculate average cost for target site
+        if (isDifferentPricingBucket) {
+            // Only the receiving pricing bucket recalculates average cost.
             processItemSiteWithCostRecalculation(
                     context,
                     targetKey,
                     invHeaderDTO,
                     totalTargetAvailableByMap,
-                    "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET WITH RECALC",
+                    "Điều chuyển nhập và tính lại giá theo phiếu " + documentReference,
                     itemSiteDTOByMap,
                     histories,
                     sourceKey,
                     transactionUnitCost
             );
         } else {
-            // Same site, just increase available quantity
+            // Same pricing bucket: transfer only changes storage quantity.
             processItemSite(
                     context,
                     targetKey,
                     invHeaderDTO,
                     totalTargetAvailableByMap,
-                    "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET",
+                    "Điều chuyển nhập theo phiếu " + documentReference,
                     true,
                     itemSiteDTOByMap,
                     histories
@@ -478,7 +483,7 @@ public class CalculationBusiness {
         Map<String, Object> oldData = new HashMap<>();
 
         if (ObjectUtils.isEmpty(targetSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, targetKey.siteCode, targetKey.itemCode, targetKey.unit);
+            ItemSite itemSite = ItemSite.of(context, targetKey.siteId, targetKey.itemId, targetKey.unit);
             targetSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             targetSiteDTO.setDescription(description);
             targetSiteDTO.setAvailable(newAvailable);
@@ -535,7 +540,7 @@ public class CalculationBusiness {
                 : quantity.negate();
 
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteCode, itemKey.itemCode, itemKey.unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription(description);
             itemSiteDTO.setAvailable(newAvailable);
@@ -579,24 +584,22 @@ public class CalculationBusiness {
             List<LotMasterDTO> lotMasterDTOs,
             InvHeaderDTO invHeaderDTO,
             String itemWarehouseKey,
-            boolean isSync,
+            boolean isSourceOther,
             List<LotHistoryDTO> processLotHistories,
-            Map<String, String> pricingMethodItemByMap,
+            Map<Long, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
     ) {
-        BigDecimal remainQty = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal requestedQty = Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO);
+        BigDecimal remainQty = requestedQty;
+        String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
 
-        String unit = pricingMethodItemByMap.get(dto.getItemCode());
-        boolean isLot = Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), unit);
+        List<LotMasterDTO> candidateLots = resolveCandidateLots(
+                dto, lotMasterDTOs, pricingMethod, isSourceOther
+        );
 
-        for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
+        for (LotMasterDTO lotMasterDTO : candidateLots) {
             if (remainQty.compareTo(BigDecimal.ZERO) <= 0) {
                 break;
-            }
-
-            // Phuong phap dich danh
-            if (!isSync && isLot && !Objects.equals(lotMasterDTO.getCode(), dto.getLotCode())) {
-                continue;
             }
 
             BigDecimal available = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(BigDecimal.ZERO);
@@ -644,87 +647,145 @@ public class CalculationBusiness {
         }
 
         if (remainQty.compareTo(BigDecimal.ZERO) > 0) {
-            throw new BusinessException("1997", "Không đủ tồn kho cho itemWarehouseKey: " + itemWarehouseKey);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability_detail,
+                    itemWarehouseKey,
+                    dto.getLotId(),
+                    requestedQty,
+                    remainQty
+            );
         }
     }
 
+    private static List<LotMasterDTO> resolveCandidateLots(
+            LotTransactionDTO dto,
+            List<LotMasterDTO> lotMasterDTOs,
+            String pricingMethod,
+            boolean isSourceOther
+    ) {
+        List<LotMasterDTO> lots = Optional.ofNullable(lotMasterDTOs)
+                .orElse(Collections.emptyList());
+
+        // LotTransaction da duoc gan lotId sau khi phan bo. Buoc phe duyet chi tru dung lot nay.
+        if (dto.getLotId() != null) {
+            return lots.stream()
+                    .filter(lot -> Objects.equals(lot.getId(), dto.getLotId()))
+                    .toList();
+        }
+
+        // Luong sync chua co lotId duoc phep phan bo tren cac lot cung itemWarehouseKey.
+        if (isSourceOther) {
+            return lots;
+        }
+
+        if (Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), pricingMethod)) {
+            return Collections.emptyList();
+        }
+
+        List<LotMasterDTO> candidates = new ArrayList<>(lots);
+        Comparator<Instant> dateComparator = Comparator.nullsLast(Comparator.naturalOrder());
+        Comparator<LotMasterDTO> fifoComparator = Comparator
+                .comparing(LotMasterDTO::getReceiverDate, dateComparator)
+                .thenComparing(LotMasterDTO::getCreateDate, dateComparator)
+                .thenComparing(LotMasterDTO::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+
+        if (Objects.equals(ApplicationConstants.PricingMethod.LIFO.name(), pricingMethod)) {
+            Comparator<Instant> reverseDateComparator = Comparator.nullsLast(Comparator.reverseOrder());
+            candidates.sort(
+                    Comparator.comparing(LotMasterDTO::getReceiverDate, reverseDateComparator)
+                            .thenComparing(LotMasterDTO::getCreateDate, reverseDateComparator)
+                            .thenComparing(LotMasterDTO::getId, Comparator.nullsLast(Comparator.reverseOrder()))
+            );
+        } else if (Objects.equals(ApplicationConstants.PricingMethod.FEFO.name(), pricingMethod)) {
+            candidates.sort(
+                    Comparator.comparing(LotMasterDTO::getExpiredDate, dateComparator)
+                            .thenComparing(fifoComparator)
+            );
+        } else {
+            // FIFO va AVERAGE deu dung thu tu on dinh khi request khong chi dinh lotId.
+            candidates.sort(fifoComparator);
+        }
+
+        return candidates;
+    }
+
     public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto) {
-        // Group by unit + itemCode + siteCode
+        // Khóa nội bộ dùng ID; code chỉ phục vụ API/hiển thị.
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto, boolean transfer) {
         String unit = dto.getUnit();
-        String itemId = dto.getItemCode();
-        String siteId = dto.getSiteCode();
+        Long itemId = dto.getItemId();
+        Long siteId = dto.getSiteId();
 
         if (transfer) {
             unit = dto.getLotTransactionTransferDTO().getUnit();
-            siteId = dto.getLotTransactionTransferDTO().getSiteCode();
+            siteId = dto.getLotTransactionTransferDTO().getSiteId();
         }
 
-        // Group by unit + itemCode + siteCode
+        // Group by unit + itemId + siteId
         return isCompany
-                ? StringUtils.buildMultiKey(unit, itemId, "0")
+                ? StringUtils.buildMultiKey(unit, itemId, 0L)
                 : StringUtils.buildMultiKey(unit, itemId, siteId);
     }
 
     public static String buildKeyItemSite(boolean isCompany, InvTransactionDTO dto) {
-        // Group by unit + itemCode + siteCode
+        // Group by unit + itemId + siteId
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {
-        // Group by unit + itemCode + siteCode
+        // Group by unit + itemId + siteId
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static String buildKeyItemWarehouse(LotMasterDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouse(LotTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouseSource(LotTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyItemWarehouseTarget(
             LotTransactionDTO dto,
-            LotTransactionTransferDTO transferDTO) {
-
+            LotTransactionTransferDTO transferDTO
+    ) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemCode(),
-                transferDTO.getSiteCode(),
-                transferDTO.getWarehouseCode(),
-                transferDTO.getLocationCode()
+                dto.getItemId(),
+                transferDTO.getSiteId(),
+                transferDTO.getWarehouseId(),
+                transferDTO.getLocationId()
         );
     }
 
@@ -732,61 +793,49 @@ public class CalculationBusiness {
         return StringUtils.buildKey(
                 dto.getId(),
                 dto.getUnit(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
     public static String buildKeyLotTransaction(LotTransactionDTO dto) {
         return StringUtils.buildKey(
-                dto.getLotCode(),
+                dto.getLotId(),
                 dto.getUnitBase(),
-                dto.getItemCode(),
-                dto.getSiteCode(),
-                dto.getWarehouseCode(),
-                dto.getLocationCode()
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
         );
     }
 
-    /*public static String buildKeyLotTransaction(
-            LotTransactionDTO dto,
-            LotTransactionTransferDTO transferDTO
-    ) {
-        return StringUtils.buildKey(
-                dto.getLotCode(),
-                dto.getUnitBase(),
-                dto.getItemCode(),
-                transferDTO.getSiteCode(),
-                transferDTO.getWarehouseCode(),
-                transferDTO.getLocationCode()
-        );
-    }*/
-
     public static ItemSiteKey convertItemKey(String itemSiteKey) {
-        String[] parts = StringUtils.splitKey(itemSiteKey, 3);
+        try {
+            String[] parts = StringUtils.splitKey(itemSiteKey, 3);
 
-        if (ObjectUtils.isEmpty(parts) || parts.length != 3) {
-            throw new IllegalArgumentException("Invalid itemSiteKey: " + itemSiteKey);
+            if (ObjectUtils.isEmpty(parts) || parts.length != 3) {
+                throw new IllegalArgumentException("Invalid itemSiteKey: " + itemSiteKey);
+            }
+
+            String unit = parts[0];
+            Long itemId = Long.valueOf(parts[1]);
+            Long siteId = "NULL".equalsIgnoreCase(parts[2]) ? 0L : Long.parseLong(parts[2]);
+
+            return new ItemSiteKey(unit, itemId, siteId);
+        } catch (Exception e) {
+            throw new BusinessException("Failed to convert itemSiteKey: " + itemSiteKey, e);
         }
-
-        String unit = parts[0];
-        String itemCode = parts[1];
-        String siteCode = "NULL".equalsIgnoreCase(parts[2])
-                ? StringUtils.EMPTY
-                : parts[2];
-
-        return new ItemSiteKey(unit, itemCode, siteCode);
     }
 
     public record ItemSiteKey(
             String unit,
-            String itemCode,
-            String siteCode
+            Long itemId,
+            Long siteId
     ) {
         public String toKey() {
-            return StringUtils.buildMultiKey(unit, String.valueOf(itemCode), ObjectUtils.isEmpty(siteCode) ? StringUtils.EMPTY : siteCode);
+            return StringUtils.buildMultiKey(unit, String.valueOf(itemId), siteId == null ? 0L : siteId);
         }
     }
 

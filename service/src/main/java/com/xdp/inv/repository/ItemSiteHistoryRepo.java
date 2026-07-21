@@ -16,7 +16,7 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
-                    ish.id, ish.itemSiteId, ish.siteCode, ish.itemCode, ish.invHeaderId,
+                    ish.id, ish.itemSiteId, ish.siteId, ish.itemId, site.code, item.code, ish.invHeaderId,
                     ish.type, ish.unit, ish.quantity, ish.available, ish.lastCost,
                     ish.averageCost, ish.standardCost, ish.week, ish.action, ish.command,
                     ish.transactionIds, ish.oldData,
@@ -24,10 +24,12 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
                     ish.updateBy, ish.version, ish.status
                 )
                 FROM ItemSiteHistory ish
+                JOIN Site site ON site.id = ish.siteId
+                JOIN Item item ON item.id = ish.itemId
                 WHERE ish.companyId = :cid
                   AND ish.status = 1
-                  AND ('#' IN :siteCodes OR ish.siteCode IN :siteCodes)
-                  AND ish.itemCode IN :itemCodes
+                  AND ('#' IN :siteCodes OR site.code IN :siteCodes)
+                  AND item.code IN :itemCodes
             """)
     Stream<ItemSiteHistoryDTO> getItemSiteHistoryDTOsBy(
             Long cid,
@@ -37,7 +39,7 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
-                        ish.id, ish.itemSiteId, ish.siteCode, ish.itemCode, ish.invHeaderId,
+                        ish.id, ish.itemSiteId, ish.siteId, ish.itemId, site.code, item.code, ish.invHeaderId,
                         ish.type, ish.unit, ish.quantity, ish.available, ish.lastCost,
                         ish.averageCost, ish.standardCost, ish.week, ish.action, ish.command,
                         ish.transactionIds, ish.oldData,
@@ -45,6 +47,8 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
                         ish.updateBy, ish.version, ish.status
                 )
                 FROM ItemSiteHistory ish
+                JOIN Site site ON site.id = ish.siteId
+                JOIN Item item ON item.id = ish.itemId
                 WHERE ish.companyId = :cid
                   AND ish.status = 1
                   AND ish.invHeaderId IN (

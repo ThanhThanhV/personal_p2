@@ -4,6 +4,9 @@ import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
+import com.xdp.inv.service.PackagingResolverService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -35,6 +38,14 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
     protected InvAccountingService invAccountingService() {
         return StaticContextAccessor.getBean(InvAccountingService.class);
+    }
+
+    protected PackagingResolverService packagingResolverService() {
+        return StaticContextAccessor.getBean(PackagingResolverService.class);
+    }
+
+    protected EntityReferenceResolver entityReferenceResolver() {
+        return StaticContextAccessor.getBean(EntityReferenceResolver.class);
     }
 
     @Override
@@ -78,53 +89,20 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
 
-        String warehouseCode = null;
-        WarehouseLocationDTO location = null;
-        if (ObjectUtils.isEmpty(locationCode)) {
-            handleInfoMessages(showError, infoMessages, checkId, "location",
-                    ApplicationConstants.ValidationCode.warehouse_location_validate_required);
-        } else {
-            location = refResponse.getWarehouseLocationDTOMap().get(locationCode);
-            if (ObjectUtils.isNotEmpty(location)) {
-                warehouseCode = location.getWarehouseCode();
-                if (location.getLevel() != null && location.getLevel() > 0) {
-                    if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                        handleInfoMessages(showError, infoMessages, checkId, "location",
-                                ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
-                    }
-                }
-                record.setLocationType(location.getType());
-                record.setLocationCode(location.getCode());
-            } else {
-                handleInfoMessages(showError, infoMessages, checkId, "location",
-                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-            }
-            record.setWarehouseCode(warehouseCode);
+        ApplicationConstants.ValidationCode packagingError =
+                packagingResolverService().resolve(context, header.getTransaction(), record);
+        if (packagingError != null) {
+            handleInfoMessages(showError, infoMessages, checkId, "itemPackagingId", packagingError);
+            return;
         }
 
-        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
-            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
-                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-        } else {
-            record.setWarehouseCode(warehouseDTO.getCode());
+        // Resolve siteCode
+        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteCode());
+        if (siteDTO != null) {
+            record.setSiteCode(siteDTO.getCode());
         }
-
-        configWarehouse = warehouseDTO.getMaxLocationType();
-
-        if (ObjectUtils.isNotEmpty(configWarehouse) && location != null) {
-            String targetType = location.getType();
-            boolean isSameLocation = Objects.equals(location.getCode(), warehouseCode);
-            String field = isSameLocation ? "warehouse" : "location";
-
-            if (!configWarehouse.equalsIgnoreCase(targetType)) {
-                handleInfoMessages(
-                        showError, infoMessages, checkId, field,
-                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,
-                        configWarehouse
-                );
-            }
-        }
+        ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
+        entityReferenceResolver().resolve(record, refResponse);
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {

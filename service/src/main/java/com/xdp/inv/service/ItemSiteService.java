@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -85,23 +86,51 @@ public class ItemSiteService {
                      itemSiteRepo.getItemSitesBy(cid, siteCodes, itemCodes)) {
 
             return s.collect(Collectors.toMap(
-                    i -> buildKey(isCompany, i.getItemCode(), i.getSiteCode()),
+                    i -> buildKey(isCompany, i.getItemId(), i.getSiteId()),
                     Function.identity(),
                     (a, b) -> a
             ));
         }
     }
 
-    private String buildKey(boolean isCompany, ItemSiteDTO dto) {
-        return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), "COMPANY")
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+    public Map<String, ItemSite> loadItemSiteMapByIds(
+            Long cid,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            boolean isCompany
+    ) {
+        try (Stream<ItemSite> stream = itemSiteRepo.findByCompanyIdAndItemIdInAndSiteIdIn(
+                cid, itemIds, siteIds)) {
+            return stream.collect(Collectors.toMap(
+                    itemSite -> buildKey(isCompany, itemSite.getItemId(), itemSite.getSiteId()),
+                    Function.identity(),
+                    (oldValue, newValue) -> oldValue
+            ));
+        }
     }
 
-    public String buildKey(boolean isCompany, String itemCode, String siteCode) {
+    @Transactional(readOnly = true)
+    public Map<String, ItemSiteDTO> getItemSiteDTOByIdsMap(
+            RequestContext context,
+            Set<Long> siteIds, Set<Long> itemIds
+    ) {
+        boolean isCompany = configService.isCompany(context);
+        Set<Long> findSiteIds = isCompany ? Set.of(0L) : siteIds;
+        try (Stream<ItemSite> stream = itemSiteRepo.findByCompanyIdAndItemIdInAndSiteIdIn(
+                context.getCompanyId(), itemIds, findSiteIds)) {
+            return stream.map(entity -> MapperUtils.copy(entity, new ItemSiteDTO()))
+                    .collect(Collectors.toMap(
+                            dto -> buildKey(isCompany, dto),
+                            Function.identity(),
+                            (oldValue, newValue) -> oldValue
+                    ));
+        }
+    }
+
+    private String buildKey(boolean isCompany, ItemSiteDTO dto) {
         return isCompany
-                ? StringUtils.buildMultiKey(itemCode, "COMPANY")
-                : StringUtils.buildMultiKey(itemCode, siteCode);
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public String buildKey(boolean isCompany, Long itemId, Long siteId) {

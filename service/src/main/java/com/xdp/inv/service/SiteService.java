@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -80,7 +81,7 @@ public class SiteService {
 
         Site saveSite = repo.save(site);
         // Luu du lieu Thanh vien tham gia
-        involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), site.getCode(), dto));
+        involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), dto));
         // Send event notification
         sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
 
@@ -203,7 +204,10 @@ public class SiteService {
             return results;
         }
 
-        List<SiteDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
+        List<SiteDTO> missDTOs;
+        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds))) {
+            missDTOs = stream.toList();
+        }
         siteClient.putCache(context, missDTOs);
         results.addAll(missDTOs);
         return results;
@@ -211,7 +215,42 @@ public class SiteService {
 
     @Transactional(readOnly = true)
     public List<SiteDTO> findByCodes(RequestContext context, Set<String> codes) {
-        return repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyList();
+        }
+        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, SiteDTO> findMapByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<SiteDTO> stream = repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            return stream.collect(Collectors.toMap(SiteDTO::getCode, Function.identity(), (existing, replacement) -> existing));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<SiteDTO> findByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, SiteDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            return stream.collect(Collectors.toMap(SiteDTO::getId, Function.identity(), (existing, replacement) -> existing));
+        }
     }
 
     @Transactional(readOnly = true)
@@ -296,19 +335,17 @@ public class SiteService {
 
     @Transactional
     public void syncFromMasterData(RequestContext context, SiteDTO siteDTO) {
-        if (siteDTO.getId() == null) {
-            siteDTO.setId(SnowflakeId.getInstance().nextId());
-        }
-        Optional<Site> site = repo.findByCompanyIdAndId(context.getCompanyId(), siteDTO.getId());
-        if (site.isPresent()) {
-            site.get().updateSyncMD(context, siteDTO);
-        } else {
-            site = Optional.of(Site.syncFromMD(context, siteDTO));
-        }
-        repo.save(site.get());
+        // Lookup theo code (natural key SAP) — id snowflake md-service ≠ scm-inv nên không dùng id để match
+        Site site = repo.findByCompanyIdAndCode(context.getCompanyId(), siteDTO.getCode())
+                .map(existing -> {
+                    existing.updateSyncMD(context, siteDTO);
+                    return existing;
+                })
+                .orElseGet(() -> Site.syncFromMD(context, siteDTO));
+        repo.save(site);
 
         // Put vao cache
-        siteClient.putCache(context, List.of(site.get().toDTO()));
+        siteClient.putCache(context, List.of(site.toDTO()));
     }
 
     public static Map<String, Object> normalizeWarehouseConfig(Site site) {

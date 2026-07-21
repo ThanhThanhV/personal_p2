@@ -6,10 +6,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -34,7 +31,8 @@ public class ItemExchange extends PersistableEntity<Long> {
     // @IdSnowflake
     Long id;
 
-    String itemCode;
+    @Column(nullable = false)
+    Long itemId;
 
     Long companyId;
 
@@ -59,16 +57,15 @@ public class ItemExchange extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .itemCode(item.getCode())
+                .itemId(item.getId())
                 .rate(request.getRate())
                 .fromUnit(request.getFromUnit())
                 .toUnit(request.getToUnit())
-                .lock(false)
+                .lock(request.getLock() != null ? request.getLock() : false)
                 .build();
     }
 
     public void updateFrom(RequestContext context, ItemExchangeRequest request) {
-        this.setItemCode(request.getItemCode());
         this.setFromUnit(request.getFromUnit());
         this.setToUnit(request.getToUnit());
         this.setRate(request.getRate());

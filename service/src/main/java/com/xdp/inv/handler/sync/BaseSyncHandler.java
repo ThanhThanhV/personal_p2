@@ -19,9 +19,13 @@ import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
@@ -36,6 +40,7 @@ import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static com.xdp.inv.utils.ValidateUtils.addMessage;
 
@@ -66,6 +71,12 @@ public abstract class BaseSyncHandler implements SyncHandler {
 
     @Autowired
     protected ItemClient itemClient;
+
+    @Autowired
+    protected SiteClient siteClient;
+
+    @Autowired
+    protected WarehouseClient warehouseClient;
 
     @Autowired
     protected InvAccountingService invAccountingService;
@@ -110,7 +121,11 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
-        integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        try {
+            integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        } catch (Exception e) {
+            log.error("---> BaseSyncHandler.syncErpGL() ---> Error syncing ERP GL: {}", e.getMessage(), e);
+        }
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
@@ -144,7 +159,6 @@ public abstract class BaseSyncHandler implements SyncHandler {
         transaction.setId(SnowflakeId.getInstance().nextId());
         transaction.setCode(null);
         transaction.setInvHeaderId(header.getId());
-        transaction.setLocationCode(Optional.ofNullable(transaction.getLocationCode()).orElse(transaction.getWarehouseCode()));
         transaction.setTransDate(header.getTransDate());
 
         transaction.setCreateDate(context.getRequestTime());
@@ -161,6 +175,46 @@ public abstract class BaseSyncHandler implements SyncHandler {
                 .orElse(BigDecimal.ZERO);
 
         transaction.setTotalAmount(quantity.multiply(unitCost));
+    }
+
+    protected void validateTransactionIds(RequestContext context, List<InvTransactionDTO> transactions) {
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        for (InvTransactionDTO transaction : transactions) {
+            if (transaction.getItemId() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_transaction_validate_not_blank_item_id);
+            }
+            if (transaction.getSiteId() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_transaction_validate_not_blank_site_id);
+            }
+            if (transaction.getWarehouseId() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_transaction_validate_not_blank_warehouse_id);
+            }
+            siteIds.add(transaction.getSiteId());
+            warehouseIds.add(transaction.getWarehouseId());
+        }
+
+        Map<Long, SiteDTO> sites = siteClient.getMapByID(context, siteIds);
+        Map<Long, WarehouseDTO> warehouses = warehouseClient.getMapByID(context, warehouseIds);
+
+        for (InvTransactionDTO transaction : transactions) {
+            SiteDTO site = sites.get(transaction.getSiteId());
+            if (site == null || !Objects.equals(site.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.site_validate_not_found_id);
+            }
+            WarehouseDTO warehouse = warehouses.get(transaction.getWarehouseId());
+            if (warehouse == null || !Objects.equals(warehouse.getStatus(), ApplicationConstants.ENTITY_ACTIVE)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_validate_not_found_id);
+            }
+            if (!Objects.equals(warehouse.getSiteId(), transaction.getSiteId())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
+            }
+
+            // Always enrich codes from the validated master data. Incoming codes may be
+            // missing or stale, while the IDs are the authoritative references.
+            transaction.setSiteCode(site.getCode());
+            transaction.setWarehouseCode(warehouse.getCode());
+        }
     }
 
     private String getApplication(String transType) {

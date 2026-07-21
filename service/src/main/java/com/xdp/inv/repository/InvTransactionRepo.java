@@ -26,17 +26,20 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     List<InvTransaction> findByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
 
-    List<InvTransaction> findByCompanyIdAndItemCode(Long cid, String itemCode);
+    @Query("SELECT trans FROM InvTransaction trans JOIN Item item ON item.id = trans.itemId WHERE trans.companyId = :cid AND item.code = :itemCode")
+    List<InvTransaction> findByCompanyIdAndItemCode(@Param("cid") Long cid, @Param("itemCode") String itemCode);
 
     List<InvTransaction> findByCompanyIdAndState(Long cid, String state);
 
+    List<InvTransaction> findByCompanyIdAndInvHeaderIdIn(Long cid, Set<Long> invHeaderIds);
+
     Stream<InvTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
-    @Query("SELECT i FROM InvTransaction i" +
-            "    WHERE i.companyId = :companyId " +
-            "       AND (i.itemCode LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
-            "       AND (-1 = :status OR i.status = :status) " +
-            "    ORDER BY i.createDate DESC ")
+    @Query("SELECT trans FROM InvTransaction trans JOIN Item item ON item.id = trans.itemId" +
+            "    WHERE trans.companyId = :companyId " +
+            "       AND (item.code LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
+            "       AND (-1 = :status OR trans.status = :status) " +
+            "    ORDER BY trans.createDate DESC ")
     Page<InvTransaction> findByCompanyId(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
@@ -53,21 +56,33 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.refId AS refId,
                     trans.refCode AS refCode,
                     trans.invHeaderId AS invHeaderId,
+                    trans.itemId AS itemId,
                     i.name AS itemName,
                     i.code AS itemCode,
                     i.pricingMethod AS itemPricingMethod,
-                    trans.siteCode AS siteCode,
-                    trans.warehouseCode AS warehouseCode,
-                    trans.locationCode AS locationCode,
+                    trans.siteId AS siteId,
+                    site.code AS siteCode,
+                    trans.warehouseId AS warehouseId,
+                    warehouse.code AS warehouseCode,
+                    trans.locationId AS locationId,
+                    location.code AS locationCode,
+                    trans.lotId AS lotId,
                     trans.locationPath AS locationPath,
                     trans.locationType AS locationType,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
                     trans.unitCost AS unitCost,
                     trans.unit AS unit,
+                    trans.itemPackagingId AS itemPackagingId,
+                    trans.packagingCode AS packagingCode,
+                    trans.packagingBarcode AS packagingBarcode,
+                    trans.packagingSelectionSource AS packagingSelectionSource,
                     trans.description AS description
                 FROM InvTransaction trans
-                    INNER JOIN Item i ON i.code = trans.itemCode
+                    INNER JOIN Item i ON i.id = trans.itemId
+                    INNER JOIN Site site ON site.id = trans.siteId
+                    INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
+                    LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
                 WHERE i.companyId = :companyId
                   AND trans.invHeaderId = :invHeaderId
                 ORDER BY trans.createDate DESC
@@ -84,24 +99,36 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.refCode AS refCode,
                     trans.refHeaderCode AS refHeaderCode,
                     trans.invHeaderId AS invHeaderId,
+                    trans.itemId AS itemId,
                     i.name AS itemName,
                     i.code AS itemCode,
                     i.pricingMethod AS itemPricingMethod,
-                    trans.siteCode AS siteCode,
-                    trans.warehouseCode AS warehouseCode,
-                    trans.locationCode AS locationCode,
+                    trans.siteId AS siteId,
+                    site.code AS siteCode,
+                    trans.warehouseId AS warehouseId,
+                    warehouse.code AS warehouseCode,
+                    trans.locationId AS locationId,
+                    location.code AS locationCode,
+                    trans.lotId AS lotId,
                     trans.locationPath AS locationPath,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
                     trans.unitCost AS unitCost,
                     trans.unit AS unit,
+                    trans.itemPackagingId AS itemPackagingId,
+                    trans.packagingCode AS packagingCode,
+                    trans.packagingBarcode AS packagingBarcode,
+                    trans.packagingSelectionSource AS packagingSelectionSource,
                     trans.coaId AS coaId,
                     trans.sobId AS sobId,
                     trans.debit AS debit,
                     trans.credit AS credit,
                     trans.description AS description
                 FROM InvTransaction trans
-                INNER JOIN Item i ON i.code = trans.itemCode
+                INNER JOIN Item i ON i.id = trans.itemId
+                INNER JOIN Site site ON site.id = trans.siteId
+                INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
+                LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
                 WHERE i.companyId = :companyId
                   AND trans.invHeaderId IN :headerIds
                 ORDER BY trans.createDate DESC
@@ -111,164 +138,289 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("headerIds") Set<Long> headerIds
     );
 
-    @Query(value = """
-            SELECT
-                trans.id AS id,
-                trans.ref_id AS refId,
-                trans.ref_code AS refCode,
-                trans.ref_header_code AS refHeaderCode,
-                trans.inv_header_id AS invHeaderId,
-                i.name AS itemName,
-                i.code AS itemCode,
-                i.unit AS baseUnit,
-                i.pricing_method AS itemPricingMethod,
-                trans.site_code AS siteCode,
-                trans.warehouse_code AS warehouseCode,
-                trans.location_code AS locationCode,
-                trans.location_path AS locationPath,
-                trans.location_type AS locationType,
-                lm.code AS lotCode,
-                trans.coa_id AS coaId,
-                trans.sob_id AS sobId,
-                trans.debit AS debit,
-                trans.credit AS credit,
-                trans.quantity AS quantity,
-                trans.total_amount AS totalAmount,
-                trans.adjust_diff_amount AS adjustDiffAmount,
-                trans.unit_cost AS unitCost,
-                trans.unit AS unit,
-                trans.description AS description,
-                trans.create_by AS createBy,
-                trans.create_date AS createDate,
-                trans.modified_date AS modifiedDate,
-                trans.update_by AS updateBy,
-                ROUND(COALESCE(iwh.available, 0)::numeric, 2) AS available,
-                ex_data.exchanges AS exchanges,
-                ex_data.infoExchanges AS infoExchanges,
-                jsonb_build_object(
-                    'id', lm.id,
-                    'quantity', lm.quantity,
-                    'available', ROUND(COALESCE(lm.available, 0)::numeric, 2),
-                    'unitCost', lm.unit_cost,
-                )::text AS lotInfo
-            FROM {h-schema}inv_transaction trans
-            INNER JOIN {h-schema}item i
-                ON i.code = trans.item_code
-            LEFT JOIN {h-schema}item_warehouse iwh
-                ON iwh.item_code = trans.item_code
-               AND iwh.warehouse_code = trans.warehouse_code
-               AND iwh.location_code = trans.location_code
-               AND iwh.site_code = trans.site_code
-               AND iwh.status = 1
-            LEFT JOIN {h-schema}lot_master lm
-                ON lm.code = trans.lot_code
-            LEFT JOIN LATERAL (
-                SELECT
-                    (
-                        SELECT jsonb_agg(to_jsonb(ex_unit))
-                        FROM unnest(
-                                 COALESCE(
-                                     ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
-                                     ARRAY[]::varchar[]
-                                 )
-                                 || ARRAY[i.unit]
-                             ) AS t(ex_unit)
-                    ) AS exchanges,
-                    (
-                        SELECT jsonb_agg(
-                                   jsonb_build_object(
-                                       'unit', ex_unit,
-                                       'rate', ROUND(COALESCE(e3.rate, 1)::numeric, 2),
-                                       'available',
-                                           CASE
-                                               WHEN ex_unit = i.unit
-                                                   THEN ROUND(COALESCE(iwh.available, 0)::numeric, 2)
-                                               ELSE ROUND(
-                                                        (COALESCE(iwh.available, 0)
-                                                         / NULLIF(COALESCE(e3.rate, 1), 0)
-                                                        )::numeric,
-                                                        2
-                                                    )
-                                           END
-                                   )
-                               )
-                        FROM unnest(
-                                 COALESCE(
-                                     ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
-                                     ARRAY[]::varchar[]
-                                 )
-                                 || ARRAY[i.unit]
-                             ) AS t(ex_unit)
-                        LEFT JOIN {h-schema}item_exchange e3
-                            ON e3.company_id = i.company_id
-                           AND e3.item_id = i.id
-                           AND e3.from_unit = ex_unit
-                    ) AS infoExchanges
-                FROM {h-schema}item_exchange e2
-                WHERE e2.company_id = i.company_id
-                  AND e2.item_id = i.id
-            ) ex_data ON TRUE
-            WHERE
-                trans.company_id = :cid
-                AND trans.inv_header_id = :invHeaderId
-                AND (
-                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
-                    LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
-                )
-                AND (-1 = :status OR i.status = :status)
-            GROUP BY
-                trans.id,
-                trans.ref_id,
-                trans.ref_code,
-                trans.ref_header_code,
-                trans.inv_header_id,
-                i.name,
-                i.code,
-                i.pricing_method,
-                i.unit,
-                trans.site_code,
-                trans.warehouse_code,
-                trans.location_code,
-                trans.location_path,
-                trans.location_type,
-                lm.id,
-                lm.code,
-                lm.quantity,
-                lm.available,
-                lm.unit_cost,
-                trans.coa_id,
-                trans.sob_id,
-                trans.debit,
-                trans.credit,
-                trans.quantity,
-                trans.total_amount,
-                trans.adjust_diff_amount,
-                trans.unit_cost,
-                trans.unit,
-                trans.description,
-                trans.create_by,
-                trans.create_date,
-                trans.modified_date,
-                trans.update_by,
-                iwh.available,
-                ex_data.exchanges,
-                ex_data.infoExchanges
-            ORDER BY trans.create_date DESC
-            """,
-            countQuery = """
-                      SELECT COUNT(*)
-                      FROM {h-schema}inv_transaction trans
-                      INNER JOIN {h-schema}item i ON i.code = trans.item_code
-                      LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_code = i.code
-                      WHERE (trans.company_id = :cid)
-                        AND (trans.inv_header_id = :invHeaderId)
-                        AND (
-                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
-                             LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
-                        )
-                        AND (-1 = :status OR i.status = :status)
+    @Query(
+            value = """
+                    SELECT
+                        trans.id AS id,
+                        trans.ref_id AS refId,
+                        trans.ref_code AS refCode,
+                        trans.ref_header_code AS refHeaderCode,
+                        trans.inv_header_id AS invHeaderId,
+                        trans.item_id AS itemId,
+                    
+                        i.name AS itemName,
+                        i.code AS itemCode,
+                        i.unit AS baseUnit,
+                        i.pricing_method AS itemPricingMethod,
+                    
+                        trans.site_id AS siteId,
+                        site.code AS siteCode,
+                        trans.warehouse_id AS warehouseId,
+                        warehouse.code AS warehouseCode,
+                        trans.location_id AS locationId,
+                        location.code AS locationCode,
+                    
+                        trans.location_path AS locationPath,
+                        trans.location_type AS locationType,
+                    
+                        trans.lot_id AS lotId,
+                        lm.code AS lotCode,
+                    
+                        trans.coa_id AS coaId,
+                        trans.sob_id AS sobId,
+                        trans.debit AS debit,
+                        trans.credit AS credit,
+                    
+                        trans.quantity AS quantity,
+                        trans.total_amount AS totalAmount,
+                        trans.adjust_diff_amount AS adjustDiffAmount,
+                        trans.unit_cost AS unitCost,
+                        trans.unit AS unit,
+                    
+                        trans.item_packaging_id AS itemPackagingId,
+                        trans.packaging_code AS packagingCode,
+                        trans.packaging_barcode AS packagingBarcode,
+                        trans.packaging_selection_source AS packagingSelectionSource,
+                    
+                        trans.description AS description,
+                        trans.create_by AS createBy,
+                        trans.create_date AS createDate,
+                        trans.modified_date AS modifiedDate,
+                        trans.update_by AS updateBy,
+                    
+                        COALESCE(iwh.available, 0) AS available,
+                    
+                        ex_data.exchanges::text AS exchanges,
+                        ex_data.info_exchanges::text AS infoExchanges,
+                    
+                        jsonb_build_object(
+                            'id', lm.id,
+                            'quantity', lm.quantity,
+                            'available', COALESCE(lm.available, 0),
+                            'unitCost', lm.unit_cost
+                        )::text AS lotInfo
+                    
+                    FROM {h-schema}inv_transaction trans
+                    
+                    INNER JOIN {h-schema}item i
+                        ON i.company_id = trans.company_id
+                       AND i.id = trans.item_id
+                    
+                    INNER JOIN {h-schema}site site
+                        ON site.company_id = trans.company_id
+                       AND site.id = trans.site_id
+                    
+                    INNER JOIN {h-schema}warehouse warehouse
+                        ON warehouse.company_id = trans.company_id
+                       AND warehouse.id = trans.warehouse_id
+                    
+                    LEFT JOIN {h-schema}warehouse_location location
+                        ON location.company_id = trans.company_id
+                       AND location.id = trans.location_id
+                    
+                    /*
+                     * Lấy đúng dòng tồn kho.
+                     *
+                     * Tồn cấp kho:
+                     * - trans.location_id IS NULL
+                     * - hoặc trans.location_id = trans.warehouse_id
+                     *
+                     * Dòng item_warehouse cấp kho:
+                     * - iw.location_id IS NULL
+                     * - hoặc iw.location_id = iw.warehouse_id
+                     *
+                     * Tồn theo vị trí:
+                     * - trans.location_id <> trans.warehouse_id
+                     * - iw.location_id = trans.location_id
+                     */
+                    LEFT JOIN LATERAL (
+                        SELECT
+                            iw.id,
+                            iw.available,
+                            iw.location_id
+                    
+                        FROM {h-schema}item_warehouse iw
+                    
+                        WHERE iw.company_id = trans.company_id
+                          AND iw.item_id = trans.item_id
+                          AND iw.site_id = trans.site_id
+                          AND iw.warehouse_id = trans.warehouse_id
+                          AND iw.status = 1
+                    
+                          AND (
+                                (
+                                    (
+                                        trans.location_id IS NULL
+                                        OR trans.location_id = trans.warehouse_id
+                                    )
+                                    AND
+                                    (
+                                        iw.location_id IS NULL
+                                        OR iw.location_id = iw.warehouse_id
+                                    )
+                                )
+                                OR
+                                (
+                                    trans.location_id IS NOT NULL
+                                    AND trans.location_id <> trans.warehouse_id
+                                    AND iw.location_id = trans.location_id
+                                )
+                          )
+                    
+                        ORDER BY
+                            CASE
+                                WHEN iw.location_id IS NOT DISTINCT FROM trans.location_id
+                                    THEN 0
+                    
+                                WHEN iw.location_id = trans.warehouse_id
+                                    THEN 1
+                    
+                                WHEN iw.location_id IS NULL
+                                    THEN 2
+                    
+                                ELSE 3
+                            END,
+                            iw.modified_date DESC NULLS LAST,
+                            iw.id DESC
+                    
+                        LIMIT 1
+                    ) iwh ON TRUE
+                    
+                    LEFT JOIN {h-schema}lot_master lm
+                        ON lm.company_id = trans.company_id
+                       AND lm.id = trans.lot_id
+                    
+                    /*
+                     * Lấy danh sách đơn vị quy đổi và tồn khả dụng
+                     * theo từng đơn vị.
+                     *
+                     * Quy ước:
+                     * from_unit = đơn vị quy đổi
+                     * to_unit   = đơn vị cơ sở
+                     * rate      = số đơn vị cơ sở trong 1 from_unit
+                     *
+                     * Ví dụ:
+                     * 1 THUNG = 24 CAI
+                     * available THUNG = available CAI / 24
+                     */
+                    LEFT JOIN LATERAL (
+                        SELECT
+                            jsonb_agg(
+                                unit_data.unit
+                                ORDER BY unit_data.sort_order, unit_data.unit
+                            ) AS exchanges,
+                    
+                            jsonb_agg(
+                                jsonb_build_object(
+                                    'unit', unit_data.unit,
+                                    'rate', unit_data.rate,
+                                    'available',
+                                        COALESCE(iwh.available, 0)
+                                        / NULLIF(unit_data.rate, 0)
+                                )
+                                ORDER BY unit_data.sort_order, unit_data.unit
+                            ) AS info_exchanges
+                    
+                        FROM (
+                            /*
+                             * Đơn vị cơ sở.
+                             */
+                            SELECT
+                                i.unit::varchar AS unit,
+                                1::numeric AS rate,
+                                0 AS sort_order
+                    
+                            UNION ALL
+                    
+                            /*
+                             * Các đơn vị quy đổi trực tiếp về đơn vị cơ sở.
+                             */
+                            SELECT
+                                exchange_data.unit,
+                                exchange_data.rate,
+                                1 AS sort_order
+                    
+                            FROM (
+                                SELECT DISTINCT ON (item_ex.from_unit)
+                                    item_ex.from_unit::varchar AS unit,
+                                    COALESCE(item_ex.rate, 1)::numeric AS rate
+                    
+                                FROM {h-schema}item_exchange item_ex
+                    
+                                WHERE item_ex.company_id = i.company_id
+                                  AND item_ex.item_id = i.id
+                                  AND item_ex.status = 1
+                                  AND item_ex.from_unit IS NOT NULL
+                                  AND item_ex.from_unit <> i.unit
+                                  AND item_ex.to_unit = i.unit
+                    
+                                ORDER BY
+                                    item_ex.from_unit,
+                                    item_ex.modified_date DESC NULLS LAST,
+                                    item_ex.id DESC
+                            ) exchange_data
+                        ) unit_data
+                    ) ex_data ON TRUE
+                    
+                    WHERE trans.company_id = :cid
+                      AND trans.inv_header_id = :invHeaderId
+                    
+                      AND (
+                            :keyword = '#'
+                            OR LOWER(
+                                CONCAT(
+                                    COALESCE(i.code, ''),
+                                    COALESCE(i.name, '')
+                                )
+                            ) LIKE CONCAT(
+                                '%',
+                                LOWER(COALESCE(:keyword, '')),
+                                '%'
+                            )
+                      )
+                    
+                      AND (
+                            :status = -1
+                            OR i.status = :status
+                      )
+                    
+                    ORDER BY trans.create_date DESC
                     """,
-            nativeQuery = true)
+
+            countQuery = """
+                    SELECT COUNT(*)
+                    
+                    FROM {h-schema}inv_transaction trans
+                    
+                    INNER JOIN {h-schema}item i
+                        ON i.company_id = trans.company_id
+                       AND i.id = trans.item_id
+                    
+                    WHERE trans.company_id = :cid
+                      AND trans.inv_header_id = :invHeaderId
+                    
+                      AND (
+                            :keyword = '#'
+                            OR LOWER(
+                                CONCAT(
+                                    COALESCE(i.code, ''),
+                                    COALESCE(i.name, '')
+                                )
+                            ) LIKE CONCAT(
+                                '%',
+                                LOWER(COALESCE(:keyword, '')),
+                                '%'
+                            )
+                      )
+                    
+                      AND (
+                            :status = -1
+                            OR i.status = :status
+                      )
+                    """,
+
+            nativeQuery = true
+    )
     Page<ItemTransactionResponse> findByCompanyIdAndInvHeader(
             @Param("cid") Long cid,
             @Param("invHeaderId") Long invHeaderId,
@@ -277,152 +429,256 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             Pageable pageable
     );
 
-    @Query(value = """
-            SELECT
-                trans.id AS id,
-                trans.ref_id AS refId,
-                trans.ref_code AS refCode,
-                trans.ref_header_code AS refHeaderCode,
-                trans.inv_header_id AS invHeaderId,
-                i.name AS itemName,
-                i.code AS itemCode,
-                i.unit AS baseUnit,
-                i.pricing_method AS itemPricingMethod,
-                trans.site_code AS siteCode,
-                trans.warehouse_code AS warehouseCode,
-                trans.location_code AS locationCode,
-                trans.location_path AS locationPath,
-                trans.location_type AS locationType,
-                lm.code AS lotCode,
-                trans.coa_id AS coaId,
-                trans.sob_id AS sobId,
-                trans.debit AS debit,
-                trans.credit AS credit,
-                trans.quantity AS quantity,
-                trans.total_amount AS totalAmount,
-                trans.adjust_diff_amount AS adjustDiffAmount,
-                trans.unit_cost AS unitCost,
-                trans.unit AS unit,
-                trans.description AS description,
-                trans.create_by AS createBy,
-                trans.create_date AS createDate,
-                trans.modified_date AS modifiedDate,
-                trans.update_by AS updateBy,
-                ROUND(COALESCE(iwh.available, 0)::numeric, 2) AS available,
-                ex_data.exchanges AS exchanges,
-                ex_data.infoExchanges AS infoExchanges,
-                jsonb_build_object(
-                    'id', lm.id,
-                    'code', lm.code,
-                    'quantity', lm.quantity,
-                    'available', ROUND(COALESCE(lm.available, 0)::numeric, 2),
-                    'unitCost', lm.unit_cost
-                )::text AS lotInfo
-            FROM {h-schema}inv_transaction trans
-            INNER JOIN {h-schema}item i
-                ON i.code = trans.item_code
-            LEFT JOIN {h-schema}item_warehouse iwh
-                ON iwh.item_code = trans.item_code
-               AND iwh.warehouse_code = trans.warehouse_code
-               AND iwh.location_code = trans.location_code
-               AND iwh.site_code = trans.site_code
-               AND iwh.status = 1
-            LEFT JOIN {h-schema}lot_master lm
-                ON lm.code = trans.lot_code
-            LEFT JOIN LATERAL (
-                SELECT
-                    (
-                        SELECT jsonb_agg(to_jsonb(ex_unit))
-                        FROM unnest(
-                                 COALESCE(
-                                     ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
-                                     ARRAY[]::varchar[]
-                                 )
-                                 || ARRAY[i.unit]
-                             ) AS t(ex_unit)
-                    ) AS exchanges,
-                    (
-                        SELECT jsonb_agg(
-                                   jsonb_build_object(
-                                       'unit', ex_unit,
-                                       'rate', ROUND(COALESCE(e3.rate, 1)::numeric, 2),
-                                       'available',
-                                           CASE
-                                               WHEN ex_unit = i.unit
-                                                   THEN ROUND(COALESCE(iwh.available, 0)::numeric, 2)
-                                               ELSE ROUND(
-                                                        (COALESCE(iwh.available, 0)
-                                                         / NULLIF(COALESCE(e3.rate, 1), 0)
-                                                        )::numeric,
-                                                        2
-                                                    )
-                                           END
-                                   )
-                               )
-                        FROM unnest(
-                                 COALESCE(
-                                     ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
-                                     ARRAY[]::varchar[]
-                                 )
-                                 || ARRAY[i.unit]
-                             ) AS t(ex_unit)
-                        LEFT JOIN {h-schema}item_exchange e3
-                            ON e3.company_id = i.company_id
-                           AND e3.item_id = i.id
-                           AND e3.from_unit = ex_unit
-                    ) AS infoExchanges
-                FROM {h-schema}item_exchange e2
-                WHERE e2.company_id = i.company_id
-                  AND e2.item_code = i.code
-            ) ex_data ON TRUE
-            WHERE
-                trans.company_id = :cid
-                AND trans.inv_header_id = :invHeaderId
-                AND (
-                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
-                    LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
-                )
-                AND (-1 = :status OR i.status = :status)
-            GROUP BY
-                trans.id,
-                trans.ref_id,
-                trans.ref_code,
-                trans.ref_header_code,
-                trans.inv_header_id,
-                i.name,
-                i.code,
-                i.pricing_method,
-                i.unit,
-                trans.site_code,
-                trans.warehouse_code,
-                trans.location_code,
-                trans.location_path,
-                trans.location_type,
-                lm.id,
-                lm.code,
-                lm.quantity,
-                lm.available,
-                lm.unit_cost,
-                trans.coa_id,
-                trans.sob_id,
-                trans.debit,
-                trans.credit,
-                trans.quantity,
-                trans.total_amount,
-                trans.adjust_diff_amount,
-                trans.unit_cost,
-                trans.unit,
-                trans.description,
-                trans.create_by,
-                trans.create_date,
-                trans.modified_date,
-                trans.update_by,
-                iwh.available,
-                ex_data.exchanges,
-                ex_data.infoExchanges
-            ORDER BY trans.create_date ASC
-            """,
-            nativeQuery = true)
+    @Query(
+            value = """
+                    SELECT
+                        trans.id AS id,
+                        trans.ref_id AS refId,
+                        trans.ref_code AS refCode,
+                        trans.ref_header_code AS refHeaderCode,
+                        trans.inv_header_id AS invHeaderId,
+                        trans.item_id AS itemId,
+                    
+                        i.name AS itemName,
+                        i.code AS itemCode,
+                        i.unit AS baseUnit,
+                        i.pricing_method AS itemPricingMethod,
+                    
+                        trans.site_id AS siteId,
+                        site.code AS siteCode,
+                        trans.warehouse_id AS warehouseId,
+                        warehouse.code AS warehouseCode,
+                        trans.location_id AS locationId,
+                        location.code AS locationCode,
+                    
+                        trans.location_path AS locationPath,
+                        trans.location_type AS locationType,
+                    
+                        trans.lot_id AS lotId,
+                        lm.code AS lotCode,
+                    
+                        trans.coa_id AS coaId,
+                        trans.sob_id AS sobId,
+                        trans.debit AS debit,
+                        trans.credit AS credit,
+                    
+                        trans.quantity AS quantity,
+                        trans.total_amount AS totalAmount,
+                        trans.adjust_diff_amount AS adjustDiffAmount,
+                        trans.unit_cost AS unitCost,
+                        trans.unit AS unit,
+                    
+                        trans.item_packaging_id AS itemPackagingId,
+                        trans.packaging_code AS packagingCode,
+                        trans.packaging_barcode AS packagingBarcode,
+                        trans.packaging_selection_source AS packagingSelectionSource,
+                    
+                        trans.description AS description,
+                        trans.create_by AS createBy,
+                        trans.create_date AS createDate,
+                        trans.modified_date AS modifiedDate,
+                        trans.update_by AS updateBy,
+                    
+                        COALESCE(iwh.available, 0) AS available,
+                    
+                        ex_data.exchanges::text AS exchanges,
+                        ex_data.info_exchanges::text AS infoExchanges,
+                    
+                        jsonb_build_object(
+                            'id', lm.id,
+                            'quantity', lm.quantity,
+                            'available', COALESCE(lm.available, 0),
+                            'unitCost', lm.unit_cost
+                        )::text AS lotInfo
+                    
+                    FROM {h-schema}inv_transaction trans
+                    
+                    INNER JOIN {h-schema}item i
+                        ON i.company_id = trans.company_id
+                       AND i.id = trans.item_id
+                    
+                    INNER JOIN {h-schema}site site
+                        ON site.company_id = trans.company_id
+                       AND site.id = trans.site_id
+                    
+                    INNER JOIN {h-schema}warehouse warehouse
+                        ON warehouse.company_id = trans.company_id
+                       AND warehouse.id = trans.warehouse_id
+                    
+                    LEFT JOIN {h-schema}warehouse_location location
+                        ON location.company_id = trans.company_id
+                       AND location.id = trans.location_id
+                    
+                    /*
+                     * Lấy đúng dòng tồn kho.
+                     *
+                     * Tồn cấp kho:
+                     * - trans.location_id IS NULL
+                     * - hoặc trans.location_id = trans.warehouse_id
+                     *
+                     * Dòng item_warehouse cấp kho:
+                     * - iw.location_id IS NULL
+                     * - hoặc iw.location_id = iw.warehouse_id
+                     *
+                     * Tồn theo vị trí:
+                     * - trans.location_id <> trans.warehouse_id
+                     * - iw.location_id = trans.location_id
+                     */
+                    LEFT JOIN LATERAL (
+                        SELECT
+                            iw.id,
+                            iw.available,
+                            iw.location_id
+                    
+                        FROM {h-schema}item_warehouse iw
+                    
+                        WHERE iw.company_id = trans.company_id
+                          AND iw.item_id = trans.item_id
+                          AND iw.site_id = trans.site_id
+                          AND iw.warehouse_id = trans.warehouse_id
+                          AND iw.status = 1
+                    
+                          AND (
+                                (
+                                    (
+                                        trans.location_id IS NULL
+                                        OR trans.location_id = trans.warehouse_id
+                                    )
+                                    AND
+                                    (
+                                        iw.location_id IS NULL
+                                        OR iw.location_id = iw.warehouse_id
+                                    )
+                                )
+                                OR
+                                (
+                                    trans.location_id IS NOT NULL
+                                    AND trans.location_id <> trans.warehouse_id
+                                    AND iw.location_id = trans.location_id
+                                )
+                          )
+                    
+                        ORDER BY
+                            CASE
+                                WHEN iw.location_id IS NOT DISTINCT FROM trans.location_id
+                                    THEN 0
+                    
+                                WHEN iw.location_id = trans.warehouse_id
+                                    THEN 1
+                    
+                                WHEN iw.location_id IS NULL
+                                    THEN 2
+                    
+                                ELSE 3
+                            END,
+                            iw.modified_date DESC NULLS LAST,
+                            iw.id DESC
+                    
+                        LIMIT 1
+                    ) iwh ON TRUE
+                    
+                    LEFT JOIN {h-schema}lot_master lm
+                        ON lm.company_id = trans.company_id
+                       AND lm.id = trans.lot_id
+                    
+                    /*
+                     * Lấy danh sách đơn vị quy đổi và tồn khả dụng
+                     * theo từng đơn vị.
+                     *
+                     * Quy ước:
+                     * from_unit = đơn vị quy đổi
+                     * to_unit   = đơn vị cơ sở
+                     * rate      = số đơn vị cơ sở trong 1 from_unit
+                     *
+                     * Ví dụ:
+                     * 1 THUNG = 24 CAI
+                     * available THUNG = available CAI / 24
+                     */
+                    LEFT JOIN LATERAL (
+                        SELECT
+                            jsonb_agg(
+                                unit_data.unit
+                                ORDER BY unit_data.sort_order, unit_data.unit
+                            ) AS exchanges,
+                    
+                            jsonb_agg(
+                                jsonb_build_object(
+                                    'unit', unit_data.unit,
+                                    'rate', unit_data.rate,
+                                    'available',
+                                        COALESCE(iwh.available, 0)
+                                        / NULLIF(unit_data.rate, 0)
+                                )
+                                ORDER BY unit_data.sort_order, unit_data.unit
+                            ) AS info_exchanges
+                    
+                        FROM (
+                            /*
+                             * Đơn vị cơ sở.
+                             */
+                            SELECT
+                                i.unit::varchar AS unit,
+                                1::numeric AS rate,
+                                0 AS sort_order
+                    
+                            UNION ALL
+                    
+                            /*
+                             * Các đơn vị quy đổi trực tiếp về đơn vị cơ sở.
+                             */
+                            SELECT
+                                exchange_data.unit,
+                                exchange_data.rate,
+                                1 AS sort_order
+                    
+                            FROM (
+                                SELECT DISTINCT ON (item_ex.from_unit)
+                                    item_ex.from_unit::varchar AS unit,
+                                    COALESCE(item_ex.rate, 1)::numeric AS rate
+                    
+                                FROM {h-schema}item_exchange item_ex
+                    
+                                WHERE item_ex.company_id = i.company_id
+                                  AND item_ex.item_id = i.id
+                                  AND item_ex.status = 1
+                                  AND item_ex.from_unit IS NOT NULL
+                                  AND item_ex.from_unit <> i.unit
+                                  AND item_ex.to_unit = i.unit
+                    
+                                ORDER BY
+                                    item_ex.from_unit,
+                                    item_ex.modified_date DESC NULLS LAST,
+                                    item_ex.id DESC
+                            ) exchange_data
+                        ) unit_data
+                    ) ex_data ON TRUE
+                    
+                    WHERE trans.company_id = :cid
+                      AND trans.inv_header_id = :invHeaderId
+                    
+                      AND (
+                            :keyword = '#'
+                            OR LOWER(
+                                CONCAT(
+                                    COALESCE(i.code, ''),
+                                    COALESCE(i.name, '')
+                                )
+                            ) LIKE CONCAT(
+                                '%',
+                                LOWER(COALESCE(:keyword, '')),
+                                '%'
+                            )
+                      )
+                    
+                      AND (
+                            :status = -1
+                            OR i.status = :status
+                      )
+                    
+                    ORDER BY trans.create_date DESC
+                    """,
+            nativeQuery = true
+    )
     Stream<ItemTransactionResponse> findByCompanyIdAndInvHeader(
             @Param("cid") Long cid,
             @Param("invHeaderId") Long invHeaderId,
@@ -460,12 +716,12 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("refCodes") Set<String> refCodes
     );
 
-    @Query("SELECT i FROM InvTransaction i" +
-            "    WHERE i.companyId = :companyId " +
-            "       AND i.itemCode = :itemCode " +
-            "       AND (i.itemCode  LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
-            "       AND (-1 = :status OR i.status = :status) " +
-            "    ORDER BY i.createDate DESC ")
+    @Query("SELECT trans FROM InvTransaction trans JOIN Item item ON item.id = trans.itemId" +
+            "    WHERE trans.companyId = :companyId " +
+            "       AND item.code = :itemCode " +
+            "       AND (item.code LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
+            "       AND (-1 = :status OR trans.status = :status) " +
+            "    ORDER BY trans.createDate DESC ")
     Page<InvTransaction> findByCompanyIdAndItemCode(
             @Param("companyId") Long companyId,
             @Param("itemCode") String itemCode,
@@ -477,18 +733,24 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.itemCode, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteCode, trans.warehouseCode, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                trans.locationCode, trans.locationPath, trans.locationType, trans.quantity,
-                trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
+                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
             FROM InvTransaction trans
-                INNER JOIN Item it ON it.code = trans.itemCode
+                INNER JOIN Item it ON it.id = trans.itemId
                 INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+                INNER JOIN Site site ON site.id = trans.siteId
+                INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
+                LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
             WHERE trans.companyId = :cid
               AND trans.id IN :ids
               AND (-1 IN (:ignoreIds) OR trans.id NOT IN (:ignoreIds))
@@ -503,18 +765,24 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.itemCode, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteCode, trans.warehouseCode, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                trans.locationCode, trans.locationPath, trans.locationType, trans.quantity,
-                trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
+                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
             FROM InvTransaction trans
-            LEFT JOIN Item it ON it.code = trans.itemCode
+            LEFT JOIN Item it ON it.id = trans.itemId
             INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+            INNER JOIN Site site ON site.id = trans.siteId
+            INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
+            LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+            LEFT JOIN LotMaster lot ON lot.id = trans.lotId
             WHERE trans.companyId = :cid
               AND (trans.invHeaderId IN :invHeaderIds)
             ORDER BY trans.createDate DESC
@@ -527,18 +795,24 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.itemCode, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteCode, trans.warehouseCode, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                trans.locationCode, trans.locationPath, trans.locationType, trans.quantity,
-                trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
+                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
             FROM InvTransaction trans
-                INNER JOIN Item it ON it.code = trans.itemCode
+                INNER JOIN Item it ON it.id = trans.itemId
                 INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+                INNER JOIN Site site ON site.id = trans.siteId
+                INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
+                LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
             WHERE trans.companyId = :cid
               AND it.status = 1
               AND trans.invHeaderId = :invHeaderId
@@ -554,18 +828,24 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.itemCode, it.unit, it.shelfLife,
+                trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteCode, trans.warehouseCode, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                trans.locationCode, trans.locationPath, trans.locationType, trans.quantity,
-                trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.siteId, site.code, trans.warehouseId, warehouse.code,
+                trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
+                trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
+                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
             FROM InvTransaction trans
-                INNER JOIN Item it ON it.code = trans.itemCode
+                INNER JOIN Item it ON it.id = trans.itemId
                 INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+                INNER JOIN Site site ON site.id = trans.siteId
+                INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
+                LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
             WHERE trans.companyId = :cid
               AND (trans.refCode IN :refCodes)
               AND header.status = :status
@@ -579,19 +859,22 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     @Query(value = """
                 SELECT
-                    it.item_code            AS sourceItemCode,
+                    item.code               AS sourceItemCode,
                     it.ref_header_code      AS sourceCode,
                     it.ref_id               AS sourceTransId,
                     'GR'                    AS sourceType,
                     it.ref_header_code      AS targetCode,
                     it.id                   AS targetTransId,
                     'INV-GR'                AS targetType,
-                    it.item_code            AS targetItemCode,
+                    item.id                 AS targetItemId,
+                    item.code               AS targetItemCode,
                     it.unit                 AS unit,
                     it.quantity             AS quantity
                 FROM {h-schema}inv_header ih
                 INNER JOIN {h-schema}inv_transaction it
                     ON it.inv_header_id = ih.id
+                INNER JOIN {h-schema}item item
+                    ON item.id = it.item_id
                 WHERE ih.company_id = :cid
                   AND (ih.code IN :codes)
                   AND (ih.application = 'scm-po-service')
@@ -609,11 +892,11 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
                 SELECT new com.xdp.inv.dto.PeriodicCostTransaction(
                     trans.id,
-                    trans.warehouseCode,
-                    trans.lotCode,
+                    warehouse.code,
+                    lot.code,
                     trans.description,
-                    trans.itemCode,
-                    trans.siteCode,
+                    it.code,
+                    site.code,
                     trans.unit,
                     trans.quantity,
                     trans.totalAmount,
@@ -622,10 +905,24 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 )
                 FROM InvTransaction trans
                 JOIN InvHeader header ON header.id = trans.invHeaderId
+                JOIN Item it ON it.id = trans.itemId
+                JOIN Site site ON site.id = trans.siteId
+                JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
+                JOIN Category c ON c.id = it.goodsTypeId
                 WHERE header.companyId = :companyId
+                  AND header.status = 1
                   AND header.transDate >= :fromDate
                   AND header.transDate <= :toDate
                   AND header.transaction = :type
+                  AND c.itemType = 'item'
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM InvHeader cancelHeader
+                      WHERE cancelHeader.companyId = header.companyId
+                        AND cancelHeader.refType = 'DOCUMENT-CANCEL'
+                        AND cancelHeader.refCode = header.code
+                       )
                 ORDER BY header.transDate ASC
             """)
     List<PeriodicCostTransaction> findAllByTypeAndDateRange(

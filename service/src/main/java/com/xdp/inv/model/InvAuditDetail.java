@@ -6,10 +6,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -24,8 +21,8 @@ import java.math.BigDecimal;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "inv_audit_detail_idx_audit_id", columnList = "companyId, auditId"),
-        @Index(name = "inv_audit_detail_idx_item_code", columnList = "companyId, itemCode"),
-        @Index(name = "inv_audit_detail_idx_lot_code", columnList = "companyId, lotCode"),
+        @Index(name = "inv_audit_detail_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "inv_audit_detail_idx_lot_id", columnList = "companyId, lotId"),
         @Index(name = "inv_audit_detail_idx_state", columnList = "companyId, state")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -38,9 +35,10 @@ public class InvAuditDetail extends PersistableEntity<Long> {
 
     Long auditId;
 
-    String itemCode;
+    @Column(nullable = false)
+    Long itemId;
 
-    String lotCode;
+    Long lotId;
 
     BigDecimal auditQuantity;
 
@@ -66,8 +64,8 @@ public class InvAuditDetail extends PersistableEntity<Long> {
         return InvAuditDetail.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .auditId(auditId)
-                .itemCode(lotMaster.getItemCode())
-                .lotCode(lotMaster.getCode())
+                .itemId(lotMaster.getItemId())
+                .lotId(lotMaster.getId())
                 .auditQuantity(BigDecimal.ZERO) // Số lượng kiểm kê ban đầu = 0
                 .available(lotMaster.getAvailable()) // Số lượng có sẵn từ lot
                 .unit(lotMaster.getUnit())

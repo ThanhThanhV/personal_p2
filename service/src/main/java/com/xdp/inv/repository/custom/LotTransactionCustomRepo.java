@@ -40,8 +40,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     final NamedParameterJdbcTemplate jdbcTemplate;
 
     public List<LotTransactionDTO> getListBy(
-            RequestContext context, Set<Long> headerIds, String refType, Set<Long> ids
-    ) {
+            RequestContext context, Set<Long> headerIds, String refType, Set<Long> ids) {
         try {
             headerIds = ObjectUtils.isNotEmpty(headerIds) ? new HashSet<>(headerIds) : Set.of(-1L);
             refType = Optional.ofNullable(refType).orElse("#");
@@ -50,16 +49,22 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String sql = ("""
                         SELECT
                             main.id, main.inv_header_id, main.inv_transaction_id,
-                            main.lot_code, main.item_code, it.name AS item_name,
+                            main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
+                            lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                            main.site_code, main.warehouse_code, main.location_code, main.location_type,
+                            site.code AS site_code, warehouse.code AS warehouse_code,
+                            location.code AS location_code, main.location_type,
                             main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                             main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.credit, main.debit,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
-                            LEFT JOIN {db_schema}.item it ON it.code = main.item_code
-                            -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
+                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                            LEFT JOIN {db_schema}.site site ON site.id = main.site_id
+                            LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
+                            LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
                         WHERE main.company_id = :cid
                             AND (-1 IN (:ids) OR main.id IN (:ids))
                             AND (-1 IN (:headerIds) OR main.inv_header_id IN (:headerIds))
@@ -69,29 +74,48 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 sql = ("""
                             SELECT
                                 main.id, main.inv_header_id, main.inv_transaction_id,
-                                main.lot_code, main.item_code, it.name AS item_name,
+                                main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
+                                lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                main.site_code, main.warehouse_code, main.location_code, main.location_type,
+                                site.code AS site_code, warehouse.code AS warehouse_code,
+                                location.code AS location_code, main.location_type,
                                 main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                                 main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                                main.credit, main.debit,
                                 target.id                   AS to_id,
+                                target.lot_id               AS to_lot_id,
+                                target.item_id              AS to_item_id,
+                                target.site_id              AS to_site_id,
+                                target.warehouse_id         AS to_warehouse_id,
+                                target.location_id          AS to_location_id,
+                                targetLot.code              AS to_lot_code,
+                                targetItem.code             AS to_item_code,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
-                                target.site_code            AS to_site_code,
-                                target.warehouse_code       AS to_warehouse_code,
-                                target.location_code        AS to_location_code,
+                                targetSite.code             AS to_site_code,
+                                targetWarehouse.code        AS to_warehouse_code,
+                                targetLocation.code         AS to_location_code,
                                 target.location_type        AS to_location_type,
                                 target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
-                                LEFT JOIN {db_schema}.item it ON it.code = main.item_code
-                                -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
+                                LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                                LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                                LEFT JOIN {db_schema}.site site ON site.id = main.site_id
+                                LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
+                                LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
+                                    AND target.company_id = main.company_id
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
                                     AND main.ref_code LIKE 'TRANSFER_%'
                                     AND target.id != main.id
+                                LEFT JOIN {db_schema}.site targetSite ON targetSite.id = target.site_id
+                                LEFT JOIN {db_schema}.lot_master targetLot ON targetLot.id = target.lot_id
+                                LEFT JOIN {db_schema}.item targetItem ON targetItem.id = target.item_id
+                                LEFT JOIN {db_schema}.warehouse targetWarehouse ON targetWarehouse.id = target.warehouse_id
+                                LEFT JOIN {db_schema}.warehouse_location targetLocation ON targetLocation.id = target.location_id
                                 LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
                             WHERE main.company_id = :cid
                                 AND (-1 IN (:ids) OR main.id IN (:ids))
@@ -115,8 +139,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
 
             String finalRefType = refType;
             return jdbcTemplate.query(
-                    sql, parameters, (rs, rowNum) -> fromResultSet(rs, finalRefType)
-            );
+                    sql, parameters, (rs, rowNum) -> fromResultSet(rs, finalRefType));
         } catch (Exception e) {
             log.error("---> LotTransactionCustomRepo.getListBy() ---> Error when query data: ", e);
             throw new BusinessException(ApplicationConstants.ValidationCode.data_error_when_query, e.getMessage());
@@ -124,38 +147,47 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     public Page<LotTransactionDTO> search(
-            RequestContext context, LotTransactionSearch search, Pageable pageable
-    ) {
+            RequestContext context, LotTransactionSearch search, Pageable pageable) {
         try {
-            search.setKeyword(Optional.ofNullable(search.getKeyword()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
-            search.setRefType(Optional.ofNullable(search.getRefType()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
-            search.setItemCode(Optional.ofNullable(search.getItemCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
-            search.setLotCode(Optional.ofNullable(search.getLotCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setKeyword(
+                    Optional.ofNullable(search.getKeyword()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setRefType(
+                    Optional.ofNullable(search.getRefType()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setItemCode(
+                    Optional.ofNullable(search.getItemCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setLotCode(
+                    Optional.ofNullable(search.getLotCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
             search.setStatus(Optional.ofNullable(search.getStatus()).orElse(-1));
 
             String sql = ("""
                         SELECT
                             main.id, main.inv_header_id, main.inv_transaction_id,
-                            main.lot_code, main.item_code, it.name AS item_name,
+                            main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
+                            lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                            main.site_code, main.warehouse_code, main.location_code, main.location_type,
-                            main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost, 
+                            site.code AS site_code, warehouse.code AS warehouse_code,
+                            location.code AS location_code, main.location_type,
+                            main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                             main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.credit, main.debit,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
-                            LEFT JOIN {db_schema}.item it ON it.code = main.item_code
-                            -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
+                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                            LEFT JOIN {db_schema}.site site ON site.id = main.site_id
+                            LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
+                            LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
                         WHERE main.company_id = :cid
                             AND (
-                                (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     -- OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     -- OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR COALESCE(:keyword, '#') = '#')
                                 )
-                            AND (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
-                            AND (LOWER(main.lot_code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
+                            AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                            AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                             AND (main.inv_header_id = :invHeaderId)
                             AND (main.status = :status OR :status = -1)
                         ORDER BY main.create_date DESC
@@ -166,40 +198,59 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 sql = ("""
                             SELECT
                                 main.id, main.inv_header_id, main.inv_transaction_id,
-                                main.lot_code, main.item_code, it.name AS item_name,
+                                main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
+                                lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                main.site_code, main.warehouse_code, main.location_code, main.location_type, 
-                                main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost, 
+                                site.code AS site_code, warehouse.code AS warehouse_code,
+                                location.code AS location_code, main.location_type,
+                                main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                                 main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                                main.credit, main.debit,
                                 target.id                   AS to_id,
+                                target.lot_id               AS to_lot_id,
+                                target.item_id              AS to_item_id,
+                                target.site_id              AS to_site_id,
+                                target.warehouse_id         AS to_warehouse_id,
+                                target.location_id          AS to_location_id,
+                                targetLot.code              AS to_lot_code,
+                                targetItem.code             AS to_item_code,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
-                                target.site_code            AS to_site_code,
-                                target.warehouse_code       AS to_warehouse_code,
-                                target.location_code        AS to_location_code,
+                                targetSite.code             AS to_site_code,
+                                targetWarehouse.code        AS to_warehouse_code,
+                                targetLocation.code         AS to_location_code,
                                 target.location_type        AS to_location_type,
                                 target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
-                                LEFT JOIN {db_schema}.item it ON it.code = main.item_code
-                                -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
+                                LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                                LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                                LEFT JOIN {db_schema}.site site ON site.id = main.site_id
+                                LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
+                                LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
+                                    AND target.company_id = main.company_id
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
                                     AND main.ref_code LIKE 'TRANSFER_%'
                                     AND target.id != main.id
+                                LEFT JOIN {db_schema}.site targetSite ON targetSite.id = target.site_id
+                                LEFT JOIN {db_schema}.lot_master targetLot ON targetLot.id = target.lot_id
+                                LEFT JOIN {db_schema}.item targetItem ON targetItem.id = target.item_id
+                                LEFT JOIN {db_schema}.warehouse targetWarehouse ON targetWarehouse.id = target.warehouse_id
+                                LEFT JOIN {db_schema}.warehouse_location targetLocation ON targetLocation.id = target.location_id
                                 LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
                             WHERE main.company_id = :cid
                                 AND (
-                                    (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                         OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
                                         -- OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                         -- OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                         OR COALESCE(:keyword, '#') = '#')
                                     )
-                                AND (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
-                                AND (LOWER(main.lot_code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
+                                AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                                AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                                 AND (main.inv_header_id = :invHeaderId)
                                 AND (main.status = :status OR :status = -1)
                                 AND (
@@ -226,8 +277,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             parameters.addValue("offset", pageable.getOffset());
 
             List<LotTransactionDTO> DTOs = jdbcTemplate.query(
-                    sql, parameters, (rs, rowNum) -> fromResultSet(rs, search.getRefType())
-            );
+                    sql, parameters, (rs, rowNum) -> fromResultSet(rs, search.getRefType()));
 
             int total = countTotalForQuery(context, search);
 
@@ -242,18 +292,18 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         String countSql = ("""
                     SELECT COUNT(*)
                     FROM {db_schema}.lot_transaction main
-                        LEFT JOIN {db_schema}.item it ON it.code = main.item_code
-                        -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
+                        LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                        LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
                     WHERE main.company_id = :cid
                         AND (
-                            (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                            (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                 OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
                                 -- OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                 -- OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                 OR COALESCE(:keyword, '#') = '#')
                             )
-                        AND (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
-                        AND (LOWER(main.lot_code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
+                        AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                        AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                         AND (main.inv_header_id = :invHeaderId)
                         AND (main.status = :status OR :status = -1)
                 """);
@@ -262,9 +312,10 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             countSql = ("""
                         SELECT COUNT(*)
                         FROM {db_schema}.lot_transaction main
-                            LEFT JOIN {db_schema}.item it ON it.code = main.item_code
-                            -- LEFT JOIN {db_schema}.lot_master lm ON lm.code = main.lot_code
+                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
                             JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
+                                AND target.company_id = main.company_id
                                 AND target.ref_type = 'target'
                                 AND main.ref_type = 'source'
                                 AND main.ref_code LIKE 'TRANSFER_%'
@@ -272,14 +323,14 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
                         WHERE main.company_id = :cid
                             AND (
-                                (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     -- OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     -- OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR COALESCE(:keyword, '#') = '#')
                                 )
-                            AND (LOWER(main.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
-                            AND (LOWER(main.lot_code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
+                            AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                            AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                             AND (main.inv_header_id = :invHeaderId)
                             AND (main.status = :status OR :status = -1)
                             AND (
@@ -307,12 +358,13 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(26, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(28, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, inv_header_id, inv_transaction_id, lot_code, item_code, site_code, warehouse_code, location_code, location_type, \n");
+        sql.append(
+                "id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, location_id, location_type, \n");
         sql.append("ref_code, ref_type, unit, quantity, unit_cost, unit_cost_at_time, \n");
-        sql.append("trans_code, expired_date, reason, action) \n");
+        sql.append("trans_code, expired_date, reason, action, credit, debit) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -323,8 +375,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header_id = ?, inv_transaction_id = ?, \s
-                lot_code = ?, item_code = ?, site_code = ?, warehouse_code = ?, location_code = ?, location_type = ?, ref_code = ?, ref_type = ?, unit = ?, \s
-                quantity = ?, unit_cost = ?, unit_cost_at_time = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
+                lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, location_id = ?, location_type = ?, ref_code = ?, ref_type = ?, unit = ?, \s
+                quantity = ?, unit_cost = ?, unit_cost_at_time = ?, trans_code = ?, expired_date = ?, reason = ?, action = ?, credit = ?, debit = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -347,6 +399,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
+    public StringBuilder getDeleteRefCodesSql() {
+        String sql = "DELETE FROM {db_schema}.lot_transaction WHERE company_id = ? AND ref_code = ?";
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
+    }
+
     public void processSaveAll(Connection connection, RequestContext context, List<LotTransactionDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
@@ -357,10 +414,12 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 this::insertPrePared,
                 this::updatePrePared,
                 LotTransactionDTO::isNew, // Kiem tra dieu kien tao moi
-                record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
+                record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId())) // Bo sung them
+                                                                                                         // cua Insert
+                                                                                                         // neu chua co
+                                                                                                         // ID tu tao ID
         );
     }
-
 
     public void deleteByTransactionIds(Connection connection, RequestContext context, Set<Long> transactionIds) {
         if (ObjectUtils.isEmpty(transactionIds)) {
@@ -388,13 +447,49 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
+            String messageDetail = MessageContext.getMessage(
+                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[] { message });
             log.error("---> {}.deleteByTransactionIds() ---> Error: {}", getName(), messageDetail);
             throw new BusinessException("1997", messageDetail, e);
         }
     }
 
-    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
+    public void deleteByRefCodes(Connection connection, RequestContext context, Set<String> refCodes) {
+        if (ObjectUtils.isEmpty(refCodes)) {
+            return;
+        }
+
+        int batchSize = getBatchSize();
+        StringBuilder deleteSql = getDeleteRefCodesSql();
+
+        try (PreparedStatement psDelete = connection.prepareStatement(deleteSql.toString())) {
+            int count = 0;
+
+            for (String refCode : refCodes) {
+                deleteRefCodePrepared(psDelete, context, refCode);
+                psDelete.addBatch();
+                count++;
+
+                if (count % batchSize == 0) {
+                    psDelete.executeBatch();
+                }
+            }
+
+            psDelete.executeBatch();
+            log.info("---> {}.deleteByRefCodes() ---> Count: {}", getName(), count);
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage(
+                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[] { message });
+            log.error("---> {}.deleteByRefCodes() ---> Error: {}", getName(), messageDetail, e);
+            throw new BusinessException("1997", messageDetail, e);
+        }
+    }
+
+    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto)
+            throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
@@ -408,11 +503,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getInvHeaderId());
         preparedStatement.setObject(10, dto.getInvTransactionId());
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getLotCode()));
-        preparedStatement.setObject(12, DbSanitizer.clean(dto.getItemCode()));
-        preparedStatement.setObject(13, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(14, DbSanitizer.clean(dto.getWarehouseCode()));
-        preparedStatement.setObject(15, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(11, dto.getLotId());
+        preparedStatement.setObject(12, dto.getItemId());
+        preparedStatement.setObject(13, dto.getSiteId());
+        preparedStatement.setObject(14, dto.getWarehouseId());
+        preparedStatement.setObject(15, dto.getLocationId());
         preparedStatement.setObject(16, DbSanitizer.clean(dto.getLocationType()));
         preparedStatement.setObject(17, DbSanitizer.clean(dto.getRefCode()));
         preparedStatement.setObject(18, DbSanitizer.clean(dto.getRefType()));
@@ -424,9 +519,12 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(24, DateUtils.toTimestamp(dto.getExpiredDate()));
         preparedStatement.setObject(25, DbSanitizer.clean(dto.getReason()));
         preparedStatement.setObject(26, DbSanitizer.clean(dto.getAction()));
+        preparedStatement.setObject(27, DbSanitizer.clean(dto.getCredit()));
+        preparedStatement.setObject(28, DbSanitizer.clean(dto.getDebit()));
     }
 
-    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
+    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto)
+            throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
         preparedStatement.setObject(1, context.getRequester());
@@ -435,11 +533,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getInvHeaderId());
         preparedStatement.setObject(6, dto.getInvTransactionId());
-        preparedStatement.setObject(7, DbSanitizer.clean(dto.getLotCode()));
-        preparedStatement.setObject(8, DbSanitizer.clean(dto.getItemCode()));
-        preparedStatement.setObject(9, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(10, DbSanitizer.clean(dto.getWarehouseCode()));
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getLocationCode()));
+        preparedStatement.setObject(7, dto.getLotId());
+        preparedStatement.setObject(8, dto.getItemId());
+        preparedStatement.setObject(9, dto.getSiteId());
+        preparedStatement.setObject(10, dto.getWarehouseId());
+        preparedStatement.setObject(11, dto.getLocationId());
         preparedStatement.setObject(12, DbSanitizer.clean(dto.getLocationType()));
         preparedStatement.setObject(13, DbSanitizer.clean(dto.getRefCode()));
         preparedStatement.setObject(14, DbSanitizer.clean(dto.getRefType()));
@@ -451,19 +549,27 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(20, DateUtils.toTimestamp(dto.getExpiredDate()));
         preparedStatement.setObject(21, DbSanitizer.clean(dto.getReason()));
         preparedStatement.setObject(22, DbSanitizer.clean(dto.getAction()));
-        preparedStatement.setObject(23, context.getCompanyId());
-        preparedStatement.setObject(24, dto.getId());
+        preparedStatement.setObject(23, DbSanitizer.clean(dto.getCredit()));
+        preparedStatement.setObject(24, DbSanitizer.clean(dto.getDebit()));
+        preparedStatement.setObject(25, context.getCompanyId());
+        preparedStatement.setObject(26, dto.getId());
     }
 
-    private void deleteTransactionIdPrepared(PreparedStatement ps, RequestContext context, Long transactionId) throws SQLException {
+    private void deleteTransactionIdPrepared(PreparedStatement ps, RequestContext context, Long transactionId)
+            throws SQLException {
         ps.setLong(1, context.getCompanyId());
         ps.setLong(2, transactionId);
     }
 
+    private void deleteRefCodePrepared(PreparedStatement ps, RequestContext context, String refCode)
+            throws SQLException {
+        ps.setLong(1, context.getCompanyId());
+        ps.setString(2, refCode);
+    }
+
     public static LotTransactionDTO fromResultSet(
             ResultSet rs,
-            String refType
-    ) throws SQLException {
+            String refType) throws SQLException {
         LotTransactionDTO dto = new LotTransactionDTO();
 
         dto.setId(rs.getLong("id"));
@@ -475,6 +581,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setPricingMethod(rs.getString("pricing_method"));
         dto.setUnitBase(rs.getString("unit_base"));
         dto.setStandardCost(rs.getBigDecimal("standard_cost"));
+        dto.setLotId((Long) rs.getObject("lot_id"));
+        dto.setItemId((Long) rs.getObject("item_id"));
+        dto.setSiteId((Long) rs.getObject("site_id"));
+        dto.setWarehouseId((Long) rs.getObject("warehouse_id"));
+        dto.setLocationId((Long) rs.getObject("location_id"));
         dto.setSiteCode(rs.getString("site_code"));
         dto.setWarehouseCode(rs.getString("warehouse_code"));
         dto.setLocationCode(rs.getString("location_code"));
@@ -486,6 +597,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setUnitCost(rs.getBigDecimal("unit_cost"));
         dto.setUnitCostAtTime(rs.getBigDecimal("unit_cost_at_time"));
         dto.setTransCode(rs.getString("trans_code"));
+        dto.setCredit(rs.getString("credit"));
+        dto.setDebit(rs.getString("debit"));
 
         dto.setExpiredDate(toInstant(rs, "expired_date"));
         dto.setReason(rs.getString("reason"));
@@ -504,19 +617,25 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String toRefCode = rs.getString("to_ref_code");
 
             if (ObjectUtils.isNotEmpty(toRefCode)) {
-                LotTransactionTransferDTO lotTransactionTransferDTO =
-                        LotTransactionTransferDTO.builder()
-                                .id(rs.getLong("to_id"))
-                                .refType(rs.getString("to_ref_type"))
-                                .refCode(toRefCode)
-                                .siteCode(rs.getString("to_site_code"))
-                                .warehouseCode(rs.getString("to_warehouse_code"))
-                                .locationCode(rs.getString("to_location_code"))
-                                .locationType(rs.getString("to_location_type"))
-                                .unit(rs.getString("to_unit"))
-                                .quantity(Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO))
-                                .unitCost(Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO))
-                                .build();
+                LotTransactionTransferDTO lotTransactionTransferDTO = LotTransactionTransferDTO.builder()
+                        .id(rs.getLong("to_id"))
+                        .lotId((Long) rs.getObject("to_lot_id"))
+                        .lotCode(rs.getString("to_lot_code"))
+                        .itemId((Long) rs.getObject("to_item_id"))
+                        .itemCode(rs.getString("to_item_code"))
+                        .refType(rs.getString("to_ref_type"))
+                        .refCode(toRefCode)
+                        .siteCode(rs.getString("to_site_code"))
+                        .siteId((Long) rs.getObject("to_site_id"))
+                        .warehouseCode(rs.getString("to_warehouse_code"))
+                        .warehouseId((Long) rs.getObject("to_warehouse_id"))
+                        .locationCode(rs.getString("to_location_code"))
+                        .locationId((Long) rs.getObject("to_location_id"))
+                        .locationType(rs.getString("to_location_type"))
+                        .unit(rs.getString("to_unit"))
+                        .quantity(Optional.ofNullable(dto.getQuantity()).orElse(BigDecimal.ZERO))
+                        .unitCost(Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO))
+                        .build();
 
                 dto.setLotTransactionTransferDTO(lotTransactionTransferDTO);
             }
@@ -527,8 +646,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
 
     private static Instant toInstant(
             ResultSet rs,
-            String column
-    ) throws SQLException {
+            String column) throws SQLException {
         Timestamp timestamp = rs.getTimestamp(column);
         return timestamp != null
                 ? timestamp.toInstant()

@@ -33,7 +33,7 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         sql.append("INSERT INTO {db_schema}.item_warehouse_history( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, item_warehouse_id, location_type, \n");
-        sql.append("warehouse_code, location_code, site_code, item_code, inv_header_id, \n");
+        sql.append("warehouse_id, location_id, site_id, item_id, inv_header_id, \n");
         sql.append("inv_transaction_id, lot_transaction_id, trans_date, \n");
         sql.append("unit, quantity, available, on_hand, allocated, allocated_so, allocated_gi, \n");
         sql.append("type, cancelled, week, action, command, old_data) \n");
@@ -48,7 +48,7 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
                 UPDATE {db_schema}.item_warehouse_history SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
                 item_warehouse_id = ?, location_type = ?, \s
-                warehouse_code = ?, location_code = ?, site_code = ?, item_code = ?, \s
+                warehouse_id = ?, location_id = ?, site_id = ?, item_id = ?, \s
                 inv_header_id = ?, inv_transaction_id = ?, lot_transaction_id = ?, trans_date = ?, \s
                 unit = ?, quantity = ?, available = ?, on_hand = ?, \s
                 allocated = ?, allocated_so = ?, allocated_gi = ?, \s
@@ -98,10 +98,10 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getItemWarehouseId());
         preparedStatement.setObject(10, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getWarehouseCode()));
-        preparedStatement.setObject(12, DbSanitizer.clean(dto.getLocationCode()));
-        preparedStatement.setObject(13, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(14, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(11, dto.getWarehouseId());
+        preparedStatement.setObject(12, dto.getLocationId());
+        preparedStatement.setObject(13, dto.getSiteId());
+        preparedStatement.setObject(14, dto.getItemId());
         preparedStatement.setObject(15, dto.getInvHeaderId());
         preparedStatement.setObject(16, dto.getInvTransactionId());
         preparedStatement.setObject(17, dto.getLotTransactionId());
@@ -130,10 +130,10 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getItemWarehouseId());
         preparedStatement.setObject(6, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(7, DbSanitizer.clean(dto.getWarehouseCode()));
-        preparedStatement.setObject(8, DbSanitizer.clean(dto.getLocationCode()));
-        preparedStatement.setObject(9, DbSanitizer.clean(dto.getSiteCode()));
-        preparedStatement.setObject(10, DbSanitizer.clean(dto.getItemCode()));
+        preparedStatement.setObject(7, dto.getWarehouseId());
+        preparedStatement.setObject(8, dto.getLocationId());
+        preparedStatement.setObject(9, dto.getSiteId());
+        preparedStatement.setObject(10, dto.getItemId());
         preparedStatement.setObject(11, dto.getInvHeaderId());
         preparedStatement.setObject(12, dto.getInvTransactionId());
         preparedStatement.setObject(13, dto.getLotTransactionId());

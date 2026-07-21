@@ -23,9 +23,12 @@ public class ImportErrors {
 
     Map<Long, List<InfoMessageDTO>> headers = new LinkedHashMap<>();
     Map<Long, List<InfoMessageDTO>> transactions = new LinkedHashMap<>();
+    Map<Long, List<InfoMessageDTO>> rows = new LinkedHashMap<>();
 
     public boolean hasError() {
-        return ObjectUtils.isNotEmpty(headers) || ObjectUtils.isNotEmpty(transactions);
+        return ObjectUtils.isNotEmpty(headers)
+                || ObjectUtils.isNotEmpty(transactions)
+                || ObjectUtils.isNotEmpty(rows);
     }
 
     public void addHeader(Long headerId, String field, ApplicationConstants.ValidationCode code) {
@@ -40,10 +43,23 @@ public class ImportErrors {
                 .add(buildMessage(field, code));
     }
 
+    public void addTransaction(Long transactionId, String field, ApplicationConstants.ValidationCode code, Object... args) {
+        transactions
+                .computeIfAbsent(transactionId, k -> new ArrayList<>())
+                .add(buildMessage(field, code, args));
+    }
+
     private InfoMessageDTO buildMessage(String field, ApplicationConstants.ValidationCode code) {
         return InfoMessageDTO.builder()
                 .field(field)
                 .message(MessageContext.getMessage(code.getMsg()))
+                .build();
+    }
+
+    private InfoMessageDTO buildMessage(String field, ApplicationConstants.ValidationCode code, Object... args) {
+        return InfoMessageDTO.builder()
+                .field(field)
+                .message(MessageContext.getMessage(code.getMsg(), args))
                 .build();
     }
 
@@ -61,6 +77,23 @@ public class ImportErrors {
                     .computeIfAbsent(transactionId, k -> new ArrayList<>())
                     .addAll(messages);
         });
+    }
+
+    /** Thêm một lỗi master-data theo correlation ID và mã message đa ngôn ngữ. */
+    public void addRow(Long rowId, String field, ApplicationConstants.ValidationCode code, Object... args) {
+        if (rowId == null) {
+            return;
+        }
+        rows.computeIfAbsent(rowId, key -> new ArrayList<>())
+                .add(buildMessage(field, code, args));
+    }
+
+    /** Gộp danh sách InfoMessageDTO của một dòng vào kết quả import chung. */
+    public void addRowMessages(Long rowId, List<InfoMessageDTO> messages) {
+        if (rowId == null || ObjectUtils.isEmpty(messages)) {
+            return;
+        }
+        rows.computeIfAbsent(rowId, key -> new ArrayList<>()).addAll(messages);
     }
 
 }

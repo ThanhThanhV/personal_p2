@@ -48,8 +48,12 @@ public class InvAuditInvolveResponse {
     private String description;
     @Schema(description = "Mã kho hàng")
     private String warehouseCode;
+    @Schema(description = "Internal warehouse ID covered by this inventory audit")
+    private Long warehouseId;
     @Schema(description = "Mã nhà máy / chi nhánh")
     private String siteCode;
+    @Schema(description = "Internal site or branch ID covered by this inventory audit")
+    private Long siteId;
 
     // Muc dich
     @Schema(description = "Purpose")
@@ -90,17 +94,24 @@ public class InvAuditInvolveResponse {
         }
         workflowConfig.put("refApp", ApplicationConstants.Application.scm_inv_service.getValue());
         workflowConfig.put("refEntity", ApplicationConstants.EntityType.inv_audit.getValue());
-        workflowConfig.put("refType", null);
+        workflowConfig.put("refType", "AUDIT");
         workflowConfig.put("refId", getId());
     }
 
-    public static InvAuditInvolveResponse of(InvAudit inv, Map<String, Map<String, Object>> involves) {
+    public static InvAuditInvolveResponse of(
+            InvAudit inv,
+            String warehouseCode,
+            String siteCode,
+            Map<String, Map<String, Object>> involves
+    ) {
         return InvAuditInvolveResponse.builder()
                 .id(inv.getId())
                 .code(inv.getCode())
                 .name(inv.getName())
-                .warehouseCode(inv.getWarehouseCode())
-                .siteCode(inv.getSiteCode())
+                .warehouseId(inv.getWarehouseId())
+                .warehouseCode(warehouseCode)
+                .siteId(inv.getSiteId())
+                .siteCode(siteCode)
                 .period(inv.getPeriod())
                 .fromDate(inv.getFromDate())
                 .toDate(inv.getToDate())

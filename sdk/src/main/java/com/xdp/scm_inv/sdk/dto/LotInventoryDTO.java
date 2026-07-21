@@ -20,11 +20,23 @@ public class LotInventoryDTO extends XDPBaseDTO {
     @Schema(description = "ID transaction")
     Long transactionId;
 
+    @Schema(description = "Internal site or branch ID associated with the inventory transaction")
+    Long siteId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
 
+    @Schema(description = "Internal warehouse ID associated with the inventory transaction")
+    Long warehouseId;
+
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
+
+    @Schema(description = "Internal warehouse-location ID; null when inventory is managed directly at warehouse level")
+    Long locationId;
+
+    @Schema(description = "Internal item ID associated with the lot inventory record")
+    Long itemId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
@@ -34,6 +46,9 @@ public class LotInventoryDTO extends XDPBaseDTO {
 
     @Schema(description = "Đầu phiếu mã")
     String headerCode;
+
+    @Schema(description = "Internal lot-master ID represented by this inventory summary")
+    Long lotId;
 
     @Schema(description = "Mã lô hàng")
     String lotCode;
@@ -80,11 +95,16 @@ public class LotInventoryDTO extends XDPBaseDTO {
     public static LotInventoryDTO toDTO(LotInventoryResponse response) {
         return LotInventoryDTO.builder()
                 .transactionId(response.getTransactionId())
+                .siteId(response.getSiteId())
                 .siteCode(response.getSiteCode())
+                .warehouseId(response.getWarehouseId())
                 .warehouseCode(response.getWarehouseCode())
+                .locationId(response.getLocationId())
+                .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
                 .headerId(response.getHeaderId())
                 .headerCode(response.getHeaderCode())
+                .lotId(response.getLotId())
                 .lotCode(response.getLotCode())
                 .unit(response.getUnit())
                 .initQuantity(response.getInitQuantity())

@@ -18,8 +18,17 @@ import java.util.stream.Stream;
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
+    @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :cid AND i.code IN :itemCodes AND w.code IN :warehouseCodes AND s.code IN :siteCodes")
     Stream<ItemWarehouse> findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(
-            Long cid, Set<String> itemCodes, Set<String> warehouseCodes, Set<String> siteCodes
+            @Param("cid") Long cid, @Param("itemCodes") Set<String> itemCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes, @Param("siteCodes") Set<String> siteCodes);
+
+    Stream<ItemWarehouse> findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
+            Long cid, Set<Long> itemIds, Set<Long> warehouseIds, Set<Long> siteIds
+    );
+
+    Stream<ItemWarehouse> findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdInAndLocationIdIn(
+            Long cid, Set<Long> itemIds, Set<Long> warehouseIds, Set<Long> siteIds, Set<Long> locationIds
     );
 
     List<ItemWarehouse> findByCompanyIdAndItemCodeAndWarehouseCode(Long companyId, String itemCode, String warehouseCode);
@@ -41,6 +50,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     )
                     SELECT 
                         iw.id               AS id,
+                        iw.item_id          AS itemId,
+                        iw.site_id          AS siteId,
+                        iw.warehouse_id     AS warehouseId,
+                        iw.location_id      AS locationId,
                         -- Warehouse
                         w.code              AS warehouseCode,
                         w.name              AS warehouseName,
@@ -69,19 +82,17 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         COALESCE(isite.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
                     
                     FROM {h-schema}item_warehouse iw
-                    JOIN {h-schema}item i ON i.code = iw.item_code
-                    JOIN {h-schema}site s ON s.code = iw.site_code
-                    JOIN {h-schema}warehouse w ON w.code = iw.warehouse_code
-                    LEFT JOIN {h-schema}warehouse l 
-                        ON l.code = iw.location_code
-                        AND l.code = iw.warehouse_code
+                    JOIN {h-schema}item i ON i.id = iw.item_id
+                    JOIN {h-schema}site s ON s.id = iw.site_id
+                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}warehouse_location l ON l.id = iw.location_id
                     LEFT JOIN cfg ON TRUE
                     LEFT JOIN {h-schema}item_site isite
-                        ON isite.item_code = iw.item_code
-                        AND isite.site_code = (
+                        ON isite.item_id = iw.item_id
+                        AND isite.site_id = (
                             CASE
-                                WHEN cfg.pricing_type = 'COMPANY' THEN '0'
-                                ELSE iw.site_code
+                                WHEN cfg.pricing_type = 'COMPANY' THEN 0
+                                ELSE iw.site_id
                             END
                         )
                     WHERE iw.company_id = :cid
@@ -112,10 +123,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             countQuery = """
                     SELECT COUNT(*)
                     FROM {h-schema}item_warehouse iw
-                    JOIN {h-schema}item i ON i.code = iw.item_code
-                    JOIN {h-schema}site s ON s.code = iw.site_code
-                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_code
-                    LEFT JOIN {h-schema}warehouse l ON l.id = iw.location_code
+                    JOIN {h-schema}item i ON i.id = iw.item_id
+                    JOIN {h-schema}site s ON s.id = iw.site_id
+                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}warehouse_location l ON l.id = iw.location_id
                     WHERE iw.company_id = :cid
                         AND (
                             LOWER(CONCAT(
@@ -170,6 +181,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     )
                     SELECT 
                         iw.id               AS id,
+                        iw.item_id          AS itemId,
+                        iw.site_id          AS siteId,
+                        iw.warehouse_id     AS warehouseId,
+                        iw.location_id      AS locationId,
                         -- Warehouse
                         w.code              AS warehouseCode,
                         w.name              AS warehouseName,
@@ -198,19 +213,17 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         COALESCE(isite.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
                     
                     FROM {h-schema}item_warehouse iw
-                    JOIN {h-schema}item i ON i.code = iw.item_code
-                    JOIN {h-schema}site s ON s.code = iw.site_code
-                    JOIN {h-schema}warehouse w ON w.code = iw.warehouse_code
-                    LEFT JOIN {h-schema}warehouse l 
-                        ON l.code = iw.location_code
-                        AND l.code = iw.warehouse_code
+                    JOIN {h-schema}item i ON i.id = iw.item_id
+                    JOIN {h-schema}site s ON s.id = iw.site_id
+                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}warehouse_location l ON l.id = iw.location_id
                     LEFT JOIN cfg ON TRUE
                     LEFT JOIN {h-schema}item_site isite
-                        ON isite.item_code = iw.item_code
-                        AND isite.site_code = (
+                        ON isite.item_id = iw.item_id
+                        AND isite.site_id = (
                             CASE
-                                WHEN cfg.pricing_type = 'COMPANY' THEN '0'
-                                ELSE iw.site_code
+                                WHEN cfg.pricing_type = 'COMPANY' THEN 0
+                                ELSE iw.site_id
                             END
                         )
                     WHERE iw.company_id = :cid
@@ -232,14 +245,14 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                             ))
                             LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
                         )
-                        AND ('#' IN :warehouseCodes OR iw.warehouse_code IN (:warehouseCodes))
-                        AND ('#' IN :siteCodes OR iw.site_code IN (:siteCodes))
-                        AND ('#' IN :itemCodes OR iw.item_code IN (:itemCodes))
-                        AND ('#' IN :locationCodes OR iw.location_code IN (:locationCodes))
+                        AND ('#' IN :warehouseCodes OR w.code IN (:warehouseCodes))
+                        AND ('#' IN :siteCodes OR s.code IN (:siteCodes))
+                        AND ('#' IN :itemCodes OR i.code IN (:itemCodes))
+                        AND ('#' IN :locationCodes OR l.code IN (:locationCodes))
                         AND ('#' IN :units OR iw.unit IN :units)
                         AND (
-                            iw.location_code IS NULL
-                            OR iw.warehouse_code <> iw.location_code
+                            iw.location_id IS NULL
+                            OR iw.warehouse_id <> iw.location_id
                         )
                     """,
             nativeQuery = true
@@ -270,6 +283,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     )
                     SELECT 
                         iw.id               AS id,
+                        iw.item_id          AS itemId,
+                        iw.site_id          AS siteId,
+                        iw.warehouse_id     AS warehouseId,
+                        iw.location_id      AS locationId,
                         -- Warehouse
                         w.code              AS warehouseCode,
                         w.name              AS warehouseName,
@@ -298,19 +315,17 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         COALESCE(isite.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
                     
                     FROM {h-schema}item_warehouse iw
-                    JOIN {h-schema}item i ON i.code = iw.item_code
-                    JOIN {h-schema}site s ON s.code = iw.site_code
-                    JOIN {h-schema}warehouse w ON w.code = iw.warehouse_code
-                    LEFT JOIN {h-schema}warehouse l 
-                        ON l.code = iw.location_code
-                        AND l.code = iw.warehouse_code
+                    JOIN {h-schema}item i ON i.id = iw.item_id
+                    JOIN {h-schema}site s ON s.id = iw.site_id
+                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}warehouse_location l ON l.id = iw.location_id
                     LEFT JOIN cfg ON TRUE
                     LEFT JOIN {h-schema}item_site isite
-                        ON isite.item_code = iw.item_code
-                        AND isite.site_code = (
+                        ON isite.item_id = iw.item_id
+                        AND isite.site_id = (
                             CASE
-                                WHEN cfg.pricing_type = 'COMPANY' THEN '0'
-                                ELSE iw.site_code
+                                WHEN cfg.pricing_type = 'COMPANY' THEN 0
+                                ELSE iw.site_id
                             END
                         )
                     WHERE iw.company_id = :cid
@@ -323,37 +338,46 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("ids") Set<Long> ids
     );
 
-    @Query("SELECT iw FROM ItemWarehouse iw WHERE iw.companyId = :companyId AND iw.siteCode = :siteCode AND " +
-            "iw.warehouseCode = :warehouseCode AND iw.itemCode = :itemCode AND iw.unit = :unit")
+    @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :companyId AND s.code = :siteCode AND " +
+            "w.code = :warehouseCode AND i.code = :itemCode AND iw.unit = :unit")
     Optional<ItemWarehouse> findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(@Param("companyId") Long companyId,
                                                                                          @Param("siteCode") String siteCode,
                                                                                          @Param("warehouseCode") String warehouseCode,
                                                                                          @Param("itemCode") String itemCode,
                                                                                          @Param("unit") String unit);
 
+    Optional<ItemWarehouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+            Long companyId, Long siteId, Long warehouseId, Long itemId, String unit);
+
     @Query(
             value = """
                     SELECT
                         i.id                 AS id,
+                        i.id                 AS itemId,
+                        w.id                 AS warehouseId,
+                        w.site_id            AS siteId,
                         SUM(iw.available)    AS available,
                         i.unit               AS unit,
                         i.code               AS code,
                         i.code               AS itemCode,
                         i.name               AS name,
                         i.name               AS itemName,
-                        iw.warehouse_code    AS warehouseCode,
+                        w.code               AS warehouseCode,
                         i.pricing_method     AS pricingMethod
                     FROM {h-schema}item_warehouse iw
-                    INNER JOIN {h-schema}item i ON i.code = iw.item_code
+                    INNER JOIN {h-schema}item i ON i.id = iw.item_id
+                    INNER JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
                     WHERE iw.company_id   = :cid
-                      AND iw.warehouse_code = :warehouseCode
-                      AND iw.item_code      = :itemCode
+                      AND w.code = :warehouseCode
+                      AND i.code = :itemCode
                     GROUP BY
                         i.id,
                         i.unit,
                         i.code,
                         i.name,
-                        iw.warehouse_code,
+                        w.code,
+                        w.id,
+                        w.site_id,
                         i.pricing_method
                     """,
             nativeQuery = true
@@ -368,26 +392,35 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             value = """
                     SELECT
                         i.id                 AS id,
+                        i.id                 AS itemId,
+                        w.id                 AS warehouseId,
+                        w.site_id            AS siteId,
+                        l.id                 AS locationId,
                         SUM(iw.available)    AS available,
                         i.unit               AS unit,
                         i.code               AS code,
                         i.code               AS itemCode,
                         i.name               AS name,
                         i.name               AS itemName,
-                        iw.warehouse_code    AS warehouseCode,
+                        w.code               AS warehouseCode,
                         i.pricing_method     AS pricingMethod
                     FROM {h-schema}item_warehouse iw
-                    INNER JOIN {h-schema}item i ON i.code = iw.item_code
+                    INNER JOIN {h-schema}item i ON i.id = iw.item_id
+                    INNER JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                    INNER JOIN {h-schema}warehouse_location l ON l.id = iw.location_id
                     WHERE iw.company_id   = :cid
-                      AND ('#' = :warehouseCode OR iw.warehouse_code = :warehouseCode)
-                      AND iw.location_code  = :locationCode
-                      AND iw.item_code      = :itemCode
+                      AND ('#' = :warehouseCode OR w.code = :warehouseCode)
+                      AND l.code = :locationCode
+                      AND i.code = :itemCode
                     GROUP BY
                         i.id,
                         i.unit,
                         i.code,
                         i.name,
-                        iw.warehouse_code,
+                        w.code,
+                        w.id,
+                        w.site_id,
+                        l.id,
                         i.pricing_method
                     """,
             nativeQuery = true
@@ -401,6 +434,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query(value = """
             SELECT
+                base.item_id          AS itemId,
+                base.site_id          AS siteId,
+                base.warehouse_id     AS warehouseId,
                 i.code              AS itemCode,
                 i.name              AS itemName,
                 i.unit,
@@ -428,9 +464,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 )::text AS stockUnits
             FROM (
                 SELECT
-                    wh.item_code,
-                    wh.site_code,
-                    wh.warehouse_code,
+                    wh.item_id,
+                    wh.site_id,
+                    wh.warehouse_id,
             
                     SUM(wh.available)      AS available,
                     SUM(wh.allocated)      AS allocated,
@@ -444,26 +480,32 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 WHERE
                     wh.company_id = :cid
                     AND wh.available > 0
-                    AND ('#' IN (:siteCodes) OR wh.site_code IN (:siteCodes))
-                    AND ('#' IN (:warehouseCodes) OR wh.warehouse_code IN (:warehouseCodes))
+                    AND ('#' IN (:siteCodes) OR EXISTS (
+                        SELECT 1 FROM {h-schema}site fs
+                        WHERE fs.id = wh.site_id AND fs.code IN (:siteCodes)
+                    ))
+                    AND ('#' IN (:warehouseCodes) OR EXISTS (
+                        SELECT 1 FROM {h-schema}warehouse fw
+                        WHERE fw.id = wh.warehouse_id AND fw.code IN (:warehouseCodes)
+                    ))
             
                 GROUP BY
-                    wh.item_code,
-                    wh.site_code,
-                    wh.warehouse_code
+                    wh.item_id,
+                    wh.site_id,
+                    wh.warehouse_id
             
             ) base
             
             JOIN {h-schema}item i
-                ON i.code = base.item_code
+                ON i.id = base.item_id
                 AND i.company_id = :cid
                 AND i.status = 1
             
             LEFT JOIN {h-schema}site s
-                ON s.code = base.site_code
+                ON s.id = base.site_id
             
             LEFT JOIN {h-schema}warehouse w
-                ON w.code = base.warehouse_code
+                ON w.id = base.warehouse_id
             
             LEFT JOIN LATERAL (
             
@@ -489,7 +531,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         2 AS priority
                     FROM {h-schema}item_exchange e
                     WHERE
-                        e.item_code = i.code
+                        e.item_id = i.id
                         AND e.company_id = i.company_id
                 ) x
                 ORDER BY unit_key, priority
@@ -499,6 +541,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             WHERE ('#' IN (:itemCodes) OR i.code IN (:itemCodes))
             
             GROUP BY
+                base.item_id, base.site_id, base.warehouse_id,
                 i.code, i.name, i.unit,
                 s.code, s.name,
                 w.code, w.name,
@@ -522,10 +565,13 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     @Query("""
             SELECT iwh
             FROM ItemWarehouse iwh
+            JOIN Item item ON item.id = iwh.itemId
+            JOIN Site site ON site.id = iwh.siteId
+            JOIN Warehouse warehouse ON warehouse.id = iwh.warehouseId
             WHERE iwh.companyId   = :companyId
-              AND ('#' IN :siteCodes OR iwh.siteCode IN :siteCodes)
-              AND ('#' IN :warehouseCodes OR iwh.warehouseCode IN :warehouseCodes)
-              AND ('#' IN :itemCodes OR iwh.itemCode IN :itemCodes)
+              AND ('#' IN :siteCodes OR site.code IN :siteCodes)
+              AND ('#' IN :warehouseCodes OR warehouse.code IN :warehouseCodes)
+              AND ('#' IN :itemCodes OR item.code IN :itemCodes)
               AND (iwh.status = 1)
             """)
     Stream<ItemWarehouse> getItemWareHouseBy(
@@ -537,17 +583,22 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
-                    iwh.id, iwh.warehouseCode, iwh.locationCode, iwh.locationType, iwh.siteCode, iwh.itemCode,
+                    iwh.id, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId,
+                    warehouse.code, location.code, iwh.locationType, site.code, item.code,
                     iwh.unit, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                     iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
             FROM ItemWarehouse iwh
+            JOIN Item item ON item.id = iwh.itemId
+            JOIN Site site ON site.id = iwh.siteId
+            JOIN Warehouse warehouse ON warehouse.id = iwh.warehouseId
+            LEFT JOIN WarehouseLocation location ON location.id = iwh.locationId
             WHERE iwh.companyId = :companyId
-              AND ('#' IN :siteCodes OR iwh.siteCode IN :siteCodes)
-              AND ('#' IN :warehouseCodes OR iwh.warehouseCode IN :warehouseCodes)
-              AND ('#' IN :itemCodes OR iwh.itemCode IN :itemCodes)
+              AND ('#' IN :siteCodes OR site.code IN :siteCodes)
+              AND ('#' IN :warehouseCodes OR warehouse.code IN :warehouseCodes)
+              AND ('#' IN :itemCodes OR item.code IN :itemCodes)
               AND (iwh.status = 1)
             """)
     Stream<ItemWarehouseDTO> getItemWareHouseDTOsBy(
@@ -559,7 +610,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
-                    iwh.id, wh.code, wh.name,
+                    iwh.id, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId, wh.code, wh.name,
                     lc.code, lc.type, lc.name,
                     st.code, st.name, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
@@ -569,12 +620,12 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     iwh.updateBy, iwh.version, iwh.status
                 )
             FROM ItemWarehouse iwh
-                LEFT JOIN Item it ON it.code = iwh.itemCode
-                LEFT JOIN Site st ON st.code = iwh.siteCode
-                LEFT JOIN Warehouse wh ON wh.code = iwh.warehouseCode
-                LEFT JOIN Warehouse lc ON lc.code = iwh.locationCode
+                LEFT JOIN Item it ON it.id = iwh.itemId
+                LEFT JOIN Site st ON st.id = iwh.siteId
+                LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
+                LEFT JOIN WarehouseLocation lc ON lc.id = iwh.locationId
             WHERE iwh.companyId = :companyId
-              AND (iwh.itemCode = :itemCode)
+              AND (it.code = :itemCode)
               AND (-1 = :status OR iwh.status = :status)
             """)
     Stream<ItemWarehouseDTO> getItemWareHouseDTOsBy(
@@ -585,7 +636,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
-                    iwh.id, wh.code, wh.name,
+                    iwh.id, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId, wh.code, wh.name,
                     lc.code, lc.type, lc.name,
                     st.code, st.name, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
@@ -595,24 +646,25 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     iwh.updateBy, iwh.version, iwh.status
                 )
             FROM ItemWarehouse iwh
-                LEFT JOIN Item it ON it.code = iwh.itemCode
-                LEFT JOIN Site st ON st.code = iwh.siteCode
-                LEFT JOIN Warehouse wh ON wh.code = iwh.warehouseCode
-                LEFT JOIN Warehouse lc ON lc.code = iwh.locationCode
+                LEFT JOIN Item it ON it.id = iwh.itemId
+                LEFT JOIN Site st ON st.id = iwh.siteId
+                LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
+                LEFT JOIN WarehouseLocation lc ON lc.id = iwh.locationId
             WHERE iwh.companyId = :companyId
-              AND (iwh.itemCode IN :itemCodes)
+              AND (iwh.itemId IN :itemIds)
               AND (iwh.status = 1)
             """)
     Stream<ItemWarehouseDTO> getItemWareHouseDTOsBy(
             @Param("companyId") Long companyId,
-            @Param("itemCodes") Set<String> itemCodes
+            @Param("itemIds") Set<Long> itemIds
     );
 
     @Query("""
             SELECT iwh
             FROM ItemWarehouse iwh
+            JOIN Warehouse warehouse ON warehouse.id = iwh.warehouseId
             WHERE iwh.companyId   = :companyId
-              AND (iwh.warehouseCode IN :warehouseCodes)
+              AND (warehouse.code IN :warehouseCodes)
               AND (iwh.status = 1)
             """)
     List<ItemWarehouse> getItemWareHouse(
@@ -623,6 +675,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     @Query(value = """
             SELECT
                 iw.id               AS id,
+                iw.item_id          AS itemId,
+                iw.site_id          AS siteId,
+                iw.warehouse_id     AS warehouseId,
+                iw.location_id      AS locationId,
                 NULL                AS warehouseCode,
                 NULL                AS warehouseName,
                 NULL                AS locationCode,
@@ -648,13 +704,16 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 i.code              AS code,
                 i.name              AS name
             FROM {h-schema}item_warehouse iw
-            LEFT JOIN {h-schema}item i ON i.code = iw.item_code AND i.company_id = iw.company_id
+            LEFT JOIN {h-schema}item i ON i.id = iw.item_id AND i.company_id = iw.company_id
+            LEFT JOIN {h-schema}site s ON s.id = iw.site_id
+            LEFT JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+            LEFT JOIN {h-schema}warehouse_location l ON l.id = iw.location_id
             WHERE iw.company_id = :cid
               AND iw.status = 1
-              AND ('#' IN (:itemCodes)      OR iw.item_code         IN (:itemCodes))
-              AND ('#' IN (:warehouseCodes) OR iw.warehouse_code    IN (:warehouseCodes))
-              AND ('#' IN (:siteCodes)      OR iw.site_code         IN (:siteCodes))
-              AND ('#' IN (:locationCodes)  OR iw.location_code     IN (:locationCodes))
+              AND ('#' IN (:itemCodes)      OR i.code IN (:itemCodes))
+              AND ('#' IN (:warehouseCodes) OR w.code IN (:warehouseCodes))
+              AND ('#' IN (:siteCodes)      OR s.code IN (:siteCodes))
+              AND ('#' IN (:locationCodes)  OR l.code IN (:locationCodes))
               AND (-1 IN (:goodsGroupIds)   OR i.goods_group_id     IN (:goodsGroupIds))
               AND (-1 IN (:goodsTypeIds)    OR i.goods_type_id      IN (:goodsTypeIds))
             """, nativeQuery = true)
@@ -671,8 +730,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     @Query("""
             SELECT COUNT(iw) > 0
             FROM ItemWarehouse iw
+            JOIN WarehouseLocation location ON location.id = iw.locationId
             WHERE iw.companyId = :companyId
-              AND iw.locationCode = :locationCode
+              AND location.code = :locationCode
               AND (iw.onHand > 0 OR iw.allocated > 0)
               AND iw.status = 1
             """)

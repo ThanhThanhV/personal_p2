@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.pos;
+package com.xdp.scm_inv.sdk.dto.pos;
 
 import java.util.List;
 

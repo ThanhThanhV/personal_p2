@@ -22,6 +22,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @Component
@@ -56,6 +57,15 @@ public class GrImportHandler extends AbstractImportHandler {
 
         // Lay du lieu tai khoan
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());
+        if (transCoaDTO == null) {
+            errors.addTransaction(
+                    transaction.getCheckId(),
+                    "transCode",
+                    ApplicationConstants.ValidationCode.inv_accounting_import_validate_not_found_account,
+                    header.getTransCode()
+            );
+            return;
+        }
 
         // Build du lieu tai khoan
         invAccountingService.buildInvAccounting(
@@ -80,11 +90,15 @@ public class GrImportHandler extends AbstractImportHandler {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationCodes)
-                ? new ConcurrentHashMap<>(
-                warehouseLocationService.findWarehouseByCodes(context, locationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a)))
-                : new HashMap<>();
+        Map<String, WarehouseResponse> warehouseResponseByMap;
+        if (ObjectUtils.isNotEmpty(locationCodes)) {
+            try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(context, locationCodes)) {
+                warehouseResponseByMap = new ConcurrentHashMap<>(stream.collect(
+                        Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a)));
+            }
+        } else {
+            warehouseResponseByMap = new HashMap<>();
+        }
 
         Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
 
@@ -119,6 +133,10 @@ public class GrImportHandler extends AbstractImportHandler {
     @Override
     protected void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response) {
         log.info("---> GrImportHandler.saveBatchOtherAll() ---> Init...");
+        if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
+            invAccountingCustomRepo.processSaveAll(
+                    connection, context, response.getInvAccountingDTOs());
+        }
     }
 
 }

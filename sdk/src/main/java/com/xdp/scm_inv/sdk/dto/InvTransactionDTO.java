@@ -99,6 +99,15 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;
 
+    @Schema(description = "Tên vị trí kho")
+    String locationName;
+
+    @Schema(description = "Tên kho hàng")
+    String warehouseName;
+
+    @Schema(description = "Tên nhà máy / chi nhánh")
+    String siteName;
+
     // Duong dan Vi tri trong kho
     @Schema(description = "Đường dẫn vị trí kho")
     String locationPath;
@@ -112,6 +121,18 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
+
+    @Schema(description = "ID quy cách đóng gói được chọn hoặc hệ thống tự xác định")
+    Long itemPackagingId;
+
+    @Schema(description = "Mã quy cách đóng gói snapshot tại thời điểm ghi nhận")
+    String packagingCode;
+
+    @Schema(description = "Barcode quy cách đóng gói snapshot tại thời điểm ghi nhận")
+    String packagingBarcode;
+
+    @Schema(description = "Nguồn chọn quy cách", allowableValues = {"MANUAL", "BARCODE", "DEFAULT", "AUTO_UNIQUE", "NONE"})
+    String packagingSelectionSource;
 
     @Schema(description = "Giá tiêu chuẩn")
     BigDecimal standardCost;
@@ -151,9 +172,11 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     List<InvAccountingDTO> invAccountingDTOs;
 
     @Builder.Default
+    @Schema(description = "Danh sách giao dịch lô")
     List<LotTransactionDTO> lotTransactions = new ArrayList<>();
 
     @Builder.Default
+    @Schema(description = "Danh sách thông tin lô hàng")
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
     public static BigDecimal getTotalAmount(String transaction, InvTransactionDTO dto) {
@@ -180,10 +203,14 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     }
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
-                             Long invHeaderId, String itemCode, String unitBase,
+                             Long invHeaderId, Long lotId, String lotCode, Long itemId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
-                             Instant transDate, String siteCode, String warehouseCode, String credit, String debit, Long coaId, Long sobId,
-                             String locationCode, String locationPath, String locationType, BigDecimal quantity, String unit,
+                             Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
+                             String credit, String debit, Long coaId, Long sobId,
+                             Long locationId, String locationCode, String locationPath, String locationType,
+                             BigDecimal quantity, String unit,
+                             Long itemPackagingId, String packagingCode, String packagingBarcode,
+                             String packagingSelectionSource,
                              BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
                              Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -194,6 +221,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.refCode = refCode;
         this.refHeaderCode = refHeaderCode;
         this.invHeaderId = invHeaderId;
+        setLotId(lotId);
+        this.lotCode = lotCode;
+        setItemId(itemId);
         this.itemCode = itemCode;
         this.unitBase = unitBase;
         this.shelfLife = shelfLife;
@@ -202,17 +232,24 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.transType = transType;
         this.transaction = transaction;
         this.transDate = transDate;
+        setSiteId(siteId);
         this.siteCode = siteCode;
+        setWarehouseId(warehouseId);
         this.warehouseCode = warehouseCode;
         this.credit = credit;
         this.debit = debit;
         this.coaId = coaId;
         this.sobId = sobId;
+        setLocationId(locationId);
         this.locationCode = locationCode;
         this.locationPath = locationPath;
         this.locationType = locationType;
         this.quantity = quantity;
         this.unit = unit;
+        this.itemPackagingId = itemPackagingId;
+        this.packagingCode = packagingCode;
+        this.packagingBarcode = packagingBarcode;
+        this.packagingSelectionSource = packagingSelectionSource;
         this.standardCost = standardCost;
         this.unitCost = unitCost;
         this.totalAmount = totalAmount;
@@ -243,18 +280,27 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .refCode(dto.getRefCode())
                 .refHeaderCode(dto.getRefHeaderCode())
                 .lotCode(dto.getLotCode())
+                .lotId(dto.getLotId())
                 .itemCode(dto.getItemCode())
+                .itemId(dto.getItemId())
                 .siteCode(dto.getSiteCode())
+                .siteId(dto.getSiteId())
                 .warehouseCode(dto.getWarehouseCode())
+                .warehouseId(dto.getWarehouseId())
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
                 .locationCode(dto.getLocationCode())
+                .locationId(dto.getLocationId())
                 .locationPath(dto.getLocationPath())
                 .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
+                .itemPackagingId(dto.getItemPackagingId())
+                .packagingCode(dto.getPackagingCode())
+                .packagingBarcode(dto.getPackagingBarcode())
+                .packagingSelectionSource(dto.getPackagingSelectionSource())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(getTotalAmount(transaction, dto))
                 .adjustDiffAmount(dto.getAdjustDiffAmount())
@@ -268,10 +314,15 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         Instant now = context.getRequestTime();
 
         this.itemCode = dto.getItemCode();
+        this.itemId = dto.getItemId();
         this.siteCode = dto.getSiteCode();
+        this.siteId = dto.getSiteId();
         this.warehouseCode = dto.getWarehouseCode();
+        this.warehouseId = dto.getWarehouseId();
         this.locationCode = dto.getLocationCode();
+        this.locationId = dto.getLocationId();
         this.lotCode = dto.getLotCode();
+        this.lotId = dto.getLotId();
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
@@ -280,6 +331,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
         this.unit = dto.getUnit();
+        this.itemPackagingId = dto.getItemPackagingId();
+        this.packagingCode = dto.getPackagingCode();
+        this.packagingBarcode = dto.getPackagingBarcode();
+        this.packagingSelectionSource = dto.getPackagingSelectionSource();
         this.unitCost = dto.getUnitCost();
         this.totalAmount = getTotalAmount(transaction, dto);
         this.adjustDiffAmount = dto.getAdjustDiffAmount();

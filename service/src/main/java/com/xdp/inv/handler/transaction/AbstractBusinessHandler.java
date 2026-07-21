@@ -65,13 +65,6 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
                     ApplicationConstants.ValidationCode.inv_header_validate_required_item_code
             );
         }
-        if (ObjectUtils.isEmpty(record.getSiteCode())) {
-            handleInfoMessages(
-                    showError, infoMessages, checkId, "site",
-                    ApplicationConstants.ValidationCode.inv_header_validate_required_site_code
-            );
-        }
-
         //  Kiem tra co phai Loai dieu chinh khong?
         boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
 
@@ -85,15 +78,15 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
 
     protected String buildGITransactionKey(InvTransactionDTO dto) {
         return StringUtils.buildMultiKey(
-                dto.getSiteCode(), dto.getWarehouseCode(), dto.getLocationCode(),
-                dto.getItemCode(), dto.getUnit(), dto.getQuantity()
+                dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId(),
+                dto.getItemId(), dto.getUnit(), dto.getQuantity()
         );
     }
 
     protected String buildTransactionKey(InvTransactionDTO dto) {
         return StringUtils.buildMultiKey(
-                dto.getSiteCode(), dto.getWarehouseCode(),
-                dto.getItemCode(), dto.getUnit(), dto.getQuantity()
+                dto.getSiteId(), dto.getWarehouseId(),
+                dto.getItemId(), dto.getUnit(), dto.getQuantity()
         );
     }
 

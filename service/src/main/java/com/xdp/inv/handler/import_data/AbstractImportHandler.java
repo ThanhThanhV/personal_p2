@@ -10,6 +10,7 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -46,6 +47,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Supplier;
 
 @Slf4j
 public abstract class AbstractImportHandler implements ImportHandler {
@@ -120,6 +122,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected ItemClient itemClient;
 
     @Autowired
+    protected TenantManager tenantManager;
+
+    @Autowired
     @Qualifier("ioPool")
     protected ExecutorService IO_POOL;
 
@@ -153,11 +158,15 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // 1. Lay du lieu
         IdCollector idCollector = collectAllIds(headers);
 
+        // Thuc hien xu ly lay du lieu SiteCode tu WarehouseCode neu SiteCode rong
+        resolveSiteFromWarehouse(context, headers, idCollector);
+
         // 2. Query song song
         RefTransactionResponse response = loadReferences(context, idCollector);
 
         // 3. Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
         enrichReferences(context, headers, idCollector, response);
+        completeStorageReferences(context, idCollector, response);
 
         return response;
     }
@@ -165,6 +174,32 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected void resolveIdsFromCodes(RequestContext context, List<InvHeaderDTO> headers) {
         // Redundant blocking method removed to optimize performance.
         // Identifiers are already codes (String type) and are loaded in parallel in loadReferences().
+    }
+
+    private void resolveSiteFromWarehouse(RequestContext context, List<InvHeaderDTO> headers, IdCollector idCollector) {
+        if (ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())) {
+            try {
+                Map<String, WarehouseDTO> warehouseMap = warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes());
+                if (ObjectUtils.isNotEmpty(warehouseMap)) {
+                    for (InvHeaderDTO header : headers) {
+                        if (ObjectUtils.isNotEmpty(getImportRecords(header))) {
+                            for (BaseTransactionDTO transaction : getImportRecords(header)) {
+                                if (ObjectUtils.isEmpty(transaction.getSiteCode()) && ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
+                                    WarehouseDTO wh = warehouseMap.get(transaction.getWarehouseCode());
+                                    if (wh != null) {
+                                        transaction.setSiteCode(wh.getSiteCode());
+                                        transaction.setSiteName(wh.getSiteName());
+                                        idCollector.addSiteCode(wh.getSiteCode());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.error("---> Error resolving site from warehouse codes: ", e);
+            }
+        }
     }
 
     @Override
@@ -192,22 +227,22 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
             boolean hasTransactionError = false;
             // Xu ly transactions
-            for (InvTransactionDTO transaction : header.getTransactions()) {
+            for (BaseTransactionDTO transaction : getImportRecords(header)) {
                 // Build du lieu Transaction
-                initTransaction(context, header, transaction);
+                initImportRecord(context, header, transaction);
 
                 // Validate transaction
-                validateTransaction(header, transaction, response, errors);
+                validateImportRecord(header, transaction, response, errors);
                 if (errors.getTransactions().containsKey(transaction.getCheckId())) {
                     hasTransactionError = true;
                     continue;
                 }
 
                 // Xu ly nghiep vu Giao dich
-                processBusinessTransaction(context, header, transaction, response, errors);
+                processImportRecord(context, header, transaction, response, errors);
 
                 // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
-                response.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+                storeImportRecord(response, transaction);
             }
 
             if (hasTransactionError) {
@@ -270,19 +305,51 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setNew(true);
     }
 
-    protected abstract void processBusinessTransaction(
+    protected List<? extends BaseTransactionDTO> getImportRecords(InvHeaderDTO header) {
+        return Optional.ofNullable(header.getTransactions()).orElseGet(List::of);
+    }
+
+    protected void initImportRecord(
+            RequestContext context, InvHeaderDTO header, BaseTransactionDTO record
+    ) {
+        initTransaction(context, header, (InvTransactionDTO) record);
+    }
+
+    protected void validateImportRecord(
+            InvHeaderDTO header, BaseTransactionDTO record,
+            RefTransactionResponse response, ImportErrors errors
+    ) {
+        validateTransaction(header, (InvTransactionDTO) record, response, errors);
+    }
+
+    protected void processImportRecord(
+            RequestContext context, InvHeaderDTO header, BaseTransactionDTO record,
+            RefTransactionResponse response, ImportErrors errors
+    ) {
+        processBusinessTransaction(context, header, (InvTransactionDTO) record, response, errors);
+    }
+
+    protected void storeImportRecord(RefTransactionResponse response, BaseTransactionDTO record) {
+        InvTransactionDTO transaction = (InvTransactionDTO) record;
+        response.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+    }
+
+    protected void processBusinessTransaction(
             RequestContext context,
             InvHeaderDTO header,
             InvTransactionDTO transaction,
             RefTransactionResponse response,
             ImportErrors errors
-    );
+    ) {
+        throw new UnsupportedOperationException("Import record processor is not configured");
+    }
 
     private IdCollector collectAllIds(List<InvHeaderDTO> headers) {
         IdCollector idCollector = new IdCollector();
 
-        List<CompletableFuture<Void>> tasks = headers.stream()
-                .map(header -> CompletableFuture.runAsync(() -> {
+        // IdCollector uses ordinary collections. Mutating one collector from
+        // multiple pool threads may silently lose reference codes under load.
+        headers.forEach(header -> {
                     if (header.getId() == null) {
                         header.setId(SnowflakeId.getInstance().nextId());
                     }
@@ -290,23 +357,21 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     idCollector.addTransCode(header.getTransCode());
                     idCollector.addDate(header.getTransDate());
 
-                    for (InvTransactionDTO transaction : header.getTransactions()) {
+                    for (BaseTransactionDTO transaction : getImportRecords(header)) {
                         if (transaction.getId() == null) {
                             transaction.setId(SnowflakeId.getInstance().nextId());
                         }
                         transaction.setCheckId(transaction.getId());
                         idCollector.addLocationCode(transaction.getLocationCode());
+                        idCollector.addLocationId(transaction.getLocationId());
                         idCollector.addItemCode(transaction.getItemCode());
                         idCollector.addWarehouseCode(transaction.getWarehouseCode());
+                        idCollector.addWarehouseId(transaction.getWarehouseId());
                         idCollector.addSiteCode(transaction.getSiteCode());
+                        idCollector.addSiteId(transaction.getSiteId());
                         idCollector.addRefCode(transaction.getRefCode());
                     }
-                }, CPU_POOL))
-                .toList();
-
-        CompletableFuture.allOf(
-                tasks.toArray(new CompletableFuture[0])
-        ).join();
+                });
 
         return idCollector;
     }
@@ -321,77 +386,46 @@ public abstract class AbstractImportHandler implements ImportHandler {
         try {
             // Lay danh sach du lieu Unit Info
             CompletableFuture<UnitInfo> unitInfoF =
-                    CompletableFuture.supplyAsync(
-                            () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()),
-                            IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Unit Info: ", e);
-                        return new UnitInfo();
-                    });
+                    loadReferenceAsync(context, "unitInfo",
+                            () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()));
 
             // Lay danh sach du lieu Ky ngan sach
             CompletableFuture<Map<String, PeriodDTO>> periodF =
-                    CompletableFuture.supplyAsync(
-                            () -> executeErpMdService.getPeriodByMap(context, idCollector.getDates()),
-                            IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Period: ", e);
-                        return Map.of();
-                    });
+                    loadReferenceAsync(context, "period",
+                            () -> executeErpMdService.getPeriodByMap(
+                                    context, idCollector.getDates()));
 
             // Lay danh sach du lieu check Dong mo Ky ngan sach
             CompletableFuture<Map<String, CheckPeriodDTO>> checkPeriodF =
-                    CompletableFuture.supplyAsync(
+                    loadReferenceAsync(context, "checkPeriod",
                             () -> executeErpMdService.getCheckPeriodByMap(
                                     context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
-                            ),
-                            IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Check Period: ", e);
-                        return Map.of();
-                    });
+                            ));
 
             // Lay danh sach du lieu Loai giao dich
             CompletableFuture<Map<String, TransactionTypeDTO>> transactionTypeF =
-                    CompletableFuture.supplyAsync(
-                            () -> supportService.getTransactionTypeMap(context, idCollector.getTransCodes()),
-                            IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Transaction Type: ", e);
-                        return Map.of();
-                    });
+                    loadReferenceAsync(context, "transactionType",
+                            () -> supportService.getTransactionTypeMap(
+                                    context, idCollector.getTransCodes()));
 
             // Lay danh sach du lieu Item
             Set<String> filterItemCodes = idCollector.getItemCodes();
             CompletableFuture<Map<String, ItemDTO>> itemF =
-                    CompletableFuture.supplyAsync(
-                            () -> itemClient.getMapByCodes(context, filterItemCodes),
-                            IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Item: ", e);
-                        return Map.of();
-                    });
+                    loadReferenceAsync(context, "item",
+                            () -> itemClient.getMapByCodes(context, filterItemCodes));
 
             // Lay danh sach du lieu Site
             CompletableFuture<Map<String, SiteDTO>> siteF =
-                    CompletableFuture.supplyAsync(
-                            () -> siteClient.getMapByCodes(context, idCollector.getSiteCodes()),
-                            IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Site: ", e);
-                        return Map.of();
-                    });
+                    loadReferenceAsync(context, "site",
+                            () -> siteClient.getMapByCodes(
+                                    context, idCollector.getSiteCodes()));
 
             // Lay du lieu Item Warehouse
             CompletableFuture<Map<String, WarehouseDTO>> warehouseF =
                     ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())
-                            ? CompletableFuture.supplyAsync(
-                            () -> warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes()),
-                            IO_POOL
-                    ).exceptionally(e -> {
-                        log.error("---> Error fetching Warehouse: ", e);
-                        return Map.of();
-                    })
+                            ? loadReferenceAsync(context, "warehouse",
+                            () -> warehouseClient.getMapByCodes(
+                                    context, idCollector.getWarehouseCodes()))
                             : CompletableFuture.completedFuture(Map.of());
 
             // Cho tat ca
@@ -415,6 +449,22 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
     }
 
+    private <T> CompletableFuture<T> loadReferenceAsync(
+            RequestContext context, String referenceName, Supplier<T> supplier
+    ) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                tenantManager.setCurrentTenant(context.getCompanyId().toString());
+                return supplier.get();
+            } catch (Exception exception) {
+                log.error(
+                        "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | error={}",
+                        referenceName, context.getCompanyId(), exception.getMessage(), exception);
+                throw new CompletionException(exception);
+            }
+        }, IO_POOL);
+    }
+
     protected void enrichReferences(
             RequestContext context,
             List<InvHeaderDTO> headers,
@@ -424,14 +474,94 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // Mac dinh trong, child override khi can
     }
 
+    protected void completeStorageReferences(
+            RequestContext context,
+            IdCollector collector,
+            RefTransactionResponse response
+    ) {
+        Map<String, WarehouseLocationDTO> locations =
+                new HashMap<>(response.getWarehouseLocationDTOMap());
+        locations.putAll(warehouseLocationService.getByCodes(
+                context, collector.getLocationCodes()));
+        warehouseLocationService.getMapByIds(context, collector.getLocationIds())
+                .values().forEach(location -> locations.put(location.getCode(), location));
+        response.setWarehouseLocationDTOMap(locations);
+
+        Set<String> warehouseCodes = new HashSet<>(collector.getWarehouseCodes());
+        Set<Long> warehouseIds = new HashSet<>(collector.getWarehouseIds());
+        warehouseCodes.addAll(collector.getLocationCodes());
+        warehouseIds.addAll(collector.getLocationIds());
+        locations.values().stream()
+                .map(WarehouseLocationDTO::getWarehouseCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .forEach(warehouseCodes::add);
+        locations.values().stream()
+                .map(WarehouseLocationDTO::getWarehouseId)
+                .filter(Objects::nonNull)
+                .forEach(warehouseIds::add);
+
+        Map<String, WarehouseDTO> warehouses =
+                new HashMap<>(response.getWarehouseDTOMap());
+        warehouses.putAll(warehouseService.getMapByCodes(context, warehouseCodes));
+        warehouseService.getMapByIds(context, warehouseIds)
+                .values().forEach(warehouse -> warehouses.put(warehouse.getCode(), warehouse));
+        response.setWarehouseDTOMap(warehouses);
+
+        Set<String> siteCodes = new HashSet<>(collector.getSiteCodes());
+        Set<Long> siteIds = new HashSet<>(collector.getSiteIds());
+        warehouses.values().stream()
+                .map(WarehouseDTO::getSiteCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .forEach(siteCodes::add);
+        warehouses.values().stream()
+                .map(WarehouseDTO::getSiteId)
+                .filter(Objects::nonNull)
+                .forEach(siteIds::add);
+
+        Map<String, SiteDTO> sites = new HashMap<>(response.getSiteDTOMap());
+        sites.putAll(siteClient.getMapByCodes(context, siteCodes));
+        siteClient.getMapByIds(context, siteIds)
+                .values().forEach(site -> sites.put(site.getCode(), site));
+        response.setSiteDTOMap(sites);
+    }
+
     private void validateHeader(
             InvHeaderDTO header,
             RefTransactionResponse response,
             ImportErrors errors
     ) {
-        // Gan TransType
-        TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(header.getTransCode());
+        Long checkId = header.getId();
+        String transCode = header.getTransCode();
+
+        if (ObjectUtils.isEmpty(transCode)) {
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_required_trans_code);
+            return;
+        }
+
+        TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(transCode);
+        if (ObjectUtils.isEmpty(transactionTypeDTO)) {
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_found_trans_code);
+            return;
+        }
+
         header.setTransType(transactionTypeDTO.getType());
+
+        // Validate that the transaction type prefix matches the current import handler type
+        String transType = transactionTypeDTO.getType();
+        if (ObjectUtils.isEmpty(transType)) {
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_found_transaction_type);
+            return;
+        }
+        transType = transType.toUpperCase();
+        String transactionType = (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
+                                  transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                                  ? transType
+                                  : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+
+        if (!getType().name().equalsIgnoreCase(transactionType)) {
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_equals_transaction);
+            return;
+        }
 
         // Don vi tinh
         UnitInfo unitInfo = response.getUnitInfo();
@@ -449,27 +579,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             header.setExchangeRate(BigDecimal.ONE);
         }
 
-        Long checkId = header.getId();
-        String transCode = header.getTransCode();
         Instant documentDate = header.getDocumentDate();
         String currency = header.getCurrency();
         String invoiceNo = header.getInvoiceNo();
-
-        if (ObjectUtils.isEmpty(transCode)) {
-            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_required_trans_code);
-            return;
-        }
-
-        if (ObjectUtils.isEmpty(transCode)) {
-            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_required_trans_code);
-            return;
-        }
-
-        // String transactionType = transCode.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
-
-        /*if (TransactionType.GI.name().equals(transactionType)
-                || TransactionType.GR.name().equals(transactionType)) {
-        }*/
 
         // Validate transDate
         validateHeaderTransDate(header, checkId, response, errors);
@@ -533,12 +645,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "item", ValidationCode.inv_header_validate_required_item_code);
             return;
         }
-        if (ObjectUtils.isEmpty(transaction.getSiteCode())) {
-            errors.addTransaction(checkId, "site", ValidationCode.inv_header_validate_required_site_code);
-        } else if (!response.getSiteDTOMap().containsKey(transaction.getSiteCode())) {
-            errors.addTransaction(checkId, "site", ValidationCode.inv_header_validate_not_found_site);
-        }
-
         //  Kiem tra co phai Loai dieu chinh khong?
         boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
 
@@ -587,68 +693,16 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "unit", ValidationCode.transaction_validate_not_found_unit);
         }
 
-        String warehouseId = null;
-        if (ObjectUtils.isEmpty(locationId)) {
-            errors.addTransaction(checkId, "location", ValidationCode.warehouse_location_validate_required);
-        } else {
-            WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationId);
-            if (ObjectUtils.isNotEmpty(location)) {
-                warehouseId = location.getWarehouseCode();
-                if (Boolean.FALSE.equals(location.getIsLeaf())) {
-                    errors.addTransaction(checkId, "location", ValidationCode.warehouse_location_validate_invalid_leaf);
-                }
-            } else {
-                WarehouseDTO warehouse = response.getWarehouseDTOMap().get(locationId);
-                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getCode())) {
-                    warehouseId = warehouse.getCode();
-                    transaction.setLocationCode(warehouseId);
-                } else {
-                    errors.addTransaction(checkId, "location", ValidationCode.warehouse_validate_not_found);
-                }
-            }
-            transaction.setWarehouseCode(warehouseId);
-        }
-        if (ObjectUtils.isNotEmpty(warehouseId)) {
-            WarehouseDTO warehouseDTO = response.getWarehouseDTOMap().get(warehouseId);
-            if (ObjectUtils.isEmpty(warehouseDTO)) {
-                errors.addTransaction(checkId, "warehouse", ValidationCode.transaction_validate_not_found_warehouse);
-            } else {
-                String configWarehouse = warehouseDTO.getMaxLocationType();
-                if (ObjectUtils.isNotEmpty(configWarehouse)) {
-                    boolean isSameLocation = Objects.equals(locationId, warehouseId);
-                    String targetType = "";
-                    boolean hasTargetType = false;
-                    if (isSameLocation) {
-                        targetType = warehouseDTO.getType();
-                        hasTargetType = true;
-                    } else {
-                        WarehouseLocationDTO locationDTO = response.getWarehouseLocationDTOMap().get(locationId);
-                        if (locationDTO != null) {
-                            targetType = locationDTO.getType();
-                            hasTargetType = true;
-                        }
-                    }
-
-                    String field = isSameLocation ? "warehouse" : "location";
-
-                    if (hasTargetType && !configWarehouse.equalsIgnoreCase(targetType)) {
-                        errors.getTransactions()
-                                .computeIfAbsent(checkId, k -> new ArrayList<>())
-                                .add(InfoMessageDTO.builder()
-                                        .field(field)
-                                        .message(com.xdp.lib.utils.MessageContext.getMessage(
-                                                ValidationCode.warehouse_validate_invalid_type_site_used.getMsg(),
-                                                new Object[]{configWarehouse}
-                                        ))
-                                        .build());
-                    }
-                }
-            }
+        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
+        ValidateUtils.resolveWarehouseOrLocation(null, transaction, response, true, infoMessages, checkId, "location", null);
+        if (!infoMessages.isEmpty()) {
+            errors.addTransactionErrors(infoMessages);
         }
     }
 
     protected void saveBatchAll(RequestContext context, List<InvHeaderDTO> headers, RefTransactionResponse response) {
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
+        ValidateUtils.normalizeStorageForPersistence(response);
+        // List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
         // List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(response.getItemWarehouseDTOMap().values());
 
         //
@@ -660,13 +714,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
             connection.setAutoCommit(false);
 
             // Luu du lieu Giao dich
-            invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
+            savePrimaryRecords(connection, context, response);
 
             // Luu du lieu Ton kho
             // itemWarehouseCustomRepo.processSaveAll(connection, context, itemWarehouseDTOs);
-
-            // Luu du lieu Tai khoan
-            invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
 
             // Luu du lieu Phieu
             invHeaderCustomRepo.processSaveAll(connection, context, headers);
@@ -684,6 +735,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         // Luu InvHeader
         invHeaderRepo.updateTotalAmount(context.getCompanyId(), response.getHeaderIds());
+    }
+
+    protected void savePrimaryRecords(
+            Connection connection, RequestContext context, RefTransactionResponse response
+    ) {
+        List<InvTransactionDTO> records = new ArrayList<>(response.getInvTransactionDTOMap().values());
+        invTransactionCustomRepo.processSaveAll(connection, context, records);
     }
 
     protected abstract void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response);

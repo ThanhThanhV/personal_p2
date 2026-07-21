@@ -341,9 +341,6 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     }
 
     private RefUsagePoDTO buildPORefUsage(BasicInfoResponse resp, RefUsageProjection p) {
-        ItemDTO item = resp.getItemMap().get(p.getTargetItemCode());
-        String targetItemCode = item != null ? item.getCode() : null;
-
         return RefUsagePoDTO.builder()
                 // Nguon du lieu
                 .sourceType(p.getSourceType())
@@ -353,7 +350,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 .targetType(p.getTargetType())
                 .targetCode(p.getTargetCode())
                 .targetTransId(p.getTargetTransId())
-                .targetItemCode(targetItemCode)
+                .targetItemId(p.getTargetItemId())
                 // Thong tin du lieu Dich
                 .quantity(p.getQuantity())
                 .unit(p.getUnit())

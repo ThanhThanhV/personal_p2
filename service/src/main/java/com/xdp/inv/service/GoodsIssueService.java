@@ -7,11 +7,13 @@ import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +43,8 @@ public class GoodsIssueService {
     private final LotMasterRepo lotMasterRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final ItemSiteRepo itemSiteRepo;
+    private final SiteClient siteClient;
+    private final WarehouseRepo warehouseRepo;
 
     /**
      * Xử lý xuất kho cho InvTransaction với transaction type = "GI"
@@ -52,7 +56,7 @@ public class GoodsIssueService {
     @Transactional
     public void processGoodsIssue(RequestContext context, Item item, InvTransaction invTransaction) {
         log.info("Processing goods issue for InvTransaction: {}, Item: {}, Quantity: {}",
-                invTransaction.getId(), invTransaction.getItemCode(), invTransaction.getQuantity());
+                invTransaction.getId(), invTransaction.getItemId(), invTransaction.getQuantity());
 
         try {
             // 1. Tính toán số lượng theo đơn vị cơ sở
@@ -116,6 +120,15 @@ public class GoodsIssueService {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             }
             ItemDTO itemInfo = itemOpt.get();
+            var site = siteClient.getMapByCodes(context, Set.of(request.getSiteCode())).get(request.getSiteCode());
+            Warehouse warehouse = warehouseRepo.findByCompanyIdAndCode(context.getCompanyId(), request.getWarehouseCode())
+                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.request_invalid));
+            if (site == null || !Objects.equals(site.getId(), warehouse.getSiteId())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+            }
+            request.setItemId(itemInfo.getId());
+            request.setSiteId(site.getId());
+            request.setWarehouseId(warehouse.getId());
             String baseUnit = itemInfo.getUnit();
             String requestUnit = request.getUnit();
 
@@ -135,11 +148,11 @@ public class GoodsIssueService {
             }
 
             // 2) Validate warehouse availability in base unit
-            Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(
+            Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                     context.getCompanyId(),
-                    request.getSiteCode(),
-                    request.getWarehouseCode(),
-                    request.getItemCode(),
+                    request.getSiteId(),
+                    request.getWarehouseId(),
+                    request.getItemId(),
                     baseUnit
             );
             if (itemWarehouseOpt.isEmpty()) {
@@ -161,21 +174,21 @@ public class GoodsIssueService {
             String method = itemInfo.getPricingMethod() != null ? itemInfo.getPricingMethod().toUpperCase() : "FIFO";
             List<LotMaster> availableLots;
             if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
-                availableLots = lotMasterRepo.findAvailableLotsForAllocationFefoByCode(
+                availableLots = lotMasterRepo.findAvailableLotsForAllocationFefoByIds(
                         context.getCompanyId(),
-                        request.getItemCode(),
+                        request.getItemId(),
                         baseUnit,
-                        request.getWarehouseCode(),
-                        request.getSiteCode(),
+                        request.getWarehouseId(),
+                        request.getSiteId(),
                         ApplicationConstants.ENTITY_ACTIVE
                 );
             } else {
-                availableLots = lotMasterRepo.findAvailableLotsForAllocationByCode(
+                availableLots = lotMasterRepo.findAvailableLotsForAllocationByIds(
                         context.getCompanyId(),
-                        request.getItemCode(),
+                        request.getItemId(),
                         baseUnit,
-                        request.getWarehouseCode(),
-                        request.getSiteCode(),
+                        request.getWarehouseId(),
+                        request.getSiteId(),
                         ApplicationConstants.ENTITY_ACTIVE
                 );
             }
@@ -221,12 +234,28 @@ public class GoodsIssueService {
      * Lấy giá item từ ItemSite theo phương pháp tính giá
      */
     private BigDecimal getItemPriceFromItemSite(RequestContext context, String itemCode, String siteCode, String unit, String pricingMethod) {
+        Optional<ItemDTO> item = itemExchangeService.getItemWithExchanges(context, itemCode);
+        var site = siteClient.getMapByCodes(context, Set.of(siteCode)).get(siteCode);
+        if (item.isEmpty() || site == null) {
+            return null;
+        }
+        return getItemPriceFromItemSite(
+                context, item.get().getId(), site.getId(), unit, pricingMethod);
+    }
+
+    private BigDecimal getItemPriceFromItemSite(
+            RequestContext context,
+            Long itemId,
+            Long siteId,
+            String unit,
+            String pricingMethod
+    ) {
         try {
-            Optional<ItemSite> itemSiteOpt = itemSiteRepo.findByCompanyIdAndSiteCodeAndItemCodeAndUnit(
-                    context.getCompanyId(), siteCode, itemCode, unit);
+            Optional<ItemSite> itemSiteOpt = itemSiteRepo.findByCompanyIdAndSiteIdAndItemIdAndUnit(
+                    context.getCompanyId(), siteId, itemId, unit);
 
             if (itemSiteOpt.isEmpty()) {
-                log.debug("ItemSite not found for item {} at site {} with unit {}", itemCode, siteCode, unit);
+                log.debug("ItemSite not found for itemId {} at siteId {} with unit {}", itemId, siteId, unit);
                 return null;
             }
 
@@ -250,7 +279,7 @@ public class GoodsIssueService {
                     return itemSite.getLastCost();
             }
         } catch (Exception e) {
-            log.error("Error getting item price from ItemSite for item {}: {}", itemCode, e.getMessage(), e);
+            log.error("Error getting item price from ItemSite for itemId {}: {}", itemId, e.getMessage(), e);
             return null;
         }
     }
@@ -270,26 +299,25 @@ public class GoodsIssueService {
             }
 
             // 2) Gom nhóm để hoàn lại allocated theo item/warehouse/site/unit
-            Map<String, BigDecimal> allocatedReductions = new HashMap<>();
+            Map<StockKey, BigDecimal> allocatedReductions = new HashMap<>();
             for (LotTransaction reservation : existingReservations) {
                 if (!ApplicationConstants.STATUS_NEW.equals(reservation.getStatus())) {
                     continue;
                 }
-                String key = reservation.getItemCode() + ":" + reservation.getWarehouseCode() + ":" +
-                        reservation.getSiteCode() + ":" + reservation.getUnit();
+                StockKey key = new StockKey(
+                        reservation.getItemId(), reservation.getSiteId(),
+                        reservation.getWarehouseId(), reservation.getUnit());
                 allocatedReductions.merge(key, reservation.getQuantity(), BigDecimal::add);
             }
 
             // 3) Cập nhật ItemWarehouse (giảm allocated)
-            for (Map.Entry<String, BigDecimal> entry : allocatedReductions.entrySet()) {
-                String[] parts = entry.getKey().split(":");
-                String itemCode = parts[0];
-                String warehouseCode = parts[1];
-                String siteCode = parts[2];
-                String unit = parts[3];
+            for (Map.Entry<StockKey, BigDecimal> entry : allocatedReductions.entrySet()) {
+                StockKey key = entry.getKey();
                 BigDecimal quantity = entry.getValue();
 
-                updateItemWarehouseAllocated(context, itemCode, siteCode, warehouseCode, unit, quantity, false);
+                updateItemWarehouseAllocated(
+                        context, key.itemId(), key.siteId(), key.warehouseId(),
+                        key.unit(), quantity, false);
             }
 
             // 4) Cập nhật trạng thái reservation -> CANCELLED
@@ -322,9 +350,9 @@ public class GoodsIssueService {
      * Cập nhật allocated của ItemWarehouse, có xử lý chuyển đổi đơn vị về đơn vị cơ sở trước khi cập nhật
      */
     private void updateItemWarehouseAllocated(RequestContext context,
-                                              String itemCode,
-                                              String siteCode,
-                                              String warehouseCode,
+                                              Long itemId,
+                                              Long siteId,
+                                              Long warehouseId,
                                               String unit,
                                               BigDecimal quantity,
                                               boolean isAdd) {
@@ -333,9 +361,9 @@ public class GoodsIssueService {
         }
 
         try {
-            Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemCode);
+            Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
             if (itemResponseOpt.isEmpty()) {
-                log.warn("Item not found for warehouse allocation update: {}", itemCode);
+                log.warn("Item not found for warehouse allocation update: {}", itemId);
                 return;
             }
 
@@ -348,7 +376,7 @@ public class GoodsIssueService {
 
             if (requestUnit != null && baseUnit != null && !Objects.equals(requestUnit, baseUnit)) {
                 adjustedQuantity = itemExchangeService.convertQuantity(
-                        context, itemCode, requestUnit, baseUnit, quantity);
+                        context, itemResponse.getCode(), requestUnit, baseUnit, quantity);
                 if (adjustedQuantity == null || adjustedQuantity.compareTo(BigDecimal.ZERO) <= 0) {
                     log.warn("Failed to convert quantity for warehouse allocation. Using original unit {}.", requestUnit);
                     adjustedQuantity = quantity;
@@ -356,8 +384,9 @@ public class GoodsIssueService {
                 }
             }
 
-            Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(
-                    context.getCompanyId(), siteCode, warehouseCode, itemCode, warehouseUnit);
+            Optional<ItemWarehouse> itemWarehouseOpt =
+                    itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                            context.getCompanyId(), siteId, warehouseId, itemId, warehouseUnit);
             if (itemWarehouseOpt.isPresent()) {
                 ItemWarehouse iw = itemWarehouseOpt.get();
                 BigDecimal currentAllocated = iw.getAllocated() != null ? iw.getAllocated() : BigDecimal.ZERO;
@@ -371,7 +400,7 @@ public class GoodsIssueService {
                 itemWarehouseRepo.save(iw);
             } else {
                 log.warn("ItemWarehouse not found for allocated update: cid={}, site={}, wh={}, item={}, unit={}",
-                        context.getCompanyId(), siteCode, warehouseCode, itemCode, warehouseUnit);
+                        context.getCompanyId(), siteId, warehouseId, itemId, warehouseUnit);
             }
         } catch (Exception e) {
             log.error("Error updating ItemWarehouse allocated quantity: {}", e.getMessage(), e);
@@ -395,21 +424,20 @@ public class GoodsIssueService {
             }
 
             // 2) Gom nhóm để hoàn lại allocated theo item/warehouse/site/unit
-            Map<String, BigDecimal> allocatedReductions = new HashMap<>();
+            Map<StockKey, BigDecimal> allocatedReductions = new HashMap<>();
             for (LotTransaction action : reservedActions) {
-                String key = action.getItemCode() + ":" + action.getWarehouseCode() + ":" + action.getSiteCode() + ":" + action.getUnit();
+                StockKey key = new StockKey(
+                        action.getItemId(), action.getSiteId(), action.getWarehouseId(), action.getUnit());
                 allocatedReductions.merge(key, action.getQuantity(), BigDecimal::add);
             }
 
             // 3) Cập nhật ItemWarehouse allocated (trừ allocated vì hủy)
-            for (Map.Entry<String, BigDecimal> entry : allocatedReductions.entrySet()) {
-                String[] parts = entry.getKey().split(":");
-                String itemCode = parts[0];
-                String warehouseCode = parts[1];
-                String siteCode = parts[2];
-                String unit = parts[3];
+            for (Map.Entry<StockKey, BigDecimal> entry : allocatedReductions.entrySet()) {
+                StockKey key = entry.getKey();
                 BigDecimal quantity = entry.getValue();
-                updateItemWarehouseAllocated(context, itemCode, siteCode, warehouseCode, unit, quantity, false);
+                updateItemWarehouseAllocated(
+                        context, key.itemId(), key.siteId(), key.warehouseId(),
+                        key.unit(), quantity, false);
             }
 
             // 4) Chuyển trạng thái reservation -> CANCELLED
@@ -501,12 +529,12 @@ public class GoodsIssueService {
      */
     private void handleQuantityIncrease(RequestContext context, Item item, InvTransaction invTransaction, BigDecimal additionalQuantity) {
         // Tìm lot khả dụng cho số lượng cần thêm
-        List<LotMaster> availableLots = lotMasterRepo.findAvailableLotsForAllocationByCode(
+        List<LotMaster> availableLots = lotMasterRepo.findAvailableLotsForAllocationByIds(
                 context.getCompanyId(),
-                invTransaction.getItemCode(),
+                invTransaction.getItemId(),
                 item.getUnit(),
-                invTransaction.getWarehouseCode(),
-                invTransaction.getSiteCode(),
+                invTransaction.getWarehouseId(),
+                invTransaction.getSiteId(),
                 ApplicationConstants.ENTITY_ACTIVE
         );
 
@@ -521,7 +549,7 @@ public class GoodsIssueService {
         List<LotTransaction> newLotTransactions = new ArrayList<>();
         for (LotAllocationResult allocation : additionalAllocations) {
             LotTransaction lotTransaction = LotTransaction.createReserve(
-                    context, invTransaction, item, allocation.getLotCode(),
+                    context, invTransaction, item, allocation.getLotId(),
                     allocation.getAllocateQuantity(), allocation.getUnitCost()
             );
             newLotTransactions.add(lotTransaction);
@@ -583,11 +611,11 @@ public class GoodsIssueService {
      */
     private void updateItemWarehouseDifference(RequestContext context, Item item,
                                                InvTransaction invTransaction, BigDecimal quantityDifference) {
-        Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(
+        Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
-                invTransaction.getSiteCode(),
-                invTransaction.getWarehouseCode(),
-                invTransaction.getItemCode(),
+                invTransaction.getSiteId(),
+                invTransaction.getWarehouseId(),
+                invTransaction.getItemId(),
                 item.getUnit()
         );
 
@@ -609,7 +637,7 @@ public class GoodsIssueService {
             itemWarehouseRepo.save(itemWarehouse);
 
             log.debug("Updated ItemWarehouse with difference for item {}: allocated {} -> {}, available {} -> {}",
-                    invTransaction.getItemCode(), currentAllocated, newAllocated,
+                    invTransaction.getItemId(), currentAllocated, newAllocated,
                     itemWarehouse.getAvailable().subtract(quantityDifference), itemWarehouse.getAvailable());
         }
     }
@@ -619,11 +647,11 @@ public class GoodsIssueService {
      */
     private void validateInventoryAvailability(RequestContext context, Item item, InvTransaction invTransaction, BigDecimal requiredQuantity) {
         // Tìm ItemWarehouse record
-        Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(
+        Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
-                invTransaction.getSiteCode(),
-                invTransaction.getWarehouseCode(),
-                invTransaction.getItemCode(),
+                invTransaction.getSiteId(),
+                invTransaction.getWarehouseId(),
+                invTransaction.getItemId(),
                 item.getUnit()
         );
 
@@ -667,27 +695,28 @@ public class GoodsIssueService {
         String method = item.getPricingMethod() != null ? item.getPricingMethod().toUpperCase() : "FIFO";
         List<LotMaster> results = new ArrayList<>();
         if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
-            results = lotMasterRepo.findAvailableLotsForAllocationFefoByCode(
+            results = lotMasterRepo.findAvailableLotsForAllocationFefoByIds(
                     context.getCompanyId(),
-                    item.getCode(),
+                    invTransaction.getItemId(),
                     item.getUnit(),
-                    invTransaction.getWarehouseCode(),
-                    invTransaction.getSiteCode(),
+                    invTransaction.getWarehouseId(),
+                    invTransaction.getSiteId(),
                     ApplicationConstants.ENTITY_ACTIVE
             );
         }
         // Default FIFO (receiverDate ASC)
-        results = lotMasterRepo.findAvailableLotsForAllocationByCode(
+        results = lotMasterRepo.findAvailableLotsForAllocationByIds(
                 context.getCompanyId(),
-                item.getCode(),
+                invTransaction.getItemId(),
                 item.getUnit(),
-                invTransaction.getWarehouseCode(),
-                invTransaction.getSiteCode(),
+                invTransaction.getWarehouseId(),
+                invTransaction.getSiteId(),
                 ApplicationConstants.ENTITY_ACTIVE
         );
 
         if ("AVG".equalsIgnoreCase(method) || "AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
-            BigDecimal itemPrice = getItemPriceFromItemSite(context, item.getCode(), invTransaction.getSiteCode(), item.getUnit(), method);
+            BigDecimal itemPrice = getItemPriceFromItemSite(
+                    context, invTransaction.getItemId(), invTransaction.getSiteId(), item.getUnit(), method);
             results.forEach(lotMaster -> {
                 lotMaster.setUnitCost(itemPrice);
             });
@@ -705,9 +734,9 @@ public class GoodsIssueService {
         List<LotAllocationResult> allocations = new ArrayList<>();
         BigDecimal remainingQuantity = requiredQuantity;
         // Tạo map để track số lượng đã reserve cho từng lot
-        Map<String, BigDecimal> reservedByLot = existingReservations.stream()
+        Map<Long, BigDecimal> reservedByLot = existingReservations.stream()
                 .collect(Collectors.groupingBy(
-                        LotTransaction::getLotCode,
+                        LotTransaction::getLotId,
                         Collectors.mapping(
                                 x -> MapUtils.safe(x.getQuantity()),
                                 Collectors.reducing(BigDecimal.ZERO, BigDecimal::add)
@@ -720,7 +749,7 @@ public class GoodsIssueService {
             }
 
             // Tính số lượng khả dụng thực tế (available - reserved)
-            BigDecimal reservedQuantity = reservedByLot.getOrDefault(lot.getCode(), BigDecimal.ZERO);
+            BigDecimal reservedQuantity = reservedByLot.getOrDefault(lot.getId(), BigDecimal.ZERO);
             BigDecimal actualAvailable = lot.getAvailable().subtract(reservedQuantity);
 
             if (actualAvailable.compareTo(BigDecimal.ZERO) <= 0) {
@@ -731,7 +760,7 @@ public class GoodsIssueService {
             BigDecimal allocateQuantity = remainingQuantity.min(actualAvailable);
 
             LotAllocationResult allocation = new LotAllocationResult();
-            allocation.setLotCode(lot.getCode());
+            allocation.setLotId(lot.getId());
             allocation.setAvailableQuantity(actualAvailable);
             allocation.setAllocateQuantity(allocateQuantity);
             allocation.setUnitCost(lot.getUnitCost());
@@ -765,7 +794,7 @@ public class GoodsIssueService {
             );
 
             Optional<LotTransaction> existingTransaction = existingTransactions.stream()
-                    .filter(lt -> Objects.equals(lt.getLotCode(), allocation.getLotCode()))
+                    .filter(lt -> Objects.equals(lt.getLotId(), allocation.getLotId()))
                     .findFirst();
 
             if (existingTransaction.isPresent()) {
@@ -777,7 +806,9 @@ public class GoodsIssueService {
                 lotTransactions.add(lotTransaction);
             } else {
                 // Tạo LotTransaction mới
-                LotTransaction lotTransaction = LotTransaction.createReserve(context, invTransaction, item, allocation.getLotCode(), allocation.getAllocateQuantity(), allocation.getUnitCost());
+                LotTransaction lotTransaction = LotTransaction.createReserve(
+                        context, invTransaction, item, allocation.getLotId(),
+                        allocation.getAllocateQuantity(), allocation.getUnitCost());
                 lotTransactions.add(lotTransaction);
             }
         }
@@ -791,11 +822,11 @@ public class GoodsIssueService {
      * Cập nhật ItemWarehouse (allocated, available)
      */
     private void updateItemWarehouse(RequestContext context, Item item, InvTransaction invTransaction, BigDecimal allocatedQuantity) {
-        Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(
+        Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
-                invTransaction.getSiteCode(),
-                invTransaction.getWarehouseCode(),
-                invTransaction.getItemCode(),
+                invTransaction.getSiteId(),
+                invTransaction.getWarehouseId(),
+                invTransaction.getItemId(),
                 item.getUnit()
         );
 
@@ -816,7 +847,7 @@ public class GoodsIssueService {
             itemWarehouseRepo.save(itemWarehouse);
 
             log.debug("Updated ItemWarehouse for item {}: allocated {} -> {}, available {} -> {}",
-                    invTransaction.getItemCode(), currentAllocated, newAllocated,
+                    invTransaction.getItemId(), currentAllocated, newAllocated,
                     itemWarehouse.getAvailable().add(allocatedQuantity), itemWarehouse.getAvailable());
         }
     }
@@ -826,7 +857,6 @@ public class GoodsIssueService {
      */
     private static class LotAllocationResult {
         private Long lotId;
-        private String lotCode;
         private BigDecimal availableQuantity;
         private BigDecimal allocateQuantity;
         private BigDecimal unitCost;
@@ -852,14 +882,6 @@ public class GoodsIssueService {
 
         public void setLotId(Long lotId) {
             this.lotId = lotId;
-        }
-
-        public String getLotCode() {
-            return lotCode;
-        }
-
-        public void setLotCode(String lotCode) {
-            this.lotCode = lotCode;
         }
 
         public BigDecimal getAvailableQuantity() {
@@ -901,6 +923,9 @@ public class GoodsIssueService {
         public void setReceiverDate(Instant receiverDate) {
             this.receiverDate = receiverDate;
         }
+    }
+
+    private record StockKey(Long itemId, Long siteId, Long warehouseId, String unit) {
     }
 
     public LotTransactionService getLotTransactionService() {

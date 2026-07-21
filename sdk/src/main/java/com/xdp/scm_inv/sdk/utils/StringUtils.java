@@ -112,48 +112,42 @@ public class StringUtils extends org.apache.commons.lang3.StringUtils {
     }
 
     public static String buildKey(
-            Object lotId,
+            Object lot,
             Object unit,
-            Object itemCode,
-            Object siteCode,
-            Object warehouseCode,
-            Object locationCode
+            Object item,
+            Object site,
+            Object warehouse,
+            Object location
     ) {
-        if (ObjectUtils.isNotEmpty(locationCode) && !Objects.equals(warehouseCode, locationCode)) {
-            return buildKeyWithOptionalLocation(
-                    lotId, unit, itemCode, siteCode, warehouseCode, locationCode);
+        if (ObjectUtils.isNotEmpty(location) && !Objects.equals(warehouse, location)) {
+            return buildKeyWithOptionalLocation(lot, unit, item, site, warehouse, location);
         }
-        return buildKeyWithOptionalLocation(
-                lotId, unit, itemCode, siteCode, warehouseCode);
+        return buildKeyWithOptionalLocation(lot, unit, item, site, warehouse);
     }
 
     public static String buildKey(
             Object unit,
-            Object itemCode,
-            Object siteCode,
-            Object warehouseCode,
-            Object locationCode
+            Object item,
+            Object site,
+            Object warehouse,
+            Object location
     ) {
-        if (ObjectUtils.isNotEmpty(locationCode) && !Objects.equals(warehouseCode, locationCode)) {
-            return buildKeyWithOptionalLocation(
-                    unit, itemCode, siteCode, warehouseCode, locationCode);
+        if (ObjectUtils.isNotEmpty(location) && !Objects.equals(warehouse, location)) {
+            return buildKeyWithOptionalLocation(unit, item, site, warehouse, location);
         }
-        return buildKeyWithOptionalLocation(
-                unit, itemCode, siteCode, warehouseCode);
+        return buildKeyWithOptionalLocation(unit, item, site, warehouse);
     }
 
     public static String buildKey(
-            Object itemCode,
-            Object siteCode,
-            Object warehouseCode,
-            Object locationCode
+            Object item,
+            Object site,
+            Object warehouse,
+            Object location
     ) {
-        if (ObjectUtils.isNotEmpty(locationCode) && !Objects.equals(warehouseCode, locationCode)) {
-            return buildKeyWithOptionalLocation(
-                    itemCode, siteCode, warehouseCode, locationCode);
+        if (ObjectUtils.isNotEmpty(location) && !Objects.equals(warehouse, location)) {
+            return buildKeyWithOptionalLocation(item, site, warehouse, location);
         }
-        return buildKeyWithOptionalLocation(
-                itemCode, siteCode, warehouseCode);
+        return buildKeyWithOptionalLocation(item, site, warehouse);
     }
 
     private static String buildKeyWithOptionalLocation(Object... baseKeys) {

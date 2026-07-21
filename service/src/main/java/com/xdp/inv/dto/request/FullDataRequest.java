@@ -14,7 +14,6 @@ import java.math.BigDecimal;
 @Builder
 public class FullDataRequest {
     @Schema(description = "ID vật tư / hàng hóa")
-    @Deprecated
     private Long itemId;
     @Schema(description = "Mã vật tư / hàng hóa")
     private String itemCode;
@@ -27,14 +26,12 @@ public class FullDataRequest {
     @Schema(description = "Unit tên")
     private String unitName;
     @Schema(description = "ID nhà máy / chi nhánh")
-    @Deprecated
     private Long siteId;
     @Schema(description = "Mã nhà máy / chi nhánh")
     private String siteCode;
     @Schema(description = "Nhà máy tên")
     private String siteName;
     @Schema(description = "ID kho hàng")
-    @Deprecated
     private Long warehouseId;
     @Schema(description = "Mã kho hàng")
     private String warehouseCode;

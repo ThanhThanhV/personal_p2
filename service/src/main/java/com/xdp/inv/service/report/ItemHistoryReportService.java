@@ -8,6 +8,8 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.ConfigService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -28,6 +30,8 @@ public class ItemHistoryReportService {
     private final WarehouseRepo warehouseRepo;
     private final SiteRepo siteRepo;
     private final LotMasterRepo lotMasterRepo;
+    private final ConfigService configService;
+
 
     public List<ItemHistoryReportServiceResponse> getInventoryReport(Long companyId) {
         try {
@@ -70,10 +74,10 @@ public class ItemHistoryReportService {
             Map<GroupKey, Accumulator> groupMap = new HashMap<>();
 
             for (TransactionRequest trans : uniqueTransactions) {
-                String itemName = itemNameMap.get(trans.getItemCode());
-                String siteName = siteNameMap.get(trans.getSiteCode());
-                String warehouseName = warehouseNameMap.get(trans.getWarehouseCode());
-                String lotCode = lotCodeMap.get(trans.getLotCode());
+                String itemName = itemNameMap.get(trans.getItemId());
+                String siteName = siteNameMap.get(trans.getSiteId());
+                String warehouseName = warehouseNameMap.get(trans.getWarehouseId());
+                String lotCode = lotCodeMap.get(trans.getLotId());
 
                 GroupKey key = new GroupKey(
                         itemName,
@@ -98,6 +102,8 @@ public class ItemHistoryReportService {
             log.info("Number of groups after grouping: {}", groupMap.size());
 
             // 5. Chuyển thành list kết quả
+            int scale = configService.getScale(companyId);
+            int exScale = configService.getExScale(companyId);
             List<ItemHistoryReportServiceResponse> result = new ArrayList<>();
             for (Map.Entry<GroupKey, Accumulator> entry : groupMap.entrySet()) {
                 GroupKey key = entry.getKey();
@@ -111,9 +117,9 @@ public class ItemHistoryReportService {
                 dto.setBatchNumber(key.lotCode);
                 dto.setTransactionCode(key.transactionCode);
                 dto.setTransactionDate(key.transDateTime);
-                dto.setQuantity(acc.getQuantitySum());
-                dto.setUnitCost(acc.getUnitCostSum());
-                dto.setAmount(acc.getAmountSum());
+                dto.setQuantity(ConfigUtils.scale(acc.getQuantitySum(), exScale));
+                dto.setUnitCost(ConfigUtils.scale(acc.getUnitCostSum(), scale));
+                dto.setAmount(ConfigUtils.scale(acc.getAmountSum(), scale));
                 dto.setCanceled(key.canceled);
                 dto.setRefCode(key.refCode);
                 dto.setRefType(key.refType);
@@ -134,13 +140,13 @@ public class ItemHistoryReportService {
 
     // Tạo key duy nhất để loại bỏ duplicate
     private String buildUniqueKey(TransactionRequest trans) {
-        return trans.getItemCode() + "|" +
+        return trans.getItemId() + "|" +
                 trans.getTransactionCode() + "|" +
                 trans.getDocumentNumber() + "|" +
                 trans.getTransDate() + "|" +
-                trans.getLotCode() + "|" +
-                trans.getSiteCode() + "|" +
-                trans.getWarehouseCode() + "|" +
+                trans.getLotId() + "|" +
+                trans.getSiteId() + "|" +
+                trans.getWarehouseId() + "|" +
                 trans.getQuantity() + "|" +
                 trans.getUnitCost() + "|" +
                 trans.getAmount() + "|" +

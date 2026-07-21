@@ -12,7 +12,9 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.SiteRepo;
+import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.user.share.UserService;
@@ -39,6 +41,7 @@ public class SlowMovingReportService {
     private final UnitSharedService unitSharedService;
     private final LotMasterRepo lotMasterRepo;
     private final UserService userService;
+    private final ConfigService configService;
 
     public List<SlowMovingResponse> generateReport(Long companyId, InventoryReportFilter search, String uid) {
         // 1. Lấy tất cả giao dịch từ các nguồn
@@ -105,9 +108,20 @@ public class SlowMovingReportService {
         }
 
         // 7. Chuyển đổi từng dòng chi tiết thành response
-        return detailRows.stream()
+        List<SlowMovingResponse> result = detailRows.stream()
                 .map(this::convertToResponse).sorted(Comparator.comparing(SlowMovingResponse::getStorageDays,
                         Comparator.nullsLast(Comparator.reverseOrder()))).collect(Collectors.toList());
+        // normalized response
+        int scale = configService.getScale(companyId);
+        int exScale = configService.getExScale(companyId);
+        for (SlowMovingResponse r : result) {
+            r.setQuantity(ConfigUtils.scale(r.getQuantity(), exScale));
+            r.setUnitCost(ConfigUtils.scale(r.getUnitCost(), scale));
+            r.setAmount(ConfigUtils.scale(r.getAmount(), scale));
+            r.setAvailable(ConfigUtils.scale(r.getAvailable(), exScale));
+        }
+
+        return result;
     }
 
     // ========== CÁC HÀM HỖ TRỢ ==========
@@ -258,16 +272,15 @@ public class SlowMovingReportService {
 
         LocationResolved loc = locationMap.get(txn.getLocationCode());
         if (loc == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy vị trí kho: {}", txn.getLocationCode());
-            return null;
+            log.debug("Không tìm thấy vị trí kho: {}, vẫn đưa vào báo cáo", txn.getLocationCode());
         }
 
         SlowMovingRowRequest row = new SlowMovingRowRequest();
         row.setSiteName(siteName);
-        row.setWarehouse(loc.getWarehouse());
-        row.setZone(loc.getZone());
-        row.setRack(loc.getRack());
-        row.setCell(loc.getCell());
+        row.setWarehouse(loc != null ? loc.getWarehouse() : null);
+        row.setZone(loc != null ? loc.getZone() : null);
+        row.setRack(loc != null ? loc.getRack() : null);
+        row.setCell(loc != null ? loc.getCell() : null);
 
         if ("system".equals(txn.getCreateBy())) {
             row.setCreateBy("system");
@@ -367,6 +380,12 @@ public class SlowMovingReportService {
         if (obj == null) return null;
         if (obj instanceof Timestamp) {
             return ((Timestamp) obj).toLocalDateTime();
+        }
+        if (obj instanceof LocalDateTime) {
+            return (LocalDateTime) obj;
+        }
+        if (obj instanceof java.time.Instant) {
+            return ((java.time.Instant) obj).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
         }
         return null;
     }

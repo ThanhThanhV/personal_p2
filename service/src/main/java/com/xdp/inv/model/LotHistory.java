@@ -16,6 +16,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
@@ -29,32 +30,33 @@ import java.util.*;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
+@Immutable
 @Table(
         name = "lot_history",
         indexes = {
                 @Index(
                         name = "lot_history_idx_main",
-                        columnList = "companyId, transDate, siteCode, warehouseCode, itemCode"
+                        columnList = "companyId, transDate, siteId, warehouseId, itemId"
                 ),
                 @Index(
                         name = "lot_history_idx_lot_master",
-                        columnList = "companyId, lotCode, transDate"
+                        columnList = "companyId, lotId, transDate"
                 ),
                 @Index(
                         name = "lot_history_idx_stock_key",
-                        columnList = "companyId, itemCode, siteCode, warehouseCode, locationCode"
+                        columnList = "companyId, itemId, siteId, warehouseId, locationId"
                 ),
                 @Index(
                         name = "lot_history_idx_item",
-                        columnList = "companyId, itemCode, transDate"
+                        columnList = "companyId, itemId, transDate"
                 ),
                 @Index(
                         name = "lot_history_idx_warehouse",
-                        columnList = "companyId, warehouseCode, transDate"
+                        columnList = "companyId, warehouseId, transDate"
                 ),
                 @Index(
                         name = "lot_history_idx_location",
-                        columnList = "companyId, warehouseCode, locationCode, transDate"
+                        columnList = "companyId, warehouseId, locationId, transDate"
                 ),
                 @Index(
                         name = "lot_history_idx_header",
@@ -90,15 +92,18 @@ public class LotHistory extends PersistableEntity<Long> {
 
     Long invTransactionId;
 
-    String lotCode;
+    Long lotId;
 
-    String itemCode;
+    @Column(nullable = false)
+    Long itemId;
 
-    String siteCode;
+    @Column(nullable = false)
+    Long siteId;
 
-    String warehouseCode;
+    @Column(nullable = false)
+    Long warehouseId;
 
-    String locationCode;
+    Long locationId;
 
     String locationType;
 
@@ -148,6 +153,7 @@ public class LotHistory extends PersistableEntity<Long> {
     Map<String, Object> oldData;
 
     @Type(ListArrayType.class)
+    @Convert(disableConversion = true)
     @Column(name = "source_his_ids", columnDefinition = "bigint[]")
     List<Long> sourceHisIds;
 
@@ -173,15 +179,15 @@ public class LotHistory extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .totalAmount(master.getTotalAmount())
-                .lotCode(master.getCode())
+                .lotId(master.getId())
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .quantity(master.getAvailable())
-                .itemCode(master.getItemCode())
-                .siteCode(master.getSiteCode())
-                .warehouseCode(master.getWarehouseCode())
-                .locationCode(master.getLocationCode())
+                .itemId(master.getItemId())
+                .siteId(master.getSiteId())
+                .warehouseId(master.getWarehouseId())
+                .locationId(master.getLocationId())
                 .unitCost(master.getUnitCost())
                 .unit(master.getUnit())
                 .parentType(parentType)
@@ -231,14 +237,14 @@ public class LotHistory extends PersistableEntity<Long> {
                 .type(info.getType())
                 .transCode(lot.getTransCode())
                 .transType(lot.getTransType())
-                .lotCode(lot.getCode())
+                .lotId(lot.getId())
                 .transDate(context.getRequestTime())
                 .quantity(newQty)
                 .available(available)
-                .itemCode(lot.getItemCode())
-                .siteCode(lot.getSiteCode())
-                .warehouseCode(lot.getWarehouseCode())
-                .locationCode(lot.getLocationCode())
+                .itemId(lot.getItemId())
+                .siteId(lot.getSiteId())
+                .warehouseId(lot.getWarehouseId())
+                .locationId(lot.getLocationId())
                 .unitCost(lot.getUnitCost())
                 .totalAmount(totalAmount)
                 .unit(lot.getUnit())
@@ -312,12 +318,12 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .lotCode(sourceLot.getCode())
+                .lotId(sourceLot.getId())
                 .quantity(quantity)
-                .itemCode(sourceLot.getItemCode())
-                .siteCode(sourceLot.getSiteCode())
-                .warehouseCode(sourceLot.getWarehouseCode())
-                .locationCode(sourceLot.getLocationCode())
+                .itemId(sourceLot.getItemId())
+                .siteId(sourceLot.getSiteId())
+                .warehouseId(sourceLot.getWarehouseId())
+                .locationId(sourceLot.getLocationId())
                 .unitCost(unitCost)
                 .totalAmount(totalAmount)
                 .unit(sourceLot.getUnit())
@@ -366,12 +372,12 @@ public class LotHistory extends PersistableEntity<Long> {
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
-                .lotMasterId(sourceLot.getId())
+                .lotId(sourceLot.getId())
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .quantity(quantity)
-                .itemId(sourceLot.getItemCode())
+                .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
                 .totalAmount(totalAmount)
                 .unit(sourceLot.getUnit())
@@ -403,12 +409,12 @@ public class LotHistory extends PersistableEntity<Long> {
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
-                .lotMasterId(targetLot.getId())
+                .lotId(targetLot.getId())
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .quantity(quantity)
-                .itemId(sourceLot.getItemCode())
+                .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
                 .totalAmount(totalAmount)
                 .unit(sourceLot.getUnit())
@@ -442,15 +448,15 @@ public class LotHistory extends PersistableEntity<Long> {
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
-                .lotCode(sourceLot.getCode())
+                .lotId(sourceLot.getId())
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .quantity(quantity)
-                .itemCode(sourceLot.getItemCode())
-                .siteCode(sourceLot.getSiteCode())
-                .warehouseCode(sourceLot.getWarehouseCode())
-                .locationCode(sourceLot.getLocationCode())
+                .itemId(sourceLot.getItemId())
+                .siteId(sourceLot.getSiteId())
+                .warehouseId(sourceLot.getWarehouseId())
+                .locationId(sourceLot.getLocationId())
                 .unitCost(unitCost)
                 .totalAmount(totalAmount)
                 .unit(sourceLot.getUnit())
@@ -493,15 +499,15 @@ public class LotHistory extends PersistableEntity<Long> {
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
-                .lotCode(lot.getCode())
+                .lotId(lot.getId())
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .quantity(qty.abs())
-                .itemCode(lot.getItemCode())
-                .siteCode(lot.getSiteCode())
-                .warehouseCode(lot.getWarehouseCode())
-                .locationCode(lot.getLocationCode())
+                .itemId(lot.getItemId())
+                .siteId(lot.getSiteId())
+                .warehouseId(lot.getWarehouseId())
+                .locationId(lot.getLocationId())
                 .unitCost(unitCost)
                 .totalAmount(totalAmount)
                 .unit(lot.getUnit())
@@ -531,15 +537,15 @@ public class LotHistory extends PersistableEntity<Long> {
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
-                .lotCode(lot.getCode())
+                .lotId(lot.getId())
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .quantity(lot.getAvailable())
-                .itemCode(lot.getItemCode())
-                .siteCode(lot.getSiteCode())
-                .warehouseCode(lot.getWarehouseCode())
-                .locationCode(lot.getLocationCode())
+                .itemId(lot.getItemId())
+                .siteId(lot.getSiteId())
+                .warehouseId(lot.getWarehouseId())
+                .locationId(lot.getLocationId())
                 .unitCost(lot.getUnitCost())
                 .totalAmount(lot.getTotalAmount())
                 .unit(lot.getUnit())
@@ -580,11 +586,11 @@ public class LotHistory extends PersistableEntity<Long> {
     ) {
         LotHistory history = LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .lotCode(lotMaster.getCode())
-                .itemCode(lotMaster.getItemCode())
-                .siteCode(lotMaster.getSiteCode())
-                .warehouseCode(lotMaster.getWarehouseCode())
-                .locationCode(lotMaster.getLocationCode())
+                .lotId(lotMaster.getId())
+                .itemId(lotMaster.getItemId())
+                .siteId(lotMaster.getSiteId())
+                .warehouseId(lotMaster.getWarehouseId())
+                .locationId(lotMaster.getLocationId())
                 .locationType(lotMaster.getLocationType())
                 .parentId(lotMaster.getId())
                 .parentType(LotMaster.class.getSimpleName())

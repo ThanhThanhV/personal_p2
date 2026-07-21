@@ -78,7 +78,7 @@ subprojects {
             dependency "com.xdp:notice-share:${noticeShareVersion}"
             dependency "com.xdp:storage-share:${storageShareVersion}"
             dependency "com.xdp:user-share:${userShareVersion}"
-            dependency "com.xdp:workflow-sdk:${workflowSDKVersion}"
+            // dependency "com.xdp:workflow-sdk:${workflowSDKVersion}"
             // Lib Business
             dependency "com.xdp:scm-po-sdk:${scmPoSdkVersion}"
             dependency "com.xdp:scm-so-sdk:${scmSoSdkVersion}"

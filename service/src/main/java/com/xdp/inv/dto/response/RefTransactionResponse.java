@@ -35,13 +35,25 @@ public class RefTransactionResponse {
     Map<String, ItemDTO> itemDTOMap = new HashMap<>();
 
     @Builder.Default
+    Map<Long, ItemDTO> itemDTOByIdMap = new HashMap<>();
+
+    @Builder.Default
     Map<String, WarehouseDTO> warehouseDTOMap = new HashMap<>();
+
+    @Builder.Default
+    Map<Long, WarehouseDTO> warehouseDTOByIdMap = new HashMap<>();
 
     @Builder.Default
     Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = new HashMap<>();
 
     @Builder.Default
+    Map<Long, WarehouseLocationDTO> warehouseLocationDTOByIdMap = new HashMap<>();
+
+    @Builder.Default
     Map<String, SiteDTO> siteDTOMap = new HashMap<>();
+
+    @Builder.Default
+    Map<Long, SiteDTO> siteDTOByIdMap = new HashMap<>();
 
     @Builder.Default
     Map<String, ItemSiteDTO> itemSiteDTOMap = new HashMap<>();
@@ -57,6 +69,9 @@ public class RefTransactionResponse {
 
     @Builder.Default
     Map<String, LotMasterDTO> lotMasterDTOMap = new HashMap<>();
+
+    @Builder.Default
+    Map<Long, LotMasterDTO> lotMasterDTOByIdMap = new HashMap<>();
 
     @Builder.Default
     Map<String, TransactionTypeDTO> transactionTypeDTOMap = new HashMap<>();
@@ -87,5 +102,97 @@ public class RefTransactionResponse {
     @Builder.Default
     @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount = BigDecimal.ZERO;
+
+    public void setWarehouseDTOMap(Map<String, WarehouseDTO> warehouseDTOMap) {
+        this.warehouseDTOMap = warehouseDTOMap == null ? new HashMap<>() : warehouseDTOMap;
+        this.warehouseDTOByIdMap = indexWarehousesById(this.warehouseDTOMap.values());
+    }
+
+    public void setItemDTOMap(Map<String, ItemDTO> itemDTOMap) {
+        this.itemDTOMap = itemDTOMap == null ? new HashMap<>() : itemDTOMap;
+        this.itemDTOByIdMap = indexById(this.itemDTOMap.values(), ItemDTO::getId);
+    }
+
+    public Map<Long, ItemDTO> getItemDTOByIdMap() {
+        itemDTOByIdMap = indexById(itemDTOMap.values(), ItemDTO::getId);
+        return itemDTOByIdMap;
+    }
+
+    public void setSiteDTOMap(Map<String, SiteDTO> siteDTOMap) {
+        this.siteDTOMap = siteDTOMap == null ? new HashMap<>() : siteDTOMap;
+        this.siteDTOByIdMap = indexById(this.siteDTOMap.values(), SiteDTO::getId);
+    }
+
+    public Map<Long, SiteDTO> getSiteDTOByIdMap() {
+        siteDTOByIdMap = indexById(siteDTOMap.values(), SiteDTO::getId);
+        return siteDTOByIdMap;
+    }
+
+    public void setLotMasterDTOMap(Map<String, LotMasterDTO> lotMasterDTOMap) {
+        this.lotMasterDTOMap = lotMasterDTOMap == null ? new HashMap<>() : lotMasterDTOMap;
+        this.lotMasterDTOByIdMap = indexById(this.lotMasterDTOMap.values(), LotMasterDTO::getId);
+    }
+
+    public Map<Long, LotMasterDTO> getLotMasterDTOByIdMap() {
+        lotMasterDTOByIdMap = indexById(lotMasterDTOMap.values(), LotMasterDTO::getId);
+        return lotMasterDTOByIdMap;
+    }
+
+    public Map<Long, WarehouseDTO> getWarehouseDTOByIdMap() {
+        if (warehouseDTOByIdMap == null || warehouseDTOByIdMap.size() != warehouseDTOMap.size()) {
+            warehouseDTOByIdMap = indexWarehousesById(warehouseDTOMap.values());
+        }
+        return warehouseDTOByIdMap;
+    }
+
+    public void setWarehouseLocationDTOMap(
+            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap
+    ) {
+        this.warehouseLocationDTOMap = warehouseLocationDTOMap == null
+                ? new HashMap<>()
+                : warehouseLocationDTOMap;
+        this.warehouseLocationDTOByIdMap =
+                indexLocationsById(this.warehouseLocationDTOMap.values());
+    }
+
+    public Map<Long, WarehouseLocationDTO> getWarehouseLocationDTOByIdMap() {
+        if (warehouseLocationDTOByIdMap == null
+                || warehouseLocationDTOByIdMap.size() != warehouseLocationDTOMap.size()) {
+            warehouseLocationDTOByIdMap = indexLocationsById(warehouseLocationDTOMap.values());
+        }
+        return warehouseLocationDTOByIdMap;
+    }
+
+    private Map<Long, WarehouseDTO> indexWarehousesById(Collection<WarehouseDTO> warehouses) {
+        Map<Long, WarehouseDTO> result = new HashMap<>();
+        warehouses.stream()
+                .filter(Objects::nonNull)
+                .filter(warehouse -> warehouse.getId() != null)
+                .forEach(warehouse -> result.put(warehouse.getId(), warehouse));
+        return result;
+    }
+
+    private Map<Long, WarehouseLocationDTO> indexLocationsById(
+            Collection<WarehouseLocationDTO> locations
+    ) {
+        Map<Long, WarehouseLocationDTO> result = new HashMap<>();
+        locations.stream()
+                .filter(Objects::nonNull)
+                .filter(location -> location.getId() != null)
+                .forEach(location -> result.put(location.getId(), location));
+        return result;
+    }
+
+    private <T> Map<Long, T> indexById(
+            Collection<T> values,
+            java.util.function.Function<T, Long> idExtractor
+    ) {
+        Map<Long, T> result = new HashMap<>();
+        values.stream().filter(Objects::nonNull).forEach(value -> {
+            Long id = idExtractor.apply(value);
+            if (id != null) result.put(id, value);
+        });
+        return result;
+    }
 
 }

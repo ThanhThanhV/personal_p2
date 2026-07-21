@@ -16,9 +16,11 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
@@ -45,10 +47,10 @@ public class InvAccountingService {
     final InvAccountingRepo invAccountingRepo;
     final InvTransactionRepo invTransactionRepo;
 
-    final InvHeaderService invHeaderService;
+    // final InvHeaderService invHeaderService;
 
-    final ExecuteErpMdService executeErpMdService;
-    final TransactionTypeSharedService transactionTypeSharedService;
+    // final ExecuteErpMdService executeErpMdService;
+    // final TransactionTypeSharedService transactionTypeSharedService;
 
     /**
      * Tạo mới InvAccounting
@@ -151,12 +153,13 @@ public class InvAccountingService {
             InvTransactionDTO invTransactionDTO,
             RefTransactionResponse refResponse
     ) {
-        // Xac dinh loai tai khoan (credit/debit)
+        // Xac dinh loai tai khoan (credit/debit) cho phieu kho GR, GI, ADJ
         boolean isCreditAccount = false;
-
-        // Nhap GR, Dieu chinh tang ADJ-IN (Ghi co)
-        switch (ApplicationConstants.TransactionType.fromValue(transaction)) {
-            case GR, ADJ_IN -> isCreditAccount = true;
+        ApplicationConstants.TransactionType transType = ApplicationConstants.TransactionType.fromValue(transaction);
+        if (transType != null) {
+            switch (transType) {
+                case GR, ADJ_IN -> isCreditAccount = true;
+            }
         }
 
         String credit = invTransactionDTO.getCredit();
@@ -201,6 +204,146 @@ public class InvAccountingService {
         if (ObjectUtils.isEmpty(invTransactionDTO.getCredit())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit);
         }
+    }
+
+    /**
+     * Hạch toán Nợ/Có duy nhất cho giao dịch Điều chuyển (TRN):
+     * - Nợ (Debit): Lấy từ Nhóm hàng hóa (goods-group trong Category -> category.account_id via item.goods_group_id)
+     * - Có (Credit): Lấy từ phần Cấu hình giao dịch (TransCoaDTO / credit) như GR, GI, ADJ
+     */
+    public boolean processTransferAccounting(
+            RequestContext context,
+            LotTransactionDTO sourceRow,
+            LotTransactionDTO targetRow,
+            ItemDTO sourceItem,
+            ItemDTO targetItem,
+            RefTransactionResponse refResponse
+    ) {
+        return processTransferAccounting(context, sourceRow, targetRow, sourceItem, targetItem, refResponse, true, new HashMap<>(), Optional.ofNullable(sourceRow.getCheckId()).orElse(sourceRow.getId()));
+    }
+
+    public boolean processTransferAccounting(
+            RequestContext context,
+            LotTransactionDTO sourceRow,
+            LotTransactionDTO targetRow,
+            ItemDTO sourceItem,
+            ItemDTO targetItem,
+            RefTransactionResponse refResponse,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            Long checkId
+    ) {
+        // Lấy Tài khoản Kho (Debit) từ Nhóm hàng hóa
+        String itemAccountId = getItemAccountByType(sourceItem, ApplicationConstants.ItemAccountType.ACCOUNT);
+        if (ObjectUtils.isEmpty(itemAccountId)) {
+            itemAccountId = getItemAccountByType(targetItem, ApplicationConstants.ItemAccountType.ACCOUNT);
+        }
+
+        // Lấy Tài khoản Có (Credit) từ cấu hình hoặc field credit
+        String configCreditAccount = ObjectUtils.isNotEmpty(sourceRow.getCredit())
+                ? sourceRow.getCredit()
+                : targetRow.getCredit();
+
+        if (ObjectUtils.isEmpty(configCreditAccount)) {
+            configCreditAccount = itemAccountId; // Fallback nếu chưa truyền cấu hình đối ứng
+        }
+
+        boolean hasError = false;
+        if (ObjectUtils.isEmpty(itemAccountId)) {
+            ValidateUtils.handleInfoMessages(showError, infoMessages, checkId, "debit",
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit);
+            hasError = true;
+        }
+        if (ObjectUtils.isEmpty(configCreditAccount)) {
+            ValidateUtils.handleInfoMessages(showError, infoMessages, checkId, "credit",
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit);
+            hasError = true;
+        }
+
+        if (hasError) {
+            return false;
+        }
+
+        sourceRow.setDebit(itemAccountId);
+        sourceRow.setCredit(configCreditAccount);
+        targetRow.setDebit(itemAccountId);
+        targetRow.setCredit(configCreditAccount);
+
+        String refCode = ObjectUtils.isNotEmpty(sourceRow.getRefCode()) ? sourceRow.getRefCode() : String.valueOf(sourceRow.getId());
+        String descDebit = String.format("Hạch toán Nợ TK Kho (%s) cho giao dịch điều chuyển %s", itemAccountId, refCode);
+        String descCredit = String.format("Hạch toán Có TK Cấu hình (%s) cho giao dịch điều chuyển %s", configCreditAccount, refCode);
+
+        refResponse.getInvAccountingDTOs().add(
+                InvAccountingDTO.create(context, targetRow, AccountType.DEBIT.name(), itemAccountId, descDebit)
+        );
+        refResponse.getInvAccountingDTOs().add(
+                InvAccountingDTO.create(context, sourceRow, AccountType.CREDIT.name(), configCreditAccount, descCredit)
+        );
+        return true;
+    }
+
+    public boolean processTransferAccounting(
+            RequestContext context,
+            LotTransactionDTO sourceRow,
+            LotTransactionDTO targetRow,
+            ItemDTO sourceItem,
+            ItemDTO targetItem,
+            RefTransactionResponse refResponse,
+            ImportErrors errors
+    ) {
+        Long checkId = Optional.ofNullable(sourceRow.getCheckId()).orElse(sourceRow.getId());
+
+        String itemAccountId = getItemAccountByType(sourceItem, ApplicationConstants.ItemAccountType.ACCOUNT);
+        if (ObjectUtils.isEmpty(itemAccountId)) {
+            itemAccountId = getItemAccountByType(targetItem, ApplicationConstants.ItemAccountType.ACCOUNT);
+        }
+
+        String configCreditAccount = ObjectUtils.isNotEmpty(sourceRow.getCredit())
+                ? sourceRow.getCredit()
+                : targetRow.getCredit();
+
+        if (ObjectUtils.isEmpty(configCreditAccount)) {
+            configCreditAccount = itemAccountId;
+        }
+
+        boolean hasError = false;
+        if (ObjectUtils.isEmpty(itemAccountId)) {
+            errors.addTransaction(
+                    checkId,
+                    "debit",
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit
+            );
+            hasError = true;
+        }
+        if (ObjectUtils.isEmpty(configCreditAccount)) {
+            errors.addTransaction(
+                    checkId,
+                    "credit",
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit
+            );
+            hasError = true;
+        }
+
+        if (hasError) {
+            return false;
+        }
+
+        sourceRow.setDebit(itemAccountId);
+        sourceRow.setCredit(configCreditAccount);
+        targetRow.setDebit(itemAccountId);
+        targetRow.setCredit(configCreditAccount);
+
+        String refCode = ObjectUtils.isNotEmpty(sourceRow.getRefCode()) ? sourceRow.getRefCode() : String.valueOf(sourceRow.getId());
+        String descDebit = String.format("Hạch toán Nợ TK Kho (%s) cho giao dịch điều chuyển %s", itemAccountId, refCode);
+        String descCredit = String.format("Hạch toán Có TK Cấu hình (%s) cho giao dịch điều chuyển %s", configCreditAccount, refCode);
+
+        refResponse.getInvAccountingDTOs().add(
+                InvAccountingDTO.create(context, targetRow, AccountType.DEBIT.name(), itemAccountId, descDebit)
+        );
+        refResponse.getInvAccountingDTOs().add(
+                InvAccountingDTO.create(context, sourceRow, AccountType.CREDIT.name(), configCreditAccount, descCredit)
+        );
+        return true;
     }
 
     public void buildInvAccounting(
@@ -298,6 +441,23 @@ public class InvAccountingService {
 
         String accountId = refType == AccountType.CREDIT.getValue() ? transactionDTO.getCredit() : transactionDTO.getDebit();
 
+        if (ObjectUtils.isEmpty(accountId)) {
+            if (isCredit) {
+                errors.addTransaction(
+                        transactionDTO.getCheckId(),
+                        "credit",
+                        ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit
+                );
+            } else {
+                errors.addTransaction(
+                        transactionDTO.getCheckId(),
+                        "debit",
+                        ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit
+                );
+            }
+            return;
+        }
+
         // Lay danh sach tai khoan
         List<AccountRefDTO> accountRefDTOs = transCoaDTO.getItems()
                 .stream()
@@ -306,7 +466,13 @@ public class InvAccountingService {
                 .toList();
 
         if (ObjectUtils.isEmpty(accountRefDTOs)) {
-            errors.addTransaction(transactionDTO.getCheckId(), "accountId", ApplicationConstants.ValidationCode.inv_transaction_validate_not_found_account_id);
+            errors.addTransaction(
+                    transactionDTO.getCheckId(),
+                    isCredit ? "credit" : "debit",
+                    ApplicationConstants.ValidationCode.inv_transaction_validate_not_found_account_id_detail,
+                    accountId,
+                    isCredit ? "Có" : "Nợ"
+            );
             return;
         }
 
@@ -325,8 +491,9 @@ public class InvAccountingService {
         if (ObjectUtils.isEmpty(itemAccountId)) {
             errors.addTransaction(
                     transactionDTO.getCheckId(),
-                    "accountId",
-                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account
+                    "itemId",
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account,
+                    headerDTO.getTransCode()
             );
             return;
         }
@@ -352,7 +519,7 @@ public class InvAccountingService {
 
         enrichItemInfo(transactionDTO, itemDTO);
 
-        boolean isCredit = isCreditTransaction(headerDTO);
+        boolean isCredit = isCreditTransaction(headerDTO, transactionDTO);
         String typeMain = isCredit ? AccountType.CREDIT.name() : AccountType.DEBIT.name();
         String typeOpp = isCredit ? AccountType.DEBIT.name() : AccountType.CREDIT.name();
 
@@ -428,8 +595,13 @@ public class InvAccountingService {
         transactionDTO.setItemName(itemDTO.getName());
     }
 
-    private boolean isCreditTransaction(InvHeaderDTO headerDTO) {
-        return switch (ApplicationConstants.TransactionType.fromValue(headerDTO.getTransaction())) {
+    private boolean isCreditTransaction(InvHeaderDTO headerDTO, InvTransactionDTO transactionDTO) {
+        ApplicationConstants.TransactionType transType = ApplicationConstants.TransactionType.fromValue(headerDTO.getTransaction());
+        if (transType == ApplicationConstants.TransactionType.TRN) {
+            return Objects.equals(ApplicationConstants.TransferType.TARGET.getValue(),
+                    Optional.ofNullable(transactionDTO.getRefType()).orElse("").toLowerCase());
+        }
+        return switch (transType) {
             case GR, ADJ_IN -> true;
             default -> false;
         };

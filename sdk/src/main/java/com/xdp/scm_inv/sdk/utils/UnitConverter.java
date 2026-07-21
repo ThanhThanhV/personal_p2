@@ -76,9 +76,13 @@ public class UnitConverter {
         Map<String, List<ConversionEdge>> graph = new HashMap<>();
 
         for (ItemExchangeDTO exchange : exchanges) {
+            if (exchange.getFromUnit() == null || exchange.getToUnit() == null || 
+                exchange.getRate() == null || exchange.getRate().compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
             addEdge(graph, exchange.getFromUnit(), exchange.getToUnit(), exchange.getRate());
             addEdge(graph, exchange.getToUnit(), exchange.getFromUnit(),
-                    BigDecimal.ONE.divide(exchange.getRate()));
+                    BigDecimal.ONE.divide(exchange.getRate(), 12, java.math.RoundingMode.HALF_UP));
         }
 
         return graph;

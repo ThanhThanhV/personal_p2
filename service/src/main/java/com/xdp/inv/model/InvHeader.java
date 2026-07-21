@@ -97,6 +97,9 @@ public class InvHeader extends PersistableEntity<Long> {
     // So hoa don
     String invoiceNo;
 
+    @Column(name = "bill_id")
+    String billId;
+
     // So chung tu
     String documentNo;
 
@@ -117,9 +120,14 @@ public class InvHeader extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     String description;
 
+    String syncStatus;
+
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
     Map<String, Object> data;
+
+    @Transient
+    Boolean autoFindTargetLot;
 
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
@@ -154,11 +162,13 @@ public class InvHeader extends PersistableEntity<Long> {
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
+                .billId(dto.getBillId())
                 .documentNo(dto.getDocumentNo())
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
                 .data(dto.getData())
+                .autoFindTargetLot(dto.getAutoFindTargetLot())
                 .build();
     }
 
@@ -187,6 +197,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
+                .billId(dto.getBillId())
                 .documentNo(dto.getDocumentNo())
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
@@ -247,6 +258,7 @@ public class InvHeader extends PersistableEntity<Long> {
         this.exchangeType = dto.getExchangeType();
         this.exchangeEffectDate = dto.getExchangeEffectDate();
         this.invoiceNo = dto.getInvoiceNo();
+        this.billId = dto.getBillId();
         this.documentNo = dto.getDocumentNo();
         this.documentDate = dto.getDocumentDate();
         this.totalAmount = dto.getTotalAmount();

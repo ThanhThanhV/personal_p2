@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.pos;
+package com.xdp.scm_inv.sdk.dto.pos;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
@@ -53,9 +53,10 @@ public class DoDetailsDTO extends XDPBaseDTO {
     private BigDecimal taxAmount;
     private String profitCenterCode;
     private String detailError;
-    private String workOderError; // luồng xử lý
-    private String arError; // luồng xử lý
-    private String warehouseError; // luồng
+    private String warehouseError; // lỗi luồng xuất kho
+    private String invoiceError;   // lỗi luồng hóa đơn
+    private String paymentError;   // lỗi luồng thanh toán (AR)
+    private String bomError;       // lỗi luồng BOM/work order
 
 
 }

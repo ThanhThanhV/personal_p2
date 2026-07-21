@@ -15,6 +15,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +105,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Số hóa đơn")
     String invoiceNo;
 
+    @Schema(description = "Bill ID từ POS")
+    String billId;
+
     // So chung tu
     @Schema(description = "Số chứng từ")
     String documentNo;
@@ -137,6 +141,10 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Tự động đồng bộ tính toán kho")
     Boolean syncAuto = true;
 
+    @Builder.Default
+    @Schema(description = "Tự động tìm và ánh xạ lô phù hợp ở kho đích khi điều chuyển (TRN)")
+    Boolean autoFindTargetLot = false;
+
     // Nguoi phu trach
     @Schema(description = "ID người chịu trách nhiệm")
     String responsibleId;
@@ -155,6 +163,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
     Map<String, Object> data;
 
     @Builder.Default
+    @Schema(description = "Cấu hình quy trình phê duyệt")
     Map<String, Object> workflowConfig = new HashMap<>();
 
     // Danh sach du lieu giao dich
@@ -162,8 +171,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     List<InvTransactionDTO> transactions;
 
     // Danh sach du lieu giao dich lo
+    @Builder.Default
     @Schema(description = "Danh sách giao dịch lô chi tiết")
-    List<LotTransactionDTO> lotTransactionDTOs;
+    List<LotTransactionDTO> lotTransactions = new ArrayList<>();
 
     public Instant getTransDate() {
         return ObjectUtils.isEmpty(transDate)

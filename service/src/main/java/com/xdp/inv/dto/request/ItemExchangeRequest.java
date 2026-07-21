@@ -19,6 +19,9 @@ public class ItemExchangeRequest {
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "Internal item ID used to create or update the conversion rule; takes priority over itemCode when both are provided")
+    Long itemId;
+
     @Schema(description = "From unit")
     String fromUnit;
 
@@ -29,8 +32,18 @@ public class ItemExchangeRequest {
     @Schema(description = "Tỷ lệ/tỷ giá")
     BigDecimal rate;
 
-    public static ItemExchangeRequest of(ItemExchange item) {
-        return ItemExchangeRequest.builder().itemCode(item.getItemCode()).fromUnit(item.getFromUnit()).toUnit(item.getToUnit()).rate(item.getRate()).build();
+    @Schema(description = "Khóa")
+    Boolean lock;
+
+    public static ItemExchangeRequest of(ItemExchange item, String itemCode) {
+        return ItemExchangeRequest.builder()
+                .itemId(item.getItemId())
+                .itemCode(itemCode)
+                .fromUnit(item.getFromUnit())
+                .toUnit(item.getToUnit())
+                .rate(item.getRate())
+                .lock(item.getLock())
+                .build();
     }
 
 }

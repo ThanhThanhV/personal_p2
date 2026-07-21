@@ -26,11 +26,11 @@ import java.util.Optional;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "lot_transaction_idx_item_code", columnList = "companyId, itemCode"),
-        @Index(name = "lot_transaction_idx_warehouse_code", columnList = "companyId, warehouseCode"),
-        @Index(name = "lot_transaction_idx_site_warehouse_code", columnList = "companyId, siteCode, warehouseCode"),
+        @Index(name = "lot_transaction_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "lot_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "lot_transaction_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
         @Index(name = "lot_transaction_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
-        @Index(name = "lot_transaction_idx_item_warehouse_status_code", columnList = "companyId, itemCode, warehouseCode, status"),
+        @Index(name = "lot_transaction_idx_item_warehouse_status_id", columnList = "companyId, itemId, warehouseId, status"),
         @Index(name = "lot_transaction_idx_pick_status", columnList = "companyId, status"),
         @Index(name = "lot_transaction_idx_pick_expired", columnList = "companyId, expiredDate"),
 })
@@ -46,19 +46,18 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     Long invTransactionId;
 
-    String lotCode;
+    Long lotId;
 
-    // Hang hoa
-    String itemCode;
+    @Column(nullable = false)
+    Long itemId;
 
-    // Nha may
-    String siteCode;
+    @Column(nullable = false)
+    Long siteId;
 
-    // Kho
-    String warehouseCode;
+    @Column(nullable = false)
+    Long warehouseId;
 
-    // ID cua Vi tri trong Kho
-    String locationCode;
+    Long locationId;
 
     // Loai cua Vi tri trong Kho
     String locationType;
@@ -85,7 +84,11 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String action;
 
-    public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, String lotCode, BigDecimal quantity, BigDecimal unitCost) {
+    String credit;
+
+    String debit;
+
+    public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, BigDecimal quantity, BigDecimal unitCost) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -96,10 +99,11 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .status(ApplicationConstants.STATUS_NEW)
                 .invHeaderId(invTransaction.getInvHeaderId())
                 .invTransactionId(invTransaction.getId())
-                .lotCode(lotCode)
-                .itemCode(invTransaction.getItemCode())
-                .siteCode(invTransaction.getSiteCode())
-                .warehouseCode(invTransaction.getWarehouseCode())
+                .lotId(lotId)
+                .itemId(invTransaction.getItemId())
+                .siteId(invTransaction.getSiteId())
+                .warehouseId(invTransaction.getWarehouseId())
+                .locationId(invTransaction.getLocationId())
                 .unit(item.getUnit())
                 .quantity(quantity)
                 .unitCost(unitCost)
@@ -113,15 +117,17 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(entity.getTransCode())
                 .action(entity.getAction())
                 .invTransactionId(entity.getInvTransactionId())
-                .lotCode(entity.getLotCode())
-                .itemCode(entity.getItemCode())
-                .siteCode(entity.getSiteCode())
-                .warehouseCode(entity.getWarehouseCode())
-                .locationCode(entity.getLocationCode())
+                .lotId(entity.getLotId())
+                .itemId(entity.getItemId())
+                .siteId(entity.getSiteId())
+                .warehouseId(entity.getWarehouseId())
+                .locationId(entity.getLocationId())
                 .locationType(entity.getLocationType())
                 .unit(entity.getUnit())
                 .quantity(entity.getQuantity())
                 .unitCost(entity.getUnitCost())
+                .credit(entity.getCredit())
+                .debit(entity.getDebit())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -138,15 +144,19 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(invHeader.getTransCode())
                 .action(invHeader.getTransaction())
                 .invTransactionId(Optional.ofNullable(dto.getInvTransactionId()).orElse(0L))
-                .lotCode(dto.getLotCode())
-                .itemCode(dto.getItemCode())
-                .siteCode(dto.getSiteCode())
-                .warehouseCode(dto.getWarehouseCode())
-                .locationCode(dto.getLocationCode())
+                .lotId(dto.getLotId())
+                .itemId(dto.getItemId())
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
+                .locationId(dto.getLocationId())
                 .locationType(dto.getLocationType())
+                .refCode(dto.getRefCode())
+                .refType(dto.getRefType())
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
+                .credit(dto.getCredit())
+                .debit(dto.getDebit())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -163,15 +173,17 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(header.getTransCode())
                 .action(header.getTransaction())
                 .invTransactionId(invTransaction.getId())
-                .lotCode(dto.getLotCode())
-                .itemCode(dto.getItemCode())
-                .siteCode(dto.getSiteCode())
-                .warehouseCode(dto.getWarehouseCode())
-                .locationCode(dto.getLocationCode())
+                .lotId(dto.getLotId())
+                .itemId(dto.getItemId())
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
+                .locationId(dto.getLocationId())
                 .locationType(dto.getLocationType())
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
+                .credit(dto.getCredit())
+                .debit(dto.getDebit())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -196,10 +208,11 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .invHeaderId(invHeader.getId())
                 .invTransactionId(invTransaction.getId())
                 .transCode(invHeader.getTransCode())
-                .itemCode(invTransaction.getItemCode())
-                .siteCode(invTransaction.getSiteCode())
-                .warehouseCode(invTransaction.getWarehouseCode())
-                .lotCode(lotMasterDTO.getCode())
+                .itemId(invTransaction.getItemId())
+                .siteId(invTransaction.getSiteId())
+                .warehouseId(invTransaction.getWarehouseId())
+                .locationId(invTransaction.getLocationId())
+                .lotId(lotMasterDTO.getId())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(lotMasterDTO.getUnitCost())
                 .quantity(quantity)
@@ -216,9 +229,10 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(null)
                 .refCode(dto.getCode())
                 .refType("SO_TRANSACTION")
-                .itemCode(itemDTO != null ? itemDTO.getCode() : null)
-                .siteCode(iw != null ? iw.getSiteCode() : null)
-                .warehouseCode(iw != null ? iw.getWarehouseCode() : null)
+                .itemId(itemDTO != null ? itemDTO.getId() : null)
+                .siteId(iw != null ? iw.getSiteId() : null)
+                .warehouseId(iw != null ? iw.getWarehouseId() : null)
+                .locationId(iw != null ? iw.getLocationId() : null)
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())

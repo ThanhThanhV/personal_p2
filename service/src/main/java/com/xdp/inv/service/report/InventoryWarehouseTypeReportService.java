@@ -11,7 +11,9 @@ import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SiteRepo;
+import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Function;
@@ -36,11 +39,18 @@ public class InventoryWarehouseTypeReportService {
     final ItemRepo itemRepository;
     final UnitSharedService unitSharedService;
     final SiteRepo siteRepository;
+    final ConfigService configService;
+
 
     public List<WarehouseTypeReportResponse> generateReport(Long companyId, InventoryReportFilter search) {
         // Xử lý thời gian mặc định
-        LocalDate startDate = search.getStartDate();
-        LocalDate endDate = search.getEndDate();
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate startDate = Optional.ofNullable(search.getStartDate())
+                .map(instant -> instant.atZone(zone).toLocalDate())
+                .orElse(null);
+        LocalDate endDate = Optional.ofNullable(search.getEndDate())
+                .map(instant -> instant.atZone(zone).toLocalDate())
+                .orElse(null);
         LocalDate now = LocalDate.now();
 
         if (startDate == null) {
@@ -96,6 +106,8 @@ public class InventoryWarehouseTypeReportService {
         // Set để thống kê location thiếu
         Set<String> missingLocationIds = new HashSet<>();
 
+        int exScale = configService.getExScale(companyId);
+
         for (Map.Entry<ItemLocationPeriodKey, PeriodTransactionSRequest> entry : periodMap.entrySet()) {
             ItemLocationPeriodKey key = entry.getKey();
             PeriodTransactionSRequest pt = entry.getValue();
@@ -110,11 +122,10 @@ public class InventoryWarehouseTypeReportService {
                 continue;
             }
 
-            // Lấy location resolved - inner join với wh_resolved
+            // Lấy location resolved - không bỏ qua nếu không tìm thấy vị trí kho
             LocationResolved loc = locationMap.get(key.getLocationCode());
             if (loc == null) {
                 missingLocationIds.add(key.getLocationCode());
-                continue; // bỏ qua, giống inner join của SQL
             }
 
             UnitInfo unit = unitMap.get(item.getUnit());
@@ -147,24 +158,24 @@ public class InventoryWarehouseTypeReportService {
 
             WarehouseTypeReportResponse dto = new WarehouseTypeReportResponse();
             dto.setSiteName(site != null ? site.getName() : "");
-            dto.setWarehouse(loc.getWarehouse());
-            dto.setZone(loc.getZone());
-            dto.setRack(loc.getRack());
-            dto.setCell(loc.getCell());
+            dto.setWarehouse(loc != null ? loc.getWarehouse() : null);
+            dto.setZone(loc != null ? loc.getZone() : null);
+            dto.setRack(loc != null ? loc.getRack() : null);
+            dto.setCell(loc != null ? loc.getCell() : null);
             dto.setItemCode(item.getCode());
             dto.setItemName(item.getName());
             dto.setUnitName(unit != null ? unit.getName() : "");
             dto.setPeriod(key.getPeriod());
-            dto.setOpeningQuantity(tonDau);
-            dto.setPeriodInQuantity(nhapTk);
-            dto.setPeriodOutQuantity(xuatTk.abs());
-            dto.setClosingQuantity(tonCuoi);
+            dto.setOpeningQuantity(ConfigUtils.scale(tonDau, exScale));
+            dto.setPeriodInQuantity(ConfigUtils.scale(nhapTk, exScale));
+            dto.setPeriodOutQuantity(ConfigUtils.scale(xuatTk.abs(), exScale));
+            dto.setClosingQuantity(ConfigUtils.scale(tonCuoi, exScale));
 
             result.add(dto);
         }
 
         if (!missingLocationIds.isEmpty()) {
-            log.warn("Có {} locationId bị bỏ qua do không có trong bảng warehouse: {}", missingLocationIds.size(), missingLocationIds);
+            log.warn("Có {} locationId không tìm thấy trong bảng warehouse (vẫn được đưa vào báo cáo): {}", missingLocationIds.size(), missingLocationIds);
         }
 
         // Sắp xếp

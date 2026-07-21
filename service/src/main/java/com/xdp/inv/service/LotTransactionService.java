@@ -15,6 +15,9 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -64,6 +67,10 @@ public class LotTransactionService {
     final CalculationHandlerFactory calculationHandlerFactory;
     final TenantManager tenantManager;
     final LotHistoryRepo lotHistoryRepo;
+    final SiteClient siteClient;
+    final WarehouseClient warehouseClient;
+    final ItemClient itemClient;
+    final WarehouseLocationService warehouseLocationService;
 
     @Autowired
     public LotTransactionService(InvHeaderRepo invHeaderRepo,
@@ -77,7 +84,10 @@ public class LotTransactionService {
                                  WarehouseService warehouseService,
                                  CalculationHandlerFactory calculationHandlerFactory,
                                  TenantManager tenantManager,
-                                 LotHistoryRepo lotHistoryRepo
+                                 LotHistoryRepo lotHistoryRepo,
+                                 SiteClient siteClient, WarehouseClient warehouseClient,
+                                 ItemClient itemClient,
+                                 WarehouseLocationService warehouseLocationService
     ) {
         this.invHeaderRepo = invHeaderRepo;
         this.lotTransactionRepo = lotTransactionRepo;
@@ -91,6 +101,10 @@ public class LotTransactionService {
         this.calculationHandlerFactory = calculationHandlerFactory;
         this.tenantManager = tenantManager;
         this.lotHistoryRepo = lotHistoryRepo;
+        this.siteClient = siteClient;
+        this.warehouseClient = warehouseClient;
+        this.itemClient = itemClient;
+        this.warehouseLocationService = warehouseLocationService;
     }
 
     @Transactional(readOnly = true)
@@ -112,10 +126,94 @@ public class LotTransactionService {
     }
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
-        return customRepo.search(context, search, pageable);
+        Page<LotTransactionDTO> page = customRepo.search(context, search, pageable);
+        if (page != null && ObjectUtils.isNotEmpty(page.getContent())) {
+            enrichLotTransactionDTOs(context, page.getContent());
+        }
+        return page;
     }
 
-    @Transactional
+    private void enrichLotTransactionDTOs(RequestContext context, List<LotTransactionDTO> list) {
+        if (ObjectUtils.isEmpty(list)) {
+            return;
+        }
+
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> locationCodes = new HashSet<>();
+
+        list.forEach(dto -> {
+            if (StringUtils.isNotEmpty(dto.getSiteCode())) {
+                siteCodes.add(dto.getSiteCode());
+            }
+            if (StringUtils.isNotEmpty(dto.getWarehouseCode())) {
+                warehouseCodes.add(dto.getWarehouseCode());
+            }
+            if (StringUtils.isNotEmpty(dto.getLocationCode())) {
+                locationCodes.add(dto.getLocationCode());
+            }
+            if (dto.getLotTransactionTransferDTO() != null) {
+                LotTransactionTransferDTO transfer = dto.getLotTransactionTransferDTO();
+                if (StringUtils.isNotEmpty(transfer.getSiteCode())) {
+                    siteCodes.add(transfer.getSiteCode());
+                }
+                if (StringUtils.isNotEmpty(transfer.getWarehouseCode())) {
+                    warehouseCodes.add(transfer.getWarehouseCode());
+                }
+                if (StringUtils.isNotEmpty(transfer.getLocationCode())) {
+                    locationCodes.add(transfer.getLocationCode());
+                }
+            }
+        });
+
+        Map<String, SiteDTO> siteMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(siteCodes)) {
+            siteMap.putAll(siteClient.getMapByCodes(context, siteCodes));
+        }
+
+        Map<String, WarehouseDTO> warehouseMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(warehouseCodes)) {
+            warehouseMap.putAll(warehouseClient.getMapByCodes(context, warehouseCodes));
+        }
+
+        Map<String, WarehouseLocationDTO> locationMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(locationCodes)) {
+            locationMap.putAll(warehouseLocationService.getByCodes(context, locationCodes));
+        }
+
+        list.forEach(dto -> {
+            SiteDTO site = siteMap.get(dto.getSiteCode());
+            if (site != null) {
+                dto.setSiteName(site.getName());
+            }
+            WarehouseDTO wh = warehouseMap.get(dto.getWarehouseCode());
+            if (wh != null) {
+                dto.setWarehouseName(wh.getName());
+            }
+            WarehouseLocationDTO loc = locationMap.get(dto.getLocationCode());
+            if (loc != null) {
+                dto.setLocationName(loc.getName());
+            }
+
+            if (dto.getLotTransactionTransferDTO() != null) {
+                LotTransactionTransferDTO transfer = dto.getLotTransactionTransferDTO();
+                SiteDTO transferSite = siteMap.get(transfer.getSiteCode());
+                if (transferSite != null) {
+                    transfer.setSiteName(transferSite.getName());
+                }
+                WarehouseDTO transferWh = warehouseMap.get(transfer.getWarehouseCode());
+                if (transferWh != null) {
+                    transfer.setWarehouseName(transferWh.getName());
+                }
+                WarehouseLocationDTO transferLoc = locationMap.get(transfer.getLocationCode());
+                if (transferLoc != null) {
+                    transfer.setLocationName(transferLoc.getName());
+                }
+            }
+        });
+    }
+
+    /*@Transactional
     public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, Long invHeaderId, List<LotTransactionDTO> DTOs) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
 
@@ -125,7 +223,7 @@ public class LotTransactionService {
         invHeaderService.updateTotalAmountByLotTrans(context, invHeader.getId());
 
         return resultDTOs;
-    }
+    }*/
 
     public BigDecimal getPickQuantity(RequestContext context, Long invTransactionId) {
         return lotTransactionRepo.getPickByTransaction(context.getCompanyId(), invTransactionId);
@@ -140,7 +238,7 @@ public class LotTransactionService {
                 ));
     }
 
-    public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, InvHeader invHeader, List<LotTransactionDTO> DTOs) {
+    /*public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, InvHeader invHeader, List<LotTransactionDTO> DTOs) {
         if (ObjectUtils.isEmpty(DTOs) || ObjectUtils.isEmpty(invHeader) || ObjectUtils.isEmpty(invHeader.getId())) {
             throw new BusinessException(ValidationCode.request_required);
         }
@@ -184,10 +282,13 @@ public class LotTransactionService {
                 });
 
         // Lay va xu lu danh sach Item
-        Map<String, Item> itemByMap = itemService.findItemByCodes(context, itemCodes).collect(Collectors.toMap(Item::getCode, item -> item));
+        Map<String, ItemDTO> itemByMap = itemClient.getMapByCodes(context, itemCodes);
 
         // Lay & xu ly danh sach Lot
-        List<LotMaster> lotMasters = lotService.findByCodes(context, lotCodes).toList();
+        List<LotMaster> lotMasters;
+        try (Stream<LotMaster> stream = lotService.findByCodes(context, lotCodes)) {
+            lotMasters = stream.toList();
+        }
 
         Map<String, LotMaster> lotByMap = lotMasters.stream()
                 .collect(Collectors.toMap(
@@ -202,12 +303,13 @@ public class LotTransactionService {
                 .collect(Collectors.toSet());
 
         // Query warehouse
-        Map<String, Warehouse> warehouseByMap = warehouseService
-                .findWarehouseByCodes(context, locationCodes)
-                .collect(Collectors.toMap(
-                        Warehouse::getCode,
-                        Function.identity()
-                ));
+        Map<String, Warehouse> warehouseByMap;
+        try (Stream<Warehouse> warehouseStream = warehouseService.findWarehouseByCodes(context, locationCodes)) {
+            warehouseByMap = warehouseStream.collect(Collectors.toMap(
+                    Warehouse::getCode,
+                    Function.identity()
+            ));
+        }
 
         DTOs.forEach(dto -> {
             dto.setNew(true);
@@ -281,9 +383,9 @@ public class LotTransactionService {
         }
 
         return DTOs;
-    }
+    }*/
 
-    @Deprecated
+    /*@Deprecated
     @Transactional
     public List<LotTransactionDTO> processSaveByTransfer(RequestContext context, Long invHeaderId, LotTransactionTransferRequest transferRequest) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
@@ -332,11 +434,13 @@ public class LotTransactionService {
                 });
 
         // Lay va xu lu danh sach Item
-        Map<String, ItemDTO> itemByMap = itemService.findByCodes(context, itemCodes).stream()
-                .collect(Collectors.toMap(ItemDTO::getCode, item -> item));
+        Map<String, ItemDTO> itemByMap = itemClient.getMapByCodes(context, itemCodes);
 
         // Lay & xu ly danh sach Lot
-        List<LotMaster> lotMasters = lotService.findByCodes(context, lotCodes).toList();
+        List<LotMaster> lotMasters;
+        try (Stream<LotMaster> stream = lotService.findByCodes(context, lotCodes)) {
+            lotMasters = stream.toList();
+        }
 
         Map<String, LotMaster> lotByMap = lotMasters.stream()
                 .collect(Collectors.toMap(
@@ -366,12 +470,13 @@ public class LotTransactionService {
         allWarehouseCodes.addAll(locationCodes);
 
         // Query warehouse
-        Map<String, Warehouse> warehouseByMap = warehouseService
-                .findWarehouseByCodes(context, allWarehouseCodes)
-                .collect(Collectors.toMap(
-                        Warehouse::getCode,
-                        Function.identity()
-                ));
+        Map<String, Warehouse> warehouseByMap;
+        try (Stream<Warehouse> warehouseStream = warehouseService.findWarehouseByCodes(context, allWarehouseCodes)) {
+            warehouseByMap = warehouseStream.collect(Collectors.toMap(
+                    Warehouse::getCode,
+                    Function.identity()
+            ));
+        }
 
         if (allWarehouseCodes.size() != warehouseByMap.size()) {
             throw new BusinessException(ValidationCode.warehouse_validate_not_found);
@@ -463,7 +568,7 @@ public class LotTransactionService {
         invHeaderRepo.updateTotalAmountByLotTrans(context.getCompanyId(), invHeaderId, TransferType.SOURCE.getValue(), Set.of(-1L));
 
         return DTOs;
-    }
+    }*/
 
     @Transactional
     public InfoResponse processSave(RequestContext context, Long invHeaderId, LotTransactionRequest request) {
@@ -529,14 +634,22 @@ public class LotTransactionService {
                     existTransactionByMap.put(key, entity);
                 });*/
 
-        Map<Long, LotTransaction> existTransactionByMap = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeaderId, deleteIds)
-                .collect(Collectors.toMap(LotTransaction::getId, transaction -> transaction));
+        Map<Long, LotTransaction> existTransactionByMap;
+        try (Stream<LotTransaction> stream = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeaderId, deleteIds)) {
+            existTransactionByMap = stream.collect(Collectors.toMap(LotTransaction::getId, transaction -> transaction, (existing, replacement) -> existing));
+        }
 
         // Lay va xu lu danh sach Item
-        Map<String, Item> itemByMap = itemService.findItemByCodes(context, itemCodes).collect(Collectors.toMap(Item::getCode, item -> item));
+        Map<String, Item> itemByMap;
+        try (Stream<Item> stream = itemService.findItemByCodes(context, itemCodes)) {
+            itemByMap = stream.collect(Collectors.toMap(Item::getCode, item -> item, (existing, replacement) -> existing));
+        }
 
         // Lay va xu lu danh sach Lot
-        Map<String, LotMaster> lotByMap = lotService.findByCodes(context, lotCodes).collect(Collectors.toMap(LotMaster::getCode, lot -> lot));
+        Map<String, LotMaster> lotByMap;
+        try (Stream<LotMaster> stream = lotService.findByCodes(context, lotCodes)) {
+            lotByMap = stream.collect(Collectors.toMap(LotMaster::getCode, lot -> lot, (existing, replacement) -> existing));
+        }
 
         List<LotTransaction> processEntities = new ArrayList<>();
 
@@ -568,8 +681,8 @@ public class LotTransactionService {
                 dto.setAction(invHeader.getTransaction());
                 dto.setInvHeaderId(invHeader.getId());
                 dto.setTransCode(invHeader.getTransCode());
-                dto.setSiteCode(invAudit.getSiteCode());
-                dto.setWarehouseCode(invAudit.getWarehouseCode());
+                dto.setSiteId(invAudit.getSiteId());
+                dto.setWarehouseId(invAudit.getWarehouseId());
                 dto.setQuantity(dto.getDifferentQuantity());
                 transaction = LotTransaction.create(context, invHeader, dto);
             } else {
@@ -655,13 +768,13 @@ public class LotTransactionService {
             boolean showError, Map<Long, List<InfoMessageDTO>> infoMessages,
             Long id, LotTransaction entity
     ) {
-        if (ObjectUtils.isEmpty(entity.getSiteCode())) {
+        if (ObjectUtils.isEmpty(entity.getSiteId())) {
             handleInfoMessages(
                     showError, infoMessages, id, "site",
                     ValidationCode.lot_transaction_not_blank_site_code
             );
         }
-        if (ObjectUtils.isEmpty(entity.getWarehouseCode())) {
+        if (ObjectUtils.isEmpty(entity.getWarehouseId())) {
             handleInfoMessages(
                     showError, infoMessages, id, "warehouse",
                     ValidationCode.lot_transaction_not_blank_warehouse_code

@@ -14,20 +14,26 @@ public interface ItemTransactionResponse {
     /**
      * Lấy ID của transaction
      */
+    @Schema(description = "Internal ID of the inventory-transaction row")
     Long getId();
 
+    @Schema(description = "External or source document-line ID referenced by the inventory transaction")
     Long getRefId();
 
     String getRefCode();
 
     String getRefHeaderCode();
 
+    @Schema(description = "Internal inventory-header ID that owns the transaction")
     Long getInvHeaderId();
 
     /**
      * Lấy tên của item
      */
     String getItemName();
+
+    @Schema(description = "Internal item ID of the inventory transaction")
+    Long getItemId();
 
     /**
      * Lấy mã của item
@@ -39,7 +45,13 @@ public interface ItemTransactionResponse {
      */
     String getItemPricingMethod();
 
+    @Schema(description = "Internal site or branch ID of the inventory transaction")
+    Long getSiteId();
+
     String getSiteCode();
+
+    @Schema(description = "Internal warehouse ID of the inventory transaction")
+    Long getWarehouseId();
 
     String getWarehouseCode();
 
@@ -68,6 +80,9 @@ public interface ItemTransactionResponse {
      */
     String getLocationCode();
 
+    @Schema(description = "Internal warehouse-location ID; null when the transaction is recorded at warehouse level")
+    Long getLocationId();
+
     /**
      * Loai cua Vi tri trong Kho
      */
@@ -75,8 +90,13 @@ public interface ItemTransactionResponse {
 
     String getLotCode();
 
+    @Schema(description = "Internal lot-master ID referenced by the inventory transaction")
+    Long getLotId();
+
+    @Schema(description = "Chart-of-accounts ID used for accounting classification")
     Long getCoaId();
 
+    @Schema(description = "Set-of-books or ledger ID used for accounting posting")
     Long getSobId();
 
     String getDebit();
@@ -92,6 +112,15 @@ public interface ItemTransactionResponse {
      * Lấy đơn vị
      */
     String getUnit();
+
+    @Schema(description = "Internal item-packaging ID applied to the transaction quantity and unit")
+    Long getItemPackagingId();
+
+    String getPackagingCode();
+
+    String getPackagingBarcode();
+
+    String getPackagingSelectionSource();
 
     /**
      * Lấy đơn giá

@@ -48,13 +48,14 @@ public class WarehouseCustomRepo {
                           x.name,
                           x.type,
                           x.site_id,
-                          x.site_code,
+                          site.code AS site_code,
                           x.max_location_type,
                           x.description,
                           x.modified_date,
                           0 AS parent_id,
                           x.create_date
                       FROM {db_schema}.warehouse x
+                      JOIN {db_schema}.site site ON site.id = x.site_id
                       WHERE x.company_id = :cid
                         AND (
                           LOWER(CONCAT(COALESCE(x.code, ''), COALESCE(x.name, ''))) LIKE
@@ -63,7 +64,31 @@ public class WarehouseCustomRepo {
                           )
                         AND (x.status = :status OR :status = -1)
                         AND (x.id = :id OR :id = -1)
-                        AND ('#' IN (:siteCodes) OR x.site_code IN (:siteCodes))
+                        AND ('#' IN (:siteCodes) OR site.code IN (:siteCodes))
+                        AND (
+                            :isPermission = FALSE
+                            OR x.create_by = :uid
+                            OR EXISTS (
+                                SELECT 1
+                                FROM {db_schema}.involve inv
+                                JOIN {db_schema}.site s ON s.id = inv.entity_id
+                                WHERE inv.company_id = :cid
+                                  AND inv.entity = 'Site'
+                                  AND inv.involve_id = :uid
+                                  AND s.company_id = :cid
+                                  AND inv.entity_id = x.site_id
+                                  AND (
+                                      inv.role = 'admin'
+                                      OR (
+                                          inv.role = 'member'
+                                          AND (
+                                              s.permission = 'READ_GROUP'
+                                              OR (s.permission = 'READ_ONLY' AND x.create_by = :uid)
+                                          )
+                                      )
+                                  )
+                            )
+                        )
                       ORDER BY x.name, x.create_date DESC
                     """;
 
@@ -71,6 +96,8 @@ public class WarehouseCustomRepo {
 
             MapSqlParameterSource parameters = new MapSqlParameterSource();
             parameters.addValue("cid", context.getCompanyId());
+            parameters.addValue("uid", context.getRequester());
+            parameters.addValue("isPermission", search.isPermission());
             parameters.addValue("keyword", search.getKeyword());
             parameters.addValue("siteCodes", siteCodes);
             parameters.addValue("id", search.getId());
@@ -92,6 +119,7 @@ public class WarehouseCustomRepo {
         dto.setCode(rs.getString("code"));
         dto.setName(rs.getString("name"));
         dto.setType(rs.getString("type"));
+        dto.setSiteId(rs.getLong("site_id"));
         dto.setSiteCode(rs.getString("site_code"));
         dto.setMaxLocationType(rs.getString("max_location_type"));
         dto.setParentId(rs.getLong("parent_id"));

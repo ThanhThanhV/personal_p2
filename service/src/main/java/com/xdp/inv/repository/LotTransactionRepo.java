@@ -19,23 +19,31 @@ import java.util.stream.Stream;
 @Repository
 public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
+    List<LotTransaction> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
+    List<LotTransaction> findAllByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
+
     Stream<LotTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
     Stream<LotTransaction> findByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeaderId, lt.invTransactionId, lm.code,
+                    lt.id, lt.invHeaderId, lt.invTransactionId,
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                     it.code, it.name, it.pricingMethod, it.unit,
-                    lt.siteCode, lt.warehouseCode, lt.locationCode, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
-                    LEFT JOIN Item it ON it.code = lt.itemCode
-                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Site site ON site.id = lt.siteId
+                    LEFT JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+                    LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
                 WHERE lt.companyId = :cid
                   AND (
                       (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -45,8 +53,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                        OR COALESCE(:keyword, '#') = '#')
                   )
                   AND (lt.invHeaderId = :invHeaderId)
-                  AND (lt.itemCode = :itemCode OR :itemCode = '#')
-                  AND (lt.lotCode = :lotCode OR :lotCode = '#')
+                  AND (it.code = :itemCode OR :itemCode = '#')
+                  AND (lm.code = :lotCode OR :lotCode = '#')
                   AND (lt.status = :status OR :status = -1)
                 ORDER BY lt.createDate ASC
             """)
@@ -63,8 +71,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("""
                 SELECT lt
                 FROM LotTransaction lt
-                    LEFT JOIN Item it ON it.code = lt.itemCode
-                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
                 WHERE lt.companyId = :cid
                     AND (lt.invHeaderId = :invHeaderId)
                     AND (-1 IN :ignoreIds OR lt.id NOT IN (:ignoreIds))
@@ -78,10 +86,11 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                     lt.id, lt.invHeaderId, lt.invTransactionId, lm.code,
+                     lt.id, lt.invHeaderId, lt.invTransactionId,
+                     lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                      it.code, it.name, it.pricingMethod, it.unit,
-                     lt.siteCode, lt.warehouseCode,
-                     COALESCE(lt.locationCode, lm.locationCode),
+                     site.code, warehouse.code,
+                     COALESCE(location.code, lotLocation.code),
                      COALESCE(lt.locationType, lm.locationType),
                      lt.refCode, lt.refType, lt.unit,
                      lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime,
@@ -92,8 +101,12 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 )
                 FROM LotTransaction lt
                     LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId
-                    LEFT JOIN Item it ON it.code = lt.itemCode
-                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Site site ON site.id = lt.siteId
+                    LEFT JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+                    LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
+                    LEFT JOIN WarehouseLocation lotLocation ON lotLocation.id = lm.locationId
                 WHERE lt.companyId = :cid
                     AND (lt.invHeaderId = :invHeaderId)
                 ORDER BY lt.createDate DESC
@@ -105,17 +118,21 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeaderId, lt.invTransactionId, lm.code,
+                    lt.id, lt.invHeaderId, lt.invTransactionId,
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                     it.code, it.name, it.pricingMethod, it.unit,
-                    lt.siteCode, lt.warehouseCode, lt.locationCode, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
-                    LEFT JOIN Item it ON it.code = lt.itemCode
-                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Site site ON site.id = lt.siteId
+                    LEFT JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+                    LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
                 WHERE lt.companyId = :cid
                     AND (lt.invTransactionId IN :invTransactionIds)
                 ORDER BY lt.createDate DESC
@@ -127,9 +144,14 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.lotCode, lt.unit, lt.itemCode, lt.siteCode, lt.warehouseCode, lt.quantity
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId,
+                    lot.code, lt.unit, item.code, site.code, warehouse.code, lt.quantity
                 )
                 FROM LotTransaction lt
+                JOIN LotMaster lot ON lot.id = lt.lotId
+                JOIN Item item ON item.id = lt.itemId
+                JOIN Site site ON site.id = lt.siteId
+                JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
                 WHERE lt.companyId = :cid
                   AND (lt.invTransactionId IN :invTransactionIds)
                   AND lt.status = 5
@@ -141,15 +163,20 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.lotCode, lt.invTransactionId, lt.unit, lt.itemCode, lt.siteCode, lt.warehouseCode, lt.quantity
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId,
+                    lot.code, lt.invTransactionId, lt.unit, item.code, site.code, warehouse.code, lt.quantity
                 )
                 FROM LotTransaction lt
                 JOIN InvTransaction t
                     ON t.id = lt.invTransactionId
                 JOIN InvHeader h
                     ON h.id = t.invHeaderId
+                JOIN LotMaster lot ON lot.id = lt.lotId
+                JOIN Item item ON item.id = lt.itemId
+                JOIN Site site ON site.id = lt.siteId
+                JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
                 WHERE lt.companyId = :cid
-                  AND lt.lotCode IN :lotCodes
+                  AND lot.code IN :lotCodes
                   AND h.status = 1
             """)
     Stream<LotTransactionDTO> findTransactionByLotCodes(
@@ -159,17 +186,21 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeaderId, lt.invTransactionId, lm.code,
+                    lt.id, lt.invHeaderId, lt.invTransactionId,
+                    lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                     it.code, it.name, it.pricingMethod, it.unit,
-                    lt.siteCode, lt.warehouseCode, lt.locationCode, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
-                    LEFT JOIN Item it ON it.code = lt.itemCode
-                    LEFT JOIN LotMaster lm ON lm.code = lt.lotCode
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Site site ON site.id = lt.siteId
+                    LEFT JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+                    LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
                 WHERE lt.companyId = :cid
                     AND (lt.invHeaderId IN :headerIds)
                 ORDER BY lt.createDate DESC
@@ -215,12 +246,13 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                                     @Param("invTransactionId") Long invTransactionId);
 
     @Query("""
-                SELECT la.lotCode, SUM(la.quantity)
+                SELECT lot.code, SUM(la.quantity)
                 FROM LotTransaction la
+                JOIN LotMaster lot ON lot.id = la.lotId
                 WHERE la.companyId = :companyId
                   AND la.invTransactionId IN :invTransactionIds
                   AND la.status = 5
-                GROUP BY la.lotCode
+                GROUP BY lot.code
             """)
     List<Object[]> getPickByTransactionsRaw(@Param("companyId") Long companyId,
                                             @Param("invTransactionIds") Set<Long> invTransactionIds);
@@ -252,23 +284,23 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     la.expiredDate      AS expiredDate
                 FROM LotTransaction la
                     INNER JOIN InvHeader ih ON ih.id = la.invHeaderId
-                    INNER JOIN LotMaster lot ON la.lotCode = lot.code
-                    INNER JOIN Item item ON la.itemCode = item.code
+                    INNER JOIN LotMaster lot ON la.lotId = lot.id
+                    INNER JOIN Item item ON la.itemId = item.id
                     LEFT JOIN ItemSite is
-                        ON is.itemCode = la.itemCode
+                        ON is.itemId = la.itemId
                         AND is.companyId = la.companyId
-                        AND (:isCompany = TRUE OR is.siteCode = la.siteCode)
+                        AND (:isCompany = TRUE OR is.siteId = la.siteId)
                 WHERE la.companyId = :companyId
                   AND la.invTransactionId = :invTransactionId
-                  AND la.itemCode = :itemCode
-                  AND la.warehouseCode = :warehouseCode
+                  AND la.itemId = :itemId
+                  AND la.warehouseId = :warehouseId
                   AND la.status = 5
             """)
     List<PickItem> findReservedByItemAndWarehouseV2(
             @Param("companyId") Long companyId,
             @Param("invTransactionId") Long invTransactionId,
-            @Param("itemCode") String itemCode,
-            @Param("warehouseCode") String warehouseCode,
+            @Param("itemId") Long itemId,
+            @Param("warehouseId") Long warehouseId,
             @Param("isCompany") Boolean isCompany
     );
 
@@ -306,6 +338,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 WHERE h.status = 1
                   AND h.transDate BETWEEN :fromDate AND :toDate
                   AND h.companyId = :cid
+                  AND lt.refCode IS NOT NULL
             """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
                                                         @Param("fromDate") Instant fromDate,
                                                         @Param("toDate") Instant toDate);
@@ -315,31 +348,31 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             FROM LotTransaction lt
             JOIN InvHeader h ON h.id = lt.invHeaderId
             WHERE lt.companyId = :companyId
-              AND lt.lotCode = :lotCode
+              AND lt.lotId = :lotId
               AND h.status IN (2, 5)
               AND h.id <> :excludeHeaderId
               AND (lt.refType = 'source' OR lt.refType IS NULL OR lt.refType = '')
             """)
     BigDecimal sumPendingQuantity(
             @Param("companyId") Long companyId,
-            @Param("lotCode") String lotCode,
+            @Param("lotId") Long lotId,
             @Param("excludeHeaderId") Long excludeHeaderId
     );
 
     @Query("""
-            SELECT lt.lotCode, COALESCE(SUM(lt.quantity), 0)
+            SELECT lt.lotId, COALESCE(SUM(lt.quantity), 0)
             FROM LotTransaction lt
             JOIN InvHeader h ON h.id = lt.invHeaderId
             WHERE lt.companyId = :companyId
-              AND lt.lotCode IN :lotCodes
+              AND lt.lotId IN :lotIds
               AND h.status IN (2, 5)
               AND h.id <> :excludeHeaderId
               AND (lt.refType = 'source' OR lt.refType IS NULL OR lt.refType = '')
-            GROUP BY lt.lotCode
+            GROUP BY lt.lotId
             """)
     List<Object[]> sumPendingQuantities(
             @Param("companyId") Long companyId,
-            @Param("lotCodes") Set<String> lotCodes,
+            @Param("lotIds") Set<Long> lotIds,
             @Param("excludeHeaderId") Long excludeHeaderId
     );
 }

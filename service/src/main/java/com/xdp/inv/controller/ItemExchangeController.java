@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Deprecated
 @RestController
@@ -102,21 +103,129 @@ public class ItemExchangeController {
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> convertQuantity(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
             @RequestBody Map<String, Object> request) {
         try {
-            String itemCode = request.get("itemId").toString();
-            String fromUnit = request.get("fromUnit").toString();
-            String toUnit = request.get("toUnit").toString();
-            BigDecimal quantity = (BigDecimal) request.get("quantity");
+            String itemCode = request.get("itemCode") != null ? request.get("itemCode").toString() : (request.get("itemId") != null ? request.get("itemId").toString() : null);
+            String fromUnit = request.get("fromUnit") != null ? request.get("fromUnit").toString() : null;
+            String toUnit = request.get("toUnit") != null ? request.get("toUnit").toString() : null;
+            BigDecimal quantity = request.get("quantity") != null ? new BigDecimal(request.get("quantity").toString()) : BigDecimal.ZERO;
             BigDecimal convertedQuantity = itemExchangeService.convertQuantity(RequestContext.of(companyId, requester), itemCode, fromUnit, toUnit, quantity);
             return ResponseUtils.handlerSuccess(Map.of(
                     "originalQuantity", quantity,
                     "convertedQuantity", convertedQuantity,
-                    "fromUnit", fromUnit,
-                    "toUnit", toUnit,
-                    "itemCode", itemCode
+                    "fromUnit", fromUnit != null ? fromUnit : "",
+                    "toUnit", toUnit != null ? toUnit : "",
+                    "itemCode", itemCode != null ? itemCode : ""
             ));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/convert-to-all")
+    @Operation(summary = "Convert quantity to all available units")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> convertToAllUnits(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody Map<String, Object> request) {
+        try {
+            String itemCode = request.get("itemCode") != null ? request.get("itemCode").toString() : (request.get("itemId") != null ? request.get("itemId").toString() : null);
+            String fromUnit = request.get("fromUnit") != null ? request.get("fromUnit").toString() : null;
+            BigDecimal quantity = request.get("quantity") != null ? new BigDecimal(request.get("quantity").toString()) : BigDecimal.ZERO;
+            Map<String, BigDecimal> result = itemExchangeService.convertToAllUnits(RequestContext.of(companyId, requester), itemCode, quantity, fromUnit);
+            return ResponseUtils.handlerSuccess(result);
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/find-by-item-ids")
+    @Operation(summary = "Find item exchanges by item IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByItemIds(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody Set<Long> itemIds
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemExchangeService.findByItemIds(RequestContext.of(companyId, requester), itemIds));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/find-map-by-item-ids")
+    @Operation(summary = "Find map item exchanges by item IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findMapByItemIds(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody Set<Long> itemIds
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemExchangeService.findMapByItemIds(RequestContext.of(companyId, requester), itemIds));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/get-by-item-ids")
+    @Operation(summary = "Get item exchanges by item IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByItemIds(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody Set<Long> itemIds
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemExchangeService.findByItemIds(RequestContext.of(companyId, requester), itemIds));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/find-by-item-codes")
+    @Operation(summary = "Find item exchanges by item Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByItemCodes(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody Set<String> itemCodes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemExchangeService.findByItemCodes(RequestContext.of(companyId, requester), itemCodes));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/find-map-by-item-codes")
+    @Operation(summary = "Find map item exchanges by item Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findMapByItemCodes(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody Set<String> itemCodes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemExchangeService.findMapByItemCodes(RequestContext.of(companyId, requester), itemCodes));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/get-by-item-codes")
+    @Operation(summary = "Get item exchanges by item Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByItemCodes(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody Set<String> itemCodes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemExchangeService.findByItemCodes(RequestContext.of(companyId, requester), itemCodes));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

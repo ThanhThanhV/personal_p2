@@ -16,27 +16,11 @@ import java.util.Set;
 @AllArgsConstructor
 @SuperBuilder
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class LotSearch {
-
-    @Builder.Default
-    @Schema(description = "Keyword")
-    String keyword = "#";
+public class LotSearch extends BasicSearch {
 
     @Builder.Default
     @Schema(description = "Mã đối tượng / Mã giao dịch")
-    String code = "#";
-
-    @Builder.Default
-    @Schema(description = "Mã số lô hàng")
-    String lotCode = "#";
-
-    @Builder.Default
-    @Schema(description = "Mã vật tư / hàng hóa")
-    String itemCode = "#";
-
-    @Builder.Default
-    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
-    Integer status = -1;
+    String code = DEFAULT_STRING;
 
     @Schema(description = "From expired")
     Instant fromExpired;
@@ -45,34 +29,39 @@ public class LotSearch {
     Instant toExpired;
 
     @Builder.Default
-    @Schema(description = "Mã nhà máy / chi nhánh")
-    String siteCode = "#";
+    Set<String> lotCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
-    @Schema(description = "Mã kho hàng")
-    String warehouseCode = "#";
+    Set<String> siteCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
-    @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
-    String locationCode = "#";
+    Set<String> itemCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
-    Set<String> lotCodes = Set.of("#");
+    Set<String> locationCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
-    Set<String> siteCodes = Set.of("#");
+    Set<String> refHeaderCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
-    Set<String> warehouseCodes = Set.of("#");
+    @Schema(description = "Danh sách ID vật tư / hàng hóa")
+    Set<Long> itemIds = DEFAULT_LONG_SET;
 
     @Builder.Default
-    Set<String> itemCodes = Set.of("#");
+    @Schema(description = "Danh sách ID nhà máy / chi nhánh")
+    Set<Long> siteIds = DEFAULT_LONG_SET;
 
     @Builder.Default
-    Set<String> locationCodes = Set.of("#");
+    @Schema(description = "Danh sách ID kho")
+    Set<Long> warehouseIds = DEFAULT_LONG_SET;
 
     @Builder.Default
-    Set<String> refHeaderCodes = Set.of("#");
+    @Schema(description = "Danh sách ID vị trí kho")
+    Set<Long> locationIds = DEFAULT_LONG_SET;
+
+    @Builder.Default
+    @Schema(description = "Danh sách ID lô hàng")
+    Set<Long> lotIds = DEFAULT_LONG_SET;
 
     @Builder.Default
     BigDecimal fromUnitCost = BigDecimal.valueOf(-1);
@@ -80,73 +69,53 @@ public class LotSearch {
     @Builder.Default
     BigDecimal toUnitCost = BigDecimal.valueOf(-1);
 
-    public Integer getStatus() {
-        if (status == null) {
-            return -1;
-        }
-        return status;
-    }
-
     public String getCode() {
         if (code == null || code.isEmpty()) {
-            return "#";
+            return DEFAULT_STRING;
         }
         return code.toUpperCase();
     }
 
+    @Override
     public String getItemCode() {
-        if (itemCode == null || itemCode.isEmpty()) {
-            return "#";
-        }
-        return itemCode.toUpperCase();
-    }
-
-    public void setKeyword(String keyword) {
-        this.keyword = ObjectUtils.isEmpty(keyword) ? "#" : keyword;
-    }
-
-    public void setLotCode(String lotCode) {
-        this.lotCode = ObjectUtils.isEmpty(lotCode) ? "#" : lotCode;
-    }
-
-    public void setItemCode(String itemCode) {
-        this.itemCode = ObjectUtils.isEmpty(itemCode) ? "#" : itemCode;
+        String value = super.getItemCode();
+        return value == null ? DEFAULT_STRING : value.toUpperCase();
     }
 
     public void setLotCodes(Set<String> lotCodes) {
-        this.lotCodes = ObjectUtils.isEmpty(lotCodes) ? Set.of("#") : lotCodes;
+        this.lotCodes = ObjectUtils.isEmpty(lotCodes) ? DEFAULT_STRING_SET : lotCodes;
     }
 
     public void setLocationCodes(Set<String> locationCodes) {
-        this.locationCodes = ObjectUtils.isEmpty(locationCodes) ? Set.of("#") : locationCodes;
-    }
-
-    public void setSiteCode(String siteCode) {
-        this.siteCode = ObjectUtils.isEmpty(siteCode) ? "#" : siteCode;
-    }
-
-    public void setWarehouseCode(String warehouseCode) {
-        this.warehouseCode = ObjectUtils.isEmpty(warehouseCode) ? "#" : warehouseCode;
-    }
-
-    public void setLocationCode(String locationCode) {
-        this.locationCode = ObjectUtils.isEmpty(locationCode) ? "#" : locationCode;
+        this.locationCodes = ObjectUtils.isEmpty(locationCodes) ? DEFAULT_STRING_SET : locationCodes;
     }
 
     public void setSiteCodes(Set<String> siteCodes) {
-        this.siteCodes = ObjectUtils.isEmpty(siteCodes) ? Set.of("#") : siteCodes;
-    }
-
-    public void setWarehouseCodes(Set<String> warehouseCodes) {
-        this.warehouseCodes = ObjectUtils.isEmpty(warehouseCodes) ? Set.of("#") : warehouseCodes;
+        this.siteCodes = ObjectUtils.isEmpty(siteCodes) ? DEFAULT_STRING_SET : siteCodes;
     }
 
     public void setItemCodes(Set<String> itemCodes) {
-        this.itemCodes = ObjectUtils.isEmpty(itemCodes) ? Set.of("#") : itemCodes;
+        this.itemCodes = ObjectUtils.isEmpty(itemCodes) ? DEFAULT_STRING_SET : itemCodes;
     }
 
-    public void setStatus(Integer status) {
-        this.status = ObjectUtils.isEmpty(status) ? -1 : status;
+    public void setItemIds(Set<Long> itemIds) {
+        this.itemIds = ObjectUtils.isEmpty(itemIds) ? DEFAULT_LONG_SET : itemIds;
+    }
+
+    public void setSiteIds(Set<Long> siteIds) {
+        this.siteIds = ObjectUtils.isEmpty(siteIds) ? DEFAULT_LONG_SET : siteIds;
+    }
+
+    public void setWarehouseIds(Set<Long> warehouseIds) {
+        this.warehouseIds = ObjectUtils.isEmpty(warehouseIds) ? DEFAULT_LONG_SET : warehouseIds;
+    }
+
+    public void setLocationIds(Set<Long> locationIds) {
+        this.locationIds = ObjectUtils.isEmpty(locationIds) ? DEFAULT_LONG_SET : locationIds;
+    }
+
+    public void setLotIds(Set<Long> lotIds) {
+        this.lotIds = ObjectUtils.isEmpty(lotIds) ? DEFAULT_LONG_SET : lotIds;
     }
 
     public void setFromUnitCost(BigDecimal fromUnitCost) {

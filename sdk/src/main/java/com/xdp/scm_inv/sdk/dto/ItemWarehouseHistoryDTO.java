@@ -1,10 +1,10 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -28,13 +28,20 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     @Schema(description = "ID vật tư/hàng hóa kho")
     Long itemWarehouseId;
 
+    @Schema(description = "Loại số lượng tồn kho", example = "available")
     String type; // Type tu LOT (available, po, so, etc.)
+
+    @Schema(description = "ID kho hàng nhận")
+    Long warehouseId;
 
     @Schema(description = "Kho mã")
     String warehouseCode;
 
     @Schema(description = "Kho tên")
     String warehouseName;
+
+    @Schema(description = "ID vị trí kho nhận; null khi nhận trực tiếp tại kho")
+    Long locationId;
 
     @Schema(description = "Location mã")
     String locationCode;
@@ -45,8 +52,14 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     @Schema(description = "Location tên")
     String locationName;
 
+    @Schema(description = "ID nhà máy / chi nhánh nhận")
+    Long siteId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
+
+    @Schema(description = "ID vật tư / hàng hóa")
+    Long itemId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
@@ -107,7 +120,9 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     @Schema(description = "Old data")
     Map<String, Object> oldData;
 
-    public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, String warehouseCode, String warehouseName,
+    public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId,
+                                   Long warehouseId, Long locationId, Long siteId, Long itemId,
+                                   String warehouseCode, String warehouseName,
                                    String locationCode, String locationType, String locationName,
                                    String siteCode, String itemCode, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
                                    Instant transDate, BigDecimal quantity, BigDecimal available, BigDecimal onHand,
@@ -117,6 +132,10 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
                                    String updateBy, Long version, Integer status) {
         this.id = id;
         this.itemWarehouseId = itemWarehouseId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.siteId = siteId;
+        this.itemId = itemId;
         this.warehouseCode = warehouseCode;
         this.warehouseName = warehouseName;
         this.locationCode = locationCode;
@@ -161,6 +180,10 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
         history.setId(SnowflakeId.getInstance().nextId());
         history.setItemWarehouseId(source.getId());
+        history.setItemId(source.getItemId());
+        history.setSiteId(source.getSiteId());
+        history.setWarehouseId(source.getWarehouseId());
+        history.setLocationId(source.getLocationId());
         history.setVersion(0L);
         history.setNew(true);
 

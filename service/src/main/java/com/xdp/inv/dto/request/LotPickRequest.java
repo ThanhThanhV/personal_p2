@@ -28,11 +28,17 @@ public class LotPickRequest {
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    Long itemId;
+
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
 
+    Long warehouseId;
+
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
+
+    Long siteId;
 
     @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
@@ -63,11 +69,12 @@ public class LotPickRequest {
     public static LotPickRequest pickGoodsReceiver(InvHeader header, InvTransaction transaction, Item item, List<LotPickItem> pickItems) {
         return LotPickRequest.builder()
                 .itemCode(item.getCode())
+                .itemId(transaction.getItemId())
                 .invHeaderId(header.getId())
                 .transactionId(transaction.getId())
                 .pickExpiredDate(header.getExpiredDate())
-                .siteCode(transaction.getSiteCode())
-                .warehouseCode(transaction.getWarehouseCode())
+                .siteId(transaction.getSiteId())
+                .warehouseId(transaction.getWarehouseId())
                 .quantity(transaction.getQuantity())
                 .allocationMethod(item.getPricingMethod())
                 .unit(transaction.getUnit())
