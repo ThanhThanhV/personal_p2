@@ -175,6 +175,10 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
             lotTransactionCustomRepo.processSaveAll(connection, context,
                     new ArrayList<>(response.getLotTransactionDTOMap().values()));
 
+            if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
+                invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
+            }
+
             invHeaderCustomRepo.updateAmount(connection, context, header);
 
             connection.commit();

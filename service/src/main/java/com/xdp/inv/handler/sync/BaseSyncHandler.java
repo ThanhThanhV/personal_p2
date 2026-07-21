@@ -114,7 +114,11 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
-        integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        try {
+            integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        } catch (Exception e) {
+            log.error("---> BaseSyncHandler.syncErpGL() ---> Error syncing ERP GL: {}", e.getMessage(), e);
+        }
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {

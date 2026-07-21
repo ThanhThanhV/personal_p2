@@ -93,6 +93,31 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
     @Query("""
                 SELECT
                     acc.id                AS id,
+                    acc.lotTransactionId  AS lotTransactionId,
+                    acc.accounting        AS accounting,
+                    acc.type              AS type,
+                    acc.amount            AS amount,
+                    acc.segmentId         AS segmentId,
+                    item.id               AS itemId,
+                    item.code             AS itemCode,
+                    item.name             AS itemName
+                FROM InvAccounting acc
+                    JOIN LotTransaction lotTrans
+                        ON acc.lotTransactionId = lotTrans.id
+                    JOIN Item item
+                        ON item.id = lotTrans.itemId
+                WHERE acc.companyId = :cid
+                  AND (acc.lotTransactionId IN :lotTransactionIds)
+                  AND acc.status = 1
+            """)
+    Stream<AccountResponse> getInvAccountByLotTransactionIds(
+            @Param("cid") Long cid,
+            @Param("lotTransactionIds") Set<Long> lotTransactionIds
+    );
+
+    @Query("""
+                SELECT
+                    acc.id                AS id,
                     acc.invTransactionId  AS invTransactionId,
                     acc.accounting        AS accounting,
                     acc.type              AS type,

@@ -529,6 +529,30 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public List<ItemWarehouseSuggestResponse> getItemSiteSuggestByCodes(RequestContext context, ItemSearch search) {
+        Set<String> itemCodes = ObjectUtils.isEmpty(search.getItemCodes()) ? Set.of("#") : search.getItemCodes();
+        Set<String> siteCodes = ObjectUtils.isEmpty(search.getSiteCodes()) ? Set.of("#") : search.getSiteCodes();
+        Set<String> warehouseCodes = ObjectUtils.isEmpty(search.getWarehouseCodes()) ? Set.of("#") : search.getWarehouseCodes();
+
+        try (Stream<ItemWarehouseSuggestResponse> stream = itemRepo.getItemSiteSuggestByCodes(
+                context.getCompanyId(), siteCodes, warehouseCodes, itemCodes)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseSuggestResponse> getItemSiteSuggestByIds(RequestContext context, ItemSearch search) {
+        Set<Long> itemIds = ObjectUtils.isEmpty(search.getItemIds()) ? Set.of(-1L) : search.getItemIds();
+        Set<Long> siteIds = ObjectUtils.isEmpty(search.getSiteIds()) ? Set.of(-1L) : search.getSiteIds();
+        Set<Long> warehouseIds = ObjectUtils.isEmpty(search.getWarehouseIds()) ? Set.of(-1L) : search.getWarehouseIds();
+
+        try (Stream<ItemWarehouseSuggestResponse> stream = itemRepo.getItemSiteSuggestByIds(
+                context.getCompanyId(), siteIds, warehouseIds, itemIds)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         entityReferenceResolver.resolve(context, search);
         return itemRepo.getByWarehouseSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getIds(), search.getKeyword(), pageable);
@@ -617,7 +641,7 @@ public class ItemService {
             // Create parameters for pattern replacement
             Map<String, Object> params = categoryInfo.createPatternParams();
             Category category = categoryService.findById(context, request.getGoodsGroupId());
-            if (category == null || StringUtils.isBlank(category.getPrefix()) ) {
+            if (category == null || StringUtils.isBlank(category.getPrefix())) {
                 throw new BusinessException("Cannot found prefix");
             }
             params.put("PREFIX", category.getPrefix());
@@ -823,7 +847,7 @@ public class ItemService {
                 for (ItemExchangeRequest exReq : req.getExchanges()) {
                     boolean alreadyExists = currentExchanges.stream().anyMatch(ex ->
                             Objects.equals(ex.getFromUnit(), exReq.getFromUnit()) &&
-                            Objects.equals(ex.getToUnit(), exReq.getToUnit()));
+                                    Objects.equals(ex.getToUnit(), exReq.getToUnit()));
                     if (!alreadyExists) {
                         Item tempItem = new Item();
                         tempItem.setCode(code);
