@@ -35,6 +35,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -829,7 +830,7 @@ public class SyncInvoiceService {
         if (!isKeepCode) {
             header.setCode(generateCode(context, header));
         }
-        header.setDocumentNo(generateDocumentCode(context));
+        header.setDocumentNo(generateDocumentCode(context, header.getTransDate()));
     }
 
     private void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO tran, String refHeaderCode, boolean keepRef) {
@@ -993,16 +994,17 @@ public class SyncInvoiceService {
     }
 
     private String generateCode(RequestContext context, InvHeaderDTO dto) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 null,
-                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType()),
+                dto.getTransDate()
         );
     }
 
-    private String generateDocumentCode(RequestContext context) {
-        return supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, "document_no", null);
+    private String generateDocumentCode(RequestContext context, Instant transDate) {
+        return supportService.generateCodeDate(context, ApplicationConstants.EntityType.inv_header, "document_no", null, transDate);
     }
 
 }
