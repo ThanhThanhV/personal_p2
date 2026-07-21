@@ -1132,38 +1132,42 @@ public class InvHeaderService {
     }
 
     public String generateCode(RequestContext context, InvHeaderDTO dto) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 null,
-                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType()),
+                dto.getTransDate()
         );
     }
 
     public String generateCancelCode(RequestContext context, InvHeaderDTO dto) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 "cancel",
-                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType()),
+                dto.getTransDate()
         );
     }
 
     public String generateRepostCode(RequestContext context, String transactionType) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 "repost",
-                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), transactionType)
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), transactionType),
+                Instant.now()
         );
     }
 
     public String generateDocumentNo(RequestContext context, InvHeaderDTO dto) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 "document_no",
-                Map.of(ApplicationConstants.GenCodeType.INV.getValue(), dto.getTransaction())
+                Map.of(ApplicationConstants.GenCodeType.INV.getValue(), dto.getTransaction()),
+                dto.getDocumentDate()
         );
     }
 
