@@ -40,7 +40,7 @@ Hệ thống tuân thủ nghiêm ngặt nguyên tắc **Decoupled Database (Cơ 
 ## 2. 3 Giải Pháp Thiết Kế Đảm Bảo Tích Hợp "Trôi Chảy" (Key Integration Patterns)
 
 ### A. Mô Hình Yêu Cầu Đa Hình (Polymorphic Planning Request Schema)
-Chúng ta **không** thiết kế các bảng dữ liệu riêng lẻ cho từng dịch vụ gọi sang (như `po_request`, `so_request`, `mes_request`). Thay vào đó, WMS thiết kế một cặp bảng duy nhất đại diện cho Layer 3: `inv_request_header` và `inv_request_line`.
+Chúng ta **không** thiết kế các bảng dữ liệu riêng lẻ cho từng dịch vụ gọi sang (như `po_request`, `so_request`, `mes_request`). Thay vào đó, WMS thiết kế một cặp bảng duy nhất đại diện cho Layer 3: `wms_request_header` và `wms_request_line`.
 Mô hình này hỗ trợ đa hình (Polymorphism) bằng cách lưu trữ các thuộc tính định danh nguồn gốc:
 *   `type`: Loại yêu cầu WMS (`REQ-GR` - Nhập, `REQ-GI` - Xuất, `REQ-TRN` - Chuyển, `REQ-ADJ` - Điều chỉnh).
 *   `ref_type`: Nguồn của yêu cầu (`PO` - Mua hàng, `SO` - Bán hàng, `PRODUCTION` - Sản xuất, `RETURN` - Khách trả hàng).

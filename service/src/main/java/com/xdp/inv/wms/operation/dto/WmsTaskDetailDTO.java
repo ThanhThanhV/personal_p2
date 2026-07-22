@@ -42,6 +42,18 @@ public class WmsTaskDetailDTO {
     @Schema(description = "Unit of measure", example = "KG")
     private String unit;
 
+    @Schema(description = "Reference type (e.g. REQ-GR, GR, PO)", example = "REQ-GR")
+    private String refType;
+
+    @Schema(description = "Reference document code", example = "REQ-GR-2026-0001")
+    private String refCode;
+
+    @Schema(description = "Reference header code", example = "REQ-GR-2026-0001")
+    private String refHeaderCode;
+
+    @Schema(description = "Reference detail line ID", example = "1002300099")
+    private Long refLineId;
+
     @Schema(description = "Line status (NEW, COMPLETED, CANCELLED)", example = "NEW")
     private String state;
 }

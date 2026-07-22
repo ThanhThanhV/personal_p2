@@ -59,6 +59,64 @@ public class WmsConfigService {
         }
     }
 
+    public TenantWmsConfig saveWmsConfig(RequestContext context, TenantWmsConfig dto) {
+        Long companyId = context.getCompanyId();
+        if (companyId == null) {
+            throw new com.xdp.lib.exceptions.BusinessException("Company ID is required to save WMS config");
+        }
+
+        Map<String, Object> configMap = Map.of(
+                "enableRequestPlanning", dto.isEnableRequestPlanning(),
+                "enableAllocation", dto.isEnableAllocation(),
+                "enableWarehouseLogistics", dto.isEnableWarehouseLogistics()
+        );
+
+        com.xdp.inv.model.Config existing = configRepo
+                .findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                        companyId, WMS_CONFIG_TYPE, ApplicationConstants.STATUS_ACTIVE
+                ).orElse(null);
+
+        java.time.Instant now = context.getRequestTime() != null ? context.getRequestTime() : java.time.Instant.now();
+        String creator = context.getRequester() != null ? context.getRequester() : "system";
+
+        if (existing != null) {
+            existing.setConfig(configMap);
+            existing.setUpdateBy(creator);
+            existing.setModifiedDate(now);
+            configRepo.save(existing);
+        } else {
+            com.xdp.inv.model.Config newConfig = com.xdp.inv.model.Config.builder()
+                    .id(com.xdp.lib.utils.SnowflakeId.getInstance().nextId())
+                    .companyId(companyId)
+                    .type(WMS_CONFIG_TYPE)
+                    .config(configMap)
+                    .status(ApplicationConstants.STATUS_ACTIVE)
+                    .createBy(creator)
+                    .updateBy(creator)
+                    .createDate(now)
+                    .modifiedDate(now)
+                    .version(0L)
+                    .build();
+            configRepo.save(newConfig);
+        }
+
+        TenantWmsConfig resolved = TenantWmsConfig.builder()
+                .companyId(companyId)
+                .enableRequestPlanning(dto.isEnableRequestPlanning())
+                .enableAllocation(dto.isEnableAllocation())
+                .enableWarehouseLogistics(dto.isEnableWarehouseLogistics())
+                .build();
+
+        try {
+            RMapCache<Long, TenantWmsConfig> cache = redissonClient.getMapCache(CACHE_KEY);
+            cache.put(companyId, resolved, 5, TimeUnit.MINUTES);
+        } catch (Exception e) {
+            log.warn("Failed to update Redisson cache for WMS config: {}", e.getMessage());
+        }
+
+        return resolved;
+    }
+
     private TenantWmsConfig mapToWmsConfig(Long companyId, Map<String, Object> configMap) {
         if (configMap == null) {
             return getDefaultConfig(companyId);

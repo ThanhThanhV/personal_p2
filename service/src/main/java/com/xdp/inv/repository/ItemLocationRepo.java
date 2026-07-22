@@ -1,0 +1,24 @@
+package com.xdp.inv.repository;
+
+import com.xdp.inv.model.ItemLocation;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface ItemLocationRepo extends JpaRepository<ItemLocation, Long> {
+
+    Optional<ItemLocation> findByCompanyIdAndSiteIdAndWarehouseIdAndLocationIdAndItemIdAndLotId(
+            Long companyId, Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId
+    );
+
+    Optional<ItemLocation> findByCompanyIdAndSiteIdAndWarehouseIdAndLocationIdAndItemId(
+            Long companyId, Long siteId, Long warehouseId, Long locationId, Long itemId
+    );
+
+    List<ItemLocation> findByCompanyIdAndLocationId(Long companyId, Long locationId);
+    
+    List<ItemLocation> findByCompanyIdAndWarehouseIdAndLocationIdIn(Long companyId, Long warehouseId, List<Long> locationIds);
+}

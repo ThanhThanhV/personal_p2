@@ -44,13 +44,13 @@ public class GRCalculationHandler
     private RefUsagePoProcessor refUsagePoProcessor;
 
     @Autowired
-    private com.xdp.inv.service.WmsConfigService wmsConfigService;
+    private com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor itemLocationCalculationProcessor;
 
     @Autowired
-    @org.springframework.context.annotation.Lazy
-    private com.xdp.inv.handler.pipeline.GRPipelineExecutor grPipelineExecutor;
+    private com.xdp.inv.wms.operation.service.WmsTaskService wmsTaskService;
 
-    private static final ThreadLocal<Boolean> pipelineActive = ThreadLocal.withInitial(() -> false);
+    @Autowired
+    private com.xdp.inv.service.WmsConfigService wmsConfigService;
 
     @Override
     public String getType() {
@@ -60,31 +60,6 @@ public class GRCalculationHandler
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
-        if (pipelineActive.get()) {
-            return executeCoreCalculate(context, prevStatus, header, isThrow);
-        }
-
-        try {
-            pipelineActive.set(true);
-
-            List<InvTransactionDTO> transactions = invTransactionRepo
-                    .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
-                    .toList();
-
-            com.xdp.inv.dto.GRVoucherContext voContext = com.xdp.inv.dto.GRVoucherContext.builder()
-                    .header(header)
-                    .transactions(transactions)
-                    .build();
-
-            grPipelineExecutor.execute(context, voContext);
-
-            return Map.of("status", "success");
-        } finally {
-            pipelineActive.remove();
-        }
-    }
-
-    private Map<String, Object> executeCoreCalculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
         Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
@@ -107,6 +82,17 @@ public class GRCalculationHandler
 
         // Save
         super.saveBatchAll(context, header, result, false);
+
+        // Auto-generate Put Away Task if WMS Warehouse Logistics is enabled
+        try {
+            com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+            if (config != null && config.isEnableWarehouseLogistics()) {
+                wmsTaskService.generatePutAwayTask(context, header.getCode());
+                log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
+            }
+        } catch (Exception e) {
+            log.warn("Could not auto-generate Put Away Task for GR code {}: {}", header.getCode(), e.getMessage());
+        }
 
         return validate;
     }
@@ -138,6 +124,17 @@ public class GRCalculationHandler
         if ("error".equals(validate.get("status"))) return validate;
 
         super.saveBatchAll(context, header, result, true);
+
+        // Auto-generate Put Away Task if WMS Warehouse Logistics is enabled
+        try {
+            com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+            if (config != null && config.isEnableWarehouseLogistics()) {
+                wmsTaskService.generatePutAwayTask(context, header.getCode());
+                log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
+            }
+        } catch (Exception e) {
+            log.warn("Could not auto-generate Put Away Task for GR code {}: {}", header.getCode(), e.getMessage());
+        }
 
         return validate;
     }

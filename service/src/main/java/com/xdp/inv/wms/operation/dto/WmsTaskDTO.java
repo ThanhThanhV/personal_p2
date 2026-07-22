@@ -31,6 +31,12 @@ public class WmsTaskDTO {
     @Schema(description = "Reference document code", example = "GR-2026-0001")
     private String refCode;
 
+    @Schema(description = "Site code", example = "SITE-01")
+    private String siteCode;
+
+    @Schema(description = "Warehouse ID", example = "1002")
+    private Long warehouseId;
+
     @Schema(description = "Warehouse code where the task takes place", example = "WH-RAW-MAT")
     private String warehouseCode;
 

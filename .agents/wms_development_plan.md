@@ -40,64 +40,62 @@ Tài liệu này đề xuất phương án thiết kế cơ sở dữ liệu (t�
 ### B. Tạo mới bảng cho Tầng Kế hoạch (Layer 3 - Planning Requests)
 Nhằm tách biệt Inventory Service với database của PO/SO microservices, ta thiết kế các bảng yêu cầu kho chung:
 
-#### 1. Bảng `inv_request_header` (Yêu cầu Nhập/Xuất kho)
+#### 1. Bảng `wms_request_header` (Yêu cầu Nhập/Xuất/Điều chuyển/Kiểm kê)
 | Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | BIGINT | PRIMARY KEY | Snowflake ID |
 | `company_id` | BIGINT | NOT NULL | Phân tách Tenant |
 | `code` | VARCHAR(50) | UNIQUE, NOT NULL | Mã yêu cầu (ví dụ: `REQ-GR-202606001`) |
-| `type` | VARCHAR(20) | NOT NULL | Loại yêu cầu: `REQ-GR` (Nhập), `REQ-GI` (Xuất) |
-| `ref_type` | VARCHAR(20) | NOT NULL | Nguồn yêu cầu: `SO`, `PO`, `TRANSFER_REQ` |
-| `ref_code` | VARCHAR(50) | NOT NULL | Mã đơn gốc (ví dụ: SO Code) |
-| `status` | INTEGER | NOT NULL | Trạng thái: `STATUS_NEW` (5), `STATUS_PARTIALLY_EXECUTED` (15), `STATUS_COMPLETED` (1)... |
-| `create_by` | VARCHAR(50) | NOT NULL | Người tạo |
-| `update_by` | VARCHAR(50) | NOT NULL | Người cập nhật |
-| `create_date` | TIMESTAMP | NOT NULL | Ngày tạo |
-| `modified_date` | TIMESTAMP | NOT NULL | Ngày sửa |
+| `type` | VARCHAR(20) | NOT NULL | Loại yêu cầu: `REQ-GR` (Nhập), `REQ-GI` (Xuất), `REQ-TRN`, `REQ-ADJ` |
+| `ref_type` | VARCHAR(20) | NULL | Nguồn yêu cầu: `PO`, `SO`, `MANUAL` |
+| `ref_code` | VARCHAR(50) | NULL | Mã đơn gốc (ví dụ: PO Code, SO Code) |
+| `status` | INTEGER | NOT NULL | Trạng thái: `STATUS_NEW` (5), `STATUS_APPROVED` (1)... |
 
-#### 2. Bảng `inv_request_line` (Chi tiết yêu cầu)
+#### 2. Bảng `wms_request_line` (Chi tiết yêu cầu)
 | Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | BIGINT | PRIMARY KEY | Snowflake ID |
 | `company_id` | BIGINT | NOT NULL | Phân tách Tenant |
-| `request_code` | VARCHAR(50) | NOT NULL | Liên kết với header qua requestCode |
-| `item_code` | VARCHAR(50) | NOT NULL | Mã vật tư |
+| `header_id` | BIGINT | NOT NULL | ID Header |
+| `header_code` | VARCHAR(50) | NULL | Mã phiếu yêu cầu |
+| `item_id` | BIGINT | NULL | ID vật tư |
 | `req_quantity` | DECIMAL(18,4)| NOT NULL | Số lượng yêu cầu ban đầu |
 | `executed_quantity` | DECIMAL(18,4)| NOT NULL DEFAULT 0 | Số lượng đã thực xuất/nhập thực tế |
 | `unit` | VARCHAR(20) | NOT NULL | Đơn vị tính |
-| `warehouse_code` | VARCHAR(100)| NULL | Kho yêu cầu (nếu có) |
-| `location_code` | VARCHAR(100)| NULL | Vị trí yêu cầu (nếu có) |
-| `lot_code` | VARCHAR(100)| NULL | Lô yêu cầu chỉ định (nếu có) |
 
 ---
 
-### C. Tạo mới bảng cho Tầng Vận hành thực tế (Layer 2 - Logistics Operations)
+### C. Bảng cho Tầng Vận hành thực tế (Layer 2 - Logistics Operations) & Tồn kho Vị trí
 Để quản lý quy trình cất hàng (Put-away) và lấy hàng (Picking) nội bộ:
 
-#### 1. Bảng `inv_operation_header` (Lệnh vận hành kho)
+#### 1. Bảng `wms_task` (Lệnh vận hành kho)
 | Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | BIGINT | PRIMARY KEY | Snowflake ID |
 | `company_id` | BIGINT | NOT NULL | Phân tách Tenant |
-| `code` | VARCHAR(50) | UNIQUE, NOT NULL | Mã lệnh (ví dụ: `PICK-202606001` hoặc `PUT-202606001`) |
-| `type` | VARCHAR(20) | NOT NULL | Loại: `PICKING` (Lấy hàng), `PUTAWAY` (Cất hàng) |
-| `status` | INTEGER | NOT NULL | Trạng thái: `STATUS_NEW` (5), `STATUS_COMPLETED` (1)... |
-| `ref_request_code` | VARCHAR(50) | NULL | Tham chiếu tới `inv_request_header.code` |
-| `ref_voucher_code` | VARCHAR(50) | NULL | Tham chiếu tới `inv_header.code` (ví dụ: GR Code đối với Put-away) |
-| `operator_by` | VARCHAR(50) | NULL | Nhân viên kho thực hiện quét mã |
-| `create_by` | VARCHAR(50) | NOT NULL | Người tạo |
-| `update_by` | VARCHAR(50) | NOT NULL | Người cập nhật |
-| `create_date` | TIMESTAMP | NOT NULL | Ngày tạo |
-| `modified_date` | TIMESTAMP | NOT NULL | Ngày sửa |
+| `code` | VARCHAR(50) | UNIQUE, NOT NULL | Mã lệnh (ví dụ: `TSK-PUT-202606001`) |
+| `task_type` | VARCHAR(20) | NOT NULL | Loại: `PUT_AWAY` (Cất hàng), `PICKING` (Lấy hàng), `TRANSFER`, `AUDIT` |
+| `site_id` | BIGINT | NULL | ID Nhà máy |
+| `warehouse_id` | BIGINT | NULL | ID Kho |
+| `state` | VARCHAR(20) | NOT NULL | Trạng thái: `NEW`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED` |
 
-#### 2. Bảng `inv_operation_line` (Chi tiết lệnh vận hành)
+#### 2. Bảng `wms_task_detail` (Chi tiết lệnh vận hành)
 | Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | BIGINT | PRIMARY KEY | Snowflake ID |
 | `company_id` | BIGINT | NOT NULL | Phân tách Tenant |
-| `operation_code` | VARCHAR(50) | NOT NULL | Liên kết với header qua operationCode |
-| `item_code` | VARCHAR(50) | NOT NULL | Mã vật tư |
-| `from_location_code` | VARCHAR(100)| NULL | Vị trí ô kệ lấy hàng (đối với Picking) |
+| `task_id` | BIGINT | NOT NULL | Liên kết tới `wms_task.id` |
+| `item_id` | BIGINT | NULL | ID vật tư |
+| `from_location_id` | BIGINT | NULL | Vị trí nguồn lấy hàng |
+| `to_location_id` | BIGINT | NULL | Vị trí đích cất hàng |
+| `quantity` | DECIMAL(18,4)| NOT NULL | Số lượng giao cất/lấy |
+| `executed_quantity` | DECIMAL(18,4)| NOT NULL DEFAULT 0 | Số lượng thực tế đã quét cất/lấy |
+| `ref_header_code` | VARCHAR(50) | NULL | Mã phiếu tham chiếu N:N (Mã REQ-GR / GR) |
+| `ref_line_id` | BIGINT | NULL | ID dòng tham chiếu N:N |
+
+#### 3. Bộ Bảng Tồn Kho Vị Trí Chi Tiết (`item_location` & `item_location_history`)
+- **`item_location`**: Lưu tồn thực tế (`on_hand`), giữ chỗ (`allocated`), khả dụng (`available`) chi tiết theo `(site_id, warehouse_id, location_id, item_id, lot_id)`.
+- **`item_location_history`**: Ghi log lịch sử biến động vị trí (`command = INCREASE/DECREASE`) khi Tác vụ Cất hàng (`TSK-PUT`) được hoàn thành/phê duyệt.
 | `to_location_code` | VARCHAR(100)| NULL | Vị trí ô kệ cất vào (đối với Put-away) |
 | `target_quantity` | DECIMAL(18,4)| NOT NULL | Số lượng cần vận hành |
 | `actual_quantity` | DECIMAL(18,4)| NOT NULL DEFAULT 0 | Số lượng thực tế nhân viên đã quét thành công |

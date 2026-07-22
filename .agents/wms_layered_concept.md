@@ -9,11 +9,11 @@ Tài liệu này giải thích chi tiết kiến trúc kho phân lớp (3 Layers
 Điểm mấu chốt khiến anh chưa rõ sự khác nhau giữa **Layer 3** (Yêu cầu) và **Layer 1** (Phiếu kho hạch toán - Kho kế toán) nằm ở vai trò: **Kế hoạch/Hạn ngạch** vs **Thực thi vật lý/Kế toán**.
 
 ### Bảng so sánh tổng quan
-| Tiêu chí so sánh | Layer 3: Yêu Cầu / Kế Hoạch (Planning & Request) | Layer 1: Hạch Toán / Thực Tế (Core Transactions) |
+| Tiêu chí so sánh | Layer 3: Yêu Cầu / Kế Hoạch (Planning & Request) | Layer 1: Hạch Toán / Thực Tế (Core Transactions) & Vị trí |
 | :--- | :--- | :--- |
-| **Bảng dữ liệu** | `inv_request_header` & `inv_request_line` | `inv_header` & `inv_transaction` |
-| **Thời điểm phát sinh** | Khi phòng Kế hoạch/Mua hàng/Bán hàng đề xuất (Ví dụ: PO được duyệt, SO được duyệt). | Khi thủ kho thực sự nhận hàng vào cửa hoặc xuất hàng ra khỏi kho. |
-| **Ảnh hưởng Tồn kho** | **KHÔNG** làm thay đổi tồn kho vật lý (`onHand`). | **CÓ** làm thay đổi tăng/giảm tồn kho vật lý (`onHand`) ngay lập tức. |
+| **Bảng dữ liệu** | `wms_request_header` & `wms_request_line` | `inv_header`, `inv_transaction`, `item_location`, `item_location_history` |
+| **Thời điểm phát sinh** | Khi phòng Kế hoạch/Mua hàng/Bán hàng đề xuất (Ví dụ: PO được duyệt, SO được duyệt). | Khi thủ kho thực sự nhận hàng vào cửa hoặc xuất hàng ra khỏi kho / cất hàng vào kệ. |
+| **Ảnh hưởng Tồn kho** | **KHÔNG** làm thay đổi tồn kho vật lý (`onHand`). | **CÓ** làm thay đổi tăng/giảm tồn kho vật lý (`onHand`) và số dư vị trí (`ItemLocation`). |
 | **Ảnh hưởng Tài chính** | **KHÔNG** hạch toán kế toán sổ cái (GL), **KHÔNG** tính lại giá vốn (`averageCost`). | **CÓ** hạch toán tự động kế toán (GL) và **tính toán lại giá vốn** sản phẩm. |
 | **Tính chất số lượng** | Lưu số lượng kế hoạch tối đa được phép (`req_quantity`). | Lưu số lượng thực nhập/xuất (`quantity`) và cộng dồn ngược lại yêu cầu (`executed_quantity`). |
 

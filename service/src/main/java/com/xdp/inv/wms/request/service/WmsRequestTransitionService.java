@@ -1,8 +1,8 @@
 package com.xdp.inv.wms.request.service;
 
-import com.xdp.inv.model.InvRequestHeader;
-import com.xdp.inv.repository.InvRequestHeaderRepo;
-import com.xdp.inv.wms.request.handler.WmsRequestTransitionHandler;
+import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
+import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -18,15 +18,15 @@ import java.util.List;
 @RequiredArgsConstructor
 public class WmsRequestTransitionService {
 
-    private final List<WmsRequestTransitionHandler> handlers;
-    private final InvRequestHeaderRepo requestHeaderRepo;
+    private final List<WmsRequestWorkflowHandler> handlers;
+    private final WmsRequestHeaderRepo requestHeaderRepo;
 
     @Transactional
-    public InvRequestHeader approve(RequestContext context, Long id) {
-        InvRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+    public WmsRequestHeader approve(RequestContext context, Long id) {
+        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
 
-        WmsRequestTransitionHandler handler = getHandler(header);
+        WmsRequestWorkflowHandler handler = getHandler(header);
         handler.onApprove(context, header);
 
         header.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
@@ -35,11 +35,11 @@ public class WmsRequestTransitionService {
     }
 
     @Transactional
-    public InvRequestHeader reject(RequestContext context, Long id) {
-        InvRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+    public WmsRequestHeader reject(RequestContext context, Long id) {
+        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
 
-        WmsRequestTransitionHandler handler = getHandler(header);
+        WmsRequestWorkflowHandler handler = getHandler(header);
         handler.onReject(context, header);
 
         header.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
@@ -48,11 +48,11 @@ public class WmsRequestTransitionService {
     }
 
     @Transactional
-    public InvRequestHeader close(RequestContext context, Long id) {
-        InvRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+    public WmsRequestHeader close(RequestContext context, Long id) {
+        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
 
-        WmsRequestTransitionHandler handler = getHandler(header);
+        WmsRequestWorkflowHandler handler = getHandler(header);
         handler.onClose(context, header);
 
         header.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
@@ -60,7 +60,7 @@ public class WmsRequestTransitionService {
         return requestHeaderRepo.save(header);
     }
 
-    private WmsRequestTransitionHandler getHandler(InvRequestHeader header) {
+    private WmsRequestWorkflowHandler getHandler(WmsRequestHeader header) {
         return handlers.stream()
                 .filter(h -> h.supports(header))
                 .findFirst()

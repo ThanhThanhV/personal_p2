@@ -87,6 +87,8 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
 
     Optional<Category> findByCompanyIdAndTypeAndCode(Long cid, String type, String code);
 
+    List<Category> findByCompanyIdAndCode(Long cid, String code);
+
     @Query("select c.code from Category  c where c.companyId= :companyId and c.type= :type and c.code in :codes")
     List<String> getCode(@Param("companyId") Long companyId, @Param("type") String type, @Param("codes") Set<String> codes);
 

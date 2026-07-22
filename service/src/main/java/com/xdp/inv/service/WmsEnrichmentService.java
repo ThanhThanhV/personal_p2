@@ -2,6 +2,10 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.model.*;
+import com.xdp.inv.repository.*;
+import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
+import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
+import com.xdp.inv.wms.request.model.*;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.SiteClient;
@@ -28,6 +32,12 @@ public class WmsEnrichmentService {
     private final SiteClient siteClient;
     private final WarehouseClient warehouseClient;
     private final ItemClient itemClient;
+
+    private final ItemRepo itemRepo;
+    private final WarehouseRepo warehouseRepo;
+    private final WarehouseLocationRepo warehouseLocationRepo;
+    private final LotMasterRepo lotMasterRepo;
+    private final CategoryRepo categoryRepo;
 
     // ============================================================================
     // BATCH ENRICHMENT METHODS FOR LEGACY TRANSACTION DATA
@@ -161,41 +171,41 @@ public class WmsEnrichmentService {
         }
     }
 
-    public void enrichRequestLinesFromDTOs(RequestContext context, List<InvRequestLine> targets, List<InvTransactionDTO> sources) {
+    public void enrichRequestHeader(RequestContext context, WmsRequestHeader header, WmsRequestHeaderDTO dto) {
+        if (header == null || dto == null) return;
+        
+        if (header.getCateRequestId() == null && dto.getCateRequestCode() != null) {
+            List<Category> cats = categoryRepo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCateRequestCode());
+            if (!cats.isEmpty()) {
+                header.setCateRequestId(cats.get(0).getId());
+                dto.setCateRequestId(cats.get(0).getId());
+            }
+        }
+        
+        if (header.getCateRequestId() != null) {
+            dto.setCateRequestId(header.getCateRequestId());
+            if (dto.getCateRequestCode() == null) {
+                categoryRepo.findByCompanyIdAndId(context.getCompanyId(), header.getCateRequestId())
+                        .ifPresent(cat -> dto.setCateRequestCode(cat.getCode()));
+            }
+        }
+    }
+
+    public void enrichRequestLinesFromDTOs(RequestContext context, List<WmsRequestLine> targets, List<InvTransactionDTO> sources) {
         if (CollectionUtils.isEmpty(targets) || CollectionUtils.isEmpty(sources)) return;
 
         Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
         Set<String> warehouseCodes = new HashSet<>();
         Set<String> locationCodes = new HashSet<>();
         Set<String> lotCodes = new HashSet<>();
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
-            InvRequestLine target = targets.get(i);
             InvTransactionDTO source = sources.get(i);
-
-            if (StringUtils.isNotEmpty(source.getItemCode())) {
-                target.setItemCode(source.getItemCode());
-            } else if (source.getItemCode() != null) {
-                itemCodes.add(source.getItemCode());
-            }
-
-            if (StringUtils.isNotEmpty(source.getWarehouseCode())) {
-                target.setWarehouseCode(source.getWarehouseCode());
-            } else if (source.getWarehouseCode() != null) {
-                warehouseCodes.add(source.getWarehouseCode());
-            }
-
-            if (StringUtils.isNotEmpty(source.getLocationCode())) {
-                target.setLocationCode(source.getLocationCode());
-            } else if (source.getLocationCode() != null) {
-                locationCodes.add(source.getLocationCode());
-            }
-
-            if (StringUtils.isNotEmpty(source.getLotCode())) {
-                target.setLotCode(source.getLotCode());
-            } else if (source.getLotCode() != null) {
-                lotCodes.add(source.getLotCode());
-            }
+            if (StringUtils.isNotEmpty(source.getItemCode())) itemCodes.add(source.getItemCode());
+            if (StringUtils.isNotEmpty(source.getWarehouseCode())) warehouseCodes.add(source.getWarehouseCode());
+            if (StringUtils.isNotEmpty(source.getLocationCode())) locationCodes.add(source.getLocationCode());
+            if (StringUtils.isNotEmpty(source.getLotCode())) lotCodes.add(source.getLotCode());
         }
 
         Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : itemClient.getMapByCodes(context, itemCodes);
@@ -206,28 +216,80 @@ public class WmsEnrichmentService {
         Map<String, LotMasterDTO> lotMap = lotCodes.isEmpty() ? Map.of() : lotService.getLotMasterDTOsByMap(context, lotCodes);
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
-            InvRequestLine target = targets.get(i);
+            WmsRequestLine target = targets.get(i);
             InvTransactionDTO source = sources.get(i);
 
-            if (StringUtils.isEmpty(target.getItemCode()) && source.getItemCode() != null) {
-                Optional.ofNullable(itemMap.get(source.getItemCode()))
-                        .map(ItemDTO::getCode)
-                        .ifPresent(target::setItemCode);
+            if (source.getItemCode() != null) {
+                Optional.ofNullable(itemMap.get(source.getItemCode())).ifPresent(item -> target.setItemId(item.getId()));
             }
-            if (StringUtils.isEmpty(target.getWarehouseCode()) && source.getWarehouseCode() != null) {
-                Optional.ofNullable(warehouseMap.get(source.getWarehouseCode()))
-                        .map(WarehouseDTO::getCode)
-                        .ifPresent(target::setWarehouseCode);
+            if (source.getWarehouseCode() != null) {
+                Optional.ofNullable(warehouseMap.get(source.getWarehouseCode())).ifPresent(wh -> target.setWarehouseId(wh.getId()));
             }
-            if (StringUtils.isEmpty(target.getLocationCode()) && source.getLocationCode() != null) {
-                Optional.ofNullable(locationMap.get(source.getLocationCode()))
-                        .map(WarehouseResponse::getCode)
-                        .ifPresent(target::setLocationCode);
+            if (source.getLocationCode() != null) {
+                Optional.ofNullable(locationMap.get(source.getLocationCode())).ifPresent(loc -> target.setLocationId(loc.getId()));
             }
-            if (StringUtils.isEmpty(target.getLotCode()) && source.getLotCode() != null) {
-                Optional.ofNullable(lotMap.get(source.getLotCode()))
-                        .map(LotMasterDTO::getCode)
-                        .ifPresent(target::setLotCode);
+            if (source.getLotCode() != null) {
+                Optional.ofNullable(lotMap.get(source.getLotCode())).ifPresent(lot -> target.setLotId(lot.getId()));
+            }
+        }
+    }
+
+    public void enrichRequestLinesFromLineDTOs(RequestContext context, List<WmsRequestLine> targets, List<WmsRequestLineDTO> sources) {
+        if (CollectionUtils.isEmpty(targets) || CollectionUtils.isEmpty(sources)) return;
+
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> locationCodes = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
+
+        for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
+            WmsRequestLineDTO source = sources.get(i);
+            if (StringUtils.isNotEmpty(source.getItemCode())) itemCodes.add(source.getItemCode());
+            if (StringUtils.isNotEmpty(source.getSiteCode())) siteCodes.add(source.getSiteCode());
+            if (StringUtils.isNotEmpty(source.getToSiteCode())) siteCodes.add(source.getToSiteCode());
+            if (StringUtils.isNotEmpty(source.getWarehouseCode())) warehouseCodes.add(source.getWarehouseCode());
+            if (StringUtils.isNotEmpty(source.getLocationCode())) locationCodes.add(source.getLocationCode());
+            if (StringUtils.isNotEmpty(source.getToWarehouseCode())) warehouseCodes.add(source.getToWarehouseCode());
+            if (StringUtils.isNotEmpty(source.getToLocationCode())) locationCodes.add(source.getToLocationCode());
+            if (StringUtils.isNotEmpty(source.getLotCode())) lotCodes.add(source.getLotCode());
+        }
+
+        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : itemClient.getMapByCodes(context, itemCodes);
+        Map<String, SiteDTO> siteMap = siteCodes.isEmpty() ? Map.of() : siteClient.getMapByCodes(context, siteCodes);
+        Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty() ? Map.of() : warehouseClient.getMapByCodes(context, warehouseCodes);
+        Map<String, WarehouseResponse> locationMap = locationCodes.isEmpty() ? Map.of() :
+                warehouseLocationService.findWarehouseByCodes(context, locationCodes)
+                        .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()));
+        Map<String, LotMasterDTO> lotMap = lotCodes.isEmpty() ? Map.of() : lotService.getLotMasterDTOsByMap(context, lotCodes);
+
+        for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
+            WmsRequestLine target = targets.get(i);
+            WmsRequestLineDTO source = sources.get(i);
+
+            if (source.getItemCode() != null) {
+                Optional.ofNullable(itemMap.get(source.getItemCode())).ifPresent(item -> target.setItemId(item.getId()));
+            }
+            if (source.getSiteCode() != null) {
+                Optional.ofNullable(siteMap.get(source.getSiteCode())).ifPresent(site -> target.setSiteId(site.getId()));
+            }
+            if (source.getToSiteCode() != null) {
+                Optional.ofNullable(siteMap.get(source.getToSiteCode())).ifPresent(toSite -> target.setToSiteId(toSite.getId()));
+            }
+            if (source.getWarehouseCode() != null) {
+                Optional.ofNullable(warehouseMap.get(source.getWarehouseCode())).ifPresent(wh -> target.setWarehouseId(wh.getId()));
+            }
+            if (source.getLocationCode() != null) {
+                Optional.ofNullable(locationMap.get(source.getLocationCode())).ifPresent(loc -> target.setLocationId(loc.getId()));
+            }
+            if (source.getToWarehouseCode() != null) {
+                Optional.ofNullable(warehouseMap.get(source.getToWarehouseCode())).ifPresent(toWh -> target.setToWarehouseId(toWh.getId()));
+            }
+            if (source.getToLocationCode() != null) {
+                Optional.ofNullable(locationMap.get(source.getToLocationCode())).ifPresent(toLoc -> target.setToLocationId(toLoc.getId()));
+            }
+            if (source.getLotCode() != null) {
+                Optional.ofNullable(lotMap.get(source.getLotCode())).ifPresent(lot -> target.setLotId(lot.getId()));
             }
         }
     }
@@ -305,78 +367,39 @@ public class WmsEnrichmentService {
         }
     }
 
-    public void enrichRequestLinesFromTransactions(RequestContext context, List<InvRequestLine> targets, List<InvTransaction> sources) {
+    public void enrichRequestLinesFromTransactions(RequestContext context, List<WmsRequestLine> targets, List<InvTransaction> sources) {
         if (CollectionUtils.isEmpty(targets) || CollectionUtils.isEmpty(sources)) return;
 
-        Set<String> itemCodes = new HashSet<>();
-        Set<String> warehouseCodes = new HashSet<>();
-        Set<String> locationCodes = new HashSet<>();
-        Set<String> lotCodes = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> locationIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
-            InvRequestLine target = targets.get(i);
             InvTransaction source = sources.get(i);
-
-            if (StringUtils.isNotEmpty(source.getItemCode())) {
-                target.setItemCode(source.getItemCode());
-            } else if (source.getItemCode() != null) {
-                itemCodes.add(source.getItemCode());
-            }
-
-            if (StringUtils.isNotEmpty(source.getWarehouseCode())) {
-                target.setWarehouseCode(source.getWarehouseCode());
-            } else if (source.getWarehouseCode() != null) {
-                warehouseCodes.add(source.getWarehouseCode());
-            }
-
-            if (StringUtils.isNotEmpty(source.getLocationCode())) {
-                target.setLocationCode(source.getLocationCode());
-            } else if (source.getLocationCode() != null) {
-                locationCodes.add(source.getLocationCode());
-            }
-
-            if (StringUtils.isNotEmpty(source.getLotCode())) {
-                target.setLotCode(source.getLotCode());
-            } else if (source.getLotCode() != null) {
-                lotCodes.add(source.getLotCode());
-            }
+            if (source.getItemId() != null) itemIds.add(source.getItemId());
+            if (source.getWarehouseId() != null) warehouseIds.add(source.getWarehouseId());
+            if (source.getLocationId() != null) locationIds.add(source.getLocationId());
+            if (source.getLotId() != null) lotIds.add(source.getLotId());
         }
 
-        Map<String, ItemDTO> itemMap = itemCodes.isEmpty() ? Map.of() : itemClient.getMapByCodes(context, itemCodes);
-        Map<String, WarehouseDTO> warehouseMap = warehouseCodes.isEmpty() ? Map.of() : warehouseClient.getMapByCodes(context, warehouseCodes);
-        Map<String, WarehouseResponse> locationMap = locationCodes.isEmpty() ? Map.of() :
-                warehouseLocationService.findWarehouseByCodes(context, locationCodes)
-                        .collect(Collectors.toMap(WarehouseResponse::getCode, Function.identity()));
-        Map<String, LotMasterDTO> lotMap = lotCodes.isEmpty() ? Map.of() : lotService.getLotMasterDTOsByMap(context, lotCodes);
+        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllById(itemIds).stream().collect(Collectors.toMap(Item::getId, Function.identity()));
+        Map<Long, Warehouse> warehouseMap = warehouseIds.isEmpty() ? Map.of() : warehouseRepo.findAllById(warehouseIds).stream().collect(Collectors.toMap(Warehouse::getId, Function.identity()));
+        Map<Long, WarehouseLocation> locationMap = locationIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllById(locationIds).stream().collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
+        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllById(lotIds).stream().collect(Collectors.toMap(LotMaster::getId, Function.identity()));
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
-            InvRequestLine target = targets.get(i);
+            WmsRequestLine target = targets.get(i);
             InvTransaction source = sources.get(i);
 
-            if (StringUtils.isEmpty(target.getItemCode()) && source.getItemCode() != null) {
-                Optional.ofNullable(itemMap.get(source.getItemCode()))
-                        .map(ItemDTO::getCode)
-                        .ifPresent(target::setItemCode);
-            }
-            if (StringUtils.isEmpty(target.getWarehouseCode()) && source.getWarehouseCode() != null) {
-                Optional.ofNullable(warehouseMap.get(source.getWarehouseCode()))
-                        .map(WarehouseDTO::getCode)
-                        .ifPresent(target::setWarehouseCode);
-            }
-            if (StringUtils.isEmpty(target.getLocationCode()) && source.getLocationCode() != null) {
-                Optional.ofNullable(locationMap.get(source.getLocationCode()))
-                        .map(WarehouseResponse::getCode)
-                        .ifPresent(target::setLocationCode);
-            }
-            if (StringUtils.isEmpty(target.getLotCode()) && source.getLotCode() != null) {
-                Optional.ofNullable(lotMap.get(source.getLotCode()))
-                        .map(LotMasterDTO::getCode)
-                        .ifPresent(target::setLotCode);
-            }
+            if (source.getItemId() != null) target.setItemId(source.getItemId());
+            if (source.getWarehouseId() != null) target.setWarehouseId(source.getWarehouseId());
+            if (source.getLocationId() != null) target.setLocationId(source.getLocationId());
+            if (source.getLotId() != null) target.setLotId(source.getLotId());
         }
     }
 
-    public void enrichOperationLinesFromTransactions(RequestContext context, List<InvOperationLine> targets, List<InvTransaction> sources) {
+    public void enrichOperationLinesFromTransactions(RequestContext context, List<InvOperationLine> targets, List<InvTransactionDTO> sources) {
         if (CollectionUtils.isEmpty(targets) || CollectionUtils.isEmpty(sources)) return;
 
         Set<String> itemCodes = new HashSet<>();
@@ -385,7 +408,7 @@ public class WmsEnrichmentService {
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
             InvOperationLine target = targets.get(i);
-            InvTransaction source = sources.get(i);
+            InvTransactionDTO source = sources.get(i);
 
             if (StringUtils.isNotEmpty(source.getItemCode())) {
                 target.setItemCode(source.getItemCode());
@@ -420,7 +443,7 @@ public class WmsEnrichmentService {
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
             InvOperationLine target = targets.get(i);
-            InvTransaction source = sources.get(i);
+            InvTransactionDTO source = sources.get(i);
 
             if (StringUtils.isEmpty(target.getItemCode()) && source.getItemCode() != null) {
                 Optional.ofNullable(itemMap.get(source.getItemCode()))
@@ -449,7 +472,7 @@ public class WmsEnrichmentService {
         }
     }
 
-    public void enrichOperationLinesFromLotTransactions(RequestContext context, List<InvOperationLine> targets, List<LotTransaction> sources) {
+    public void enrichOperationLinesFromLotTransactions(RequestContext context, List<InvOperationLine> targets, List<LotTransactionDTO> sources) {
         if (CollectionUtils.isEmpty(targets) || CollectionUtils.isEmpty(sources)) return;
 
         Set<String> itemCodes = new HashSet<>();
@@ -458,7 +481,7 @@ public class WmsEnrichmentService {
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
             InvOperationLine target = targets.get(i);
-            LotTransaction source = sources.get(i);
+            LotTransactionDTO source = sources.get(i);
 
             if (StringUtils.isNotEmpty(source.getItemCode())) {
                 target.setItemCode(source.getItemCode());
@@ -491,7 +514,7 @@ public class WmsEnrichmentService {
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
             InvOperationLine target = targets.get(i);
-            LotTransaction source = sources.get(i);
+            LotTransactionDTO source = sources.get(i);
 
             if (StringUtils.isEmpty(target.getItemCode()) && source.getItemCode() != null) {
                 Optional.ofNullable(itemMap.get(source.getItemCode()))

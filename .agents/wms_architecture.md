@@ -134,24 +134,24 @@ Hệ thống tách biệt hoàn toàn thực thể kho `Warehouse` (phẳng) và
 
 ```
 [Layer 3: Yêu cầu]
-  └─► inv_request_header (status: NEW -> PARTIALLY_EXECUTED -> COMPLETED)
-        └─► inv_request_line (req_quantity, executed_quantity)
+  └─► wms_request_header (status: NEW -> PARTIALLY_EXECUTED -> COMPLETED)
+        └─► wms_request_line (req_quantity, executed_quantity)
               │
-              ▼ (Ánh xạ tham chiếu qua refCode)
+              ▼ (Ánh xạ tham chiếu N:N qua refHeaderCode & refLineId)
 [Layer 2: Vận hành]
   ├─► item_warehouse_allocation (Giữ hàng: site, warehouse, location, lot)
   │     └─► Tăng allocated, Giảm available trong item_warehouse
   │
-  └─► inv_operation_header (PICKING / PUTAWAY)
-        └─► inv_operation_line (from_location_code, to_location_code, actual_quantity)
+  └─► wms_task (PUT_AWAY / PICKING / TRANSFER / AUDIT)
+        └─► wms_task_detail (from_location_id, to_location_id, executed_quantity, ref_header_code, ref_line_id)
               │
-              ▼ (Hoàn tất xác nhận)
-[Layer 1: Hạch toán]
+              ▼ (Hoàn tất cất hàng / Put Away execution)
+[Layer 1: Hạch toán Lõi & Số dư Vị trí]
   └─► inv_header (GR / GI / TRN / ADJ)
         └─► inv_transaction (Thay đổi onHand, tính đơn giá unitCost)
-              ├─► Cập nhật onHand trong item_warehouse
-              ├─► Cập nhật averageCost/standardCost trong item_site
-              └─► Ghi nhận lịch sử vào item_warehouse_history & lot_history
+              ├─► Cập nhật onHand trong item_warehouse & averageCost/standardCost trong item_site
+              ├─► Ghi nhận lịch sử kho vào item_warehouse_history & lot_history
+              └─► Rải & phân bổ số lượng vào item_location & ghi lịch sử item_location_history (ở bước duyệt Cất hàng)
 ```
 
 ---

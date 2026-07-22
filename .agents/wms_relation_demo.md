@@ -10,9 +10,9 @@ Mỗi tầng nghiệp vụ quản lý một trạng thái dữ liệu và trạn
 
 | Tầng nghiệp vụ | Bảng Dữ Liệu | Vai Trò | Trạng Thái Kho Ảnh Hưởng |
 | :--- | :--- | :--- | :--- |
-| **Layer 3: Kế Hoạch** | `inv_request_header`<br>`inv_request_line` | Tiếp nhận yêu cầu Nhập/Xuất từ PO/SO | Không ảnh hưởng số lượng tồn |
-| **Layer 2: Vận Hành** | `item_warehouse_allocation`<br>`inv_operation_header`<br>`inv_operation_line` | **Giữ hàng (Reservation)** cho SO.<br>**Lấy hàng (Picking)** từ ô kệ.<br>**Cất hàng (Put-away)** vào ô kệ. | Tăng/giảm `allocated` (Giữ chỗ) và `available` (Khả dụng). Không đổi `onHand` (Vật lý). |
-| **Layer 1: Hạch Toán** | `inv_header`<br>`inv_transaction`<br>`lot_transaction` | **Hạch toán thực tế (GR, GI, TRN, ADJ)**, trừ kho vật lý, tính giá vốn. | Tăng/giảm `on_hand` (Vật lý) trong `item_warehouse`, ghi lịch sử lô. |
+| **Layer 3: Kế Hoạch** | `wms_request_header`<br>`wms_request_line` | Tiếp nhận yêu cầu Nhập/Xuất từ PO/SO/Manual | Không ảnh hưởng số lượng tồn |
+| **Layer 2: Vận Hành** | `item_warehouse_allocation`<br>`wms_task`<br>`wms_task_detail` | **Giữ hàng (Reservation)** cho SO.<br>**Lấy hàng (Picking)** từ ô kệ.<br>**Cất hàng (Put-away)** vào ô kệ. | Tăng/giảm `allocated` (Giữ chỗ) và `available` (Khả dụng). Không đổi `onHand` (Vật lý). |
+| **Layer 1: Hạch Toán & Vị Trí** | `inv_header`<br>`inv_transaction`<br>`item_location`<br>`item_location_history` | **Hạch toán thực tế (GR, GI, TRN, ADJ)**, trừ kho vật lý, tính giá vốn. Phân bổ rải tồn vị trí `item_location` & `item_location_history` ở bước duyệt Cất hàng. | Tăng/giảm `on_hand` (Vật lý) trong `item_warehouse`, ghi lịch sử lô và số dư vị trí `item_location`. |
 
 ---
 
