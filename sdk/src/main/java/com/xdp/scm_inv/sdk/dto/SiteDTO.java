@@ -39,7 +39,10 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
     Map<String, List<String>> involves;
 
     @Schema(description = "Permission")
-     String permission;
+    String permission;
+
+    @Schema(description = "Role of current user in this site (admin/member/none)")
+    String role;
 
     @Schema(description = "Bắt buộc nhập số lô trên giao dịch thuộc site này")
     @Builder.Default
