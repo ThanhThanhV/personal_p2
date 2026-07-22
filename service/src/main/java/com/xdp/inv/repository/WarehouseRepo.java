@@ -262,6 +262,24 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("types") Set<String> types
     );
 
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
+                    wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
+                    wh.updateBy, wh.version, wh.status
+                )
+                FROM Warehouse wh JOIN Site s ON s.id = wh.siteId
+                WHERE wh.companyId = :cid
+                  AND s.id IN :siteIds
+                  AND wh.createBy IN :createBys
+                ORDER BY wh.createDate ASC
+            """)
+    Stream<WarehouseDTO> getBySiteIdsAndCreateByIn(
+            @Param("cid") Long cid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("createBys") Set<String> createBys
+    );
+
     List<Warehouse> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
 
     List<Warehouse> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);

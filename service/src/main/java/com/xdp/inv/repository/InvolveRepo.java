@@ -19,6 +19,42 @@ public interface InvolveRepo extends JpaRepository<Involve, Long> {
     Optional<Set<Involve>> findByEntityIdAndRoleIn(Long entityId, Set<String> role);
 
     @Query("""
+                SELECT i
+                FROM Involve i
+                WHERE i.companyId = :cid
+                  AND i.entityId IN :siteIds
+                  AND i.involveId = :uid
+                  AND i.role IN ('admin', 'member')
+            """)
+    List<Involve> findSiteRolesByUid(
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("uid") String uid,
+            @Param("cid") Long cid
+    );
+
+    @Query("""
+                SELECT i.entityId
+                FROM Involve i
+                WHERE i.companyId = :companyId
+                  AND i.entity = 'Site'
+                  AND i.involveId = :uid
+                  AND i.role IN ('admin', 'member')
+            """)
+    Set<Long> findAllowedSiteIdsByUid(
+            @Param("companyId") Long companyId,
+            @Param("uid") String uid
+    );
+
+    @Query("""
+                SELECT i.involveId
+                FROM Involve i
+                WHERE i.entity = 'Site'
+                  AND i.entityId IN :siteIds
+                  AND i.role = 'member'
+            """)
+    Set<String> findMemberUidsBySiteIds(@Param("siteIds") Set<Long> siteIds);
+
+    @Query("""
                 SELECT s.code
                 FROM Involve i
                 JOIN Site s ON s.id = i.entityId
