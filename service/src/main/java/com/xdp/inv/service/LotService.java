@@ -287,6 +287,11 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
+    public Stream<LotMaster> findByIdsMobile(RequestContext context, Set<Long> ids) throws BusinessException {
+        return lotMasterRepo.findByCompanyIdAndIdIn(context.getCompanyId(), ids);
+    }
+
+    @Transactional(readOnly = true)
     public List<LotMaster> getLotByIds(RequestContext context, String warehouseCode, Set<Long> ids) throws BusinessException {
         return lotMasterRepo.getByIds(context.getCompanyId(), warehouseCode, ids);
     }

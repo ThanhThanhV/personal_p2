@@ -146,6 +146,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         }
     }
 
+
+
     public Page<LotTransactionDTO> search(
             RequestContext context, LotTransactionSearch search, Pageable pageable) {
         try {
