@@ -80,13 +80,12 @@ public class WmsRequestLine extends PersistableEntity<Long> {
 
     Long lotId;
 
+    String refType;
+
     @Column(name = "ref_header_code", length = 50)
     String refHeaderCode;
 
-    @Column(name = "ref_code", length = 50)
-    String refCode;
-
-    Long refLineId;
+    Long refId;
 
     @Column(columnDefinition = "TEXT")
     String description;
@@ -109,9 +108,9 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .reqQuantity(tx.getQuantity())
                 .executedQuantity(BigDecimal.ZERO)
                 .unit(tx.getUnit())
+                .refType(tx.getRefType())
                 .refHeaderCode(tx.getRefHeaderCode())
-                .refCode(tx.getRefCode())
-                .refLineId(tx.getRefId())
+                .refId(tx.getRefId())
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)
                 .updateBy(creator)
@@ -138,9 +137,9 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .secondaryQuantity(dto.getSecondaryQuantity() != null ? BigDecimal.valueOf(dto.getSecondaryQuantity()) : null)
                 .unitPrice(dto.getUnitPrice() != null ? BigDecimal.valueOf(dto.getUnitPrice()) : null)
                 .amount(dto.getAmount() != null ? BigDecimal.valueOf(dto.getAmount()) : null)
+                .refType(dto.getRefType())
                 .refHeaderCode(dto.getRefHeaderCode())
-                .refCode(dto.getRefCode())
-                .refLineId(dto.getRefLineId())
+                .refId(dto.getRefId())
                 .description(dto.getDescription())
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)

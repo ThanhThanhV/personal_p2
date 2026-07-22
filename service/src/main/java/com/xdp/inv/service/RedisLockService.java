@@ -39,8 +39,24 @@ public class RedisLockService {
         public static String lot(Long cid, String lotCode) {
             return String.format("lock:company_id:%d:lot_code:%s", cid, lotCode);
         }
-    }
 
+        public static String wmsTask(Long cid, Long taskId) {
+            return String.format("lock:company_id:%d:wms_task:%d", cid, taskId);
+        }
+
+        public static String wmsRequest(Long cid, Long requestId) {
+            return String.format("lock:company_id:%d:wms_request:%d", cid, requestId);
+        }
+
+        public static String wmsSourceLine(Long cid, String refType, Long refId) {
+            return String.format("lock:company_id:%d:wms_source:%s:%d", cid, refType, refId);
+        }
+
+        public static String itemLocation(Long cid, Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId) {
+            return String.format("lock:company_id:%d:item_location:%d:%d:%d:%d:%s",
+                    cid, siteId, warehouseId, locationId, itemId, String.valueOf(lotId));
+        }
+    }
 
     public <T> T executeMultiLock(
             List<String> keys,

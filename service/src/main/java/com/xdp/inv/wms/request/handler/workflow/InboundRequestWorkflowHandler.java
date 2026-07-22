@@ -10,12 +10,14 @@ import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.core.annotation.Order;
 import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Component
+@Order(100)
 @Slf4j
 @RequiredArgsConstructor
 public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHandler {
@@ -26,8 +28,7 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
     @Override
     public boolean supports(WmsRequestHeader header) {
         return header != null
-                && ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(header.getType())
-                && !ApplicationConstants.WmsRefType.PRODUCTION.getCode().equalsIgnoreCase(header.getRefType());
+                && ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(header.getType());
     }
 
     @Override
@@ -37,16 +38,16 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
 
     @Override
     public void onStartRequest(RequestContext context, WmsRequestHeader header) {
-        log.info("Starting Workflow for Inbound Request REQ-GR: code={}, refType={}", header.getCode(), header.getRefType());
-        if (ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(header.getRefType())) {
-            recordPoRefUsage(context, header);
+        log.info("Starting Workflow for Inbound Request REQ-GR: code={}", header.getCode());
+        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+        if (hasPoReferences(lines)) {
+            recordPoRefUsage(context, header, lines);
         }
     }
 
     @Override
     public void onApprove(RequestContext context, WmsRequestHeader header) {
-        log.info("Approving Inbound Request REQ-GR: code={}, refType={}, refCode={}",
-                header.getCode(), header.getRefType(), header.getRefCode());
+        log.info("Approving Inbound Request REQ-GR: code={}", header.getCode());
 
         validateStatusForApprove(header);
         header.setStatus(ApplicationConstants.STATUS_APPROVED);
@@ -55,13 +56,13 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
 
     @Override
     public void onReject(RequestContext context, WmsRequestHeader header) {
-        log.info("Rejecting/Cancelling Inbound Request REQ-GR: code={}, refType={}, refCode={}",
-                header.getCode(), header.getRefType(), header.getRefCode());
+        log.info("Rejecting/Cancelling Inbound Request REQ-GR: code={}", header.getCode());
 
         validateStatusForReject(header);
 
-        if (ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(header.getRefType())) {
-            releasePoRefUsage(context, header);
+        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+        if (hasPoReferences(lines)) {
+            releasePoRefUsage(context, header, lines);
         }
 
         header.setStatus(ApplicationConstants.STATUS_REJECTED);
@@ -74,25 +75,25 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
 
         validateStatusForCancel(header);
 
-        if (ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(header.getRefType())) {
-            releasePoRefUsage(context, header);
+        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+        if (hasPoReferences(lines)) {
+            releasePoRefUsage(context, header, lines);
         }
 
         header.setStatus(ApplicationConstants.STATUS_CANCELLED);
         log.info("Successfully closed Inbound Request REQ-GR: {}", header.getCode());
     }
 
-    private void releasePoRefUsage(RequestContext context, WmsRequestHeader header) {
-        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+    private void releasePoRefUsage(RequestContext context, WmsRequestHeader header, List<WmsRequestLine> lines) {
         if (CollectionUtils.isEmpty(lines)) return;
 
         List<RefUsagePoDTO> cancelUsages = new ArrayList<>();
         for (WmsRequestLine line : lines) {
-            if (line.getRefLineId() != null) {
+            if (line.getRefId() != null) {
                 RefUsagePoDTO usageDTO = RefUsagePoDTO.builder()
                         .sourceType(ApplicationConstants.WmsRefType.PO.name())
-                        .sourceCode(header.getRefCode())
-                        .sourceTransId(line.getRefLineId())
+                        .sourceCode(line.getRefHeaderCode())
+                        .sourceTransId(line.getRefId())
                         .targetType(ApplicationConstants.WmsRequestType.REQ_GR.getCode())
                         .targetCode(header.getCode())
                         .targetTransId(line.getId())
@@ -109,17 +110,16 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
         }
     }
 
-    private void recordPoRefUsage(RequestContext context, WmsRequestHeader header) {
-        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+    private void recordPoRefUsage(RequestContext context, WmsRequestHeader header, List<WmsRequestLine> lines) {
         if (CollectionUtils.isEmpty(lines)) return;
 
         List<RefUsagePoDTO> usages = new ArrayList<>();
         for (WmsRequestLine line : lines) {
-            if (line.getRefLineId() != null) {
+            if (line.getRefId() != null) {
                 RefUsagePoDTO usageDTO = RefUsagePoDTO.builder()
                         .sourceType(ApplicationConstants.WmsRefType.PO.name())
-                        .sourceCode(header.getRefCode())
-                        .sourceTransId(line.getRefLineId())
+                        .sourceCode(line.getRefHeaderCode())
+                        .sourceTransId(line.getRefId())
                         .targetType(ApplicationConstants.WmsRequestType.REQ_GR.getCode())
                         .targetCode(header.getCode())
                         .targetTransId(line.getId())
@@ -134,5 +134,10 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
             refUsagePoProcessor.save(context, usages);
             log.info("Recorded {} PO ref_usage entries for pending request {}", usages.size(), header.getCode());
         }
+    }
+
+    private boolean hasPoReferences(List<WmsRequestLine> lines) {
+        return lines.stream()
+                .anyMatch(line -> ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(line.getRefType()));
     }
 }

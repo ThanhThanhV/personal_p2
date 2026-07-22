@@ -26,7 +26,6 @@ import java.time.Instant;
 @EqualsAndHashCode(callSuper = false)
 @Table(name = "wms_request_header", indexes = {
         @Index(name = "idx_wms_req_hdr_company", columnList = "companyId"),
-        @Index(name = "idx_wms_req_hdr_ref", columnList = "companyId, refType, refCode"),
         @Index(name = "idx_wms_req_hdr_code", columnList = "companyId, code")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -42,11 +41,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     @Column(nullable = false, length = 20)
     String type;
 
-    @Column(name = "ref_type", length = 20)
-    String refType;
-
-    @Column(name = "ref_code", length = 50)
-    String refCode;
+    @Column(name = "cate_request_id")
+    Long cateRequestId;
 
     @Column(name = "org_id")
     Long orgId;
@@ -60,10 +56,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     String description;
 
-    @Column(name = "cate_request_id")
-    Long cateRequestId;
-
-    public static WmsRequestHeader of(RequestContext context, String code, String type, String refType, String refCode) {
+    public static WmsRequestHeader of(RequestContext context, String code, String type) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         return WmsRequestHeader.builder()
@@ -71,8 +64,6 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .code(code)
                 .type(type)
-                .refType(refType)
-                .refCode(refCode)
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)
                 .updateBy(creator)
@@ -90,8 +81,6 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .code(dto.getCode())
                 .type(dto.getType())
-                .refType(dto.getRefType() != null ? dto.getRefType() : ApplicationConstants.WmsRefType.MANUAL.getCode())
-                .refCode(dto.getRefCode())
                 .orgId(dto.getOrgId())
                 .supplier(dto.getSupplier())
                 .expectedDate(dto.getExpectedDate())

@@ -23,7 +23,7 @@ public class WmsTaskTransitionService {
 
     @Transactional
     public WmsTask approve(RequestContext context, Long id) {
-        WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+        WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("WMS Task ID %s not found", id)));
 
         WmsTaskWorkflowHandler handler = getHandler(task);
@@ -36,7 +36,7 @@ public class WmsTaskTransitionService {
 
     @Transactional
     public WmsTask reject(RequestContext context, Long id) {
-        WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+        WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("WMS Task ID %s not found", id)));
 
         WmsTaskWorkflowHandler handler = getHandler(task);
@@ -49,7 +49,7 @@ public class WmsTaskTransitionService {
 
     @Transactional
     public WmsTask close(RequestContext context, Long id) {
-        WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+        WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("WMS Task ID %s not found", id)));
 
         WmsTaskWorkflowHandler handler = getHandler(task);
@@ -62,7 +62,7 @@ public class WmsTaskTransitionService {
 
     @Transactional
     public WmsTask startTask(RequestContext context, Long id) {
-        WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+        WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("WMS Task ID %s not found", id)));
 
         WmsTaskWorkflowHandler handler = getHandler(task);
@@ -77,6 +77,6 @@ public class WmsTaskTransitionService {
         return handlers.stream()
                 .filter(h -> h.supports(task))
                 .findFirst()
-                .orElseThrow(() -> new BusinessException(String.format("No transition handler found for task: %s (Type: %s, RefType: %s)", task.getCode(), task.getTaskType(), task.getRefType())));
+                .orElseThrow(() -> new BusinessException(String.format("No transition handler found for task: %s (Type: %s)", task.getCode(), task.getTaskType())));
     }
 }

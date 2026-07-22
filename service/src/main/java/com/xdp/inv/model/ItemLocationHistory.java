@@ -79,7 +79,7 @@ public class ItemLocationHistory extends PersistableEntity<Long> {
 
     String refHeaderCode;
 
-    Long refLineId;
+    Long refId;
 
     Boolean cancelled;
 }

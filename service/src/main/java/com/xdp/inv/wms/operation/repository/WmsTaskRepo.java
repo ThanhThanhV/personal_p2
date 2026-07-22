@@ -16,9 +16,9 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
 
     Optional<WmsTask> findByCompanyIdAndId(Long cid, Long id);
 
-    Optional<WmsTask> findByCompanyIdAndCode(Long cid, String code);
+    Optional<WmsTask> findFirstByCompanyIdAndId(Long cid, Long id);
 
-    List<WmsTask> findByCompanyIdAndRefTypeAndRefCode(Long cid, String refType, String refCode);
+    Optional<WmsTask> findByCompanyIdAndCode(Long cid, String code);
 
     @Query("""
             SELECT t
@@ -26,7 +26,7 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
             WHERE t.companyId = :companyId
               AND (:taskType = '#' OR t.taskType = :taskType)
               AND (:state = '#' OR t.state = :state)
-              AND (:keyword = '#' OR t.code LIKE CONCAT('%', :keyword, '%') OR t.refCode LIKE CONCAT('%', :keyword, '%'))
+              AND (:keyword = '#' OR t.code LIKE CONCAT('%', :keyword, '%'))
             ORDER BY t.createDate DESC
             """)
     Page<WmsTask> searchTasks(

@@ -25,12 +25,6 @@ public class WmsRequestHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Loại yêu cầu (REQ-GR / REQ-GI / REQ-TRN / REQ-ADJ)")
     String type;
 
-    @Schema(description = "Nguồn yêu cầu (SO, PO, TRANSFER, AUDIT...)")
-    String refType;
-
-    @Schema(description = "Mã đơn hàng/chứng từ gốc")
-    String refCode;
-
     @Schema(description = "Tự động đẩy sang Layer 1 khi duyệt (Auto Push)")
     Boolean autoPush;
 

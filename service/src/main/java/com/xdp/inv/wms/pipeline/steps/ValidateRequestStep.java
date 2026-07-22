@@ -10,6 +10,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -46,38 +47,28 @@ public class ValidateRequestStep implements GRPipelineStep {
             return;
         }
 
-        String refCode = context.getHeaderDTO().getRefCode();
-        if (refCode == null) return;
+        Map<Long, BigDecimal> incomingByRefId = context.getTransactionDTOs().stream()
+                .filter(tx -> tx.getRefId() != null)
+                .collect(Collectors.groupingBy(InvTransactionDTO::getRefId,
+                        Collectors.reducing(BigDecimal.ZERO,
+                                tx -> tx.getQuantity() == null ? BigDecimal.ZERO : tx.getQuantity(), BigDecimal::add)));
+        if (incomingByRefId.isEmpty()) return;
 
-        Optional<WmsRequestHeader> headerOpt = requestHeaderRepo.findByCompanyIdAndCode(context.getRequestContext().getCompanyId(), refCode);
-        if (headerOpt.isEmpty()) return;
-
-        WmsRequestHeader header = headerOpt.get();
-        List<WmsRequestLine> requestLines = requestLineRepo.findByCompanyIdAndHeaderId(context.getRequestContext().getCompanyId(), header.getId());
-
-        Map<Long, BigDecimal> totalReqQtyByItem = requestLines.stream()
-                .filter(l -> l.getItemId() != null)
-                .collect(Collectors.groupingBy(
-                        WmsRequestLine::getItemId,
-                        Collectors.reducing(BigDecimal.ZERO, WmsRequestLine::getReqQuantity, BigDecimal::add)
-                ));
-
-        Map<Long, BigDecimal> totalExecutedQtyByItem = requestLines.stream()
-                .filter(l -> l.getItemId() != null)
-                .collect(Collectors.groupingBy(
-                        WmsRequestLine::getItemId,
-                        Collectors.reducing(BigDecimal.ZERO, l -> l.getExecutedQuantity() != null ? l.getExecutedQuantity() : BigDecimal.ZERO, BigDecimal::add)
-                ));
-
-        for (InvTransactionDTO tx : context.getTransactionDTOs()) {
-            if (tx.getItemId() == null) continue;
-            BigDecimal reqQty = totalReqQtyByItem.getOrDefault(tx.getItemId(), BigDecimal.ZERO);
-            BigDecimal executed = totalExecutedQtyByItem.getOrDefault(tx.getItemId(), BigDecimal.ZERO);
-            BigDecimal newTotal = executed.add(tx.getQuantity());
-
-            if (reqQty.compareTo(BigDecimal.ZERO) > 0 && newTotal.compareTo(reqQty) > 0) {
-                throw new BusinessException(String.format("Quantity %s for item ID %s exceeds planned request quantity %s", newTotal, tx.getItemId(), reqQty));
+        List<WmsRequestLine> requestLines = requestLineRepo.findAllByCompanyIdAndIdIn(
+                context.getRequestContext().getCompanyId(), incomingByRefId.keySet());
+        if (requestLines.size() != incomingByRefId.size()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+        }
+        Map<Long, WmsRequestLine> lineById = requestLines.stream()
+                .collect(Collectors.toMap(WmsRequestLine::getId, line -> line));
+        for (Map.Entry<Long, BigDecimal> entry : incomingByRefId.entrySet()) {
+            WmsRequestLine line = lineById.get(entry.getKey());
+            BigDecimal executed = line.getExecutedQuantity() == null ? BigDecimal.ZERO : line.getExecutedQuantity();
+            BigDecimal requested = line.getReqQuantity() == null ? BigDecimal.ZERO : line.getReqQuantity();
+            if (entry.getValue().signum() <= 0 || executed.add(entry.getValue()).compareTo(requested) > 0) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_check_value_gr_quantity_exceed);
             }
         }
+        context.setAttribute(WmsPipelineContext.REQUEST_LINES_ATTRIBUTE, requestLines);
     }
 }

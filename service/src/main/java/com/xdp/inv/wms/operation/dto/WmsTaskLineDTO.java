@@ -10,10 +10,15 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "WMS Warehouse Execution Task Line Detail")
-public class WmsTaskDetailDTO {
+public class WmsTaskLineDTO {
 
     @Schema(description = "Line ID", example = "1002300100")
     private Long id;
+
+    private Long siteId;
+    private String siteCode;
+    private Long warehouseId;
+    private String warehouseCode;
 
     @Schema(description = "Parent Task ID", example = "1002300099")
     private Long taskId;
@@ -45,14 +50,11 @@ public class WmsTaskDetailDTO {
     @Schema(description = "Reference type (e.g. REQ-GR, GR, PO)", example = "REQ-GR")
     private String refType;
 
-    @Schema(description = "Reference document code", example = "REQ-GR-2026-0001")
-    private String refCode;
-
     @Schema(description = "Reference header code", example = "REQ-GR-2026-0001")
     private String refHeaderCode;
 
     @Schema(description = "Reference detail line ID", example = "1002300099")
-    private Long refLineId;
+    private Long refId;
 
     @Schema(description = "Line status (NEW, COMPLETED, CANCELLED)", example = "NEW")
     private String state;

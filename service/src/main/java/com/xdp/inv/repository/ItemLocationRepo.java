@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 @Repository
 public interface ItemLocationRepo extends JpaRepository<ItemLocation, Long> {
@@ -21,4 +22,9 @@ public interface ItemLocationRepo extends JpaRepository<ItemLocation, Long> {
     List<ItemLocation> findByCompanyIdAndLocationId(Long companyId, Long locationId);
     
     List<ItemLocation> findByCompanyIdAndWarehouseIdAndLocationIdIn(Long companyId, Long warehouseId, List<Long> locationIds);
+
+    List<ItemLocation> findAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+            Long companyId, Collection<Long> siteIds, Collection<Long> warehouseIds,
+            Collection<Long> locationIds, Collection<Long> itemIds
+    );
 }

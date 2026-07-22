@@ -23,7 +23,7 @@ public class WmsRequestTransitionService {
 
     @Transactional
     public WmsRequestHeader approve(RequestContext context, Long id) {
-        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+        WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
 
         WmsRequestWorkflowHandler handler = getHandler(header);
@@ -36,7 +36,7 @@ public class WmsRequestTransitionService {
 
     @Transactional
     public WmsRequestHeader reject(RequestContext context, Long id) {
-        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+        WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
 
         WmsRequestWorkflowHandler handler = getHandler(header);
@@ -49,7 +49,7 @@ public class WmsRequestTransitionService {
 
     @Transactional
     public WmsRequestHeader close(RequestContext context, Long id) {
-        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+        WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
 
         WmsRequestWorkflowHandler handler = getHandler(header);
@@ -64,6 +64,6 @@ public class WmsRequestTransitionService {
         return handlers.stream()
                 .filter(h -> h.supports(header))
                 .findFirst()
-                .orElseThrow(() -> new BusinessException(String.format("No transition handler found for request: %s (Type: %s, RefType: %s)", header.getCode(), header.getType(), header.getRefType())));
+                .orElseThrow(() -> new BusinessException(String.format("No transition handler found for request: %s (Type: %s)", header.getCode(), header.getType())));
     }
 }

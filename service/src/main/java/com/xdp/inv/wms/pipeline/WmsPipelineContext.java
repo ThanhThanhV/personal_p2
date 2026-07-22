@@ -13,6 +13,7 @@ import java.util.Map;
  * for Layer 3 (Planning), Layer 2 (Logistics/Allocation), and Layer 1 (Physical Stock).
  */
 public class WmsPipelineContext {
+    public static final String REQUEST_LINES_ATTRIBUTE = "wms.request.lines";
     private final RequestContext requestContext;
     private final InvHeaderDTO headerDTO;
     private final List<InvTransactionDTO> transactionDTOs;

@@ -15,14 +15,15 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
 
     Optional<WmsRequestHeader> findByCompanyIdAndId(Long cid, Long id);
 
+    Optional<WmsRequestHeader> findFirstByCompanyIdAndId(Long cid, Long id);
+
     Optional<WmsRequestHeader> findByCompanyIdAndCode(Long cid, String code);
 
     @Query("""
             SELECT r
             FROM WmsRequestHeader r
             WHERE r.companyId = :companyId
-              AND (:keyword IS NULL OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(r.refCode) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:keyword IS NULL OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%')))
               AND (:type IS NULL OR LOWER(r.type) = LOWER(:type))
               AND (:status IS NULL OR r.status = :status)
             """)

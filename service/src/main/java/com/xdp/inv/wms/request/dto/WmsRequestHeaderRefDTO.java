@@ -18,13 +18,7 @@ public class WmsRequestHeaderRefDTO {
     
     @Schema(description = "Document type (e.g. REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ, AUDIT)", example = "REQ-GR")
     private String type;
-    
-    @Schema(description = "Reference type (e.g. PO, SO, PRODUCTION, AUDIT)", example = "PO")
-    private String refType;
-    
-    @Schema(description = "Reference code (original PO/SO code)", example = "PO-2026-0001")
-    private String refCode;
-    
+
     @Schema(description = "Warehouse code", example = "WH-RAW-MAT")
     private String warehouseCode;
     

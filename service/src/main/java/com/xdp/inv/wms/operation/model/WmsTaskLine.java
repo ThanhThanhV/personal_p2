@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.WarehouseLocation;
-import com.xdp.inv.wms.operation.dto.WmsTaskDetailDTO;
+import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -33,7 +33,7 @@ import java.time.Instant;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class WmsTaskDetail extends PersistableEntity<Long> {
+public class WmsTaskLine extends PersistableEntity<Long> {
 
     @Id
     Long id;
@@ -42,6 +42,10 @@ public class WmsTaskDetail extends PersistableEntity<Long> {
     Long taskId;
 
     Long itemId;
+
+    Long siteId;
+
+    Long warehouseId;
 
     Long lotId;
 
@@ -63,30 +67,25 @@ public class WmsTaskDetail extends PersistableEntity<Long> {
     String refType;
 
     @Column(length = 50)
-    String refCode;
-
-    @Column(length = 50)
     String refHeaderCode;
 
-    Long refLineId;
+    Long refId;
 
     @Column(nullable = false, length = 20)
     String state; // NEW, COMPLETED, CANCELLED
 
-    @Column(length = 255)
-    String note;
+    @Column(columnDefinition = "TEXT")
+    String description;
 
-    public static WmsTaskDetail of(RequestContext context, Long taskId, WmsTaskDetailDTO dto, Item item, LotMaster lot, WarehouseLocation fromLoc, WarehouseLocation toLoc, String defaultRefType, String defaultRefCode) {
+    public static WmsTaskLine of(RequestContext context, Long taskId, WmsTaskLineDTO dto, Item item, LotMaster lot, WarehouseLocation fromLoc, WarehouseLocation toLoc) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
-        String rType = dto.getRefType() != null ? dto.getRefType() : defaultRefType;
-        String rCode = dto.getRefCode() != null ? dto.getRefCode() : defaultRefCode;
-        String rHeaderCode = dto.getRefHeaderCode() != null ? dto.getRefHeaderCode() : rCode;
-
-        return WmsTaskDetail.builder()
+        return WmsTaskLine.builder()
                 .id(dto.getId() != null ? dto.getId() : SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .taskId(taskId)
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
                 .itemId(item != null ? item.getId() : null)
                 .lotId(lot != null ? lot.getId() : null)
                 .fromLocationId(fromLoc != null ? fromLoc.getId() : null)
@@ -94,10 +93,9 @@ public class WmsTaskDetail extends PersistableEntity<Long> {
                 .quantity(dto.getQuantity() != null ? dto.getQuantity() : BigDecimal.ZERO)
                 .executedQuantity(BigDecimal.ZERO)
                 .unit(dto.getUnit())
-                .refType(rType)
-                .refCode(rCode)
-                .refHeaderCode(rHeaderCode)
-                .refLineId(dto.getRefLineId())
+                .refType(dto.getRefType())
+                .refHeaderCode(dto.getRefHeaderCode())
+                .refId(dto.getRefId())
                 .state(ApplicationConstants.WmsTaskState.NEW.getCode())
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)
@@ -108,14 +106,17 @@ public class WmsTaskDetail extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static WmsTaskDetail of(RequestContext context, Long taskId, InvTransactionDTO tx) {
+    public static WmsTaskLine of(RequestContext context, Long taskId, InvTransactionDTO tx,
+                                 ApplicationConstants.WmsRefType refType, String refHeaderCode) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
 
-        return WmsTaskDetail.builder()
+        return WmsTaskLine.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .taskId(taskId)
+                .siteId(tx.getSiteId())
+                .warehouseId(tx.getWarehouseId())
                 .itemId(tx.getItemId())
                 .lotId(tx.getLotId())
                 .fromLocationId(tx.getLocationId())
@@ -123,6 +124,9 @@ public class WmsTaskDetail extends PersistableEntity<Long> {
                 .quantity(tx.getQuantity() != null ? tx.getQuantity() : BigDecimal.ZERO)
                 .executedQuantity(BigDecimal.ZERO)
                 .unit(tx.getUnit())
+                .refType(refType.getCode())
+                .refHeaderCode(refHeaderCode)
+                .refId(tx.getId())
                 .state(ApplicationConstants.WmsTaskState.NEW.getCode())
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)

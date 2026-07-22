@@ -5,11 +5,13 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.core.annotation.Order;
 
 /**
  * Strategy/Handler implementation for managing WMS PUT_AWAY task workflows.
  */
 @Component
+@Order(100)
 @Slf4j
 public class PutAwayTaskWorkflowHandler extends AbstractWmsTaskWorkflowHandler {
 

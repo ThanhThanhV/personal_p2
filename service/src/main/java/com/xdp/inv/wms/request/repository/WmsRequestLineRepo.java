@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Collection;
 
 @Repository
 public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
@@ -19,6 +20,8 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
     List<WmsRequestLine> findByCompanyIdAndHeaderCode(@Param("cid") Long cid, @Param("headerCode") String headerCode);
 
     List<WmsRequestLine> findByCompanyIdAndHeaderId(Long cid, Long headerId);
+
+    List<WmsRequestLine> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
     @Modifying
     @Query("DELETE FROM WmsRequestLine l WHERE l.companyId = :cid AND l.headerCode = :requestCode")

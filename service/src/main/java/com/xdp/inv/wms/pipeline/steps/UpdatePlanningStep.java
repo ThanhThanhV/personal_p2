@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Pipeline Step (Layer 3 Update): Updates executed quantities on planning request lines
@@ -42,34 +43,17 @@ public class UpdatePlanningStep implements GRPipelineStep {
             return;
         }
 
-        String refCode = context.getHeaderDTO().getRefCode();
-        if (refCode == null) return;
-
-        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndCode(context.getRequestContext().getCompanyId(), refCode).orElse(null);
-        if (header == null) return;
-
-        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndHeaderId(context.getRequestContext().getCompanyId(), header.getId());
-        if (lines.isEmpty()) return;
-
-        boolean allCompleted = true;
-        for (WmsRequestLine line : lines) {
-            for (InvTransactionDTO tx : context.getTransactionDTOs()) {
-                if (line.getItemId() != null && line.getItemId().equals(tx.getItemId())) {
-                    BigDecimal executed = line.getExecutedQuantity() != null ? line.getExecutedQuantity() : BigDecimal.ZERO;
-                    line.setExecutedQuantity(executed.add(tx.getQuantity()));
-                }
-            }
-            if (line.getExecutedQuantity().compareTo(line.getReqQuantity()) < 0) {
-                allCompleted = false;
-            }
-        }
-
+        Object value = context.getAttribute(WmsPipelineContext.REQUEST_LINES_ATTRIBUTE);
+        if (!(value instanceof List<?> rawLines) || rawLines.isEmpty()) return;
+        List<WmsRequestLine> lines = rawLines.stream().map(WmsRequestLine.class::cast).toList();
+        Map<Long, BigDecimal> incomingByRefId = context.getTransactionDTOs().stream()
+                .filter(tx -> tx.getRefId() != null)
+                .collect(java.util.stream.Collectors.groupingBy(InvTransactionDTO::getRefId,
+                        java.util.stream.Collectors.reducing(BigDecimal.ZERO,
+                                tx -> tx.getQuantity() == null ? BigDecimal.ZERO : tx.getQuantity(), BigDecimal::add)));
+        lines.forEach(line -> line.setExecutedQuantity(
+                (line.getExecutedQuantity() == null ? BigDecimal.ZERO : line.getExecutedQuantity())
+                        .add(incomingByRefId.getOrDefault(line.getId(), BigDecimal.ZERO))));
         requestLineRepo.saveAll(lines);
-
-        if (allCompleted) {
-            header.setStatus(ApplicationConstants.STATUS_APPROVED);
-            requestHeaderRepo.save(header);
-            log.info("Request Header {} fully executed and completed.", header.getCode());
-        }
     }
 }

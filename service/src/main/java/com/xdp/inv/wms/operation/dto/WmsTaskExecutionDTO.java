@@ -12,8 +12,8 @@ import java.math.BigDecimal;
 @Schema(description = "WMS Warehouse Task Line Execution Confirmation Request")
 public class WmsTaskExecutionDTO {
 
-    @Schema(description = "WMS Task Detail Line ID", example = "1002300100", required = true)
-    private Long taskDetailId;
+    @Schema(description = "WMS Task Line Line ID", example = "1002300100", required = true)
+    private Long taskLineId;
 
     @Schema(description = "Actual location scanned/used by operator", example = "LOC-ZONE-A-RACK-01-BIN-03", required = true)
     private String actualLocationCode;

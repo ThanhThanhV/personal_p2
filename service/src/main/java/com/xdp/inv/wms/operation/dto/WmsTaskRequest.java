@@ -18,8 +18,8 @@ public class WmsTaskRequest {
     @Schema(description = "Task Header DTO")
     WmsTaskDTO header;
 
-    @Schema(description = "Task Detail Line DTOs")
-    List<WmsTaskDetailDTO> details;
+    @Schema(description = "Task Line Line DTOs")
+    List<WmsTaskLineDTO> lines;
 
     @Schema(description = "List of line IDs to delete during update")
     @Builder.Default

@@ -115,11 +115,10 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã chứng từ Header gốc (PO Header code)")
     String refHeaderCode;
 
-    @Schema(description = "Mã dòng chứng từ gốc (PO Line code)")
-    String refCode;
+    String refType;
 
     @Schema(description = "ID dòng chứng từ gốc (PO line / SO line)")
-    Long refLineId;
+    Long refId;
 
     @Schema(description = "Ghi chú dòng")
     String description;

@@ -263,7 +263,7 @@ public class WmsTaskController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get execution task details")
+    @Operation(summary = "Get execution task lines")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getDetails(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,

@@ -1,23 +1,27 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
+import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.WmsTask;
-import com.xdp.inv.wms.operation.model.WmsTaskDetail;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
-import com.xdp.inv.wms.operation.repository.WmsTaskDetailRepo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * Strategy/Handler implementation for processing WMS PUT_AWAY tasks.
@@ -39,19 +43,16 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     private ItemRepo itemRepo;
 
     @Autowired
-    private WarehouseRepo warehouseRepo;
-
-    @Autowired
     private LotMasterRepo lotMasterRepo;
 
     @Autowired
     private InvHeaderService invHeaderService;
 
     @Autowired
-    private WmsTaskDetailRepo taskDetailRepo;
+    private WmsTaskLineRepo taskLineRepo;
 
     @Autowired
-    private com.xdp.inv.wms.request.repository.WmsRequestLineRepo requestLineRepo;
+    private WmsTaskRepo taskRepo;
 
     @Override
     public boolean supports(WmsTask task) {
@@ -59,7 +60,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     }
 
     @Override
-    protected void validateLineCustom(RequestContext context, WmsTask task, WmsTaskDetail detail,
+    protected void validateLineCustom(RequestContext context, WmsTask task, WmsTaskLine detail,
                                       WmsTaskExecutionDTO execution, Map<String, WarehouseLocation> locMap) {
         log.info("Validating Put Away custom rules for task detail line: {}", detail.getId());
 
@@ -67,80 +68,71 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         if (execution.getActualQuantity().compareTo(detail.getQuantity()) > 0) {
             throw new com.xdp.lib.exceptions.BusinessException(ApplicationConstants.ValidationCode.transaction_validate_check_value_gr_quantity_exceed);
         }
+    }
 
-        // 2. Kiểm tra lũy kế N:N theo tham chiếu từng dòng chi tiết: tính tổng số lượng cất ở các tác vụ trạng thái 1 (Đã duyệt) & 2 (Chờ duyệt)
-        String lineRefType = detail.getRefType() != null ? detail.getRefType() : task.getRefType();
-        String lineRefHeaderCode = detail.getRefHeaderCode() != null ? detail.getRefHeaderCode() : (detail.getRefCode() != null ? detail.getRefCode() : task.getRefCode());
-        Long lineRefLineId = detail.getRefLineId();
+    @Autowired
+    private ItemLocationCalculationProcessor itemLocationCalculationProcessor;
 
-        if (lineRefType != null && lineRefHeaderCode != null && detail.getItemId() != null) {
-            BigDecimal targetQty = null;
-
-            if (lineRefLineId != null) {
-                if (ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(lineRefType) ||
-                    ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(lineRefType)) {
-                    targetQty = requestLineRepo.findById(lineRefLineId)
-                            .map(l -> l.getReqQuantity() != null ? l.getReqQuantity() : BigDecimal.ZERO)
-                            .orElse(null);
-                } else if (ApplicationConstants.WmsRefType.GR.getCode().equalsIgnoreCase(lineRefType)) {
-                    targetQty = invTransactionRepo.findById(lineRefLineId)
-                            .map(t -> t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO)
-                            .orElse(null);
-                }
+    @Override
+    public void preProcess(RequestContext context, WmsTask task, List<WmsTaskLine> lines,
+                           List<WmsTaskExecutionDTO> executions) {
+        Map<Long, WmsTaskLine> lineById = lines.stream()
+                .collect(java.util.stream.Collectors.toMap(WmsTaskLine::getId, line -> line));
+        Map<Long, BigDecimal> incomingByRefId = new HashMap<>();
+        for (WmsTaskExecutionDTO execution : executions) {
+            WmsTaskLine line = lineById.get(execution.getTaskLineId());
+            if (line == null || line.getRefId() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
             }
+            incomingByRefId.merge(line.getRefId(), execution.getActualQuantity(), BigDecimal::add);
+        }
 
-            if (targetQty == null) {
-                if (ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(lineRefType) ||
-                    ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(lineRefType)) {
-                    List<com.xdp.inv.wms.request.model.WmsRequestLine> reqLines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), lineRefHeaderCode);
-                    if (!org.springframework.util.CollectionUtils.isEmpty(reqLines)) {
-                        targetQty = reqLines.stream()
-                                .filter(l -> Objects.equals(l.getItemId(), detail.getItemId()))
-                                .map(l -> l.getReqQuantity() != null ? l.getReqQuantity() : BigDecimal.ZERO)
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
-                    }
-                } else if (ApplicationConstants.WmsRefType.GR.getCode().equalsIgnoreCase(lineRefType)) {
-                    InvHeader grHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), lineRefHeaderCode).orElse(null);
-                    if (grHeader != null) {
-                        try (java.util.stream.Stream<InvTransaction> grTxStream = invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), grHeader.getId())) {
-                            targetQty = grTxStream
-                                    .filter(t -> Objects.equals(t.getItemId(), detail.getItemId()))
-                                    .map(t -> t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO)
-                                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-                        }
-                    }
-                }
-            }
+        List<InvTransaction> sourceLines = invTransactionRepo.findAllByCompanyIdAndIdIn(
+                context.getCompanyId(), incomingByRefId.keySet());
+        Map<Long, InvTransaction> sourceById = sourceLines.stream()
+                .collect(java.util.stream.Collectors.toMap(InvTransaction::getId, source -> source));
+        if (sourceById.size() != incomingByRefId.size()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+        }
 
-            if (targetQty != null && targetQty.compareTo(BigDecimal.ZERO) > 0) {
-                List<WmsTaskDetail> activeTaskDetails = taskDetailRepo.findActiveTaskDetailsByRefLine(
-                        context.getCompanyId(), lineRefLineId, lineRefHeaderCode, detail.getItemId(), task.getId()
-                );
+        List<WmsTaskLine> referencedLines = taskLineRepo.findByCompanyIdAndRefIdIn(
+                context.getCompanyId(), incomingByRefId.keySet());
+        Set<Long> relatedTaskIds = referencedLines.stream().map(WmsTaskLine::getTaskId)
+                .filter(id -> !Objects.equals(id, task.getId())).collect(Collectors.toSet());
+        Map<Long, WmsTask> relatedTasks = relatedTaskIds.isEmpty() ? Map.of() : taskRepo.findAllById(relatedTaskIds).stream()
+                .filter(related -> Objects.equals(context.getCompanyId(), related.getCompanyId()))
+                .collect(Collectors.toMap(WmsTask::getId, related -> related));
+        Map<Long, BigDecimal> reservedByRefId = new HashMap<>();
+        for (WmsTaskLine referenced : referencedLines) {
+            if (Objects.equals(referenced.getTaskId(), task.getId())) continue;
+            WmsTask related = relatedTasks.get(referenced.getTaskId());
+            if (related == null
+                    || ApplicationConstants.STATUS_REJECTED.equals(related.getStatus())
+                    || ApplicationConstants.STATUS_CANCELLED.equals(related.getStatus())) continue;
+            BigDecimal quantity = referenced.getExecutedQuantity() != null
+                    && referenced.getExecutedQuantity().signum() > 0
+                    ? referenced.getExecutedQuantity() : referenced.getQuantity();
+            reservedByRefId.merge(referenced.getRefId(), quantity, BigDecimal::add);
+        }
 
-                BigDecimal existingQty = activeTaskDetails.stream()
-                        .map(d -> d.getExecutedQuantity() != null && d.getExecutedQuantity().compareTo(BigDecimal.ZERO) > 0 ? d.getExecutedQuantity() : d.getQuantity())
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-                BigDecimal accumulatedQty = existingQty.add(execution.getActualQuantity());
-                if (accumulatedQty.compareTo(targetQty) > 0) {
-                    log.error("Accumulated put-away quantity {} exceeds target requested quantity {} for item {} on ref {} line {}", accumulatedQty, targetQty, detail.getItemId(), lineRefHeaderCode, lineRefLineId);
-                    throw new com.xdp.lib.exceptions.BusinessException(ApplicationConstants.ValidationCode.transaction_validate_check_value_gr_quantity_exceed);
-                }
+        for (Map.Entry<Long, BigDecimal> entry : incomingByRefId.entrySet()) {
+            BigDecimal sourceQuantity = sourceById.get(entry.getKey()).getQuantity();
+            BigDecimal total = reservedByRefId.getOrDefault(entry.getKey(), BigDecimal.ZERO).add(entry.getValue());
+            if (sourceQuantity == null || total.compareTo(sourceQuantity) > 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.transaction_validate_check_value_gr_quantity_exceed);
             }
         }
     }
 
-    @Autowired
-    private com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor itemLocationCalculationProcessor;
-
     @Override
-    public void postProcess(RequestContext context, WmsTask task, List<WmsTaskDetail> completedDetails) {
+    public void postProcess(RequestContext context, WmsTask task, List<WmsTaskLine> completedDetails) {
         log.info("Executing post-process for PUT_AWAY task: {}", task.getCode());
         itemLocationCalculationProcessor.processTaskLocationStock(context, task, completedDetails);
         createLocationTransferVoucher(context, task, completedDetails);
     }
 
-    private void createLocationTransferVoucher(RequestContext context, WmsTask task, List<WmsTaskDetail> completedDetails) {
+    private void createLocationTransferVoucher(RequestContext context, WmsTask task, List<WmsTaskLine> completedDetails) {
         if (org.springframework.util.CollectionUtils.isEmpty(completedDetails)) return;
 
         Instant now = Instant.now();
@@ -166,13 +158,9 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
 
         invHeaderRepo.save(header);
 
-        Warehouse wh = task.getWarehouseId() != null ? warehouseRepo.findById(task.getWarehouseId()).orElse(null) : null;
-        Long siteId = wh != null ? wh.getSiteId() : 0L;
-        Long whId = wh != null ? wh.getId() : 0L;
-
-        java.util.Set<Long> itemIds = completedDetails.stream().map(WmsTaskDetail::getItemId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
-        java.util.Set<Long> locIds = completedDetails.stream().flatMap(d -> java.util.stream.Stream.of(d.getFromLocationId(), d.getToLocationId())).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
-        java.util.Set<Long> lotIds = completedDetails.stream().map(WmsTaskDetail::getLotId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Set<Long> itemIds = completedDetails.stream().map(WmsTaskLine::getItemId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Set<Long> locIds = completedDetails.stream().flatMap(d -> java.util.stream.Stream.of(d.getFromLocationId(), d.getToLocationId())).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Set<Long> lotIds = completedDetails.stream().map(WmsTaskLine::getLotId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
 
         Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllById(itemIds).stream().collect(java.util.stream.Collectors.toMap(Item::getId, f -> f, (a, b) -> a));
         Map<Long, WarehouseLocation> locMap = locIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllById(locIds).stream().collect(java.util.stream.Collectors.toMap(WarehouseLocation::getId, f -> f, (a, b) -> a));
@@ -181,7 +169,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         List<InvTransaction> transactions = new ArrayList<>();
         List<LotTransaction> lotTransactions = new ArrayList<>();
 
-        for (WmsTaskDetail dtl : completedDetails) {
+        for (WmsTaskLine dtl : completedDetails) {
             if (dtl.getExecutedQuantity().compareTo(BigDecimal.ZERO) <= 0) continue;
 
             Item item = dtl.getItemId() != null ? itemMap.get(dtl.getItemId()) : null;
@@ -191,6 +179,8 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
 
             Long itemId = item != null ? item.getId() : 0L;
             Long lotId = lot != null ? lot.getId() : null;
+            Long siteId = dtl.getSiteId() != null ? dtl.getSiteId() : 0L;
+            Long whId = dtl.getWarehouseId() != null ? dtl.getWarehouseId() : 0L;
 
             InvTransaction tx = InvTransaction.builder()
                     .id(SnowflakeId.getInstance().nextId())

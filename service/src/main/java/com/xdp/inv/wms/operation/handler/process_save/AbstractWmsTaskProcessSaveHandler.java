@@ -8,7 +8,7 @@ import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.WmsTask;
-import com.xdp.inv.wms.operation.model.WmsTaskDetail;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -17,8 +17,12 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Abstract Base Class for WMS logistics task validation and execution strategy handlers.
@@ -36,7 +40,7 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
     protected SiteRepo siteRepo;
 
     @Override
-    public void validate(RequestContext context, WmsTask task, List<WmsTaskDetail> details, List<WmsTaskExecutionDTO> executions) {
+    public void validate(RequestContext context, WmsTask task, List<WmsTaskLine> details, List<WmsTaskExecutionDTO> executions) {
         if (task == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
         }
@@ -44,16 +48,11 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
             throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
         }
 
-        Warehouse taskWarehouse = task.getWarehouseId() != null ?
-                warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), task.getWarehouseId()).orElse(null) : null;
-        Long siteId = task.getSiteId() != null ? task.getSiteId() : (taskWarehouse != null ? taskWarehouse.getSiteId() : null);
-        Site taskSite = siteId != null ? siteRepo.findByCompanyIdAndId(context.getCompanyId(), siteId).orElse(null) : null;
-
         // Pass 1: Pre-index details by ID for O(1) lookups
-        Map<Long, WmsTaskDetail> detailMap = ObjectUtils.isEmpty(details) ? Map.of() :
+        Map<Long, WmsTaskLine> detailMap = ObjectUtils.isEmpty(details) ? Map.of() :
                 details.stream()
                         .filter(d -> d.getId() != null)
-                        .collect(Collectors.toMap(WmsTaskDetail::getId, f -> f, (a, b) -> a));
+                        .collect(Collectors.toMap(WmsTaskLine::getId, f -> f, (a, b) -> a));
 
         // Pass 2: Collect Location Codes & Batch Load into Map via Stream
         Set<String> locCodes = executions.stream()
@@ -65,17 +64,39 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
         if (locCodes.isEmpty()) {
             locMap = Map.of();
         } else {
-            try (java.util.stream.Stream<WarehouseLocation> stream = warehouseLocationRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), locCodes)) {
+            try (Stream<WarehouseLocation> stream = warehouseLocationRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), locCodes)) {
                 locMap = stream.collect(Collectors.toMap(WarehouseLocation::getCode, f -> f, (a, b) -> a));
             }
         }
 
+        Set<Long> warehouseIds = detailMap.values().stream()
+                .map(WmsTaskLine::getWarehouseId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Warehouse> warehouseMap = warehouseIds.isEmpty() ? Map.of()
+                : warehouseRepo.findAllById(warehouseIds).stream()
+                .filter(warehouse -> Objects.equals(context.getCompanyId(), warehouse.getCompanyId()))
+                .collect(Collectors.toMap(Warehouse::getId, warehouse -> warehouse));
+        Set<Long> siteIds = detailMap.values().stream()
+                .map(WmsTaskLine::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        warehouseMap.values().stream().map(Warehouse::getSiteId)
+                .filter(Objects::nonNull).forEach(siteIds::add);
+        Map<Long, Site> siteMap = siteIds.isEmpty() ? Map.of()
+                : siteRepo.findAllById(siteIds).stream()
+                .filter(site -> Objects.equals(context.getCompanyId(), site.getCompanyId()))
+                .collect(Collectors.toMap(Site::getId, site -> site));
+
         // Pass 3: Line by line validation with O(1) map lookups
         for (WmsTaskExecutionDTO exec : executions) {
-            WmsTaskDetail dtl = detailMap.get(exec.getTaskDetailId());
+            WmsTaskLine dtl = detailMap.get(exec.getTaskLineId());
             if (dtl == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
             }
+
+            Warehouse taskWarehouse = dtl.getWarehouseId() != null
+                    ? warehouseMap.get(dtl.getWarehouseId()) : null;
+            Long siteId = dtl.getSiteId() != null ? dtl.getSiteId()
+                    : (taskWarehouse != null ? taskWarehouse.getSiteId() : null);
+            Site taskSite = siteId != null
+                    ? siteMap.get(siteId) : null;
 
             if (exec.getActualQuantity() == null || exec.getActualQuantity().compareTo(BigDecimal.ZERO) < 0) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_check_value_lot_quantity_negative);
@@ -93,8 +114,8 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
                 }
 
                 // 2. Kiểm tra vị trí kho có thuộc đúng Kho quản lý của tác vụ không
-                if (task.getWarehouseId() != null && loc.getWarehouseId() != null
-                        && !Objects.equals(task.getWarehouseId(), loc.getWarehouseId())) {
+                if (dtl.getWarehouseId() != null && loc.getWarehouseId() != null
+                        && !Objects.equals(dtl.getWarehouseId(), loc.getWarehouseId())) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
                 }
 
@@ -111,22 +132,29 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
                         if (!maxTypeEnum.allowType(locTypeEnum)) {
                             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_type_exceeding_level);
                         }
-                    } catch (IllegalArgumentException ignored) {}
+                    } catch (IllegalArgumentException ignored) {
+                    }
                 }
             }
 
             // Custom line-by-line validation delegated to concrete subclasses
             validateLineCustom(context, task, dtl, exec, locMap);
         }
+        validateBatchCustom(context, task, details, executions, detailMap);
     }
 
-    protected void validateLineCustom(RequestContext context, WmsTask task, WmsTaskDetail detail,
+    protected void validateLineCustom(RequestContext context, WmsTask task, WmsTaskLine detail,
                                       WmsTaskExecutionDTO execution, Map<String, WarehouseLocation> locMap) {
         // Overridable by subclasses
     }
 
+    protected void validateBatchCustom(RequestContext context, WmsTask task, List<WmsTaskLine> lines,
+                                       List<WmsTaskExecutionDTO> executions, Map<Long, WmsTaskLine> lineMap) {
+        // Overridable by subclasses. All repository/API reads must be batch reads here.
+    }
+
     @Override
-    public void preProcess(RequestContext context, WmsTask task, List<WmsTaskDetail> details, List<WmsTaskExecutionDTO> executions) {
+    public void preProcess(RequestContext context, WmsTask task, List<WmsTaskLine> details, List<WmsTaskExecutionDTO> executions) {
         // Overridable by subclasses
     }
 }
