@@ -38,6 +38,7 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -114,7 +115,11 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
-        integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        try {
+            integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        } catch (Exception e) {
+            log.error("---> BaseSyncHandler.syncErpGL() ---> Error syncing ERP GL: {}", e.getMessage(), e);
+        }
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
@@ -125,7 +130,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
 
         header.setId(SnowflakeId.getInstance().nextId());
         header.setCode(isKeepCode ? header.getCode() : generateCode(context, header));
-        header.setDocumentNo(generateDocumentNo(context));
+        header.setDocumentNo(generateDocumentNo(context, header.getTransDate()));
         header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
         header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? BigDecimal.ONE : header.getExchangeRate());
         header.setNew(true);
@@ -227,20 +232,22 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     private String generateCode(RequestContext context, InvHeaderDTO dto) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 null,
-                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType()),
+                dto.getTransDate()
         );
     }
 
-    private String generateDocumentNo(RequestContext context) {
-        return supportService.generateCode(
+    private String generateDocumentNo(RequestContext context, Instant transDate) {
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 "document_no",
-                null
+                null,
+                transDate
         );
     }
 

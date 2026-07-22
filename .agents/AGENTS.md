@@ -119,6 +119,8 @@ Mọi biến động kho đều được tính toán lại khi chứng từ đư
     *   Tự động phân tích và tải trước (resolve) thông tin của cả vị trí nguồn (`locationCode`) và vị trí đích (`toLocationCode` lấy từ trường `data` hoặc `lotTransactionTransferDTO`).
     *   Tự động nhân bản và sinh ra cặp giao dịch tương ứng: giao dịch nguồn (`srcTransaction` với `refType = SOURCE`) và giao dịch đích (`targetTransaction` với `refType = TARGET`) liên kết qua một `transferCode` (refCode) duy nhất.
     *   Xác thực số lượng lớn hơn 0 và kiểm tra số lô ở vị trí nguồn phải đủ lượng khả dụng trước khi tạo phiếu.
+    *   **Quy tắc xử lý nguồn (Source Resolution)**: Ưu tiên xử lý từ `lotCode`/`lotId` trước (từ `LotMaster` suy ra đủ `item`, `site`, `warehouse`, `location`). Trường hợp không truyền `lot`, hệ thống sẽ tự động tìm kiếm lô phù hợp dựa trên bộ tham số `item`, `site`, `warehouse`, `location`.
+    *   **Hạch toán Kế toán (Transfer Accounting)**: Tạo 2 dòng `inv_accounting` tương ứng: dòng Nợ (DEBIT - Nhập kho) mang `lot_transaction_id` của lô giao dịch Đích (`targetRow`), và dòng Có (CREDIT - Xuất kho) mang `lot_transaction_id` của lô giao dịch Nguồn (`sourceRow`).
 
 ### D. Kiểm kê & Điều chỉnh (Adjustment - `AdjustCalculationHandler`)
 *   Xử lý chênh lệch kiểm kê:
@@ -159,7 +161,8 @@ Hệ thống cung cấp cơ chế di chuyển/sửa lỗi dữ liệu cho các p
 Hệ thống liên kết chặt chẽ với các dịch vụ khác thông qua cơ chế Event-Driven sử dụng Kafka:
 *   **Đầu vào (Consumers)**: Lắng nghe các topics đồng bộ từ PO, SO, Invoice, GL (ví dụ topic: `scm-inv-service-sync-po-test`, `scm-inv-service-sync-so-test`...).
     *   Khi có sự kiện đồng bộ chứng từ kho mới, `SyncTransactionService` sẽ tìm `SyncHandler` tương ứng (như `GrSyncHandler`, `GiSyncHandler`) để lưu trữ phiếu kho tạm thời và thực hiện tự động duyệt/tính toán kho nếu cấu hình `syncAuto = true`.
-*   **Đầu ra (Publishers)**: Sau khi phiếu kho hạch toán thành công, hệ thống đẩy thông tin hoạch toán kế toán (`InvAccounting`) và đối tượng chiều phân tích (`CoElement`) sang General Ledger (GL - Sổ cái) thông qua Kafka để ghi nhận bút toán tự động.
+*   **Đầu ra (Publishers - IntegrationService)**: Sau khi phiếu kho hạch toán thành công, hệ thống đẩy thông tin hạch toán kế toán (`InvAccounting`) và đối tượng chiều phân tích (`CoElement`) sang General Ledger (GL - Sổ cái) thông qua Kafka để ghi nhận bút toán tự động.
+    *   *Ràng buộc Quản lý Giá (PRICE Site)*: Chỉ đẩy các bản ghi hạch toán thuộc các Nhà máy (Site) có cấu hình loại quản lý giá (`PRICE`). Đối với giao dịch Điều chuyển (`TRN`), hệ thống kiểm tra bắt buộc **CẢ 2 SITE (Site Nguồn & Site Đích)** của cặp giao dịch phải đều là loại quản lý giá thì mới đẩy cả cặp bút toán Nợ/Có sang GL; nếu 1 trong 2 site không quản lý giá thì toàn bộ cặp bút toán đó sẽ không được đẩy sang GL.
 *   **Vòng lặp quét mã vạch và xử lý sự kiện (Real-time Barcode Scan Event Loop)**:
     *   Sử dụng API `/scan-event` và WebSocket (`/topic/scan-events/*`) để tiếp nhận và phát trực tiếp các sự kiện quét mã vạch (như quét thêm dòng hàng hóa `ADD_ROW_ITEM`) từ máy quét PDA cầm tay của thủ kho.
     *   Tích hợp bộ nhớ đệm phân tán Redis (`RedissonClient`) để lưu tạm các sự kiện quét đang chờ xử lý (`NEW`) với TTL 30 phút, tối ưu hóa tốc độ phản hồi và giảm tải cho PostgreSQL.

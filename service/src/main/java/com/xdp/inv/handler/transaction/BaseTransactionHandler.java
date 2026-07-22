@@ -6,6 +6,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
@@ -13,6 +14,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.SiteClient;
@@ -355,11 +357,12 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     }
 
     public String generateCode(RequestContext context, InvHeader entity) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_transaction,
                 null,
-                Map.of("INV_HEADER", entity.getCode())
+                Map.of("INV_HEADER", entity.getCode()),
+                entity.getTransDate()
         );
     }
 

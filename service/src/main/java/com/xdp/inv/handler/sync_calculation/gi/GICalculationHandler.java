@@ -482,7 +482,7 @@ public class GICalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSync,
+            boolean isSourceOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -638,7 +638,7 @@ public class GICalculationHandler
                         listLotMasterDTO,
                         header,
                         itemWarehouseKey,
-                        isSync,
+                        isSourceOther,
                         processLotHistories,
                         pricingMethodItemByMap,
                         updateLotMasterDTOByMap
@@ -672,7 +672,7 @@ public class GICalculationHandler
                         MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
             }
 
-            if (!isSync) {
+            if (!isSourceOther) {
                 itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
             }
         });
@@ -819,9 +819,9 @@ public class GICalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSync
+            boolean isSourceOther
     ) {
-        if (isSync) {
+        if (isSourceOther) {
             // Luu du lieu Giao dich
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 
