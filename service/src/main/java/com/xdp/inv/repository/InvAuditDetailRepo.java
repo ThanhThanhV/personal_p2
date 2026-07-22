@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.ItemAuditDetail;
+import com.xdp.inv.mobile.dto.response.ItemAuditDetailMobileResponse;
 import com.xdp.inv.model.InvAuditDetail;
 import com.xdp.inv.model.LotMaster;
 import org.springframework.data.domain.Page;
@@ -151,5 +152,59 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
     List<LotMaster> getLotIdsAudit(@Param("companyId") Long companyId,
                                    @Param("auditId") Long auditId,
                                    @Param("lots") Set<Long> lots);
+
+    @Query("""
+        SELECT detail.id          AS id,
+               detail.state       AS state,
+               lot.code           AS lotCode,
+               item.name          AS itemName,
+               detail.discrepancy AS discrepancy
+          FROM InvAuditDetail detail
+          INNER JOIN Item item
+                  ON detail.itemId = item.id
+          LEFT JOIN LotMaster lot
+                 ON detail.lotId = lot.id
+         WHERE detail.companyId = :companyId
+           AND detail.auditId = :auditId
+           AND (
+                :lotCode = '#'
+                OR lot.code LIKE CONCAT('%', :lotCode, '%')
+           )
+         ORDER BY item.code
+        """)
+    Stream<ItemAuditDetailMobileResponse> getByListMobile(
+            @Param("companyId") Long companyId,
+            @Param("auditId") Long auditId,
+            @Param("lotCode") String lotCode
+    );
+
+    @Query("""
+        SELECT detail.id              AS id,
+               detail.status          AS status,
+               detail.available       AS available,
+               detail.totalAmount     AS totalAmount,
+               lot.code               AS lotCode,
+               detail.unitCost        AS unitCost,
+               detail.unit            AS unit,
+               item.name              AS itemName
+          FROM InvAuditDetail detail
+          INNER JOIN Item item
+                  ON detail.itemId = item.id
+          LEFT JOIN LotMaster lot
+                 ON detail.lotId = lot.id
+         WHERE detail.companyId = :companyId
+           AND detail.auditId = :auditId
+           AND (
+                :lotCode = '#'
+                OR lot.code LIKE CONCAT('%', :lotCode, '%')
+           )
+      ORDER BY item.code
+        """)
+    Page<ItemAuditDetailMobileResponse> getBySearchMobile(
+            @Param("companyId") Long companyId,
+            @Param("auditId") Long auditId,
+            @Param("lotCode") String lotCode,
+            Pageable pageable
+    );
 
 }
