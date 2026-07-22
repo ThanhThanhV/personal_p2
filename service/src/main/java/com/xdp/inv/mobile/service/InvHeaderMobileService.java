@@ -155,10 +155,10 @@ public class InvHeaderMobileService {
     }
 
     @Transactional(readOnly = true)
-    public InvHeaderMobileResponse getById(RequestContext context, Long id) {
-        InvHeader header = repo.getByIdMobile(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException("Header not found"));
-        return InvHeaderMobileResponse.of(header);
+    public InvHeaderDTO getById(RequestContext context, Long id) {
+        return repo.getById(context.getCompanyId(), id)
+                .map(this::enrichWorkflowConfig)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeaderDTO.class, id));
     }
 
     @Transactional
@@ -520,6 +520,14 @@ public class InvHeaderMobileService {
         }
 
         return !isCancelDocument;
+    }
+
+    private InvHeaderDTO enrichWorkflowConfig(InvHeaderDTO dto) {
+        if (dto == null) {
+            return null;
+        }
+        dto.buildConfigWorkflow();
+        return dto;
     }
 
 }

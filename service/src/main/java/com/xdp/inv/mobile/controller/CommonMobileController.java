@@ -64,7 +64,7 @@ public class CommonMobileController {
         }
     }
 
-    @PostMapping("/search")
+    @PostMapping("/lot/search")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
