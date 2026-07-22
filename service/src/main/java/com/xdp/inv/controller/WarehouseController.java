@@ -326,6 +326,22 @@ public class WarehouseController {
         }
     }
 
+    @PostMapping("/search-by-role")
+    @Operation(summary = "Search warehouses by site codes with role-based permission filter (paging)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchBySiteCodesWithRole(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody WarehouseSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.searchBySiteCodesWithRole(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/by-user")
     @Operation(summary = "Get warehouses belonging to sites where current user is admin or member")
     @ActionMapping(action = ApplicationPermission.VIEW)
