@@ -141,6 +141,7 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public Page<LotMasterResponse> search(RequestContext context, LotSearch search, Pageable pageable) {
+        search.normalize();
         if (ObjectUtils.isNotEmpty(search.getSiteCode()) && !"#".equals(search.getSiteCode())) {
             search.setSiteCodes(Set.of(search.getSiteCode()));
         }

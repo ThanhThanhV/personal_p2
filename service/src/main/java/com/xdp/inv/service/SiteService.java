@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.BaseResponse;
+import com.xdp.inv.mobile.dto.response.SiteMobileResponse;
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
@@ -261,6 +262,17 @@ public class SiteService {
     @Transactional(readOnly = true)
     public Page<Site> siteSearch(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SiteMobileResponse> siteMobileSearch(RequestContext context, BasicSearch search, Pageable pageable) {
+        return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable)
+                .map(site -> new SiteMobileResponse(
+                        site.getId(),
+                        site.getCode(),
+                        site.getName(),
+                        site.getAddress()
+                ));
     }
 
     /*@Transactional(readOnly = true)

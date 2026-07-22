@@ -69,6 +69,17 @@ public class LotSearch extends BasicSearch {
     @Builder.Default
     BigDecimal toUnitCost = BigDecimal.valueOf(-1);
 
+    // filter mobile
+    @Builder.Default
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
+    Integer status = DEFAULT_INT;
+
+    Long siteId;
+
+    Long warehouseId;
+
+    String itemCode;
+
     public String getCode() {
         if (code == null || code.isEmpty()) {
             return DEFAULT_STRING;
@@ -126,4 +137,15 @@ public class LotSearch extends BasicSearch {
         this.toUnitCost = toUnitCost == null ? BigDecimal.valueOf(-1) : toUnitCost;
     }
 
+    public void normalize(){
+        if (this.siteId != null){
+            this.siteIds.add(this.siteId);
+        }
+        if (this.warehouseId != null){
+            this.warehouseIds.add(this.warehouseId);
+        }
+        if (this.itemCode != null){
+            this.itemCodes.add(this.itemCode);
+        }
+    }
 }
