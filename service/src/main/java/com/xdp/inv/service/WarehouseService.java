@@ -601,14 +601,37 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<WarehouseDTO> getWarehouseByUser(RequestContext context) {
-        Set<Long> allowedSiteIds = involveService.findAllowedSiteIdsByUid(context);
-        if (ObjectUtils.isEmpty(allowedSiteIds)) return Collections.emptyList();
-        try (Stream<WarehouseDTO> stream = repo.getBySiteIds(context.getCompanyId(), allowedSiteIds)) {
-            List<WarehouseDTO> list = stream.toList();
-            fillSiteNames(context, list);
-            return list;
+    public Page<Warehouse> searchBySiteCodesWithRole(RequestContext context, WarehouseSearch search, Pageable pageable) {
+        Set<String> siteCodes = search.resolveSiteCodes();
+        if (ObjectUtils.isEmpty(siteCodes)) {
+            siteCodes = Set.of("#"); // lấy tất cả site nếu không truyền
         }
+        return repo.searchBySiteCodesWithRole(
+                context.getCompanyId(),
+                context.getRequester(),
+                siteCodes,
+                search.getKeyword(),
+                search.getStatus(),
+                pageable
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getWarehouseByUser(RequestContext context) {
+        // Dùng "#" để match tất cả site, permission filter được xử lý bởi query
+        Page<Warehouse> page = repo.searchBySiteCodesWithRole(
+                context.getCompanyId(),
+                context.getRequester(),
+                Set.of("#"),
+                "#",
+                -1,
+                Pageable.unpaged()
+        );
+        List<WarehouseDTO> list = page.getContent().stream()
+                .map(w -> MapperUtils.copy(w, new WarehouseDTO()))
+                .toList();
+        fillSiteNames(context, list);
+        return list;
     }
 
     @Transactional(readOnly = true)
