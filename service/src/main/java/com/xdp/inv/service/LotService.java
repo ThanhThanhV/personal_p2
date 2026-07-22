@@ -165,6 +165,8 @@ public class LotService {
                 search.getFromUnitCost(),
                 search.getToUnitCost(),
                 search.getStatus(),
+                search.getSiteIds(),
+                search.getWarehouseIds(),
                 pageable
         );
     }

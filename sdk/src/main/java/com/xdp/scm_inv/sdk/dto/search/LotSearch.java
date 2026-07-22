@@ -78,8 +78,6 @@ public class LotSearch extends BasicSearch {
 
     Long warehouseId;
 
-    String itemCode;
-
     public String getCode() {
         if (code == null || code.isEmpty()) {
             return DEFAULT_STRING;
@@ -143,9 +141,6 @@ public class LotSearch extends BasicSearch {
         }
         if (this.warehouseId != null){
             this.warehouseIds.add(this.warehouseId);
-        }
-        if (this.itemCode != null){
-            this.itemCodes.add(this.itemCode);
         }
     }
 }
