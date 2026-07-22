@@ -162,7 +162,6 @@ public class InvAudit extends PersistableEntity<Long> {
         setPurpose(request.getPurpose());
         setDescription(request.getDescription());
         // Info Audit
-        setStatus(null);
         setUpdateBy(context.getRequester());
         setModifiedDate(context.getRequestTime());
     }
