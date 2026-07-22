@@ -526,7 +526,8 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             site.id AS siteId,
             warehouse.id AS warehouseId,
             ia.from_date AS fromDate,
-            ia.to_date AS toDate
+            ia.to_date AS toDate,
+            ia.create_date
         FROM {h-schema}inv_audit ia
         INNER JOIN {h-schema}site site
             ON site.id = ia.site_id
@@ -651,7 +652,8 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             site.id AS siteId,
             warehouse.id AS warehouseId,
             ia.from_date AS fromDate,
-            ia.to_date AS toDate
+            ia.to_date AS toDate,
+            ia.create_date
         FROM {h-schema}inv_audit ia
         INNER JOIN {h-schema}site site
             ON site.id = ia.site_id
