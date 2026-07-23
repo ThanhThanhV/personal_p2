@@ -4,24 +4,30 @@ import java.math.BigDecimal;
 
 public interface ItemAuditDetailMobileResponse {
 
-    Long getId();
+    Long getAuditId();
 
-    String getState();
-
-    String getLotCode();
-
-    String getItemName();
-
-    BigDecimal getDiscrepancy();
-
-    Integer getStatus();
+    BigDecimal getAuditQuantity();
 
     BigDecimal getAvailable();
 
+    BigDecimal getDiscrepancy();
+
+    Long getId();
+
+    String getItemCode();
+
+    String getItemName();
+
+    String getLotCode();
+
+    String getState();
+
+    Integer getStatus();
+
     BigDecimal getTotalAmount();
 
-    BigDecimal getUnitCost();
-
     String getUnit();
+
+    BigDecimal getUnitCost();
 
 }
