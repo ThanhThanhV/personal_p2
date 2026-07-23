@@ -156,6 +156,38 @@ Kết quả gần nhất: BUILD SUCCESSFUL với `:sdk:compileJava :service:comp
 
 Compile thành công sau khi hoàn thiện chuyển tồn hai vế, item-location/source locks và chuẩn hóa message WMS. Chưa có test concurrency/integration đầy đủ.
 
+## Bổ sung hoàn thiện inbound theo từng phiếu GR
+
+- Bổ sung `InvHeader.requestSourceType` dạng enum mở rộng, hiện hỗ trợ:
+  - `DIRECT`: GR độc lập, không phụ thuộc REQ-GR.
+  - `WMS_REQUEST`: mọi dòng GR bắt buộc tham chiếu REQ-GR.
+- Không bổ sung workflow status; migration chỉ thêm trường nguồn trên `inv_header`.
+- Migration chuẩn: `V20260723_03__add_inv_header_request_source_type.sql`, dữ liệu cũ mặc định `DIRECT`.
+- `InvHeaderDTO`, entity, JPQL constructor projection và native search projection đã trả/lưu trường mới.
+- Khi gửi duyệt GR, `InvHeaderService.startRequest` chạy `ValidateRequestStep` để báo lỗi sớm.
+- Khi phê duyệt, GR pipeline kiểm tra lại dưới lock trước khi cộng `executedQuantity`.
+- Validation GR theo REQ-GR đã kiểm tra:
+  - refId/refHeaderCode bắt buộc và thuộc cùng request header;
+  - request type REQ-GR, workflow APPROVED, state IN_PROGRESS;
+  - item bắt buộc khớp;
+  - site/warehouse/location/lot khớp khi request có hoạch định;
+  - unit khớp;
+  - tổng incoming không vượt `reqQuantity - executedQuantity`.
+- PUT_AWAY chỉ tham chiếu trực tiếp `InvTransaction` của GR, không tham chiếu trực tiếp REQ-GR.
+- API sinh PUT_AWAY thủ công chặn nguồn không phải GR hoặc GR chưa APPROVED; luồng tự sinh trong approval dùng entry point riêng.
+- Task PUT_AWAY tạo qua API chung cũng được kiểm tra batch khi submit/execute: refType phải là GR, refHeaderCode và item/site/warehouse/lot/fromLocation phải khớp InvTransaction cùng InvHeader GR đã duyệt.
+- executeTask đã hỗ trợ partial:
+  - actualQuantity phải lớn hơn 0 và không vượt remaining;
+  - chặn taskLine trùng trong một request;
+  - cộng dồn executedQuantity;
+  - line/task chỉ COMPLETED khi đủ;
+  - post-process chỉ nhận delta;
+  - bắt buộc nguồn/đích PUT_AWAY và chặn nguồn bằng đích;
+  - mỗi lần partial sinh một mã TRN duy nhất.
+- Loại các `ValidationCode.data_not_found` còn lại trong package WMS; message mới tuân theo `{entity}.validate.{rule}.{field}`.
+- Kiểm chứng cuối: `:sdk:compileJava :service:compileJava` BUILD SUCCESSFUL.
+- `:service:test` hiện báo `NO-SOURCE`; vẫn cần bổ sung test integration/concurrency trước deploy.
+
 ## Cách bắt đầu phiên sau
 
 1. Đọc file này.

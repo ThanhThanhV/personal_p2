@@ -23,6 +23,8 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.pipeline.WmsPipelineContext;
+import com.xdp.inv.wms.pipeline.steps.ValidateRequestStep;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -83,6 +85,7 @@ public class InvHeaderService {
     final SupportService supportService;
     final UnitSharedService unitSharedService;
     final TransactionTypeSharedService transactionTypeSharedService;
+    final ValidateRequestStep validateRequestStep;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -722,6 +725,7 @@ public class InvHeaderService {
 
         // Validate giao dich
         validateTransaction(context, invHeader);
+        validateInboundRequestReference(context, invHeader);
 
         // Kiem tra du lieu Huy chung tu
         checkCancelDocument(context, invHeader);
@@ -751,6 +755,19 @@ public class InvHeaderService {
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
         return repo.save(invHeader);
+    }
+
+    private void validateInboundRequestReference(RequestContext context, InvHeader invHeader) {
+        if (!Objects.equals(invHeader.getTransaction(), TransactionType.GR.getValue())) {
+            return;
+        }
+        InvHeaderDTO headerDTO = getById(context, invHeader.getId());
+        List<InvTransactionDTO> transactions;
+        try (Stream<InvTransactionDTO> stream = invTransactionRepo.getInvTransactionDTOsBy(
+                context.getCompanyId(), invHeader.getId(), true)) {
+            transactions = stream.toList();
+        }
+        validateRequestStep.execute(new WmsPipelineContext(context, headerDTO, transactions));
     }
 
     @Transactional
@@ -1039,6 +1056,11 @@ public class InvHeaderService {
 
     private void validate(RequestContext context, InvHeaderDTO dto, InvHeader entity, boolean isUpdate) {
         validateRequired(context, dto.getTransCode(), dto.getTransDate(), dto.getDocumentDate(), dto.getCurrency(), dto.getPeriod(), dto.getInvoiceNo());
+        if (ApplicationConstants.InventoryRequestSource.fromCode(dto.getRequestSourceType()) == null) {
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_invalid_request_source_type,
+                    dto.getRequestSourceType());
+        }
 
         if (isUpdate) {
             if (!Objects.equals(dto.getCode(), entity.getCode())) {

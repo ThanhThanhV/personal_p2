@@ -13,7 +13,7 @@ import org.apache.commons.lang3.StringUtils;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Schema(description = "WMS Execution Task Search Criteria Payload")
-public class WmsTaskSearchDTO {
+public class WmsTaskSearch {
 
     @Builder.Default
     @Schema(description = "Task type (PUT_AWAY, PICKING, TRANSFER)", example = "PUT_AWAY")

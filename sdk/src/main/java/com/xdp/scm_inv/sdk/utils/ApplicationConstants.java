@@ -1271,6 +1271,8 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_max_length_invoice_no("8500", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
         inv_header_validate_exists_code("8600", "inv_header.validate.exists.code", "inv_header.validate.exists.code"),
         inv_header_validate_exists_ref_code("8601", "inv_header.validate.exists.ref_code", "inv_header.validate.exists.ref_code"),
+        inv_header_validate_invalid_request_source_type("8602", "inv_header.validate.invalid.request_source_type", "inv_header.validate.invalid.request_source_type"),
+        inv_header_validate_not_equals_request_planning_enabled("8603", "inv_header.validate.not_equals.request_planning_enabled", "inv_header.validate.not_equals.request_planning_enabled"),
         // Inv Transaction
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         inv_transaction_validate_not_found_account_id_detail("9008", "inv_transaction.validate.not_found.account_id_detail", "inv_transaction.validate.not_found.account_id_detail"),
@@ -1334,6 +1336,26 @@ public class ApplicationConstants extends Constants {
         wms_task_validate_not_exists_source_lines("11309", "wms_task.validate.not_exists.source_lines", "wms_task.validate.not_exists.source_lines"),
         wms_lock_validate_invalid_key("11310", "wms_lock.validate.invalid.key", "wms_lock.validate.invalid.key"),
         wms_lock_validate_invalid_retry("11311", "wms_lock.validate.invalid.retry", "wms_lock.validate.invalid.retry"),
+        wms_task_validate_invalid_source_type("11312", "wms_task.validate.invalid.source_type", "wms_task.validate.invalid.source_type"),
+        wms_task_validate_invalid_source_status("11313", "wms_task.validate.invalid.source_status", "wms_task.validate.invalid.source_status"),
+        wms_task_line_validate_invalid_remaining_quantity("11314", "wms_task_line.validate.invalid.remaining_quantity", "wms_task_line.validate.invalid.remaining_quantity"),
+        wms_task_line_validate_not_blank_from_location_id("11315", "wms_task_line.validate.not_blank.from_location_id", "wms_task_line.validate.not_blank.from_location_id"),
+        wms_task_line_validate_not_blank_to_location_id("11316", "wms_task_line.validate.not_blank.to_location_id", "wms_task_line.validate.not_blank.to_location_id"),
+        wms_task_line_validate_duplicate_execution("11317", "wms_task_line.validate.duplicate.execution", "wms_task_line.validate.duplicate.execution"),
+        wms_task_line_validate_not_equals_location_id("11318", "wms_task_line.validate.not_equals.location_id", "wms_task_line.validate.not_equals.location_id"),
+        wms_task_line_validate_invalid_executed_quantity("11319", "wms_task_line.validate.invalid.executed_quantity", "wms_task_line.validate.invalid.executed_quantity"),
+        wms_task_validate_not_blank_executions("11320", "wms_task.validate.not_blank.executions", "wms_task.validate.not_blank.executions"),
+        wms_task_line_validate_not_blank_ref_id("11321", "wms_task_line.validate.not_blank.ref_id", "wms_task_line.validate.not_blank.ref_id"),
+        wms_task_line_validate_not_found_source("11322", "wms_task_line.validate.not_found.source", "wms_task_line.validate.not_found.source"),
+        wms_config_validate_not_equals_enable_request_planning("11323", "wms_config.validate.not_equals.enable_request_planning", "wms_config.validate.not_equals.enable_request_planning"),
+        wms_task_line_validate_not_equals_ref_header_code("11324", "wms_task_line.validate.not_equals.ref_header_code", "wms_task_line.validate.not_equals.ref_header_code"),
+        wms_task_line_validate_not_equals_item_id("11325", "wms_task_line.validate.not_equals.item_id", "wms_task_line.validate.not_equals.item_id"),
+        wms_task_line_validate_not_equals_site_id("11326", "wms_task_line.validate.not_equals.site_id", "wms_task_line.validate.not_equals.site_id"),
+        wms_task_line_validate_not_equals_warehouse_id("11327", "wms_task_line.validate.not_equals.warehouse_id", "wms_task_line.validate.not_equals.warehouse_id"),
+        wms_task_line_validate_not_equals_lot_id("11328", "wms_task_line.validate.not_equals.lot_id", "wms_task_line.validate.not_equals.lot_id"),
+        wms_task_line_validate_not_equals_from_location_id("11329", "wms_task_line.validate.not_equals.from_location_id", "wms_task_line.validate.not_equals.from_location_id"),
+        wms_task_line_validate_not_equals_ref_type("11330", "wms_task_line.validate.not_equals.ref_type", "wms_task_line.validate.not_equals.ref_type"),
+        wms_config_validate_invalid_put_away_creation_mode("11331", "wms_config.validate.invalid.put_away_creation_mode", "wms_config.validate.invalid.put_away_creation_mode"),
         wms_request_validate_not_blank_header("11400", "wms_request.validate.not_blank.header", "wms_request.validate.not_blank.header"),
         wms_request_validate_not_blank_lines("11401", "wms_request.validate.not_blank.lines", "wms_request.validate.not_blank.lines"),
         wms_request_validate_not_found_data("11402", "wms_request.validate.not_found.data", "wms_request.validate.not_found.data"),
@@ -1341,6 +1363,19 @@ public class ApplicationConstants extends Constants {
         wms_request_validate_invalid_status("11404", "wms_request.validate.invalid.status", "wms_request.validate.invalid.status"),
         wms_request_validate_not_found_handler("11405", "wms_request.validate.not_found.handler", "wms_request.validate.not_found.handler"),
         wms_request_validate_invalid_workflow_start("11406", "wms_request.validate.invalid.workflow_start", "wms_request.validate.invalid.workflow_start"),
+        wms_request_line_validate_not_found_id("11407", "wms_request_line.validate.not_found.id", "wms_request_line.validate.not_found.id"),
+        wms_request_line_validate_not_blank_ref_id("11408", "wms_request_line.validate.not_blank.ref_id", "wms_request_line.validate.not_blank.ref_id"),
+        wms_request_line_validate_not_blank_ref_header_code("11409", "wms_request_line.validate.not_blank.ref_header_code", "wms_request_line.validate.not_blank.ref_header_code"),
+        wms_request_line_validate_not_equals_ref_header_code("11410", "wms_request_line.validate.not_equals.ref_header_code", "wms_request_line.validate.not_equals.ref_header_code"),
+        wms_request_line_validate_not_equals_item_id("11411", "wms_request_line.validate.not_equals.item_id", "wms_request_line.validate.not_equals.item_id"),
+        wms_request_line_validate_not_equals_site_id("11412", "wms_request_line.validate.not_equals.site_id", "wms_request_line.validate.not_equals.site_id"),
+        wms_request_line_validate_not_equals_warehouse_id("11413", "wms_request_line.validate.not_equals.warehouse_id", "wms_request_line.validate.not_equals.warehouse_id"),
+        wms_request_line_validate_not_equals_location_id("11414", "wms_request_line.validate.not_equals.location_id", "wms_request_line.validate.not_equals.location_id"),
+        wms_request_line_validate_not_equals_lot_id("11415", "wms_request_line.validate.not_equals.lot_id", "wms_request_line.validate.not_equals.lot_id"),
+        wms_request_line_validate_not_equals_unit("11416", "wms_request_line.validate.not_equals.unit", "wms_request_line.validate.not_equals.unit"),
+        wms_request_line_validate_invalid_remaining_quantity("11417", "wms_request_line.validate.invalid.remaining_quantity", "wms_request_line.validate.invalid.remaining_quantity"),
+        wms_request_validate_invalid_type("11418", "wms_request.validate.invalid.type", "wms_request.validate.invalid.type"),
+        wms_request_line_validate_not_found_item_code("11419", "wms_request_line.validate.not_found.item_code", "wms_request_line.validate.not_found.item_code"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
@@ -1643,6 +1678,42 @@ public class ApplicationConstants extends Constants {
         CANCELLED("CANCELLED");
 
         private final String code;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum PutAwayCreationMode {
+        MANUAL("MANUAL"),
+        AUTO_CREATE("AUTO_CREATE");
+
+        private final String code;
+
+        public static PutAwayCreationMode fromCode(String code) {
+            if (code == null || code.isBlank()) return AUTO_CREATE;
+            for (PutAwayCreationMode mode : values()) {
+                if (mode.code.equalsIgnoreCase(code) || mode.name().equalsIgnoreCase(code)) return mode;
+            }
+            return null;
+        }
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum InventoryRequestSource {
+        DIRECT("DIRECT"),
+        WMS_REQUEST("WMS_REQUEST");
+
+        private final String code;
+
+        public static InventoryRequestSource fromCode(String code) {
+            if (code == null || code.isBlank()) return DIRECT;
+            for (InventoryRequestSource source : values()) {
+                if (source.code.equalsIgnoreCase(code) || source.name().equalsIgnoreCase(code)) {
+                    return source;
+                }
+            }
+            return null;
+        }
     }
 
     @Getter

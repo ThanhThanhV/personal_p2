@@ -116,6 +116,39 @@ public class WmsRequestController {
         }
     }
 
+    @GetMapping("/{id}/header")
+    @Operation(summary = "Get planning request header")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getHeader(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.getRequestHeader(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/{id}/lines")
+    @Operation(summary = "Get planning request transaction lines")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getLines(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id,
+            @Parameter(description = "Flag only pending") @RequestParam(name = "pendingOnly", required = false, defaultValue = "false") Boolean pendingOnly
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.getRequestLines(RequestContext.of(cid, uid), id, pendingOnly));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/code/{code}")
     @Operation(summary = "Get planning request details by code")
     @ActionMapping(action = ApplicationPermission.VIEW)

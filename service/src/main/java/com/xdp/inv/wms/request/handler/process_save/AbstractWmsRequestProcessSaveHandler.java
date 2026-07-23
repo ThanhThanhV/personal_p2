@@ -99,7 +99,8 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
         }
 
         if (ObjectUtils.isEmpty(lineDTOs)) {
-            handleInfoMessages(true, infoMessagesMap, 0L, "lines", ApplicationConstants.ValidationCode.data_not_found);
+            handleInfoMessages(true, infoMessagesMap, 0L, "lines",
+                    ApplicationConstants.ValidationCode.wms_request_validate_not_blank_lines);
             if (showError) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_lines);
             }
@@ -177,7 +178,8 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             else if (StringUtils.isNotBlank(lineDTO.getItemCode())) itemDTO = reference.getItemCodeMap().get(lineDTO.getItemCode());
 
             if (isValidateItem() && itemDTO == null) {
-                handleInfoMessages(true, infoMessagesMap, lineId, "itemCode", ApplicationConstants.ValidationCode.data_not_found);
+                handleInfoMessages(true, infoMessagesMap, lineId, "itemCode",
+                        ApplicationConstants.ValidationCode.wms_request_line_validate_not_found_item_code);
             }
 
             if (isValidateUnit() && itemDTO != null) {

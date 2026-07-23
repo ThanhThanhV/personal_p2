@@ -7,6 +7,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.pipeline.WmsPipelineContext;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
@@ -95,7 +96,7 @@ public class GRCalculationHandler
             if (config != null && config.isEnableWarehouseLogistics()) {
                 itemLocationCalculationProcessor.processLocationStock(
                         context, header, transactions, ApplicationConstants.Command.INCREASE.name());
-                wmsTaskService.generatePutAwayTask(context, header.getCode());
+                wmsTaskService.generatePutAwayTaskAfterApproval(context, header.getCode());
                 log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
             }
         } catch (Exception e) {
@@ -131,8 +132,7 @@ public class GRCalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
-        grPipelineExecutor.executePipeline(
-                new com.xdp.inv.wms.pipeline.WmsPipelineContext(context, header, invTransactions));
+        grPipelineExecutor.executePipeline(new WmsPipelineContext(context, header, invTransactions));
         // Keep planning validation ahead of the explicit JDBC commit in saveBatchAll.
         super.saveBatchAll(context, header, result, true);
 
@@ -142,7 +142,7 @@ public class GRCalculationHandler
             if (config != null && config.isEnableWarehouseLogistics()) {
                 itemLocationCalculationProcessor.processLocationStock(
                         context, header, invTransactions, ApplicationConstants.Command.INCREASE.name());
-                wmsTaskService.generatePutAwayTask(context, header.getCode());
+                wmsTaskService.generatePutAwayTaskAfterApproval(context, header.getCode());
                 log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
             }
         } catch (Exception e) {

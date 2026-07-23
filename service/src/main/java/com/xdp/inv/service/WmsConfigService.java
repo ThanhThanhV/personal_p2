@@ -14,6 +14,7 @@ import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -70,11 +71,18 @@ public class WmsConfigService {
             throw new BusinessException("Company ID is required to save WMS config");
         }
 
-        Map<String, Object> configMap = Map.of(
-                "enableRequestPlanning", dto.isEnableRequestPlanning(),
-                "enableAllocation", dto.isEnableAllocation(),
-                "enableWarehouseLogistics", dto.isEnableWarehouseLogistics()
-        );
+        ApplicationConstants.PutAwayCreationMode putAwayCreationMode =
+                ApplicationConstants.PutAwayCreationMode.fromCode(dto.getPutAwayCreationMode());
+        if (putAwayCreationMode == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_config_validate_invalid_put_away_creation_mode,
+                    dto.getPutAwayCreationMode());
+        }
+        Map<String, Object> configMap = new LinkedHashMap<>();
+        configMap.put("enableRequestPlanning", dto.isEnableRequestPlanning());
+        configMap.put("enableAllocation", dto.isEnableAllocation());
+        configMap.put("enableWarehouseLogistics", dto.isEnableWarehouseLogistics());
+        configMap.put("putAwayCreationMode", putAwayCreationMode.getCode());
 
         Config existing = configRepo
                 .findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
@@ -109,6 +117,7 @@ public class WmsConfigService {
                 .enableRequestPlanning(dto.isEnableRequestPlanning())
                 .enableAllocation(dto.isEnableAllocation())
                 .enableWarehouseLogistics(dto.isEnableWarehouseLogistics())
+                .putAwayCreationMode(putAwayCreationMode.getCode())
                 .build();
 
         try {
@@ -129,12 +138,21 @@ public class WmsConfigService {
         boolean enableRequestPlanning = parseBoolean(configMap.get("enableRequestPlanning"));
         boolean enableAllocation = parseBoolean(configMap.get("enableAllocation"));
         boolean enableWarehouseLogistics = parseBoolean(configMap.get("enableWarehouseLogistics"));
+        ApplicationConstants.PutAwayCreationMode putAwayCreationMode =
+                ApplicationConstants.PutAwayCreationMode.fromCode(
+                        configMap.get("putAwayCreationMode") != null
+                                ? configMap.get("putAwayCreationMode").toString() : null);
+        if (putAwayCreationMode == null) {
+            log.warn("Invalid putAwayCreationMode in WMS config for company {}, fallback to AUTO_CREATE", companyId);
+            putAwayCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE;
+        }
 
         return TenantWmsConfig.builder()
                 .companyId(companyId)
                 .enableRequestPlanning(enableRequestPlanning)
                 .enableAllocation(enableAllocation)
                 .enableWarehouseLogistics(enableWarehouseLogistics)
+                .putAwayCreationMode(putAwayCreationMode.getCode())
                 .build();
     }
 
@@ -151,6 +169,7 @@ public class WmsConfigService {
                 .enableRequestPlanning(false)
                 .enableAllocation(false)
                 .enableWarehouseLogistics(false)
+                .putAwayCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
                 .build();
     }
 }

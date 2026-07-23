@@ -219,16 +219,21 @@ public class WmsRequestService {
     public WmsRequestResponse createRequest(RequestContext context, WmsRequest request) {
         validateRequestPlanningEnabled(context);
         if (request == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header);
         }
         WmsRequestHeaderDTO headerDTO = request.getHeader();
         List<WmsRequestLineDTO> lineDTOs = request.getLines();
 
-        if (headerDTO == null || CollectionUtils.isEmpty(lineDTOs)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+        if (headerDTO == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header);
+        }
+        if (CollectionUtils.isEmpty(lineDTOs)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_lines);
         }
         if (ApplicationConstants.WmsRequestType.fromCode(headerDTO.getType()) == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_invalid_type,
+                    headerDTO.getType());
         }
 
         // Auto-generate code if blank
@@ -311,7 +316,7 @@ public class WmsRequestService {
     private WmsRequestResponse updateRequestLocked(RequestContext context, Long id, WmsRequest request) {
         validateRequestPlanningEnabled(context);
         if (request == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header);
         }
         WmsRequestHeaderDTO headerDTO = request.getHeader();
         List<WmsRequestLineDTO> lineDTOs = request.getLines();
@@ -326,7 +331,11 @@ public class WmsRequestService {
         }
 
         if (headerDTO == null || ApplicationConstants.WmsRequestType.fromCode(headerDTO.getType()) == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            throw new BusinessException(
+                    headerDTO == null
+                            ? ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header
+                            : ApplicationConstants.ValidationCode.wms_request_validate_invalid_type,
+                    headerDTO != null ? headerDTO.getType() : null);
         }
 
         boolean showError = !Boolean.FALSE.equals(request.getShowError());
@@ -431,6 +440,17 @@ public class WmsRequestService {
                     .collect(Collectors.toList());
         }
         return buildDetailDTO(context, header, lines);
+    }
+
+    public WmsRequestHeaderDTO getRequestHeader(RequestContext context, Long id) {
+        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
+        return mapHeaderToDTO(context, header);
+    }
+
+    public List<WmsRequestLineDTO> getRequestLines(RequestContext context, Long id, Boolean pendingOnly) {
+        return getRequestDetail(context, id, pendingOnly).getLines();
     }
 
     public WmsRequest getRequestDetailByCode(RequestContext context, String code, Boolean pendingOnly) {
@@ -639,7 +659,8 @@ public class WmsRequestService {
     private void validateRequestPlanningEnabled(RequestContext context) {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
         if (config == null || !config.isEnableRequestPlanning()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_request_planning);
         }
     }
 
