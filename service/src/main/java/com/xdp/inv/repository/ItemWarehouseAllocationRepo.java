@@ -7,11 +7,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAllocation, Long> {
+
+    List<ItemWarehouseAllocation> findAllByCompanyIdAndTypeAndHeaderIdAndStatus(
+            Long companyId, String type, Long headerId, Integer status);
 
     Stream<ItemWarehouseAllocation> findByCompanyIdAndHeaderIdAndState(Long cid, Long sourceHeaderId, String state);
 

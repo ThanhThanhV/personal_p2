@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -17,6 +18,21 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
+    @Query("""
+            SELECT iw
+            FROM ItemWarehouse iw
+            WHERE iw.companyId = :cid
+              AND iw.itemId IN :itemIds
+              AND iw.siteId IN :siteIds
+              AND iw.warehouseId IN :warehouseIds
+            ORDER BY iw.id
+            """)
+    List<ItemWarehouse> findForOutboundReservation(
+            @Param("cid") Long cid,
+            @Param("itemIds") Collection<Long> itemIds,
+            @Param("siteIds") Collection<Long> siteIds,
+            @Param("warehouseIds") Collection<Long> warehouseIds
+    );
 
     @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :cid AND i.code IN :itemCodes AND w.code IN :warehouseCodes AND s.code IN :siteCodes")
     Stream<ItemWarehouse> findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(

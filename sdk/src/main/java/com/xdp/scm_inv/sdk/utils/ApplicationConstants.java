@@ -780,7 +780,8 @@ public class ApplicationConstants extends Constants {
     public enum AllocationType {
         SO("SO"),
         DO("DO"),
-        GI("GI");
+        GI("GI"),
+        REQ_GI("REQ_GI");
 
         private final String value;
 
