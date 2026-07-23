@@ -7,6 +7,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.pipeline.WmsPipelineContext;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
@@ -52,6 +53,9 @@ public class GRCalculationHandler
     @Autowired
     private com.xdp.inv.service.WmsConfigService wmsConfigService;
 
+    @Autowired
+    private com.xdp.inv.wms.pipeline.GRPipelineExecutor grPipelineExecutor;
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GR.name();
@@ -80,19 +84,13 @@ public class GRCalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
-        // Save
+        grPipelineExecutor.executePipeline(
+                new com.xdp.inv.wms.pipeline.WmsPipelineContext(context, header, transactions));
+        // Save after Layer 3 validation/update. saveBatchAll commits its JDBC batch,
+        // so planning validation must complete before that commit boundary.
         super.saveBatchAll(context, header, result, false);
 
-        // Auto-generate Put Away Task if WMS Warehouse Logistics is enabled
-        try {
-            com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
-            if (config != null && config.isEnableWarehouseLogistics()) {
-                wmsTaskService.generatePutAwayTask(context, header.getCode());
-                log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
-            }
-        } catch (Exception e) {
-            log.warn("Could not auto-generate Put Away Task for GR code {}: {}", header.getCode(), e.getMessage());
-        }
+        processWarehouseLogisticsAfterApproval(context, header, transactions);
 
         return validate;
     }
@@ -123,20 +121,44 @@ public class GRCalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
+        grPipelineExecutor.executePipeline(new WmsPipelineContext(context, header, invTransactions));
+        // Keep planning validation ahead of the explicit JDBC commit in saveBatchAll.
         super.saveBatchAll(context, header, result, true);
 
-        // Auto-generate Put Away Task if WMS Warehouse Logistics is enabled
-        try {
-            com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
-            if (config != null && config.isEnableWarehouseLogistics()) {
-                wmsTaskService.generatePutAwayTask(context, header.getCode());
-                log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
-            }
-        } catch (Exception e) {
-            log.warn("Could not auto-generate Put Away Task for GR code {}: {}", header.getCode(), e.getMessage());
-        }
+        processWarehouseLogisticsAfterApproval(context, header, invTransactions);
 
         return validate;
+    }
+
+    private void processWarehouseLogisticsAfterApproval(
+            RequestContext context,
+            InvHeaderDTO header,
+            List<InvTransactionDTO> transactions
+    ) {
+        try {
+            TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+            if (config == null || !config.isEnableWarehouseLogistics()) {
+                return;
+            }
+
+            // The GR location is the receiving/staging source for both DIRECT and
+            // WMS_REQUEST receipts, independent of how the put-away task is created.
+            itemLocationCalculationProcessor.processLocationStock(
+                    context, header, transactions, ApplicationConstants.Command.INCREASE.name());
+
+            ApplicationConstants.PutAwayCreationMode creationMode =
+                    ApplicationConstants.PutAwayCreationMode.fromCode(config.getPutAwayCreationMode());
+            if (creationMode == ApplicationConstants.PutAwayCreationMode.AUTO_CREATE) {
+                wmsTaskService.generatePutAwayTaskAfterApproval(context, header.getCode());
+                log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
+            } else {
+                log.info("Skipped auto-generating Put Away Task for GR code {} because mode is MANUAL",
+                        header.getCode());
+            }
+        } catch (Exception e) {
+            log.warn("Could not process warehouse logistics after GR approval for code {}: {}",
+                    header.getCode(), e.getMessage(), e);
+        }
     }
 
     private void processCalculation(

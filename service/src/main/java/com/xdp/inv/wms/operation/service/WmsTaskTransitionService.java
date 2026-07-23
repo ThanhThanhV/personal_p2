@@ -5,6 +5,7 @@ import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,7 +25,7 @@ public class WmsTaskTransitionService {
     @Transactional
     public WmsTask approve(RequestContext context, Long id) {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("WMS Task ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
 
         WmsTaskWorkflowHandler handler = getHandler(task);
         handler.onApprove(context, task);
@@ -37,7 +38,7 @@ public class WmsTaskTransitionService {
     @Transactional
     public WmsTask reject(RequestContext context, Long id) {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("WMS Task ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
 
         WmsTaskWorkflowHandler handler = getHandler(task);
         handler.onReject(context, task);
@@ -50,7 +51,7 @@ public class WmsTaskTransitionService {
     @Transactional
     public WmsTask close(RequestContext context, Long id) {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("WMS Task ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
 
         WmsTaskWorkflowHandler handler = getHandler(task);
         handler.onClose(context, task);
@@ -63,7 +64,7 @@ public class WmsTaskTransitionService {
     @Transactional
     public WmsTask startTask(RequestContext context, Long id) {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("WMS Task ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
 
         WmsTaskWorkflowHandler handler = getHandler(task);
         handler.onStartTask(context, task);
@@ -77,6 +78,8 @@ public class WmsTaskTransitionService {
         return handlers.stream()
                 .filter(h -> h.supports(task))
                 .findFirst()
-                .orElseThrow(() -> new BusinessException(String.format("No transition handler found for task: %s (Type: %s)", task.getCode(), task.getTaskType())));
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_not_found_handler,
+                        task.getCode(), task.getTaskType()));
     }
 }

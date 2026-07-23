@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,10 @@ public class RedisLockService {
             return String.format("lock:company_id:%d:wms_request:%d", cid, requestId);
         }
 
+        public static String wmsRequestCode(Long cid, String requestCode) {
+            return String.format("lock:company_id:%d:wms_request_code:%s", cid, requestCode);
+        }
+
         public static String wmsSourceLine(Long cid, String refType, Long refId) {
             return String.format("lock:company_id:%d:wms_source:%s:%d", cid, refType, refId);
         }
@@ -69,6 +74,7 @@ public class RedisLockService {
 
         while (true) {
             List<RLock> locks = new ArrayList<>();
+            boolean actionStarted = false;
             try {
                 // Sort keys to ensure consistent lock order and prevent deadlocks
                 List<String> sortedKeys = keys.stream().sorted().toList();
@@ -79,13 +85,15 @@ public class RedisLockService {
                     boolean locked = lock.tryLock(WAIT_TIME, LEASE_TIME, TimeUnit.SECONDS);
 
                     if (!locked) {
-                        throw new BusinessException("---> Cannot acquire lock: " + key);
+                        throw new BusinessException(
+                                ApplicationConstants.ValidationCode.wms_lock_validate_invalid_key, key);
                     }
 
                     locks.add(lock);
                 }
 
                 // all locks acquired
+                actionStarted = true;
                 return action.get();
 
             } catch (Exception e) {
@@ -105,16 +113,24 @@ public class RedisLockService {
                     }
                 }
 
+                // Validation/business failures from the protected transaction must not be
+                // converted into lock failures or retried.
+                if (actionStarted && e instanceof RuntimeException runtimeException) {
+                    throw runtimeException;
+                }
+
                 if (attempt > retryTimes) {
                     log.error("---> MultiLock FAILED after {} attempts: {}", retryTimes, keys);
-                    throw new BusinessException("---> MultiLock FAILED after " + retryTimes + " attempts: " + keys, e);
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.wms_lock_validate_invalid_key, keys);
                 }
 
                 try {
                     Thread.sleep(waitMillis);
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
-                    throw new BusinessException("---> Retry interrupted", ex);
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.wms_lock_validate_invalid_retry);
                 }
 
             }
@@ -129,7 +145,8 @@ public class RedisLockService {
             locked = lock.tryLock(WAIT_TIME, LEASE_TIME, TimeUnit.SECONDS);
 
             if (!locked) {
-                throw new BusinessException("---> Cannot acquire lock: " + key);
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_lock_validate_invalid_key, key);
             }
 
             log.debug("LOCK ACQUIRED: {}", key);
@@ -137,7 +154,8 @@ public class RedisLockService {
             return action.get();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new BusinessException("---> Lock interrupted: " + key, e);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_lock_validate_invalid_retry);
         } finally {
             if (locked && lock.isHeldByCurrentThread()) {
                 lock.unlock();

@@ -46,11 +46,12 @@ public abstract class AbstractWmsRequestWorkflowHandler implements WmsRequestWor
 
     protected void validateStatusForApprove(WmsRequestHeader header) {
         if (header == null) {
-            throw new BusinessException("Request header is required");
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header);
         }
         if (!ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
             log.error("Failed to approve Request {}: invalid state {}", header.getCode(), header.getStatus());
-            throw new BusinessException(String.format("Cannot approve Request in state %s. Only PENDING requests can be approved.", header.getStatus()));
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
     }
 
@@ -60,16 +61,18 @@ public abstract class AbstractWmsRequestWorkflowHandler implements WmsRequestWor
 
     protected void validateStatusForCancel(WmsRequestHeader header) {
         if (header == null) {
-            throw new BusinessException("Request header is required");
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header);
         }
         // Safety Guard: Blocking cancellation of APPROVED requests
         if (ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())) {
             log.error("Safety Guard Exception: Blocked cancellation of already APPROVED Request {}", header.getCode());
-            throw new BusinessException(String.format("Cannot cancel or reject Request %s: document is already APPROVED and posted", header.getCode()));
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
         if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
             log.error("Failed to cancel/reject Request {}: invalid state {}", header.getCode(), header.getStatus());
-            throw new BusinessException(String.format("Cannot cancel or reject Request in state %s", header.getStatus()));
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
     }
 

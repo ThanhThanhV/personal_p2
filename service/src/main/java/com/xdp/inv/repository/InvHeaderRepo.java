@@ -153,6 +153,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.update_by AS updateBy,
                 ih.version AS version,
                 ih.status AS status,
+                ih.request_source_type AS requestSourceType,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -267,6 +268,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.update_by AS updateBy,
                 ih.version AS version,
                 ih.status AS status,
+                ih.request_source_type AS requestSourceType,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -411,6 +413,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.update_by AS updateBy,
                 ih.version AS version,
                 ih.status AS status,
+                ih.request_source_type AS requestSourceType,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -524,6 +527,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.update_by AS updateBy,
                 ih.version AS version,
                 ih.status AS status,
+                ih.request_source_type AS requestSourceType,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -783,7 +787,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                END,
+                ih.requestSourceType
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -814,7 +819,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                END,
+                ih.requestSourceType
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -845,7 +851,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                END,
+                ih.requestSourceType
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid

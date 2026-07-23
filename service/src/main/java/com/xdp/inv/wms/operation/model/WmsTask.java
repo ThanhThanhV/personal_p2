@@ -2,6 +2,7 @@ package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -12,7 +13,9 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import java.time.Instant;
+import java.util.List;
 
 @Entity
 @Getter
@@ -47,18 +50,23 @@ public class WmsTask extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String description;
 
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
     public static WmsTask of(RequestContext context, WmsTaskDTO dto) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
-
+        Long id = SnowflakeId.getInstance().nextId();
         String taskType = dto.getTaskType() != null ? dto.getTaskType() : ApplicationConstants.WmsTaskType.PUT_AWAY.getCode();
         String taskCode = dto.getCode();
         if (StringUtils.isBlank(taskCode)) {
-            taskCode = "TSK-" + taskType + "-" + SnowflakeId.getInstance().nextId();
+            taskCode = "TSK-" + taskType + "-" + id;
         }
 
         return WmsTask.builder()
-                .id(dto.getId() != null ? dto.getId() : SnowflakeId.getInstance().nextId())
+                .id(id)
                 .companyId(context.getCompanyId())
                 .code(taskCode)
                 .taskType(taskType)
@@ -69,16 +77,18 @@ public class WmsTask extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                //.version(0L)
+                .isNew(true)
                 .build();
     }
 
     public static WmsTask of(RequestContext context, String taskCode, ApplicationConstants.WmsTaskType taskType) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
+        Long id = SnowflakeId.getInstance().nextId();
 
         return WmsTask.builder()
-                .id(SnowflakeId.getInstance().nextId())
+                .id(id)
                 .companyId(context.getCompanyId())
                 .code(taskCode)
                 .taskType(taskType.getCode())
@@ -88,7 +98,40 @@ public class WmsTask extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                //.version(0L)
+                .isNew(true)
                 .build();
+    }
+
+    public void updateFromDTO(RequestContext context, WmsTaskDTO dto) {
+        if (dto == null) return;
+        Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
+        String updater = context.getRequester() != null ? context.getRequester() : "system";
+
+        if (dto.getTaskType() != null) this.taskType = dto.getTaskType();
+        if (dto.getOperatorId() != null) this.operatorId = dto.getOperatorId();
+        if (dto.getState() != null) this.state = dto.getState();
+        if (dto.getStatus() != null) this.setStatus(dto.getStatus());
+        this.setUpdateBy(updater);
+        this.setModifiedDate(now);
+    }
+
+    public WmsTaskDTO toDTO(List<WmsTaskLineDTO> details) {
+        WmsTaskDTO dto = WmsTaskDTO.builder()
+                .id(this.getId())
+                .companyId(this.getCompanyId())
+                .code(this.getCode())
+                .taskType(this.getTaskType())
+                .operatorId(this.getOperatorId())
+                .state(this.getState())
+                .status(this.getStatus())
+                .createBy(this.getCreateBy())
+                .createDate(this.getCreateDate())
+                .updateBy(this.getUpdateBy())
+                .modifiedDate(this.getModifiedDate())
+                .lines(details)
+                .build();
+        dto.buildConfigWorkflow();
+        return dto;
     }
 }

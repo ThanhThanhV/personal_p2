@@ -92,13 +92,18 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
 
         if (headerDTO == null) {
             handleInfoMessages(true, infoMessagesMap, 0L, "header", ApplicationConstants.ValidationCode.lot_inv_header_not_found);
-            if (showError) throw new BusinessException("Request header is required");
+            if (showError) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header);
+            }
             return infoMessagesMap;
         }
 
         if (ObjectUtils.isEmpty(lineDTOs)) {
-            handleInfoMessages(true, infoMessagesMap, 0L, "lines", ApplicationConstants.ValidationCode.data_not_found);
-            if (showError) throw new BusinessException("Request lines are required");
+            handleInfoMessages(true, infoMessagesMap, 0L, "lines",
+                    ApplicationConstants.ValidationCode.wms_request_validate_not_blank_lines);
+            if (showError) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_lines);
+            }
             return infoMessagesMap;
         }
 
@@ -173,7 +178,8 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             else if (StringUtils.isNotBlank(lineDTO.getItemCode())) itemDTO = reference.getItemCodeMap().get(lineDTO.getItemCode());
 
             if (isValidateItem() && itemDTO == null) {
-                handleInfoMessages(true, infoMessagesMap, lineId, "itemCode", ApplicationConstants.ValidationCode.data_not_found);
+                handleInfoMessages(true, infoMessagesMap, lineId, "itemCode",
+                        ApplicationConstants.ValidationCode.wms_request_line_validate_not_found_item_code);
             }
 
             if (isValidateUnit() && itemDTO != null) {
@@ -191,21 +197,11 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
                 }
             }
 
-            // 3. Validate Location Leaf Nodes
-            if (isValidateLocation()) {
-                if (lineDTO.getLocationId() != null || StringUtils.isNotBlank(lineDTO.getLocationCode())) {
-                    WarehouseLocation loc = lineDTO.getLocationId() != null ? reference.getLocationMap().get(lineDTO.getLocationId()) : reference.getLocationCodeMap().get(lineDTO.getLocationCode());
-                    if (loc == null || !Boolean.TRUE.equals(loc.getIsLeaf())) {
-                        handleInfoMessages(true, infoMessagesMap, lineId, "locationCode", ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
-                    }
-                }
-                if (lineDTO.getToLocationId() != null || StringUtils.isNotBlank(lineDTO.getToLocationCode())) {
-                    WarehouseLocation toLoc = lineDTO.getToLocationId() != null ? reference.getLocationMap().get(lineDTO.getToLocationId()) : reference.getLocationCodeMap().get(lineDTO.getToLocationCode());
-                    if (toLoc == null || !Boolean.TRUE.equals(toLoc.getIsLeaf())) {
-                        handleInfoMessages(true, infoMessagesMap, lineId, "toLocationCode", ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
-                    }
-                }
-            }
+            // 3. Validate the complete site -> warehouse -> leaf-location relationship.
+            // Location remains optional for planning requests, but when supplied it must be
+            // a valid storage location under the selected warehouse/site.
+            validateStorageScope(lineDTO, reference, lineId, infoMessagesMap, false);
+            validateStorageScope(lineDTO, reference, lineId, infoMessagesMap, true);
 
             // 4. Custom validation
             validateLineCustom(context, headerDTO, lineDTO, reference, lineId, infoMessagesMap, showError);
@@ -222,6 +218,91 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         return infoMessagesMap;
+    }
+
+    private void validateStorageScope(
+            WmsRequestLineDTO lineDTO,
+            WmsReference reference,
+            Long lineId,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            boolean target
+    ) {
+        Long warehouseId = target ? lineDTO.getToWarehouseId() : lineDTO.getWarehouseId();
+        String warehouseCode = target ? lineDTO.getToWarehouseCode() : lineDTO.getWarehouseCode();
+        Long siteId = target ? lineDTO.getToSiteId() : lineDTO.getSiteId();
+        String siteCode = target ? lineDTO.getToSiteCode() : lineDTO.getSiteCode();
+        Long locationId = target ? lineDTO.getToLocationId() : lineDTO.getLocationId();
+        String locationCode = target ? lineDTO.getToLocationCode() : lineDTO.getLocationCode();
+        String warehouseField = target ? "toWarehouseCode" : "warehouseCode";
+        String siteField = target ? "toSiteCode" : "siteCode";
+        String locationField = target ? "toLocationCode" : "locationCode";
+
+        boolean hasWarehouse = warehouseId != null || StringUtils.isNotBlank(warehouseCode);
+        boolean hasSite = siteId != null || StringUtils.isNotBlank(siteCode);
+        boolean hasLocation = locationId != null || StringUtils.isNotBlank(locationCode);
+        if (!hasWarehouse && !hasSite && !hasLocation) {
+            return;
+        }
+
+        WarehouseDTO warehouse = warehouseId != null
+                ? reference.getWarehouseMap().get(warehouseId)
+                : reference.getWarehouseCodeMap().get(warehouseCode);
+        if (hasWarehouse && warehouse == null) {
+            handleInfoMessages(true, infoMessages, lineId, warehouseField,
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+            return;
+        }
+
+        SiteDTO site = siteId != null
+                ? reference.getSiteMap().get(siteId)
+                : reference.getSiteCodeMap().get(siteCode);
+        if (hasSite && site == null) {
+            handleInfoMessages(true, infoMessages, lineId, siteField,
+                    ApplicationConstants.ValidationCode.inv_header_validate_not_found_site);
+            return;
+        }
+        if (warehouse != null && site != null
+                && !Objects.equals(warehouse.getSiteId(), site.getId())) {
+            handleInfoMessages(true, infoMessages, lineId, warehouseField,
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
+            return;
+        }
+        if (!hasLocation || !isValidateLocation()) {
+            return;
+        }
+
+        WarehouseLocation location = locationId != null
+                ? reference.getLocationMap().get(locationId)
+                : reference.getLocationCodeMap().get(locationCode);
+        if (location == null) {
+            handleInfoMessages(true, infoMessages, lineId, locationField,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
+            return;
+        }
+        if (warehouse != null && !Objects.equals(location.getWarehouseId(), warehouse.getId())) {
+            handleInfoMessages(true, infoMessages, lineId, locationField,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
+            return;
+        }
+        if (site != null && !Boolean.TRUE.equals(site.getIsLocation())) {
+            handleInfoMessages(true, infoMessages, lineId, locationField,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse);
+            return;
+        }
+        if (!Boolean.TRUE.equals(location.getIsLeaf())) {
+            handleInfoMessages(true, infoMessages, lineId, locationField,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+            return;
+        }
+        if (warehouse != null
+                && StringUtils.isNotBlank(warehouse.getMaxLocationType())
+                && StringUtils.isNotBlank(location.getType())
+                && !ApplicationConstants.WarehouseType.fromValue(warehouse.getMaxLocationType())
+                .allowType(ApplicationConstants.WarehouseType.fromValue(location.getType()))) {
+            handleInfoMessages(true, infoMessages, lineId, locationField,
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_type_exceeding_level,
+                    warehouse.getMaxLocationType());
+        }
     }
 
     protected WmsReference loadReferencesBatch(
