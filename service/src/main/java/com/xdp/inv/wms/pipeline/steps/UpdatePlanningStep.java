@@ -85,8 +85,7 @@ public class UpdatePlanningStep implements GRPipelineStep {
                 ? context.getRequestContext().getRequestTime() : Instant.now();
         String updater = context.getRequestContext().getRequester() != null
                 ? context.getRequestContext().getRequester() : "system";
-        List<WmsRequestHeader> completedHeaders = requestHeaderRepo.findAllById(completedHeaderIds).stream()
-                .filter(header -> Objects.equals(context.getRequestContext().getCompanyId(), header.getCompanyId()))
+        List<WmsRequestHeader> completedHeaders = requestHeaderRepo.findAllByCompanyIdAndIdIn(context.getRequestContext().getCompanyId(), completedHeaderIds).stream()
                 .filter(header -> ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(header.getType()))
                 .filter(header -> !ApplicationConstants.WmsRequestState.COMPLETED.getCode().equals(header.getState()))
                 .toList();
