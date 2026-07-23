@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import com.xdp.inv.service.RedisLockService;
@@ -348,47 +349,44 @@ public class WmsRequestService {
             return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
         }
 
-        Instant now = Instant.now();
-        String updater = context.getRequester() != null ? context.getRequester() : "system";
-
-        header.setType(headerDTO.getType());
-        header.setUpdateBy(updater);
-        header.setModifiedDate(now);
-
-        List<WmsRequestLine> lines = lineDTOs.stream()
-                .map(dto -> {
-                    WmsRequestLine line = WmsRequestLine.of(context, header.getCode(), dto);
-                    line.setHeaderId(header.getId());
-                    return line;
-                })
-                .collect(Collectors.toList());
-
-        wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, lines, lineDTOs);
-
-        WmsRequestHeader savedHeader = requestHeaderRepo.save(header);
-
-        // Delete specified deleteIds and implicitly missing lines
-        Set<Long> keepLineIds = lineDTOs.stream()
-                .map(WmsRequestLineDTO::getId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        // Update Header fields
+        header.updateFromDTO(context, headerDTO);
 
         List<WmsRequestLine> existingLines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
-        List<WmsRequestLine> linesToDelete = new ArrayList<>();
 
-        for (WmsRequestLine existing : existingLines) {
-            boolean shouldDelete = (deleteIds != null && deleteIds.contains(existing.getId()))
-                    || !keepLineIds.contains(existing.getId());
-            if (shouldDelete) {
-                linesToDelete.add(existing);
+        // Delete ONLY explicitly requested line IDs in deleteIds
+        if (!CollectionUtils.isEmpty(deleteIds) && !CollectionUtils.isEmpty(existingLines)) {
+            List<WmsRequestLine> linesToDelete = existingLines.stream()
+                    .filter(line -> deleteIds.contains(line.getId()))
+                    .collect(Collectors.toList());
+            if (!linesToDelete.isEmpty()) {
+                requestLineRepo.deleteAll(linesToDelete);
+                existingLines.removeAll(linesToDelete);
             }
         }
 
-        if (!linesToDelete.isEmpty()) {
-            requestLineRepo.deleteAll(linesToDelete);
+        Map<Long, WmsRequestLine> existingLineMap = CollectionUtils.isEmpty(existingLines) ? Map.of() : existingLines.stream()
+                .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
+
+        List<WmsRequestLine> linesToSave = new ArrayList<>();
+        if (!CollectionUtils.isEmpty(lineDTOs)) {
+            for (WmsRequestLineDTO dto : lineDTOs) {
+                if (dto.getId() != null && existingLineMap.containsKey(dto.getId())) {
+                    WmsRequestLine existing = existingLineMap.get(dto.getId());
+                    existing.updateFromDTO(context, dto);
+                    linesToSave.add(existing);
+                } else {
+                    WmsRequestLine newLine = WmsRequestLine.ofNew(context, header.getCode(), dto);
+                    newLine.setHeaderId(header.getId());
+                    linesToSave.add(newLine);
+                }
+            }
         }
 
-        List<WmsRequestLine> savedLines = requestLineRepo.saveAll(lines);
+        wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, linesToSave, lineDTOs);
+
+        WmsRequestHeader savedHeader = requestHeaderRepo.save(header);
+        List<WmsRequestLine> savedLines = requestLineRepo.saveAll(linesToSave);
 
         if (processSaveHandler != null) {
             processSaveHandler.postProcess(context, savedHeader, savedLines);
@@ -515,25 +513,7 @@ public class WmsRequestService {
     }
 
     private WmsRequestHeaderDTO mapHeaderToDTO(WmsRequestHeader entity, String cateRequestCode) {
-        return WmsRequestHeaderDTO.builder()
-                .id(entity.getId())
-                .companyId(entity.getCompanyId())
-                .code(entity.getCode())
-                .type(entity.getType())
-                .state(entity.getState())
-                .orgId(entity.getOrgId())
-                .supplier(entity.getSupplier())
-                .expectedDate(entity.getExpectedDate())
-                .description(entity.getDescription())
-                .cateRequestId(entity.getCateRequestId())
-                .cateRequestCode(cateRequestCode)
-                .status(entity.getStatus())
-                .createBy(entity.getCreateBy())
-                .updateBy(entity.getUpdateBy())
-                .createDate(entity.getCreateDate())
-                .modifiedDate(entity.getModifiedDate())
-                .version(entity.getVersion())
-                .build();
+        return entity.toDTO(cateRequestCode);
     }
 
     private WmsRequestLineDTO mapLineToDTOWithBatchMaps(
@@ -607,15 +587,26 @@ public class WmsRequestService {
 
         Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 
-        List<WmsRequestLine> lines = lineDTOs.stream()
-                .map(dto -> {
-                    WmsRequestLine line = WmsRequestLine.of(context, header.getCode(), dto);
-                    line.setHeaderId(header.getId());
-                    return line;
-                })
-                .collect(Collectors.toList());
+        List<WmsRequestLine> existingLines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+        Map<Long, WmsRequestLine> existingLineMap = CollectionUtils.isEmpty(existingLines) ? Map.of() : existingLines.stream()
+                .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
 
-        wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, lines, lineDTOs);
+        List<WmsRequestLine> linesToSave = new ArrayList<>();
+        if (!CollectionUtils.isEmpty(lineDTOs)) {
+            for (WmsRequestLineDTO dto : lineDTOs) {
+                if (dto.getId() != null && existingLineMap.containsKey(dto.getId())) {
+                    WmsRequestLine existing = existingLineMap.get(dto.getId());
+                    existing.updateFromDTO(context, dto);
+                    linesToSave.add(existing);
+                } else {
+                    WmsRequestLine newLine = WmsRequestLine.ofNew(context, header.getCode(), dto);
+                    newLine.setHeaderId(header.getId());
+                    linesToSave.add(newLine);
+                }
+            }
+        }
+
+        wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, linesToSave, lineDTOs);
 
         // Dispatch to Process-Save Strategy Handler for validation and pre-processing ON DTOs
         WmsRequestProcessSaveHandler processSaveHandler = getProcessSaveHandler(header.getType());
@@ -632,26 +623,7 @@ public class WmsRequestService {
             return infoMessages;
         }
 
-        // Delete implicitly missing lines
-        Set<Long> keepLineIds = lineDTOs.stream()
-                .map(WmsRequestLineDTO::getId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        List<WmsRequestLine> existingLines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
-        List<WmsRequestLine> linesToDelete = new ArrayList<>();
-
-        for (WmsRequestLine existing : existingLines) {
-            if (!keepLineIds.contains(existing.getId())) {
-                linesToDelete.add(existing);
-            }
-        }
-
-        if (!linesToDelete.isEmpty()) {
-            requestLineRepo.deleteAll(linesToDelete);
-        }
-
-        List<WmsRequestLine> savedLines = requestLineRepo.saveAll(lines);
+        List<WmsRequestLine> savedLines = requestLineRepo.saveAll(linesToSave);
 
         if (processSaveHandler != null) {
             processSaveHandler.postProcess(context, header, savedLines);

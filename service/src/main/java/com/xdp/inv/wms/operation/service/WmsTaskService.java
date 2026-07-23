@@ -626,39 +626,10 @@ public class WmsTaskService {
             WarehouseLocationDTO fromLocation = getReadReference(references.locations(), d.getFromLocationId());
             WarehouseLocationDTO toLocation = getReadReference(references.locations(), d.getToLocationId());
 
-            return WmsTaskLineDTO.builder()
-                    .id(d.getId())
-                    .siteId(d.getSiteId())
-                    .warehouseId(d.getWarehouseId())
-                    .taskId(d.getTaskId())
-                    .itemCode(item != null ? item.getCode() : null)
-                    .itemName(item != null ? item.getName() : null)
-                    .lotCode(lot != null ? lot.getCode() : null)
-                    .fromLocationCode(fromLocation != null ? fromLocation.getCode() : null)
-                    .toLocationCode(toLocation != null ? toLocation.getCode() : null)
-                    .quantity(d.getQuantity())
-                    .executedQuantity(d.getExecutedQuantity())
-                    .unit(d.getUnit())
-                    .refType(d.getRefType())
-                    .refHeaderCode(d.getRefHeaderCode())
-                    .refId(d.getRefId())
-                    .state(d.getState())
-                    .build();
+            return d.toDTO(item, lot, fromLocation, toLocation);
         }).collect(Collectors.toList());
 
-        return WmsTaskDTO.builder()
-                .id(task.getId())
-                .companyId(task.getCompanyId())
-                .code(task.getCode())
-                .taskType(task.getTaskType())
-                .operatorId(task.getOperatorId())
-                .state(task.getState())
-                .createBy(task.getCreateBy())
-                .createDate(task.getCreateDate())
-                .updateBy(task.getUpdateBy())
-                .modifiedDate(task.getModifiedDate())
-                .lines(detailDTOs)
-                .build();
+        return task.toDTO(detailDTOs);
     }
 
     private record TaskReadReferences(

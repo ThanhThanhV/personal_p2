@@ -18,6 +18,9 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+
 import java.time.Instant;
 
 @Entity
@@ -144,6 +147,45 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .modifiedDate(now)
                 .isNew(true)
                 //.version(0L)
+                .build();
+    }
+
+    public void updateFromDTO(RequestContext context, WmsTaskLineDTO dto) {
+        if (dto == null) return;
+        Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
+        String updater = context.getRequester() != null ? context.getRequester() : "system";
+
+        if (dto.getSiteId() != null) this.siteId = dto.getSiteId();
+        if (dto.getWarehouseId() != null) this.warehouseId = dto.getWarehouseId();
+        if (dto.getQuantity() != null) this.quantity = dto.getQuantity();
+        if (dto.getExecutedQuantity() != null) this.executedQuantity = dto.getExecutedQuantity();
+        if (dto.getUnit() != null) this.unit = dto.getUnit();
+        if (dto.getRefType() != null) this.refType = dto.getRefType();
+        if (dto.getRefHeaderCode() != null) this.refHeaderCode = dto.getRefHeaderCode();
+        if (dto.getRefId() != null) this.refId = dto.getRefId();
+        if (dto.getState() != null) this.state = dto.getState();
+        this.setUpdateBy(updater);
+        this.setModifiedDate(now);
+    }
+
+    public WmsTaskLineDTO toDTO(ItemDTO item, LotMaster lot, WarehouseLocationDTO fromLocation, WarehouseLocationDTO toLocation) {
+        return WmsTaskLineDTO.builder()
+                .id(this.getId())
+                .siteId(this.getSiteId())
+                .warehouseId(this.getWarehouseId())
+                .taskId(this.getTaskId())
+                .itemCode(item != null ? item.getCode() : null)
+                .itemName(item != null ? item.getName() : null)
+                .lotCode(lot != null ? lot.getCode() : null)
+                .fromLocationCode(fromLocation != null ? fromLocation.getCode() : null)
+                .toLocationCode(toLocation != null ? toLocation.getCode() : null)
+                .quantity(this.getQuantity())
+                .executedQuantity(this.getExecutedQuantity())
+                .unit(this.getUnit())
+                .refType(this.getRefType())
+                .refHeaderCode(this.getRefHeaderCode())
+                .refId(this.getRefId())
+                .state(this.getState())
                 .build();
     }
 }
