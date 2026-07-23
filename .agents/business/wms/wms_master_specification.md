@@ -1,7 +1,7 @@
 # TÀI LIỆU CHUẨN HÓA YÊU CẦU & KIẾN TRÚC WMS 3 LAYER (scm-inv-service)
 
 > **Ngày cập nhật:** 23/07/2026  
-> **Phiên bản:** 3.0 (Master Unified Specification)  
+> **Phiên bản:** 3.1 (Master Unified Specification)
 > **Dịch vụ:** SCM Inventory Service (`scm-inv-service`) - ERP SICIX v3  
 
 ---
@@ -107,19 +107,28 @@ Hệ thống WMS (Warehouse Management System) trong `scm-inv-service` được 
 
 ### 3.2 Luồng Xuất Hàng (Outbound), Giữ Hàng & Lấy Hàng (Picking)
 
+> **Đặc tả triển khai authoritative:** [wms_outbound_full_specification.md](./wms_outbound_full_specification.md). Mọi chi tiết schema, state machine, API, locking, partial, lot, picking, cancel và reversal của outbound phải tuân theo tài liệu này.
+
 #### A. Yêu Cầu Xuất Kho (`REQ-GI` - Layer 3) & Giữ Hàng (Allocation)
 - Bắt buộc kiểm tra tồn kho khả dụng: $\text{reqQuantity} \le \text{ItemWarehouse.available}$.
-- Ngay khi `REQ-GI` được phê duyệt, hệ thống tiến hành giữ hàng (Stock Reservation):
+- Ngay khi `REQ-GI` **gửi duyệt**, hệ thống giữ hàng bằng allocation loại `REQ_GI`:
   $$\text{ItemWarehouse.allocated} = \text{allocated cũ} + \text{reqQuantity}$$
   $$\text{ItemWarehouse.available} = \text{ItemWarehouse.onHand} - \text{ItemWarehouse.allocated}$$
+- Khi approve `REQ-GI` chỉ đổi `status/state`; không giữ lần hai và không trừ `onHand`.
+- Request mặc định giữ số tổng cấp item/site/warehouse; lot/location cụ thể được GI/Picking xác định nếu request không hoạch định cứng.
 
 #### B. Phiếu Xuất Kho Lõi (`GI` - Layer 1)
-- Phê duyệt phiếu `GI` sẽ giảm `ItemWarehouse.onHand` và giải phóng lượng tương ứng trong `item_warehouse_allocation`.
+- `InvHeader.requestSourceType = DIRECT`: giữ nguyên luồng hiện tại, GI giữ tồn khi `startRequest`.
+- `InvHeader.requestSourceType = WMS_REQUEST`: GI claim/chuyển quyền giữ từ allocation `REQ_GI`, không tăng `allocatedGi` lần hai.
+- Lưu GI vẫn chạy pipeline `com.xdp.inv.handler.transaction.gi` để sinh `InvTransaction` và `LotTransaction`, kể cả khi request chỉ nhập số tổng.
+- Phê duyệt phiếu GI giảm `LotMaster`, `ItemWarehouse.onHand`, consume allocation, giảm `allocatedGi` và cập nhật `WmsRequestLine.executedQuantity` trong cùng transaction.
 - Tính đơn giá xuất kho từ `ItemSite.averageCost` và đồng bộ lũy kế xuất về SO/REQ-GI.
 
 #### C. Lệnh Lấy Hàng (`PICKING` Task - Layer 2)
 - Thuật toán tự động gợi ý vị trí xuất (`fromLocationId`) ưu tiên FEFO (hạn dùng gần nhất) hoặc FIFO (nhập trước xuất trước).
-- Khi thủ kho thực thi bốc hàng (`executeTask`), hệ thống trừ `ItemLocation.onHand` tại vị trí ô/kệ và ghi nhận `ItemLocationHistory` (`DECREASE`).
+- Picking xác nhận lot/location/số lượng thực lấy trước khi GI post và không giảm `ItemWarehouse.onHand`.
+- Với staging, picking di chuyển `ItemLocation` hai vế storage → staging; GI post/dispatch mới giảm staging và kho tổng đồng thời để giữ bất biến vị trí-kho tổng.
+- Với confirm-only, picking chưa giảm vị trí; GI post gọi Layer-2 processor giảm đúng source location cùng lúc giảm kho tổng.
 
 ---
 
@@ -157,7 +166,8 @@ Hệ thống WMS (Warehouse Management System) trong `scm-inv-service` được 
 | **`wms_request_header`** | Layer 3 | `id` (Snowflake) | Header phiếu yêu cầu (`code`, `request_type`, `status`, `state`). |
 | **`wms_request_line`** | Layer 3 | `id` (Snowflake) | Chi tiết yêu cầu (`item_id`, `req_quantity`, `executed_quantity`, `ref_type`, `ref_header_code`, `ref_id`). |
 | **`wms_task`** | Layer 2 | `id` (Snowflake) | Header tác vụ vận hành (`code`, `task_type`, `status`, `operator_id`). |
-| **`wms_task_detail`** | Layer 2 | `id` (Snowflake) | Chi tiết tác vụ vận hành (thực thể Java: `WmsTaskLine`) (`actual_quantity`, `executed_quantity`, `from_location_id`, `to_location_id`, `ref_type`, `ref_header_code`, `ref_id`). |
+| **`wms_task_line`** | Layer 2 | `id` (Snowflake) | Chi tiết tác vụ vận hành (thực thể Java: `WmsTaskLine`) (`quantity`, `executed_quantity`, `from_location_id`, `to_location_id`, `ref_type`, `ref_header_code`, `ref_id`). |
+| **`wms_request_fulfillment`** | Layer 3/2/1 | `id` (Snowflake) | Liên kết request allocation với GI/Picking; theo dõi claimed/picked/issued/variance và lifecycle. |
 | **`item_location`** | Layer 2 | `id` (Snowflake) | Tồn kho chi tiết thực tế tại từng Vị trí ô/kệ (`on_hand`, `allocated`, `available`). |
 | **`item_location_history`** | Layer 2 | `id` (Snowflake) | Lịch sử biến động tồn vị trí (`command = INCREASE/DECREASE`). |
 | **`item_warehouse_allocation`**| Layer 3 / 2 | `id` (Snowflake) | Lưu trữ số lượng giữ hàng trước (`allocated`) tại cấp Kho tổng. |
@@ -216,6 +226,9 @@ Hệ thống WMS (Warehouse Management System) trong `scm-inv-service` được 
 ### 6.2 Kế Hoạch Ưu Tiên Phát Triển Tiếp Theo (Next Development Tasks)
 
 #### Ưu Tiên P0 (Core Stability & Data Safety)
+0. **Triển khai WMS Outbound đầy đủ theo đặc tả**:
+   - Tài liệu: `.agents/business/wms/wms_outbound_full_specification.md`.
+   - Thực hiện tuần tự Phase 1 → Phase 4; không làm thay đổi regression GI `DIRECT`.
 1. **Rà soát & Chạy Migration Unique Index `ItemLocation`**:
    - Thực thi script `V20260723_01__add_item_location_unique_index.sql` trên các môi trường test/staging để đảm bảo không bị nhân bản bản ghi `ItemLocation`.
 2. **Kiểm Soát Phân Bổ `sourceQuantity`, `allocatedQuantity`, `executedQuantity`, `remainingQuantity`**:
@@ -237,11 +250,12 @@ Hệ thống WMS (Warehouse Management System) trong `scm-inv-service` được 
 ## 7. Hướng Dẫn Bắt Đầu Phiên Làm Việc (Handover Guide)
 
 Khi bắt đầu phiên làm việc tiếp theo để phát triển WMS:
-1. Đọc kĩ tài liệu này (`.agents/wms_master_specification.md`).
-2. Xem nhật ký công việc gần nhất tại `.agents/chats/2026-07-23.md`.
-3. Kiểm tra trạng thái mã nguồn qua lệnh `git status --short`.
-4. Khởi động biên dịch xác nhận môi trường:
+1. Đọc kĩ tài liệu này (`.agents/business/wms/wms_master_specification.md`).
+2. Nếu làm outbound, đọc toàn bộ `.agents/business/wms/wms_outbound_full_specification.md`.
+3. Xem nhật ký công việc gần nhất tại `.agents/chats/2026-07-23.md`.
+4. Kiểm tra trạng thái mã nguồn qua lệnh `git status --short`.
+5. Khởi động biên dịch xác nhận môi trường:
    ```bash
    ./gradlew compileJava
    ```
-5. Tiếp tục thực hiện danh sách công việc ưu tiên tại **Mục 6.2**.
+6. Tiếp tục thực hiện danh sách công việc ưu tiên tại **Mục 6.2**.
