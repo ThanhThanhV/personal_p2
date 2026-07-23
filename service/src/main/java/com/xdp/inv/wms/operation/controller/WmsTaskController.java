@@ -261,6 +261,39 @@ public class WmsTaskController {
         }
     }
 
+    @GetMapping("/count-task")
+    @Operation(summary = "Count workflow tasks for logistics execution tasks by taskType")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> countTask(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Task type code (PUT_AWAY, PICKING, TRANSFER, AUDIT)") @RequestParam(name = "taskType", required = false) String taskType
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsTaskService.countTaskSummary(RequestContext.of(cid, uid), taskType));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/export")
+    @Operation(summary = "Export execution tasks data list for Excel download")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> export(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) WmsTaskSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsTaskService.exportTasks(
+                    RequestContext.of(cid, uid),
+                    search != null ? search : new WmsTaskSearch()
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Get execution task lines")
     @ActionMapping(action = ApplicationPermission.VIEW)

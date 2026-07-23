@@ -7,7 +7,9 @@ import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.WmsConfigService;
 import com.xdp.inv.service.WmsEnrichmentService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.wms.request.dto.*;
+import com.xdp.inv.wms.request.dto.projection.WmsRequestHeaderProjection;
 import com.xdp.inv.wms.request.handler.process_save.WmsRequestProcessSaveHandler;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
@@ -23,6 +25,12 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.inv.wms.operation.model.WmsTask;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
+import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
+import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
+import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -59,6 +67,8 @@ public class WmsRequestService {
     private final WmsRequestHeaderRepo requestHeaderRepo;
     private final WmsRequestLineRepo requestLineRepo;
     private final WmsRequestLineCustomRepo requestLineCustomRepo;
+    private final WmsTaskRepo taskRepo;
+    private final WmsTaskLineRepo taskLineRepo;
 
     private final TenantManager tenantManager;
     private final WmsRequestTransitionService wmsRequestTransitionService;
@@ -473,33 +483,58 @@ public class WmsRequestService {
         return buildDetailDTO(context, header, lines);
     }
 
+    @Transactional(readOnly = true)
     public Page<WmsRequestHeaderDTO> searchRequests(RequestContext context, WmsRequestSearch search, Pageable pageable) {
         WmsRequestSearch reqSearch = search != null ? search : new WmsRequestSearch();
-        Page<WmsRequestHeader> page = requestHeaderRepo.search(
-                context.getCompanyId(),
-                reqSearch.getKeyword(),
-                reqSearch.getType(),
-                normalizeModeFilter(reqSearch.getMode()),
-                reqSearch.getStatus(),
-                pageable
-        );
+        Integer statusWork = reqSearch.getSafeStatusWork();
 
-        Set<Long> categoryIds = page.getContent().stream()
-                .map(WmsRequestHeader::getCateRequestId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        Page<WmsRequestHeaderProjection> page;
+        if (statusWork == -1) {
+            page = requestHeaderRepo.searchAll(
+                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
+                    reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses(),
+                    pageable
+            );
+        } else {
+            page = requestHeaderRepo.searchWithTask(
+                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
+                    reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses(),
+                    statusWork, pageable
+            );
+        }
 
-        Map<Long, CategoryDTO> categoryMap = categoryIds.isEmpty() ? Map.of()
-                : categoryClient.getMapByID(context, categoryIds);
+        return page.map(WmsRequestHeaderProjection::toDTO);
+    }
 
-        List<WmsRequestHeaderDTO> DTOs = page.getContent().stream()
-                .map(header -> {
-                    String cateCode = (header.getCateRequestId() != null && categoryMap.containsKey(header.getCateRequestId()))
-                            ? categoryMap.get(header.getCateRequestId()).getCode() : null;
-                    return mapHeaderToDTO(header, cateCode);
-                })
-                .collect(Collectors.toList());
-        return new PageImpl<>(DTOs, pageable, page.getTotalElements());
+    public TaskCountResponse countTaskSummary(RequestContext context, String type) {
+        Set<String> types = StringUtils.isNotEmpty(type) ? Set.of(type.trim()) : Set.of("#");
+        return requestHeaderRepo.countTaskSummary(context.getCompanyId(), context.getRequester(), types);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WmsRequestHeaderDTO> exportRequests(RequestContext context, WmsRequestSearch search) {
+        WmsRequestSearch reqSearch = search != null ? search : new WmsRequestSearch();
+        Integer statusWork = reqSearch.getSafeStatusWork();
+
+        List<WmsRequestHeaderProjection> projections;
+        if (statusWork == -1) {
+            projections = requestHeaderRepo.searchAll(
+                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
+                    reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses()
+            );
+        } else {
+            projections = requestHeaderRepo.searchWithTask(
+                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
+                    reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses(),
+                    statusWork
+            );
+        }
+
+        if (CollectionUtils.isEmpty(projections)) {
+            return Collections.emptyList();
+        }
+
+        return projections.stream().map(WmsRequestHeaderProjection::toDTO).collect(Collectors.toList());
     }
 
     // --- MAPPING HELPERS ---
@@ -794,9 +829,10 @@ public class WmsRequestService {
     public Page<WmsRequestHeaderRefDTO> searchAvailableInboundRequests(
             RequestContext context, WmsRequestSearch search, Pageable pageable) {
         WmsRequestSearch criteria = search != null ? search : new WmsRequestSearch();
+
         Page<WmsRequestHeader> page = requestHeaderRepo.searchAvailableInbound(
-                context.getCompanyId(), criteria.getKeyword(),
-                ApplicationConstants.WmsRequestType.REQ_GR.getCode(), normalizeModeFilter(criteria.getMode()),
+                context.getCompanyId(), criteria.getSafeKeyword(),
+                ApplicationConstants.WmsRequestType.REQ_GR.getCode(), criteria.getResolvedModes(),
                 ApplicationConstants.STATUS_APPROVED,
                 ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode(), pageable);
         Set<Long> headerIds = page.getContent().stream()

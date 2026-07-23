@@ -1,15 +1,15 @@
 package com.xdp.inv.wms.request.controller;
 
+import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.inv.wms.request.dto.WmsRequest;
+import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestSearch;
 import com.xdp.inv.wms.request.service.WmsRequestService;
 import com.xdp.inv.wms.request.service.WmsRequestTransitionService;
-import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
-import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -250,6 +250,39 @@ public class WmsRequestController {
                     RequestContext.of(cid, uid),
                     payload != null ? payload : new WmsRequestSearch(),
                     pageable
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/count-task")
+    @Operation(summary = "Count workflow tasks for planning requests by type")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> countTask(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Request type code (REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ)") @RequestParam(name = "type", required = false) String type
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.countTaskSummary(RequestContext.of(cid, uid), type));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/export")
+    @Operation(summary = "Export planning requests data list for Excel download")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> export(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) WmsRequestSearch payload
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.exportRequests(
+                    RequestContext.of(cid, uid),
+                    payload != null ? payload : new WmsRequestSearch()
             ));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

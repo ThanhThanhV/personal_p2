@@ -6,9 +6,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.Collection;
 
 @Repository
 public interface WmsTaskLineRepo extends BaseRepo<WmsTaskLine, Long> {
@@ -20,6 +20,10 @@ public interface WmsTaskLineRepo extends BaseRepo<WmsTaskLine, Long> {
     List<WmsTaskLine> findByCompanyIdAndTaskIdIn(Long cid, Collection<Long> taskIds);
 
     List<WmsTaskLine> findByCompanyIdAndRefIdIn(Long cid, Collection<Long> refIds);
+
+    List<WmsTaskLine> findByCompanyIdAndRefHeaderCode(Long cid, String refHeaderCode);
+
+    List<WmsTaskLine> findByCompanyIdAndRefHeaderCodeIn(Long cid, Collection<String> refHeaderCodes);
 
     @Query("""
             SELECT d

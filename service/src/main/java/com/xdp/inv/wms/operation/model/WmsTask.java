@@ -117,17 +117,21 @@ public class WmsTask extends PersistableEntity<Long> {
     }
 
     public WmsTaskDTO toDTO(List<WmsTaskLineDTO> details) {
-        return WmsTaskDTO.builder()
+        WmsTaskDTO dto = WmsTaskDTO.builder()
                 .id(this.getId())
                 .companyId(this.getCompanyId())
                 .code(this.getCode())
                 .taskType(this.getTaskType())
                 .operatorId(this.getOperatorId())
                 .state(this.getState())
+                .status(this.getStatus())
                 .createBy(this.getCreateBy())
                 .createDate(this.getCreateDate())
+                .updateBy(this.getUpdateBy())
                 .modifiedDate(this.getModifiedDate())
                 .lines(details)
                 .build();
+        dto.buildConfigWorkflow();
+        return dto;
     }
 }

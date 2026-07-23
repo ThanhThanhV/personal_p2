@@ -156,7 +156,7 @@ Hệ thống cung cấp cơ chế di chuyển/sửa lỗi dữ liệu cho các p
 
 ### G. Kiến trúc WMS 3 Layer động theo Cấu hình Doanh nghiệp (TenantWmsConfig)
 > [!NOTE]
-> **TÀI LIỆU QUY CHUẨN ĐẦY ĐỦ:** Toàn bộ đặc tả nghiệp vụ, ma trận bảng DB, quy tắc hiệu năng/khóa phân tán Redis và kế hoạch phát triển WMS được quy hoạch duy nhất tại **[.agents/wms_master_specification.md](file:///D:/SOURCE_CODE/sicix-v3/erp/scm/scm-inv-service/.agents/wms_master_specification.md)**.
+> **TÀI LIỆU QUY CHUẨN ĐẦY ĐỦ:** Toàn bộ đặc tả nghiệp vụ, ma trận bảng DB, quy tắc hiệu năng/khóa phân tán Redis và kế hoạch phát triển WMS được quy hoạch duy nhất tại **[.agents/business/wms/wms_master_specification.md](file:///D:/SOURCE_CODE/sicix-v3/erp/scm/scm-inv-service/.agents/business/wms/wms_master_specification.md)**.
 
 Hệ thống cho phép bật/tắt các tầng xử lý kho một cách linh hoạt theo từng doanh nghiệp/tenant (`TenantWmsConfig`):
 1. **Layer 3 - Yêu cầu (Request Planning Layer)**:

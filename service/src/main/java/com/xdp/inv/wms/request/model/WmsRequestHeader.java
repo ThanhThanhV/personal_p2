@@ -135,7 +135,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     }
 
     public WmsRequestHeaderDTO toDTO(String cateRequestCode) {
-        return WmsRequestHeaderDTO.builder()
+        WmsRequestHeaderDTO dto = WmsRequestHeaderDTO.builder()
                 .id(this.getId())
                 .code(this.getCode())
                 .type(this.getType())
@@ -153,5 +153,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .createDate(this.getCreateDate())
                 .modifiedDate(this.getModifiedDate())
                 .build();
+        dto.buildConfigWorkflow();
+        return dto;
     }
 }

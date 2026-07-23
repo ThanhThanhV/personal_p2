@@ -1,10 +1,12 @@
 package com.xdp.inv.wms.operation.service;
 
+import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.WmsConfigService;
 import com.xdp.inv.wms.operation.dto.*;
+import com.xdp.inv.wms.operation.dto.projection.WmsTaskProjection;
 import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
@@ -15,6 +17,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -610,16 +613,58 @@ public class WmsTaskService {
                 .build();
     }
 
+    @Transactional(readOnly = true)
     public Page<WmsTaskDTO> searchTasks(RequestContext context, WmsTaskSearch search, Pageable pageable) {
         WmsTaskSearch reqSearch = search != null ? search : new WmsTaskSearch();
-        Page<WmsTask> page = taskRepo.searchTasks(
-                context.getCompanyId(),
-                reqSearch.getTaskType(),
-                reqSearch.getState(),
-                reqSearch.getKeyword(),
-                pageable
-        );
-        return mapTasksToDTOPage(context, page);
+        Integer statusWork = reqSearch.getSafeStatusWork();
+
+        Page<WmsTaskProjection> page;
+        if (statusWork == -1) {
+            page = taskRepo.searchAll(
+                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
+                    reqSearch.getTaskTypes(), reqSearch.getStates(), reqSearch.getStatuses(),
+                    pageable
+            );
+        } else {
+            page = taskRepo.searchWithTask(
+                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
+                    reqSearch.getTaskTypes(), reqSearch.getStates(), reqSearch.getStatuses(),
+                    statusWork, pageable
+            );
+        }
+
+        return page.map(WmsTaskProjection::toDTO);
+    }
+
+    public TaskCountResponse countTaskSummary(RequestContext context, String taskType) {
+        Set<String> taskTypes = StringUtils.isNotEmpty(taskType) ? Set.of(taskType.trim()) : Set.of("#");
+        return taskRepo.countTaskSummary(context.getCompanyId(), context.getRequester(), taskTypes);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WmsTaskDTO> exportTasks(RequestContext context, WmsTaskSearch search) {
+        WmsTaskSearch reqSearch = search != null ? search : new WmsTaskSearch();
+        Integer statusWork = reqSearch.getSafeStatusWork();
+
+        List<WmsTaskProjection> projections;
+        if (statusWork == -1) {
+            projections = taskRepo.searchAll(
+                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
+                    reqSearch.getTaskTypes(), reqSearch.getStates(), reqSearch.getStatuses()
+            );
+        } else {
+            projections = taskRepo.searchWithTask(
+                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
+                    reqSearch.getTaskTypes(), reqSearch.getStates(), reqSearch.getStatuses(),
+                    statusWork
+            );
+        }
+
+        if (CollectionUtils.isEmpty(projections)) {
+            return Collections.emptyList();
+        }
+
+        return projections.stream().map(WmsTaskProjection::toDTO).collect(Collectors.toList());
     }
 
     private Page<WmsTaskDTO> mapTasksToDTOPage(RequestContext context, Page<WmsTask> page) {

@@ -1,7 +1,9 @@
 package com.xdp.inv.wms.request.repository;
 
-import com.xdp.lib.repo.BaseRepo;
+import com.xdp.inv.dto.response.TaskCountResponse;
+import com.xdp.inv.wms.request.dto.projection.WmsRequestHeaderProjection;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.lib.repo.BaseRepo;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +15,7 @@ import org.springframework.stereotype.Repository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
@@ -30,22 +33,326 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
     List<WmsRequestHeader> findAllByCompanyIdAndIdInForUpdate(
             @Param("cid") Long cid, @Param("ids") Collection<Long> ids);
 
-    @Query("""
-            SELECT r
-            FROM WmsRequestHeader r
-            WHERE r.companyId = :companyId
-              AND (:keyword = '#' OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.supplier) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%')))
-              AND (:type = '#' OR LOWER(r.type) = LOWER(:type))
-              AND (:mode = '#' OR LOWER(r.mode) = LOWER(:mode))
-              AND (:status = -1 OR r.status = :status)
-            """)
-    Page<WmsRequestHeader> search(
-            @Param("companyId") Long companyId,
+    @Query(value = """
+            SELECT
+                r.id AS id,
+                r.company_id AS companyId,
+                r.code AS code,
+                r.type AS type,
+                r.mode AS mode,
+                r.state AS state,
+                r.cate_request_id AS cateRequestId,
+                r.org_id AS orgId,
+                r.supplier AS supplier,
+                r.expected_date AS expectedDate,
+                r.description AS description,
+                r.status AS status,
+                r.create_by AS createBy,
+                r.create_date AS createDate,
+                r.update_by AS updateBy,
+                r.modified_date AS modifiedDate
+            FROM {h-schema}wms_request_header r
+            WHERE r.company_id = :cid
+              AND (
+                  LOWER(CONCAT(
+                      COALESCE(r.code, ''),
+                      COALESCE(r.supplier, ''),
+                      COALESCE(r.description, '')
+                  )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR :keyword = '#'
+              )
+              AND ('#' IN (:types) OR r.type IN (:types))
+              AND ('#' IN (:modes) OR r.mode IN (:modes))
+              AND (-1 IN (:statuses) OR r.status IN (:statuses))
+            ORDER BY r.create_date DESC
+            """, nativeQuery = true)
+    Page<WmsRequestHeaderProjection> searchAll(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
             @Param("keyword") String keyword,
-            @Param("type") String type,
-            @Param("mode") String mode,
-            @Param("status") Integer status,
+            @Param("types") Set<String> types,
+            @Param("modes") Set<String> modes,
+            @Param("statuses") Set<Integer> statuses,
             Pageable pageable
+    );
+
+    @Query(value = """
+            SELECT
+                r.id AS id,
+                r.company_id AS companyId,
+                r.code AS code,
+                r.type AS type,
+                r.mode AS mode,
+                r.state AS state,
+                r.cate_request_id AS cateRequestId,
+                r.org_id AS orgId,
+                r.supplier AS supplier,
+                r.expected_date AS expectedDate,
+                r.description AS description,
+                r.status AS status,
+                r.create_by AS createBy,
+                r.create_date AS createDate,
+                r.update_by AS updateBy,
+                r.modified_date AS modifiedDate
+            FROM {h-schema}wms_request_header r
+            WHERE r.company_id = :cid
+              AND (
+                  LOWER(CONCAT(
+                      COALESCE(r.code, ''),
+                      COALESCE(r.supplier, ''),
+                      COALESCE(r.description, '')
+                  )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR :keyword = '#'
+              )
+              AND ('#' IN (:types) OR r.type IN (:types))
+              AND ('#' IN (:modes) OR r.mode IN (:modes))
+              AND (-1 IN (:statuses) OR r.status IN (:statuses))
+              AND (
+                  (:statusWork = 0 AND r.create_by = :uid)
+                   OR (:statusWork IN (1, 2)
+                    AND (
+                        EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = r.id
+                                AND wi.involve_type = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involve_id = :uid
+                                AND (
+                                    (:statusWork = 1 AND wt.status IN (0, 1))
+                                    OR (:statusWork = 2 AND wt.status IN (2, 3))
+                                )
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = r.id
+                                AND wi.involve_type = 'group'
+                                AND wi.role = 'responsible'
+                                AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                                AND (
+                                    (:statusWork = 1 AND wt.status IN (0, 1))
+                                    OR (:statusWork = 2 AND wt.status IN (2, 3))
+                                )
+                        )
+                    )
+                  )
+              )
+            ORDER BY r.create_date DESC
+            """, nativeQuery = true)
+    Page<WmsRequestHeaderProjection> searchWithTask(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("keyword") String keyword,
+            @Param("types") Set<String> types,
+            @Param("modes") Set<String> modes,
+            @Param("statuses") Set<Integer> statuses,
+            @Param("statusWork") Integer statusWork,
+            Pageable pageable
+    );
+
+    @Query(value = """
+            SELECT
+                r.id AS id,
+                r.company_id AS companyId,
+                r.code AS code,
+                r.type AS type,
+                r.mode AS mode,
+                r.state AS state,
+                r.cate_request_id AS cateRequestId,
+                r.org_id AS orgId,
+                r.supplier AS supplier,
+                r.expected_date AS expectedDate,
+                r.description AS description,
+                r.status AS status,
+                r.create_by AS createBy,
+                r.create_date AS createDate,
+                r.update_by AS updateBy,
+                r.modified_date AS modifiedDate
+            FROM {h-schema}wms_request_header r
+            WHERE r.company_id = :cid
+              AND (
+                  LOWER(CONCAT(
+                      COALESCE(r.code, ''),
+                      COALESCE(r.supplier, ''),
+                      COALESCE(r.description, '')
+                  )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR :keyword = '#'
+              )
+              AND ('#' IN (:types) OR r.type IN (:types))
+              AND ('#' IN (:modes) OR r.mode IN (:modes))
+              AND (-1 IN (:statuses) OR r.status IN (:statuses))
+            ORDER BY r.create_date DESC
+            """, nativeQuery = true)
+    List<WmsRequestHeaderProjection> searchAll(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("keyword") String keyword,
+            @Param("types") Set<String> types,
+            @Param("modes") Set<String> modes,
+            @Param("statuses") Set<Integer> statuses
+    );
+
+    @Query(value = """
+            SELECT
+                r.id AS id,
+                r.company_id AS companyId,
+                r.code AS code,
+                r.type AS type,
+                r.mode AS mode,
+                r.state AS state,
+                r.cate_request_id AS cateRequestId,
+                r.org_id AS orgId,
+                r.supplier AS supplier,
+                r.expected_date AS expectedDate,
+                r.description AS description,
+                r.status AS status,
+                r.create_by AS createBy,
+                r.create_date AS createDate,
+                r.update_by AS updateBy,
+                r.modified_date AS modifiedDate
+            FROM {h-schema}wms_request_header r
+            WHERE r.company_id = :cid
+              AND (
+                  LOWER(CONCAT(
+                      COALESCE(r.code, ''),
+                      COALESCE(r.supplier, ''),
+                      COALESCE(r.description, '')
+                  )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR :keyword = '#'
+              )
+              AND ('#' IN (:types) OR r.type IN (:types))
+              AND ('#' IN (:modes) OR r.mode IN (:modes))
+              AND (-1 IN (:statuses) OR r.status IN (:statuses))
+              AND (
+                  (:statusWork = 0 AND r.create_by = :uid)
+                   OR (:statusWork IN (1, 2)
+                    AND (
+                        EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            WHERE wt.root_id = r.id
+                                AND wi.involve_type = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involve_id = :uid
+                                AND (
+                                    (:statusWork = 1 AND wt.status IN (0, 1))
+                                    OR (:statusWork = 2 AND wt.status IN (2, 3))
+                                )
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM {h-schema}workflow_task wt
+                            INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                            INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                            WHERE wt.root_id = r.id
+                                AND wi.involve_type = 'group'
+                                AND wi.role = 'responsible'
+                                AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                                AND (
+                                    (:statusWork = 1 AND wt.status IN (0, 1))
+                                    OR (:statusWork = 2 AND wt.status IN (2, 3))
+                                )
+                        )
+                    )
+                  )
+              )
+            ORDER BY r.create_date DESC
+            """, nativeQuery = true)
+    List<WmsRequestHeaderProjection> searchWithTask(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("keyword") String keyword,
+            @Param("types") Set<String> types,
+            @Param("modes") Set<String> modes,
+            @Param("statuses") Set<Integer> statuses,
+            @Param("statusWork") Integer statusWork
+    );
+
+    @Query(value = """
+            SELECT
+                COUNT(r.id) AS countAll,
+                COALESCE(SUM(
+                    CASE WHEN (EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        WHERE wt.root_id = r.id
+                            AND wi.involve_type = 'user'
+                            AND wi.role = 'responsible'
+                            AND wi.involve_id = :uid
+                            AND wt.status IN (0, 1)
+                    ) OR EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = r.id
+                          AND wi.involve_type = 'group'
+                          AND wi.role = 'responsible'
+                          AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                          AND wt.status IN (0, 1)
+                    )) THEN 1 ELSE 0 END
+                ), 0) AS countPending,
+                COALESCE(SUM(
+                    CASE WHEN (EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        WHERE wt.root_id = r.id
+                            AND wi.involve_type = 'user'
+                            AND wi.role = 'responsible'
+                            AND wi.involve_id = :uid
+                            AND wt.status IN (2, 3)
+                    ) OR EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = r.id
+                          AND wi.involve_type = 'group'
+                          AND wi.role = 'responsible'
+                          AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                          AND wt.status IN (2, 3)
+                    )) THEN 1 ELSE 0 END
+                ), 0) AS countApproved,
+                COALESCE(SUM(
+                    CASE WHEN r.create_by = :uid THEN 1 ELSE 0 END
+                ), 0) AS countRequest
+            FROM {h-schema}wms_request_header r
+            WHERE r.company_id = :cid
+              AND ('#' IN (:types) OR r.type IN (:types))
+              AND (
+                   (r.create_by = :uid)
+                   OR (EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        WHERE wt.root_id = r.id
+                            AND wi.involve_type = 'user'
+                            AND wi.role = 'responsible'
+                            AND wi.involve_id = :uid)
+                   )
+                   OR EXISTS (
+                        SELECT 1
+                        FROM {h-schema}workflow_task wt
+                        INNER JOIN {h-schema}workflow_task_involve wi ON wt.id = wi.task_id
+                        INNER JOIN {h-schema}workflow_group wg ON wi.involve_id = wg.code AND wg.company_id = :cid
+                        WHERE wt.root_id = r.id
+                          AND wi.involve_type = 'group'
+                          AND wi.role = 'responsible'
+                          AND array_position(wg.involve_ids, :uid) IS NOT NULL
+                   )
+              )
+            """, nativeQuery = true)
+    TaskCountResponse countTaskSummary(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("types") Set<String> types
     );
 
     @Query("""
@@ -73,7 +380,7 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
               AND LOWER(r.type) = LOWER(:type)
               AND r.status = :status
               AND (r.state IS NULL OR r.state = :availableState)
-              AND (:mode = '#' OR LOWER(r.mode) = LOWER(:mode))
+              AND ('#' IN :modes OR r.mode IN :modes)
               AND (
                   :keyword = '#'
                   OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
@@ -87,12 +394,13 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
                     AND l.headerId = r.id
                     AND COALESCE(l.reqQuantity, 0) > COALESCE(l.executedQuantity, 0)
               )
+            ORDER BY r.createDate DESC
             """)
     Page<WmsRequestHeader> searchAvailableInbound(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
             @Param("type") String type,
-            @Param("mode") String mode,
+            @Param("modes") Collection<String> modes,
             @Param("status") Integer status,
             @Param("availableState") String availableState,
             Pageable pageable
