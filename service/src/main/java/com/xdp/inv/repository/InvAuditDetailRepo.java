@@ -154,11 +154,20 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
                                    @Param("lots") Set<Long> lots);
 
     @Query("""
-        SELECT detail.id          AS id,
-               detail.state       AS state,
-               lot.code           AS lotCode,
-               item.name          AS itemName,
-               detail.discrepancy AS discrepancy
+        SELECT
+               detail.auditId       AS auditId,
+               detail.auditQuantity AS auditQuantity,
+               detail.available     AS available,
+               detail.discrepancy   AS discrepancy,
+               detail.id            AS id,
+               item.code            AS itemCode,
+               item.name            AS itemName,
+               lot.code             AS lotCode,
+               detail.state         AS state,
+               detail.status        AS status,
+               detail.totalAmount   AS totalAmount,
+               detail.unit          AS unit,
+               detail.unitCost      AS unitCost
           FROM InvAuditDetail detail
           INNER JOIN Item item
                   ON detail.itemId = item.id
