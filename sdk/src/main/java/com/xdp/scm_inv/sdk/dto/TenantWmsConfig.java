@@ -13,11 +13,16 @@ import lombok.experimental.SuperBuilder;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TenantWmsConfig {
+
     Long companyId;
+
     @Builder.Default
     boolean enableRequestPlanning = false;
+
     @Builder.Default
     boolean enableAllocation = false;
+
     @Builder.Default
     boolean enableWarehouseLogistics = false;
+
 }

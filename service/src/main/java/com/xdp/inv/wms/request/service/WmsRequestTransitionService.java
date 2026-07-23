@@ -8,11 +8,16 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+
+import com.xdp.inv.service.RedisLockService;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @Slf4j
@@ -21,9 +26,16 @@ public class WmsRequestTransitionService {
 
     private final List<WmsRequestWorkflowHandler> handlers;
     private final WmsRequestHeaderRepo requestHeaderRepo;
+    private final RedisLockService redisLockService;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
     public WmsRequestHeader approve(RequestContext context, Long id) {
+        String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);
+        return redisLockService.execute(lockKey,
+                () -> transactionTemplate.execute(status -> approveLocked(context, id)));
+    }
+
+    private WmsRequestHeader approveLocked(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
@@ -35,8 +47,13 @@ public class WmsRequestTransitionService {
         return requestHeaderRepo.save(header);
     }
 
-    @Transactional
     public WmsRequestHeader reject(RequestContext context, Long id) {
+        String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);
+        return redisLockService.execute(lockKey,
+                () -> transactionTemplate.execute(status -> rejectLocked(context, id)));
+    }
+
+    private WmsRequestHeader rejectLocked(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
@@ -48,8 +65,13 @@ public class WmsRequestTransitionService {
         return requestHeaderRepo.save(header);
     }
 
-    @Transactional
     public WmsRequestHeader close(RequestContext context, Long id) {
+        String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);
+        return redisLockService.execute(lockKey,
+                () -> transactionTemplate.execute(status -> closeLocked(context, id)));
+    }
+
+    private WmsRequestHeader closeLocked(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 

@@ -1,10 +1,10 @@
 package com.xdp.inv.wms.request.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.*;
@@ -53,12 +53,17 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant expectedDate;
 
-    @Column(columnDefinition = "text")
+    @Column(columnDefinition = "TEXT")
     String description;
 
     @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'NEW'")
     @Builder.Default
     String state = ApplicationConstants.WmsRequestState.NEW.getCode();
+
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
 
     public static WmsRequestHeader of(RequestContext context, String code, String type) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
@@ -74,7 +79,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                //.version(0L)
+                .isNew(true)
                 .build();
     }
 
@@ -82,7 +88,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         return WmsRequestHeader.builder()
-                .id(dto.getId() != null ? dto.getId() : SnowflakeId.getInstance().nextId())
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .code(dto.getCode())
                 .type(dto.getType())
@@ -97,7 +103,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                //.version(0L)
+                .isNew(true)
                 .build();
     }
 }

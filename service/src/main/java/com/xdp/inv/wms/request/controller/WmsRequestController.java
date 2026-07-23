@@ -85,7 +85,7 @@ public class WmsRequestController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete manual WMS planning request")
+    @Operation(summary = "Delete draft WMS planning request (status 5)")
     @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> delete(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -94,7 +94,7 @@ public class WmsRequestController {
     ) {
         try {
             wmsRequestService.deleteRequest(RequestContext.of(cid, uid), id);
-            return ResponseUtils.handlerSuccess("Deleted successfully");
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

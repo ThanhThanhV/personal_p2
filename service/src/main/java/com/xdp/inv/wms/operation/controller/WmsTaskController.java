@@ -66,7 +66,7 @@ public class WmsTaskController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete WMS logistics task")
+    @Operation(summary = "Delete draft WMS logistics task (status 5)")
     @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> delete(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -75,7 +75,7 @@ public class WmsTaskController {
     ) {
         try {
             wmsTaskService.deleteTask(RequestContext.of(cid, uid), id);
-            return ResponseUtils.handlerSuccess("Deleted task successfully");
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

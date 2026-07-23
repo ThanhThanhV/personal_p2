@@ -16,8 +16,11 @@ public class WmsTaskLineDTO {
     private Long id;
 
     private Long siteId;
+
     private String siteCode;
+
     private Long warehouseId;
+
     private String warehouseCode;
 
     @Schema(description = "Parent Task ID", example = "1002300099")

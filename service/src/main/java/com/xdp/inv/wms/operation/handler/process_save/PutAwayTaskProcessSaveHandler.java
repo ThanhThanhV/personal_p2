@@ -153,7 +153,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                //.version(0L)
                 .build();
 
         invHeaderRepo.save(header);
@@ -197,7 +197,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     .updateBy(creator)
                     .createDate(now)
                     .modifiedDate(now)
-                    .version(0L)
+                    //.version(0L)
                     .build();
 
             transactions.add(tx);
@@ -221,7 +221,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     .updateBy(creator)
                     .createDate(now)
                     .modifiedDate(now)
-                    .version(0L)
+                    //.version(0L)
                     .build();
 
             LotTransaction tgtLotTx = LotTransaction.builder()
@@ -243,7 +243,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     .updateBy(creator)
                     .createDate(now)
                     .modifiedDate(now)
-                    .version(0L)
+                    //.version(0L)
                     .build();
 
             lotTransactions.add(srcLotTx);

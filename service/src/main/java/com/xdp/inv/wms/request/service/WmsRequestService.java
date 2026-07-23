@@ -38,6 +38,8 @@ import org.springframework.util.CollectionUtils;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import com.xdp.inv.service.RedisLockService;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -49,6 +51,8 @@ import java.util.stream.Stream;
 @Slf4j
 public class WmsRequestService {
 
+    private final RedisLockService redisLockService;
+    private final TransactionTemplate transactionTemplate;
     private final WmsConfigService wmsConfigService;
     private final WmsEnrichmentService wmsEnrichmentService;
     private final SupportService supportService;
@@ -213,7 +217,6 @@ public class WmsRequestService {
     }
 
     // --- MANUAL CRUD OPERATIONS ---
-    @Transactional
     public WmsRequestResponse createRequest(RequestContext context, WmsRequest request) {
         validateRequestPlanningEnabled(context);
         if (request == null) {
@@ -241,6 +244,15 @@ public class WmsRequestService {
             headerDTO.setCode(requestCode);
         }
 
+        String lockKey = RedisLockService.LockKeyBuilder.wmsRequestCode(context.getCompanyId(), headerDTO.getCode());
+        return redisLockService.execute(lockKey,
+                () -> transactionTemplate.execute(status -> createRequestLocked(context, request)));
+    }
+
+    private WmsRequestResponse createRequestLocked(RequestContext context, WmsRequest request) {
+        WmsRequestHeaderDTO headerDTO = request.getHeader();
+        List<WmsRequestLineDTO> lineDTOs = request.getLines();
+
         // Check if code is already taken
         Optional<WmsRequestHeader> existingHeader = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), headerDTO.getCode());
         if (existingHeader.isPresent()) {
@@ -265,24 +277,21 @@ public class WmsRequestService {
             return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
         }
 
-        Instant now = Instant.now();
-        String creator = context.getRequester() != null ? context.getRequester() : "system";
-
         WmsRequestHeader header = WmsRequestHeader.of(context, headerDTO);
         wmsEnrichmentService.enrichRequestHeader(context, header, headerDTO);
 
+        WmsRequestHeader savedHeader = requestHeaderRepo.save(header);
+        log.info("Created WMS Request Header: code={}, type={}", savedHeader.getCode(), savedHeader.getType());
+
         List<WmsRequestLine> lines = lineDTOs.stream()
                 .map(dto -> {
-                    WmsRequestLine line = WmsRequestLine.of(context, header.getCode(), dto);
-                    line.setHeaderId(header.getId());
+                    WmsRequestLine line = WmsRequestLine.ofNew(context, savedHeader.getCode(), dto);
+                    line.setHeaderId(savedHeader.getId());
                     return line;
                 })
                 .collect(Collectors.toList());
 
         wmsEnrichmentService.enrichRequestLinesFromLineDTOs(context, lines, lineDTOs);
-
-        WmsRequestHeader savedHeader = requestHeaderRepo.save(header);
-        log.info("Created WMS Request Header: code={}, type={}", savedHeader.getCode(), savedHeader.getType());
 
         List<WmsRequestLine> savedLines = requestLineRepo.saveAll(lines);
 
@@ -294,8 +303,13 @@ public class WmsRequestService {
         return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
     }
 
-    @Transactional
     public WmsRequestResponse updateRequest(RequestContext context, Long id, WmsRequest request) {
+        String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);
+        return redisLockService.execute(lockKey,
+                () -> transactionTemplate.execute(status -> updateRequestLocked(context, id, request)));
+    }
+
+    private WmsRequestResponse updateRequestLocked(RequestContext context, Long id, WmsRequest request) {
         validateRequestPlanningEnabled(context);
         if (request == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
@@ -384,13 +398,20 @@ public class WmsRequestService {
         return new WmsRequestResponse().buildInfoResponse(headerDTO, infoMessages);
     }
 
-    @Transactional
     public void deleteRequest(RequestContext context, Long id) {
+        String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);
+        redisLockService.execute(lockKey, () -> {
+            transactionTemplate.executeWithoutResult(status -> deleteRequestLocked(context, id));
+            return null;
+        });
+    }
+
+    private void deleteRequestLocked(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
-        // Only allow deletion in NEW / PENDING state
-        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
+        // Draft documents only (workflow status 5).
+        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
@@ -569,8 +590,13 @@ public class WmsRequestService {
                 .build();
     }
 
-    @Transactional
     public Map<Long, List<InfoMessageDTO>> updateRequestLinesOnly(RequestContext context, Long id, List<WmsRequestLineDTO> lineDTOs) {
+        String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);
+        return redisLockService.execute(lockKey,
+                () -> transactionTemplate.execute(status -> updateRequestLinesOnlyLocked(context, id, lineDTOs)));
+    }
+
+    private Map<Long, List<InfoMessageDTO>> updateRequestLinesOnlyLocked(RequestContext context, Long id, List<WmsRequestLineDTO> lineDTOs) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
