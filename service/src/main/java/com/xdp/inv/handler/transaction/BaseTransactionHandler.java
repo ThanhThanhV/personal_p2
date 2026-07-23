@@ -357,11 +357,12 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     }
 
     public String generateCode(RequestContext context, InvHeader entity) {
-        return supportService.generateCode(
+        return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_transaction,
                 null,
-                Map.of("INV_HEADER", entity.getCode())
+                Map.of("INV_HEADER", entity.getCode()),
+                entity.getTransDate()
         );
     }
 

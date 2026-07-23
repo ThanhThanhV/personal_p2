@@ -99,4 +99,19 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
         return findMapByCodes(context, codes);
     }
 
+    /**
+     * Check role of current user on given siteIds.
+     * Returns map of siteId → role ("admin"/"member").
+     * Throws exception from scm-inv-service if user has no role on any site.
+     */
+    public Map<Long, String> checkSiteRole(RequestContext context, Set<Long> siteIds) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/site/check-role")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, siteIds, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
 }

@@ -9,11 +9,13 @@ import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.request.TransactionTypeRequest;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.hibernate.type.descriptor.DateTimeUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -92,6 +94,47 @@ public class SupportService {
             payload.put("dataReplace", dataReplace);
         }
 
+        try {
+            String code = mdServiceShare.genCodeByRef(context.getCompanyId(), context.getRequester(), payload, true);
+            if (StringUtils.isBlank(code)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.not_found_config_generate_code);
+            }
+            return code;
+        } catch (Exception e) {
+            log.error("---> SupportService.generateCode() ---> Error generating code for entityType [{}]: {}", entityType, e.getMessage(), e);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.data_error_when_call_service,
+                    "[MD-Service]",
+                    e.getMessage()
+            );
+        }
+    }
+
+    public String generateCodeDate(
+            RequestContext context,
+            ApplicationConstants.EntityType entityType,
+            String type,
+            Map<String, Object> dataReplace,
+            Instant date
+    ) {
+        if (date == null) {
+            date = Instant.now();
+        }
+        String dateStr = DateUtils.formatDate(date, "yyyy-MM-dd'T'HH:mm:ssZ");
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("application", this.application);
+        payload.put("refType", "autoCode");
+
+        String refId = entityType.getValue();
+        if (ObjectUtils.isNotEmpty(type)) {
+            refId = refId + ApplicationConstants.Symbol.DOT.getValue() + type;
+        }
+        payload.put("refId", refId);
+
+        if (MapUtils.isNotEmpty(dataReplace)) {
+            payload.put("dataReplace", dataReplace);
+        }
+        payload.put("date", dateStr);
         try {
             String code = mdServiceShare.genCodeByRef(context.getCompanyId(), context.getRequester(), payload, true);
             if (StringUtils.isBlank(code)) {

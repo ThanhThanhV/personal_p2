@@ -333,6 +333,58 @@ public class SiteService {
                 .anyMatch(type::equals);
     }
 
+    @Transactional(readOnly = true)
+    public List<SiteDTO> getAllSitesWithRole(RequestContext context) {
+        List<Site> sites = repo.findByCompanyId(context.getCompanyId());
+        if (sites.isEmpty()) return Collections.emptyList();
+
+        Set<Long> siteIds = sites.stream().map(Site::getId).collect(Collectors.toSet());
+        Map<Long, String> roleMap = buildRoleMap(siteIds,context);
+
+        return sites.stream().map(site -> {
+            SiteDTO dto = site.toDTO();
+            dto.setRole(roleMap.getOrDefault(site.getId(), "none"));
+            return dto;
+        }).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, String> checkSiteRole(RequestContext context, Set<Long> siteIds) {
+        if (ObjectUtils.isEmpty(siteIds)) return Collections.emptyMap();
+
+        Map<Long, String> roleMap = buildRoleMap(siteIds, context);
+
+        List<Long> unauthorized = siteIds.stream()
+                .filter(id -> !roleMap.containsKey(id))
+                .toList();
+
+        if (!unauthorized.isEmpty()) {
+            Map<Long, String> codeMap = repo.findAllByCompanyIdAndIdIn(context.getCompanyId(), new HashSet<>(unauthorized))
+                    .stream()
+                    .collect(Collectors.toMap(Site::getId, site -> ObjectUtils.defaultIfNull(site.getCode(), site.getId().toString())));
+
+            StringBuilder msg = new StringBuilder("Tài khoản của bạn chưa được gắn vào quyền trong tổng kho/nhà máy sau: ");
+            for (int i = 0; i < unauthorized.size(); i++) {
+                if (i > 0) msg.append(", ");
+                msg.append(codeMap.getOrDefault(unauthorized.get(i), unauthorized.get(i).toString()));
+            }
+            throw new BusinessException(msg.toString());
+        }
+
+        return roleMap;
+    }
+
+    private Map<Long, String> buildRoleMap(Set<Long> siteIds, RequestContext context) {
+        List<Involve> involves = involveService.findSiteRolesByUid(siteIds, context);
+        Map<Long, String> roleMap = new HashMap<>();
+        for (Involve inv : involves) {
+            // admin wins over member if duplicate
+            roleMap.merge(inv.getEntityId(), inv.getRole(), (existing, incoming) ->
+                    "admin".equals(existing) ? existing : incoming);
+        }
+        return roleMap;
+    }
+
     @Transactional
     public void syncFromMasterData(RequestContext context, SiteDTO siteDTO) {
         // Lookup theo code (natural key SAP) — id snowflake md-service ≠ scm-inv nên không dùng id để match

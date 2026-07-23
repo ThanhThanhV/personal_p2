@@ -326,6 +326,51 @@ public class WarehouseController {
         }
     }
 
+    @PostMapping("/search-by-role")
+    @Operation(summary = "Search warehouses by site codes with role-based permission filter (paging)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchBySiteCodesWithRole(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody WarehouseSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.searchBySiteCodesWithRole(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/by-user")
+    @Operation(summary = "Get warehouses belonging to sites where current user is admin or member")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getWarehouseByUser(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseByUser(RequestContext.of(cid, uid)));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/by-site-codes-with-role")
+    @Operation(summary = "Get warehouses by site codes with permission filtering (admin/member + READ_GROUP/READ_ONLY)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getWarehouseBySiteCodesWithRole(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "List of Site Codes") @RequestBody Set<String> siteCodes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseBySiteCodesWithRole(RequestContext.of(cid, uid), siteCodes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/test-cache")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> testCache(

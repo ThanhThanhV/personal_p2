@@ -262,6 +262,74 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("types") Set<String> types
     );
 
+    @Query("""
+                SELECT w FROM Warehouse w
+                WHERE w.companyId = :cid
+                  AND EXISTS (
+                      SELECT 1 FROM Site s WHERE s.id = w.siteId
+                        AND ('#' IN :siteCodes OR s.code IN :siteCodes)
+                  )
+                  AND (
+                      EXISTS (
+                          SELECT 1 FROM Involve i
+                          WHERE i.entity = 'Site' AND i.entityId = w.siteId
+                            AND i.involveId = :uid AND i.role = 'admin'
+                      )
+                      OR (
+                          EXISTS (
+                              SELECT 1 FROM Involve i JOIN Site s ON s.id = i.entityId
+                              WHERE i.entity = 'Site' AND i.entityId = w.siteId
+                                AND i.involveId = :uid AND i.role = 'member'
+                                AND s.permission = 'READ_GROUP'
+                          )
+                          AND EXISTS (
+                              SELECT 1 FROM Involve i2
+                              WHERE i2.entity = 'Site' AND i2.entityId = w.siteId
+                                AND i2.role IN ('admin', 'member') AND i2.involveId = w.createBy
+                          )
+                      )
+                      OR (
+                          EXISTS (
+                              SELECT 1 FROM Involve i JOIN Site s ON s.id = i.entityId
+                              WHERE i.entity = 'Site' AND i.entityId = w.siteId
+                                AND i.involveId = :uid AND i.role = 'member'
+                                AND s.permission = 'READ_ONLY'
+                          )
+                          AND w.createBy = :uid
+                      )
+                  )
+                  AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(w.code,''), COALESCE(w.name,'')))
+                        LIKE CONCAT('%', LOWER(:keyword), '%'))
+                  AND (-1 = :status OR w.status = :status)
+                ORDER BY w.createDate DESC
+            """)
+    Page<Warehouse> searchBySiteCodesWithRole(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("keyword") String keyword,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
+                    wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
+                    wh.updateBy, wh.version, wh.status
+                )
+                FROM Warehouse wh JOIN Site s ON s.id = wh.siteId
+                WHERE wh.companyId = :cid
+                  AND s.id IN :siteIds
+                  AND wh.createBy IN :createBys
+                ORDER BY wh.createDate ASC
+            """)
+    Stream<WarehouseDTO> getBySiteIdsAndCreateByIn(
+            @Param("cid") Long cid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("createBys") Set<String> createBys
+    );
+
     List<Warehouse> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
 
     List<Warehouse> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
