@@ -20,6 +20,8 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
 
     Optional<WmsTask> findByCompanyIdAndCode(Long cid, String code);
 
+    List<WmsTask> findAllByCompanyIdAndIdIn(Long companyId, java.util.Set<Long> ids);
+
     @Query("""
             SELECT t
             FROM WmsTask t

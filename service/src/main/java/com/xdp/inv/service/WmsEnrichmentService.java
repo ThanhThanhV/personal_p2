@@ -7,9 +7,11 @@ import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.model.*;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.client.CategoryClient;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
+import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +34,8 @@ public class WmsEnrichmentService {
     private final SiteClient siteClient;
     private final WarehouseClient warehouseClient;
     private final ItemClient itemClient;
+    private final WarehouseLocationClient warehouseLocationClient;
+    private final CategoryClient categoryClient;
 
     private final ItemRepo itemRepo;
     private final WarehouseRepo warehouseRepo;
@@ -267,29 +271,101 @@ public class WmsEnrichmentService {
             WmsRequestLine target = targets.get(i);
             WmsRequestLineDTO source = sources.get(i);
 
-            if (source.getItemCode() != null) {
-                Optional.ofNullable(itemMap.get(source.getItemCode())).ifPresent(item -> target.setItemId(item.getId()));
+            if (StringUtils.isNotBlank(source.getItemType())) {
+                target.setItemType(source.getItemType());
             }
+
+            if (source.getItemCode() != null) {
+                Optional.ofNullable(itemMap.get(source.getItemCode())).ifPresent(item -> {
+                    target.setItemId(item.getId());
+                    if (StringUtils.isBlank(target.getItemType()) && StringUtils.isNotBlank(item.getItemType())) {
+                        target.setItemType(item.getItemType());
+                    }
+                });
+            }
+            if (target.getItemId() == null && source.getItemId() != null) {
+                target.setItemId(source.getItemId());
+            }
+
             if (source.getSiteCode() != null) {
                 Optional.ofNullable(siteMap.get(source.getSiteCode())).ifPresent(site -> target.setSiteId(site.getId()));
             }
+            if (target.getSiteId() == null && source.getSiteId() != null) {
+                target.setSiteId(source.getSiteId());
+            }
+
             if (source.getToSiteCode() != null) {
                 Optional.ofNullable(siteMap.get(source.getToSiteCode())).ifPresent(toSite -> target.setToSiteId(toSite.getId()));
             }
+            if (target.getToSiteId() == null && source.getToSiteId() != null) {
+                target.setToSiteId(source.getToSiteId());
+            }
+
             if (source.getWarehouseCode() != null) {
                 Optional.ofNullable(warehouseMap.get(source.getWarehouseCode())).ifPresent(wh -> target.setWarehouseId(wh.getId()));
             }
+            if (target.getWarehouseId() == null && source.getWarehouseId() != null) {
+                target.setWarehouseId(source.getWarehouseId());
+            }
+
             if (source.getLocationCode() != null) {
                 Optional.ofNullable(locationMap.get(source.getLocationCode())).ifPresent(loc -> target.setLocationId(loc.getId()));
             }
+            if (target.getLocationId() == null && source.getLocationId() != null) {
+                target.setLocationId(source.getLocationId());
+            }
+
             if (source.getToWarehouseCode() != null) {
                 Optional.ofNullable(warehouseMap.get(source.getToWarehouseCode())).ifPresent(toWh -> target.setToWarehouseId(toWh.getId()));
             }
+            if (target.getToWarehouseId() == null && source.getToWarehouseId() != null) {
+                target.setToWarehouseId(source.getToWarehouseId());
+            }
+
             if (source.getToLocationCode() != null) {
                 Optional.ofNullable(locationMap.get(source.getToLocationCode())).ifPresent(toLoc -> target.setToLocationId(toLoc.getId()));
             }
+            if (target.getToLocationId() == null && source.getToLocationId() != null) {
+                target.setToLocationId(source.getToLocationId());
+            }
+
             if (source.getLotCode() != null) {
                 Optional.ofNullable(lotMap.get(source.getLotCode())).ifPresent(lot -> target.setLotId(lot.getId()));
+            }
+            if (target.getLotId() == null && source.getLotId() != null) {
+                target.setLotId(source.getLotId());
+            }
+        }
+
+        // Fallback for any lines where itemType is still missing: query ItemDTO and CategoryDTO cache clients
+        Set<Long> missingTypeItemIds = targets.stream()
+                .filter(t -> StringUtils.isBlank(t.getItemType()) && t.getItemId() != null)
+                .map(WmsRequestLine::getItemId)
+                .collect(Collectors.toSet());
+
+        if (!missingTypeItemIds.isEmpty()) {
+            Map<Long, ItemDTO> itemsMap = itemClient.getMapByID(context, missingTypeItemIds);
+
+            Set<Long> goodsTypeIds = itemsMap.values().stream()
+                    .map(ItemDTO::getGoodsTypeId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+
+            Map<Long, CategoryDTO> categoryMap = goodsTypeIds.isEmpty() ? Map.of() :
+                    categoryClient.getMapByID(context, goodsTypeIds);
+
+            for (WmsRequestLine target : targets) {
+                if (StringUtils.isBlank(target.getItemType()) && target.getItemId() != null) {
+                    ItemDTO item = itemsMap.get(target.getItemId());
+                    if (item != null && StringUtils.isNotBlank(item.getItemType())) {
+                        target.setItemType(item.getItemType());
+                    } else if (item != null && item.getGoodsTypeId() != null) {
+                        CategoryDTO cat = categoryMap.get(item.getGoodsTypeId());
+                        if (cat != null && StringUtils.isNotBlank(cat.getCode())) {
+                            target.setItemType(cat.getCode());
+                        }
+                    }
+                }
             }
         }
     }
@@ -383,10 +459,10 @@ public class WmsEnrichmentService {
             if (source.getLotId() != null) lotIds.add(source.getLotId());
         }
 
-        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllById(itemIds).stream().collect(Collectors.toMap(Item::getId, Function.identity()));
-        Map<Long, Warehouse> warehouseMap = warehouseIds.isEmpty() ? Map.of() : warehouseRepo.findAllById(warehouseIds).stream().collect(Collectors.toMap(Warehouse::getId, Function.identity()));
-        Map<Long, WarehouseLocation> locationMap = locationIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllById(locationIds).stream().collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
-        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllById(lotIds).stream().collect(Collectors.toMap(LotMaster::getId, Function.identity()));
+        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), itemIds).stream().collect(Collectors.toMap(Item::getId, Function.identity()));
+        Map<Long, Warehouse> warehouseMap = warehouseIds.isEmpty() ? Map.of() : warehouseRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), warehouseIds).stream().collect(Collectors.toMap(Warehouse::getId, Function.identity()));
+        Map<Long, WarehouseLocation> locationMap = locationIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), locationIds).stream().collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
+        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds).stream().collect(Collectors.toMap(LotMaster::getId, Function.identity()));
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
             WmsRequestLine target = targets.get(i);

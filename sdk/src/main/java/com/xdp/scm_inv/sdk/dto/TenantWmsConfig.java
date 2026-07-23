@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -13,11 +14,19 @@ import lombok.experimental.SuperBuilder;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TenantWmsConfig {
+
     Long companyId;
+
     @Builder.Default
     boolean enableRequestPlanning = false;
+
     @Builder.Default
     boolean enableAllocation = false;
+
     @Builder.Default
     boolean enableWarehouseLogistics = false;
+
+    @Builder.Default
+    String putAwayCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode();
+
 }

@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.*;
 import lombok.*;
@@ -14,9 +15,11 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 
 import java.time.Instant;
 
@@ -27,15 +30,18 @@ import java.time.Instant;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@Table(name = "wms_task_detail", indexes = {
-        @Index(name = "idx_wms_tsk_dtl_task", columnList = "companyId, taskId"),
-        @Index(name = "idx_wms_tsk_dtl_item", columnList = "companyId, itemId")
+@Table(name = "wms_task_line", indexes = {
+        @Index(name = "idx_wms_tsk_line_task", columnList = "companyId, taskId"),
+        @Index(name = "idx_wms_tsk_line_item", columnList = "companyId, itemId"),
+        @Index(name = "idx_wms_tsk_line_site", columnList = "companyId, siteId"),
+        @Index(name = "idx_wms_tsk_line_warehouse", columnList = "companyId, warehouseId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsTaskLine extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     @Column(nullable = false)
@@ -66,8 +72,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     @Column(length = 20)
     String refType;
 
-    @Column(length = 50)
+    @Column(name = "ref_header_code", length = 50)
     String refHeaderCode;
+
+    Long refLineId;
 
     Long refId;
 
@@ -77,11 +85,15 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String description;
 
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
     public static WmsTaskLine of(RequestContext context, Long taskId, WmsTaskLineDTO dto, Item item, LotMaster lot, WarehouseLocation fromLoc, WarehouseLocation toLoc) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         return WmsTaskLine.builder()
-                .id(dto.getId() != null ? dto.getId() : SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .taskId(taskId)
                 .siteId(dto.getSiteId())
@@ -102,7 +114,8 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                .isNew(true)
+                //.version(0L)
                 .build();
     }
 
@@ -112,7 +125,6 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         String creator = context.getRequester() != null ? context.getRequester() : "system";
 
         return WmsTaskLine.builder()
-                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .taskId(taskId)
                 .siteId(tx.getSiteId())
@@ -133,7 +145,47 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                .isNew(true)
+                //.version(0L)
+                .build();
+    }
+
+    public void updateFromDTO(RequestContext context, WmsTaskLineDTO dto) {
+        if (dto == null) return;
+        Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
+        String updater = context.getRequester() != null ? context.getRequester() : "system";
+
+        if (dto.getSiteId() != null) this.siteId = dto.getSiteId();
+        if (dto.getWarehouseId() != null) this.warehouseId = dto.getWarehouseId();
+        if (dto.getQuantity() != null) this.quantity = dto.getQuantity();
+        if (dto.getExecutedQuantity() != null) this.executedQuantity = dto.getExecutedQuantity();
+        if (dto.getUnit() != null) this.unit = dto.getUnit();
+        if (dto.getRefType() != null) this.refType = dto.getRefType();
+        if (dto.getRefHeaderCode() != null) this.refHeaderCode = dto.getRefHeaderCode();
+        if (dto.getRefId() != null) this.refId = dto.getRefId();
+        if (dto.getState() != null) this.state = dto.getState();
+        this.setUpdateBy(updater);
+        this.setModifiedDate(now);
+    }
+
+    public WmsTaskLineDTO toDTO(ItemDTO item, LotMaster lot, WarehouseLocationDTO fromLocation, WarehouseLocationDTO toLocation) {
+        return WmsTaskLineDTO.builder()
+                .id(this.getId())
+                .siteId(this.getSiteId())
+                .warehouseId(this.getWarehouseId())
+                .taskId(this.getTaskId())
+                .itemCode(item != null ? item.getCode() : null)
+                .itemName(item != null ? item.getName() : null)
+                .lotCode(lot != null ? lot.getCode() : null)
+                .fromLocationCode(fromLocation != null ? fromLocation.getCode() : null)
+                .toLocationCode(toLocation != null ? toLocation.getCode() : null)
+                .quantity(this.getQuantity())
+                .executedQuantity(this.getExecutedQuantity())
+                .unit(this.getUnit())
+                .refType(this.getRefType())
+                .refHeaderCode(this.getRefHeaderCode())
+                .refId(this.getRefId())
+                .state(this.getState())
                 .build();
     }
 }

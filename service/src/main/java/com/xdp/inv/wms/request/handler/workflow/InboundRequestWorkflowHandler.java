@@ -51,6 +51,7 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
 
         validateStatusForApprove(header);
         header.setStatus(ApplicationConstants.STATUS_APPROVED);
+        header.setState(ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode());
         log.info("Successfully approved Inbound Request REQ-GR: {}", header.getCode());
     }
 
@@ -66,6 +67,7 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
         }
 
         header.setStatus(ApplicationConstants.STATUS_REJECTED);
+        header.setState(ApplicationConstants.WmsRequestState.CANCELLED.getCode());
         log.info("Successfully rejected Inbound Request REQ-GR: {}", header.getCode());
     }
 
@@ -81,6 +83,7 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
         }
 
         header.setStatus(ApplicationConstants.STATUS_CANCELLED);
+        header.setState(ApplicationConstants.WmsRequestState.CANCELLED.getCode());
         log.info("Successfully closed Inbound Request REQ-GR: {}", header.getCode());
     }
 

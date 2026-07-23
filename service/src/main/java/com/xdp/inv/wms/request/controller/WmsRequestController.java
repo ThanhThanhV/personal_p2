@@ -1,7 +1,7 @@
 package com.xdp.inv.wms.request.controller;
 
 import com.xdp.inv.wms.request.dto.WmsRequest;
-import com.xdp.inv.wms.request.dto.WmsRequestSearchDTO;
+import com.xdp.inv.wms.request.dto.WmsRequestSearch;
 import com.xdp.inv.wms.request.service.WmsRequestService;
 import com.xdp.inv.wms.request.service.WmsRequestTransitionService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -85,7 +85,7 @@ public class WmsRequestController {
     }
 
     @DeleteMapping("/{id}")
-    @Operation(summary = "Delete manual WMS planning request")
+    @Operation(summary = "Delete draft WMS planning request (status 5)")
     @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> delete(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -94,7 +94,7 @@ public class WmsRequestController {
     ) {
         try {
             wmsRequestService.deleteRequest(RequestContext.of(cid, uid), id);
-            return ResponseUtils.handlerSuccess("Deleted successfully");
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -111,6 +111,39 @@ public class WmsRequestController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsRequestService.getRequestDetail(RequestContext.of(cid, uid), id, pendingOnly));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/{id}/header")
+    @Operation(summary = "Get planning request header")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getHeader(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.getRequestHeader(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/{id}/lines")
+    @Operation(summary = "Get planning request transaction lines")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getLines(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id,
+            @Parameter(description = "Flag only pending") @RequestParam(name = "pendingOnly", required = false, defaultValue = "false") Boolean pendingOnly
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.getRequestLines(RequestContext.of(cid, uid), id, pendingOnly));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -165,21 +198,57 @@ public class WmsRequestController {
         }
     }
 
+    @PostMapping("/available-inbound/search")
+    @Operation(summary = "Search available inbound requests for GR screen")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchAvailableInbound(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search available inbound requests; mode accepts 1=DIRECT or 2=PO")
+            @RequestBody(required = false) WmsRequestSearch search,
+            @Parameter(description = "Pageable configuration") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.searchAvailableInboundRequests(
+                    RequestContext.of(cid, uid),
+                    search != null ? search : new WmsRequestSearch(),
+                    pageable
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/available-inbound/{id}/lines")
+    @Operation(summary = "Get available inbound lines from a request header")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getAvailableInboundLines(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of inbound request header") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.getAvailableInboundLines(
+                    RequestContext.of(cid, uid), id
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/search")
     @Operation(summary = "Search planning requests")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Search payload DTO") @RequestBody WmsRequestSearchDTO payload,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) WmsRequestSearch payload,
             @Parameter(description = "Pageable configuration") Pageable pageable
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsRequestService.searchRequests(
                     RequestContext.of(cid, uid),
-                    payload.getKeyword() != null ? payload.getKeyword() : "#",
-                    payload.getType(),
-                    payload.getStatus(),
+                    payload != null ? payload : new WmsRequestSearch(),
                     pageable
             ));
         } catch (Exception e) {

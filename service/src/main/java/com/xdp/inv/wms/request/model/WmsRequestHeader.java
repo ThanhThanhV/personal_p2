@@ -1,10 +1,10 @@
 package com.xdp.inv.wms.request.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.*;
@@ -41,6 +41,9 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     @Column(nullable = false, length = 20)
     String type;
 
+    @Column(length = 20)
+    String mode;
+
     @Column(name = "cate_request_id")
     Long cateRequestId;
 
@@ -53,8 +56,17 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant expectedDate;
 
-    @Column(columnDefinition = "text")
+    @Column(columnDefinition = "TEXT")
     String description;
+
+    @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'NEW'")
+    @Builder.Default
+    String state = ApplicationConstants.WmsRequestState.NEW.getCode();
+
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
 
     public static WmsRequestHeader of(RequestContext context, String code, String type) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
@@ -64,12 +76,16 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .code(code)
                 .type(type)
+                .mode(ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(type)
+                        ? ApplicationConstants.WmsRequestMode.DIRECT.getCode() : null)
                 .status(ApplicationConstants.STATUS_NEW)
+                .state(ApplicationConstants.WmsRequestState.NEW.getCode())
                 .createBy(creator)
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                //.version(0L)
+                .isNew(true)
                 .build();
     }
 
@@ -77,21 +93,65 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         return WmsRequestHeader.builder()
-                .id(dto.getId() != null ? dto.getId() : SnowflakeId.getInstance().nextId())
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .code(dto.getCode())
                 .type(dto.getType())
+                .mode(dto.getMode())
                 .orgId(dto.getOrgId())
                 .supplier(dto.getSupplier())
                 .expectedDate(dto.getExpectedDate())
                 .description(dto.getDescription())
                 .cateRequestId(dto.getCateRequestId())
                 .status(ApplicationConstants.STATUS_NEW)
+                .state(ApplicationConstants.WmsRequestState.NEW.getCode())
                 .createBy(creator)
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                //.version(0L)
+                .isNew(true)
+                .build();
+    }
+
+    public void updateFromDTO(RequestContext context, WmsRequestHeaderDTO dto) {
+        if (dto == null) return;
+        Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
+        String updater = context.getRequester() != null ? context.getRequester() : "system";
+
+        if (dto.getType() != null) this.type = dto.getType();
+        if (dto.getMode() != null) this.mode = dto.getMode();
+        if (dto.getSupplier() != null) this.supplier = dto.getSupplier();
+        if (dto.getDescription() != null) this.description = dto.getDescription();
+        if (dto.getExpectedDate() != null) this.expectedDate = dto.getExpectedDate();
+        if (dto.getCateRequestId() != null) this.cateRequestId = dto.getCateRequestId();
+        if (dto.getOrgId() != null) this.orgId = dto.getOrgId();
+        this.setUpdateBy(updater);
+        this.setModifiedDate(now);
+    }
+
+    public WmsRequestHeaderDTO toDTO() {
+        return toDTO(null);
+    }
+
+    public WmsRequestHeaderDTO toDTO(String cateRequestCode) {
+        return WmsRequestHeaderDTO.builder()
+                .id(this.getId())
+                .code(this.getCode())
+                .type(this.getType())
+                .mode(this.getMode())
+                .state(this.getState())
+                .orgId(this.getOrgId())
+                .supplier(this.getSupplier())
+                .expectedDate(this.getExpectedDate())
+                .description(this.getDescription())
+                .status(this.getStatus())
+                .cateRequestId(this.getCateRequestId())
+                .cateRequestCode(cateRequestCode)
+                .createBy(this.getCreateBy())
+                .updateBy(this.getUpdateBy())
+                .createDate(this.getCreateDate())
+                .modifiedDate(this.getModifiedDate())
                 .build();
     }
 }

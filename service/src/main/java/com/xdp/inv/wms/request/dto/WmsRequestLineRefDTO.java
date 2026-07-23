@@ -28,6 +28,9 @@ public class WmsRequestLineRefDTO {
     @Schema(description = "Executed (already received/issued) quantity", example = "40.0")
     private Double executedQuantity;
 
+    @Schema(description = "Quantity still available to pull into the inventory document", example = "60.0")
+    private Double availableQuantity;
+
     @Schema(description = "Unit of measure", example = "KG")
     private String unit;
     
