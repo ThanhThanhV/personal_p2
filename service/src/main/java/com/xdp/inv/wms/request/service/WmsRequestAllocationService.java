@@ -15,10 +15,8 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -46,7 +44,8 @@ public class WmsRequestAllocationService {
             return;
         }
 
-        List<ItemWarehouse> stocks = loadStocks(context, lines);
+        List<ItemWarehouse> stocks = itemWarehouseRepo.findForOutboundReservation(
+                context.getCompanyId(), header.getId());
         Map<StockDimension, List<ItemWarehouse>> stocksByDimension = stocks.stream()
                 .collect(Collectors.groupingBy(StockDimension::of));
         List<ItemWarehouseAllocation> allocations = new ArrayList<>();
@@ -84,21 +83,6 @@ public class WmsRequestAllocationService {
         itemWarehouseRepo.saveAll(stocksById.values());
     }
 
-    private List<ItemWarehouse> loadStocks(RequestContext context, List<WmsRequestLine> lines) {
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-
-        for (WmsRequestLine line : lines) {
-            itemIds.add(line.getItemId());
-            siteIds.add(line.getSiteId());
-            warehouseIds.add(line.getWarehouseId());
-        }
-
-        return itemWarehouseRepo.findForOutboundReservation(
-                context.getCompanyId(), itemIds, siteIds, warehouseIds);
-    }
-
     private void reserveLine(
             RequestContext context,
             WmsRequestLine line,
@@ -110,11 +94,6 @@ public class WmsRequestAllocationService {
                 StockDimension.of(line), List.of());
 
         for (ItemWarehouse stock : candidates) {
-            if (line.getLocationId() != null
-                    && !Objects.equals(line.getLocationId(), stock.getLocationId())) {
-                continue;
-            }
-
             BigDecimal reserved = safe(stock.getAvailable()).min(remaining);
             if (reserved.signum() <= 0) {
                 continue;
@@ -166,13 +145,13 @@ public class WmsRequestAllocationService {
         return value == null ? BigDecimal.ZERO : value;
     }
 
-    private record StockDimension(Long itemId, Long siteId, Long warehouseId) {
+    private record StockDimension(Long itemId, Long siteId, Long warehouseId, Long locationId) {
         private static StockDimension of(ItemWarehouse stock) {
-            return new StockDimension(stock.getItemId(), stock.getSiteId(), stock.getWarehouseId());
+            return new StockDimension(stock.getItemId(), stock.getSiteId(), stock.getWarehouseId(), stock.getLocationId());
         }
 
         private static StockDimension of(WmsRequestLine line) {
-            return new StockDimension(line.getItemId(), line.getSiteId(), line.getWarehouseId());
+            return new StockDimension(line.getItemId(), line.getSiteId(), line.getWarehouseId(), line.getLocationId());
         }
     }
 }

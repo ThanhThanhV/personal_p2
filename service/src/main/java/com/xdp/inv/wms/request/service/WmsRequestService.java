@@ -2,7 +2,7 @@ package com.xdp.inv.wms.request.service;
 
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.custom.WmsRequestLineCustomRepo;
+import com.xdp.inv.wms.request.repository.custom.WmsRequestLineCustomRepo;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.WmsConfigService;
 import com.xdp.inv.service.WmsEnrichmentService;
@@ -25,10 +25,6 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
-import com.xdp.inv.wms.operation.model.WmsTask;
-import com.xdp.inv.wms.operation.model.WmsTaskLine;
-import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
-import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import lombok.RequiredArgsConstructor;
@@ -217,7 +213,7 @@ public class WmsRequestService {
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
             DataSource dataSource = tenantManager.getCurrentDataSource();
             connection = DataSourceUtils.getConnection(dataSource);
-            requestLineCustomRepo.processSaveAll(connection, context, requestLineDTOs);
+            requestLineCustomRepo.processSaveAll(connection, context, requestLines);
         } catch (TenantNotFoundException e) {
             log.error("Tenant not found when saving request lines: {}", context.getCompanyId(), e);
             throw new RuntimeException(e);
