@@ -557,8 +557,15 @@ public class WmsTaskService {
         return mapToDTO(savedTask, executedDetails);
     }
 
-    public Page<WmsTaskDTO> searchTasks(RequestContext context, String taskType, String state, String keyword, Pageable pageable) {
-        Page<WmsTask> page = taskRepo.searchTasks(context.getCompanyId(), taskType, state, keyword, pageable);
+    public Page<WmsTaskDTO> searchTasks(RequestContext context, WmsTaskSearchDTO search, Pageable pageable) {
+        WmsTaskSearchDTO reqSearch = search != null ? search : new WmsTaskSearchDTO();
+        Page<WmsTask> page = taskRepo.searchTasks(
+                context.getCompanyId(),
+                reqSearch.getTaskType(),
+                reqSearch.getState(),
+                reqSearch.getKeyword(),
+                pageable
+        );
         Set<Long> taskIds = page.getContent().stream().map(WmsTask::getId).collect(Collectors.toSet());
         List<WmsTaskLine> allLines = taskIds.isEmpty() ? List.of()
                 : taskLineRepo.findByCompanyIdAndTaskIdIn(context.getCompanyId(), taskIds);

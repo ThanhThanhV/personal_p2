@@ -213,7 +213,6 @@ public class WmsRequestService {
     }
 
     // --- MANUAL CRUD OPERATIONS ---
-    // --- MANUAL CRUD OPERATIONS ---
     @Transactional
     public WmsRequestResponse createRequest(RequestContext context, WmsRequest request) {
         validateRequestPlanningEnabled(context);
@@ -430,8 +429,15 @@ public class WmsRequestService {
         return buildDetailDTO(header, lines);
     }
 
-    public Page<WmsRequestHeaderDTO> searchRequests(RequestContext context, String keyword, String type, Integer status, Pageable pageable) {
-        Page<WmsRequestHeader> page = requestHeaderRepo.search(context.getCompanyId(), keyword, type, status, pageable);
+    public Page<WmsRequestHeaderDTO> searchRequests(RequestContext context, WmsRequestSearch search, Pageable pageable) {
+        WmsRequestSearch reqSearch = search != null ? search : new WmsRequestSearch();
+        Page<WmsRequestHeader> page = requestHeaderRepo.search(
+                context.getCompanyId(),
+                reqSearch.getKeyword(),
+                reqSearch.getType(),
+                reqSearch.getStatus(),
+                pageable
+        );
         Set<Long> categoryIds = page.getContent().stream()
                 .map(WmsRequestHeader::getCateRequestId)
                 .filter(Objects::nonNull)
@@ -735,8 +741,11 @@ public class WmsRequestService {
     }
 
     public Page<WmsRequestHeaderRefDTO> getReferenceHeaders(RequestContext context, String type, String keyword, Pageable pageable) {
+        String cleanKeyword = StringUtils.isBlank(keyword) ? "#" : keyword.trim();
+        String cleanType = StringUtils.isBlank(type) ? "#" : type.trim();
+
         Page<WmsRequestHeader> page = requestHeaderRepo.searchReferences(
-                context.getCompanyId(), keyword, type, ApplicationConstants.STATUS_APPROVED,
+                context.getCompanyId(), cleanKeyword, cleanType, ApplicationConstants.STATUS_APPROVED,
                 ApplicationConstants.WmsRequestState.COMPLETED.getCode(), pageable);
         List<WmsRequestHeaderRefDTO> dtos = page.getContent().stream()
                 .map(header -> WmsRequestHeaderRefDTO.builder()
