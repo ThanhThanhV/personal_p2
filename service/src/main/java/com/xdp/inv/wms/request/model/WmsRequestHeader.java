@@ -107,4 +107,42 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .isNew(true)
                 .build();
     }
+
+    public void updateFromDTO(RequestContext context, WmsRequestHeaderDTO dto) {
+        if (dto == null) return;
+        Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
+        String updater = context.getRequester() != null ? context.getRequester() : "system";
+
+        if (dto.getType() != null) this.type = dto.getType();
+        if (dto.getSupplier() != null) this.supplier = dto.getSupplier();
+        if (dto.getDescription() != null) this.description = dto.getDescription();
+        if (dto.getExpectedDate() != null) this.expectedDate = dto.getExpectedDate();
+        if (dto.getCateRequestId() != null) this.cateRequestId = dto.getCateRequestId();
+        if (dto.getOrgId() != null) this.orgId = dto.getOrgId();
+        this.setUpdateBy(updater);
+        this.setModifiedDate(now);
+    }
+
+    public WmsRequestHeaderDTO toDTO() {
+        return toDTO(null);
+    }
+
+    public WmsRequestHeaderDTO toDTO(String cateRequestCode) {
+        return WmsRequestHeaderDTO.builder()
+                .id(this.getId())
+                .code(this.getCode())
+                .type(this.getType())
+                .orgId(this.getOrgId())
+                .supplier(this.getSupplier())
+                .expectedDate(this.getExpectedDate())
+                .description(this.getDescription())
+                .status(this.getStatus())
+                .cateRequestId(this.getCateRequestId())
+                .cateRequestCode(cateRequestCode)
+                .createBy(this.getCreateBy())
+                .updateBy(this.getUpdateBy())
+                .createDate(this.getCreateDate())
+                .modifiedDate(this.getModifiedDate())
+                .build();
+    }
 }

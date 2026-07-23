@@ -270,26 +270,57 @@ public class WmsEnrichmentService {
             if (source.getItemCode() != null) {
                 Optional.ofNullable(itemMap.get(source.getItemCode())).ifPresent(item -> target.setItemId(item.getId()));
             }
+            if (target.getItemId() == null && source.getItemId() != null) {
+                target.setItemId(source.getItemId());
+            }
+
             if (source.getSiteCode() != null) {
                 Optional.ofNullable(siteMap.get(source.getSiteCode())).ifPresent(site -> target.setSiteId(site.getId()));
             }
+            if (target.getSiteId() == null && source.getSiteId() != null) {
+                target.setSiteId(source.getSiteId());
+            }
+
             if (source.getToSiteCode() != null) {
                 Optional.ofNullable(siteMap.get(source.getToSiteCode())).ifPresent(toSite -> target.setToSiteId(toSite.getId()));
             }
+            if (target.getToSiteId() == null && source.getToSiteId() != null) {
+                target.setToSiteId(source.getToSiteId());
+            }
+
             if (source.getWarehouseCode() != null) {
                 Optional.ofNullable(warehouseMap.get(source.getWarehouseCode())).ifPresent(wh -> target.setWarehouseId(wh.getId()));
             }
+            if (target.getWarehouseId() == null && source.getWarehouseId() != null) {
+                target.setWarehouseId(source.getWarehouseId());
+            }
+
             if (source.getLocationCode() != null) {
                 Optional.ofNullable(locationMap.get(source.getLocationCode())).ifPresent(loc -> target.setLocationId(loc.getId()));
             }
+            if (target.getLocationId() == null && source.getLocationId() != null) {
+                target.setLocationId(source.getLocationId());
+            }
+
             if (source.getToWarehouseCode() != null) {
                 Optional.ofNullable(warehouseMap.get(source.getToWarehouseCode())).ifPresent(toWh -> target.setToWarehouseId(toWh.getId()));
             }
+            if (target.getToWarehouseId() == null && source.getToWarehouseId() != null) {
+                target.setToWarehouseId(source.getToWarehouseId());
+            }
+
             if (source.getToLocationCode() != null) {
                 Optional.ofNullable(locationMap.get(source.getToLocationCode())).ifPresent(toLoc -> target.setToLocationId(toLoc.getId()));
             }
+            if (target.getToLocationId() == null && source.getToLocationId() != null) {
+                target.setToLocationId(source.getToLocationId());
+            }
+
             if (source.getLotCode() != null) {
                 Optional.ofNullable(lotMap.get(source.getLotCode())).ifPresent(lot -> target.setLotId(lot.getId()));
+            }
+            if (target.getLotId() == null && source.getLotId() != null) {
+                target.setLotId(source.getLotId());
             }
         }
     }

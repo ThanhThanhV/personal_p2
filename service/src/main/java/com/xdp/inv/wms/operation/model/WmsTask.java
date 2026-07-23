@@ -13,7 +13,9 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import java.time.Instant;
+import java.util.List;
 
 @Entity
 @Getter
@@ -98,6 +100,34 @@ public class WmsTask extends PersistableEntity<Long> {
                 .modifiedDate(now)
                 //.version(0L)
                 .isNew(true)
+                .build();
+    }
+
+    public void updateFromDTO(RequestContext context, WmsTaskDTO dto) {
+        if (dto == null) return;
+        Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
+        String updater = context.getRequester() != null ? context.getRequester() : "system";
+
+        if (dto.getTaskType() != null) this.taskType = dto.getTaskType();
+        if (dto.getOperatorId() != null) this.operatorId = dto.getOperatorId();
+        if (dto.getState() != null) this.state = dto.getState();
+        if (dto.getStatus() != null) this.setStatus(dto.getStatus());
+        this.setUpdateBy(updater);
+        this.setModifiedDate(now);
+    }
+
+    public WmsTaskDTO toDTO(List<WmsTaskLineDTO> details) {
+        return WmsTaskDTO.builder()
+                .id(this.getId())
+                .companyId(this.getCompanyId())
+                .code(this.getCode())
+                .taskType(this.getTaskType())
+                .operatorId(this.getOperatorId())
+                .state(this.getState())
+                .createBy(this.getCreateBy())
+                .createDate(this.getCreateDate())
+                .modifiedDate(this.getModifiedDate())
+                .lines(details)
                 .build();
     }
 }
