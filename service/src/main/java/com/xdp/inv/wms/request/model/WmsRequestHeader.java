@@ -41,6 +41,9 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     @Column(nullable = false, length = 20)
     String type;
 
+    @Column(length = 20)
+    String mode;
+
     @Column(name = "cate_request_id")
     Long cateRequestId;
 
@@ -73,6 +76,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .code(code)
                 .type(type)
+                .mode(ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(type)
+                        ? ApplicationConstants.WmsRequestMode.DIRECT.getCode() : null)
                 .status(ApplicationConstants.STATUS_NEW)
                 .state(ApplicationConstants.WmsRequestState.NEW.getCode())
                 .createBy(creator)
@@ -92,6 +97,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .code(dto.getCode())
                 .type(dto.getType())
+                .mode(dto.getMode())
                 .orgId(dto.getOrgId())
                 .supplier(dto.getSupplier())
                 .expectedDate(dto.getExpectedDate())
@@ -114,6 +120,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
         String updater = context.getRequester() != null ? context.getRequester() : "system";
 
         if (dto.getType() != null) this.type = dto.getType();
+        if (dto.getMode() != null) this.mode = dto.getMode();
         if (dto.getSupplier() != null) this.supplier = dto.getSupplier();
         if (dto.getDescription() != null) this.description = dto.getDescription();
         if (dto.getExpectedDate() != null) this.expectedDate = dto.getExpectedDate();
@@ -132,6 +139,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .id(this.getId())
                 .code(this.getCode())
                 .type(this.getType())
+                .mode(this.getMode())
+                .state(this.getState())
                 .orgId(this.getOrgId())
                 .supplier(this.getSupplier())
                 .expectedDate(this.getExpectedDate())

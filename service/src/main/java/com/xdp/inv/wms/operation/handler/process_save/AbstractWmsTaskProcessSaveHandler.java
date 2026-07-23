@@ -42,10 +42,18 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
     @Override
     public void validate(RequestContext context, WmsTask task, List<WmsTaskLine> details, List<WmsTaskExecutionDTO> executions) {
         if (task == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_blank_header);
         }
         if (ObjectUtils.isEmpty(executions)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_blank_executions);
+        }
+        Set<Long> executionLineIds = executions.stream()
+                .map(WmsTaskExecutionDTO::getTaskLineId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (executionLineIds.size() != executions.size()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_duplicate_execution);
         }
 
         // Pass 1: Pre-index details by ID for O(1) lookups
@@ -86,7 +94,9 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
         for (WmsTaskExecutionDTO exec : executions) {
             WmsTaskLine dtl = detailMap.get(exec.getTaskLineId());
             if (dtl == null) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_id,
+                        exec.getTaskLineId());
             }
 
             Warehouse taskWarehouse = dtl.getWarehouseId() != null
@@ -96,8 +106,18 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
             Site taskSite = siteId != null
                     ? siteMap.get(siteId) : null;
 
-            if (exec.getActualQuantity() == null || exec.getActualQuantity().compareTo(BigDecimal.ZERO) < 0) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_check_value_lot_quantity_negative);
+            if (exec.getActualQuantity() == null || exec.getActualQuantity().signum() <= 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_executed_quantity,
+                        dtl.getId());
+            }
+            BigDecimal planned = dtl.getQuantity() != null ? dtl.getQuantity() : BigDecimal.ZERO;
+            BigDecimal executed = dtl.getExecutedQuantity() != null
+                    ? dtl.getExecutedQuantity() : BigDecimal.ZERO;
+            if (executed.add(exec.getActualQuantity()).compareTo(planned) > 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_remaining_quantity,
+                        dtl.getId());
             }
 
             if (exec.getActualLocationCode() != null) {

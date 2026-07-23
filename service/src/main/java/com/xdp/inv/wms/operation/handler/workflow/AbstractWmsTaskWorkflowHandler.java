@@ -45,7 +45,7 @@ public abstract class AbstractWmsTaskWorkflowHandler implements WmsTaskWorkflowH
 
     protected void validateStatusForApprove(WmsTask task) {
         if (task == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_blank_header);
         }
         if (!ApplicationConstants.WmsTaskState.COMPLETED.getCode().equals(task.getState())) {
             log.error("Failed to approve Task {}: invalid state {}", task.getCode(), task.getState());
@@ -59,7 +59,7 @@ public abstract class AbstractWmsTaskWorkflowHandler implements WmsTaskWorkflowH
 
     protected void validateStatusForCancel(WmsTask task) {
         if (task == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_blank_header);
         }
         if (ApplicationConstants.WmsTaskState.COMPLETED.getCode().equals(task.getState())) {
             log.error("Safety Guard Exception: Blocked cancellation of already COMPLETED WMS Task {}", task.getCode());

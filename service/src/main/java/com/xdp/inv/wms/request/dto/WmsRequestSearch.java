@@ -27,6 +27,10 @@ public class WmsRequestSearch {
     @Schema(description = "Workflow status (1: APPROVED, 2: PENDING, etc.)", example = "2")
     Integer status = -1;
 
+    @Builder.Default
+    @Schema(description = "Inbound request mode filter (FE: 1=DIRECT, 2=PO; text DIRECT/PO also accepted)", example = "2")
+    String mode = "#";
+
     public String getKeyword() {
         if (StringUtils.isBlank(keyword)) {
             return "#";
@@ -46,6 +50,13 @@ public class WmsRequestSearch {
             return -1;
         }
         return status;
+    }
+
+    public String getMode() {
+        if (StringUtils.isBlank(mode)) {
+            return "#";
+        }
+        return mode;
     }
 
 }

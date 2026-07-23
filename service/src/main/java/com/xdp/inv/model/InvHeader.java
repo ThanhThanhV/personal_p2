@@ -70,6 +70,10 @@ public class InvHeader extends PersistableEntity<Long> {
     // Loai IN/OUT/TRANSFER
     String type;
 
+    @Column(name = "request_source_type", nullable = false, length = 20)
+    @Builder.Default
+    String requestSourceType = ApplicationConstants.InventoryRequestSource.DIRECT.getCode();
+
     // Ky hach toan
     String period;
 
@@ -155,6 +159,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .transType(dto.getTransType())
                 .transaction(transaction)
                 .type(dto.getType())
+                .requestSourceType(normalizeRequestSourceType(dto.getRequestSourceType()))
                 .period(dto.getPeriod())
                 .transDate(dto.getTransDate())
                 .currency(dto.getCurrency())
@@ -251,6 +256,9 @@ public class InvHeader extends PersistableEntity<Long> {
         this.transType = dto.getTransType();
         this.transaction = transaction;
         this.type = dto.getType();
+        if (dto.getRequestSourceType() != null) {
+            this.requestSourceType = normalizeRequestSourceType(dto.getRequestSourceType());
+        }
         this.code = dto.getCode();
         this.period = dto.getPeriod();
         this.transDate = dto.getTransDate();
@@ -280,6 +288,14 @@ public class InvHeader extends PersistableEntity<Long> {
     public void resetRef() {
         this.refCode = null;
         this.refType = null;
+    }
+
+    private static String normalizeRequestSourceType(String requestSourceType) {
+        ApplicationConstants.InventoryRequestSource source =
+                ApplicationConstants.InventoryRequestSource.fromCode(requestSourceType);
+        return source != null
+                ? source.getCode()
+                : requestSourceType;
     }
 
 }

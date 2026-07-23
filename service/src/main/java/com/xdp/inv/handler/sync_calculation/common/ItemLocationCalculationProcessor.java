@@ -207,14 +207,19 @@ public class ItemLocationCalculationProcessor {
             Long stockWarehouseId = warehouseId != null ? warehouseId : 0L;
             Long itemId = dtl.getItemId();
             Long lotId = dtl.getLotId();
-            BigDecimal qty = dtl.getExecutedQuantity() != null && dtl.getExecutedQuantity().compareTo(BigDecimal.ZERO) > 0 ? dtl.getExecutedQuantity() : dtl.getQuantity();
+            BigDecimal qty = dtl.getExecutedQuantity();
 
             Long stockSiteId = siteId != null ? siteId : 0L;
             String sourceKey = itemLocationKey(stockSiteId, stockWarehouseId, sourceLocId, itemId, lotId);
             ItemLocation sourceStock = stockByKey.get(sourceKey);
             BigDecimal sourceOnHand = sourceStock != null && sourceStock.getOnHand() != null
                     ? sourceStock.getOnHand() : BigDecimal.ZERO;
-            if (qty == null || qty.signum() <= 0 || sourceStock == null || sourceOnHand.compareTo(qty) < 0) {
+            if (qty == null || qty.signum() <= 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_executed_quantity,
+                        dtl.getId());
+            }
+            if (sourceStock == null || sourceOnHand.compareTo(qty) < 0) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand);
             }
 
