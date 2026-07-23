@@ -267,8 +267,17 @@ public class WmsEnrichmentService {
             WmsRequestLine target = targets.get(i);
             WmsRequestLineDTO source = sources.get(i);
 
+            if (StringUtils.isNotBlank(source.getItemType())) {
+                target.setItemType(source.getItemType());
+            }
+
             if (source.getItemCode() != null) {
-                Optional.ofNullable(itemMap.get(source.getItemCode())).ifPresent(item -> target.setItemId(item.getId()));
+                Optional.ofNullable(itemMap.get(source.getItemCode())).ifPresent(item -> {
+                    target.setItemId(item.getId());
+                    if (StringUtils.isBlank(target.getItemType()) && StringUtils.isNotBlank(item.getItemType())) {
+                        target.setItemType(item.getItemType());
+                    }
+                });
             }
             if (target.getItemId() == null && source.getItemId() != null) {
                 target.setItemId(source.getItemId());
@@ -321,6 +330,39 @@ public class WmsEnrichmentService {
             }
             if (target.getLotId() == null && source.getLotId() != null) {
                 target.setLotId(source.getLotId());
+            }
+        }
+
+        // Fallback for any lines where itemType is still missing: query Item entity and Category (goods-type)
+        Set<Long> missingTypeItemIds = targets.stream()
+                .filter(t -> StringUtils.isBlank(t.getItemType()) && t.getItemId() != null)
+                .map(WmsRequestLine::getItemId)
+                .collect(Collectors.toSet());
+
+        if (!missingTypeItemIds.isEmpty()) {
+            Map<Long, Item> itemsMap = itemRepo.findAllById(missingTypeItemIds).stream()
+                    .collect(Collectors.toMap(Item::getId, Function.identity(), (a, b) -> a));
+
+            Set<Long> goodsTypeIds = itemsMap.values().stream()
+                    .map(Item::getGoodsTypeId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+
+            Map<Long, Category> categoryMap = goodsTypeIds.isEmpty() ? Map.of() :
+                    categoryRepo.findAllById(goodsTypeIds).stream()
+                            .filter(c -> "goods-type".equalsIgnoreCase(c.getType()))
+                            .collect(Collectors.toMap(Category::getId, Function.identity(), (a, b) -> a));
+
+            for (WmsRequestLine target : targets) {
+                if (StringUtils.isBlank(target.getItemType()) && target.getItemId() != null) {
+                    Item item = itemsMap.get(target.getItemId());
+                    if (item != null && item.getGoodsTypeId() != null) {
+                        Category cat = categoryMap.get(item.getGoodsTypeId());
+                        if (cat != null && StringUtils.isNotBlank(cat.getCode())) {
+                            target.setItemType(cat.getCode());
+                        }
+                    }
+                }
             }
         }
     }
