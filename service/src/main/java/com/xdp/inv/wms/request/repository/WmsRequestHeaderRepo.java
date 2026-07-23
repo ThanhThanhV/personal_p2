@@ -23,6 +23,8 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
 
     Optional<WmsRequestHeader> findByCompanyIdAndCode(Long cid, String code);
 
+    List<WmsRequestHeader> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM WmsRequestHeader r WHERE r.companyId = :cid AND r.id IN :ids ORDER BY r.id")
     List<WmsRequestHeader> findAllByCompanyIdAndIdInForUpdate(

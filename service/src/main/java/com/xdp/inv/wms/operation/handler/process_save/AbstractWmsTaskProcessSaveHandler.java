@@ -72,16 +72,14 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
         Set<Long> warehouseIds = detailMap.values().stream()
                 .map(WmsTaskLine::getWarehouseId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, Warehouse> warehouseMap = warehouseIds.isEmpty() ? Map.of()
-                : warehouseRepo.findAllById(warehouseIds).stream()
-                .filter(warehouse -> Objects.equals(context.getCompanyId(), warehouse.getCompanyId()))
+                : warehouseRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), warehouseIds).stream()
                 .collect(Collectors.toMap(Warehouse::getId, warehouse -> warehouse));
         Set<Long> siteIds = detailMap.values().stream()
                 .map(WmsTaskLine::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
         warehouseMap.values().stream().map(Warehouse::getSiteId)
                 .filter(Objects::nonNull).forEach(siteIds::add);
         Map<Long, Site> siteMap = siteIds.isEmpty() ? Map.of()
-                : siteRepo.findAllById(siteIds).stream()
-                .filter(site -> Objects.equals(context.getCompanyId(), site.getCompanyId()))
+                : siteRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), siteIds).stream()
                 .collect(Collectors.toMap(Site::getId, site -> site));
 
         // Pass 3: Line by line validation with O(1) map lookups

@@ -1,8 +1,9 @@
 package com.xdp.inv.wms.request.service;
 
-import com.xdp.inv.model.*;
-import com.xdp.inv.repository.*;
+import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.WmsRequestLineCustomRepo;
+import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.WmsConfigService;
 import com.xdp.inv.service.WmsEnrichmentService;
 import com.xdp.inv.service.support.SupportService;
@@ -17,10 +18,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.tenant.TenantNotFoundException;
-import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.client.*;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -33,14 +32,12 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.CollectionUtils;
 
 import javax.sql.DataSource;
-import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
-import com.xdp.inv.service.RedisLockService;
-import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -64,12 +61,13 @@ public class WmsRequestService {
 
     private final TenantManager tenantManager;
     private final WmsRequestTransitionService wmsRequestTransitionService;
-    private final ItemRepo itemRepo;
     private final LotMasterRepo lotMasterRepo;
-    private final WarehouseRepo warehouseRepo;
-    private final SiteRepo siteRepo;
-    private final WarehouseLocationRepo warehouseLocationRepo;
-    private final CategoryRepo categoryRepo;
+
+    private final ItemClient itemClient;
+    private final SiteClient siteClient;
+    private final WarehouseClient warehouseClient;
+    private final WarehouseLocationClient warehouseLocationClient;
+    private final CategoryClient categoryClient;
 
     private final List<WmsRequestProcessSaveHandler> processSaveHandlers;
     private final List<WmsRequestWorkflowHandler> workflowHandlers;
@@ -164,16 +162,16 @@ public class WmsRequestService {
         Set<Long> locationIds = requestLines.stream().flatMap(l -> Stream.of(l.getLocationId(), l.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> lotIds = requestLines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllById(itemIds).stream().collect(Collectors.toMap(Item::getId, Function.identity()));
-        Map<Long, Warehouse> warehouseMap = warehouseIds.isEmpty() ? Map.of() : warehouseRepo.findAllById(warehouseIds).stream().collect(Collectors.toMap(Warehouse::getId, Function.identity()));
-        Map<Long, WarehouseLocation> locationMap = locationIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllById(locationIds).stream().collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
-        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllById(lotIds).stream().collect(Collectors.toMap(LotMaster::getId, Function.identity()));
+        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, itemIds);
+        Map<Long, WarehouseDTO> warehouseMap = warehouseIds.isEmpty() ? Map.of() : warehouseClient.getMapByID(context, warehouseIds);
+        Map<Long, WarehouseLocationDTO> locationMap = locationIds.isEmpty() ? Map.of() : warehouseLocationClient.getMapByID(context, locationIds);
+        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds).stream().collect(Collectors.toMap(LotMaster::getId, Function.identity()));
 
         // Convert enriched entity lines back to DTOs for batch custom repository saving
         for (WmsRequestLine line : requestLines) {
-            Item item = line.getItemId() != null ? itemMap.get(line.getItemId()) : null;
-            Warehouse wh = line.getWarehouseId() != null ? warehouseMap.get(line.getWarehouseId()) : null;
-            WarehouseLocation loc = line.getLocationId() != null ? locationMap.get(line.getLocationId()) : null;
+            ItemDTO item = line.getItemId() != null ? itemMap.get(line.getItemId()) : null;
+            WarehouseDTO wh = line.getWarehouseId() != null ? warehouseMap.get(line.getWarehouseId()) : null;
+            WarehouseLocationDTO loc = line.getLocationId() != null ? locationMap.get(line.getLocationId()) : null;
             LotMaster lot = line.getLotId() != null ? lotMap.get(line.getLotId()) : null;
 
             WmsRequestLineDTO dto = WmsRequestLineDTO.builder()
@@ -432,7 +430,7 @@ public class WmsRequestService {
                     .filter(line -> line.getExecutedQuantity() == null || line.getReqQuantity().compareTo(line.getExecutedQuantity()) > 0)
                     .collect(Collectors.toList());
         }
-        return buildDetailDTO(header, lines);
+        return buildDetailDTO(context, header, lines);
     }
 
     public WmsRequest getRequestDetailByCode(RequestContext context, String code, Boolean pendingOnly) {
@@ -445,7 +443,7 @@ public class WmsRequestService {
                     .filter(line -> line.getExecutedQuantity() == null || line.getReqQuantity().compareTo(line.getExecutedQuantity()) > 0)
                     .collect(Collectors.toList());
         }
-        return buildDetailDTO(header, lines);
+        return buildDetailDTO(context, header, lines);
     }
 
     public Page<WmsRequestHeaderDTO> searchRequests(RequestContext context, WmsRequestSearch search, Pageable pageable) {
@@ -457,23 +455,28 @@ public class WmsRequestService {
                 reqSearch.getStatus(),
                 pageable
         );
+
         Set<Long> categoryIds = page.getContent().stream()
                 .map(WmsRequestHeader::getCateRequestId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Map<Long, String> categoryCodes = categoryIds.isEmpty() ? Map.of()
-                : categoryRepo.findAllById(categoryIds).stream()
-                .filter(category -> Objects.equals(context.getCompanyId(), category.getCompanyId()))
-                .collect(Collectors.toMap(Category::getId, Category::getCode, (left, right) -> left));
+
+        Map<Long, CategoryDTO> categoryMap = categoryIds.isEmpty() ? Map.of()
+                : categoryClient.getMapByID(context, categoryIds);
+
         List<WmsRequestHeaderDTO> DTOs = page.getContent().stream()
-                .map(header -> mapHeaderToDTO(header, categoryCodes.get(header.getCateRequestId())))
+                .map(header -> {
+                    String cateCode = (header.getCateRequestId() != null && categoryMap.containsKey(header.getCateRequestId()))
+                            ? categoryMap.get(header.getCateRequestId()).getCode() : null;
+                    return mapHeaderToDTO(header, cateCode);
+                })
                 .collect(Collectors.toList());
         return new PageImpl<>(DTOs, pageable, page.getTotalElements());
     }
 
     // --- MAPPING HELPERS ---
-    private WmsRequest buildDetailDTO(WmsRequestHeader header, List<WmsRequestLine> lines) {
-        WmsRequestHeaderDTO headerDTO = mapHeaderToDTO(header);
+    private WmsRequest buildDetailDTO(RequestContext context, WmsRequestHeader header, List<WmsRequestLine> lines) {
+        WmsRequestHeaderDTO headerDTO = mapHeaderToDTO(context, header);
         if (CollectionUtils.isEmpty(lines)) {
             return WmsRequest.builder().header(headerDTO).lines(Collections.emptyList()).build();
         }
@@ -484,11 +487,11 @@ public class WmsRequestService {
         Set<Long> locIds = lines.stream().flatMap(l -> Stream.of(l.getLocationId(), l.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> lotIds = lines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllById(itemIds).stream().collect(Collectors.toMap(Item::getId, f -> f, (a, b) -> a));
-        Map<Long, Site> siteMap = siteIds.isEmpty() ? Map.of() : siteRepo.findAllById(siteIds).stream().collect(Collectors.toMap(Site::getId, f -> f, (a, b) -> a));
-        Map<Long, Warehouse> whMap = whIds.isEmpty() ? Map.of() : warehouseRepo.findAllById(whIds).stream().collect(Collectors.toMap(Warehouse::getId, f -> f, (a, b) -> a));
-        Map<Long, WarehouseLocation> locMap = locIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllById(locIds).stream().collect(Collectors.toMap(WarehouseLocation::getId, f -> f, (a, b) -> a));
-        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllById(lotIds).stream().collect(Collectors.toMap(LotMaster::getId, f -> f, (a, b) -> a));
+        Map<Long, ItemDTO> itemMap = itemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, itemIds);
+        Map<Long, SiteDTO> siteMap = siteIds.isEmpty() ? Map.of() : siteClient.getMapByID(context, siteIds);
+        Map<Long, WarehouseDTO> whMap = whIds.isEmpty() ? Map.of() : warehouseClient.getMapByID(context, whIds);
+        Map<Long, WarehouseLocationDTO> locMap = locIds.isEmpty() ? Map.of() : warehouseLocationClient.getMapByID(context, locIds);
+        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllByCompanyIdAndIdIn(header.getCompanyId(), lotIds).stream().collect(Collectors.toMap(LotMaster::getId, f -> f, (a, b) -> a));
 
         List<WmsRequestLineDTO> lineDTOs = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
@@ -502,12 +505,13 @@ public class WmsRequestService {
                 .build();
     }
 
-    private WmsRequestHeaderDTO mapHeaderToDTO(WmsRequestHeader entity) {
+    private WmsRequestHeaderDTO mapHeaderToDTO(RequestContext context, WmsRequestHeader entity) {
         String cateRequestCode = null;
         if (entity.getCateRequestId() != null) {
-            cateRequestCode = categoryRepo.findByCompanyIdAndId(entity.getCompanyId(), entity.getCateRequestId())
-                    .map(com.xdp.inv.model.Category::getCode)
-                    .orElse(null);
+            CategoryDTO category = categoryClient.getById(RequestContext.of(entity.getCompanyId(), "system"), entity.getCateRequestId()).orElse(null);
+            if (category != null) {
+                cateRequestCode = category.getCode();
+            }
         }
         return mapHeaderToDTO(entity, cateRequestCode);
     }
@@ -519,19 +523,19 @@ public class WmsRequestService {
     private WmsRequestLineDTO mapLineToDTOWithBatchMaps(
             WmsRequestLine entity,
             int lineNo,
-            Map<Long, Item> itemMap,
-            Map<Long, Site> siteMap,
-            Map<Long, Warehouse> whMap,
-            Map<Long, WarehouseLocation> locMap,
+            Map<Long, ItemDTO> itemMap,
+            Map<Long, SiteDTO> siteMap,
+            Map<Long, WarehouseDTO> whMap,
+            Map<Long, WarehouseLocationDTO> locMap,
             Map<Long, LotMaster> lotMap
     ) {
-        Item item = entity.getItemId() != null ? itemMap.get(entity.getItemId()) : null;
-        Site site = entity.getSiteId() != null ? siteMap.get(entity.getSiteId()) : null;
-        Site toSite = entity.getToSiteId() != null ? siteMap.get(entity.getToSiteId()) : null;
-        Warehouse wh = entity.getWarehouseId() != null ? whMap.get(entity.getWarehouseId()) : null;
-        WarehouseLocation loc = entity.getLocationId() != null ? locMap.get(entity.getLocationId()) : null;
-        Warehouse toWh = entity.getToWarehouseId() != null ? whMap.get(entity.getToWarehouseId()) : null;
-        WarehouseLocation toLoc = entity.getToLocationId() != null ? locMap.get(entity.getToLocationId()) : null;
+        ItemDTO item = entity.getItemId() != null ? itemMap.get(entity.getItemId()) : null;
+        SiteDTO site = entity.getSiteId() != null ? siteMap.get(entity.getSiteId()) : null;
+        SiteDTO toSite = entity.getToSiteId() != null ? siteMap.get(entity.getToSiteId()) : null;
+        WarehouseDTO wh = entity.getWarehouseId() != null ? whMap.get(entity.getWarehouseId()) : null;
+        WarehouseLocationDTO loc = entity.getLocationId() != null ? locMap.get(entity.getLocationId()) : null;
+        WarehouseDTO toWh = entity.getToWarehouseId() != null ? whMap.get(entity.getToWarehouseId()) : null;
+        WarehouseLocationDTO toLoc = entity.getToLocationId() != null ? locMap.get(entity.getToLocationId()) : null;
         LotMaster lot = entity.getLotId() != null ? lotMap.get(entity.getLotId()) : null;
 
         return WmsRequestLineDTO.builder()
@@ -611,7 +615,7 @@ public class WmsRequestService {
         // Dispatch to Process-Save Strategy Handler for validation and pre-processing ON DTOs
         WmsRequestProcessSaveHandler processSaveHandler = getProcessSaveHandler(header.getType());
         if (processSaveHandler != null) {
-            WmsRequestHeaderDTO headerDTO = mapHeaderToDTO(header);
+            WmsRequestHeaderDTO headerDTO = mapHeaderToDTO(context, header);
             Map<Long, List<InfoMessageDTO>> valMsgs = processSaveHandler.validate(context, headerDTO, lineDTOs, true);
             if (ObjectUtils.isNotEmpty(valMsgs)) {
                 infoMessages.putAll(valMsgs);
@@ -774,10 +778,10 @@ public class WmsRequestService {
         Set<Long> refLocIds = lines.stream().flatMap(l -> Stream.of(l.getLocationId(), l.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> refLotIds = lines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, Item> refItemMap = refItemIds.isEmpty() ? Map.of() : itemRepo.findAllById(refItemIds).stream().collect(Collectors.toMap(Item::getId, Function.identity()));
-        Map<Long, Warehouse> refWhMap = refWhIds.isEmpty() ? Map.of() : warehouseRepo.findAllById(refWhIds).stream().collect(Collectors.toMap(Warehouse::getId, Function.identity()));
-        Map<Long, WarehouseLocation> refLocMap = refLocIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllById(refLocIds).stream().collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
-        Map<Long, LotMaster> refLotMap = refLotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllById(refLotIds).stream().collect(Collectors.toMap(LotMaster::getId, Function.identity()));
+        Map<Long, ItemDTO> refItemMap = refItemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, refItemIds);
+        Map<Long, WarehouseDTO> refWhMap = refWhIds.isEmpty() ? Map.of() : warehouseClient.getMapByID(context, refWhIds);
+        Map<Long, WarehouseLocationDTO> refLocMap = refLocIds.isEmpty() ? Map.of() : warehouseLocationClient.getMapByID(context, refLocIds);
+        Map<Long, LotMaster> refLotMap = refLotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllByCompanyIdAndIdIn(header.getCompanyId(), refLotIds).stream().collect(Collectors.toMap(LotMaster::getId, Function.identity()));
 
         List<WmsRequestLineRefDTO> refDTOs = new ArrayList<>();
 
@@ -793,13 +797,13 @@ public class WmsRequestService {
                     WmsRequestLine sourceLine = itemLines.get(0);
                     WmsRequestLine targetLine = itemLines.get(1);
 
-                    Item item = refItemMap.get(sourceLine.getItemId());
-                    Warehouse srcWh = sourceLine.getWarehouseId() != null ? refWhMap.get(sourceLine.getWarehouseId()) : null;
-                    WarehouseLocation srcLoc = sourceLine.getLocationId() != null ? refLocMap.get(sourceLine.getLocationId()) : null;
+                    ItemDTO item = refItemMap.get(sourceLine.getItemId());
+                    WarehouseDTO srcWh = sourceLine.getWarehouseId() != null ? refWhMap.get(sourceLine.getWarehouseId()) : null;
+                    WarehouseLocationDTO srcLoc = sourceLine.getLocationId() != null ? refLocMap.get(sourceLine.getLocationId()) : null;
                     LotMaster srcLot = sourceLine.getLotId() != null ? refLotMap.get(sourceLine.getLotId()) : null;
 
-                    Warehouse tgtWh = targetLine.getWarehouseId() != null ? refWhMap.get(targetLine.getWarehouseId()) : null;
-                    WarehouseLocation tgtLoc = targetLine.getLocationId() != null ? refLocMap.get(targetLine.getLocationId()) : null;
+                    WarehouseDTO tgtWh = targetLine.getWarehouseId() != null ? refWhMap.get(targetLine.getWarehouseId()) : null;
+                    WarehouseLocationDTO tgtLoc = targetLine.getLocationId() != null ? refLocMap.get(targetLine.getLocationId()) : null;
                     LotMaster tgtLot = targetLine.getLotId() != null ? refLotMap.get(targetLine.getLotId()) : null;
 
                     WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.builder()
@@ -819,9 +823,9 @@ public class WmsRequestService {
                     refDTOs.add(dto);
                 } else if (!itemLines.isEmpty()) {
                     WmsRequestLine singleLine = itemLines.get(0);
-                    Item item = refItemMap.get(singleLine.getItemId());
-                    Warehouse srcWh = singleLine.getWarehouseId() != null ? refWhMap.get(singleLine.getWarehouseId()) : null;
-                    WarehouseLocation srcLoc = singleLine.getLocationId() != null ? refLocMap.get(singleLine.getLocationId()) : null;
+                    ItemDTO item = refItemMap.get(singleLine.getItemId());
+                    WarehouseDTO srcWh = singleLine.getWarehouseId() != null ? refWhMap.get(singleLine.getWarehouseId()) : null;
+                    WarehouseLocationDTO srcLoc = singleLine.getLocationId() != null ? refLocMap.get(singleLine.getLocationId()) : null;
                     LotMaster srcLot = singleLine.getLotId() != null ? refLotMap.get(singleLine.getLotId()) : null;
 
                     WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.builder()
@@ -839,9 +843,9 @@ public class WmsRequestService {
             }
         } else {
             for (WmsRequestLine line : lines) {
-                Item item = line.getItemId() != null ? refItemMap.get(line.getItemId()) : null;
-                Warehouse wh = line.getWarehouseId() != null ? refWhMap.get(line.getWarehouseId()) : null;
-                WarehouseLocation loc = line.getLocationId() != null ? refLocMap.get(line.getLocationId()) : null;
+                ItemDTO item = line.getItemId() != null ? refItemMap.get(line.getItemId()) : null;
+                WarehouseDTO wh = line.getWarehouseId() != null ? refWhMap.get(line.getWarehouseId()) : null;
+                WarehouseLocationDTO loc = line.getLocationId() != null ? refLocMap.get(line.getLocationId()) : null;
                 LotMaster lot = line.getLotId() != null ? refLotMap.get(line.getLotId()) : null;
 
                 WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.builder()

@@ -99,8 +99,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                 context.getCompanyId(), incomingByRefId.keySet());
         Set<Long> relatedTaskIds = referencedLines.stream().map(WmsTaskLine::getTaskId)
                 .filter(id -> !Objects.equals(id, task.getId())).collect(Collectors.toSet());
-        Map<Long, WmsTask> relatedTasks = relatedTaskIds.isEmpty() ? Map.of() : taskRepo.findAllById(relatedTaskIds).stream()
-                .filter(related -> Objects.equals(context.getCompanyId(), related.getCompanyId()))
+        Map<Long, WmsTask> relatedTasks = relatedTaskIds.isEmpty() ? Map.of() : taskRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), relatedTaskIds).stream()
                 .collect(Collectors.toMap(WmsTask::getId, related -> related));
         Map<Long, BigDecimal> reservedByRefId = new HashMap<>();
         for (WmsTaskLine referenced : referencedLines) {
@@ -162,9 +161,9 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         Set<Long> locIds = completedDetails.stream().flatMap(d -> java.util.stream.Stream.of(d.getFromLocationId(), d.getToLocationId())).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         Set<Long> lotIds = completedDetails.stream().map(WmsTaskLine::getLotId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
 
-        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllById(itemIds).stream().collect(java.util.stream.Collectors.toMap(Item::getId, f -> f, (a, b) -> a));
-        Map<Long, WarehouseLocation> locMap = locIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllById(locIds).stream().collect(java.util.stream.Collectors.toMap(WarehouseLocation::getId, f -> f, (a, b) -> a));
-        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllById(lotIds).stream().collect(java.util.stream.Collectors.toMap(LotMaster::getId, f -> f, (a, b) -> a));
+        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), itemIds).stream().collect(java.util.stream.Collectors.toMap(Item::getId, f -> f, (a, b) -> a));
+        Map<Long, WarehouseLocation> locMap = locIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), locIds).stream().collect(java.util.stream.Collectors.toMap(WarehouseLocation::getId, f -> f, (a, b) -> a));
+        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds).stream().collect(java.util.stream.Collectors.toMap(LotMaster::getId, f -> f, (a, b) -> a));
 
         List<InvTransaction> transactions = new ArrayList<>();
         List<LotTransaction> lotTransactions = new ArrayList<>();

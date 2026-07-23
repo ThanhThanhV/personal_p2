@@ -114,6 +114,8 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             Pageable pageable
     );
 
+    Stream<Category> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
+
     List<Category> findByCompanyIdAndType(Long cid, String type);
 
     @Query("SELECT c FROM Category c" +
@@ -156,7 +158,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
                        AND (i.parent_id IS NULL)
                        AND (i.status = 1)
                     UNION ALL
-                    
+            
                     SELECT child.id, child.company_id, child.type, child.parent_id, ih.level + 1
                     FROM {h-schema}category child
                     JOIN item_hierarchy ih ON child.parent_id = ih.id
