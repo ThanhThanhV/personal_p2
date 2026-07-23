@@ -8,6 +8,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Set;
 
 @Setter
@@ -135,11 +136,14 @@ public class LotSearch extends BasicSearch {
         this.toUnitCost = toUnitCost == null ? BigDecimal.valueOf(-1) : toUnitCost;
     }
 
-    public void normalize(){
-        if (this.siteId != null){
+    public void normalize() {
+        if (this.siteId != null) {
+            this.siteIds = new HashSet<>(this.siteIds);
             this.siteIds.add(this.siteId);
         }
-        if (this.warehouseId != null){
+
+        if (this.warehouseId != null) {
+            this.warehouseIds = new HashSet<>(this.warehouseIds);
             this.warehouseIds.add(this.warehouseId);
         }
     }
