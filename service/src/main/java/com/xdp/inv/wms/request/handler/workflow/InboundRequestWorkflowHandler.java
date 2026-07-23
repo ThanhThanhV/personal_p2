@@ -100,6 +100,7 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
                         .targetType(ApplicationConstants.WmsRequestType.REQ_GR.getCode())
                         .targetCode(header.getCode())
                         .targetTransId(line.getId())
+                        .targetItemId(line.getItemId())
                         .quantity(line.getReqQuantity())
                         .unit(line.getUnit())
                         .build();
@@ -126,6 +127,7 @@ public class InboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
                         .targetType(ApplicationConstants.WmsRequestType.REQ_GR.getCode())
                         .targetCode(header.getCode())
                         .targetTransId(line.getId())
+                        .targetItemId(line.getItemId())
                         .quantity(line.getReqQuantity())
                         .unit(line.getUnit())
                         .build();
