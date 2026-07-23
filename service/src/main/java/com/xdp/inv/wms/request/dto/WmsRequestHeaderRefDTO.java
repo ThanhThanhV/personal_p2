@@ -27,4 +27,7 @@ public class WmsRequestHeaderRefDTO {
     
     @Schema(description = "Status of document", example = "1")
     private Integer status;
+
+    @Schema(description = "Execution state", example = "IN_PROGRESS")
+    private String state;
 }

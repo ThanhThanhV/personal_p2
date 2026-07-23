@@ -2,12 +2,16 @@ package com.xdp.inv.wms.request.repository;
 
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -18,6 +22,11 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
     Optional<WmsRequestHeader> findFirstByCompanyIdAndId(Long cid, Long id);
 
     Optional<WmsRequestHeader> findByCompanyIdAndCode(Long cid, String code);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM WmsRequestHeader r WHERE r.companyId = :cid AND r.id IN :ids ORDER BY r.id")
+    List<WmsRequestHeader> findAllByCompanyIdAndIdInForUpdate(
+            @Param("cid") Long cid, @Param("ids") Collection<Long> ids);
 
     @Query("""
             SELECT r
@@ -32,6 +41,24 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             @Param("keyword") String keyword,
             @Param("type") String type,
             @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT r
+            FROM WmsRequestHeader r
+            WHERE r.companyId = :companyId
+              AND (:keyword IS NULL OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:type IS NULL OR LOWER(r.type) = LOWER(:type))
+              AND r.status = :status
+              AND (r.state IS NULL OR r.state <> :excludedState)
+            """)
+    Page<WmsRequestHeader> searchReferences(
+            @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("type") String type,
+            @Param("status") Integer status,
+            @Param("excludedState") String excludedState,
             Pageable pageable
     );
 

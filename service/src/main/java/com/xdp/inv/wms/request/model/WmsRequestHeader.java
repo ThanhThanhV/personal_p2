@@ -56,6 +56,10 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     String description;
 
+    @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'NEW'")
+    @Builder.Default
+    String state = ApplicationConstants.WmsRequestState.NEW.getCode();
+
     public static WmsRequestHeader of(RequestContext context, String code, String type) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
@@ -65,6 +69,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .code(code)
                 .type(type)
                 .status(ApplicationConstants.STATUS_NEW)
+                .state(ApplicationConstants.WmsRequestState.NEW.getCode())
                 .createBy(creator)
                 .updateBy(creator)
                 .createDate(now)
@@ -87,6 +92,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .cateRequestId(dto.getCateRequestId())
                 .status(ApplicationConstants.STATUS_NEW)
+                .state(ApplicationConstants.WmsRequestState.NEW.getCode())
                 .createBy(creator)
                 .updateBy(creator)
                 .createDate(now)

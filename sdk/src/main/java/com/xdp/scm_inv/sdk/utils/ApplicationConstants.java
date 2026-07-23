@@ -1320,6 +1320,27 @@ public class ApplicationConstants extends Constants {
         warehouse_location_validate_invalid_type_no_children("11116", "warehouse_location.validate.invalid.type.no_children", "warehouse_location.validate.invalid.type.no_children"),
         warehouse_location_validate_invalid_type_exceeding_level("11117", "warehouse_location.validate.invalid.type.exceeding_level", "warehouse_location.validate.invalid.type.exceeding_level"),
         warehouse_location_validate_not_belong_warehouse("11118", "warehouse_location.validate.not_belong_warehouse", "warehouse_location.validate.not_belong_warehouse"),
+        item_location_validate_not_enough_on_hand("11119", "item_location.validate.not_enough.on_hand", "item_location.validate.not_enough.on_hand"),
+        // WMS
+        wms_task_validate_not_blank_header("11300", "wms_task.validate.not_blank.header", "wms_task.validate.not_blank.header"),
+        wms_task_validate_not_blank_lines("11301", "wms_task.validate.not_blank.lines", "wms_task.validate.not_blank.lines"),
+        wms_task_validate_not_found_id("11302", "wms_task.validate.not_found.id", "wms_task.validate.not_found.id"),
+        wms_task_validate_invalid_status("11303", "wms_task.validate.invalid.status", "wms_task.validate.invalid.status"),
+        wms_task_validate_invalid_state("11304", "wms_task.validate.invalid.state", "wms_task.validate.invalid.state"),
+        wms_task_line_validate_not_found_id("11305", "wms_task_line.validate.not_found.id", "wms_task_line.validate.not_found.id"),
+        wms_task_validate_not_found_handler("11306", "wms_task.validate.not_found.handler", "wms_task.validate.not_found.handler"),
+        wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),
+        wms_task_validate_not_found_source("11308", "wms_task.validate.not_found.source", "wms_task.validate.not_found.source"),
+        wms_task_validate_not_exists_source_lines("11309", "wms_task.validate.not_exists.source_lines", "wms_task.validate.not_exists.source_lines"),
+        wms_lock_validate_invalid_key("11310", "wms_lock.validate.invalid.key", "wms_lock.validate.invalid.key"),
+        wms_lock_validate_invalid_retry("11311", "wms_lock.validate.invalid.retry", "wms_lock.validate.invalid.retry"),
+        wms_request_validate_not_blank_header("11400", "wms_request.validate.not_blank.header", "wms_request.validate.not_blank.header"),
+        wms_request_validate_not_blank_lines("11401", "wms_request.validate.not_blank.lines", "wms_request.validate.not_blank.lines"),
+        wms_request_validate_not_found_data("11402", "wms_request.validate.not_found.data", "wms_request.validate.not_found.data"),
+        wms_request_validate_exists_code("11403", "wms_request.validate.exists.code", "wms_request.validate.exists.code"),
+        wms_request_validate_invalid_status("11404", "wms_request.validate.invalid.status", "wms_request.validate.invalid.status"),
+        wms_request_validate_not_found_handler("11405", "wms_request.validate.not_found.handler", "wms_request.validate.not_found.handler"),
+        wms_request_validate_invalid_workflow_start("11406", "wms_request.validate.invalid.workflow_start", "wms_request.validate.invalid.workflow_start"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
@@ -1616,6 +1637,17 @@ public class ApplicationConstants extends Constants {
     @Getter
     @AllArgsConstructor
     public enum WmsTaskState {
+        NEW("NEW"),
+        IN_PROGRESS("IN_PROGRESS"),
+        COMPLETED("COMPLETED"),
+        CANCELLED("CANCELLED");
+
+        private final String code;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum WmsRequestState {
         NEW("NEW"),
         IN_PROGRESS("IN_PROGRESS"),
         COMPLETED("COMPLETED"),

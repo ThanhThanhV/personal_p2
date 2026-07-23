@@ -2,6 +2,8 @@ package com.xdp.inv.wms.request.repository;
 
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.repo.BaseRepo;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,7 +23,14 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
 
     List<WmsRequestLine> findByCompanyIdAndHeaderId(Long cid, Long headerId);
 
+    List<WmsRequestLine> findAllByCompanyIdAndHeaderIdIn(Long cid, Collection<Long> headerIds);
+
     List<WmsRequestLine> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT l FROM WmsRequestLine l WHERE l.companyId = :cid AND l.headerId IN :headerIds ORDER BY l.id")
+    List<WmsRequestLine> findAllByCompanyIdAndHeaderIdInForUpdate(
+            @Param("cid") Long cid, @Param("headerIds") Collection<Long> headerIds);
 
     @Modifying
     @Query("DELETE FROM WmsRequestLine l WHERE l.companyId = :cid AND l.headerCode = :requestCode")

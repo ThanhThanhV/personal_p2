@@ -92,13 +92,17 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
 
         if (headerDTO == null) {
             handleInfoMessages(true, infoMessagesMap, 0L, "header", ApplicationConstants.ValidationCode.lot_inv_header_not_found);
-            if (showError) throw new BusinessException("Request header is required");
+            if (showError) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header);
+            }
             return infoMessagesMap;
         }
 
         if (ObjectUtils.isEmpty(lineDTOs)) {
             handleInfoMessages(true, infoMessagesMap, 0L, "lines", ApplicationConstants.ValidationCode.data_not_found);
-            if (showError) throw new BusinessException("Request lines are required");
+            if (showError) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_blank_lines);
+            }
             return infoMessagesMap;
         }
 
