@@ -58,10 +58,13 @@ public class TransactionRequest {
 
     @Schema(description = "Mã tham chiếu")
     String refCode;
+
     @Schema(description = "Loại tham chiếu")
     String refType;
+
     @Schema(description = "Tài khoản kế toán ghi Có")
     String credit;
+
     @Schema(description = "Tài khoản kế toán ghi Nợ")
     String debit;
 

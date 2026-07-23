@@ -14,6 +14,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +24,8 @@ import java.util.stream.Stream;
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     Optional<InvTransaction> findByCompanyIdAndId(Long cid, Long id);
+
+    List<InvTransaction> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
     List<InvTransaction> findByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
 

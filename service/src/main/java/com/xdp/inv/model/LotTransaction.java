@@ -62,6 +62,11 @@ public class LotTransaction extends PersistableEntity<Long> {
     // Loai cua Vi tri trong Kho
     String locationType;
 
+    @Column(name = "ref_header_code", length = 50)
+    String refHeaderCode;
+
+    Long refId;
+
     String refCode;
 
     String refType;
@@ -150,6 +155,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .warehouseId(dto.getWarehouseId())
                 .locationId(dto.getLocationId())
                 .locationType(dto.getLocationType())
+                .refHeaderCode(dto.getRefHeaderCode())
+                .refId(dto.getRefId())
                 .refCode(dto.getRefCode())
                 .refType(dto.getRefType())
                 .unit(dto.getUnit())

@@ -51,6 +51,12 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Tên nhà máy / chi nhánh")
     String siteName;
 
+    @Schema(description = "Mã Header tham chiếu gốc (REQ-TRN / REQ-GR / PO Header Code)")
+    String refHeaderCode;
+
+    @Schema(description = "ID dòng tham chiếu gốc (REQ-TRN line / PO line ID)")
+    Long refId;
+
     @Schema(description = "Loại tham chiếu")
     String refType;
 

@@ -1,0 +1,282 @@
+package com.xdp.inv.wms.request.controller;
+
+import com.xdp.inv.wms.request.dto.WmsRequest;
+import com.xdp.inv.wms.request.dto.WmsRequestSearchDTO;
+import com.xdp.inv.wms.request.service.WmsRequestService;
+import com.xdp.inv.wms.request.service.WmsRequestTransitionService;
+import com.xdp.inv.utils.ApplicationPermission;
+import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
+import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@Slf4j
+@RestController
+@RequestMapping("/wms/request")
+@RequiredArgsConstructor
+@Tag(name = "WmsRequestController", description = "WMS Planning Request Controller")
+public class WmsRequestController {
+
+    private final WmsRequestService wmsRequestService;
+    private final WmsRequestTransitionService wmsRequestTransitionService;
+
+    @PostMapping
+    @Operation(summary = "Create WMS planning request manually")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> create(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload detail request") @RequestBody WmsRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.createRequest(
+                    RequestContext.of(cid, uid), request
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Update manual WMS planning request")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> update(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id,
+            @Parameter(description = "Payload detail request") @RequestBody WmsRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.updateRequest(
+                    RequestContext.of(cid, uid), id, request
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/{id}/lines")
+    @Operation(summary = "Save/update only lines of an existing WMS planning request")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> updateLines(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id,
+            @Parameter(description = "Payload line DTOs") @RequestBody List<WmsRequestLineDTO> lineDTOs
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.updateRequestLinesOnly(
+                    RequestContext.of(cid, uid), id, lineDTOs
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete manual WMS planning request")
+    @ActionMapping(action = ApplicationPermission.DELETE)
+    public ResponseEntity<?> delete(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id
+    ) {
+        try {
+            wmsRequestService.deleteRequest(RequestContext.of(cid, uid), id);
+            return ResponseUtils.handlerSuccess("Deleted successfully");
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Get planning request details")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getDetail(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id,
+            @Parameter(description = "Flag only pending") @RequestParam(name = "pendingOnly", required = false, defaultValue = "false") Boolean pendingOnly
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.getRequestDetail(RequestContext.of(cid, uid), id, pendingOnly));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/code/{code}")
+    @Operation(summary = "Get planning request details by code")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getDetailByCode(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Request code") @PathVariable("code") String code,
+            @Parameter(description = "Flag only pending") @RequestParam(name = "pendingOnly", required = false, defaultValue = "false") Boolean pendingOnly
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.getRequestDetailByCode(RequestContext.of(cid, uid), code, pendingOnly));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/reference-lines")
+    @Operation(summary = "Get request lines for reference lookup (combines TRN pairs)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getReferenceLines(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Request code for lookup") @RequestParam(name = "requestCode") String requestCode,
+            @Parameter(description = "Flag only pending") @RequestParam(name = "pendingOnly", required = false, defaultValue = "false") Boolean pendingOnly
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.getReferenceLines(RequestContext.of(cid, uid), requestCode, pendingOnly));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/reference-headers")
+    @Operation(summary = "Search reference headers for lookup (includes both standard requests and active audits)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getReferenceHeaders(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Type code of lookup") @RequestParam(name = "type") String type,
+            @Parameter(description = "Search keyword query") @RequestParam(name = "keyword", defaultValue = "#") String keyword,
+            @Parameter(description = "Pageable configuration") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.getReferenceHeaders(RequestContext.of(cid, uid), type, keyword, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/search")
+    @Operation(summary = "Search planning requests")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> search(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search payload DTO") @RequestBody WmsRequestSearchDTO payload,
+            @Parameter(description = "Pageable configuration") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.searchRequests(
+                    RequestContext.of(cid, uid),
+                    payload.getKeyword() != null ? payload.getKeyword() : "#",
+                    payload.getType(),
+                    payload.getStatus(),
+                    pageable
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/{id}/approve")
+    @Operation(summary = "Approve WMS planning request")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> approve(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestTransitionService.approve(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/{id}/reject")
+    @Operation(summary = "Reject WMS planning request")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> reject(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestTransitionService.reject(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/{id}/close")
+    @Operation(summary = "Close WMS planning request")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> close(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestTransitionService.close(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/start-request/{id}")
+    @Operation(summary = "Start workflow request for WMS planning request")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> startRequest(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Request record") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.startRequest(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/cancel-request")
+    @Operation(summary = "Cancel workflow request for WMS planning request")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> cancelRequest(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Workflow status transition code") @RequestParam(value = "status", required = false) Integer status,
+            @Parameter(description = "Workflow status transition parameters") @RequestBody WorkflowRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.cancelRequest(RequestContext.of(cid, uid), status, request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/finish-request")
+    @Operation(summary = "Finish workflow request for WMS planning request (Approve/Reject)")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> finishRequest(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Workflow status transition code") @RequestParam(value = "status") Integer status,
+            @Parameter(description = "Workflow status transition parameters") @RequestBody WorkflowRequest request
+    ) {
+        try {
+            wmsRequestService.finishRequest(RequestContext.of(cid, uid), status, request);
+            return ResponseUtils.handlerSuccess("Workflow finished successfully");
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+}
