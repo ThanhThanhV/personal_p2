@@ -198,6 +198,44 @@ public class WmsRequestController {
         }
     }
 
+    @PostMapping("/available-inbound/search")
+    @Operation(summary = "Search available inbound requests for GR screen")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchAvailableInbound(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search available inbound requests; mode accepts 1=DIRECT or 2=PO")
+            @RequestBody(required = false) WmsRequestSearch search,
+            @Parameter(description = "Pageable configuration") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.searchAvailableInboundRequests(
+                    RequestContext.of(cid, uid),
+                    search != null ? search : new WmsRequestSearch(),
+                    pageable
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/available-inbound/{id}/lines")
+    @Operation(summary = "Get available inbound lines from a request header")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getAvailableInboundLines(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of inbound request header") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsRequestService.getAvailableInboundLines(
+                    RequestContext.of(cid, uid), id
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/search")
     @Operation(summary = "Search planning requests")
     @ActionMapping(action = ApplicationPermission.VIEW)

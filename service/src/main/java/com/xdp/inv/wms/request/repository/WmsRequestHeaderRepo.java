@@ -36,12 +36,14 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             WHERE r.companyId = :companyId
               AND (:keyword = '#' OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.supplier) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%')))
               AND (:type = '#' OR LOWER(r.type) = LOWER(:type))
+              AND (:mode = '#' OR LOWER(r.mode) = LOWER(:mode))
               AND (:status = -1 OR r.status = :status)
             """)
     Page<WmsRequestHeader> search(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
             @Param("type") String type,
+            @Param("mode") String mode,
             @Param("status") Integer status,
             Pageable pageable
     );
@@ -61,6 +63,38 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             @Param("type") String type,
             @Param("status") Integer status,
             @Param("excludedState") String excludedState,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT r
+            FROM WmsRequestHeader r
+            WHERE r.companyId = :companyId
+              AND LOWER(r.type) = LOWER(:type)
+              AND r.status = :status
+              AND (r.state IS NULL OR r.state = :availableState)
+              AND (:mode = '#' OR LOWER(r.mode) = LOWER(:mode))
+              AND (
+                  :keyword = '#'
+                  OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  OR LOWER(r.supplier) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              )
+              AND EXISTS (
+                  SELECT l.id
+                  FROM WmsRequestLine l
+                  WHERE l.companyId = :companyId
+                    AND l.headerId = r.id
+                    AND COALESCE(l.reqQuantity, 0) > COALESCE(l.executedQuantity, 0)
+              )
+            """)
+    Page<WmsRequestHeader> searchAvailableInbound(
+            @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("type") String type,
+            @Param("mode") String mode,
+            @Param("status") Integer status,
+            @Param("availableState") String availableState,
             Pageable pageable
     );
 

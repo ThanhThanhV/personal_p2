@@ -1376,6 +1376,7 @@ public class ApplicationConstants extends Constants {
         wms_request_line_validate_invalid_remaining_quantity("11417", "wms_request_line.validate.invalid.remaining_quantity", "wms_request_line.validate.invalid.remaining_quantity"),
         wms_request_validate_invalid_type("11418", "wms_request.validate.invalid.type", "wms_request.validate.invalid.type"),
         wms_request_line_validate_not_found_item_code("11419", "wms_request_line.validate.not_found.item_code", "wms_request_line.validate.not_found.item_code"),
+        wms_request_validate_invalid_mode("11420", "wms_request.validate.invalid.mode", "wms_request.validate.invalid.mode"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
@@ -1678,6 +1679,28 @@ public class ApplicationConstants extends Constants {
         CANCELLED("CANCELLED");
 
         private final String code;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum WmsRequestMode {
+        DIRECT("DIRECT", 1),
+        PO("PO", 2);
+
+        private final String code;
+        private final Integer feValue;
+
+        public static WmsRequestMode fromCode(String code) {
+            if (code == null || code.isBlank()) return DIRECT;
+            for (WmsRequestMode mode : values()) {
+                if (mode.code.equalsIgnoreCase(code)
+                        || mode.name().equalsIgnoreCase(code)
+                        || mode.feValue.toString().equals(code.trim())) {
+                    return mode;
+                }
+            }
+            return null;
+        }
     }
 
     @Getter
