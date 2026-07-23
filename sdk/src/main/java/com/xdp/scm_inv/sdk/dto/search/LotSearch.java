@@ -139,11 +139,13 @@ public class LotSearch extends BasicSearch {
     public void normalize() {
         if (this.siteId != null) {
             this.siteIds = new HashSet<>(this.siteIds);
+            this.siteIds.remove(DEFAULT_LONG);
             this.siteIds.add(this.siteId);
         }
 
         if (this.warehouseId != null) {
             this.warehouseIds = new HashSet<>(this.warehouseIds);
+            this.warehouseIds.remove(DEFAULT_LONG);
             this.warehouseIds.add(this.warehouseId);
         }
     }
