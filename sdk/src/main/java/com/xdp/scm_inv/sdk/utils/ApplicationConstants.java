@@ -545,7 +545,8 @@ public class ApplicationConstants extends Constants {
         lot("lot"), // Lo
         item("item"), // Hang hoa
         wms_request_header("wms_request_header"),
-        inv_request_header("wms_request_header"); // Phieu yeu cau nhap kho
+        inv_request_header("wms_request_header"), // Phieu yeu cau nhap kho
+        wms_task("wms_task"); // Logistical Task WMS
 
         private final String value;
 

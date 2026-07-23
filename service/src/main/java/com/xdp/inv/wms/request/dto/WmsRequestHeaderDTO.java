@@ -8,6 +8,10 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.time.Instant;
+import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 @Setter
 @Getter
@@ -62,5 +66,25 @@ public class WmsRequestHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Cờ điều khiển ném lỗi ngay (true) hay gom báo lỗi theo dòng (false)")
     @Builder.Default
     Boolean showError = true;
+
+    @Builder.Default
+    @Schema(description = "Cấu hình workflow dạng Map")
+    Map<String, Object> workflowConfig = new HashMap<>();
+
+    @Schema(description = "Danh sách các tác vụ vận hành liên quan")
+    List<WmsTaskDTO> tasks;
+
+    @Schema(description = "Số lượng tác vụ vận hành liên quan")
+    Integer taskCount;
+
+    public void buildConfigWorkflow() {
+        if (workflowConfig == null) {
+            workflowConfig = new HashMap<>();
+        }
+        workflowConfig.put("refApp", "scm-inv-service");
+        workflowConfig.put("refEntity", "wms_request_header");
+        workflowConfig.put("refType", type);
+        workflowConfig.put("refId", getId());
+    }
 
 }

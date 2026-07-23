@@ -1,62 +1,117 @@
 package com.xdp.inv.wms.request.dto;
 
+import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.apache.commons.lang3.StringUtils;
+
+import java.util.*;
 
 @Getter
 @Setter
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
+@Schema(description = "Payload tìm kiếm Yêu cầu Kho WMS")
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Schema(description = "WMS Planning Request Search Payload")
-public class WmsRequestSearch {
+public class WmsRequestSearch extends XDPBaseDTO {
 
-    @Builder.Default
-    @Schema(description = "Keyword search (code, supplier, description)", example = "REQ")
-    String keyword = "#";
+    @Schema(description = "Danh sách ID phiếu yêu cầu cụ thể cần lọc")
+    Set<Long> ids;
 
-    @Builder.Default
-    @Schema(description = "Request type (REQ-GR, REQ-GI, REQ-TRN)", example = "REQ-GR")
-    String type = "#";
+    @Schema(description = "Từ khóa tìm kiếm (Mã yêu cầu, Nhà cung cấp, Diễn giải)", example = "REQ-GR")
+    String keyword;
 
-    @Builder.Default
-    @Schema(description = "Workflow status (1: APPROVED, 2: PENDING, etc.)", example = "2")
-    Integer status = -1;
+    @Schema(description = "Loại yêu cầu kho (REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ)", example = "REQ-GR")
+    String type;
 
-    @Builder.Default
-    @Schema(description = "Inbound request mode filter (FE: 1=DIRECT, 2=PO; text DIRECT/PO also accepted)", example = "2")
-    String mode = "#";
+    @Schema(description = "Phương thức (DIRECT, PO, SO, TRN...)", example = "DIRECT")
+    String mode;
 
-    public String getKeyword() {
-        if (StringUtils.isBlank(keyword)) {
-            return "#";
+    @Schema(description = "Danh sách phương thức (đa chọn): [\"DIRECT\", \"PO\"] hoặc [1, 2]")
+    List<Object> modes;
+
+    @Schema(description = "Trạng thái phê duyệt chứng từ (1: STATUS_APPROVED, 5: STATUS_NEW...)", example = "1")
+    Integer status;
+
+    @Schema(description = "Lọc công việc theo quy trình workflow (-1: Tất cả, 0: Phiếu tôi tạo, 1: Việc cần tôi duyệt, 2: Việc tôi đã duyệt)", example = "-1")
+    Integer statusWork;
+
+    public Set<Long> getSafeIdsSet() {
+        if (ids == null || ids.isEmpty()) {
+            return Collections.singleton(-1L);
         }
-        return keyword;
+        return ids;
     }
 
-    public String getType() {
-        if (StringUtils.isBlank(type)) {
-            return "#";
+    public Set<String> getTypes() {
+        if (StringUtils.isNotEmpty(type)) {
+            return Collections.singleton(type.trim());
         }
-        return type;
+        return Collections.singleton("#");
     }
 
-    public Integer getStatus() {
-        if (status == null) {
-            return -1;
+    public Set<Integer> getStatuses() {
+        if (status != null) {
+            return Collections.singleton(status);
         }
-        return status;
+        return Collections.singleton(-1);
     }
 
-    public String getMode() {
-        if (StringUtils.isBlank(mode)) {
-            return "#";
+    public Set<String> getResolvedModesSet() {
+        List<String> list = getResolvedModes();
+        if (list == null || list.isEmpty()) {
+            return Collections.singleton("#");
         }
-        return mode;
+        return new HashSet<>(list);
     }
 
+    public Integer getSafeStatusWork() {
+        return statusWork != null ? statusWork : -1;
+    }
+
+    public List<String> getResolvedModes() {
+        List<String> result = new ArrayList<>();
+        if (modes != null && !modes.isEmpty()) {
+            for (Object obj : modes) {
+                if (obj == null) continue;
+                String strVal = String.valueOf(obj).trim();
+                if ("1".equals(strVal)) {
+                    result.add(ApplicationConstants.WmsRequestMode.DIRECT.getCode());
+                } else if ("2".equals(strVal)) {
+                    result.add(ApplicationConstants.WmsRequestMode.PO.getCode());
+                } else {
+                    result.add(strVal);
+                }
+            }
+        } else if (StringUtils.isNotEmpty(mode)) {
+            String strVal = mode.trim();
+            if ("1".equals(strVal)) {
+                result.add(ApplicationConstants.WmsRequestMode.DIRECT.getCode());
+            } else if ("2".equals(strVal)) {
+                result.add(ApplicationConstants.WmsRequestMode.PO.getCode());
+            } else {
+                result.add(strVal);
+            }
+        }
+        if (result.isEmpty()) {
+            return Collections.singletonList("#");
+        }
+        return result;
+    }
+
+    public String getSafeKeyword() {
+        return StringUtils.isNotEmpty(keyword) ? keyword.trim() : "#";
+    }
+
+    public String getSafeType() {
+        return StringUtils.isNotEmpty(type) ? type.trim() : "#";
+    }
+
+    public Integer getSafeStatus() {
+        return status != null ? status : -1;
+    }
 }
