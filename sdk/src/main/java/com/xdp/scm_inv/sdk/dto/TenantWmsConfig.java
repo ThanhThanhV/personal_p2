@@ -1,0 +1,23 @@
+package com.xdp.scm_inv.sdk.dto;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+import lombok.experimental.SuperBuilder;
+
+@Setter
+@Getter
+@SuperBuilder
+@NoArgsConstructor
+@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class TenantWmsConfig {
+    Long companyId;
+    @Builder.Default
+    boolean enableRequestPlanning = false;
+    @Builder.Default
+    boolean enableAllocation = false;
+    @Builder.Default
+    boolean enableWarehouseLogistics = false;
+}

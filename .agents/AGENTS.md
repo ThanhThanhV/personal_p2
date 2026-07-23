@@ -154,6 +154,42 @@ Hệ thống cung cấp cơ chế di chuyển/sửa lỗi dữ liệu cho các p
     *   Với phiếu đã duyệt (1): Cập nhật trực tiếp các dòng lịch sử (`lot_history`, `item_warehouse_history`, `item_site_history`), sau đó chạy lại **tuần tự lũy kế (Sequential Recalculation)** cho các master và lịch sử phía sau để đảm bảo tính đồng nhất số dư.
     *   Đồng bộ ngược lại `ref_usage` ở phân hệ PO và gọi đồng bộ số dư PO qua `syncFromGrHeaderCodes`.
 
+### G. Kiến trúc WMS 3 Layer động theo Cấu hình Doanh nghiệp (TenantWmsConfig)
+Hệ thống cho phép bật/tắt các tầng xử lý kho một cách linh hoạt theo từng doanh nghiệp/tenant (`TenantWmsConfig`):
+1. **Layer 3 - Yêu cầu (Request Planning Layer)**:
+   - Quản lý các phiếu yêu cầu: `REQ-GR` (Yêu cầu Nhập kho), `REQ-GI` (Yêu cầu Xuất kho), `REQ-TRN` (Yêu cầu Điều chuyển), `REQ-ADJ` (Yêu cầu Kiểm kê).
+   - Kiểm tra hạn mức yêu cầu (`ValidateRequestStep`) và tự động cập nhật số lượng đã thực hiện (`UpdatePlanningStep`).
+2. **Layer 2 - Vận hành & Giữ hàng (Logistics & Allocation Layer)**:
+   - **Giữ hàng (Allocation)**: Giữ trước số lượng tồn kho khả dụng (`item_warehouse_allocation`) cho đơn hàng/yêu cầu xuất hoặc điều chuyển.
+   - **Tác vụ vận hành (WmsTask)**: Sinh các lệnh vận hành cho thủ kho/PDA: Cất hàng `PUT_AWAY` (`TSK-PUT`), Lấy hàng `PICKING` (`TSK-PICK`), Điều chuyển nội bộ `TRANSFER` (`TSK-TRN`), Kiểm kê `AUDIT` (`TSK-ADJ`).
+   - **Kiểm soát vị trí kho**: Khi hoàn thành tác vụ, hệ thống bắt buộc kiểm tra vị trí quét phải là vị trí lá (`isLeaf = true`) và loại vị trí (`locationType`) không vượt quá cấp độ cấu hình tối đa của kho (`maxLocationType`).
+3. **Layer 1 - Hạch toán Lõi (Physical Stock & Accounting Layer)**:
+   - Thực thi tính toán biến động tồn kho thực tế, số lô, giá vốn và bút toán kế toán via các Calculation Handlers (`GRCalculationHandler`, `GICalculationHandler`, `TransferCalculationHandler`, `AdjustCalculationHandler`).
+4. **Cơ chế Pipeline Framework & Design Patterns trong Package `com.xdp.inv.wms`**:
+   - Toàn bộ phân hệ WMS được quy hoạch gọn gàng trong package `com.xdp.inv.wms` (`wms.request`, `wms.operation`, `wms.pipeline`, `wms.config`).
+   - Phân hệ Nhập kho (`REQ-GR` & `GR`) được điều phối tinh gọn qua `GRPipelineExecutor` tại `com.xdp.inv.wms.pipeline` (gồm `ValidateRequestStep` kiểm tra hạn mức Layer 3 và `UpdatePlanningStep` cập nhật lũy kế thực tế).
+   - **Tích hợp các Design Pattern chính để đảm bảo khả năng mở rộng:**
+     - **Pipeline Pattern / Chain of Responsibility**: `GRPipelineExecutor` & `GRPipelineStep` điều phối dynamic execution (Layer 3 -> Layer 1).
+     - **Strategy Pattern**: `WmsRequestProcessSaveHandler` & `WmsTaskProcessSaveHandler` tự động chọn chiến lược gom/validate/lưu theo từng loại phiếu.
+     - **Factory Method Pattern**: `WmsTaskFactory` khởi tạo chuẩn hóa các Tác vụ vận hành kho (`PUT_AWAY`, `PICKING`, `TRANSFER`, `AUDIT`).
+     - **Facade Pattern**: `WmsRequestService` & `WmsTaskService` là cổng API duy nhất điều phối nghiệp vụ giữa các tầng.
+5. **Quy tắc Lưu trữ & Đặt tên Thực thể WMS (Bảng `wms_request_header`, `wms_request_line`, `wms_task`, `wms_task_detail`)**:
+   - **Tên Thực thể & Bảng cơ sở dữ liệu**:
+     - Layer 3 Request Header: `WmsRequestHeader` (Entity) $\rightarrow$ Bảng DB: `wms_request_header`.
+     - Layer 3 Request Line: `WmsRequestLine` (Entity) $\rightarrow$ Bảng DB: `wms_request_line`.
+     - Layer 2 Task Header: `WmsTask` (Entity) $\rightarrow$ Bảng DB: `wms_task`.
+     - Layer 2 Task Line Detail: `WmsTaskDetail` (Entity) $\rightarrow$ Bảng DB: `wms_task_detail`.
+   - **Cơ chế Tham chiếu Đa chứng từ N:N (Line-Level References)**:
+     - Header `WmsTask` không bắt buộc duy nhất 1 chứng từ tham chiếu (`refType`, `refCode` ở Header có thể null/blank).
+     - Dòng chi tiết `WmsTaskDetail` trực tiếp lưu trữ các trường tham chiếu dòng chi tiết: **`refHeaderCode`** (Mã phiếu tham chiếu gốc) và **`refLineId`** (ID dòng của chứng từ gốc).
+     - Cho phép 1 phiếu Cất hàng tổng hợp nhiều dòng vật tư từ nhiều phiếu `REQ-GR` hoặc `GR` khác nhau.
+   - Các DTO trong `sdk` vẫn duy trì các trường string code để phục vụ serialize REST API JSON payload. `WmsEnrichmentService` và `WmsRequestService`/`WmsTaskService` đảm nhiệm resolve ID $\leftrightarrow$ Code 2 chiều khi build DTO và ghi DB.
+6. **Kiến trúc Tồn kho Vị trí Chi tiết (`ItemLocation` & `ItemLocationHistory`)**:
+   - **Tách biệt Tồn kho Kho tổng (`item_warehouse`) & Tồn kho Vị trí (`item_location`)**:
+     - Khi phê duyệt phiếu Nhập kho (`GR`), hệ thống hạch toán tồn kho tổng cấp Kho (`ItemWarehouse`) & Đơn giá di động (`ItemSite`). CHƯA sinh tồn kho vị trí ở bước này.
+     - Khi bật WMS Logistics (`enableWarehouseLogistics = true`), hệ thống tự động sinh Tác vụ Cất hàng `WmsTask` (`TSK-PUT-[Mã GR]`).
+     - Khi thủ kho/PDA thực hiện xong Tác vụ Cất hàng (`PUT_AWAY`) và xác nhận vị trí thực tế (`toLocationId` / `actualLocationCode`), bộ xử lý `PutAwayTaskProcessSaveHandler` mới tiến hành rải và phân bổ số lượng tồn kho khả dụng/thực tế vào `ItemLocation` và ghi nhận lịch sử biến động vị trí trên `ItemLocationHistory` (`command = INCREASE`).
+
 ---
 
 ## 5. Đồng bộ dữ liệu & Tích hợp (Kafka Integration)

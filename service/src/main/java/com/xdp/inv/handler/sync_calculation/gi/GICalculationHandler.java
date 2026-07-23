@@ -124,7 +124,6 @@ public class GICalculationHandler
         result.setValidate(validate);
         result.setInvTransactions(invTransactions);
         result.setLotTransactions(lotTransactions);
-        result.setValidate(validate);
 
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, false, isThrow);

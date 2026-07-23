@@ -543,7 +543,9 @@ public class ApplicationConstants extends Constants {
         inv_transaction("inv_transaction"), // Giao dich kho
         inv_audit("inv_audit"), // Kiem ke
         lot("lot"), // Lo
-        item("item"); // Hang hoa
+        item("item"), // Hang hoa
+        wms_request_header("wms_request_header"),
+        inv_request_header("wms_request_header"); // Phieu yeu cau nhap kho
 
         private final String value;
 
@@ -690,6 +692,7 @@ public class ApplicationConstants extends Constants {
     public enum GenCodeType {
         ITEM("ITEM"),
         TRANSTYPE("TRANSTYPE"),
+        TYPE("TYPE"),
         INV("INV");
 
         private final String value;
@@ -1544,6 +1547,81 @@ public class ApplicationConstants extends Constants {
         public String key() {
             return key;
         }
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum WmsRequestType {
+        REQ_GR("REQ-GR", "Yêu cầu Nhập kho"),
+        REQ_GI("REQ-GI", "Yêu cầu Xuất kho"),
+        REQ_TRN("REQ-TRN", "Yêu cầu Điều chuyển"),
+        REQ_ADJ("REQ-ADJ", "Yêu cầu Điều chỉnh"),
+        REQ_AUD("REQ-AUD", "Yêu cầu Kiểm kê");
+
+        private final String code;
+        private final String name;
+
+        public static WmsRequestType fromCode(String code) {
+            if (code == null) return null;
+            for (WmsRequestType type : values()) {
+                if (type.getCode().equalsIgnoreCase(code)) {
+                    return type;
+                }
+            }
+            return null;
+        }
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum WmsRefType {
+        PO("PO"),
+        SO("SO"),
+        TRANSFER("TRANSFER"),
+        AUDIT("AUDIT"),
+        PRODUCTION("PRODUCTION"),
+        TRANSFER_REQ("TRANSFER_REQ"),
+        MANUAL("MANUAL"),
+        GR("GR"),
+        GI("GI"),
+        TRN("TRN"),
+        ADJ("ADJ");
+
+        private final String code;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum WmsTaskType {
+        PUT_AWAY("PUT_AWAY", "TSK-PUT-", "Cất hàng"),
+        PICKING("PICKING", "TSK-PICK-", "Lấy hàng"),
+        TRANSFER("TRANSFER", "TSK-TRN-", "Điều chuyển nội bộ"),
+        AUDIT("AUDIT", "TSK-ADJ-", "Kiểm kê");
+
+        private final String code;
+        private final String prefix;
+        private final String description;
+
+        public static WmsTaskType fromCode(String code) {
+            if (code == null) return null;
+            for (WmsTaskType type : values()) {
+                if (type.getCode().equalsIgnoreCase(code) || type.name().equalsIgnoreCase(code)) {
+                    return type;
+                }
+            }
+            return null;
+        }
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum WmsTaskState {
+        NEW("NEW"),
+        IN_PROGRESS("IN_PROGRESS"),
+        COMPLETED("COMPLETED"),
+        CANCELLED("CANCELLED");
+
+        private final String code;
     }
 
 }

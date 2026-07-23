@@ -43,6 +43,15 @@ public class GRCalculationHandler
     @Autowired
     private RefUsagePoProcessor refUsagePoProcessor;
 
+    @Autowired
+    private com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor itemLocationCalculationProcessor;
+
+    @Autowired
+    private com.xdp.inv.wms.operation.service.WmsTaskService wmsTaskService;
+
+    @Autowired
+    private com.xdp.inv.service.WmsConfigService wmsConfigService;
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GR.name();
@@ -74,6 +83,17 @@ public class GRCalculationHandler
         // Save
         super.saveBatchAll(context, header, result, false);
 
+        // Auto-generate Put Away Task if WMS Warehouse Logistics is enabled
+        try {
+            com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+            if (config != null && config.isEnableWarehouseLogistics()) {
+                wmsTaskService.generatePutAwayTask(context, header.getCode());
+                log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
+            }
+        } catch (Exception e) {
+            log.warn("Could not auto-generate Put Away Task for GR code {}: {}", header.getCode(), e.getMessage());
+        }
+
         return validate;
     }
 
@@ -104,6 +124,17 @@ public class GRCalculationHandler
         if ("error".equals(validate.get("status"))) return validate;
 
         super.saveBatchAll(context, header, result, true);
+
+        // Auto-generate Put Away Task if WMS Warehouse Logistics is enabled
+        try {
+            com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+            if (config != null && config.isEnableWarehouseLogistics()) {
+                wmsTaskService.generatePutAwayTask(context, header.getCode());
+                log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
+            }
+        } catch (Exception e) {
+            log.warn("Could not auto-generate Put Away Task for GR code {}: {}", header.getCode(), e.getMessage());
+        }
 
         return validate;
     }
