@@ -62,7 +62,8 @@ Một công ty có thể dùng chỉ Layer 1, Layer 1+2, Layer 1+3 hoặc cả b
 
 ### Repository và locking
 
-- Bỏ pessimistic DB lock ở các repository đã rà.
+- Bỏ pessimistic DB lock không cần thiết ở các repository đã rà; riêng pipeline GR dùng
+  pessimistic lock theo thứ tự ổn định trên request header/line để serialize cập nhật executedQuantity.
 - Thêm Redis key builder cho task, request, source line và item location.
 - executeTask dùng Redis multi-lock và TransactionTemplate để commit trước khi unlock.
 - Khóa source line theo refType/refId lúc execute.
@@ -106,38 +107,54 @@ Một công ty có thể dùng chỉ Layer 1, Layer 1+2, Layer 1+3 hoặc cả b
 - Ghi tồn và history bằng saveAll.
 - processTaskLocationStock preload master data và tồn theo batch.
 - Preload location đã gồm cả fromLocationId và toLocationId.
+- processTaskLocationStock đã DECREASE nguồn và INCREASE đích trong cùng transaction.
+- Nguồn bằng đích không tạo biến động hoặc history.
+- Kiểm tra tồn nguồn đủ và ghi đủ hai history DECREASE/INCREASE.
+- GR khi bật Layer 2 ghi tồn ban đầu vào vị trí nhận trước khi sinh task put-away.
+- executeTask khóa Redis cho vị trí nguồn, đích kế hoạch và vị trí quét thực tế đến sau commit.
+- Submit task và approve/reject callback đã được bọc task/source-line Redis multi-lock.
+- Đã thêm `.agents/migration_add_item_location_unique.sql`; unique index dùng COALESCE(lot_id, 0) và dừng an toàn nếu dữ liệu cũ đang trùng.
+- Đã xác minh phiếu TRN put-away không gọi ItemLocationCalculationProcessor lần hai.
+- BusinessException hard-code text trong package WMS đã chuyển sang ApplicationConstants.ValidationCode và message bundle.
+  Các key mới tuân theo `{entity}.validate.{rule}.{field}` (entity snake_case), ví dụ
+  `wms_task.validate.not_blank.header`, `wms_request.validate.exists.code`,
+  `item_location.validate.not_enough.on_hand`.
+- RedisLockService giữ nguyên BusinessException phát sinh trong transaction; không còn đổi lỗi nghiệp vụ thành text MultiLock FAILED.
+- updateTask dùng cùng task Redis lock với submit để tránh chạy đua khi validation source allocation.
+- GRPipelineExecutor đã được nối vào cả GR thường và GR sync trước explicit JDBC commit của Layer 1;
+  validation planning chạy trước khi ghi tồn, executedQuantity/state được flush trong transaction.
+- ValidateRequestStep chỉ chấp nhận line thuộc REQ-GR có workflow status APPROVED và state IN_PROGRESS;
+  khóa toàn bộ line của header để tránh lost update và bỏ sót auto-complete khi có GR đồng thời.
+- Workflow status của request vẫn chỉ dùng 1..5. Đã thêm cột `state` riêng trên WmsRequestHeader/DTO với NEW, IN_PROGRESS, COMPLETED, CANCELLED.
+- UpdatePlanningStep cập nhật theo batch và chuyển `state` của REQ-GR sang COMPLETED khi mọi line executedQuantity >= reqQuantity.
+- Create/update WMS task validate warehouse, site và mọi from/to location được truyền trước khi lưu line.
+- Update task yêu cầu header hợp lệ và từ chối line ID không thuộc task hiện tại, tránh NPE/ghi đè ID ngoài phạm vi.
+- Migration unique item_location dùng đúng COALESCE(lot_id, 0), có cả script vận hành trong `.agents` và migration chuẩn Flyway `V20260723_01__add_item_location_unique_index.sql` (Flyway hiện vẫn disabled theo profile).
+- Đã sửa cú pháp RAISE EXCEPTION trong cả migration Flyway và script vận hành.
+- Migration `V20260723_02__add_wms_request_state.sql` thêm state riêng; không bổ sung status ngoài workflow 1..5.
 
 Chưa hoàn tất:
 
-- processTaskLocationStock vẫn chủ yếu cộng tồn đích.
-- Phải DECREASE nguồn và INCREASE đích trong cùng transaction.
-- Nguồn bằng đích thì không tăng tồn.
-- Kiểm tra tồn nguồn đủ và ghi hai history.
-- Khóa Redis theo company/site/warehouse/location/item/lot đến sau commit.
-- Thêm unique constraint DB chống duplicate ItemLocation, xử lý lotId null.
-- Xác minh không cập nhật ItemLocation hai lần giữa processor và phiếu TRN put-away.
+- Cần chạy migration unique index trên từng môi trường sau khi kiểm tra/reconcile dữ liệu duplicate cũ.
+- Cần bổ sung test concurrency/integration cho toàn transaction GR -> put-away.
 
 ## Việc ưu tiên phiên sau
 
-1. Hoàn thiện chuyển tồn hai vế trong ItemLocationCalculationProcessor.
-2. Thêm item-location Redis locks vào executeTask.
-3. Thêm unique constraint/migration chống duplicate ItemLocation.
-4. Bọc validation lúc submit bằng source-line Redis multi-lock.
-5. Kiểm tra lại approve callback dưới lock.
-6. Hoàn thiện sourceQuantity, allocatedQuantity, executedQuantity, remainingQuantity và fullyUsed.
-7. Không trả task completed cũ khi nguồn vẫn còn remaining.
-8. Validation create/update task cho site/location/warehouse/reference.
-9. Rà unused injection toàn WMS.
-10. Rà lại toàn bộ loop và stream callback.
-11. Thêm test concurrency, partial put-away, đổi vị trí, source=target, lot null, retry và duplicate callback.
+1. Hoàn thiện sourceQuantity, allocatedQuantity, executedQuantity, remainingQuantity và fullyUsed.
+2. Không trả task completed cũ khi nguồn vẫn còn remaining.
+3. Hoàn thiện validation reference/item/lot của create/update task (warehouse/site/location đã hoàn tất).
+4. Rà unused injection toàn WMS.
+5. Rà lại toàn bộ loop và stream callback.
+6. Thêm test concurrency, partial put-away, auto-complete REQ-GR, đổi vị trí, source=target, lot null, retry và duplicate callback.
+7. Chạy/review migration unique item_location trên dữ liệu thật trước deploy.
 
 ## Trạng thái kiểm chứng
 
 Lệnh compile: .\gradlew.bat :service:compileJava
 
-Kết quả gần nhất: BUILD SUCCESSFUL.
+Kết quả gần nhất: BUILD SUCCESSFUL với `:sdk:compileJava :service:compileJava`.
 
-Compile thành công sau khi sửa comment UTF-8 và thêm validation planned allocation ở WmsTaskService.startRequest. Chưa có test concurrency/integration đầy đủ.
+Compile thành công sau khi hoàn thiện chuyển tồn hai vế, item-location/source locks và chuẩn hóa message WMS. Chưa có test concurrency/integration đầy đủ.
 
 ## Cách bắt đầu phiên sau
 

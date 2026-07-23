@@ -25,6 +25,9 @@ public class WmsRequestHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Loại yêu cầu (REQ-GR / REQ-GI / REQ-TRN / REQ-ADJ)")
     String type;
 
+    @Schema(description = "Trạng thái thực hiện nghiệp vụ (NEW / IN_PROGRESS / COMPLETED / CANCELLED)")
+    String state;
+
     @Schema(description = "Tự động đẩy sang Layer 1 khi duyệt (Auto Push)")
     Boolean autoPush;
 

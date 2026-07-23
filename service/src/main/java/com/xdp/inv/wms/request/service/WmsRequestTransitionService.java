@@ -5,6 +5,7 @@ import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,7 +25,7 @@ public class WmsRequestTransitionService {
     @Transactional
     public WmsRequestHeader approve(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
         WmsRequestWorkflowHandler handler = getHandler(header);
         handler.onApprove(context, header);
@@ -37,7 +38,7 @@ public class WmsRequestTransitionService {
     @Transactional
     public WmsRequestHeader reject(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
         WmsRequestWorkflowHandler handler = getHandler(header);
         handler.onReject(context, header);
@@ -50,7 +51,7 @@ public class WmsRequestTransitionService {
     @Transactional
     public WmsRequestHeader close(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
         WmsRequestWorkflowHandler handler = getHandler(header);
         handler.onClose(context, header);
@@ -64,6 +65,8 @@ public class WmsRequestTransitionService {
         return handlers.stream()
                 .filter(h -> h.supports(header))
                 .findFirst()
-                .orElseThrow(() -> new BusinessException(String.format("No transition handler found for request: %s (Type: %s)", header.getCode(), header.getType())));
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_not_found_handler,
+                        header.getCode(), header.getType()));
     }
 }

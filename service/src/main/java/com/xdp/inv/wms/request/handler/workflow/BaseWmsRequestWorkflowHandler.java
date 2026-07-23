@@ -20,17 +20,20 @@ public class BaseWmsRequestWorkflowHandler extends AbstractWmsRequestWorkflowHan
     public void onApprove(RequestContext context, WmsRequestHeader header) {
         validateStatusForApprove(header);
         header.setStatus(ApplicationConstants.STATUS_APPROVED);
+        header.setState(ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode());
     }
 
     @Override
     public void onReject(RequestContext context, WmsRequestHeader header) {
         validateStatusForReject(header);
         header.setStatus(ApplicationConstants.STATUS_REJECTED);
+        header.setState(ApplicationConstants.WmsRequestState.CANCELLED.getCode());
     }
 
     @Override
     public void onClose(RequestContext context, WmsRequestHeader header) {
         validateStatusForCancel(header);
         header.setStatus(ApplicationConstants.STATUS_CANCELLED);
+        header.setState(ApplicationConstants.WmsRequestState.CANCELLED.getCode());
     }
 }

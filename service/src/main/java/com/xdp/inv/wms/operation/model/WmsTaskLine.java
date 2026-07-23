@@ -27,9 +27,11 @@ import java.time.Instant;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@Table(name = "wms_task_detail", indexes = {
-        @Index(name = "idx_wms_tsk_dtl_task", columnList = "companyId, taskId"),
-        @Index(name = "idx_wms_tsk_dtl_item", columnList = "companyId, itemId")
+@Table(name = "wms_task_line", indexes = {
+        @Index(name = "idx_wms_tsk_line_task", columnList = "companyId, taskId"),
+        @Index(name = "idx_wms_tsk_line_item", columnList = "companyId, itemId"),
+        @Index(name = "idx_wms_tsk_line_site", columnList = "companyId, siteId"),
+        @Index(name = "idx_wms_tsk_line_warehouse", columnList = "companyId, warehouseId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)

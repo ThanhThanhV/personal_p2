@@ -245,7 +245,7 @@ public class WmsRequestService {
         // Check if code is already taken
         Optional<WmsRequestHeader> existingHeader = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), headerDTO.getCode());
         if (existingHeader.isPresent()) {
-            throw new BusinessException(String.format("Planning Request code %s already exists", headerDTO.getCode()));
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_exists_code, headerDTO.getCode());
         }
 
         boolean showError = !Boolean.FALSE.equals(request.getShowError());
@@ -306,11 +306,11 @@ public class WmsRequestService {
         Set<Long> deleteIds = request.getDeleteIds();
 
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
         // Only allow editing in NEW / PENDING state
         if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
-            throw new BusinessException(String.format("Cannot edit Planning Request in status %s", header.getStatus()));
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
         if (headerDTO == null || ApplicationConstants.WmsRequestType.fromCode(headerDTO.getType()) == null) {
@@ -388,11 +388,11 @@ public class WmsRequestService {
     @Transactional
     public void deleteRequest(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
         // Only allow deletion in NEW / PENDING state
         if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
-            throw new BusinessException(String.format("Cannot delete Planning Request in status %s", header.getStatus()));
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
         List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
@@ -406,7 +406,7 @@ public class WmsRequestService {
 
     public WmsRequest getRequestDetail(RequestContext context, Long id, Boolean pendingOnly) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
         List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
         if (Boolean.TRUE.equals(pendingOnly)) {
@@ -419,7 +419,7 @@ public class WmsRequestService {
 
     public WmsRequest getRequestDetailByCode(RequestContext context, String code, Boolean pendingOnly) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), code)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request code %s not found", code)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, code));
 
         List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
         if (Boolean.TRUE.equals(pendingOnly)) {
@@ -493,6 +493,7 @@ public class WmsRequestService {
                 .companyId(entity.getCompanyId())
                 .code(entity.getCode())
                 .type(entity.getType())
+                .state(entity.getState())
                 .orgId(entity.getOrgId())
                 .supplier(entity.getSupplier())
                 .expectedDate(entity.getExpectedDate())
@@ -565,11 +566,11 @@ public class WmsRequestService {
     @Transactional
     public Map<Long, List<InfoMessageDTO>> updateRequestLinesOnly(RequestContext context, Long id, List<WmsRequestLineDTO> lineDTOs) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
         // Only allow editing in NEW / PENDING state
         if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
-            throw new BusinessException(String.format("Cannot edit Planning Request in status %s", header.getStatus()));
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
         Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
@@ -638,10 +639,10 @@ public class WmsRequestService {
     @Transactional
     public WmsRequestHeader startRequest(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", id)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
         if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
-            throw new BusinessException("Planning Request is not in NEW state");
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
         // 1. Invoke strategy handler for startRequest lifecycle (e.g. reserve PO ref_usage / allocations)
@@ -681,7 +682,7 @@ public class WmsRequestService {
                     log.error("Failed to release resources during workflow rollback for request {}: {}", header.getCode(), ex.getMessage(), ex);
                 }
             }
-            throw new BusinessException("Failed to start request process: " + e.getMessage());
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_workflow_start, e.getMessage());
         }
     }
 
@@ -689,7 +690,7 @@ public class WmsRequestService {
     public WmsRequestHeader cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), rootId)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", rootId)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, rootId));
 
         Integer processStatus = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
         Integer originalStatus = header.getStatus();
@@ -715,10 +716,10 @@ public class WmsRequestService {
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), rootId)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request ID %s not found", rootId)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, rootId));
 
         if (!ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
-            throw new BusinessException("Planning Request is not in PENDING state");
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
@@ -734,13 +735,16 @@ public class WmsRequestService {
     }
 
     public Page<WmsRequestHeaderRefDTO> getReferenceHeaders(RequestContext context, String type, String keyword, Pageable pageable) {
-        Page<WmsRequestHeader> page = requestHeaderRepo.search(context.getCompanyId(), keyword, type, ApplicationConstants.STATUS_APPROVED, pageable);
+        Page<WmsRequestHeader> page = requestHeaderRepo.searchReferences(
+                context.getCompanyId(), keyword, type, ApplicationConstants.STATUS_APPROVED,
+                ApplicationConstants.WmsRequestState.COMPLETED.getCode(), pageable);
         List<WmsRequestHeaderRefDTO> dtos = page.getContent().stream()
                 .map(header -> WmsRequestHeaderRefDTO.builder()
                         .id(header.getId())
                         .code(header.getCode())
                         .type(header.getType())
                         .status(header.getStatus())
+                        .state(header.getState())
                         .build())
                 .collect(Collectors.toList());
         return new PageImpl<>(dtos, pageable, page.getTotalElements());
@@ -748,7 +752,7 @@ public class WmsRequestService {
 
     public List<WmsRequestLineRefDTO> getReferenceLines(RequestContext context, String requestCode, Boolean pendingOnly) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), requestCode)
-                .orElseThrow(() -> new BusinessException(String.format("Planning Request code %s not found", requestCode)));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, requestCode));
 
         List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
 

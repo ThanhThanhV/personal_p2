@@ -18,7 +18,8 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -54,13 +55,44 @@ public class ValidateRequestStep implements GRPipelineStep {
                                 tx -> tx.getQuantity() == null ? BigDecimal.ZERO : tx.getQuantity(), BigDecimal::add)));
         if (incomingByRefId.isEmpty()) return;
 
-        List<WmsRequestLine> requestLines = requestLineRepo.findAllByCompanyIdAndIdIn(
+        List<WmsRequestLine> referencedLines = requestLineRepo.findAllByCompanyIdAndIdIn(
                 context.getRequestContext().getCompanyId(), incomingByRefId.keySet());
+        if (referencedLines.size() != incomingByRefId.size()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
+        }
+
+        Set<Long> headerIds = referencedLines.stream()
+                .map(WmsRequestLine::getHeaderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (headerIds.isEmpty() || referencedLines.stream().anyMatch(line -> line.getHeaderId() == null)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data);
+        }
+
+        List<WmsRequestHeader> requestHeaders = requestHeaderRepo.findAllByCompanyIdAndIdInForUpdate(
+                context.getRequestContext().getCompanyId(), headerIds);
+        if (requestHeaders.size() != headerIds.size()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data);
+        }
+        boolean invalidHeader = requestHeaders.stream().anyMatch(header ->
+                !ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(header.getType())
+                        || !ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())
+                        || !ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode().equals(header.getState()));
+        if (invalidHeader) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status);
+        }
+
+        List<WmsRequestLine> lockedHeaderLines = requestLineRepo.findAllByCompanyIdAndHeaderIdInForUpdate(
+                context.getRequestContext().getCompanyId(), headerIds);
+        Map<Long, WmsRequestLine> lineById = lockedHeaderLines.stream()
+                .collect(Collectors.toMap(WmsRequestLine::getId, line -> line));
+        List<WmsRequestLine> requestLines = incomingByRefId.keySet().stream()
+                .map(lineById::get)
+                .filter(Objects::nonNull)
+                .toList();
         if (requestLines.size() != incomingByRefId.size()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
         }
-        Map<Long, WmsRequestLine> lineById = requestLines.stream()
-                .collect(Collectors.toMap(WmsRequestLine::getId, line -> line));
         for (Map.Entry<Long, BigDecimal> entry : incomingByRefId.entrySet()) {
             WmsRequestLine line = lineById.get(entry.getKey());
             BigDecimal executed = line.getExecutedQuantity() == null ? BigDecimal.ZERO : line.getExecutedQuantity();

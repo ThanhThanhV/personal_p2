@@ -52,6 +52,9 @@ public class GRCalculationHandler
     @Autowired
     private com.xdp.inv.service.WmsConfigService wmsConfigService;
 
+    @Autowired
+    private com.xdp.inv.wms.pipeline.GRPipelineExecutor grPipelineExecutor;
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GR.name();
@@ -80,13 +83,18 @@ public class GRCalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
-        // Save
+        grPipelineExecutor.executePipeline(
+                new com.xdp.inv.wms.pipeline.WmsPipelineContext(context, header, transactions));
+        // Save after Layer 3 validation/update. saveBatchAll commits its JDBC batch,
+        // so planning validation must complete before that commit boundary.
         super.saveBatchAll(context, header, result, false);
 
         // Auto-generate Put Away Task if WMS Warehouse Logistics is enabled
         try {
-            com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+            TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
             if (config != null && config.isEnableWarehouseLogistics()) {
+                itemLocationCalculationProcessor.processLocationStock(
+                        context, header, transactions, ApplicationConstants.Command.INCREASE.name());
                 wmsTaskService.generatePutAwayTask(context, header.getCode());
                 log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
             }
@@ -123,12 +131,17 @@ public class GRCalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
+        grPipelineExecutor.executePipeline(
+                new com.xdp.inv.wms.pipeline.WmsPipelineContext(context, header, invTransactions));
+        // Keep planning validation ahead of the explicit JDBC commit in saveBatchAll.
         super.saveBatchAll(context, header, result, true);
 
         // Auto-generate Put Away Task if WMS Warehouse Logistics is enabled
         try {
-            com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+            TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
             if (config != null && config.isEnableWarehouseLogistics()) {
+                itemLocationCalculationProcessor.processLocationStock(
+                        context, header, invTransactions, ApplicationConstants.Command.INCREASE.name());
                 wmsTaskService.generatePutAwayTask(context, header.getCode());
                 log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
             }
