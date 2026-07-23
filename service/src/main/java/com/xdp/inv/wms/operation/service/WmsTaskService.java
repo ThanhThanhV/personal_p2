@@ -12,15 +12,18 @@ import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +52,8 @@ public class WmsTaskService {
     private final WarehouseRepo warehouseRepo;
     private final WarehouseLocationRepo warehouseLocationRepo;
     private final SiteRepo siteRepo;
+    private final ItemClient itemClient;
+    private final WarehouseLocationClient warehouseLocationClient;
     private final WmsConfigService wmsConfigService;
     private final WmsTaskTransitionService wmsTaskTransitionService;
     private final List<WmsTaskProcessSaveHandler> taskSaveHandlers;
@@ -229,7 +234,7 @@ public class WmsTaskService {
             handler.preProcess(context, task, details, plannedExecutions);
         }
         WmsTask startedTask = wmsTaskTransitionService.startTask(context, id);
-        return mapToDTO(startedTask, details);
+        return mapToDTO(context, startedTask, details);
     }
 
     @Transactional
@@ -240,7 +245,7 @@ public class WmsTaskService {
         task.setState(ApplicationConstants.WmsTaskState.CANCELLED.getCode());
         WmsTask saved = taskRepo.save(task);
         List<WmsTaskLine> details = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), saved.getId());
-        return mapToDTO(saved, details);
+        return mapToDTO(context, saved, details);
     }
 
     public void finishRequest(RequestContext context, Integer status, com.xdp.scm_inv.sdk.dto.request.WorkflowRequest request) {
@@ -280,7 +285,7 @@ public class WmsTaskService {
         Optional<WmsTask> existing = taskRepo.findByCompanyIdAndCode(context.getCompanyId(),
                 ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + grCode);
         if (existing.isPresent()) {
-            return mapToDTO(existing.get(), taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), existing.get().getId()));
+            return mapToDTO(context, existing.get(), taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), existing.get().getId()));
         }
 
         List<InvTransactionDTO> grTransactions;
@@ -306,7 +311,7 @@ public class WmsTaskService {
                 .toList();
 
         List<WmsTaskLine> savedDetails = taskLineRepo.saveAll(details);
-        return mapToDTO(savedTask, savedDetails);
+        return mapToDTO(context, savedTask, savedDetails);
     }
 
     @Transactional
@@ -320,7 +325,7 @@ public class WmsTaskService {
         Optional<WmsTask> existing = taskRepo.findByCompanyIdAndCode(context.getCompanyId(),
                 ApplicationConstants.WmsTaskType.PICKING.getPrefix() + giCode);
         if (existing.isPresent()) {
-            return mapToDTO(existing.get(), taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), existing.get().getId()));
+            return mapToDTO(context, existing.get(), taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), existing.get().getId()));
         }
 
         List<InvTransactionDTO> giTransactions;
@@ -346,7 +351,7 @@ public class WmsTaskService {
                 .toList();
 
         List<WmsTaskLine> savedDetails = taskLineRepo.saveAll(details);
-        return mapToDTO(savedTask, savedDetails);
+        return mapToDTO(context, savedTask, savedDetails);
     }
 
     @Transactional
@@ -360,7 +365,7 @@ public class WmsTaskService {
         Optional<WmsTask> existing = taskRepo.findByCompanyIdAndCode(context.getCompanyId(),
                 ApplicationConstants.WmsTaskType.TRANSFER.getPrefix() + trnCode);
         if (existing.isPresent()) {
-            return mapToDTO(existing.get(), taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), existing.get().getId()));
+            return mapToDTO(context, existing.get(), taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), existing.get().getId()));
         }
 
         List<InvTransactionDTO> transactions;
@@ -386,7 +391,7 @@ public class WmsTaskService {
                 .toList();
 
         List<WmsTaskLine> savedDetails = taskLineRepo.saveAll(details);
-        return mapToDTO(savedTask, savedDetails);
+        return mapToDTO(context, savedTask, savedDetails);
     }
 
     @Transactional
@@ -407,7 +412,7 @@ public class WmsTaskService {
         WmsTask saved = taskRepo.save(task);
 
         List<WmsTaskLine> details = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), saved.getId());
-        return mapToDTO(saved, details);
+        return mapToDTO(context, saved, details);
     }
 
     public WmsTaskDTO executeTask(RequestContext context, Long id, List<WmsTaskExecutionDTO> executions) {
@@ -554,7 +559,7 @@ public class WmsTaskService {
             handler.postProcess(context, savedTask, executedDetails);
         }
 
-        return mapToDTO(savedTask, executedDetails);
+        return mapToDTO(context, savedTask, executedDetails);
     }
 
     public Page<WmsTaskDTO> searchTasks(RequestContext context, WmsTaskSearchDTO search, Pageable pageable) {
@@ -566,65 +571,60 @@ public class WmsTaskService {
                 reqSearch.getKeyword(),
                 pageable
         );
+        return mapTasksToDTOPage(context, page);
+    }
+
+    private Page<WmsTaskDTO> mapTasksToDTOPage(RequestContext context, Page<WmsTask> page) {
+        if (page.isEmpty()) {
+            return page.map(task -> mapToDTO(task, List.of(), TaskReadReferences.empty()));
+        }
+
         Set<Long> taskIds = page.getContent().stream().map(WmsTask::getId).collect(Collectors.toSet());
-        List<WmsTaskLine> allLines = taskIds.isEmpty() ? List.of()
-                : taskLineRepo.findByCompanyIdAndTaskIdIn(context.getCompanyId(), taskIds);
+        List<WmsTaskLine> allLines = taskLineRepo.findByCompanyIdAndTaskIdIn(context.getCompanyId(), taskIds);
         Map<Long, List<WmsTaskLine>> linesByTaskId = allLines.stream()
                 .collect(Collectors.groupingBy(WmsTaskLine::getTaskId));
-        Set<Long> itemIds = allLines.stream().map(WmsTaskLine::getItemId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> locationIds = allLines.stream()
-                .flatMap(line -> Stream.of(line.getFromLocationId(), line.getToLocationId()))
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> lotIds = allLines.stream().map(WmsTaskLine::getLotId)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of()
-                : itemRepo.findAllById(itemIds).stream()
-                .filter(item -> Objects.equals(context.getCompanyId(), item.getCompanyId()))
-                .collect(Collectors.toMap(Item::getId, Function.identity()));
-        Map<Long, WarehouseLocation> locationMap = locationIds.isEmpty() ? Map.of()
-                : warehouseLocationRepo.findAllById(locationIds).stream()
-                .filter(location -> Objects.equals(context.getCompanyId(), location.getCompanyId()))
-                .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
-        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of()
-                : lotMasterRepo.findAllById(lotIds).stream()
-                .filter(lot -> Objects.equals(context.getCompanyId(), lot.getCompanyId()))
-                .collect(Collectors.toMap(LotMaster::getId, Function.identity()));
-        List<WmsTaskDTO> dtos = page.getContent().stream()
-                .map(task -> mapToDTO(task, linesByTaskId.getOrDefault(task.getId(), List.of()),
-                        itemMap, locationMap, lotMap))
-                .collect(Collectors.toList());
-        return new PageImpl<>(dtos, pageable, page.getTotalElements());
+        TaskReadReferences references = loadTaskReadReferences(context, allLines);
+
+        return page.map(task -> mapToDTO(
+                task,
+                linesByTaskId.getOrDefault(task.getId(), List.of()),
+                references
+        ));
     }
 
     public WmsTaskDTO getTaskDetails(RequestContext context, Long id) {
         WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
         List<WmsTaskLine> details = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), task.getId());
-        return mapToDTO(task, details);
+        return mapToDTO(context, task, details);
     }
 
-    private WmsTaskDTO mapToDTO(WmsTask task, List<WmsTaskLine> details) {
+    private WmsTaskDTO mapToDTO(RequestContext context, WmsTask task, List<WmsTaskLine> details) {
+        return mapToDTO(task, details, loadTaskReadReferences(context, details));
+    }
+
+    private TaskReadReferences loadTaskReadReferences(RequestContext context, List<WmsTaskLine> details) {
         Set<Long> itemIds = details.stream().map(WmsTaskLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> locationIds = details.stream().flatMap(d -> Stream.of(d.getFromLocationId(), d.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> lotIds = details.stream().map(WmsTaskLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllById(itemIds).stream().collect(Collectors.toMap(Item::getId, Function.identity()));
-        Map<Long, WarehouseLocation> locationMap = locationIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllById(locationIds).stream().collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
-        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllById(lotIds).stream().collect(Collectors.toMap(LotMaster::getId, Function.identity()));
+        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, itemIds);
+        Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty()
+                ? Map.of()
+                : warehouseLocationClient.getMapByID(context, locationIds);
+        Map<Long, LotMaster> lots = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllById(lotIds).stream()
+                .filter(lot -> Objects.equals(context.getCompanyId(), lot.getCompanyId()))
+                .collect(Collectors.toMap(LotMaster::getId, Function.identity(), (left, right) -> left));
 
-        return mapToDTO(task, details, itemMap, locationMap, lotMap);
+        return new TaskReadReferences(items, locations, lots);
     }
 
-    private WmsTaskDTO mapToDTO(WmsTask task, List<WmsTaskLine> details,
-                                Map<Long, Item> itemMap,
-                                Map<Long, WarehouseLocation> locationMap,
-                                Map<Long, LotMaster> lotMap) {
+    private WmsTaskDTO mapToDTO(WmsTask task, List<WmsTaskLine> details, TaskReadReferences references) {
         List<WmsTaskLineDTO> detailDTOs = details.stream().map(d -> {
-            Item item = d.getItemId() != null ? itemMap.get(d.getItemId()) : null;
-            LotMaster lot = d.getLotId() != null ? lotMap.get(d.getLotId()) : null;
-            WarehouseLocation fromLoc = d.getFromLocationId() != null ? locationMap.get(d.getFromLocationId()) : null;
-            WarehouseLocation toLoc = d.getToLocationId() != null ? locationMap.get(d.getToLocationId()) : null;
+            ItemDTO item = getReadReference(references.items(), d.getItemId());
+            LotMaster lot = getReadReference(references.lots(), d.getLotId());
+            WarehouseLocationDTO fromLocation = getReadReference(references.locations(), d.getFromLocationId());
+            WarehouseLocationDTO toLocation = getReadReference(references.locations(), d.getToLocationId());
 
             return WmsTaskLineDTO.builder()
                     .id(d.getId())
@@ -634,8 +634,8 @@ public class WmsTaskService {
                     .itemCode(item != null ? item.getCode() : null)
                     .itemName(item != null ? item.getName() : null)
                     .lotCode(lot != null ? lot.getCode() : null)
-                    .fromLocationCode(fromLoc != null ? fromLoc.getCode() : null)
-                    .toLocationCode(toLoc != null ? toLoc.getCode() : null)
+                    .fromLocationCode(fromLocation != null ? fromLocation.getCode() : null)
+                    .toLocationCode(toLocation != null ? toLocation.getCode() : null)
                     .quantity(d.getQuantity())
                     .executedQuantity(d.getExecutedQuantity())
                     .unit(d.getUnit())
@@ -659,6 +659,20 @@ public class WmsTaskService {
                 .modifiedDate(task.getModifiedDate())
                 .lines(detailDTOs)
                 .build();
+    }
+
+    private record TaskReadReferences(
+            Map<Long, ItemDTO> items,
+            Map<Long, WarehouseLocationDTO> locations,
+            Map<Long, LotMaster> lots
+    ) {
+        private static TaskReadReferences empty() {
+            return new TaskReadReferences(Map.of(), Map.of(), Map.of());
+        }
+    }
+
+    private static <T> T getReadReference(Map<Long, T> references, Long id) {
+        return id != null ? references.get(id) : null;
     }
 
     private TaskLineReferences loadTaskLineReferences(RequestContext context, List<WmsTaskLineDTO> lines) {

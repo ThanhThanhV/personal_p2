@@ -1,9 +1,9 @@
 package com.xdp.inv.wms.request.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -34,6 +34,7 @@ import java.time.Instant;
 public class WmsRequestLine extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     @Column(name = "header_id", nullable = false)
@@ -90,6 +91,11 @@ public class WmsRequestLine extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String description;
 
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
     public String getRequestCode() {
         return headerCode;
     }
@@ -102,7 +108,7 @@ public class WmsRequestLine extends PersistableEntity<Long> {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         return WmsRequestLine.builder()
-                .id(SnowflakeId.getInstance().nextId())
+                .isNew(true)
                 .companyId(context.getCompanyId())
                 .headerCode(headerCode)
                 .reqQuantity(tx.getQuantity())
@@ -116,16 +122,31 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                //.version(0L)
                 .build();
     }
 
     public static WmsRequestLine of(RequestContext context, String headerCode, WmsRequestLineDTO dto) {
+        return fromDTO(context, headerCode, dto, false);
+    }
+
+    public static WmsRequestLine ofNew(RequestContext context, String headerCode, WmsRequestLineDTO dto) {
+        return fromDTO(context, headerCode, dto, true);
+    }
+
+    private static WmsRequestLine fromDTO(
+            RequestContext context,
+            String headerCode,
+            WmsRequestLineDTO dto,
+            boolean forceNew
+    ) {
+        boolean isNew = forceNew || dto.getId() == null;
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         String code = dto.getHeaderCode() != null ? dto.getHeaderCode() : (dto.getRequestCode() != null ? dto.getRequestCode() : headerCode);
         return WmsRequestLine.builder()
-                .id(dto.getId() != null ? dto.getId() : SnowflakeId.getInstance().nextId())
+                .isNew(isNew)
+                .id(isNew ? null : dto.getId())
                 .companyId(context.getCompanyId())
                 .headerId(dto.getHeaderId())
                 .headerCode(code)
@@ -146,7 +167,7 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                //.version(isNew ? 0L : dto.getVersion())
                 .build();
     }
 }

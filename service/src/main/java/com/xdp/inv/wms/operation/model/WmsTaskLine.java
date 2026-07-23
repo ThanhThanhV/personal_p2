@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.*;
 import lombok.*;
@@ -14,7 +15,6 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 
@@ -38,6 +38,7 @@ import java.time.Instant;
 public class WmsTaskLine extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     @Column(nullable = false)
@@ -68,8 +69,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     @Column(length = 20)
     String refType;
 
-    @Column(length = 50)
+    @Column(name = "ref_header_code", length = 50)
     String refHeaderCode;
+
+    Long refLineId;
 
     Long refId;
 
@@ -79,11 +82,15 @@ public class WmsTaskLine extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String description;
 
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
     public static WmsTaskLine of(RequestContext context, Long taskId, WmsTaskLineDTO dto, Item item, LotMaster lot, WarehouseLocation fromLoc, WarehouseLocation toLoc) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         return WmsTaskLine.builder()
-                .id(dto.getId() != null ? dto.getId() : SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .taskId(taskId)
                 .siteId(dto.getSiteId())
@@ -104,7 +111,8 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                .isNew(true)
+                //.version(0L)
                 .build();
     }
 
@@ -114,7 +122,6 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         String creator = context.getRequester() != null ? context.getRequester() : "system";
 
         return WmsTaskLine.builder()
-                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .taskId(taskId)
                 .siteId(tx.getSiteId())
@@ -135,7 +142,8 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .updateBy(creator)
                 .createDate(now)
                 .modifiedDate(now)
-                .version(0L)
+                .isNew(true)
+                //.version(0L)
                 .build();
     }
 }

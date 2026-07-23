@@ -1,15 +1,19 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.model.Config;
 import com.xdp.inv.repository.ConfigRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RMapCache;
 import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -59,10 +63,11 @@ public class WmsConfigService {
         }
     }
 
+    @Transactional
     public TenantWmsConfig saveWmsConfig(RequestContext context, TenantWmsConfig dto) {
         Long companyId = context.getCompanyId();
         if (companyId == null) {
-            throw new com.xdp.lib.exceptions.BusinessException("Company ID is required to save WMS config");
+            throw new BusinessException("Company ID is required to save WMS config");
         }
 
         Map<String, Object> configMap = Map.of(
@@ -71,12 +76,12 @@ public class WmsConfigService {
                 "enableWarehouseLogistics", dto.isEnableWarehouseLogistics()
         );
 
-        com.xdp.inv.model.Config existing = configRepo
+        Config existing = configRepo
                 .findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
                         companyId, WMS_CONFIG_TYPE, ApplicationConstants.STATUS_ACTIVE
                 ).orElse(null);
 
-        java.time.Instant now = context.getRequestTime() != null ? context.getRequestTime() : java.time.Instant.now();
+        Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
 
         if (existing != null) {
@@ -85,8 +90,7 @@ public class WmsConfigService {
             existing.setModifiedDate(now);
             configRepo.save(existing);
         } else {
-            com.xdp.inv.model.Config newConfig = com.xdp.inv.model.Config.builder()
-                    .id(com.xdp.lib.utils.SnowflakeId.getInstance().nextId())
+            Config newConfig = Config.builder()
                     .companyId(companyId)
                     .type(WMS_CONFIG_TYPE)
                     .config(configMap)
@@ -95,7 +99,7 @@ public class WmsConfigService {
                     .updateBy(creator)
                     .createDate(now)
                     .modifiedDate(now)
-                    .version(0L)
+                    //.version(0L)
                     .build();
             configRepo.save(newConfig);
         }
