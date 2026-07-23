@@ -32,9 +32,9 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             SELECT r
             FROM WmsRequestHeader r
             WHERE r.companyId = :companyId
-              AND (:keyword IS NULL OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%')))
-              AND (:type IS NULL OR LOWER(r.type) = LOWER(:type))
-              AND (:status IS NULL OR r.status = :status)
+              AND (:keyword = '#' OR :keyword IS NULL OR :keyword = '' OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.supplier) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:type = '#' OR :type IS NULL OR :type = '' OR LOWER(r.type) = LOWER(:type))
+              AND (:status = -1 OR :status IS NULL OR r.status = :status)
             """)
     Page<WmsRequestHeader> search(
             @Param("companyId") Long companyId,
@@ -48,9 +48,9 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             SELECT r
             FROM WmsRequestHeader r
             WHERE r.companyId = :companyId
-              AND (:keyword IS NULL OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%')))
-              AND (:type IS NULL OR LOWER(r.type) = LOWER(:type))
-              AND r.status = :status
+              AND (:keyword = '#' OR :keyword IS NULL OR :keyword = '' OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.supplier) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%')))
+              AND (:type = '#' OR :type IS NULL OR :type = '' OR LOWER(r.type) = LOWER(:type))
+              AND (:status = -1 OR :status IS NULL OR r.status = :status)
               AND (r.state IS NULL OR r.state <> :excludedState)
             """)
     Page<WmsRequestHeader> searchReferences(

@@ -1,7 +1,7 @@
 package com.xdp.inv.wms.request.controller;
 
 import com.xdp.inv.wms.request.dto.WmsRequest;
-import com.xdp.inv.wms.request.dto.WmsRequestSearchDTO;
+import com.xdp.inv.wms.request.dto.WmsRequestSearch;
 import com.xdp.inv.wms.request.service.WmsRequestService;
 import com.xdp.inv.wms.request.service.WmsRequestTransitionService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -171,15 +171,13 @@ public class WmsRequestController {
     public ResponseEntity<?> search(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Search payload DTO") @RequestBody WmsRequestSearchDTO payload,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) WmsRequestSearch payload,
             @Parameter(description = "Pageable configuration") Pageable pageable
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsRequestService.searchRequests(
                     RequestContext.of(cid, uid),
-                    payload.getKeyword() != null ? payload.getKeyword() : "#",
-                    payload.getType(),
-                    payload.getStatus(),
+                    payload != null ? payload : new WmsRequestSearch(),
                     pageable
             ));
         } catch (Exception e) {

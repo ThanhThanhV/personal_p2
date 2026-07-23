@@ -246,15 +246,13 @@ public class WmsTaskController {
     public ResponseEntity<?> search(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestBody WmsTaskSearchDTO payload,
+            @RequestBody(required = false) WmsTaskSearchDTO payload,
             Pageable pageable
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsTaskService.searchTasks(
                     RequestContext.of(cid, uid),
-                    payload.getTaskType() != null ? payload.getTaskType() : "#",
-                    payload.getState() != null ? payload.getState() : "#",
-                    payload.getKeyword() != null ? payload.getKeyword() : "#",
+                    payload != null ? payload : new WmsTaskSearchDTO(),
                     pageable
             ));
         } catch (Exception e) {
