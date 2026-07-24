@@ -627,11 +627,19 @@ public class WarehouseService {
                 -1,
                 Pageable.unpaged()
         );
-        List<WarehouseDTO> list = page.getContent().stream()
-                .map(w -> MapperUtils.copy(w, new WarehouseDTO()))
+        Set<Long> siteIds = page.getContent().stream().map(Warehouse::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, SiteDTO> siteMap = siteService.findMapByIds(context, siteIds);
+        return page.getContent().stream()
+                .map(w -> {
+                    SiteDTO siteDTO = siteMap.get(w.getSiteId());
+                    WarehouseDTO warehouseDTO = MapperUtils.copy(w, new WarehouseDTO());
+                    if (siteDTO != null) {
+                        warehouseDTO.setSiteCode(siteDTO.getCode());
+                        warehouseDTO.setSiteName(siteDTO.getName());
+                    }
+                    return warehouseDTO;
+                })
                 .toList();
-        fillSiteNames(context, list);
-        return list;
     }
 
     @Transactional(readOnly = true)
