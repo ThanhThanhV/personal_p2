@@ -780,7 +780,8 @@ public class ApplicationConstants extends Constants {
     public enum AllocationType {
         SO("SO"),
         DO("DO"),
-        GI("GI");
+        GI("GI"),
+        REQ_GI("REQ_GI");
 
         private final String value;
 
@@ -1378,6 +1379,14 @@ public class ApplicationConstants extends Constants {
         wms_request_validate_invalid_type("11418", "wms_request.validate.invalid.type", "wms_request.validate.invalid.type"),
         wms_request_line_validate_not_found_item_code("11419", "wms_request_line.validate.not_found.item_code", "wms_request_line.validate.not_found.item_code"),
         wms_request_validate_invalid_mode("11420", "wms_request.validate.invalid.mode", "wms_request.validate.invalid.mode"),
+        inv_header_validate_request_reference_required("11421", "inv_header.validate.request_reference_required.request_source_type", "inv_header.validate.request_reference_required.request_source_type"),
+        inv_header_validate_request_claim_not_found("11422", "inv_header.validate.request_claim_not_found.ref_id", "inv_header.validate.request_claim_not_found.ref_id"),
+        wms_fulfillment_validate_duplicate_claim("11423", "wms_fulfillment.validate.duplicate_claim.id", "wms_fulfillment.validate.duplicate_claim.id"),
+        wms_fulfillment_validate_exceed_remaining("11424", "wms_fulfillment.validate.exceed_remaining.quantity", "wms_fulfillment.validate.exceed_remaining.quantity"),
+        wms_fulfillment_validate_invalid_state("11425", "wms_fulfillment.validate.invalid_state.state", "wms_fulfillment.validate.invalid_state.state"),
+        item_warehouse_allocation_validate_invalid_parent("11426", "item_warehouse_allocation.validate.invalid_parent.ref_id", "item_warehouse_allocation.validate.invalid_parent.ref_id"),
+        wms_request_validate_active_claim_exists("11427", "wms_request.validate.active_claim_exists.id", "wms_request.validate.active_claim_exists.id"),
+        wms_request_validate_not_enough_stock("11428", "wms_request.validate.not_enough_stock.quantity", "wms_request.validate.not_enough_stock.quantity"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
@@ -1749,6 +1758,15 @@ public class ApplicationConstants extends Constants {
         CANCELLED("CANCELLED");
 
         private final String code;
+    }
+
+    public enum WmsFulfillmentState {
+        CLAIMED,
+        PICKING,
+        PICKED,
+        ISSUED,
+        CANCELLED,
+        RELEASED
     }
 
 }

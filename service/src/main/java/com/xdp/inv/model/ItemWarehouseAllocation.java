@@ -7,6 +7,7 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -141,6 +142,28 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
                 ApplicationConstants.AllocationType.GI.getValue(),
                 tran.getInvHeaderId(),
                 tran.getId(),
+                quantity,
+                ApplicationConstants.AllocationState.HOLD.name()
+        );
+    }
+
+    public static ItemWarehouseAllocation ofRequestGI(
+            RequestContext context,
+            ItemWarehouse stock,
+            WmsRequestLine line,
+            BigDecimal quantity
+    ) {
+        return base(
+                context,
+                stock.getId(),
+                line.getItemId(),
+                line.getWarehouseId(),
+                line.getLocationId(),
+                stock.getLocationType(),
+                line.getSiteId(),
+                ApplicationConstants.AllocationType.REQ_GI.getValue(),
+                line.getHeaderId(),
+                line.getId(),
                 quantity,
                 ApplicationConstants.AllocationState.HOLD.name()
         );

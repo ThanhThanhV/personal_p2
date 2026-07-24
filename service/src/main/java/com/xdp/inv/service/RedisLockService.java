@@ -37,6 +37,17 @@ public class RedisLockService {
                     cid, itemCode, siteCode, warehouseCode);
         }
 
+        public static String itemWarehouse(
+                Long cid,
+                Long itemId,
+                Long siteId,
+                Long warehouseId,
+                Long locationId
+        ) {
+            return String.format("lock:company_id:%d:item_warehouse:%d:%d:%d:%s",
+                    cid, itemId, siteId, warehouseId, String.valueOf(locationId));
+        }
+
         public static String lot(Long cid, String lotCode) {
             return String.format("lock:company_id:%d:lot_code:%s", cid, lotCode);
         }

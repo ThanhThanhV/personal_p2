@@ -170,10 +170,17 @@ Hệ thống cho phép bật/tắt các tầng xử lý kho một cách linh ho�
    - Thực thi tính toán biến động tồn kho thực tế, số lô, giá vốn và bút toán kế toán via các Calculation Handlers (`GRCalculationHandler`, `GICalculationHandler`, `TransferCalculationHandler`, `AdjustCalculationHandler`).
    - `InvHeader.requestSourceType`: Phân định nguồn nhập `DIRECT` (nhập trực tiếp) hoặc `WMS_REQUEST` (bắt buộc theo `REQ-GR`).
 4. **Cơ chế Pipeline Framework & Quy tắc Tham chiếu Line-Level (refType, refHeaderCode, refId)**:
-   - Bảng DB: `wms_request_header`, `wms_request_line`, `wms_task`, `wms_task_detail` (thực thể Java: `WmsTaskLine`).
+   - Bảng DB: `wms_request_header`, `wms_request_line`, `wms_task`, `wms_task_line` (thực thể Java: `WmsTaskLine`).
    - Header chỉ lưu thông tin chung. Mọi thông tin mặt hàng, kho, nhà máy, vị trí, lô và bộ 3 tham chiếu N:N (`refType`, `refHeaderCode`, `refId`) nằm ở Line.
    - Thống nhất dùng `refId` làm khóa tham chiếu kỹ thuật chuẩn; không dùng `refLineId` hay `refCode` trong WMS.gistics (`enableWarehouseLogistics = true`), hệ thống tự động sinh Tác vụ Cất hàng `WmsTask` (`TSK-PUT-[Mã GR]`).
      - Khi thủ kho/PDA thực hiện xong Tác vụ Cất hàng (`PUT_AWAY`) và xác nhận vị trí thực tế (`toLocationId` / `actualLocationCode`), bộ xử lý `PutAwayTaskProcessSaveHandler` mới tiến hành rải và phân bổ số lượng tồn kho khả dụng/thực tế vào `ItemLocation` và ghi nhận lịch sử biến động vị trí trên `ItemLocationHistory` (`command = INCREASE`).
+
+5. **Đặc tả WMS Outbound authoritative**:
+   - Đọc đầy đủ `.agents/business/wms/wms_outbound_full_specification.md` trước mọi thay đổi liên quan `REQ-GI`, GI `WMS_REQUEST`, allocation, picking, lot, staging, partial, cancel hoặc reversal.
+   - `REQ-GI` giữ tồn ngay khi gửi duyệt; approve request chỉ đổi trạng thái.
+   - GI `WMS_REQUEST` claim/chuyển quyền giữ từ request và không tăng `allocatedGi` lần hai.
+   - Lưu GI vẫn dùng pipeline `com.xdp.inv.handler.transaction.gi` để sinh/split `LotTransaction`.
+   - Triển khai tuần tự đủ Phase 1 đến Phase 4 và giữ nguyên regression GI `DIRECT`.
 
 ---
 

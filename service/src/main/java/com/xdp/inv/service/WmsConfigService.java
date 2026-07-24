@@ -78,11 +78,19 @@ public class WmsConfigService {
                     ApplicationConstants.ValidationCode.wms_config_validate_invalid_put_away_creation_mode,
                     dto.getPutAwayCreationMode());
         }
+        ApplicationConstants.PutAwayCreationMode pickingCreationMode =
+                ApplicationConstants.PutAwayCreationMode.fromCode(dto.getPickingCreationMode());
+        if (pickingCreationMode == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_config_validate_invalid_put_away_creation_mode,
+                    dto.getPickingCreationMode());
+        }
         Map<String, Object> configMap = new LinkedHashMap<>();
         configMap.put("enableRequestPlanning", dto.isEnableRequestPlanning());
         configMap.put("enableAllocation", dto.isEnableAllocation());
         configMap.put("enableWarehouseLogistics", dto.isEnableWarehouseLogistics());
         configMap.put("putAwayCreationMode", putAwayCreationMode.getCode());
+        configMap.put("pickingCreationMode", pickingCreationMode.getCode());
 
         Config existing = configRepo
                 .findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
@@ -118,6 +126,7 @@ public class WmsConfigService {
                 .enableAllocation(dto.isEnableAllocation())
                 .enableWarehouseLogistics(dto.isEnableWarehouseLogistics())
                 .putAwayCreationMode(putAwayCreationMode.getCode())
+                .pickingCreationMode(pickingCreationMode.getCode())
                 .build();
 
         try {
@@ -146,6 +155,13 @@ public class WmsConfigService {
             log.warn("Invalid putAwayCreationMode in WMS config for company {}, fallback to AUTO_CREATE", companyId);
             putAwayCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE;
         }
+        ApplicationConstants.PutAwayCreationMode pickingCreationMode =
+                ApplicationConstants.PutAwayCreationMode.fromCode(
+                        configMap.get("pickingCreationMode") != null
+                                ? configMap.get("pickingCreationMode").toString() : null);
+        if (pickingCreationMode == null) {
+            pickingCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE;
+        }
 
         return TenantWmsConfig.builder()
                 .companyId(companyId)
@@ -153,6 +169,7 @@ public class WmsConfigService {
                 .enableAllocation(enableAllocation)
                 .enableWarehouseLogistics(enableWarehouseLogistics)
                 .putAwayCreationMode(putAwayCreationMode.getCode())
+                .pickingCreationMode(pickingCreationMode.getCode())
                 .build();
     }
 
@@ -170,6 +187,7 @@ public class WmsConfigService {
                 .enableAllocation(false)
                 .enableWarehouseLogistics(false)
                 .putAwayCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
+                .pickingCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
                 .build();
     }
 }
