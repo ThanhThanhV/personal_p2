@@ -7,6 +7,12 @@ import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.outbound.model.WmsRequestFulfillment;
+import com.xdp.inv.wms.outbound.repository.WmsRequestFulfillmentRepo;
+import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
+import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -49,6 +55,9 @@ public class ItemWarehouseAllocationService {
     final LotService lotService;
     final ItemExchangeService itemExchangeService;
     final ConfigService configService;
+    final WmsRequestFulfillmentRepo fulfillmentRepo;
+    final WmsRequestLineRepo requestLineRepo;
+    final WmsRequestHeaderRepo requestHeaderRepo;
 
     private boolean isZero(BigDecimal val) {
         return val == null || val.abs().compareTo(ApplicationConstants.EPSILON) < 0;
@@ -216,6 +225,464 @@ public class ItemWarehouseAllocationService {
         itemWarehouseRepo.saveAll(data.itemWarehouseMap().values());
         lotTransactionRepo.saveAll(data.lotTransactions());
         invTransactionRepo.saveAll(data.transactions());
+    }
+
+    /**
+     * Claim reservations owned by REQ-GI without increasing allocatedGi.
+     */
+    @Transactional
+    public void claimRequestGI(RequestContext context, InvHeader header) {
+        AllocationData data = initContext(context, header);
+
+        if (data.transactions().isEmpty()) {
+            return;
+        }
+
+        Set<Long> requestLineIds = data.transactions().stream()
+                .map(InvTransaction::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, WmsRequestLine> requestLineMap;
+
+        try (Stream<WmsRequestLine> stream = requestLineRepo
+                .streamAllByCompanyIdAndIdIn(context.getCompanyId(), requestLineIds)) {
+            requestLineMap = stream.collect(Collectors.toMap(
+                    WmsRequestLine::getId,
+                    Function.identity()
+            ));
+        }
+
+        Set<Long> requestHeaderIds = requestLineMap.values().stream()
+                .map(WmsRequestLine::getHeaderId)
+                .collect(Collectors.toSet());
+
+        Map<Long, WmsRequestHeader> requestHeaderMap;
+
+        try (Stream<WmsRequestHeader> stream = requestHeaderRepo
+                .streamAllByCompanyIdAndIdIn(context.getCompanyId(), requestHeaderIds)) {
+            requestHeaderMap = stream.collect(Collectors.toMap(
+                    WmsRequestHeader::getId,
+                    Function.identity()
+            ));
+        }
+
+        Map<Long, List<ItemWarehouseAllocation>> parentAllocationsByLine = itemWarehouseAllocationRepo
+                .findData(
+                        context.getCompanyId(),
+                        Set.of(-1L),
+                        requestLineIds,
+                        ApplicationConstants.AllocationType.REQ_GI.getValue(),
+                        Set.of(
+                                AllocationState.CANCELLED.name(),
+                                AllocationState.RELEASED.name()
+                        )
+                )
+                .sorted(Comparator.comparing(ItemWarehouseAllocation::getId))
+                .collect(Collectors.groupingBy(
+                        ItemWarehouseAllocation::getTransactionId,
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+
+        Set<Long> alreadyClaimedTransactionIds;
+
+        try (Stream<WmsRequestFulfillment> stream = fulfillmentRepo
+                .streamAllByCompanyIdAndInvHeaderId(context.getCompanyId(), header.getId())) {
+            alreadyClaimedTransactionIds = stream
+                    .filter(this::isActiveFulfillment)
+                    .map(WmsRequestFulfillment::getInvTransactionId)
+                    .collect(Collectors.toSet());
+        }
+
+        List<WmsRequestFulfillment> links = new ArrayList<>();
+        List<ItemWarehouseAllocation> parents = new ArrayList<>();
+        List<ItemWarehouseAllocation> children = new ArrayList<>();
+
+        for (InvTransaction tran : data.transactions()) {
+            if (alreadyClaimedTransactionIds.contains(tran.getId())) {
+                continue;
+            }
+
+            WmsRequestLine requestLine = validateOutboundReference(
+                    tran,
+                    requestLineMap,
+                    requestHeaderMap
+            );
+
+            List<ItemWarehouseAllocation> parentAllocations = parentAllocationsByLine
+                    .getOrDefault(requestLine.getId(), List.of());
+
+            BigDecimal remainingClaim = MapUtils.safe(tran.getQuantity());
+
+            if (remainingClaim.compareTo(ApplicationConstants.EPSILON) < 0) {
+                throw new BusinessException(ValidationCode.invalid_request);
+            }
+
+            BigDecimal availableToClaim = parentAllocations.stream()
+                    .map(ItemWarehouseAllocation::getRemainingQuantity)
+                    .map(MapUtils::safe)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (remainingClaim.compareTo(availableToClaim.add(ApplicationConstants.EPSILON)) > 0) {
+                throw new BusinessException(ValidationCode.wms_fulfillment_validate_exceed_remaining);
+            }
+
+            // Một request line có thể giữ tồn trên nhiều dòng ItemWarehouse.
+            // Claim phải tách theo từng allocation cha, không tăng allocatedGi lần nữa.
+            for (ItemWarehouseAllocation parent : parentAllocations) {
+                if (remainingClaim.compareTo(ApplicationConstants.EPSILON) < 0) {
+                    break;
+                }
+
+                BigDecimal claimedQuantity = remainingClaim.min(
+                        MapUtils.safe(parent.getRemainingQuantity())
+                );
+
+                if (claimedQuantity.compareTo(ApplicationConstants.EPSILON) < 0) {
+                    continue;
+                }
+
+                claimParentAllocation(parent, claimedQuantity);
+
+                ItemWarehouseAllocation child = ItemWarehouseAllocation.ofGI(
+                        context,
+                        parent.getItemWarehouseId(),
+                        tran,
+                        claimedQuantity
+                );
+
+                child.setRefId(parent.getId());
+
+                parents.add(parent);
+                children.add(child);
+                links.add(WmsRequestFulfillment.claimed(
+                        context,
+                        parent.getHeaderId(),
+                        parent.getTransactionId(),
+                        parent,
+                        header,
+                        tran,
+                        child,
+                        claimedQuantity
+                ));
+
+                remainingClaim = remainingClaim.subtract(claimedQuantity);
+            }
+        }
+
+        itemWarehouseAllocationRepo.saveAll(parents);
+        itemWarehouseAllocationRepo.saveAll(children);
+        fulfillmentRepo.saveAll(links);
+    }
+
+    @Transactional
+    public void cancelRequestGI(RequestContext context, Long headerId) {
+        List<WmsRequestFulfillment> links = fulfillmentRepo.findAllByCompanyIdAndInvHeaderId(
+                context.getCompanyId(),
+                headerId
+        );
+
+        if (links.isEmpty()) {
+            return;
+        }
+
+        Set<Long> parentIds = links.stream()
+                .map(WmsRequestFulfillment::getRequestAllocationId)
+                .collect(Collectors.toSet());
+
+        Set<Long> childIds = links.stream()
+                .map(WmsRequestFulfillment::getGiAllocationId)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemWarehouseAllocation> parents = itemWarehouseAllocationRepo
+                .findByCompanyIdAndIdIn(context.getCompanyId(), parentIds)
+                .collect(Collectors.toMap(ItemWarehouseAllocation::getId, Function.identity()));
+
+        Map<Long, ItemWarehouseAllocation> children = itemWarehouseAllocationRepo
+                .findByCompanyIdAndIdIn(context.getCompanyId(), childIds)
+                .collect(Collectors.toMap(ItemWarehouseAllocation::getId, Function.identity()));
+
+        for (WmsRequestFulfillment link : links) {
+            if (!isCancellableFulfillment(link)) {
+                continue;
+            }
+
+            ItemWarehouseAllocation parent = parents.get(link.getRequestAllocationId());
+            ItemWarehouseAllocation child = children.get(link.getGiAllocationId());
+            BigDecimal returnQuantity = MapUtils.safe(link.getClaimedQuantity())
+                    .subtract(MapUtils.safe(link.getIssuedQuantity()));
+
+            if (parent != null) {
+                parent.setExecutedQuantity(
+                        MapUtils.safe(parent.getExecutedQuantity())
+                                .subtract(returnQuantity)
+                                .max(BigDecimal.ZERO)
+                );
+
+                parent.setRemainingQuantity(
+                        MapUtils.safe(parent.getRemainingQuantity()).add(returnQuantity)
+                );
+
+                updateAllocationState(parent);
+            }
+
+            if (child != null) {
+                child.updateStateCanceled(context);
+            }
+
+            link.setState(ApplicationConstants.WmsFulfillmentState.CANCELLED.name());
+        }
+
+        itemWarehouseAllocationRepo.saveAll(parents.values());
+        itemWarehouseAllocationRepo.saveAll(children.values());
+        fulfillmentRepo.saveAll(links);
+    }
+
+    @Transactional
+    public void completeRequestGI(RequestContext context, Long headerId) {
+        List<WmsRequestFulfillment> currentLinks = fulfillmentRepo
+                .findAllByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId);
+
+        if (currentLinks.isEmpty()) {
+            return;
+        }
+
+        Set<Long> childAllocationIds = currentLinks.stream()
+                .map(WmsRequestFulfillment::getGiAllocationId)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemWarehouseAllocation> childAllocationMap = itemWarehouseAllocationRepo
+                .findByCompanyIdAndIdIn(context.getCompanyId(), childAllocationIds)
+                .collect(Collectors.toMap(ItemWarehouseAllocation::getId, Function.identity()));
+
+        Set<Long> parentAllocationIds = currentLinks.stream()
+                .map(WmsRequestFulfillment::getRequestAllocationId)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemWarehouseAllocation> parentAllocationMap = itemWarehouseAllocationRepo
+                .findByCompanyIdAndIdIn(context.getCompanyId(), parentAllocationIds)
+                .collect(Collectors.toMap(ItemWarehouseAllocation::getId, Function.identity()));
+
+        for (WmsRequestFulfillment link : currentLinks) {
+            if (ApplicationConstants.WmsFulfillmentState.ISSUED.name().equals(link.getState())) {
+                continue;
+            }
+
+            ItemWarehouseAllocation child = childAllocationMap.get(link.getGiAllocationId());
+
+            if (child == null) {
+                throw new BusinessException(
+                        ValidationCode.item_warehouse_allocation_validate_invalid_parent
+                );
+            }
+
+            BigDecimal issuedQuantity = MapUtils.safe(child.getExecutedQuantity());
+
+            BigDecimal unissuedQuantity = MapUtils.safe(link.getClaimedQuantity())
+                    .subtract(issuedQuantity)
+                    .max(BigDecimal.ZERO);
+
+            if (unissuedQuantity.compareTo(ApplicationConstants.EPSILON) >= 0) {
+                ItemWarehouseAllocation parent = parentAllocationMap.get(
+                        link.getRequestAllocationId()
+                );
+
+                if (parent == null) {
+                    throw new BusinessException(
+                            ValidationCode.item_warehouse_allocation_validate_invalid_parent
+                    );
+                }
+
+                // Phần GI không post được trả lại request, nhưng allocatedGi không đổi.
+                parent.setExecutedQuantity(
+                        MapUtils.safe(parent.getExecutedQuantity())
+                                .subtract(unissuedQuantity)
+                                .max(BigDecimal.ZERO)
+                );
+
+                parent.setRemainingQuantity(
+                        MapUtils.safe(parent.getRemainingQuantity()).add(unissuedQuantity)
+                );
+
+                updateAllocationState(parent);
+
+                child.setReservedQuantity(issuedQuantity);
+                child.setRemainingQuantity(BigDecimal.ZERO);
+                child.setState(AllocationState.RELEASED.name());
+            }
+
+            link.setIssuedQuantity(issuedQuantity);
+            link.setVarianceQuantity(issuedQuantity.subtract(link.getClaimedQuantity()));
+            link.setState(ApplicationConstants.WmsFulfillmentState.ISSUED.name());
+        }
+
+        itemWarehouseAllocationRepo.saveAll(parentAllocationMap.values());
+        itemWarehouseAllocationRepo.saveAll(childAllocationMap.values());
+        fulfillmentRepo.saveAll(currentLinks);
+
+        Set<Long> requestIds = currentLinks.stream()
+                .map(WmsRequestFulfillment::getRequestHeaderId)
+                .collect(Collectors.toSet());
+
+        List<WmsRequestLine> requestLines = requestLineRepo
+                .findAllByCompanyIdAndHeaderIdIn(context.getCompanyId(), requestIds);
+
+        Set<Long> requestLineIds = requestLines.stream()
+                .map(WmsRequestLine::getId)
+                .collect(Collectors.toSet());
+
+        Map<Long, BigDecimal> issuedByLine;
+
+        try (Stream<WmsRequestFulfillment> stream = fulfillmentRepo
+                .streamAllByCompanyIdAndRequestLineIdIn(context.getCompanyId(), requestLineIds)) {
+            issuedByLine = stream
+                    .filter(link -> ApplicationConstants.WmsFulfillmentState.ISSUED.name()
+                            .equals(link.getState()))
+                    .collect(Collectors.groupingBy(
+                            WmsRequestFulfillment::getRequestLineId,
+                            Collectors.reducing(
+                                    BigDecimal.ZERO,
+                                    link -> MapUtils.safe(link.getIssuedQuantity()),
+                                    BigDecimal::add
+                            )
+                    ));
+        }
+
+        // Gán lại từ tổng fulfillment để retry không cộng trùng executedQuantity.
+        requestLines.forEach(line -> line.setExecutedQuantity(
+                issuedByLine.getOrDefault(line.getId(), BigDecimal.ZERO)
+        ));
+
+        requestLineRepo.saveAll(requestLines);
+
+        Map<Long, BigDecimal> requestedByRequest = requestLines.stream()
+                .collect(Collectors.groupingBy(
+                WmsRequestLine::getHeaderId,
+                Collectors.reducing(
+                        BigDecimal.ZERO,
+                        line -> MapUtils.safe(line.getReqQuantity()),
+                        BigDecimal::add
+                )
+        ));
+
+        Map<Long, BigDecimal> issuedByRequest = requestLines.stream()
+                .collect(Collectors.groupingBy(
+                        WmsRequestLine::getHeaderId,
+                        Collectors.reducing(
+                                BigDecimal.ZERO,
+                                line -> MapUtils.safe(line.getExecutedQuantity()),
+                                BigDecimal::add
+                        )
+                ));
+
+        Map<Long, WmsRequestHeader> headers;
+
+        try (Stream<WmsRequestHeader> stream = requestHeaderRepo
+                .streamAllByCompanyIdAndIdIn(context.getCompanyId(), requestIds)) {
+            headers = stream.collect(Collectors.toMap(
+                    WmsRequestHeader::getId,
+                    Function.identity()
+            ));
+        }
+
+        headers.values().forEach(header -> updateRequestCompletionState(
+                header,
+                requestedByRequest.getOrDefault(header.getId(), BigDecimal.ZERO),
+                issuedByRequest.getOrDefault(header.getId(), BigDecimal.ZERO)
+        ));
+
+        requestHeaderRepo.saveAll(headers.values());
+    }
+
+    private WmsRequestLine validateOutboundReference(
+            InvTransaction transaction,
+            Map<Long, WmsRequestLine> requestLineMap,
+            Map<Long, WmsRequestHeader> requestHeaderMap
+    ) {
+        if (transaction.getRefId() == null) {
+            throw new BusinessException(ValidationCode.inv_header_validate_request_claim_not_found);
+        }
+
+        WmsRequestLine requestLine = Optional.ofNullable(requestLineMap.get(transaction.getRefId()))
+                .orElseThrow(() -> new BusinessException(
+                        ValidationCode.inv_header_validate_request_claim_not_found
+                ));
+
+        WmsRequestHeader requestHeader = Optional.ofNullable(
+                        requestHeaderMap.get(requestLine.getHeaderId())
+                )
+                .orElseThrow(() -> new BusinessException(
+                        ValidationCode.inv_header_validate_request_claim_not_found
+                ));
+
+        boolean validRequest = ApplicationConstants.WmsRequestType.REQ_GI.getCode()
+                .equalsIgnoreCase(requestHeader.getType())
+                && Objects.equals(requestHeader.getStatus(), ApplicationConstants.STATUS_APPROVED)
+                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
+                .equals(requestHeader.getState());
+
+        if (!validRequest) {
+            throw new BusinessException(ValidationCode.wms_fulfillment_validate_invalid_state);
+        }
+
+        boolean validDimension = Objects.equals(transaction.getItemId(), requestLine.getItemId())
+                && Objects.equals(transaction.getSiteId(), requestLine.getSiteId())
+                && Objects.equals(transaction.getWarehouseId(), requestLine.getWarehouseId())
+                && (requestLine.getLocationId() == null
+                || Objects.equals(transaction.getLocationId(), requestLine.getLocationId()));
+
+        if (!validDimension) {
+            throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_invalid_parent);
+        }
+
+        return requestLine;
+    }
+
+    private void claimParentAllocation(
+            ItemWarehouseAllocation parent,
+            BigDecimal claimedQuantity
+    ) {
+        parent.setRemainingQuantity(
+                MapUtils.safe(parent.getRemainingQuantity()).subtract(claimedQuantity)
+        );
+
+        parent.setExecutedQuantity(
+                MapUtils.safe(parent.getExecutedQuantity()).add(claimedQuantity)
+        );
+
+        updateAllocationState(parent);
+    }
+
+    private boolean isActiveFulfillment(WmsRequestFulfillment fulfillment) {
+        return Set.of(
+                ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKING.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                ApplicationConstants.WmsFulfillmentState.ISSUED.name()
+        ).contains(fulfillment.getState());
+    }
+
+    private boolean isCancellableFulfillment(WmsRequestFulfillment fulfillment) {
+        return Set.of(
+                ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKING.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKED.name()
+        ).contains(fulfillment.getState());
+    }
+
+    private void updateRequestCompletionState(
+            WmsRequestHeader header,
+            BigDecimal requestedQuantity,
+            BigDecimal issuedQuantity
+    ) {
+        boolean completed = issuedQuantity.compareTo(
+                requestedQuantity.subtract(ApplicationConstants.EPSILON)
+        ) >= 0;
+
+        header.setState(completed
+                ? ApplicationConstants.WmsRequestState.COMPLETED.getCode()
+                : ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode());
     }
 
     @Transactional
@@ -979,6 +1446,28 @@ public class ItemWarehouseAllocationService {
             return s.collect(Collectors.toMap(
                     ItemWarehouseAllocationDTO::getTransactionId,
                     Function.identity()
+            ));
+        }
+    }
+
+    public Map<Long, List<ItemWarehouseAllocationDTO>> getAllocationDTOGroupByMap(
+            RequestContext context,
+            Set<Long> transactionIds,
+            String type
+    ) {
+        if (ObjectUtils.isEmpty(transactionIds)) {
+            return Map.of();
+        }
+
+        try (Stream<ItemWarehouseAllocationDTO> stream =
+                     itemWarehouseAllocationRepo.getItemWarehouseAllocationDTOsBy(
+                             context.getCompanyId(),
+                             transactionIds,
+                             type,
+                             Set.of(AllocationState.CANCELLED.name())
+                     )) {
+            return stream.collect(Collectors.groupingBy(
+                    ItemWarehouseAllocationDTO::getTransactionId
             ));
         }
     }

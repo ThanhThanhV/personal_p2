@@ -236,6 +236,48 @@ public class WmsRequestController {
         }
     }
 
+    @PostMapping("/available-outbound/search")
+    @Operation(summary = "Search available outbound requests for GI screen")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchAvailableOutbound(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody(required = false) WmsRequestSearch search,
+            Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.searchAvailableOutboundRequests(
+                            RequestContext.of(cid, uid),
+                            search != null ? search : new WmsRequestSearch(),
+                            pageable
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/available-outbound/{id}/lines")
+    @Operation(summary = "Get request lines still available for GI claim")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getAvailableOutboundLines(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.getAvailableOutboundLines(
+                            RequestContext.of(cid, uid),
+                            id
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/search")
     @Operation(summary = "Search planning requests")
     @ActionMapping(action = ApplicationPermission.VIEW)

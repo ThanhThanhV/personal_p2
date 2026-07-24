@@ -4,10 +4,8 @@ import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestHeaderProjection;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.lib.repo.BaseRepo;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -16,6 +14,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
@@ -28,7 +27,8 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
 
     List<WmsRequestHeader> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Stream<WmsRequestHeader> streamAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
+
     @Query("SELECT r FROM WmsRequestHeader r WHERE r.companyId = :cid AND r.id IN :ids ORDER BY r.id")
     List<WmsRequestHeader> findAllByCompanyIdAndIdInForUpdate(
             @Param("cid") Long cid, @Param("ids") Collection<Long> ids);
@@ -392,7 +392,19 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
                   FROM WmsRequestLine l
                   WHERE l.companyId = :companyId
                     AND l.headerId = r.id
-                    AND COALESCE(l.reqQuantity, 0) > COALESCE(l.executedQuantity, 0)
+                    AND COALESCE(l.reqQuantity, 0) > (
+                        COALESCE(l.executedQuantity, 0)
+                        + COALESCE((
+                            SELECT SUM(transaction.quantity)
+                            FROM InvTransaction transaction
+                            JOIN InvHeader header ON header.id = transaction.invHeaderId
+                            WHERE transaction.companyId = :companyId
+                              AND transaction.refId = l.id
+                              AND header.companyId = :companyId
+                              AND header.transaction = 'GR'
+                              AND header.status IN (2, 5)
+                        ), 0)
+                    )
               )
             ORDER BY r.createDate DESC
             """)
@@ -403,6 +415,41 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             @Param("modes") Collection<String> modes,
             @Param("status") Integer status,
             @Param("availableState") String availableState,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT r
+            FROM WmsRequestHeader r
+            WHERE r.companyId = :companyId
+              AND LOWER(r.type) = LOWER(:type)
+              AND r.status = :status
+              AND r.state = :state
+              AND (
+                  :keyword = '#'
+                  OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              )
+              AND EXISTS (
+                  SELECT allocation.id
+                  FROM ItemWarehouseAllocation allocation
+                  WHERE allocation.companyId = :companyId
+                    AND allocation.headerId = r.id
+                    AND allocation.type = :allocationType
+                    AND allocation.status = 1
+                    AND allocation.state IN :activeStates
+                    AND allocation.remainingQuantity > 0
+              )
+            ORDER BY r.createDate DESC
+            """)
+    Page<WmsRequestHeader> searchAvailableOutbound(
+            @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("type") String type,
+            @Param("status") Integer status,
+            @Param("state") String state,
+            @Param("allocationType") String allocationType,
+            @Param("activeStates") Collection<String> activeStates,
             Pageable pageable
     );
 

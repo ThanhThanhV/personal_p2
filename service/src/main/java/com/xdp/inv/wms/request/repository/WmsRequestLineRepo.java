@@ -2,8 +2,6 @@ package com.xdp.inv.wms.request.repository;
 
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.repo.BaseRepo;
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Collection;
+import java.util.stream.Stream;
 
 @Repository
 public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
@@ -27,7 +26,8 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
 
     List<WmsRequestLine> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Stream<WmsRequestLine> streamAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
+
     @Query("SELECT l FROM WmsRequestLine l WHERE l.companyId = :cid AND l.headerId IN :headerIds ORDER BY l.id")
     List<WmsRequestLine> findAllByCompanyIdAndHeaderIdInForUpdate(
             @Param("cid") Long cid, @Param("headerIds") Collection<Long> headerIds);

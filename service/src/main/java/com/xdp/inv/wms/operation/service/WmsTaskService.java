@@ -339,6 +339,20 @@ public class WmsTaskService {
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_validate_not_found_source, "GI", giCode));
 
+        boolean validPickingSource = ApplicationConstants.TransactionType.GI.getValue()
+                .equals(giHeader.getTransaction())
+                && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(giHeader.getRequestSourceType())
+                && Objects.equals(giHeader.getStatus(), ApplicationConstants.STATUS_PENDING);
+
+        if (!validPickingSource) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
+                    giCode,
+                    giHeader.getStatus()
+            );
+        }
+
         Optional<WmsTask> existing = taskRepo.findByCompanyIdAndCode(context.getCompanyId(),
                 ApplicationConstants.WmsTaskType.PICKING.getPrefix() + giCode);
         if (existing.isPresent()) {
@@ -527,6 +541,28 @@ public class WmsTaskService {
             }
         }
 
+        Set<String> lotCodes = executions.stream()
+                .map(WmsTaskExecutionDTO::getActualLotCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, LotMaster> actualLotMap;
+
+        if (lotCodes.isEmpty()) {
+            actualLotMap = Map.of();
+        } else {
+            try (Stream<LotMaster> stream = lotMasterRepo.findByCompanyIdAndCodeIn(
+                    context.getCompanyId(),
+                    lotCodes
+            )) {
+                actualLotMap = stream.collect(Collectors.toMap(
+                        LotMaster::getCode,
+                        Function.identity(),
+                        (first, ignored) -> first
+                ));
+            }
+        }
+
         List<WmsTaskLine> executedDetails = new ArrayList<>();
         List<WmsTaskLine> movementDetails = new ArrayList<>();
         Instant now = Instant.now();
@@ -556,6 +592,19 @@ public class WmsTaskService {
                 } else if (ApplicationConstants.WmsTaskType.TRANSFER.getCode().equals(task.getTaskType())) {
                     dtl.setToLocationId(actualLocationId);
                 }
+            }
+
+            if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())
+                    && exec.getActualLotCode() != null) {
+                LotMaster actualLot = actualLotMap.get(exec.getActualLotCode());
+
+                if (actualLot == null) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.lot_master_validate_not_found
+                    );
+                }
+
+                dtl.setLotId(actualLot.getId());
             }
 
             BigDecimal previousExecuted = dtl.getExecutedQuantity() != null
@@ -896,6 +945,33 @@ public class WmsTaskService {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
         if (config == null || !config.isEnableWarehouseLogistics()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics);
+        }
+    }
+
+    public void validatePickingCompletedForGi(
+            RequestContext context,
+            String giCode
+    ) {
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+
+        if (config == null || !config.isEnableWarehouseLogistics()) {
+            return;
+        }
+
+        String taskCode = ApplicationConstants.WmsTaskType.PICKING.getPrefix() + giCode;
+
+        WmsTask task = taskRepo.findByCompanyIdAndCode(context.getCompanyId(), taskCode)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_not_found_source,
+                        ApplicationConstants.WmsTaskType.PICKING.getCode(),
+                        giCode
+                ));
+
+        if (!ApplicationConstants.WmsTaskState.COMPLETED.getCode().equals(task.getState())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_state,
+                    task.getState()
+            );
         }
     }
 

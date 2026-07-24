@@ -7,6 +7,7 @@ import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.inv.wms.outbound.repository.WmsRequestFulfillmentRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -28,6 +29,7 @@ public class WmsRequestAllocationService {
     private final WmsRequestLineRepo requestLineRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemWarehouseAllocationRepo allocationRepo;
+    private final WmsRequestFulfillmentRepo fulfillmentRepo;
 
     public void reserve(RequestContext context, WmsRequestHeader header) {
         List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndHeaderId(
@@ -59,6 +61,24 @@ public class WmsRequestAllocationService {
     }
 
     public void release(RequestContext context, WmsRequestHeader header) {
+        Set<String> activeStates = Set.of(
+                ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKING.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKED.name()
+        );
+
+        boolean hasActiveClaim = fulfillmentRepo.existsByCompanyIdAndRequestHeaderIdAndStateIn(
+                context.getCompanyId(),
+                header.getId(),
+                activeStates
+        );
+
+        if (hasActiveClaim) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_active_claim_exists
+            );
+        }
+
         List<ItemWarehouseAllocation> allocations = allocationRepo
                 .findAllByCompanyIdAndTypeAndHeaderIdAndStatus(
                         context.getCompanyId(),
@@ -89,7 +109,13 @@ public class WmsRequestAllocationService {
             Map<StockDimension, List<ItemWarehouse>> stocksByDimension,
             List<ItemWarehouseAllocation> allocations
     ) {
-        BigDecimal remaining = line.getReqQuantity();
+        BigDecimal remaining = safe(line.getReqQuantity());
+
+        if (remaining.compareTo(ApplicationConstants.EPSILON) < 0) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.invalid_request
+            );
+        }
         List<ItemWarehouse> candidates = stocksByDimension.getOrDefault(
                 StockDimension.of(line), List.of());
 
@@ -110,7 +136,9 @@ public class WmsRequestAllocationService {
         }
 
         if (remaining.compareTo(ApplicationConstants.EPSILON) >= 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_not_enough_stock
+            );
         }
     }
 
@@ -122,7 +150,8 @@ public class WmsRequestAllocationService {
         ItemWarehouse stock = stocksById.get(allocation.getItemWarehouseId());
         if (stock != null) {
             stock.setAllocatedGi(safe(stock.getAllocatedGi())
-                    .subtract(safe(allocation.getRemainingQuantity())));
+                    .subtract(safe(allocation.getRemainingQuantity()))
+                    .max(BigDecimal.ZERO));
             recompute(stock);
         }
         allocation.updateStateCanceled(context);

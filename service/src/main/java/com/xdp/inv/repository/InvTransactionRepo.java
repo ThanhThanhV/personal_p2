@@ -7,6 +7,7 @@ import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefUsageProjection;
+import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +23,25 @@ import java.util.stream.Stream;
 
 @Repository
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
+
+    @Query("""
+            SELECT transaction.refId AS refId,
+                   SUM(transaction.quantity) AS quantity
+            FROM InvTransaction transaction
+            JOIN InvHeader header ON header.id = transaction.invHeaderId
+            WHERE transaction.companyId = :companyId
+              AND transaction.refId IN :refIds
+              AND header.companyId = :companyId
+              AND header.transaction = :transactionType
+              AND header.status IN :statuses
+            GROUP BY transaction.refId
+            """)
+    Stream<ReferenceQuantityProjection> sumActiveQuantityByReferenceIds(
+            @Param("companyId") Long companyId,
+            @Param("refIds") Set<Long> refIds,
+            @Param("transactionType") String transactionType,
+            @Param("statuses") Set<Integer> statuses
+    );
 
     Optional<InvTransaction> findByCompanyIdAndId(Long cid, Long id);
 

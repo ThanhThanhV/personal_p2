@@ -9,7 +9,7 @@ import lombok.experimental.FieldDefaults;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "Unified reference header for lookups (supports both WMS Requests and InvAudits)")
+@Schema(description = "Thông tin header tham chiếu WMS dùng cho màn hình chọn yêu cầu nhập/xuất kho")
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestHeaderRefDTO {
 
@@ -22,7 +22,7 @@ public class WmsRequestHeaderRefDTO {
     @Schema(description = "Document type (e.g. REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ, AUDIT)", example = "REQ-GR")
     String type;
 
-    @Schema(description = "Inbound request mode returned as text (DIRECT or PO); FE input accepts 1 or 2", allowableValues = {"DIRECT", "PO"}, example = "PO")
+    @Schema(description = "Phương thức tạo yêu cầu kho", example = "DIRECT")
     String mode;
 
     @Schema(description = "Warehouse code", example = "WH-RAW-MAT")
@@ -42,4 +42,16 @@ public class WmsRequestHeaderRefDTO {
 
     @Schema(description = "Total quantity still available across transaction lines", example = "125.5")
     Double availableQuantity;
+
+    @Schema(description = "Tổng số lượng yêu cầu của tất cả dòng REQ-GI", example = "100.0")
+    Double requestedQuantity;
+
+    @Schema(description = "Tổng số lượng đã được các phiếu GI claim, không tính claim đã hủy", example = "60.0")
+    Double claimedQuantity;
+
+    @Schema(description = "Tổng số lượng đã thực xuất bởi các phiếu GI đã duyệt", example = "40.0")
+    Double issuedQuantity;
+
+    @Schema(description = "Tổng số lượng còn có thể claim để tạo hoặc gửi duyệt GI", example = "40.0")
+    Double remainingToClaim;
 }

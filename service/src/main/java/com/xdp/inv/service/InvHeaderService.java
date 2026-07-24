@@ -25,6 +25,7 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.pipeline.WmsPipelineContext;
 import com.xdp.inv.wms.pipeline.steps.ValidateRequestStep;
+import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -38,6 +39,7 @@ import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
@@ -58,6 +60,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -86,6 +89,8 @@ public class InvHeaderService {
     final UnitSharedService unitSharedService;
     final TransactionTypeSharedService transactionTypeSharedService;
     final ValidateRequestStep validateRequestStep;
+    final RedisLockService redisLockService;
+    final TransactionTemplate transactionTemplate;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -125,6 +130,14 @@ public class InvHeaderService {
 
     private LogSyncDataService getLogSyncDataService() {
         return StaticContextAccessor.getBean(LogSyncDataService.class);
+    }
+
+    private WmsTaskService getWmsTaskService() {
+        return StaticContextAccessor.getBean(WmsTaskService.class);
+    }
+
+    private WmsConfigService getWmsConfigService() {
+        return StaticContextAccessor.getBean(WmsConfigService.class);
     }
 
     @Transactional(readOnly = true)
@@ -711,8 +724,47 @@ public class InvHeaderService {
         }
     }
 
-    @Transactional
     public InvHeader startRequest(RequestContext context, Long id) {
+        InvHeader snapshot = findById(context, id);
+
+        if (!isWmsRequestGI(snapshot)) {
+            return transactionTemplate.execute(status -> startRequestInTransaction(context, id));
+        }
+
+        List<String> lockKeys;
+
+        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
+                context.getCompanyId(),
+                id
+        )) {
+            lockKeys = stream
+                    .map(InvTransaction::getRefId)
+                    .filter(Objects::nonNull)
+                    .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                            context.getCompanyId(),
+                            ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                            requestLineId
+                    ))
+                    .distinct()
+                    .toList();
+        }
+
+        lockKeys = new ArrayList<>(lockKeys);
+        lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(
+                context.getCompanyId(),
+                id
+        ));
+
+        // Redis lock bao trọn transaction claim để hai GI không lấy cùng phần giữ tồn.
+        return redisLockService.executeMultiLock(
+                lockKeys,
+                () -> transactionTemplate.execute(status -> startRequestInTransaction(context, id)),
+                2,
+                100
+        );
+    }
+
+    private InvHeader startRequestInTransaction(RequestContext context, Long id) {
         InvHeader invHeader = findById(context, id);
         validate(context, invHeader);
 
@@ -732,7 +784,11 @@ public class InvHeaderService {
 
         // Xu ly Giu so luong Ton kho, Cap nhap gia cho Giao dich GI
         if (Objects.equals(invHeader.getTransaction(), TransactionType.GI.getValue())) {
-            getItemWarehouseAllocationService().processGI(context, invHeader);
+            if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(invHeader.getRequestSourceType())) {
+                getItemWarehouseAllocationService().claimRequestGI(context, invHeader);
+            } else {
+                getItemWarehouseAllocationService().processGI(context, invHeader);
+            }
         }
 
         // Kiem tra chan trung lap / dieu chuyen am cho giao dich TRN
@@ -754,7 +810,28 @@ public class InvHeaderService {
         workflowService.startRequest(context, invHeader.getId(), entity, rootType, invHeader.getCode(), variables);
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
-        return repo.save(invHeader);
+        InvHeader savedHeader = repo.save(invHeader);
+
+        if (isWmsRequestGI(savedHeader)) {
+            TenantWmsConfig config = getWmsConfigService().getWmsConfig(context);
+
+            boolean autoCreatePicking = config != null
+                    && config.isEnableWarehouseLogistics()
+                    && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
+                    .equals(config.getPickingCreationMode());
+
+            if (autoCreatePicking) {
+                getWmsTaskService().generatePickingTask(context, savedHeader.getCode());
+            }
+        }
+
+        return savedHeader;
+    }
+
+    private boolean isWmsRequestGI(InvHeader header) {
+        return Objects.equals(header.getTransaction(), TransactionType.GI.getValue())
+                && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(header.getRequestSourceType());
     }
 
     private void validateInboundRequestReference(RequestContext context, InvHeader invHeader) {
@@ -792,7 +869,11 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
             if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
-                getItemWarehouseAllocationService().cancelAllocation(context, entity.getId());
+                if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(entity.getRequestSourceType())) {
+                    getItemWarehouseAllocationService().cancelRequestGI(context, entity.getId());
+                } else {
+                    getItemWarehouseAllocationService().cancelAllocation(context, entity.getId());
+                }
             }
         }
 
@@ -891,9 +972,19 @@ public class InvHeaderService {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
                 handler.approved(context, List.of(headerDTO));
             } else {
+                if (TransactionType.GI.getValue().equals(transaction)
+                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                        .equals(headerDTO.getRequestSourceType())) {
+                    getWmsTaskService().validatePickingCompletedForGi(context, code);
+                }
+
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+                if (TransactionType.GI.getValue().equals(transaction)
+                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(headerDTO.getRequestSourceType())) {
+                    getItemWarehouseAllocationService().completeRequestGI(context, id);
+                }
             }
         } catch (Exception e) {
             hasError = true;

@@ -1018,6 +1018,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     List<LotMaster> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
+    Stream<LotMaster> streamAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
     List<LotMaster> findByCompanyId(Long companyId);
 
     @Query(value = """
