@@ -167,7 +167,7 @@ public class WmsRequestMobileController {
         }
     }
 
-    @GetMapping("/reference-lines")
+    /*@GetMapping("/reference-lines")
     @Operation(summary = "Get request lines for reference lookup (combines TRN pairs)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getReferenceLines(
@@ -181,9 +181,9 @@ public class WmsRequestMobileController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
-    }
+    }*/
 
-    @GetMapping("/reference-headers")
+    /*@GetMapping("/reference-headers")
     @Operation(summary = "Search reference headers for lookup (includes both standard requests and active audits)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getReferenceHeaders(
@@ -198,7 +198,7 @@ public class WmsRequestMobileController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
-    }
+    }*/
 
     @PostMapping("/available-inbound/search")
     @Operation(summary = "Search available inbound requests for GR screen")
