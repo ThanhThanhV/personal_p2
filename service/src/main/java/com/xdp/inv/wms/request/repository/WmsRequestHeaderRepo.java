@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -65,6 +66,11 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
               AND ('#' IN (:types) OR r.type IN (:types))
               AND ('#' IN (:modes) OR r.mode IN (:modes))
               AND (-1 IN (:statuses) OR r.status IN (:statuses))
+              AND (CAST(:fromDate AS timestamp) IS NULL OR r.create_date >= :fromDate)
+              AND (
+                  CAST(:toDate AS timestamp) IS NULL
+                  OR r.create_date < CAST(:toDate AS timestamp) + INTERVAL '1 day'
+              )
             ORDER BY r.create_date DESC
             """, nativeQuery = true)
     Page<WmsRequestHeaderProjection> searchAll(
@@ -74,6 +80,8 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             @Param("types") Set<String> types,
             @Param("modes") Set<String> modes,
             @Param("statuses") Set<Integer> statuses,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
             Pageable pageable
     );
 
@@ -108,6 +116,11 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
               AND ('#' IN (:types) OR r.type IN (:types))
               AND ('#' IN (:modes) OR r.mode IN (:modes))
               AND (-1 IN (:statuses) OR r.status IN (:statuses))
+              AND (CAST(:fromDate AS timestamp) IS NULL OR r.create_date >= :fromDate)
+              AND (
+                  CAST(:toDate AS timestamp) IS NULL
+                  OR r.create_date < CAST(:toDate AS timestamp) + INTERVAL '1 day'
+              )
               AND (
                   (:statusWork = 0 AND r.create_by = :uid)
                    OR (:statusWork IN (1, 2)
@@ -152,6 +165,8 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             @Param("modes") Set<String> modes,
             @Param("statuses") Set<Integer> statuses,
             @Param("statusWork") Integer statusWork,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
             Pageable pageable
     );
 

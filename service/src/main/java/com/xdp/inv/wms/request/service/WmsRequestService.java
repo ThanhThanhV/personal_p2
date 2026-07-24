@@ -498,13 +498,13 @@ public class WmsRequestService {
             page = requestHeaderRepo.searchAll(
                     context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
                     reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses(),
-                    pageable
+                    reqSearch.getFromDate(), reqSearch.getToDate(), pageable
             );
         } else {
             page = requestHeaderRepo.searchWithTask(
                     context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
                     reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses(),
-                    statusWork, pageable
+                    statusWork, reqSearch.getFromDate(), reqSearch.getToDate(), pageable
             );
         }
 
