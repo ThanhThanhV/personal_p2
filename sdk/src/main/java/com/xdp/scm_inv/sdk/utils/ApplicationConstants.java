@@ -1360,6 +1360,8 @@ public class ApplicationConstants extends Constants {
         wms_config_validate_invalid_put_away_creation_mode("11331", "wms_config.validate.invalid.put_away_creation_mode", "wms_config.validate.invalid.put_away_creation_mode"),
         wms_picking_validate_required_idempotency_key("11332", "wms_picking.validate.required.idempotency_key", "wms_picking.validate.required.idempotency_key"),
         wms_picking_validate_duplicate_idempotency_key("11333", "wms_picking.validate.duplicate.idempotency_key", "wms_picking.validate.duplicate.idempotency_key"),
+        wms_picking_validate_required_execution_code("11335", "wms_picking.validate.required.execution_code", "wms_picking.validate.required.execution_code"),
+        wms_picking_validate_duplicate_execution_code("11336", "wms_picking.validate.duplicate.execution_code", "wms_picking.validate.duplicate.execution_code"),
         wms_config_validate_invalid_picking_location_mode("11334", "wms_config.validate.invalid.picking_location_mode", "wms_config.validate.invalid.picking_location_mode"),
         wms_request_validate_not_blank_header("11400", "wms_request.validate.not_blank.header", "wms_request.validate.not_blank.header"),
         wms_request_validate_not_blank_lines("11401", "wms_request.validate.not_blank.lines", "wms_request.validate.not_blank.lines"),
@@ -1752,6 +1754,15 @@ public class ApplicationConstants extends Constants {
             }
             return null;
         }
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum PickingExecutionCodeType {
+        SERIAL("SERIAL"),
+        HANDLING_UNIT("HANDLING_UNIT");
+
+        private final String code;
     }
 
     @Getter

@@ -14,6 +14,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
@@ -25,6 +26,8 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
     Optional<WmsTask> findByCompanyIdAndCode(Long cid, String code);
 
     List<WmsTask> findAllByCompanyIdAndIdIn(Long companyId, Collection<Long> ids);
+
+    Stream<WmsTask> streamAllByCompanyIdAndIdIn(Long companyId, Collection<Long> ids);
 
     @Query(value = """
             SELECT

@@ -1,0 +1,206 @@
+package com.xdp.inv.wms.operation.service;
+
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.SiteRepo;
+import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
+import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
+import com.xdp.inv.wms.operation.model.WmsTask;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
+import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class WmsTaskServicePickingTest {
+
+    @Mock private WmsTaskRepo taskRepo;
+    @Mock private WmsTaskLineRepo taskLineRepo;
+    @Mock private InvHeaderRepo invHeaderRepo;
+    @Mock private InvTransactionRepo invTransactionRepo;
+    @Mock private LotTransactionRepo lotTransactionRepo;
+    @Mock private LotMasterRepo lotMasterRepo;
+    @Mock private ItemRepo itemRepo;
+    @Mock private WarehouseRepo warehouseRepo;
+    @Mock private WarehouseLocationRepo warehouseLocationRepo;
+    @Mock private SiteRepo siteRepo;
+    @Mock private ItemClient itemClient;
+    @Mock private WarehouseLocationClient warehouseLocationClient;
+    @Mock private WmsConfigService wmsConfigService;
+    @Mock private WmsTaskTransitionService transitionService;
+    @Mock private RedisLockService redisLockService;
+    @Mock private TransactionTemplate transactionTemplate;
+    @Mock private PickingLocationMovementService locationMovementService;
+
+    private WmsTaskService service;
+    private RequestContext context;
+
+    @BeforeEach
+    void setUp() {
+        service = new WmsTaskService(
+                taskRepo,
+                taskLineRepo,
+                invHeaderRepo,
+                invTransactionRepo,
+                lotTransactionRepo,
+                lotMasterRepo,
+                itemRepo,
+                warehouseRepo,
+                warehouseLocationRepo,
+                siteRepo,
+                itemClient,
+                warehouseLocationClient,
+                wmsConfigService,
+                transitionService,
+                List.<WmsTaskProcessSaveHandler>of(),
+                redisLockService,
+                transactionTemplate,
+                locationMovementService
+        );
+        context = RequestContext.of(1L, "tester");
+        when(wmsConfigService.getWmsConfig(any())).thenReturn(enabledLogistics());
+    }
+
+    @Test
+    void generatesPickingTaskForPendingDirectGi() {
+        InvHeader directGi = goodsIssue(
+                ApplicationConstants.InventoryRequestSource.DIRECT.getCode(),
+                ApplicationConstants.STATUS_PENDING
+        );
+        InvTransactionDTO transaction = InvTransactionDTO.builder()
+                .id(101L)
+                .quantity(new BigDecimal("5"))
+                .unit("EA")
+                .build();
+
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GI-001"))
+                .thenReturn(Optional.of(directGi));
+        when(taskRepo.findByCompanyIdAndCode(1L, "TSK-PICK-GI-001"))
+                .thenReturn(Optional.empty());
+        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
+                .thenReturn(Stream.of(transaction));
+        when(taskRepo.save(any(WmsTask.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(taskLineRepo.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        WmsTaskDTO result = service.generatePickingTask(context, "GI-001");
+
+        assertEquals(ApplicationConstants.WmsTaskType.PICKING.getCode(), result.getTaskType());
+        assertEquals(1, result.getLines().size());
+        assertEquals(transaction.getQuantity(), result.getLines().getFirst().getQuantity());
+    }
+
+    @Test
+    void rejectsPickingTaskWhenDirectGiIsNotPending() {
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GI-001"))
+                .thenReturn(Optional.of(goodsIssue(
+                        ApplicationConstants.InventoryRequestSource.DIRECT.getCode(),
+                        ApplicationConstants.STATUS_NEW
+                )));
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.generatePickingTask(context, "GI-001")
+        );
+    }
+
+    @Test
+    void acceptsCompletedPickingGateForDirectGi() {
+        WmsTask task = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .code("TSK-PICK-GI-001")
+                .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                .state(ApplicationConstants.WmsTaskState.COMPLETED.getCode())
+                .build();
+        WmsTaskLine line = WmsTaskLine.builder()
+                .id(30L)
+                .companyId(1L)
+                .taskId(20L)
+                .refId(101L)
+                .quantity(new BigDecimal("5"))
+                .executedQuantity(new BigDecimal("5"))
+                .state(ApplicationConstants.WmsTaskState.COMPLETED.getCode())
+                .build();
+        InvTransaction transaction = InvTransaction.builder()
+                .id(101L)
+                .companyId(1L)
+                .invHeaderId(10L)
+                .itemId(1L)
+                .siteId(1L)
+                .warehouseId(1L)
+                .quantity(new BigDecimal("5"))
+                .build();
+        LotTransaction lotTransaction = LotTransaction.builder()
+                .id(201L)
+                .companyId(1L)
+                .invTransactionId(101L)
+                .itemId(1L)
+                .siteId(1L)
+                .warehouseId(1L)
+                .quantity(new BigDecimal("5"))
+                .build();
+
+        when(taskRepo.findByCompanyIdAndCode(1L, "TSK-PICK-GI-001"))
+                .thenReturn(Optional.of(task));
+        when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L)).thenReturn(List.of(line));
+        when(invTransactionRepo.streamAllByCompanyIdAndIdIn(1L, java.util.Set.of(101L)))
+                .thenReturn(Stream.of(transaction));
+        when(lotTransactionRepo.findByCompanyIdAndInvTransactionIdIn(
+                1L, java.util.Set.of(101L)))
+                .thenReturn(Stream.of(lotTransaction));
+
+        assertDoesNotThrow(() -> service.validatePickingCompletedForGi(context, "GI-001"));
+    }
+
+    private InvHeader goodsIssue(String requestSourceType, Integer status) {
+        return InvHeader.builder()
+                .id(10L)
+                .companyId(1L)
+                .code("GI-001")
+                .transaction(ApplicationConstants.TransactionType.GI.getValue())
+                .requestSourceType(requestSourceType)
+                .status(status)
+                .build();
+    }
+
+    private TenantWmsConfig enabledLogistics() {
+        return TenantWmsConfig.builder()
+                .companyId(1L)
+                .enableWarehouseLogistics(true)
+                .build();
+    }
+}

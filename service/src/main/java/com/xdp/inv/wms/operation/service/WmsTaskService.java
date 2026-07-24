@@ -341,11 +341,7 @@ public class WmsTaskService {
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_validate_not_found_source, "GI", giCode));
 
-        boolean validPickingSource = ApplicationConstants.TransactionType.GI.getValue()
-                .equals(giHeader.getTransaction())
-                && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
-                .equals(giHeader.getRequestSourceType())
-                && Objects.equals(giHeader.getStatus(), ApplicationConstants.STATUS_PENDING);
+        boolean validPickingSource = giHeader.isPendingGoodsIssue();
 
         if (!validPickingSource) {
             throw new BusinessException(
@@ -919,8 +915,16 @@ public class WmsTaskService {
         Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty()
                 ? Map.of()
                 : warehouseLocationClient.getMapByID(context, locationIds);
-        Map<Long, LotMaster> lots = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds).stream()
-                .collect(Collectors.toMap(LotMaster::getId, Function.identity(), (left, right) -> left));
+        Map<Long, LotMaster> lots;
+        try (Stream<LotMaster> stream = lotIds.isEmpty()
+                ? Stream.empty()
+                : lotMasterRepo.streamAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds)) {
+            lots = stream.collect(Collectors.toMap(
+                    LotMaster::getId,
+                    Function.identity(),
+                    (left, right) -> left
+            ));
+        }
 
         return new TaskReadReferences(items, locations, lots);
     }
@@ -964,8 +968,12 @@ public class WmsTaskService {
                 .flatMap(line -> Stream.of(line.getFromLocationCode(), line.getToLocationCode()))
                 .filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<String, Item> items = itemCodes.isEmpty() ? Map.of() : itemRepo.findAllByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes).stream()
-                .collect(Collectors.toMap(Item::getCode, item -> item));
+        Map<String, Item> items;
+        try (Stream<Item> stream = itemCodes.isEmpty()
+                ? Stream.empty()
+                : itemRepo.streamAllByCompanyIdAndCodeIn(context.getCompanyId(), itemCodes)) {
+            items = stream.collect(Collectors.toMap(Item::getCode, item -> item));
+        }
         Map<String, LotMaster> lots;
         try (Stream<LotMaster> stream = lotCodes.isEmpty() ? Stream.empty() : lotMasterRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)) {
             lots = stream.collect(Collectors.toMap(LotMaster::getCode, lot -> lot));
@@ -996,23 +1004,45 @@ public class WmsTaskService {
                 .filter(Objects::nonNull).forEach(warehouseIds::add);
         existingLines.stream().map(WmsTaskLine::getWarehouseId)
                 .filter(Objects::nonNull).forEach(warehouseIds::add);
-        Map<Long, Warehouse> warehouseById = warehouseIds.isEmpty() ? Map.of()
-                : warehouseRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), warehouseIds).stream()
-                .collect(Collectors.toMap(Warehouse::getId, Function.identity(), (left, right) -> left));
+        Map<Long, Warehouse> warehouseById;
+        try (Stream<Warehouse> stream = warehouseIds.isEmpty()
+                ? Stream.empty()
+                : warehouseRepo.streamAllByCompanyIdAndIdIn(context.getCompanyId(), warehouseIds)) {
+            warehouseById = stream.collect(Collectors.toMap(
+                    Warehouse::getId,
+                    Function.identity(),
+                    (left, right) -> left
+            ));
+        }
 
         Set<Long> locationIds = refs.locations().values().stream().map(WarehouseLocation::getId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
         existingLines.stream().flatMap(line -> Stream.of(line.getFromLocationId(), line.getToLocationId()))
                 .filter(Objects::nonNull).forEach(locationIds::add);
-        Map<Long, WarehouseLocation> locationById = locationIds.isEmpty() ? Map.of()
-                : warehouseLocationRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), locationIds).stream()
-                .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity(), (left, right) -> left));
+        Map<Long, WarehouseLocation> locationById;
+        try (Stream<WarehouseLocation> stream = locationIds.isEmpty()
+                ? Stream.empty()
+                : warehouseLocationRepo.streamAllByCompanyIdAndIdIn(
+                        context.getCompanyId(), locationIds)) {
+            locationById = stream.collect(Collectors.toMap(
+                    WarehouseLocation::getId,
+                    Function.identity(),
+                    (left, right) -> left
+            ));
+        }
 
         Set<Long> siteIds = warehouseById.values().stream().map(Warehouse::getSiteId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Site> siteById = siteIds.isEmpty() ? Map.of()
-                : siteRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), siteIds).stream()
-                .collect(Collectors.toMap(Site::getId, Function.identity(), (left, right) -> left));
+        Map<Long, Site> siteById;
+        try (Stream<Site> stream = siteIds.isEmpty()
+                ? Stream.empty()
+                : siteRepo.streamAllByCompanyIdAndIdIn(context.getCompanyId(), siteIds)) {
+            siteById = stream.collect(Collectors.toMap(
+                    Site::getId,
+                    Function.identity(),
+                    (left, right) -> left
+            ));
+        }
 
         for (WmsTaskLineDTO dto : lines) {
             WmsTaskLine existing = dto.getId() != null ? existingById.get(dto.getId()) : null;

@@ -2,9 +2,11 @@ package com.xdp.inv.wms.operation.service;
 
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
+import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +35,9 @@ class PickingLocationMovementServiceTest {
     private WmsPickingExecutionRepo executionRepo;
 
     @Mock
+    private WmsPickingExecutionCodeRepo executionCodeRepo;
+
+    @Mock
     private ItemLocationCalculationProcessor processor;
 
     private PickingLocationMovementService service;
@@ -40,7 +45,11 @@ class PickingLocationMovementServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PickingLocationMovementService(executionRepo, processor);
+        service = new PickingLocationMovementService(
+                executionRepo,
+                executionCodeRepo,
+                processor
+        );
         context = RequestContext.of(1L, "tester");
     }
 
@@ -54,6 +63,10 @@ class PickingLocationMovementServiceTest {
         when(executionRepo.streamAllByCompanyIdAndInvHeaderIdAndStateIn(
                 anyLong(), anyLong(), anySet()
         )).thenReturn(Stream.of(execution));
+        WmsPickingExecutionCode executionCode = executionCode();
+        when(executionCodeRepo.streamAllByCompanyIdAndExecutionIdIn(
+                anyLong(), anySet()
+        )).thenReturn(Stream.of(executionCode));
 
         service.dispatch(context, 100L, "GI-001");
 
@@ -69,7 +82,9 @@ class PickingLocationMovementServiceTest {
         assertEquals(20L, dispatchLine.getFromLocationId());
         assertEquals(BigDecimal.TEN, dispatchLine.getExecutedQuantity());
         assertEquals(ApplicationConstants.WmsFulfillmentState.ISSUED.name(), execution.getState());
+        assertEquals(ApplicationConstants.WmsFulfillmentState.ISSUED.name(), executionCode.getState());
         verify(executionRepo).saveAll(List.of(execution));
+        verify(executionCodeRepo).saveAll(List.of(executionCode));
     }
 
     @Test
@@ -87,6 +102,10 @@ class PickingLocationMovementServiceTest {
         when(executionRepo.streamAllByCompanyIdAndInvHeaderIdAndStateIn(
                 anyLong(), anyLong(), anySet()
         )).thenReturn(Stream.of(staging, confirmOnly));
+        WmsPickingExecutionCode executionCode = executionCode();
+        when(executionCodeRepo.streamAllByCompanyIdAndExecutionIdIn(
+                anyLong(), anySet()
+        )).thenReturn(Stream.of(executionCode));
 
         service.putBack(context, 100L, "GI-001");
 
@@ -103,6 +122,7 @@ class PickingLocationMovementServiceTest {
         assertEquals(10L, lineCaptor.getValue().getFirst().getToLocationId());
         assertEquals(ApplicationConstants.WmsFulfillmentState.CANCELLED.name(), staging.getState());
         assertEquals(ApplicationConstants.WmsFulfillmentState.CANCELLED.name(), confirmOnly.getState());
+        assertEquals(ApplicationConstants.WmsFulfillmentState.CANCELLED.name(), executionCode.getState());
     }
 
     private WmsPickingExecution execution(
@@ -127,6 +147,17 @@ class PickingLocationMovementServiceTest {
                 .unit("EA")
                 .locationMode(locationMode)
                 .idempotencyKey("KEY-" + sourceLocationId)
+                .state(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                .build();
+    }
+
+    private WmsPickingExecutionCode executionCode() {
+        return WmsPickingExecutionCode.builder()
+                .id(50L)
+                .companyId(1L)
+                .executionId(1L)
+                .codeType(ApplicationConstants.PickingExecutionCodeType.SERIAL.getCode())
+                .code("SERIAL-001")
                 .state(ApplicationConstants.WmsFulfillmentState.PICKED.name())
                 .build();
     }

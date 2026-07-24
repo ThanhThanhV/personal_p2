@@ -12,9 +12,11 @@ import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
+import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.inv.wms.operation.service.PickingLocationMovementService;
 import com.xdp.inv.wms.operation.service.PickingLotTransactionService;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
@@ -46,6 +48,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     private final LotMasterRepo lotMasterRepo;
     private final ItemLocationRepo itemLocationRepo;
     private final WmsPickingExecutionRepo pickingExecutionRepo;
+    private final WmsPickingExecutionCodeRepo pickingExecutionCodeRepo;
     private final WmsConfigService wmsConfigService;
     private final PickingLocationMovementService locationMovementService;
     private final PickingLotTransactionService pickingLotTransactionService;
@@ -162,11 +165,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     : headerMap.get(transaction.getInvHeaderId());
 
             boolean validSource = header != null
-                    && ApplicationConstants.TransactionType.GI.getValue()
-                    .equals(header.getTransaction())
-                    && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
-                    .equals(header.getRequestSourceType())
-                    && Objects.equals(header.getStatus(), ApplicationConstants.STATUS_PENDING);
+                    && header.isPendingGoodsIssue();
 
             if (!validSource) {
                 throw new BusinessException(
@@ -188,22 +187,23 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                 ));
 
         validateIdempotency(context, executions);
-        validateUniqueExecutionCodes(executions);
+        validateUniqueExecutionCodes(context, executions);
 
         validateActualLots(context, executions, lineMap);
 
-        Map<Long, BigDecimal> remainingClaimByTransaction = loadRemainingClaimByTransaction(
+        Map<Long, BigDecimal> remainingPickByTransaction = loadRemainingPickByTransaction(
                 context,
-                transactionIds
+                transactionMap,
+                headerMap
         );
 
         incomingByTransaction.forEach((transactionId, incoming) -> {
-            BigDecimal remainingClaim = remainingClaimByTransaction.getOrDefault(
+            BigDecimal remainingPick = remainingPickByTransaction.getOrDefault(
                     transactionId,
                     BigDecimal.ZERO
             );
 
-            if (incoming.compareTo(remainingClaim.add(ApplicationConstants.EPSILON)) > 0) {
+            if (incoming.compareTo(remainingPick.add(ApplicationConstants.EPSILON)) > 0) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.wms_fulfillment_validate_exceed_remaining
                 );
@@ -272,6 +272,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
 
         ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(context);
         List<WmsPickingExecution> ledgerEntries = new ArrayList<>();
+        List<WmsPickingExecutionCode> executionCodes = new ArrayList<>();
         List<WmsTaskLine> stagingMovements = new ArrayList<>();
 
         for (WmsTaskExecutionDTO execution : executions) {
@@ -283,7 +284,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     : null;
             InvTransaction transaction = transactionMap.get(line.getRefId());
 
-            ledgerEntries.add(WmsPickingExecution.picked(
+            WmsPickingExecution ledgerEntry = WmsPickingExecution.picked(
                     context,
                     task,
                     line,
@@ -296,7 +297,9 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     execution.getIdempotencyKey().trim(),
                     execution.getSerialNumbers(),
                     execution.getHandlingUnitCodes()
-            ));
+            );
+            ledgerEntries.add(ledgerEntry);
+            executionCodes.addAll(buildExecutionCodes(context, ledgerEntry, execution));
 
             if (mode == ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING) {
                 stagingMovements.add(WmsTaskLine.pickingMovement(
@@ -310,6 +313,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         }
 
         pickingExecutionRepo.saveAll(ledgerEntries);
+        pickingExecutionCodeRepo.saveAll(executionCodes);
 
         if (!stagingMovements.isEmpty()) {
             locationMovementService.moveToStaging(context, task, stagingMovements);
@@ -385,16 +389,40 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         pickingLotTransactionService.synchronize(context, transactionIds);
     }
 
-    private Map<Long, BigDecimal> loadRemainingClaimByTransaction(
+    private Map<Long, BigDecimal> loadRemainingPickByTransaction(
             RequestContext context,
-            Set<Long> transactionIds
+            Map<Long, InvTransaction> transactionMap,
+            Map<Long, InvHeader> headerMap
     ) {
+        Set<Long> transactionIds = transactionMap.keySet();
+        Map<Long, BigDecimal> pickedByTransaction;
+
+        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
+                .streamAllByCompanyIdAndInvTransactionIdInAndStateIn(
+                        context.getCompanyId(),
+                        transactionIds,
+                        Set.of(
+                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                                ApplicationConstants.WmsFulfillmentState.ISSUED.name()
+                        )
+                )) {
+            pickedByTransaction = stream.collect(Collectors.groupingBy(
+                    WmsPickingExecution::getInvTransactionId,
+                    Collectors.reducing(
+                            BigDecimal.ZERO,
+                            WmsPickingExecution::getQuantity,
+                            BigDecimal::add
+                    )
+            ));
+        }
+
+        Map<Long, BigDecimal> remainingClaimByTransaction;
         try (Stream<WmsRequestFulfillment> stream = fulfillmentRepo
                 .streamAllByCompanyIdAndInvTransactionIdIn(
                         context.getCompanyId(),
                         transactionIds
                 )) {
-            return stream
+            remainingClaimByTransaction = stream
                     .filter(this::isPickable)
                     .collect(Collectors.groupingBy(
                             WmsRequestFulfillment::getInvTransactionId,
@@ -407,6 +435,34 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                             )
                     ));
         }
+
+        return transactionMap.values().stream().collect(Collectors.toMap(
+                InvTransaction::getId,
+                transaction -> {
+                    BigDecimal remainingTransaction = safe(transaction.getQuantity())
+                            .subtract(pickedByTransaction.getOrDefault(
+                                    transaction.getId(),
+                                    BigDecimal.ZERO
+                            ))
+                            .max(BigDecimal.ZERO);
+                    InvHeader header = headerMap.get(transaction.getInvHeaderId());
+
+                    if (header == null || !header.isWmsRequestSource()) {
+                        return remainingTransaction;
+                    }
+
+                    return remainingTransaction.min(
+                            remainingClaimByTransaction.getOrDefault(
+                                    transaction.getId(),
+                                    BigDecimal.ZERO
+                            )
+                    );
+                }
+        ));
+    }
+
+    private BigDecimal safe(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
     }
 
     private void validateActualLots(
@@ -640,7 +696,10 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         }
     }
 
-    private void validateUniqueExecutionCodes(List<WmsTaskExecutionDTO> executions) {
+    private void validateUniqueExecutionCodes(
+            RequestContext context,
+            List<WmsTaskExecutionDTO> executions
+    ) {
         long serialCount = executions.stream()
                 .flatMap(execution -> execution.getSerialNumbers() == null
                         ? Stream.empty()
@@ -671,11 +730,110 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                 .distinct()
                 .count();
 
-        if (serialCount != uniqueSerialCount || handlingUnitCount != uniqueHandlingUnitCount) {
+        boolean containsBlankCode = executions.stream()
+                .flatMap(execution -> Stream.concat(
+                        execution.getSerialNumbers() == null
+                                ? Stream.empty()
+                                : execution.getSerialNumbers().stream(),
+                        execution.getHandlingUnitCodes() == null
+                                ? Stream.empty()
+                                : execution.getHandlingUnitCodes().stream()
+                ))
+                .anyMatch(code -> code == null || code.isBlank());
+
+        Set<String> serialNumbers = normalizeCodes(
+                executions,
+                true
+        );
+        Set<String> handlingUnitCodes = normalizeCodes(
+                executions,
+                false
+        );
+        boolean serialAlreadyUsed = !serialNumbers.isEmpty()
+                && pickingExecutionCodeRepo.existsByCompanyIdAndCodeTypeAndCodeInAndStateIn(
+                context.getCompanyId(),
+                ApplicationConstants.PickingExecutionCodeType.SERIAL.getCode(),
+                serialNumbers,
+                activeExecutionStates()
+        );
+        boolean handlingUnitAlreadyUsed = !handlingUnitCodes.isEmpty()
+                && pickingExecutionCodeRepo.existsByCompanyIdAndCodeTypeAndCodeInAndStateIn(
+                context.getCompanyId(),
+                ApplicationConstants.PickingExecutionCodeType.HANDLING_UNIT.getCode(),
+                handlingUnitCodes,
+                activeExecutionStates()
+        );
+
+        if (containsBlankCode) {
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_task_line_validate_duplicate_execution
+                    ApplicationConstants.ValidationCode.wms_picking_validate_required_execution_code
             );
         }
+
+        if (serialCount != uniqueSerialCount
+                || handlingUnitCount != uniqueHandlingUnitCount
+                || serialAlreadyUsed
+                || handlingUnitAlreadyUsed) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_picking_validate_duplicate_execution_code
+            );
+        }
+    }
+
+    private Set<String> activeExecutionStates() {
+        return Set.of(
+                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                ApplicationConstants.WmsFulfillmentState.ISSUED.name()
+        );
+    }
+
+    private Set<String> normalizeCodes(
+            List<WmsTaskExecutionDTO> executions,
+            boolean serial
+    ) {
+        return executions.stream()
+                .flatMap(execution -> {
+                    List<String> codes = serial
+                            ? execution.getSerialNumbers()
+                            : execution.getHandlingUnitCodes();
+                    return codes == null ? Stream.empty() : codes.stream();
+                })
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(code -> !code.isEmpty())
+                .collect(Collectors.toSet());
+    }
+
+    private List<WmsPickingExecutionCode> buildExecutionCodes(
+            RequestContext context,
+            WmsPickingExecution execution,
+            WmsTaskExecutionDTO dto
+    ) {
+        List<WmsPickingExecutionCode> codes = new ArrayList<>();
+
+        if (dto.getSerialNumbers() != null) {
+            dto.getSerialNumbers().forEach(code -> codes.add(
+                    WmsPickingExecutionCode.of(
+                            context,
+                            execution,
+                            ApplicationConstants.PickingExecutionCodeType.SERIAL,
+                            code
+                    )
+            ));
+        }
+
+        if (dto.getHandlingUnitCodes() != null) {
+            dto.getHandlingUnitCodes().forEach(code -> codes.add(
+                    WmsPickingExecutionCode.of(
+                            context,
+                            execution,
+                            ApplicationConstants.PickingExecutionCodeType.HANDLING_UNIT,
+                            code
+                    )
+            ));
+        }
+
+        return codes;
     }
 
     private ApplicationConstants.PickingLocationMode getPickingLocationMode(

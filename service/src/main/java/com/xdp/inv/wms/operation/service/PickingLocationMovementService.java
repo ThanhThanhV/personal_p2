@@ -2,9 +2,11 @@ package com.xdp.inv.wms.operation.service;
 
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
+import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,7 @@ import java.util.stream.Stream;
 public class PickingLocationMovementService {
 
     private final WmsPickingExecutionRepo executionRepo;
+    private final WmsPickingExecutionCodeRepo executionCodeRepo;
     private final ItemLocationCalculationProcessor itemLocationCalculationProcessor;
 
     @Transactional
@@ -75,6 +78,12 @@ public class PickingLocationMovementService {
             execution.setModifiedDate(now);
         });
         executionRepo.saveAll(executions);
+        updateExecutionCodeState(
+                context,
+                executions,
+                ApplicationConstants.WmsFulfillmentState.ISSUED.name(),
+                now
+        );
     }
 
     @Transactional
@@ -117,6 +126,12 @@ public class PickingLocationMovementService {
             execution.setModifiedDate(now);
         });
         executionRepo.saveAll(executions);
+        updateExecutionCodeState(
+                context,
+                executions,
+                ApplicationConstants.WmsFulfillmentState.CANCELLED.name(),
+                now
+        );
     }
 
     private List<WmsPickingExecution> loadPickedExecutions(
@@ -131,6 +146,37 @@ public class PickingLocationMovementService {
                 )) {
             return stream.toList();
         }
+    }
+
+    private void updateExecutionCodeState(
+            RequestContext context,
+            List<WmsPickingExecution> executions,
+            String state,
+            Instant now
+    ) {
+        Set<Long> executionIds = executions.stream()
+                .map(WmsPickingExecution::getId)
+                .collect(java.util.stream.Collectors.toSet());
+
+        if (executionIds.isEmpty()) {
+            return;
+        }
+
+        List<WmsPickingExecutionCode> codes;
+        try (Stream<WmsPickingExecutionCode> stream = executionCodeRepo
+                .streamAllByCompanyIdAndExecutionIdIn(
+                        context.getCompanyId(),
+                        executionIds
+                )) {
+            codes = stream.toList();
+        }
+
+        codes.forEach(code -> {
+            code.setState(state);
+            code.setUpdateBy(context.getRequester());
+            code.setModifiedDate(now);
+        });
+        executionCodeRepo.saveAll(codes);
     }
 
 }
