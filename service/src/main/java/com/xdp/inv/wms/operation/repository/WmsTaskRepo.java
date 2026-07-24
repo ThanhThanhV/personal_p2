@@ -35,8 +35,10 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
                 t.company_id AS companyId,
                 t.code AS code,
                 t.task_type AS taskType,
+                t.org_id AS orgId,
                 t.operator_id AS operatorId,
                 t.state AS state,
+                t.description AS description,
                 t.status AS status,
                 t.create_by AS createBy,
                 t.create_date AS createDate,
@@ -47,6 +49,7 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
               AND (
                   LOWER(COALESCE(t.code, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
                   OR LOWER(COALESCE(t.operator_id, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(COALESCE(t.description, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
                   OR :keyword = '#'
               )
               AND ('#' IN (:taskTypes) OR t.task_type IN (:taskTypes))
@@ -70,8 +73,10 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
                 t.company_id AS companyId,
                 t.code AS code,
                 t.task_type AS taskType,
+                t.org_id AS orgId,
                 t.operator_id AS operatorId,
                 t.state AS state,
+                t.description AS description,
                 t.status AS status,
                 t.create_by AS createBy,
                 t.create_date AS createDate,
@@ -82,6 +87,7 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
               AND (
                   LOWER(COALESCE(t.code, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
                   OR LOWER(COALESCE(t.operator_id, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(COALESCE(t.description, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
                   OR :keyword = '#'
               )
               AND ('#' IN (:taskTypes) OR t.task_type IN (:taskTypes))
@@ -140,8 +146,10 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
                 t.company_id AS companyId,
                 t.code AS code,
                 t.task_type AS taskType,
+                t.org_id AS orgId,
                 t.operator_id AS operatorId,
                 t.state AS state,
+                t.description AS description,
                 t.status AS status,
                 t.create_by AS createBy,
                 t.create_date AS createDate,
@@ -152,6 +160,7 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
               AND (
                   LOWER(COALESCE(t.code, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
                   OR LOWER(COALESCE(t.operator_id, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(COALESCE(t.description, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
                   OR :keyword = '#'
               )
               AND ('#' IN (:taskTypes) OR t.task_type IN (:taskTypes))
@@ -174,8 +183,10 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
                 t.company_id AS companyId,
                 t.code AS code,
                 t.task_type AS taskType,
+                t.org_id AS orgId,
                 t.operator_id AS operatorId,
                 t.state AS state,
+                t.description AS description,
                 t.status AS status,
                 t.create_by AS createBy,
                 t.create_date AS createDate,
@@ -186,6 +197,7 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
               AND (
                   LOWER(COALESCE(t.code, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
                   OR LOWER(COALESCE(t.operator_id, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
+                  OR LOWER(COALESCE(t.description, '')) LIKE CONCAT('%', LOWER(:keyword), '%')
                   OR :keyword = '#'
               )
               AND ('#' IN (:taskTypes) OR t.task_type IN (:taskTypes))

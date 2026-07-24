@@ -92,6 +92,14 @@ public class WmsConfigService {
                     ApplicationConstants.ValidationCode.wms_config_validate_invalid_picking_location_mode,
                     dto.getPickingLocationMode());
         }
+        ApplicationConstants.WmsOverIssuePolicy overIssuePolicy =
+                ApplicationConstants.WmsOverIssuePolicy.fromCode(dto.getOverIssuePolicy());
+        if (overIssuePolicy == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_outbound_validate_invalid_variance,
+                    dto.getOverIssuePolicy()
+            );
+        }
         Map<String, Object> configMap = new LinkedHashMap<>();
         configMap.put("enableRequestPlanning", dto.isEnableRequestPlanning());
         configMap.put("enableAllocation", dto.isEnableAllocation());
@@ -99,6 +107,9 @@ public class WmsConfigService {
         configMap.put("putAwayCreationMode", putAwayCreationMode.getCode());
         configMap.put("pickingCreationMode", pickingCreationMode.getCode());
         configMap.put("pickingLocationMode", pickingLocationMode.getCode());
+        configMap.put("allowPartialIssue", dto.isAllowPartialIssue());
+        configMap.put("allowPartialRequestClose", dto.isAllowPartialRequestClose());
+        configMap.put("overIssuePolicy", overIssuePolicy.getCode());
 
         Config existing = configRepo
                 .findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
@@ -136,6 +147,9 @@ public class WmsConfigService {
                 .putAwayCreationMode(putAwayCreationMode.getCode())
                 .pickingCreationMode(pickingCreationMode.getCode())
                 .pickingLocationMode(pickingLocationMode.getCode())
+                .allowPartialIssue(dto.isAllowPartialIssue())
+                .allowPartialRequestClose(dto.isAllowPartialRequestClose())
+                .overIssuePolicy(overIssuePolicy.getCode())
                 .build();
 
         try {
@@ -178,6 +192,19 @@ public class WmsConfigService {
         if (pickingLocationMode == null) {
             pickingLocationMode = ApplicationConstants.PickingLocationMode.CONFIRM_ONLY;
         }
+        boolean allowPartialIssue = configMap.get("allowPartialIssue") == null
+                || parseBoolean(configMap.get("allowPartialIssue"));
+        boolean allowPartialRequestClose = configMap.get("allowPartialRequestClose") == null
+                || parseBoolean(configMap.get("allowPartialRequestClose"));
+        ApplicationConstants.WmsOverIssuePolicy overIssuePolicy =
+                ApplicationConstants.WmsOverIssuePolicy.fromCode(
+                        configMap.get("overIssuePolicy") != null
+                                ? configMap.get("overIssuePolicy").toString()
+                                : null
+                );
+        if (overIssuePolicy == null) {
+            overIssuePolicy = ApplicationConstants.WmsOverIssuePolicy.STRICT;
+        }
 
         return TenantWmsConfig.builder()
                 .companyId(companyId)
@@ -187,6 +214,9 @@ public class WmsConfigService {
                 .putAwayCreationMode(putAwayCreationMode.getCode())
                 .pickingCreationMode(pickingCreationMode.getCode())
                 .pickingLocationMode(pickingLocationMode.getCode())
+                .allowPartialIssue(allowPartialIssue)
+                .allowPartialRequestClose(allowPartialRequestClose)
+                .overIssuePolicy(overIssuePolicy.getCode())
                 .build();
     }
 
@@ -206,6 +236,9 @@ public class WmsConfigService {
                 .putAwayCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
                 .pickingCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
                 .pickingLocationMode(ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode())
+                .allowPartialIssue(true)
+                .allowPartialRequestClose(true)
+                .overIssuePolicy(ApplicationConstants.WmsOverIssuePolicy.STRICT.getCode())
                 .build();
     }
 }

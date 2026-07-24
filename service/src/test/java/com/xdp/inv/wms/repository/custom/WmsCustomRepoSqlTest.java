@@ -24,7 +24,7 @@ class WmsCustomRepoSqlTest {
 
     @Test
     void taskSqlMustMatchAllEntityColumns() {
-        assertSql(new WmsTaskCustomRepo(), 13, 11);
+        assertSql(new WmsTaskCustomRepo(), 14, 12);
     }
 
     @Test

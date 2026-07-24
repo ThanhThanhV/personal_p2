@@ -104,6 +104,25 @@ public class InvTransaction extends PersistableEntity<Long> {
     // Total amount = unitCost * quantity
     BigDecimal totalAmount;
 
+    /**
+     * Điều chỉnh số lượng kế hoạch của dòng GI trước khi phiếu được post.
+     */
+    public void adjustPendingQuantity(
+            RequestContext context,
+            BigDecimal adjustedQuantity
+    ) {
+        this.quantity = adjustedQuantity;
+        this.totalAmount = adjustedQuantity.multiply(
+                Optional.ofNullable(this.unitCost).orElse(BigDecimal.ZERO)
+        );
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(
+                context.getRequestTime() != null
+                        ? context.getRequestTime()
+                        : Instant.now()
+        );
+    }
+
     // Gia tri chenh lech dung cho Dieu chinh
     BigDecimal adjustDiffAmount;
 

@@ -24,12 +24,12 @@ public class WmsTaskCustomRepo extends AbstractSqlProvider {
 
     @Override
     public StringBuilder getInsertSql() {
-        String values = StringUtils.generateSymbolByQuantity(13, "?");
+        String values = StringUtils.generateSymbolByQuantity(14, "?");
         return sql(("""
                 INSERT INTO {db_schema}.wms_task (
                     company_id, create_by, create_date, modified_date,
                     status, update_by, version,
-                    id, code, task_type, operator_id,
+                    id, code, task_type, org_id, operator_id,
                     state, description
                 ) VALUES (%s)
                 """).formatted(values));
@@ -40,7 +40,7 @@ public class WmsTaskCustomRepo extends AbstractSqlProvider {
         return sql("""
                 UPDATE {db_schema}.wms_task SET
                     update_by = ?, modified_date = ?, version = ?, status = ?,
-                    code = ?, task_type = ?, operator_id = ?,
+                    code = ?, task_type = ?, org_id = ?, operator_id = ?,
                     state = ?, description = ?
                 WHERE company_id = ? AND id = ?
                 """);
@@ -96,6 +96,7 @@ public class WmsTaskCustomRepo extends AbstractSqlProvider {
     private int setBusiness(PreparedStatement ps, int index, WmsTask row) throws SQLException {
         ps.setObject(index++, row.getCode());
         ps.setObject(index++, row.getTaskType());
+        ps.setObject(index++, row.getOrgId());
         ps.setObject(index++, row.getOperatorId());
         ps.setObject(index++, row.getState());
         ps.setObject(index++, row.getDescription());

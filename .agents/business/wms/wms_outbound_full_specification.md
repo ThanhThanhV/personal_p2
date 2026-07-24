@@ -2,11 +2,14 @@
 
 > Phạm vi: Yêu cầu xuất kho (`REQ-GI`), giữ tồn, phiếu xuất kho (`GI`), phân bổ lô, lấy hàng (`PICKING`) và ghi nhận xuất kho thực tế.
 >
-> Ngày chốt thiết kế: 23/07/2026.
+> Ngày cập nhật triển khai: 24/07/2026.
 >
-> **Phiên bản:** 1.0 - Full implementation-ready specification
+> **Phiên bản:** 1.1 - Phase 1–4 implementation specification
 > **Tài liệu cha:** `wms_master_specification.md`
 > **Mục tiêu:** đặc tả đủ nghiệp vụ, dữ liệu, API, state machine, transaction, locking, lỗi và kiểm thử để phiên làm việc tiếp theo có thể bắt đầu code ngay; đồng thời bảo đảm luồng GI trực tiếp hiện tại không bị thay đổi.
+>
+> Hướng dẫn payload/API thực tế: `wms_outbound_api_guide.md`. Checklist đóng gói:
+> `wms_phase1_4_handover.md`.
 
 ## 1. Kết luận kiến trúc
 

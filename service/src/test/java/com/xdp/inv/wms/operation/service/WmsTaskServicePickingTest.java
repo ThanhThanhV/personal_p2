@@ -21,6 +21,7 @@ import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
+import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -59,6 +60,7 @@ class WmsTaskServicePickingTest {
 
     @Mock private WmsTaskRepo taskRepo;
     @Mock private WmsTaskLineRepo taskLineRepo;
+    @Mock private WmsRequestHeaderRepo requestHeaderRepo;
     @Mock private InvHeaderRepo invHeaderRepo;
     @Mock private InvTransactionRepo invTransactionRepo;
     @Mock private LotTransactionRepo lotTransactionRepo;
@@ -83,6 +85,7 @@ class WmsTaskServicePickingTest {
         service = new WmsTaskService(
                 taskRepo,
                 taskLineRepo,
+                requestHeaderRepo,
                 invHeaderRepo,
                 invTransactionRepo,
                 lotTransactionRepo,

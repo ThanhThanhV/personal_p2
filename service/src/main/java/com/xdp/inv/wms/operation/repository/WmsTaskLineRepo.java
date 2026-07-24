@@ -20,9 +20,16 @@ public interface WmsTaskLineRepo extends BaseRepo<WmsTaskLine, Long> {
 
     List<WmsTaskLine> findByCompanyIdAndTaskId(Long cid, Long taskId);
 
+    Stream<WmsTaskLine> streamAllByCompanyIdAndTaskId(Long cid, Long taskId);
+
     List<WmsTaskLine> findByCompanyIdAndTaskIdIn(Long cid, Collection<Long> taskIds);
 
     List<WmsTaskLine> findByCompanyIdAndRefIdIn(Long cid, Collection<Long> refIds);
+
+    Stream<WmsTaskLine> streamAllByCompanyIdAndRefIdIn(
+            Long cid,
+            Collection<Long> refIds
+    );
 
     List<WmsTaskLine> findByCompanyIdAndRefHeaderCode(Long cid, String refHeaderCode);
 

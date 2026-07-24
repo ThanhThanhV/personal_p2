@@ -43,4 +43,27 @@ class WmsRequestFulfillmentTest {
                 fulfillment.getState()
         );
     }
+
+    @Test
+    void keepsApprovedVarianceAuditOnFulfillment() {
+        RequestContext context = RequestContext.of(1L, "approver");
+        WmsRequestFulfillment fulfillment = WmsRequestFulfillment.builder()
+                .claimedQuantity(BigDecimal.TEN)
+                .build();
+
+        fulfillment.approveVariance(
+                context,
+                BigDecimal.valueOf(12),
+                BigDecimal.valueOf(2),
+                "Khách tăng số lượng"
+        );
+
+        assertEquals(BigDecimal.valueOf(12), fulfillment.getClaimedQuantity());
+        assertEquals(BigDecimal.valueOf(2), fulfillment.getVarianceQuantity());
+        assertEquals(
+                ApplicationConstants.WmsOutboundDecisionState.APPROVED.getCode(),
+                fulfillment.getVarianceState()
+        );
+        assertEquals("approver", fulfillment.getVarianceApprovedBy());
+    }
 }

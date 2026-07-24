@@ -41,4 +41,20 @@ public class TenantWmsConfig {
     )
     String pickingLocationMode = ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode();
 
+    @Builder.Default
+    @Schema(description = "Cho phép GI xuất từng phần", defaultValue = "true")
+    boolean allowPartialIssue = true;
+
+    @Builder.Default
+    @Schema(description = "Cho phép đóng phần còn lại của REQ-GI", defaultValue = "true")
+    boolean allowPartialRequestClose = true;
+
+    @Builder.Default
+    @Schema(
+            description = "Chính sách xuất vượt yêu cầu",
+            allowableValues = {"STRICT", "ALLOW_WITH_APPROVAL"},
+            example = "STRICT"
+    )
+    String overIssuePolicy = ApplicationConstants.WmsOverIssuePolicy.STRICT.getCode();
+
 }

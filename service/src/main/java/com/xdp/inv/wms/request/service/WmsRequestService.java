@@ -693,10 +693,18 @@ public class WmsRequestService {
         List<String> lockKeys = new ArrayList<>();
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
         if (ApplicationConstants.WmsRequestType.REQ_GI.getCode().equalsIgnoreCase(snapshot.getType())) {
-            requestLineRepo.findByCompanyIdAndHeaderId(context.getCompanyId(), id).stream()
-                    .map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(context.getCompanyId(),
-                            line.getItemId(), line.getSiteId(), line.getWarehouseId(), line.getLocationId()))
-                    .distinct().forEach(lockKeys::add);
+            try (Stream<WmsRequestLine> stream = requestLineRepo
+                    .streamAllByCompanyIdAndHeaderId(context.getCompanyId(), id)) {
+                stream.map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
+                                context.getCompanyId(),
+                                line.getItemId(),
+                                line.getSiteId(),
+                                line.getWarehouseId(),
+                                line.getLocationId()
+                        ))
+                        .distinct()
+                        .forEach(lockKeys::add);
+            }
         }
         return redisLockService.executeMultiLock(lockKeys,
                 () -> transactionTemplate.execute(status -> startRequestLocked(context, id)), 2, 100L);

@@ -146,6 +146,43 @@ public class WmsRequestLine extends PersistableEntity<Long> {
         return fromDTO(context, headerCode, dto, true);
     }
 
+    /**
+     * Tạo dòng REQ-GI mới khi amendment được duyệt.
+     */
+    public static WmsRequestLine fromAmendment(
+            RequestContext context,
+            WmsRequestHeader header,
+            WmsOutboundAmendmentLine amendmentLine
+    ) {
+        Instant now = context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now();
+        String requester = context.getRequester() != null
+                ? context.getRequester()
+                : "system";
+
+        return WmsRequestLine.builder()
+                .isNew(true)
+                .companyId(context.getCompanyId())
+                .headerId(header.getId())
+                .headerCode(header.getCode())
+                .itemId(amendmentLine.getItemId())
+                .siteId(amendmentLine.getSiteId())
+                .warehouseId(amendmentLine.getWarehouseId())
+                .locationId(amendmentLine.getLocationId())
+                .lotId(amendmentLine.getLotId())
+                .reqQuantity(amendmentLine.getNewQuantity())
+                .executedQuantity(BigDecimal.ZERO)
+                .unit(amendmentLine.getUnit())
+                .description(amendmentLine.getDescription())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .createBy(requester)
+                .updateBy(requester)
+                .createDate(now)
+                .modifiedDate(now)
+                .build();
+    }
+
     private static WmsRequestLine fromDTO(
             RequestContext context,
             String headerCode,

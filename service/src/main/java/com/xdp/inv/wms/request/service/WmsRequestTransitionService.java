@@ -3,6 +3,7 @@ package com.xdp.inv.wms.request.service;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -16,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -111,16 +113,18 @@ public class WmsRequestTransitionService {
             return lockKeys;
         }
 
-        requestLineRepo.findByCompanyIdAndHeaderId(context.getCompanyId(), id).stream()
-                .map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
-                        context.getCompanyId(),
-                        line.getItemId(),
-                        line.getSiteId(),
-                        line.getWarehouseId(),
-                        line.getLocationId()
-                ))
-                .distinct()
-                .forEach(lockKeys::add);
+        try (Stream<WmsRequestLine> stream = requestLineRepo
+                .streamAllByCompanyIdAndHeaderId(context.getCompanyId(), id)) {
+            stream.map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
+                            context.getCompanyId(),
+                            line.getItemId(),
+                            line.getSiteId(),
+                            line.getWarehouseId(),
+                            line.getLocationId()
+                    ))
+                    .distinct()
+                    .forEach(lockKeys::add);
+        }
         return lockKeys;
     }
 }

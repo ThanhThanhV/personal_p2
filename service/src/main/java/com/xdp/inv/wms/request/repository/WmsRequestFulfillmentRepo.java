@@ -5,11 +5,17 @@ import com.xdp.lib.repo.BaseRepo;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
 public interface WmsRequestFulfillmentRepo extends BaseRepo<WmsRequestFulfillment, Long> {
+
+    Optional<WmsRequestFulfillment> findByCompanyIdAndId(
+            Long companyId,
+            Long id
+    );
 
     Stream<WmsRequestFulfillment> streamAllByCompanyIdAndInvHeaderId(
             Long companyId, Long invHeaderId);

@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.stream.Collectors;
 
 /**
@@ -69,8 +70,14 @@ public class UpdatePlanningStep implements GRPipelineStep {
                 .collect(Collectors.toSet());
         if (headerIds.isEmpty()) return;
 
-        List<WmsRequestLine> allHeaderLines = requestLineRepo.findAllByCompanyIdAndHeaderIdIn(
-                context.getRequestContext().getCompanyId(), headerIds);
+        List<WmsRequestLine> allHeaderLines;
+        try (Stream<WmsRequestLine> stream = requestLineRepo
+                .streamAllByCompanyIdAndHeaderIdIn(
+                        context.getRequestContext().getCompanyId(),
+                        headerIds
+                )) {
+            allHeaderLines = stream.toList();
+        }
         Map<Long, List<WmsRequestLine>> linesByHeaderId = allHeaderLines.stream()
                 .collect(Collectors.groupingBy(WmsRequestLine::getHeaderId));
         Set<Long> completedHeaderIds = headerIds.stream()
@@ -85,10 +92,21 @@ public class UpdatePlanningStep implements GRPipelineStep {
                 ? context.getRequestContext().getRequestTime() : Instant.now();
         String updater = context.getRequestContext().getRequester() != null
                 ? context.getRequestContext().getRequester() : "system";
-        List<WmsRequestHeader> completedHeaders = requestHeaderRepo.findAllByCompanyIdAndIdIn(context.getRequestContext().getCompanyId(), completedHeaderIds).stream()
-                .filter(header -> ApplicationConstants.WmsRequestType.REQ_GR.getCode().equalsIgnoreCase(header.getType()))
-                .filter(header -> !ApplicationConstants.WmsRequestState.COMPLETED.getCode().equals(header.getState()))
-                .toList();
+        List<WmsRequestHeader> completedHeaders;
+        try (Stream<WmsRequestHeader> stream = requestHeaderRepo
+                .streamAllByCompanyIdAndIdIn(
+                        context.getRequestContext().getCompanyId(),
+                        completedHeaderIds
+                )) {
+            completedHeaders = stream
+                    .filter(header -> ApplicationConstants.WmsRequestType.REQ_GR
+                            .getCode()
+                            .equalsIgnoreCase(header.getType()))
+                    .filter(header -> !ApplicationConstants.WmsRequestState.COMPLETED
+                            .getCode()
+                            .equals(header.getState()))
+                    .toList();
+        }
         for (WmsRequestHeader header : completedHeaders) {
             header.setState(ApplicationConstants.WmsRequestState.COMPLETED.getCode());
             header.setUpdateBy(updater);

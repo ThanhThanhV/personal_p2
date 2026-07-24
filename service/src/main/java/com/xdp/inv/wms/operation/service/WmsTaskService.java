@@ -14,6 +14,8 @@ import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
+import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -46,6 +48,7 @@ public class WmsTaskService {
 
     private final WmsTaskRepo taskRepo;
     private final WmsTaskLineRepo taskLineRepo;
+    private final WmsRequestHeaderRepo requestHeaderRepo;
 
     // Layer 1 components & Master Data Repositories
     private final InvHeaderRepo invHeaderRepo;
@@ -135,7 +138,15 @@ public class WmsTaskService {
         String updater = context.getRequester() != null ? context.getRequester() : "system";
 
         if (headerDTO != null) {
-            if (headerDTO.getOperatorId() != null) task.setOperatorId(headerDTO.getOperatorId());
+            if (headerDTO.getOrgId() != null) {
+                task.setOrgId(headerDTO.getOrgId());
+            }
+            if (headerDTO.getOperatorId() != null) {
+                task.setOperatorId(headerDTO.getOperatorId());
+            }
+            if (headerDTO.getDescription() != null) {
+                task.setDescription(headerDTO.getDescription());
+            }
         }
         task.setUpdateBy(updater);
         task.setModifiedDate(now);
@@ -183,7 +194,9 @@ public class WmsTaskService {
                     if (dto.getUnit() != null) dtl.setUnit(dto.getUnit());
                     if (dto.getRefType() != null) dtl.setRefType(dto.getRefType());
                     if (dto.getRefHeaderCode() != null) dtl.setRefHeaderCode(dto.getRefHeaderCode());
+                    if (dto.getRefLineId() != null) dtl.setRefLineId(dto.getRefLineId());
                     if (dto.getRefId() != null) dtl.setRefId(dto.getRefId());
+                    if (dto.getDescription() != null) dtl.setDescription(dto.getDescription());
                     dtl.setUpdateBy(updater);
                     dtl.setModifiedDate(now);
                 }
@@ -321,7 +334,14 @@ public class WmsTaskService {
         }
 
         String taskCode = ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + grCode;
-        WmsTask task = WmsTask.of(context, taskCode, ApplicationConstants.WmsTaskType.PUT_AWAY);
+        SourceTaskMetadata metadata = resolveSourceTaskMetadata(context, grHeader);
+        WmsTask task = WmsTask.of(
+                context,
+                taskCode,
+                ApplicationConstants.WmsTaskType.PUT_AWAY,
+                metadata.orgId(),
+                metadata.description()
+        );
         WmsTask savedTask = taskRepo.save(task);
 
         List<WmsTaskLine> details = grTransactions.stream()
@@ -371,7 +391,14 @@ public class WmsTaskService {
         Warehouse wh = warehouseId != null ? warehouseRepo.findById(warehouseId).orElse(null) : null;
         Long siteId = wh != null ? wh.getSiteId() : null;
 
-        WmsTask task = WmsTask.of(context, taskCode, ApplicationConstants.WmsTaskType.PICKING);
+        SourceTaskMetadata metadata = resolveSourceTaskMetadata(context, giHeader);
+        WmsTask task = WmsTask.of(
+                context,
+                taskCode,
+                ApplicationConstants.WmsTaskType.PICKING,
+                metadata.orgId(),
+                metadata.description()
+        );
         WmsTask savedTask = taskRepo.save(task);
 
         List<WmsTaskLine> details = giTransactions.stream()
@@ -411,7 +438,14 @@ public class WmsTaskService {
         Warehouse wh = warehouseId != null ? warehouseRepo.findById(warehouseId).orElse(null) : null;
         Long siteId = wh != null ? wh.getSiteId() : null;
 
-        WmsTask task = WmsTask.of(context, taskCode, ApplicationConstants.WmsTaskType.TRANSFER);
+        SourceTaskMetadata metadata = resolveSourceTaskMetadata(context, trnHeader);
+        WmsTask task = WmsTask.of(
+                context,
+                taskCode,
+                ApplicationConstants.WmsTaskType.TRANSFER,
+                metadata.orgId(),
+                metadata.description()
+        );
         WmsTask savedTask = taskRepo.save(task);
 
         List<WmsTaskLine> details = transactions.stream()
@@ -1371,6 +1405,36 @@ public class WmsTaskService {
                 });
     }
 
+    /**
+     * Lấy bộ phận từ REQ-GR/REQ-GI nguồn và ưu tiên mô tả của chứng từ GR/GI.
+     */
+    private SourceTaskMetadata resolveSourceTaskMetadata(
+            RequestContext context,
+            InvHeader sourceHeader
+    ) {
+        String sourceDescription = sourceHeader.getDescription();
+        if (!sourceHeader.isWmsRequestSource()
+                || sourceHeader.getRefCode() == null
+                || sourceHeader.getRefCode().isBlank()) {
+            return new SourceTaskMetadata(null, sourceDescription);
+        }
+
+        WmsRequestHeader requestHeader = requestHeaderRepo.findByCompanyIdAndCode(
+                        context.getCompanyId(),
+                        sourceHeader.getRefCode()
+                )
+                .orElse(null);
+        if (requestHeader == null) {
+            return new SourceTaskMetadata(null, sourceDescription);
+        }
+
+        String description = sourceDescription != null
+                && !sourceDescription.isBlank()
+                ? sourceDescription
+                : requestHeader.getDescription();
+        return new SourceTaskMetadata(requestHeader.getOrgId(), description);
+    }
+
     private void validateLocationIsLeaf(RequestContext context, String locationCode) {
         if (locationCode == null || locationCode.isBlank()) return;
 
@@ -1401,5 +1465,8 @@ public class WmsTaskService {
         if (location.getIsLeaf() != null && !location.getIsLeaf()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
         }
+    }
+
+    private record SourceTaskMetadata(Long orgId, String description) {
     }
 }

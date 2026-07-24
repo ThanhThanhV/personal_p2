@@ -47,6 +47,13 @@ public class WmsTask extends PersistableEntity<Long> {
     @Column(nullable = false, length = 20)
     String taskType; // PUT_AWAY, PICKING, TRANSFER
 
+    /**
+     * Bộ phận chịu trách nhiệm thực hiện tác vụ.
+     *
+     * <p>Để nullable nhằm tương thích các task đã phát sinh trước khi bổ sung org.</p>
+     */
+    Long orgId;
+
     @Column(length = 50)
     String operatorId;
 
@@ -76,8 +83,10 @@ public class WmsTask extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .code(taskCode)
                 .taskType(taskType)
+                .orgId(dto.getOrgId())
                 .operatorId(dto.getOperatorId())
                 .state(ApplicationConstants.WmsTaskState.NEW.getCode())
+                .description(dto.getDescription())
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)
                 .updateBy(creator)
@@ -89,6 +98,31 @@ public class WmsTask extends PersistableEntity<Long> {
     }
 
     public static WmsTask of(RequestContext context, String taskCode, ApplicationConstants.WmsTaskType taskType) {
+        return of(context, taskCode, taskType, null);
+    }
+
+    /**
+     * Tạo task tự động từ chứng từ kho và giữ lại mô tả nguồn để người vận hành đọc.
+     */
+    public static WmsTask of(
+            RequestContext context,
+            String taskCode,
+            ApplicationConstants.WmsTaskType taskType,
+            String description
+    ) {
+        return of(context, taskCode, taskType, null, description);
+    }
+
+    /**
+     * Tạo task tự động và mang theo bộ phận từ yêu cầu WMS nguồn nếu có.
+     */
+    public static WmsTask of(
+            RequestContext context,
+            String taskCode,
+            ApplicationConstants.WmsTaskType taskType,
+            Long orgId,
+            String description
+    ) {
         Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
         String creator = context.getRequester() != null ? context.getRequester() : "system";
         Long id = SnowflakeId.getInstance().nextId();
@@ -98,7 +132,9 @@ public class WmsTask extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .code(taskCode)
                 .taskType(taskType.getCode())
+                .orgId(orgId)
                 .state(ApplicationConstants.WmsTaskState.NEW.getCode())
+                .description(description)
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)
                 .updateBy(creator)
@@ -125,8 +161,10 @@ public class WmsTask extends PersistableEntity<Long> {
         String updater = context.getRequester() != null ? context.getRequester() : "system";
 
         if (dto.getTaskType() != null) this.taskType = dto.getTaskType();
+        if (dto.getOrgId() != null) this.orgId = dto.getOrgId();
         if (dto.getOperatorId() != null) this.operatorId = dto.getOperatorId();
         if (dto.getState() != null) this.state = dto.getState();
+        if (dto.getDescription() != null) this.description = dto.getDescription();
         if (dto.getStatus() != null) this.setStatus(dto.getStatus());
         this.setUpdateBy(updater);
         this.setModifiedDate(now);
@@ -138,8 +176,10 @@ public class WmsTask extends PersistableEntity<Long> {
                 .companyId(this.getCompanyId())
                 .code(this.getCode())
                 .taskType(this.getTaskType())
+                .orgId(this.getOrgId())
                 .operatorId(this.getOperatorId())
                 .state(this.getState())
+                .description(this.getDescription())
                 .status(this.getStatus())
                 .createBy(this.getCreateBy())
                 .createDate(this.getCreateDate())
