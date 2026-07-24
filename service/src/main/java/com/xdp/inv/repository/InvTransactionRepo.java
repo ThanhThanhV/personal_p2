@@ -48,6 +48,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     List<InvTransaction> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
+    Stream<InvTransaction> streamAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
+
     List<InvTransaction> findByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
 
     @Query("SELECT trans FROM InvTransaction trans JOIN Item item ON item.id = trans.itemId WHERE trans.companyId = :cid AND item.code = :itemCode")

@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.outbound.model;
+package com.xdp.inv.wms.request.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.model.InvHeader;
@@ -25,6 +25,13 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 
+/**
+ * Bảng liên kết vòng đời thực hiện một dòng yêu cầu xuất kho.
+ *
+ * <p>Mỗi bản ghi cho biết một phần số lượng của REQ-GI đã được phiếu GI nào nhận,
+ * đã lấy hàng bao nhiêu và cuối cùng đã xuất kho bao nhiêu. Bảng này phục vụ đối
+ * soát requested/claimed/picked/issued; không phải bảng giữ tồn kho.</p>
+ */
 @Entity
 @Getter
 @Setter

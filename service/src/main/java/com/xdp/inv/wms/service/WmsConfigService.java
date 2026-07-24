@@ -1,4 +1,4 @@
-package com.xdp.inv.service;
+package com.xdp.inv.wms.service;
 
 import com.xdp.inv.model.Config;
 import com.xdp.inv.repository.ConfigRepo;
@@ -85,12 +85,20 @@ public class WmsConfigService {
                     ApplicationConstants.ValidationCode.wms_config_validate_invalid_put_away_creation_mode,
                     dto.getPickingCreationMode());
         }
+        ApplicationConstants.PickingLocationMode pickingLocationMode =
+                ApplicationConstants.PickingLocationMode.fromCode(dto.getPickingLocationMode());
+        if (pickingLocationMode == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_config_validate_invalid_picking_location_mode,
+                    dto.getPickingLocationMode());
+        }
         Map<String, Object> configMap = new LinkedHashMap<>();
         configMap.put("enableRequestPlanning", dto.isEnableRequestPlanning());
         configMap.put("enableAllocation", dto.isEnableAllocation());
         configMap.put("enableWarehouseLogistics", dto.isEnableWarehouseLogistics());
         configMap.put("putAwayCreationMode", putAwayCreationMode.getCode());
         configMap.put("pickingCreationMode", pickingCreationMode.getCode());
+        configMap.put("pickingLocationMode", pickingLocationMode.getCode());
 
         Config existing = configRepo
                 .findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
@@ -127,6 +135,7 @@ public class WmsConfigService {
                 .enableWarehouseLogistics(dto.isEnableWarehouseLogistics())
                 .putAwayCreationMode(putAwayCreationMode.getCode())
                 .pickingCreationMode(pickingCreationMode.getCode())
+                .pickingLocationMode(pickingLocationMode.getCode())
                 .build();
 
         try {
@@ -162,6 +171,13 @@ public class WmsConfigService {
         if (pickingCreationMode == null) {
             pickingCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE;
         }
+        ApplicationConstants.PickingLocationMode pickingLocationMode =
+                ApplicationConstants.PickingLocationMode.fromCode(
+                        configMap.get("pickingLocationMode") != null
+                                ? configMap.get("pickingLocationMode").toString() : null);
+        if (pickingLocationMode == null) {
+            pickingLocationMode = ApplicationConstants.PickingLocationMode.CONFIRM_ONLY;
+        }
 
         return TenantWmsConfig.builder()
                 .companyId(companyId)
@@ -170,6 +186,7 @@ public class WmsConfigService {
                 .enableWarehouseLogistics(enableWarehouseLogistics)
                 .putAwayCreationMode(putAwayCreationMode.getCode())
                 .pickingCreationMode(pickingCreationMode.getCode())
+                .pickingLocationMode(pickingLocationMode.getCode())
                 .build();
     }
 
@@ -188,6 +205,7 @@ public class WmsConfigService {
                 .enableWarehouseLogistics(false)
                 .putAwayCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
                 .pickingCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
+                .pickingLocationMode(ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode())
                 .build();
     }
 }

@@ -15,6 +15,14 @@ import java.util.Set;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequest {
 
+    /** Tạo payload chi tiết yêu cầu kho từ header và danh sách dòng đã ánh xạ. */
+    public static WmsRequest of(WmsRequestHeaderDTO header, List<WmsRequestLineDTO> lines) {
+        return WmsRequest.builder()
+                .header(header)
+                .lines(lines)
+                .build();
+    }
+
     @Schema(description = "Planning request header details")
     WmsRequestHeaderDTO header;
 

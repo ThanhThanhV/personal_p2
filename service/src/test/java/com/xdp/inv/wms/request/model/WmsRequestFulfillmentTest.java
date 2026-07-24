@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.outbound.model;
+package com.xdp.inv.wms.request.model;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -16,24 +16,11 @@ class WmsRequestFulfillmentTest {
     @Test
     void createsClaimLinkBetweenRequestAndGiAllocation() {
         RequestContext context = RequestContext.of(1L, "tester");
-
         ItemWarehouseAllocation parent = ItemWarehouseAllocation.builder()
-                .id(100L)
-                .headerId(200L)
-                .transactionId(300L)
-                .build();
-
-        ItemWarehouseAllocation child = ItemWarehouseAllocation.builder()
-                .id(400L)
-                .build();
-
-        InvHeader giHeader = InvHeader.builder()
-                .id(500L)
-                .build();
-
-        InvTransaction giTransaction = InvTransaction.builder()
-                .id(600L)
-                .build();
+                .id(100L).headerId(200L).transactionId(300L).build();
+        ItemWarehouseAllocation child = ItemWarehouseAllocation.builder().id(400L).build();
+        InvHeader giHeader = InvHeader.builder().id(500L).build();
+        InvTransaction giTransaction = InvTransaction.builder().id(600L).build();
 
         WmsRequestFulfillment fulfillment = WmsRequestFulfillment.claimed(
                 context,

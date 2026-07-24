@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.request.dto;
 
+import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -12,6 +13,48 @@ import lombok.experimental.FieldDefaults;
 @Schema(description = "Thông tin header tham chiếu WMS dùng cho màn hình chọn yêu cầu nhập/xuất kho")
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestHeaderRefDTO {
+
+    /** Tạo header tham chiếu cho REQ-GR còn số lượng có thể nhập kho. */
+    public static WmsRequestHeaderRefDTO inbound(
+            WmsRequestHeader header,
+            int availableLineCount,
+            double availableQuantity
+    ) {
+        return base(header)
+                .availableLineCount(availableLineCount)
+                .availableQuantity(availableQuantity)
+                .build();
+    }
+
+    /** Tạo header tham chiếu cho REQ-GI kèm số liệu claim và xuất kho. */
+    public static WmsRequestHeaderRefDTO outbound(
+            WmsRequestHeader header,
+            int availableLineCount,
+            double requestedQuantity,
+            double claimedQuantity,
+            double issuedQuantity,
+            double remainingToClaim
+    ) {
+        return base(header)
+                .availableLineCount(availableLineCount)
+                .availableQuantity(remainingToClaim)
+                .requestedQuantity(requestedQuantity)
+                .claimedQuantity(claimedQuantity)
+                .issuedQuantity(issuedQuantity)
+                .remainingToClaim(remainingToClaim)
+                .build();
+    }
+
+    private static WmsRequestHeaderRefDTOBuilder base(WmsRequestHeader header) {
+        return WmsRequestHeaderRefDTO.builder()
+                .id(header.getId())
+                .code(header.getCode())
+                .type(header.getType())
+                .mode(header.getMode())
+                .name(header.getDescription())
+                .status(header.getStatus())
+                .state(header.getState());
+    }
 
     @Schema(description = "Document ID", example = "1002390020")
     Long id;

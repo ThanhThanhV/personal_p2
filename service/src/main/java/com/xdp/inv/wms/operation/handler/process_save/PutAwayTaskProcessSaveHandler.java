@@ -11,7 +11,6 @@ import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +18,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -248,27 +246,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     private void createLocationTransferVoucher(RequestContext context, WmsTask task, List<WmsTaskLine> completedDetails) {
         if (org.springframework.util.CollectionUtils.isEmpty(completedDetails)) return;
 
-        Instant now = Instant.now();
-        String creator = context.getRequester() != null ? context.getRequester() : "system";
-        Long transferHeaderId = SnowflakeId.getInstance().nextId();
-        String trnCode = "TRN-" + task.getCode() + "-" + transferHeaderId;
-        String trnType = ApplicationConstants.TransactionType.TRN.name();
-
-        InvHeader header = InvHeader.builder()
-                .id(transferHeaderId)
-                .companyId(context.getCompanyId())
-                .code(trnCode)
-                .transaction(trnType)
-                .transType(trnType)
-                .documentDate(now)
-                .transDate(now)
-                .status(ApplicationConstants.STATUS_NEW)
-                .createBy(creator)
-                .updateBy(creator)
-                .createDate(now)
-                .modifiedDate(now)
-                //.version(0L)
-                .build();
+        InvHeader header = InvHeader.locationTransfer(context, task.getCode());
 
         invHeaderRepo.save(header);
 
@@ -296,69 +274,37 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             Long siteId = dtl.getSiteId() != null ? dtl.getSiteId() : 0L;
             Long whId = dtl.getWarehouseId() != null ? dtl.getWarehouseId() : 0L;
 
-            InvTransaction tx = InvTransaction.builder()
-                    .id(SnowflakeId.getInstance().nextId())
-                    .companyId(context.getCompanyId())
-                    .invHeaderId(header.getId())
-                    .itemId(itemId)
-                    .siteId(siteId)
-                    .warehouseId(whId)
-                    .locationId(srcLoc != null ? srcLoc.getId() : null)
-                    .quantity(dtl.getExecutedQuantity())
-                    .unit(dtl.getUnit() != null ? dtl.getUnit() : "KG")
-                    .lotId(lotId)
-                    .createBy(creator)
-                    .updateBy(creator)
-                    .createDate(now)
-                    .modifiedDate(now)
-                    //.version(0L)
-                    .build();
+            InvTransaction tx = InvTransaction.locationTransfer(
+                    context,
+                    header,
+                    itemId,
+                    siteId,
+                    whId,
+                    srcLoc != null ? srcLoc.getId() : null,
+                    lotId,
+                    dtl.getExecutedQuantity(),
+                    dtl.getUnit() != null ? dtl.getUnit() : "KG"
+            );
 
             transactions.add(tx);
 
-            LotTransaction srcLotTx = LotTransaction.builder()
-                    .id(SnowflakeId.getInstance().nextId())
-                    .companyId(context.getCompanyId())
-                    .invHeaderId(header.getId())
-                    .invTransactionId(tx.getId())
-                    .itemId(itemId)
-                    .siteId(siteId)
-                    .warehouseId(whId)
-                    .locationId(srcLoc != null ? srcLoc.getId() : null)
-                    .lotId(lotId)
-                    .refType(ApplicationConstants.RefTypeLot.SOURCE.key())
-                    .quantity(dtl.getExecutedQuantity())
-                    .unit(dtl.getUnit() != null ? dtl.getUnit() : "KG")
-                    .action(ApplicationConstants.LotAction.TRANSFER.name())
-                    .status(ApplicationConstants.STATUS_NEW)
-                    .createBy(creator)
-                    .updateBy(creator)
-                    .createDate(now)
-                    .modifiedDate(now)
-                    //.version(0L)
-                    .build();
+            LotTransaction srcLotTx = LotTransaction.locationTransfer(
+                    context,
+                    header,
+                    tx,
+                    srcLoc != null ? srcLoc.getId() : null,
+                    lotId,
+                    ApplicationConstants.RefTypeLot.SOURCE.key()
+            );
 
-            LotTransaction tgtLotTx = LotTransaction.builder()
-                    .id(SnowflakeId.getInstance().nextId())
-                    .companyId(context.getCompanyId())
-                    .invHeaderId(header.getId())
-                    .invTransactionId(tx.getId())
-                    .itemId(itemId)
-                    .siteId(siteId)
-                    .warehouseId(whId)
-                    .locationId(tgtLoc != null ? tgtLoc.getId() : null)
-                    .lotId(lotId)
-                    .refType(ApplicationConstants.RefTypeLot.TARGET.key())
-                    .quantity(dtl.getExecutedQuantity())
-                    .unit(dtl.getUnit() != null ? dtl.getUnit() : "KG")
-                    .action(ApplicationConstants.LotAction.TRANSFER.name())
-                    .status(ApplicationConstants.STATUS_NEW)
-                    .createBy(creator)
-                    .updateBy(creator)
-                    .createDate(now)
-                    .modifiedDate(now)
-                    //.version(0L)
-                    .build();
+            LotTransaction tgtLotTx = LotTransaction.locationTransfer(
+                    context,
+                    header,
+                    tx,
+                    tgtLoc != null ? tgtLoc.getId() : null,
+                    lotId,
+                    ApplicationConstants.RefTypeLot.TARGET.key()
+            );
 
             lotTransactions.add(srcLotTx);
             lotTransactions.add(tgtLotTx);

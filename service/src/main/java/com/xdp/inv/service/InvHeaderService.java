@@ -26,6 +26,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.pipeline.WmsPipelineContext;
 import com.xdp.inv.wms.pipeline.steps.ValidateRequestStep;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -870,6 +871,11 @@ public class InvHeaderService {
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
             if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
                 if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(entity.getRequestSourceType())) {
+                    getWmsTaskService().cancelPickingForGi(
+                            context,
+                            entity.getId(),
+                            entity.getCode()
+                    );
                     getItemWarehouseAllocationService().cancelRequestGI(context, entity.getId());
                 } else {
                     getItemWarehouseAllocationService().cancelAllocation(context, entity.getId());
@@ -983,6 +989,7 @@ public class InvHeaderService {
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
                 if (TransactionType.GI.getValue().equals(transaction)
                         && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(headerDTO.getRequestSourceType())) {
+                    getWmsTaskService().dispatchPickingForGi(context, id, code);
                     getItemWarehouseAllocationService().completeRequestGI(context, id);
                 }
             }
@@ -993,6 +1000,9 @@ public class InvHeaderService {
             logSyncData.setMessageError(e.getMessage());
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
+            throw e instanceof RuntimeException runtimeException
+                    ? runtimeException
+                    : new IllegalStateException(e);
         } finally {
             Instant end = Instant.now();
 

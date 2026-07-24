@@ -17,6 +17,12 @@ import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import java.time.Instant;
 import java.util.List;
 
+/**
+ * Bảng đầu tác vụ vận hành kho.
+ *
+ * <p>Đại diện một công việc vật lý được giao cho nhân viên kho như cất hàng,
+ * lấy hàng hoặc điều chuyển vị trí; theo dõi người thực hiện và trạng thái task.</p>
+ */
 @Entity
 @Getter
 @Setter
@@ -100,6 +106,16 @@ public class WmsTask extends PersistableEntity<Long> {
                 .modifiedDate(now)
                 //.version(0L)
                 .isNew(true)
+                .build();
+    }
+
+    /** Tạo task tham chiếu chỉ dùng để ghi lịch sử movement, không lưu xuống bảng task. */
+    public static WmsTask movementReference(Long companyId, String code) {
+        return WmsTask.builder()
+                .id(0L)
+                .companyId(companyId)
+                .code(code)
+                .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
                 .build();
     }
 

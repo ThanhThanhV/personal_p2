@@ -1,8 +1,10 @@
-package com.xdp.inv.service;
+package com.xdp.inv.wms.service;
 
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.model.*;

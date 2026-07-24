@@ -1,6 +1,6 @@
 package com.xdp.inv.wms.pipeline.steps;
 
-import com.xdp.inv.service.WmsConfigService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.pipeline.GRPipelineStep;
 import com.xdp.inv.wms.pipeline.WmsPipelineContext;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;

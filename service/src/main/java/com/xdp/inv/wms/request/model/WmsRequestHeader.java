@@ -17,6 +17,12 @@ import java.time.Instant;
  * Entity đại diện cho Header của Yêu cầu Kho WMS (Layer 3 - Request Planning Layer).
  * Áp dụng cho các loại: REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ.
  */
+/**
+ * Bảng đầu phiếu yêu cầu kho WMS.
+ *
+ * <p>Lưu thông tin chung của REQ-GR, REQ-GI, REQ-TRN và REQ-ADJ. Đây là lớp
+ * kế hoạch/phê duyệt nhu cầu; bản thân bảng không làm tăng hoặc giảm tồn kho.</p>
+ */
 @Entity
 @Getter
 @Setter

@@ -7,8 +7,8 @@ import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
-import com.xdp.inv.wms.outbound.model.WmsRequestFulfillment;
-import com.xdp.inv.wms.outbound.repository.WmsRequestFulfillmentRepo;
+import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
+import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
@@ -378,8 +378,8 @@ public class ItemWarehouseAllocationService {
 
     @Transactional
     public void cancelRequestGI(RequestContext context, Long headerId) {
-        List<WmsRequestFulfillment> links = fulfillmentRepo.findAllByCompanyIdAndInvHeaderId(
-                context.getCompanyId(),
+        List<WmsRequestFulfillment> links = loadFulfillmentsByInvHeader(
+                context,
                 headerId
         );
 
@@ -441,8 +441,10 @@ public class ItemWarehouseAllocationService {
 
     @Transactional
     public void completeRequestGI(RequestContext context, Long headerId) {
-        List<WmsRequestFulfillment> currentLinks = fulfillmentRepo
-                .findAllByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId);
+        List<WmsRequestFulfillment> currentLinks = loadFulfillmentsByInvHeader(
+                context,
+                headerId
+        );
 
         if (currentLinks.isEmpty()) {
             return;
@@ -661,6 +663,19 @@ public class ItemWarehouseAllocationService {
                 ApplicationConstants.WmsFulfillmentState.PICKED.name(),
                 ApplicationConstants.WmsFulfillmentState.ISSUED.name()
         ).contains(fulfillment.getState());
+    }
+
+    private List<WmsRequestFulfillment> loadFulfillmentsByInvHeader(
+            RequestContext context,
+            Long headerId
+    ) {
+        try (Stream<WmsRequestFulfillment> stream = fulfillmentRepo
+                .streamAllByCompanyIdAndInvHeaderId(
+                        context.getCompanyId(),
+                        headerId
+                )) {
+            return stream.toList();
+        }
     }
 
     private boolean isCancellableFulfillment(WmsRequestFulfillment fulfillment) {

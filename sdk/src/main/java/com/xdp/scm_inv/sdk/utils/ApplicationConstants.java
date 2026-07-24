@@ -1358,6 +1358,9 @@ public class ApplicationConstants extends Constants {
         wms_task_line_validate_not_equals_from_location_id("11329", "wms_task_line.validate.not_equals.from_location_id", "wms_task_line.validate.not_equals.from_location_id"),
         wms_task_line_validate_not_equals_ref_type("11330", "wms_task_line.validate.not_equals.ref_type", "wms_task_line.validate.not_equals.ref_type"),
         wms_config_validate_invalid_put_away_creation_mode("11331", "wms_config.validate.invalid.put_away_creation_mode", "wms_config.validate.invalid.put_away_creation_mode"),
+        wms_picking_validate_required_idempotency_key("11332", "wms_picking.validate.required.idempotency_key", "wms_picking.validate.required.idempotency_key"),
+        wms_picking_validate_duplicate_idempotency_key("11333", "wms_picking.validate.duplicate.idempotency_key", "wms_picking.validate.duplicate.idempotency_key"),
+        wms_config_validate_invalid_picking_location_mode("11334", "wms_config.validate.invalid.picking_location_mode", "wms_config.validate.invalid.picking_location_mode"),
         wms_request_validate_not_blank_header("11400", "wms_request.validate.not_blank.header", "wms_request.validate.not_blank.header"),
         wms_request_validate_not_blank_lines("11401", "wms_request.validate.not_blank.lines", "wms_request.validate.not_blank.lines"),
         wms_request_validate_not_found_data("11402", "wms_request.validate.not_found.data", "wms_request.validate.not_found.data"),
@@ -1725,6 +1728,27 @@ public class ApplicationConstants extends Constants {
             if (code == null || code.isBlank()) return AUTO_CREATE;
             for (PutAwayCreationMode mode : values()) {
                 if (mode.code.equalsIgnoreCase(code) || mode.name().equalsIgnoreCase(code)) return mode;
+            }
+            return null;
+        }
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum PickingLocationMode {
+        CONFIRM_ONLY("CONFIRM_ONLY"),
+        MOVE_TO_STAGING("MOVE_TO_STAGING");
+
+        private final String code;
+
+        public static PickingLocationMode fromCode(String code) {
+            if (code == null || code.isBlank()) {
+                return CONFIRM_ONLY;
+            }
+            for (PickingLocationMode mode : values()) {
+                if (mode.code.equalsIgnoreCase(code) || mode.name().equalsIgnoreCase(code)) {
+                    return mode;
+                }
             }
             return null;
         }

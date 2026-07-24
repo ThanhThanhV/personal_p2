@@ -5,12 +5,12 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.model.ItemWarehouseAllocation;
-import com.xdp.inv.wms.outbound.model.WmsRequestFulfillment;
-import com.xdp.inv.wms.outbound.repository.WmsRequestFulfillmentRepo;
+import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
+import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.custom.WmsRequestLineCustomRepo;
 import com.xdp.inv.service.RedisLockService;
-import com.xdp.inv.service.WmsConfigService;
-import com.xdp.inv.service.WmsEnrichmentService;
+import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
@@ -193,26 +193,14 @@ public class WmsRequestService {
             WarehouseLocationDTO loc = line.getLocationId() != null ? locationMap.get(line.getLocationId()) : null;
             LotMaster lot = line.getLotId() != null ? lotMap.get(line.getLotId()) : null;
 
-            WmsRequestLineDTO dto = WmsRequestLineDTO.builder()
-                    .id(line.getId())
-                    .headerId(requestHeader.getId())
-                    .companyId(line.getCompanyId())
-                    .requestCode(line.getRequestCode())
-                    .itemCode(item != null ? item.getCode() : null)
-                    .reqQuantity(line.getReqQuantity() != null ? line.getReqQuantity().doubleValue() : null)
-                    .executedQuantity(line.getExecutedQuantity() != null ? line.getExecutedQuantity().doubleValue() : null)
-                    .unit(line.getUnit())
-                    .warehouseCode(wh != null ? wh.getCode() : null)
-                    .locationCode(loc != null ? loc.getCode() : null)
-                    .lotCode(lot != null ? lot.getCode() : null)
-                    .status(line.getStatus())
-                    .createBy(line.getCreateBy())
-                    .updateBy(line.getUpdateBy())
-                    .createDate(line.getCreateDate())
-                    .modifiedDate(line.getModifiedDate())
-                    .version(line.getVersion())
-                    .isNew(true)
-                    .build();
+            WmsRequestLineDTO dto = WmsRequestLineDTO.forBatchSave(
+                    line,
+                    requestHeader.getId(),
+                    item,
+                    wh,
+                    loc,
+                    lot
+            );
             requestLineDTOs.add(dto);
         }
 
@@ -546,7 +534,7 @@ public class WmsRequestService {
     private WmsRequest buildDetailDTO(RequestContext context, WmsRequestHeader header, List<WmsRequestLine> lines) {
         WmsRequestHeaderDTO headerDTO = mapHeaderToDTO(context, header);
         if (CollectionUtils.isEmpty(lines)) {
-            return WmsRequest.builder().header(headerDTO).lines(Collections.emptyList()).build();
+            return WmsRequest.of(headerDTO, Collections.emptyList());
         }
 
         Set<Long> itemIds = lines.stream().map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -567,10 +555,7 @@ public class WmsRequestService {
             lineDTOs.add(mapLineToDTOWithBatchMaps(line, i + 1, itemMap, siteMap, whMap, locMap, lotMap));
         }
 
-        return WmsRequest.builder()
-                .header(headerDTO)
-                .lines(lineDTOs)
-                .build();
+        return WmsRequest.of(headerDTO, lineDTOs);
     }
 
     private WmsRequestHeaderDTO mapHeaderToDTO(RequestContext context, WmsRequestHeader entity) {
@@ -606,40 +591,29 @@ public class WmsRequestService {
         WarehouseLocationDTO toLoc = entity.getToLocationId() != null ? locMap.get(entity.getToLocationId()) : null;
         LotMaster lot = entity.getLotId() != null ? lotMap.get(entity.getLotId()) : null;
 
-        return WmsRequestLineDTO.builder()
-                .id(entity.getId())
-                .companyId(entity.getCompanyId())
-                .headerId(entity.getHeaderId())
-                .requestCode(entity.getRequestCode())
-                .headerCode(entity.getRequestCode())
-                .lineNo(lineNo)
-                .itemCode(item != null ? item.getCode() : null)
-                .itemType(entity.getItemType())
-                .reqQuantity(entity.getReqQuantity() != null ? entity.getReqQuantity().doubleValue() : null)
-                .executedQuantity(entity.getExecutedQuantity() != null ? entity.getExecutedQuantity().doubleValue() : null)
-                .unit(entity.getUnit())
-                .secondaryUnit(entity.getSecondaryUnit())
-                .secondaryQuantity(entity.getSecondaryQuantity() != null ? entity.getSecondaryQuantity().doubleValue() : null)
-                .unitPrice(entity.getUnitPrice() != null ? entity.getUnitPrice().doubleValue() : null)
-                .amount(entity.getAmount() != null ? entity.getAmount().doubleValue() : null)
-                .siteCode(site != null ? site.getCode() : (wh != null && wh.getSiteId() != null && siteMap.containsKey(wh.getSiteId()) ? siteMap.get(wh.getSiteId()).getCode() : null))
-                .toSiteCode(toSite != null ? toSite.getCode() : (toWh != null && toWh.getSiteId() != null && siteMap.containsKey(toWh.getSiteId()) ? siteMap.get(toWh.getSiteId()).getCode() : null))
-                .warehouseCode(wh != null ? wh.getCode() : null)
-                .locationCode(loc != null ? loc.getCode() : null)
-                .toWarehouseCode(toWh != null ? toWh.getCode() : null)
-                .toLocationCode(toLoc != null ? toLoc.getCode() : null)
-                .lotCode(lot != null ? lot.getCode() : null)
-                .refHeaderCode(entity.getRefHeaderCode())
-                .refType(entity.getRefType())
-                .refId(entity.getRefId())
-                .description(entity.getDescription())
-                .status(entity.getStatus())
-                .createBy(entity.getCreateBy())
-                .updateBy(entity.getUpdateBy())
-                .createDate(entity.getCreateDate())
-                .modifiedDate(entity.getModifiedDate())
-                .version(entity.getVersion())
-                .build();
+        String siteCode = site != null
+                ? site.getCode()
+                : wh != null && wh.getSiteId() != null && siteMap.containsKey(wh.getSiteId())
+                ? siteMap.get(wh.getSiteId()).getCode()
+                : null;
+        String toSiteCode = toSite != null
+                ? toSite.getCode()
+                : toWh != null && toWh.getSiteId() != null && siteMap.containsKey(toWh.getSiteId())
+                ? siteMap.get(toWh.getSiteId()).getCode()
+                : null;
+
+        return WmsRequestLineDTO.detailed(
+                entity,
+                lineNo,
+                item,
+                siteCode,
+                wh,
+                loc,
+                toSiteCode,
+                toWh,
+                toLoc,
+                lot
+        );
     }
 
     public Map<Long, List<InfoMessageDTO>> updateRequestLinesOnly(RequestContext context, Long id, List<WmsRequestLineDTO> lineDTOs) {
@@ -865,12 +839,11 @@ public class WmsRequestService {
                             activeGrQuantityByRequestLine
                     ))
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            return WmsRequestHeaderRefDTO.builder()
-                    .id(header.getId()).code(header.getCode()).type(header.getType())
-                    .mode(header.getMode()).name(header.getDescription())
-                    .status(header.getStatus()).state(header.getState())
-                    .availableLineCount(lines.size()).availableQuantity(available.doubleValue())
-                    .build();
+            return WmsRequestHeaderRefDTO.inbound(
+                    header,
+                    lines.size(),
+                    available.doubleValue()
+            );
         }).toList();
         return new PageImpl<>(result, pageable, page.getTotalElements());
     }
@@ -975,21 +948,14 @@ public class WmsRequestService {
                             OutboundQuantitySummary.empty()
                     );
 
-                    return WmsRequestHeaderRefDTO.builder()
-                            .id(header.getId())
-                            .code(header.getCode())
-                            .type(header.getType())
-                            .mode(header.getMode())
-                            .name(header.getDescription())
-                            .status(header.getStatus())
-                            .state(header.getState())
-                            .availableLineCount(summary.availableLineCount())
-                            .availableQuantity(summary.remainingToClaim().doubleValue())
-                            .requestedQuantity(summary.requested().doubleValue())
-                            .claimedQuantity(summary.claimed().doubleValue())
-                            .issuedQuantity(summary.issued().doubleValue())
-                            .remainingToClaim(summary.remainingToClaim().doubleValue())
-                            .build();
+                    return WmsRequestHeaderRefDTO.outbound(
+                            header,
+                            summary.availableLineCount(),
+                            summary.requested().doubleValue(),
+                            summary.claimed().doubleValue(),
+                            summary.issued().doubleValue(),
+                            summary.remainingToClaim().doubleValue()
+                    );
                 })
                 .toList();
 
@@ -1104,22 +1070,12 @@ public class WmsRequestService {
                     WarehouseLocationDTO tgtLoc = targetLine.getLocationId() != null ? refLocMap.get(targetLine.getLocationId()) : null;
                     LotMaster tgtLot = targetLine.getLotId() != null ? refLotMap.get(targetLine.getLotId()) : null;
 
-                    WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.builder()
-                            .id(sourceLine.getId())
-                            .targetLineId(targetLine.getId())
-                            .itemCode(item != null ? item.getCode() : null)
-                            .itemName(item != null ? item.getName() : null)
-                            .reqQuantity(sourceLine.getReqQuantity() != null ? sourceLine.getReqQuantity().doubleValue() : 0.0)
-                            .executedQuantity(sourceLine.getExecutedQuantity() != null ? sourceLine.getExecutedQuantity().doubleValue() : 0.0)
-                            .availableQuantity(getAvailableQuantity(sourceLine).doubleValue())
-                            .unit(sourceLine.getUnit())
-                            .warehouseCode(srcWh != null ? srcWh.getCode() : null)
-                            .locationCode(srcLoc != null ? srcLoc.getCode() : null)
-                            .lotCode(srcLot != null ? srcLot.getCode() : null)
-                            .toWarehouseCode(tgtWh != null ? tgtWh.getCode() : null)
-                            .toLocationCode(tgtLoc != null ? tgtLoc.getCode() : null)
-                            .toLotCode(tgtLot != null ? tgtLot.getCode() : null)
-                            .build();
+                    WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.from(
+                            sourceLine, targetLine, item,
+                            srcWh, srcLoc, srcLot,
+                            tgtWh, tgtLoc, tgtLot,
+                            getAvailableQuantity(sourceLine).doubleValue()
+                    );
                     refDTOs.add(dto);
                 } else if (!itemLines.isEmpty()) {
                     WmsRequestLine singleLine = itemLines.get(0);
@@ -1128,18 +1084,12 @@ public class WmsRequestService {
                     WarehouseLocationDTO srcLoc = singleLine.getLocationId() != null ? refLocMap.get(singleLine.getLocationId()) : null;
                     LotMaster srcLot = singleLine.getLotId() != null ? refLotMap.get(singleLine.getLotId()) : null;
 
-                    WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.builder()
-                            .id(singleLine.getId())
-                            .itemCode(item != null ? item.getCode() : null)
-                            .itemName(item != null ? item.getName() : null)
-                            .reqQuantity(singleLine.getReqQuantity() != null ? singleLine.getReqQuantity().doubleValue() : 0.0)
-                            .executedQuantity(singleLine.getExecutedQuantity() != null ? singleLine.getExecutedQuantity().doubleValue() : 0.0)
-                            .availableQuantity(getAvailableQuantity(singleLine).doubleValue())
-                            .unit(singleLine.getUnit())
-                            .warehouseCode(srcWh != null ? srcWh.getCode() : null)
-                            .locationCode(srcLoc != null ? srcLoc.getCode() : null)
-                            .lotCode(srcLot != null ? srcLot.getCode() : null)
-                            .build();
+                    WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.from(
+                            singleLine, null, item,
+                            srcWh, srcLoc, srcLot,
+                            null, null, null,
+                            getAvailableQuantity(singleLine).doubleValue()
+                    );
                     refDTOs.add(dto);
                 }
             }
@@ -1150,18 +1100,12 @@ public class WmsRequestService {
                 WarehouseLocationDTO loc = line.getLocationId() != null ? refLocMap.get(line.getLocationId()) : null;
                 LotMaster lot = line.getLotId() != null ? refLotMap.get(line.getLotId()) : null;
 
-                WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.builder()
-                        .id(line.getId())
-                        .itemCode(item != null ? item.getCode() : null)
-                        .itemName(item != null ? item.getName() : null)
-                        .reqQuantity(line.getReqQuantity() != null ? line.getReqQuantity().doubleValue() : 0.0)
-                        .executedQuantity(line.getExecutedQuantity() != null ? line.getExecutedQuantity().doubleValue() : 0.0)
-                        .availableQuantity(getAvailableQuantity(line).doubleValue())
-                        .unit(line.getUnit())
-                        .warehouseCode(wh != null ? wh.getCode() : null)
-                        .locationCode(loc != null ? loc.getCode() : null)
-                        .lotCode(lot != null ? lot.getCode() : null)
-                        .build();
+                WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.from(
+                        line, null, item,
+                        wh, loc, lot,
+                        null, null, null,
+                        getAvailableQuantity(line).doubleValue()
+                );
                 refDTOs.add(dto);
             }
         }

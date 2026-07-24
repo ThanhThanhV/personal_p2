@@ -23,6 +23,12 @@ import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 
 import java.time.Instant;
 
+/**
+ * Bảng chi tiết tác vụ vận hành kho.
+ *
+ * <p>Mỗi dòng chỉ rõ hàng/lô, vị trí nguồn-đích, số lượng kế hoạch và số lượng
+ * đã thực hiện; refId liên kết về giao dịch GR/GI làm nguồn của task.</p>
+ */
 @Entity
 @Getter
 @Setter
@@ -147,6 +153,82 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .modifiedDate(now)
                 .isNew(true)
                 //.version(0L)
+                .build();
+    }
+
+    /** Tạo bản sao chỉ mang delta thực hiện để chuyển cho handler hậu xử lý. */
+    public static WmsTaskLine executedDelta(WmsTaskLine source, BigDecimal executedDelta) {
+        return WmsTaskLine.builder()
+                .id(source.getId())
+                .companyId(source.getCompanyId())
+                .taskId(source.getTaskId())
+                .itemId(source.getItemId())
+                .siteId(source.getSiteId())
+                .warehouseId(source.getWarehouseId())
+                .lotId(source.getLotId())
+                .fromLocationId(source.getFromLocationId())
+                .toLocationId(source.getToLocationId())
+                .quantity(source.getQuantity())
+                .executedQuantity(executedDelta)
+                .unit(source.getUnit())
+                .refType(source.getRefType())
+                .refHeaderCode(source.getRefHeaderCode())
+                .refLineId(source.getRefLineId())
+                .refId(source.getRefId())
+                .state(source.getState())
+                .description(source.getDescription())
+                .status(source.getStatus())
+                .build();
+    }
+
+    /** Tạo dòng movement theo lot/vị trí thực tế của một lần picking. */
+    public static WmsTaskLine pickingMovement(
+            WmsTaskLine source,
+            Long lotId,
+            Long sourceLocationId,
+            Long targetLocationId,
+            BigDecimal quantity
+    ) {
+        return WmsTaskLine.builder()
+                .id(source.getId())
+                .companyId(source.getCompanyId())
+                .taskId(source.getTaskId())
+                .itemId(source.getItemId())
+                .siteId(source.getSiteId())
+                .warehouseId(source.getWarehouseId())
+                .lotId(lotId)
+                .fromLocationId(sourceLocationId)
+                .toLocationId(targetLocationId)
+                .quantity(quantity)
+                .executedQuantity(quantity)
+                .unit(source.getUnit())
+                .refType(source.getRefType())
+                .refHeaderCode(source.getRefHeaderCode())
+                .refId(source.getRefId())
+                .build();
+    }
+
+    /** Tạo dòng movement từ execution ledger để dispatch hoặc put-back. */
+    public static WmsTaskLine pickingMovement(
+            WmsPickingExecution execution,
+            Long sourceLocationId,
+            Long targetLocationId
+    ) {
+        return WmsTaskLine.builder()
+                .id(execution.getTaskLineId())
+                .companyId(execution.getCompanyId())
+                .taskId(execution.getTaskId())
+                .itemId(execution.getItemId())
+                .siteId(execution.getSiteId())
+                .warehouseId(execution.getWarehouseId())
+                .lotId(execution.getLotId())
+                .fromLocationId(sourceLocationId)
+                .toLocationId(targetLocationId)
+                .quantity(execution.getQuantity())
+                .executedQuantity(execution.getQuantity())
+                .unit(execution.getUnit())
+                .refType(ApplicationConstants.WmsRefType.GI.getCode())
+                .refId(execution.getInvTransactionId())
                 .build();
     }
 

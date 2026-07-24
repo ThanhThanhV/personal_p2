@@ -1,6 +1,11 @@
 package com.xdp.inv.wms.request.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
@@ -18,6 +23,90 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Schema(description = "Chi tiết Yêu cầu Nhập/Xuất kho (Planning Request Line)")
 public class WmsRequestLineDTO extends XDPBaseDTO {
+
+    /** Tạo DTO dùng cho batch-save từ dòng yêu cầu đã được enrich mã master data. */
+    public static WmsRequestLineDTO forBatchSave(
+            WmsRequestLine line,
+            Long headerId,
+            ItemDTO item,
+            WarehouseDTO warehouse,
+            WarehouseLocationDTO location,
+            LotMaster lot
+    ) {
+        return WmsRequestLineDTO.builder()
+                .id(line.getId())
+                .headerId(headerId)
+                .companyId(line.getCompanyId())
+                .requestCode(line.getRequestCode())
+                .itemCode(item != null ? item.getCode() : null)
+                .reqQuantity(toDouble(line.getReqQuantity()))
+                .executedQuantity(toDouble(line.getExecutedQuantity()))
+                .unit(line.getUnit())
+                .warehouseCode(warehouse != null ? warehouse.getCode() : null)
+                .locationCode(location != null ? location.getCode() : null)
+                .lotCode(lot != null ? lot.getCode() : null)
+                .status(line.getStatus())
+                .createBy(line.getCreateBy())
+                .updateBy(line.getUpdateBy())
+                .createDate(line.getCreateDate())
+                .modifiedDate(line.getModifiedDate())
+                .version(line.getVersion())
+                .isNew(true)
+                .build();
+    }
+
+    /** Tạo DTO chi tiết đầy đủ để trả về màn hình yêu cầu kho. */
+    public static WmsRequestLineDTO detailed(
+            WmsRequestLine line,
+            int lineNo,
+            ItemDTO item,
+            String siteCode,
+            WarehouseDTO warehouse,
+            WarehouseLocationDTO location,
+            String toSiteCode,
+            WarehouseDTO toWarehouse,
+            WarehouseLocationDTO toLocation,
+            LotMaster lot
+    ) {
+        return WmsRequestLineDTO.builder()
+                .id(line.getId())
+                .companyId(line.getCompanyId())
+                .headerId(line.getHeaderId())
+                .requestCode(line.getRequestCode())
+                .headerCode(line.getRequestCode())
+                .lineNo(lineNo)
+                .itemCode(item != null ? item.getCode() : null)
+                .itemType(line.getItemType())
+                .reqQuantity(toDouble(line.getReqQuantity()))
+                .executedQuantity(toDouble(line.getExecutedQuantity()))
+                .unit(line.getUnit())
+                .secondaryUnit(line.getSecondaryUnit())
+                .secondaryQuantity(toDouble(line.getSecondaryQuantity()))
+                .unitPrice(toDouble(line.getUnitPrice()))
+                .amount(toDouble(line.getAmount()))
+                .siteCode(siteCode)
+                .toSiteCode(toSiteCode)
+                .warehouseCode(warehouse != null ? warehouse.getCode() : null)
+                .locationCode(location != null ? location.getCode() : null)
+                .toWarehouseCode(toWarehouse != null ? toWarehouse.getCode() : null)
+                .toLocationCode(toLocation != null ? toLocation.getCode() : null)
+                .lotCode(lot != null ? lot.getCode() : null)
+                .refHeaderCode(line.getRefHeaderCode())
+                .refType(line.getRefType())
+                .refId(line.getRefId())
+                .description(line.getDescription())
+                .status(line.getStatus())
+                .createBy(line.getCreateBy())
+                .updateBy(line.getUpdateBy())
+                .createDate(line.getCreateDate())
+                .modifiedDate(line.getModifiedDate())
+                .version(line.getVersion())
+                .build();
+    }
+
+    private static Double toDouble(java.math.BigDecimal value) {
+        return value != null ? value.doubleValue() : null;
+    }
 
     @Schema(description = "ID header liên kết (Khóa ngoại bắt buộc)")
     Long headerId;

@@ -5,6 +5,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @Setter
 @Getter
@@ -31,5 +32,13 @@ public class TenantWmsConfig {
 
     @Builder.Default
     String pickingCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode();
+
+    @Builder.Default
+    @Schema(
+            description = "Cách ghi nhận tồn vị trí khi lấy hàng",
+            allowableValues = {"CONFIRM_ONLY", "MOVE_TO_STAGING"},
+            example = "CONFIRM_ONLY"
+    )
+    String pickingLocationMode = ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode();
 
 }

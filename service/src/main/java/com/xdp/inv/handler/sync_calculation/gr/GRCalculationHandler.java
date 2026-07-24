@@ -51,7 +51,7 @@ public class GRCalculationHandler
     private com.xdp.inv.wms.operation.service.WmsTaskService wmsTaskService;
 
     @Autowired
-    private com.xdp.inv.service.WmsConfigService wmsConfigService;
+    private com.xdp.inv.wms.service.WmsConfigService wmsConfigService;
 
     @Autowired
     private com.xdp.inv.wms.pipeline.GRPipelineExecutor grPipelineExecutor;

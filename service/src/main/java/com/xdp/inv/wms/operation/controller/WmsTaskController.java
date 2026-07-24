@@ -131,7 +131,10 @@ public class WmsTaskController {
         }
     }
 
-    @PutMapping("/{id}/execute")
+    @RequestMapping(
+            value = "/{id}/execute",
+            method = {RequestMethod.POST, RequestMethod.PUT}
+    )
     @Operation(summary = "Confirm task execution and complete task (triggers Layer 1 physical balance movements)")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> executeTask(

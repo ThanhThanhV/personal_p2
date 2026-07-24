@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.operation.dto;
 
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -14,6 +15,17 @@ import java.util.List;
 @Schema(description = "WMS Warehouse Task Line Execution Confirmation Request")
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsTaskExecutionDTO {
+
+    /**
+     * Tạo dữ liệu thực thi theo đúng số lượng kế hoạch của một dòng task.
+     * Dùng khi bắt đầu task và cần chạy bước kiểm tra trước xử lý.
+     */
+    public static WmsTaskExecutionDTO planned(WmsTaskLine line) {
+        return WmsTaskExecutionDTO.builder()
+                .taskLineId(line.getId())
+                .actualQuantity(line.getQuantity())
+                .build();
+    }
 
     @Schema(description = "WMS Task Line Line ID", example = "1002300100", required = true)
     Long taskLineId;

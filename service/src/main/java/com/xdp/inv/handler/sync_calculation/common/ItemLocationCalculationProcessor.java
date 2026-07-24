@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -299,6 +300,121 @@ public class ItemLocationCalculationProcessor {
             itemLocationHistoryRepo.saveAll(historiesToSave);
             log.info("Saved {} location inventory history records for WmsTask code: {}", historiesToSave.size(), task.getCode());
         }
+    }
+
+    /**
+     * Giảm tồn tại vị trí đã xác nhận khi phiếu GI được post.
+     * Tổng tồn cấp kho được GICalculationHandler xử lý trong cùng transaction.
+     */
+    @Transactional
+    public void decreaseTaskLocationStock(
+            RequestContext context,
+            com.xdp.inv.wms.operation.model.WmsTask task,
+            List<com.xdp.inv.wms.operation.model.WmsTaskLine> details
+    ) {
+        if (ObjectUtils.isEmpty(details) || task == null) {
+            return;
+        }
+
+        Long companyId = context.getCompanyId();
+        Instant transDate = Instant.now();
+
+        Set<Long> siteIds = details.stream()
+                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getSiteId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> warehouseIds = details.stream()
+                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getWarehouseId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> locationIds = details.stream()
+                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getFromLocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> itemIds = details.stream()
+                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, ItemLocation> stockByKey;
+        if (siteIds.isEmpty() || warehouseIds.isEmpty()
+                || locationIds.isEmpty() || itemIds.isEmpty()) {
+            stockByKey = new HashMap<>();
+        } else {
+            try (java.util.stream.Stream<ItemLocation> stream = itemLocationRepo
+                    .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                            companyId,
+                            siteIds,
+                            warehouseIds,
+                            locationIds,
+                            itemIds
+                    )) {
+                stockByKey = stream.collect(Collectors.toMap(
+                        this::itemLocationKey,
+                        Function.identity(),
+                        (left, right) -> left,
+                        HashMap::new
+                ));
+            }
+        }
+
+        Set<String> touchedKeys = new LinkedHashSet<>();
+        List<ItemLocationHistory> histories = new ArrayList<>();
+
+        for (com.xdp.inv.wms.operation.model.WmsTaskLine line : details) {
+            BigDecimal quantity = Optional.ofNullable(line.getExecutedQuantity())
+                    .orElse(BigDecimal.ZERO);
+            String key = itemLocationKey(
+                    line.getSiteId(),
+                    line.getWarehouseId(),
+                    line.getFromLocationId(),
+                    line.getItemId(),
+                    line.getLotId()
+            );
+            ItemLocation stock = stockByKey.get(key);
+
+            if (quantity.signum() <= 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_executed_quantity,
+                        line.getId()
+                );
+            }
+            if (stock == null || Optional.ofNullable(stock.getOnHand())
+                    .orElse(BigDecimal.ZERO).compareTo(quantity) < 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand
+                );
+            }
+
+            applyQuantity(stock, quantity.negate());
+            touchedKeys.add(key);
+
+            histories.add(ItemLocationHistory.builder()
+                    .id(SnowflakeId.getInstance().nextId())
+                    .itemLocationId(stock.getId())
+                    .companyId(companyId)
+                    .siteId(line.getSiteId())
+                    .warehouseId(line.getWarehouseId())
+                    .locationId(line.getFromLocationId())
+                    .itemId(line.getItemId())
+                    .lotId(line.getLotId())
+                    .invTransactionId(line.getRefId())
+                    .transType(task.getTaskType())
+                    .unit(line.getUnit())
+                    .transDate(transDate)
+                    .quantity(quantity)
+                    .onHand(stock.getOnHand())
+                    .allocated(stock.getAllocated())
+                    .available(stock.getAvailable())
+                    .command(ApplicationConstants.Command.DECREASE.name())
+                    .refHeaderCode(line.getRefHeaderCode())
+                    .refId(line.getRefId())
+                    .cancelled(false)
+                    .build());
+        }
+
+        itemLocationRepo.saveAll(touchedKeys.stream().map(stockByKey::get).toList());
+        itemLocationHistoryRepo.saveAll(histories);
     }
 
     private WarehouseLocation validateTaskLocation(WarehouseLocation location, Long warehouseId, Warehouse taskWarehouse) {

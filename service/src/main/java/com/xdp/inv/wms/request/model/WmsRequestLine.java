@@ -24,6 +24,12 @@ import java.time.Instant;
 /**
  * Entity đại diện cho Chi tiết Dòng của Yêu cầu Kho WMS (Layer 3 - Request Planning Layer).
  */
+/**
+ * Bảng chi tiết số lượng và chiều tồn của yêu cầu kho WMS.
+ *
+ * <p>Mỗi dòng xác định hàng hóa, site, kho, vị trí/lô hoạch định và theo dõi
+ * số lượng yêu cầu so với số lượng đã nhập hoặc xuất thực tế.</p>
+ */
 @Entity
 @Getter
 @Setter
