@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -359,24 +360,6 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             SELECT r
             FROM WmsRequestHeader r
             WHERE r.companyId = :companyId
-              AND (:keyword = '#' OR :keyword IS NULL OR :keyword = '' OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.supplier) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%')))
-              AND (:type = '#' OR :type IS NULL OR :type = '' OR LOWER(r.type) = LOWER(:type))
-              AND (:status = -1 OR :status IS NULL OR r.status = :status)
-              AND (r.state IS NULL OR r.state <> :excludedState)
-            """)
-    Page<WmsRequestHeader> searchReferences(
-            @Param("companyId") Long companyId,
-            @Param("keyword") String keyword,
-            @Param("type") String type,
-            @Param("status") Integer status,
-            @Param("excludedState") String excludedState,
-            Pageable pageable
-    );
-
-    @Query("""
-            SELECT r
-            FROM WmsRequestHeader r
-            WHERE r.companyId = :companyId
               AND LOWER(r.type) = LOWER(:type)
               AND r.status = :status
               AND (r.state IS NULL OR r.state = :availableState)
@@ -392,7 +375,7 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
                   FROM WmsRequestLine l
                   WHERE l.companyId = :companyId
                     AND l.headerId = r.id
-                    AND COALESCE(l.reqQuantity, 0) > (
+                    AND COALESCE(l.reqQuantity, 0) - (
                         COALESCE(l.executedQuantity, 0)
                         + COALESCE((
                             SELECT SUM(transaction.quantity)
@@ -404,7 +387,7 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
                               AND header.transaction = 'GR'
                               AND header.status IN (2, 5)
                         ), 0)
-                    )
+                    ) > :epsilon
               )
             ORDER BY r.createDate DESC
             """)
@@ -415,6 +398,7 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             @Param("modes") Collection<String> modes,
             @Param("status") Integer status,
             @Param("availableState") String availableState,
+            @Param("epsilon") BigDecimal epsilon,
             Pageable pageable
     );
 

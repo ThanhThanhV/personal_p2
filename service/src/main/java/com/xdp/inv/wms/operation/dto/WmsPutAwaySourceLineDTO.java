@@ -1,0 +1,73 @@
+package com.xdp.inv.wms.operation.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "Giao dịch nhập kho còn số lượng có thể dùng để tạo tác vụ cất hàng")
+public class WmsPutAwaySourceLineDTO {
+
+    @Schema(description = "ID giao dịch nhập kho; dùng làm refId của dòng tác vụ cất hàng")
+    private Long id;
+
+    @Schema(description = "ID phiếu nhập kho")
+    private Long headerId;
+
+    @Schema(description = "Mã phiếu nhập kho", example = "GR-2026-00001")
+    private String headerCode;
+
+    @Schema(description = "ID hàng hóa")
+    private Long itemId;
+
+    @Schema(description = "Mã hàng hóa", example = "ITEM-001")
+    private String itemCode;
+
+    @Schema(description = "Tên hàng hóa", example = "Nguyên vật liệu A")
+    private String itemName;
+
+    @Schema(description = "ID chi nhánh")
+    private Long siteId;
+
+    @Schema(description = "Mã chi nhánh", example = "SITE-HN")
+    private String siteCode;
+
+    @Schema(description = "ID kho")
+    private Long warehouseId;
+
+    @Schema(description = "Mã kho", example = "WH-RAW")
+    private String warehouseCode;
+
+    @Schema(description = "ID vị trí nhận hàng hiện tại")
+    private Long locationId;
+
+    @Schema(description = "Mã vị trí nhận hàng hiện tại", example = "RECEIVING-01")
+    private String locationCode;
+
+    @Schema(description = "ID lô")
+    private Long lotId;
+
+    @Schema(description = "Mã lô", example = "LOT-20260724-01")
+    private String lotCode;
+
+    @Schema(description = "Số lượng trên giao dịch nhập kho", example = "100.000")
+    private BigDecimal receivedQuantity;
+
+    @Schema(description = "Số lượng đã được lấy vào tác vụ cất hàng còn hiệu lực", example = "40.000")
+    private BigDecimal allocatedQuantity;
+
+    @Schema(description = "Số lượng còn có thể tạo tác vụ cất hàng", example = "60.000")
+    private BigDecimal availableQuantity;
+
+    @Schema(description = "Đơn vị tính", example = "KG")
+    private String unit;
+}

@@ -8,6 +8,7 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefUsageProjection;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
+import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -57,6 +58,41 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     List<InvTransaction> findByCompanyIdAndInvHeaderIdIn(Long cid, Set<Long> invHeaderIds);
 
     Stream<InvTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
+
+    @Query("""
+            SELECT transaction.id AS id,
+                   header.id AS headerId,
+                   header.code AS headerCode,
+                   item.id AS itemId,
+                   item.code AS itemCode,
+                   item.name AS itemName,
+                   site.id AS siteId,
+                   site.code AS siteCode,
+                   warehouse.id AS warehouseId,
+                   warehouse.code AS warehouseCode,
+                   location.id AS locationId,
+                   location.code AS locationCode,
+                   lot.id AS lotId,
+                   lot.code AS lotCode,
+                   transaction.quantity AS quantity,
+                   transaction.unit AS unit
+            FROM InvTransaction transaction
+            JOIN InvHeader header ON header.id = transaction.invHeaderId
+            JOIN Item item ON item.id = transaction.itemId
+            JOIN Site site ON site.id = transaction.siteId
+            JOIN Warehouse warehouse ON warehouse.id = transaction.warehouseId
+            LEFT JOIN WarehouseLocation location ON location.id = transaction.locationId
+            LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
+            WHERE transaction.companyId = :companyId
+              AND header.companyId = :companyId
+              AND transaction.invHeaderId IN :headerIds
+              AND item.stock = TRUE
+            ORDER BY transaction.createDate DESC
+            """)
+    Stream<PutAwaySourceLineProjection> findPutAwaySourceLinesByHeaderIds(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Set<Long> headerIds
+    );
 
     @Query("SELECT trans FROM InvTransaction trans JOIN Item item ON item.id = trans.itemId" +
             "    WHERE trans.companyId = :companyId " +

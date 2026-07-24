@@ -3,6 +3,7 @@ package com.xdp.inv.wms.request.service;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.wms.outbound.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.outbound.repository.WmsRequestFulfillmentRepo;
@@ -70,6 +71,7 @@ public class WmsRequestService {
     private final WmsRequestLineCustomRepo requestLineCustomRepo;
     private final WmsTaskRepo taskRepo;
     private final WmsTaskLineRepo taskLineRepo;
+    private final InvTransactionRepo invTransactionRepo;
 
     private final TenantManager tenantManager;
     private final WmsRequestTransitionService wmsRequestTransitionService;
@@ -823,26 +825,6 @@ public class WmsRequestService {
         }
     }
 
-    public Page<WmsRequestHeaderRefDTO> getReferenceHeaders(RequestContext context, String type, String keyword, Pageable pageable) {
-        String cleanKeyword = StringUtils.isBlank(keyword) ? "#" : keyword.trim();
-        String cleanType = StringUtils.isBlank(type) ? "#" : type.trim();
-
-        Page<WmsRequestHeader> page = requestHeaderRepo.searchReferences(
-                context.getCompanyId(), cleanKeyword, cleanType, ApplicationConstants.STATUS_APPROVED,
-                ApplicationConstants.WmsRequestState.COMPLETED.getCode(), pageable);
-        List<WmsRequestHeaderRefDTO> dtos = page.getContent().stream()
-                .map(header -> WmsRequestHeaderRefDTO.builder()
-                        .id(header.getId())
-                        .code(header.getCode())
-                        .type(header.getType())
-                        .mode(header.getMode())
-                        .status(header.getStatus())
-                        .state(header.getState())
-                        .build())
-                .collect(Collectors.toList());
-        return new PageImpl<>(dtos, pageable, page.getTotalElements());
-    }
-
     public Page<WmsRequestHeaderRefDTO> searchAvailableInboundRequests(
             RequestContext context, WmsRequestSearch search, Pageable pageable) {
         WmsRequestSearch criteria = search != null ? search : new WmsRequestSearch();
@@ -851,7 +833,9 @@ public class WmsRequestService {
                 context.getCompanyId(), criteria.getSafeKeyword(),
                 ApplicationConstants.WmsRequestType.REQ_GR.getCode(), criteria.getResolvedModes(),
                 ApplicationConstants.STATUS_APPROVED,
-                ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode(), pageable);
+                ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode(),
+                ApplicationConstants.EPSILON,
+                pageable);
         Set<Long> headerIds = page.getContent().stream()
                 .map(WmsRequestHeader::getId).collect(Collectors.toSet());
         List<WmsRequestLine> requestLines = headerIds.isEmpty()
@@ -870,7 +854,7 @@ public class WmsRequestService {
                 .filter(line -> getAvailableInboundQuantity(
                         line,
                         activeGrQuantityByRequestLine
-                ).compareTo(ApplicationConstants.EPSILON) >= 0)
+                ).compareTo(ApplicationConstants.EPSILON) > 0)
                 .collect(Collectors.groupingBy(WmsRequestLine::getHeaderId));
 
         List<WmsRequestHeaderRefDTO> result = page.getContent().stream().map(header -> {
@@ -1075,7 +1059,7 @@ public class WmsRequestService {
                 .toList();
     }
 
-    public List<WmsRequestLineRefDTO> getReferenceLines(RequestContext context, String requestCode, Boolean pendingOnly) {
+    private List<WmsRequestLineRefDTO> getReferenceLines(RequestContext context, String requestCode, Boolean pendingOnly) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), requestCode)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, requestCode));
 

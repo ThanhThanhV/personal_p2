@@ -165,39 +165,6 @@ public class WmsRequestController {
         }
     }
 
-    @GetMapping("/reference-lines")
-    @Operation(summary = "Get request lines for reference lookup (combines TRN pairs)")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getReferenceLines(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Request code for lookup") @RequestParam(name = "requestCode") String requestCode,
-            @Parameter(description = "Flag only pending") @RequestParam(name = "pendingOnly", required = false, defaultValue = "false") Boolean pendingOnly
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(wmsRequestService.getReferenceLines(RequestContext.of(cid, uid), requestCode, pendingOnly));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @GetMapping("/reference-headers")
-    @Operation(summary = "Search reference headers for lookup (includes both standard requests and active audits)")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getReferenceHeaders(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Type code of lookup") @RequestParam(name = "type") String type,
-            @Parameter(description = "Search keyword query") @RequestParam(name = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Pageable configuration") Pageable pageable
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(wmsRequestService.getReferenceHeaders(RequestContext.of(cid, uid), type, keyword, pageable));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
     @PostMapping("/available-inbound/search")
     @Operation(summary = "Search available inbound requests for GR screen")
     @ActionMapping(action = ApplicationPermission.VIEW)

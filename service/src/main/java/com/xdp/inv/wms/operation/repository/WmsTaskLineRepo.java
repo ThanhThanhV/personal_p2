@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.operation.repository;
 
+import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.jpa.repository.Query;
@@ -9,6 +10,8 @@ import org.springframework.stereotype.Repository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface WmsTaskLineRepo extends BaseRepo<WmsTaskLine, Long> {
@@ -24,6 +27,26 @@ public interface WmsTaskLineRepo extends BaseRepo<WmsTaskLine, Long> {
     List<WmsTaskLine> findByCompanyIdAndRefHeaderCode(Long cid, String refHeaderCode);
 
     List<WmsTaskLine> findByCompanyIdAndRefHeaderCodeIn(Long cid, Collection<String> refHeaderCodes);
+
+    @Query("""
+            SELECT taskLine.refId AS refId,
+                   SUM(taskLine.quantity) AS quantity
+            FROM WmsTaskLine taskLine
+            JOIN WmsTask task ON task.id = taskLine.taskId
+            WHERE task.companyId = :companyId
+              AND task.taskType = :taskType
+              AND task.status NOT IN :excludedTaskStatuses
+              AND taskLine.refId IN :refIds
+              AND taskLine.state <> :cancelledLineState
+            GROUP BY taskLine.refId
+            """)
+    Stream<ReferenceQuantityProjection> sumAllocatedQuantityByReferenceIds(
+            @Param("companyId") Long companyId,
+            @Param("taskType") String taskType,
+            @Param("excludedTaskStatuses") Set<Integer> excludedTaskStatuses,
+            @Param("cancelledLineState") String cancelledLineState,
+            @Param("refIds") Set<Long> refIds
+    );
 
     @Query("""
             SELECT d

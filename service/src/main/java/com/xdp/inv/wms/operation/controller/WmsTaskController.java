@@ -261,6 +261,50 @@ public class WmsTaskController {
         }
     }
 
+    @PostMapping("/available-put-away/search")
+    @Operation(summary = "Search approved Goods Receipts that still have quantity available for put-away")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchAvailablePutAwaySources(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search by GR code, document number or description")
+            @RequestBody(required = false) WmsTaskSearch search,
+            @Parameter(description = "Pageable configuration") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsTaskService.searchAvailablePutAwaySources(
+                    RequestContext.of(cid, uid),
+                    search != null ? search : new WmsTaskSearch(),
+                    pageable
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/available-put-away/{headerId}/lines")
+    @Operation(summary = "Get remaining Goods Receipt transactions for put-away")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getAvailablePutAwaySourceLines(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of approved Goods Receipt header")
+            @PathVariable("headerId") Long headerId
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsTaskService.getAvailablePutAwaySourceLines(
+                    RequestContext.of(cid, uid),
+                    headerId
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/count-task")
     @Operation(summary = "Count workflow tasks for logistics execution tasks by taskType")
     @ActionMapping(action = ApplicationPermission.VIEW)
