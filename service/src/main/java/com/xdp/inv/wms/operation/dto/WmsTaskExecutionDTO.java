@@ -12,7 +12,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "WMS Warehouse Task Line Execution Confirmation Request")
+@Schema(description = "Dữ liệu xác nhận thực hiện một dòng tác vụ kho WMS")
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsTaskExecutionDTO {
 
@@ -27,30 +27,62 @@ public class WmsTaskExecutionDTO {
                 .build();
     }
 
-    @Schema(description = "WMS Task Line Line ID", example = "1002300100", required = true)
+    @Schema(
+            description = "ID dòng tác vụ WMS cần thực hiện",
+            example = "1002300100",
+            requiredMode = Schema.RequiredMode.REQUIRED
+    )
     Long taskLineId;
 
-    @Schema(description = "Actual location scanned/used by operator", example = "LOC-ZONE-A-RACK-01-BIN-03", required = true)
+    @Schema(
+            description = "Mã vị trí nguồn thực tế nhân viên quét khi thao tác",
+            example = "LOC-ZONE-A-RACK-01-BIN-03",
+            requiredMode = Schema.RequiredMode.REQUIRED
+    )
     String actualLocationCode;
 
-    @Schema(description = "Mã lô thực tế được lấy khi picking", example = "LOT-2026-0001")
+    @Schema(
+            description = "Mã lô thực tế được lấy khi picking",
+            example = "LOT-2026-0001",
+            requiredMode = Schema.RequiredMode.REQUIRED
+    )
     String actualLotCode;
 
-    @Schema(description = "Mã vị trí staging/outbound đích, để trống khi chạy CONFIRM_ONLY", example = "STAGING-OUT-01")
+    @Schema(
+            description = "Mã vị trí staging/outbound đích, để trống khi chạy CONFIRM_ONLY",
+            example = "STAGING-OUT-01"
+    )
     String toLocationCode;
 
-    @Schema(description = "Actual quantity physically moved", example = "100.00", required = true)
+    @Schema(
+            description = "Số lượng thực tế được lấy hoặc di chuyển trong lần xác nhận",
+            example = "100.00",
+            requiredMode = Schema.RequiredMode.REQUIRED
+    )
     BigDecimal actualQuantity;
 
-    @Schema(description = "Operator comments/reasons if discrepancy occurs", example = "Placed in adjacent bin due to space limit")
+    @Schema(
+            description = "Ghi chú của nhân viên kho khi có chênh lệch",
+            example = "Lấy một phần, số lượng còn lại sẽ xử lý ở lượt sau"
+    )
     String comments;
 
-    @Schema(description = "Khóa chống ghi nhận trùng một lần quét PDA", example = "PDA-01-20260724-000001")
+    @Schema(
+            description = "Khóa chống ghi nhận trùng một lần quét PDA",
+            example = "PDA-01-20260724-000001",
+            requiredMode = Schema.RequiredMode.REQUIRED
+    )
     String idempotencyKey;
 
-    @Schema(description = "Danh sách serial thực tế được picking", example = "[\"SERIAL-001\", \"SERIAL-002\"]")
+    @Schema(
+            description = "Danh sách serial thực tế được picking",
+            example = "[\"SERIAL-001\", \"SERIAL-002\"]"
+    )
     List<String> serialNumbers;
 
-    @Schema(description = "Danh sách handling unit thực tế được picking", example = "[\"HU-0001\"]")
+    @Schema(
+            description = "Danh sách handling unit thực tế được picking",
+            example = "[\"HU-0001\"]"
+    )
     List<String> handlingUnitCodes;
 }

@@ -25,6 +25,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,9 +42,12 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
@@ -203,5 +207,387 @@ class PickingTaskProcessSaveHandlerTest {
         );
         verify(fulfillmentRepo).saveAll(List.of(fulfillment));
         verify(lotTransactionService).synchronize(context, Set.of(101L));
+    }
+
+    @Test
+    void completesFulfillmentAfterMultiplePartialPickingExecutions() {
+        WmsRequestFulfillment fulfillment = WmsRequestFulfillment.builder()
+                .id(70L)
+                .companyId(1L)
+                .invTransactionId(101L)
+                .claimedQuantity(new BigDecimal("5"))
+                .pickedQuantity(BigDecimal.ZERO)
+                .issuedQuantity(BigDecimal.ZERO)
+                .state(ApplicationConstants.WmsFulfillmentState.CLAIMED.name())
+                .build();
+        WmsTaskLine firstDelta = WmsTaskLine.builder()
+                .id(30L)
+                .companyId(1L)
+                .refId(101L)
+                .executedQuantity(new BigDecimal("2"))
+                .build();
+        WmsTaskLine secondDelta = WmsTaskLine.builder()
+                .id(30L)
+                .companyId(1L)
+                .refId(101L)
+                .executedQuantity(new BigDecimal("3"))
+                .build();
+
+        when(fulfillmentRepo.streamAllByCompanyIdAndInvTransactionIdIn(
+                1L,
+                Set.of(101L)
+        )).thenAnswer(ignored -> Stream.of(fulfillment));
+
+        WmsTask task = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .build();
+        handler.postProcess(context, task, List.of(firstDelta));
+        handler.postProcess(context, task, List.of(secondDelta));
+
+        assertEquals(new BigDecimal("5"), fulfillment.getPickedQuantity());
+        assertEquals(
+                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                fulfillment.getState()
+        );
+        verify(fulfillmentRepo, times(2)).saveAll(List.of(fulfillment));
+        verify(lotTransactionService, times(2)).synchronize(
+                context,
+                Set.of(101L)
+        );
+    }
+
+    @Test
+    void rejectsPickingWhenActualLotBelongsToAnotherItem() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("2"),
+                new BigDecimal("5"),
+                99L,
+                3L
+        );
+        stubDirectPicking(data, false);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
+    void rejectsPickingWhenActualLocationBelongsToAnotherWarehouse() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("2"),
+                new BigDecimal("5"),
+                1L,
+                999L
+        );
+        stubDirectPicking(data, false);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
+    void rejectsPickingAboveRemainingGoodsIssueQuantity() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("3"),
+                new BigDecimal("2"),
+                1L,
+                3L
+        );
+        stubDirectPicking(data, false);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
+    void rejectsPreviouslyUsedIdempotencyKey() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("2"),
+                new BigDecimal("5"),
+                1L,
+                3L
+        );
+        stubDirectPicking(data, true);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
+    void rejectsDuplicateSerialInsideOnePickingRequest() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("2"),
+                new BigDecimal("5"),
+                1L,
+                3L
+        );
+        data.execution().setSerialNumbers(List.of("SERIAL-001", " SERIAL-001 "));
+        stubDirectPicking(data, false);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
+    void rejectsSerialAlreadyUsedByActivePickingExecution() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("1"),
+                new BigDecimal("5"),
+                1L,
+                3L
+        );
+        data.execution().setSerialNumbers(List.of("SERIAL-001"));
+        stubDirectPicking(data, false);
+
+        when(executionCodeRepo
+                .existsByCompanyIdAndCodeTypeAndCodeInAndStateIn(
+                        1L,
+                        ApplicationConstants.PickingExecutionCodeType.SERIAL.getCode(),
+                        Set.of("SERIAL-001"),
+                        Set.of(
+                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                                ApplicationConstants.WmsFulfillmentState.ISSUED.name()
+                        )
+                )).thenReturn(true);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
+    void rejectsTwoExecutionDeltasForTheSameTaskLineInOneRequest() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("1"),
+                new BigDecimal("5"),
+                1L,
+                3L
+        );
+        WmsTaskExecutionDTO duplicate = WmsTaskExecutionDTO.builder()
+                .taskLineId(data.execution().getTaskLineId())
+                .actualLocationCode("LOC-01")
+                .actualLotCode("LOT-01")
+                .actualQuantity(BigDecimal.ONE)
+                .idempotencyKey("PDA-002")
+                .build();
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution(), duplicate)
+                )
+        );
+    }
+
+    private PickingValidationData directPicking(
+            BigDecimal executionQuantity,
+            BigDecimal transactionQuantity,
+            Long lotItemId,
+            Long locationWarehouseId
+    ) {
+        WmsTask task = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                .build();
+        WmsTaskLine line = WmsTaskLine.builder()
+                .id(30L)
+                .companyId(1L)
+                .taskId(20L)
+                .itemId(1L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .refId(101L)
+                .refType(ApplicationConstants.WmsRefType.GI.getCode())
+                .refHeaderCode("GI-001")
+                .quantity(new BigDecimal("5"))
+                .executedQuantity(BigDecimal.ZERO)
+                .unit("EA")
+                .build();
+        WmsTaskExecutionDTO execution = WmsTaskExecutionDTO.builder()
+                .taskLineId(30L)
+                .actualLocationCode("LOC-01")
+                .actualLotCode("LOT-01")
+                .actualQuantity(executionQuantity)
+                .idempotencyKey("PDA-001")
+                .build();
+        Warehouse warehouse = Warehouse.builder()
+                .id(3L)
+                .siteId(2L)
+                .build();
+        Site site = Site.builder()
+                .id(2L)
+                .isLocation(true)
+                .build();
+        WarehouseLocation location = WarehouseLocation.builder()
+                .id(4L)
+                .warehouseId(locationWarehouseId)
+                .code("LOC-01")
+                .isLeaf(true)
+                .build();
+        LotMaster lot = LotMaster.builder()
+                .id(5L)
+                .code("LOT-01")
+                .itemId(lotItemId)
+                .siteId(2L)
+                .warehouseId(3L)
+                .locationId(4L)
+                .available(new BigDecimal("5"))
+                .build();
+        ItemLocation stock = ItemLocation.builder()
+                .id(6L)
+                .companyId(1L)
+                .itemId(1L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .locationId(4L)
+                .lotId(5L)
+                .onHand(new BigDecimal("5"))
+                .build();
+        InvTransaction transaction = InvTransaction.builder()
+                .id(101L)
+                .companyId(1L)
+                .invHeaderId(10L)
+                .itemId(1L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .quantity(transactionQuantity)
+                .build();
+        InvHeader header = InvHeader.builder()
+                .id(10L)
+                .companyId(1L)
+                .transaction(ApplicationConstants.TransactionType.GI.getValue())
+                .requestSourceType(ApplicationConstants.InventoryRequestSource.DIRECT.getCode())
+                .status(ApplicationConstants.STATUS_PENDING)
+                .build();
+
+        return new PickingValidationData(
+                task,
+                line,
+                execution,
+                warehouse,
+                site,
+                location,
+                lot,
+                stock,
+                transaction,
+                header
+        );
+    }
+
+    private void stubDirectPicking(
+            PickingValidationData data,
+            boolean idempotencyExists
+    ) {
+        lenient().when(configService.getWmsConfig(context)).thenReturn(
+                TenantWmsConfig.builder()
+                        .pickingLocationMode(
+                                ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode()
+                        )
+                        .build()
+        );
+        lenient().when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
+                .thenReturn(Stream.of(data.warehouse()));
+        lenient().when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
+                .thenReturn(Stream.of(data.site()));
+        lenient().when(warehouseLocationRepo.findByCompanyIdAndCodeIn(
+                anyLong(),
+                anySet()
+        )).thenAnswer(ignored -> Stream.of(data.location()));
+        lenient().when(invTransactionRepo.streamAllByCompanyIdAndIdIn(
+                1L,
+                Set.of(101L)
+        )).thenReturn(Stream.of(data.transaction()));
+        lenient().when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L)))
+                .thenReturn(Stream.of(data.header()));
+        lenient().when(pickingExecutionRepo.existsByCompanyIdAndIdempotencyKeyIn(
+                anyLong(),
+                anyCollection()
+        )).thenReturn(idempotencyExists);
+        lenient().when(lotMasterRepo.findByCompanyIdAndCodeIn(
+                1L,
+                Set.of("LOT-01")
+        )).thenReturn(Stream.of(data.lot()));
+        lenient().when(itemLocationRepo
+                .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                        anyLong(),
+                        anySet(),
+                        anySet(),
+                        anySet(),
+                        anySet()
+                )).thenReturn(Stream.of(data.stock()));
+        lenient().when(pickingExecutionRepo.streamAllByCompanyIdAndLotIdInAndStateIn(
+                anyLong(),
+                anyCollection(),
+                anySet()
+        )).thenReturn(Stream.empty());
+        lenient().when(pickingExecutionRepo
+                .streamAllByCompanyIdAndInvTransactionIdInAndStateIn(
+                        anyLong(),
+                        anyCollection(),
+                        anySet()
+                )).thenReturn(Stream.empty());
+        lenient().when(fulfillmentRepo.streamAllByCompanyIdAndInvTransactionIdIn(
+                anyLong(),
+                anyCollection()
+        )).thenReturn(Stream.empty());
+    }
+
+    private record PickingValidationData(
+            WmsTask task,
+            WmsTaskLine line,
+            WmsTaskExecutionDTO execution,
+            Warehouse warehouse,
+            Site site,
+            WarehouseLocation location,
+            LotMaster lot,
+            ItemLocation stock,
+            InvTransaction transaction,
+            InvHeader header
+    ) {
     }
 }

@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Cập nhật tồn kho theo vị trí và lịch sử biến động vị trí.
@@ -163,26 +164,59 @@ public class ItemLocationCalculationProcessor {
         Set<Long> itemIds = details.stream().map(com.xdp.inv.wms.operation.model.WmsTaskLine::getItemId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
 
-        Map<Long, Warehouse> warehouseMap = warehouseIds.isEmpty() ? Map.of()
-                : warehouseRepo.findAllById(warehouseIds).stream()
-                .filter(warehouse -> Objects.equals(companyId, warehouse.getCompanyId()))
-                .collect(Collectors.toMap(Warehouse::getId, warehouse -> warehouse));
+        Map<Long, Warehouse> warehouseMap;
+        try (Stream<Warehouse> stream = warehouseIds.isEmpty()
+                ? Stream.empty()
+                : warehouseRepo.streamAllByCompanyIdAndIdIn(companyId, warehouseIds)) {
+            warehouseMap = stream.collect(Collectors.toMap(
+                    Warehouse::getId,
+                    Function.identity()
+            ));
+        }
+
         warehouseMap.values().stream().map(Warehouse::getSiteId)
                 .filter(Objects::nonNull).forEach(siteIds::add);
-        Map<Long, Site> siteMap = siteIds.isEmpty() ? Map.of()
-                : siteRepo.findAllById(siteIds).stream()
-                .filter(site -> Objects.equals(companyId, site.getCompanyId()))
-                .collect(Collectors.toMap(Site::getId, site -> site));
-        Map<Long, WarehouseLocation> locationMap = locationIds.isEmpty() ? Map.of()
-                : warehouseLocationRepo.findAllById(locationIds).stream()
-                .filter(location -> Objects.equals(companyId, location.getCompanyId()))
-                .collect(Collectors.toMap(WarehouseLocation::getId, location -> location));
-        Map<String, ItemLocation> stockByKey =
-                siteIds.isEmpty() || warehouseIds.isEmpty() || locationIds.isEmpty() || itemIds.isEmpty()
-                        ? new HashMap<>()
-                        : itemLocationRepo.findAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
-                                companyId, siteIds, warehouseIds, locationIds, itemIds).stream()
-                        .collect(Collectors.toMap(this::itemLocationKey, stock -> stock, (left, right) -> left, HashMap::new));
+
+        Map<Long, Site> siteMap;
+        try (Stream<Site> stream = siteIds.isEmpty()
+                ? Stream.empty()
+                : siteRepo.streamAllByCompanyIdAndIdIn(companyId, siteIds)) {
+            siteMap = stream.collect(Collectors.toMap(
+                    Site::getId,
+                    Function.identity()
+            ));
+        }
+
+        Map<Long, WarehouseLocation> locationMap;
+        try (Stream<WarehouseLocation> stream = locationIds.isEmpty()
+                ? Stream.empty()
+                : warehouseLocationRepo.streamAllByCompanyIdAndIdIn(companyId, locationIds)) {
+            locationMap = stream.collect(Collectors.toMap(
+                    WarehouseLocation::getId,
+                    Function.identity()
+            ));
+        }
+
+        Map<String, ItemLocation> stockByKey;
+        try (Stream<ItemLocation> stream =
+                     siteIds.isEmpty() || warehouseIds.isEmpty()
+                             || locationIds.isEmpty() || itemIds.isEmpty()
+                             ? Stream.empty()
+                             : itemLocationRepo
+                                     .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                                             companyId,
+                                             siteIds,
+                                             warehouseIds,
+                                             locationIds,
+                                             itemIds
+                                     )) {
+            stockByKey = stream.collect(Collectors.toMap(
+                    this::itemLocationKey,
+                    Function.identity(),
+                    (left, right) -> left,
+                    HashMap::new
+            ));
+        }
         Set<String> touchedStockKeys = new LinkedHashSet<>();
 
         for (com.xdp.inv.wms.operation.model.WmsTaskLine dtl : details) {

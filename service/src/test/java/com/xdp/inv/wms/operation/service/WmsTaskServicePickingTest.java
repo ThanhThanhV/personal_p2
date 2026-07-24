@@ -2,7 +2,9 @@ package com.xdp.inv.wms.operation.service;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
@@ -13,6 +15,7 @@ import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
+import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
@@ -29,6 +32,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -36,13 +40,18 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -92,7 +101,8 @@ class WmsTaskServicePickingTest {
                 locationMovementService
         );
         context = RequestContext.of(1L, "tester");
-        when(wmsConfigService.getWmsConfig(any())).thenReturn(enabledLogistics());
+        lenient().when(wmsConfigService.getWmsConfig(any()))
+                .thenReturn(enabledLogistics());
     }
 
     @Test
@@ -184,6 +194,118 @@ class WmsTaskServicePickingTest {
                 .thenReturn(Stream.of(lotTransaction));
 
         assertDoesNotThrow(() -> service.validatePickingCompletedForGi(context, "GI-001"));
+    }
+
+    @Test
+    void rejectsGoodsIssueWhenPickingTaskIsNotCompleted() {
+        WmsTask task = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .code("TSK-PICK-GI-001")
+                .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                .state(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode())
+                .build();
+
+        when(taskRepo.findByCompanyIdAndCode(1L, "TSK-PICK-GI-001"))
+                .thenReturn(Optional.of(task));
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.validatePickingCompletedForGi(context, "GI-001")
+        );
+    }
+
+    @Test
+    void serializesPickingByTaskSourceLineAndPhysicalLocation() {
+        WmsTaskLine line = WmsTaskLine.builder()
+                .id(30L)
+                .companyId(1L)
+                .taskId(20L)
+                .itemId(6L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .lotId(7L)
+                .fromLocationId(4L)
+                .toLocationId(5L)
+                .refType(ApplicationConstants.WmsRefType.GI.getCode())
+                .refId(101L)
+                .quantity(new BigDecimal("5"))
+                .executedQuantity(BigDecimal.ZERO)
+                .unit("EA")
+                .build();
+        WarehouseLocation source = WarehouseLocation.builder()
+                .id(4L)
+                .code("SRC-01")
+                .warehouseId(3L)
+                .build();
+        WarehouseLocation staging = WarehouseLocation.builder()
+                .id(5L)
+                .code("STAGING-01")
+                .warehouseId(3L)
+                .build();
+        LotMaster lot = LotMaster.builder()
+                .id(7L)
+                .code("LOT-01")
+                .build();
+        WmsTaskExecutionDTO execution =
+                WmsTaskExecutionDTO.builder()
+                        .taskLineId(30L)
+                        .actualLocationCode("SRC-01")
+                        .toLocationCode("STAGING-01")
+                        .actualLotCode("LOT-01")
+                        .actualQuantity(BigDecimal.ONE)
+                        .idempotencyKey("PDA-001")
+                        .build();
+
+        when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L))
+                .thenReturn(List.of(line));
+        when(warehouseLocationRepo.findByCompanyIdAndCodeIn(
+                1L,
+                Set.of("SRC-01", "STAGING-01")
+        )).thenReturn(Stream.of(source, staging));
+        when(lotMasterRepo.findByCompanyIdAndCodeIn(1L, Set.of("LOT-01")))
+                .thenReturn(Stream.of(lot));
+        when(redisLockService.executeMultiLock(
+                anyList(),
+                any(),
+                eq(0),
+                eq(0L)
+        )).thenReturn(WmsTaskDTO.builder().id(20L).build());
+
+        service.executeTask(context, 20L, List.of(execution));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<String>> keysCaptor = ArgumentCaptor.forClass(List.class);
+        verify(redisLockService).executeMultiLock(
+                keysCaptor.capture(),
+                any(),
+                eq(0),
+                eq(0L)
+        );
+
+        List<String> keys = keysCaptor.getValue();
+        assertTrue(keys.contains(RedisLockService.LockKeyBuilder.wmsTask(1L, 20L)));
+        assertTrue(keys.contains(RedisLockService.LockKeyBuilder.wmsSourceLine(
+                1L,
+                ApplicationConstants.WmsRefType.GI.getCode(),
+                101L
+        )));
+        assertTrue(keys.contains(RedisLockService.LockKeyBuilder.itemLocation(
+                1L,
+                2L,
+                3L,
+                4L,
+                6L,
+                7L
+        )));
+        assertTrue(keys.contains(RedisLockService.LockKeyBuilder.itemLocation(
+                1L,
+                2L,
+                3L,
+                5L,
+                6L,
+                7L
+        )));
     }
 
     private InvHeader goodsIssue(String requestSourceType, Integer status) {
