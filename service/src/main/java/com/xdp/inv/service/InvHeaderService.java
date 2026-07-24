@@ -26,6 +26,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.pipeline.WmsPipelineContext;
 import com.xdp.inv.wms.pipeline.steps.ValidateRequestStep;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -812,7 +813,7 @@ public class InvHeaderService {
         invHeader.setModifiedDate(Instant.now());
         InvHeader savedHeader = repo.save(invHeader);
 
-        if (isWmsRequestGI(savedHeader)) {
+        if (Objects.equals(savedHeader.getTransaction(), TransactionType.GI.getValue())) {
             TenantWmsConfig config = getWmsConfigService().getWmsConfig(context);
 
             boolean autoCreatePicking = config != null
@@ -869,6 +870,14 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
             if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
+                if (isWarehouseLogisticsEnabled(context)) {
+                    getWmsTaskService().cancelPickingForGi(
+                            context,
+                            entity.getId(),
+                            entity.getCode()
+                    );
+                }
+
                 if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(entity.getRequestSourceType())) {
                     getItemWarehouseAllocationService().cancelRequestGI(context, entity.getId());
                 } else {
@@ -972,17 +981,20 @@ public class InvHeaderService {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
                 handler.approved(context, List.of(headerDTO));
             } else {
-                if (TransactionType.GI.getValue().equals(transaction)
-                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
-                        .equals(headerDTO.getRequestSourceType())) {
+                if (TransactionType.GI.getValue().equals(transaction)) {
                     getWmsTaskService().validatePickingCompletedForGi(context, code);
                 }
 
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+                if (TransactionType.GI.getValue().equals(transaction)) {
+                    getWmsTaskService().dispatchPickingForGi(context, id, code);
+                }
+
                 if (TransactionType.GI.getValue().equals(transaction)
-                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(headerDTO.getRequestSourceType())) {
+                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                        .equals(headerDTO.getRequestSourceType())) {
                     getItemWarehouseAllocationService().completeRequestGI(context, id);
                 }
             }
@@ -993,6 +1005,9 @@ public class InvHeaderService {
             logSyncData.setMessageError(e.getMessage());
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
+            throw e instanceof RuntimeException runtimeException
+                    ? runtimeException
+                    : new IllegalStateException(e);
         } finally {
             Instant end = Instant.now();
 
@@ -1011,6 +1026,11 @@ public class InvHeaderService {
             // Luu du lieu
             getLogSyncDataService().saveLog(logSyncData);
         }
+    }
+
+    private boolean isWarehouseLogisticsEnabled(RequestContext context) {
+        TenantWmsConfig config = getWmsConfigService().getWmsConfig(context);
+        return config != null && config.isEnableWarehouseLogistics();
     }
 
     @Transactional

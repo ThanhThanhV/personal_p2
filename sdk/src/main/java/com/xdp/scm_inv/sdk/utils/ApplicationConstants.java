@@ -955,7 +955,9 @@ public class ApplicationConstants extends Constants {
         private final String partitionColumn;
     }
 
-    /** Cấp đóng gói vật lý của hàng hóa trong WMS. */
+    /**
+     * Cấp đóng gói vật lý của hàng hóa trong WMS.
+     */
     @Getter
     @AllArgsConstructor
     public enum PackagingType {
@@ -964,12 +966,15 @@ public class ApplicationConstants extends Constants {
         CASE("Thùng, hộp hoặc bao dùng để nhập và xuất hàng"),
         PALLET("Pallet dùng để gom nhiều thùng hoặc nhiều đơn vị hàng");
         private final String description;
+
         public static boolean isValid(String value) {
             return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
         }
     }
 
-    /** Nguồn hình thành barcode của quy cách đóng gói. */
+    /**
+     * Nguồn hình thành barcode của quy cách đóng gói.
+     */
     @Getter
     @AllArgsConstructor
     public enum PackagingBarcodeSource {
@@ -977,12 +982,15 @@ public class ApplicationConstants extends Constants {
         SUPPLIER("Barcode do nhà cung cấp cấp và gửi kèm hàng hóa"),
         INTERNAL("Barcode nội bộ do hệ thống doanh nghiệp tự sinh");
         private final String description;
+
         public static boolean isValid(String value) {
             return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
         }
     }
 
-    /** Chuẩn mã barcode được sử dụng để in hoặc quét. */
+    /**
+     * Chuẩn mã barcode được sử dụng để in hoặc quét.
+     */
     @Getter
     @AllArgsConstructor
     public enum PackagingBarcodeType {
@@ -994,34 +1002,43 @@ public class ApplicationConstants extends Constants {
         QR("Mã hai chiều có thể chứa nhiều thông tin"),
         OTHER("Chuẩn barcode khác chưa được liệt kê");
         private final String description;
+
         public static boolean isValid(String value) {
             return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
         }
     }
 
-    /** Đơn vị dùng để khai báo dài, rộng và cao của quy cách. */
+    /**
+     * Đơn vị dùng để khai báo dài, rộng và cao của quy cách.
+     */
     @Getter
     @AllArgsConstructor
     public enum PackagingDimensionUom {
         MM("Milimét"), CM("Centimét"), M("Mét");
         private final String description;
+
         public static boolean isValid(String value) {
             return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
         }
     }
 
-    /** Đơn vị dùng để khai báo khối lượng tịnh và cả bì. */
+    /**
+     * Đơn vị dùng để khai báo khối lượng tịnh và cả bì.
+     */
     @Getter
     @AllArgsConstructor
     public enum PackagingWeightUom {
         G("Gam"), KG("Kilôgam"), T("Tấn"), LB("Pao");
         private final String description;
+
         public static boolean isValid(String value) {
             return value != null && Arrays.stream(values()).anyMatch(v -> v.name().equalsIgnoreCase(value));
         }
     }
 
-    /** Nguồn xác định quy cách trên một dòng giao dịch kho. */
+    /**
+     * Nguồn xác định quy cách trên một dòng giao dịch kho.
+     */
     public enum PackagingSelectionSource {
         MANUAL,
         BARCODE,
@@ -1358,6 +1375,11 @@ public class ApplicationConstants extends Constants {
         wms_task_line_validate_not_equals_from_location_id("11329", "wms_task_line.validate.not_equals.from_location_id", "wms_task_line.validate.not_equals.from_location_id"),
         wms_task_line_validate_not_equals_ref_type("11330", "wms_task_line.validate.not_equals.ref_type", "wms_task_line.validate.not_equals.ref_type"),
         wms_config_validate_invalid_put_away_creation_mode("11331", "wms_config.validate.invalid.put_away_creation_mode", "wms_config.validate.invalid.put_away_creation_mode"),
+        wms_picking_validate_required_idempotency_key("11332", "wms_picking.validate.required.idempotency_key", "wms_picking.validate.required.idempotency_key"),
+        wms_picking_validate_duplicate_idempotency_key("11333", "wms_picking.validate.duplicate.idempotency_key", "wms_picking.validate.duplicate.idempotency_key"),
+        wms_picking_validate_required_execution_code("11335", "wms_picking.validate.required.execution_code", "wms_picking.validate.required.execution_code"),
+        wms_picking_validate_duplicate_execution_code("11336", "wms_picking.validate.duplicate.execution_code", "wms_picking.validate.duplicate.execution_code"),
+        wms_config_validate_invalid_picking_location_mode("11334", "wms_config.validate.invalid.picking_location_mode", "wms_config.validate.invalid.picking_location_mode"),
         wms_request_validate_not_blank_header("11400", "wms_request.validate.not_blank.header", "wms_request.validate.not_blank.header"),
         wms_request_validate_not_blank_lines("11401", "wms_request.validate.not_blank.lines", "wms_request.validate.not_blank.lines"),
         wms_request_validate_not_found_data("11402", "wms_request.validate.not_found.data", "wms_request.validate.not_found.data"),
@@ -1387,6 +1409,18 @@ public class ApplicationConstants extends Constants {
         item_warehouse_allocation_validate_invalid_parent("11426", "item_warehouse_allocation.validate.invalid_parent.ref_id", "item_warehouse_allocation.validate.invalid_parent.ref_id"),
         wms_request_validate_active_claim_exists("11427", "wms_request.validate.active_claim_exists.id", "wms_request.validate.active_claim_exists.id"),
         wms_request_validate_not_enough_stock("11428", "wms_request.validate.not_enough_stock.quantity", "wms_request.validate.not_enough_stock.quantity"),
+        wms_outbound_validate_invalid_request("11429", "wms_outbound.validate.invalid_request", "wms_outbound.validate.invalid_request"),
+        wms_outbound_validate_partial_close_disabled("11430", "wms_outbound.validate.partial_close_disabled", "wms_outbound.validate.partial_close_disabled"),
+        wms_outbound_validate_required_reason("11431", "wms_outbound.validate.required_reason", "wms_outbound.validate.required_reason"),
+        wms_outbound_validate_active_fulfillment("11432", "wms_outbound.validate.active_fulfillment", "wms_outbound.validate.active_fulfillment"),
+        wms_outbound_validate_invalid_amendment("11433", "wms_outbound.validate.invalid_amendment", "wms_outbound.validate.invalid_amendment"),
+        wms_outbound_validate_pending_amendment("11434", "wms_outbound.validate.pending_amendment", "wms_outbound.validate.pending_amendment"),
+        wms_outbound_validate_quantity_below_claimed("11435", "wms_outbound.validate.quantity_below_claimed", "wms_outbound.validate.quantity_below_claimed"),
+        wms_outbound_validate_invalid_variance("11436", "wms_outbound.validate.invalid_variance", "wms_outbound.validate.invalid_variance"),
+        wms_outbound_validate_pending_variance("11437", "wms_outbound.validate.pending_variance", "wms_outbound.validate.pending_variance"),
+        wms_outbound_validate_over_issue_disabled("11438", "wms_outbound.validate.over_issue_disabled", "wms_outbound.validate.over_issue_disabled"),
+        wms_outbound_validate_partial_issue_disabled("11439", "wms_outbound.validate.partial_issue_disabled", "wms_outbound.validate.partial_issue_disabled"),
+        wms_outbound_validate_quantity_below_picked("11440", "wms_outbound.validate.quantity_below_picked", "wms_outbound.validate.quantity_below_picked"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
@@ -1568,7 +1602,9 @@ public class ApplicationConstants extends Constants {
         }
     }
 
-    /** Chế độ xử lý khi import master data quy cách đóng gói. */
+    /**
+     * Chế độ xử lý khi import master data quy cách đóng gói.
+     */
     @Getter
     @AllArgsConstructor
     public enum PackagingImportMode {
@@ -1576,6 +1612,7 @@ public class ApplicationConstants extends Constants {
         UPDATE_ONLY("Chỉ cập nhật; code chưa tồn tại sẽ báo lỗi"),
         UPSERT("Code đã tồn tại thì cập nhật, chưa tồn tại thì tạo mới");
         private final String description;
+
         public static PackagingImportMode fromValue(String value) {
             return Arrays.stream(values())
                     .filter(v -> v.name().equalsIgnoreCase(value))
@@ -1732,6 +1769,36 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     @AllArgsConstructor
+    public enum PickingLocationMode {
+        CONFIRM_ONLY("CONFIRM_ONLY"),
+        MOVE_TO_STAGING("MOVE_TO_STAGING");
+
+        private final String code;
+
+        public static PickingLocationMode fromCode(String code) {
+            if (code == null || code.isBlank()) {
+                return CONFIRM_ONLY;
+            }
+            for (PickingLocationMode mode : values()) {
+                if (mode.code.equalsIgnoreCase(code) || mode.name().equalsIgnoreCase(code)) {
+                    return mode;
+                }
+            }
+            return null;
+        }
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum PickingExecutionCodeType {
+        SERIAL("SERIAL"),
+        HANDLING_UNIT("HANDLING_UNIT");
+
+        private final String code;
+    }
+
+    @Getter
+    @AllArgsConstructor
     public enum InventoryRequestSource {
         DIRECT("DIRECT"),
         WMS_REQUEST("WMS_REQUEST");
@@ -1755,6 +1822,7 @@ public class ApplicationConstants extends Constants {
         NEW("NEW"),
         IN_PROGRESS("IN_PROGRESS"),
         COMPLETED("COMPLETED"),
+        CLOSED_PARTIAL("CLOSED_PARTIAL"),
         CANCELLED("CANCELLED");
 
         private final String code;
@@ -1767,6 +1835,39 @@ public class ApplicationConstants extends Constants {
         ISSUED,
         CANCELLED,
         RELEASED
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum WmsOutboundDecisionState {
+        PENDING("PENDING"),
+        APPROVED("APPROVED"),
+        REJECTED("REJECTED");
+
+        private final String code;
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum WmsOverIssuePolicy {
+        STRICT("STRICT"),
+        ALLOW_WITH_APPROVAL("ALLOW_WITH_APPROVAL");
+
+        private final String code;
+
+        public static WmsOverIssuePolicy fromCode(String code) {
+            if (code == null || code.isBlank()) {
+                return STRICT;
+            }
+
+            for (WmsOverIssuePolicy policy : values()) {
+                if (policy.code.equalsIgnoreCase(code)
+                        || policy.name().equalsIgnoreCase(code)) {
+                    return policy;
+                }
+            }
+            return null;
+        }
     }
 
 }

@@ -17,6 +17,12 @@ import java.time.Instant;
  * Entity đại diện cho Header của Yêu cầu Kho WMS (Layer 3 - Request Planning Layer).
  * Áp dụng cho các loại: REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ.
  */
+/**
+ * Bảng đầu phiếu yêu cầu kho WMS.
+ *
+ * <p>Lưu thông tin chung của REQ-GR, REQ-GI, REQ-TRN và REQ-ADJ. Đây là lớp
+ * kế hoạch/phê duyệt nhu cầu; bản thân bảng không làm tăng hoặc giảm tồn kho.</p>
+ */
 @Entity
 @Getter
 @Setter
@@ -62,6 +68,38 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'NEW'")
     @Builder.Default
     String state = ApplicationConstants.WmsRequestState.NEW.getCode();
+
+    @Column(columnDefinition = "TEXT")
+    String closeReason;
+
+    String closedBy;
+
+    Instant closedAt;
+
+    /**
+     * Đóng phần yêu cầu xuất còn lại sau khi đã giải phóng lượng giữ chưa được GI nhận.
+     */
+    public void closeRemaining(
+            RequestContext context,
+            boolean fullyIssued,
+            String reason
+    ) {
+        Instant now = context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now();
+        String requester = context.getRequester() != null
+                ? context.getRequester()
+                : "system";
+
+        this.state = fullyIssued
+                ? ApplicationConstants.WmsRequestState.COMPLETED.getCode()
+                : ApplicationConstants.WmsRequestState.CLOSED_PARTIAL.getCode();
+        this.closeReason = reason.trim();
+        this.closedBy = requester;
+        this.closedAt = now;
+        this.setUpdateBy(requester);
+        this.setModifiedDate(now);
+    }
 
     @PostPersist
     void markPersisted() {
@@ -145,6 +183,9 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .supplier(this.getSupplier())
                 .expectedDate(this.getExpectedDate())
                 .description(this.getDescription())
+                .closeReason(this.getCloseReason())
+                .closedBy(this.getClosedBy())
+                .closedAt(this.getClosedAt())
                 .status(this.getStatus())
                 .cateRequestId(this.getCateRequestId())
                 .cateRequestCode(cateRequestCode)

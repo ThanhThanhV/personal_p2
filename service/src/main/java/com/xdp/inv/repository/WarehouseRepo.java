@@ -334,6 +334,8 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     List<Warehouse> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
+    Stream<Warehouse> streamAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
     List<Warehouse> findByCompanyId(Long companyId);
 
     List<Warehouse> findByCompanyIdAndStatus(Long companyId, Integer status);

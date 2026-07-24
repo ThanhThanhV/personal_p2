@@ -23,6 +23,12 @@ import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 
 import java.time.Instant;
 
+/**
+ * Bảng chi tiết tác vụ vận hành kho.
+ *
+ * <p>Mỗi dòng chỉ rõ hàng/lô, vị trí nguồn-đích, số lượng kế hoạch và số lượng
+ * đã thực hiện; refId liên kết về giao dịch GR/GI làm nguồn của task.</p>
+ */
 @Entity
 @Getter
 @Setter
@@ -107,8 +113,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .unit(dto.getUnit())
                 .refType(dto.getRefType())
                 .refHeaderCode(dto.getRefHeaderCode())
+                .refLineId(dto.getRefLineId())
                 .refId(dto.getRefId())
                 .state(ApplicationConstants.WmsTaskState.NEW.getCode())
+                .description(dto.getDescription())
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)
                 .updateBy(creator)
@@ -138,8 +146,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .unit(tx.getUnit())
                 .refType(refType.getCode())
                 .refHeaderCode(refHeaderCode)
+                .refLineId(tx.getRefId())
                 .refId(tx.getId())
                 .state(ApplicationConstants.WmsTaskState.NEW.getCode())
+                .description(tx.getDescription())
                 .status(ApplicationConstants.STATUS_NEW)
                 .createBy(creator)
                 .updateBy(creator)
@@ -147,6 +157,107 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .modifiedDate(now)
                 .isNew(true)
                 //.version(0L)
+                .build();
+    }
+
+    /** Tạo bản sao chỉ mang delta thực hiện để chuyển cho handler hậu xử lý. */
+    public static WmsTaskLine executedDelta(WmsTaskLine source, BigDecimal executedDelta) {
+        return WmsTaskLine.builder()
+                .id(source.getId())
+                .companyId(source.getCompanyId())
+                .taskId(source.getTaskId())
+                .itemId(source.getItemId())
+                .siteId(source.getSiteId())
+                .warehouseId(source.getWarehouseId())
+                .lotId(source.getLotId())
+                .fromLocationId(source.getFromLocationId())
+                .toLocationId(source.getToLocationId())
+                .quantity(source.getQuantity())
+                .executedQuantity(executedDelta)
+                .unit(source.getUnit())
+                .refType(source.getRefType())
+                .refHeaderCode(source.getRefHeaderCode())
+                .refLineId(source.getRefLineId())
+                .refId(source.getRefId())
+                .state(source.getState())
+                .description(source.getDescription())
+                .status(source.getStatus())
+                .build();
+    }
+
+    /** Tạo dòng movement theo lot/vị trí thực tế của một lần picking. */
+    public static WmsTaskLine pickingMovement(
+            WmsTaskLine source,
+            Long lotId,
+            Long sourceLocationId,
+            Long targetLocationId,
+            BigDecimal quantity
+    ) {
+        return WmsTaskLine.builder()
+                .id(source.getId())
+                .companyId(source.getCompanyId())
+                .taskId(source.getTaskId())
+                .itemId(source.getItemId())
+                .siteId(source.getSiteId())
+                .warehouseId(source.getWarehouseId())
+                .lotId(lotId)
+                .fromLocationId(sourceLocationId)
+                .toLocationId(targetLocationId)
+                .quantity(quantity)
+                .executedQuantity(quantity)
+                .unit(source.getUnit())
+                .refType(source.getRefType())
+                .refHeaderCode(source.getRefHeaderCode())
+                .refLineId(source.getRefLineId())
+                .refId(source.getRefId())
+                .description(source.getDescription())
+                .build();
+    }
+
+    /**
+     * Điều chỉnh số lượng kế hoạch lấy hàng, nhưng không được thấp hơn phần đã quét.
+     */
+    public void adjustPlannedQuantity(
+            RequestContext context,
+            BigDecimal adjustedQuantity
+    ) {
+        this.quantity = adjustedQuantity;
+        this.state = safe(executedQuantity).compareTo(adjustedQuantity) >= 0
+                ? ApplicationConstants.WmsTaskState.COMPLETED.getCode()
+                : ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode();
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(
+                context.getRequestTime() != null
+                        ? context.getRequestTime()
+                        : Instant.now()
+        );
+    }
+
+    private BigDecimal safe(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    /** Tạo dòng movement từ execution ledger để dispatch hoặc put-back. */
+    public static WmsTaskLine pickingMovement(
+            WmsPickingExecution execution,
+            Long sourceLocationId,
+            Long targetLocationId
+    ) {
+        return WmsTaskLine.builder()
+                .id(execution.getTaskLineId())
+                .companyId(execution.getCompanyId())
+                .taskId(execution.getTaskId())
+                .itemId(execution.getItemId())
+                .siteId(execution.getSiteId())
+                .warehouseId(execution.getWarehouseId())
+                .lotId(execution.getLotId())
+                .fromLocationId(sourceLocationId)
+                .toLocationId(targetLocationId)
+                .quantity(execution.getQuantity())
+                .executedQuantity(execution.getQuantity())
+                .unit(execution.getUnit())
+                .refType(ApplicationConstants.WmsRefType.GI.getCode())
+                .refId(execution.getInvTransactionId())
                 .build();
     }
 
@@ -162,8 +273,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         if (dto.getUnit() != null) this.unit = dto.getUnit();
         if (dto.getRefType() != null) this.refType = dto.getRefType();
         if (dto.getRefHeaderCode() != null) this.refHeaderCode = dto.getRefHeaderCode();
+        if (dto.getRefLineId() != null) this.refLineId = dto.getRefLineId();
         if (dto.getRefId() != null) this.refId = dto.getRefId();
         if (dto.getState() != null) this.state = dto.getState();
+        if (dto.getDescription() != null) this.description = dto.getDescription();
         this.setUpdateBy(updater);
         this.setModifiedDate(now);
     }
@@ -174,18 +287,24 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .siteId(this.getSiteId())
                 .warehouseId(this.getWarehouseId())
                 .taskId(this.getTaskId())
+                .itemId(this.getItemId())
                 .itemCode(item != null ? item.getCode() : null)
                 .itemName(item != null ? item.getName() : null)
+                .lotId(this.getLotId())
                 .lotCode(lot != null ? lot.getCode() : null)
+                .fromLocationId(this.getFromLocationId())
                 .fromLocationCode(fromLocation != null ? fromLocation.getCode() : null)
+                .toLocationId(this.getToLocationId())
                 .toLocationCode(toLocation != null ? toLocation.getCode() : null)
                 .quantity(this.getQuantity())
                 .executedQuantity(this.getExecutedQuantity())
                 .unit(this.getUnit())
                 .refType(this.getRefType())
                 .refHeaderCode(this.getRefHeaderCode())
+                .refLineId(this.getRefLineId())
                 .refId(this.getRefId())
                 .state(this.getState())
+                .description(this.getDescription())
                 .build();
     }
 }

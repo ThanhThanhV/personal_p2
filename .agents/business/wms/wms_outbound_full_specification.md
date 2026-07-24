@@ -2,11 +2,14 @@
 
 > Phạm vi: Yêu cầu xuất kho (`REQ-GI`), giữ tồn, phiếu xuất kho (`GI`), phân bổ lô, lấy hàng (`PICKING`) và ghi nhận xuất kho thực tế.
 >
-> Ngày chốt thiết kế: 23/07/2026.
+> Ngày cập nhật triển khai: 24/07/2026.
 >
-> **Phiên bản:** 1.0 - Full implementation-ready specification
+> **Phiên bản:** 1.1 - Phase 1–4 implementation specification
 > **Tài liệu cha:** `wms_master_specification.md`
 > **Mục tiêu:** đặc tả đủ nghiệp vụ, dữ liệu, API, state machine, transaction, locking, lỗi và kiểm thử để phiên làm việc tiếp theo có thể bắt đầu code ngay; đồng thời bảo đảm luồng GI trực tiếp hiện tại không bị thay đổi.
+>
+> Hướng dẫn payload/API thực tế: `wms_outbound_api_guide.md`. Checklist đóng gói:
+> `wms_phase1_4_handover.md`.
 
 ## 1. Kết luận kiến trúc
 
@@ -98,11 +101,13 @@ Luồng này phải được giữ nguyên khi `requestSourceType = DIRECT`.
 ### 2.4. Picking hiện tại
 
 - Đã có enum `WmsTaskType.PICKING`.
-- `WmsTaskService.generatePickingTask()` đã tạo task và line từ GI.
+- `WmsTaskService.generatePickingTask()` tạo task và line từ cả GI `DIRECT` và `WMS_REQUEST`.
 - `WmsTaskLine` đã có `fromLocationId`, `toLocationId`, `lotId`, `quantity`, `executedQuantity`, `refId`.
-- Chưa có `PickingTaskProcessSaveHandler`.
-- Chưa có workflow handler chuyên biệt cho picking.
-- Vì vậy hiện tại mới có khung tạo picking task, chưa có nghiệp vụ thực thi picking hoàn chỉnh.
+- `PickingTaskWorkflowHandler` và `PickingTaskProcessSaveHandler` đã triển khai workflow/thực thi picking.
+- Hỗ trợ partial execution, idempotency, actual lot/location, `CONFIRM_ONLY` và `MOVE_TO_STAGING`.
+- Picking đồng bộ `LotTransaction`, gate GI, dispatch/put-back và audit serial/HU.
+- Redis multi-lock khóa theo task, GI transaction và tồn vị trí; DB unique index bảo vệ
+  idempotency/serial/HU mà không sử dụng pessimistic JPA lock.
 
 ## 3. Thuật ngữ và nguồn sự thật
 
@@ -437,7 +442,7 @@ AUTO_CREATE
 MANUAL
 ```
 
-### Handler cần bổ sung
+### Handler thực thi
 
 ```text
 PickingTaskWorkflowHandler
@@ -755,6 +760,23 @@ Tích hợp:
 4. Staging movement hoặc confirmation-only mode.
 5. Đồng bộ LotTransaction theo actual pick.
 6. Gate approve GI.
+
+**Trạng thái:** hoàn tất. Phase 3 hỗ trợ GI `DIRECT` và `WMS_REQUEST`, partial,
+idempotency, staging/confirm-only, dispatch/put-back và kiểm soát mã serial/HU.
+Nếu doanh nghiệp có serial master riêng thì cần tích hợp thêm ownership/state của
+serial vào master đó; repository hiện tại chưa có serial master.
+
+#### Deploy và compatibility của migration Phase 3
+
+- `V20260724_02__add_wms_picking_execution.sql` và
+  `V20260724_04__add_wms_picking_execution_code.sql` là migration additive.
+- Chạy migration trước hoặc cùng lúc deploy service; phiên bản service cũ không đọc
+  hai bảng mới nên có thể rollback application mà không phải xóa bảng.
+- Flyway không chạy down migration tự động. Khi buộc phải rollback dữ liệu, phải xác
+  nhận không còn GI/picking pending, sao lưu audit, rồi mới drop index/table theo thứ
+  tự `wms_picking_execution_code` → `wms_picking_execution`.
+- Unique index theo company/idempotency và company/type/code là lớp bảo vệ cuối khi
+  nhiều PDA gửi đồng thời.
 
 ### Phase 4 - Amendment và variance
 
@@ -1095,19 +1117,20 @@ POST /wms/task/{taskId}/execute
 ```json
 [
   {
-    taskLineId: 3011,
-    actualQuantity: 30,
-    actualLocationCode: RACK-A-01,
-    actualLotCode: LOT-A01,
-    toLocationCode: STAGING-OUT-01,
-    serialNumbers: [],
-    handlingUnitCodes: [],
-    idempotencyKey: PDA-01-20260723-000001
+    "taskLineId": 3011,
+    "actualQuantity": 30,
+    "actualLocationCode": "RACK-A-01",
+    "actualLotCode": "LOT-A01",
+    "toLocationCode": "STAGING-OUT-01",
+    "serialNumbers": [],
+    "handlingUnitCodes": [],
+    "idempotencyKey": "PDA-01-20260723-000001"
   }
 ]
 ```
 
-`actualLotCode`, serial, HU và idempotency key cần bổ sung vào execution DTO nếu chưa có.
+`actualLotCode`, `toLocationCode`, serial, HU và idempotency key đã có Swagger
+trong `WmsTaskExecutionDTO`.
 
 ### 17.6. Close partial request
 

@@ -131,14 +131,21 @@ public class WmsTaskController {
         }
     }
 
-    @PutMapping("/{id}/execute")
-    @Operation(summary = "Confirm task execution and complete task (triggers Layer 1 physical balance movements)")
+    @RequestMapping(
+            value = "/{id}/execute",
+            method = {RequestMethod.POST, RequestMethod.PUT}
+    )
+    @Operation(
+            summary = "Xác nhận thực hiện tác vụ WMS",
+            description = "Picking hỗ trợ lấy từng phần, actual lot/location, staging hoặc xác nhận tại chỗ"
+    )
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> executeTask(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Id of Task record") @PathVariable("id") Long id,
-            @Parameter(description = "Executed quantities and actual locations by task line") @RequestBody List<WmsTaskExecutionDTO> executions
+            @Parameter(description = "Số lượng, lot và vị trí thực tế theo từng dòng task")
+            @RequestBody List<WmsTaskExecutionDTO> executions
     ) {
         try {
             WmsTaskDTO task = wmsTaskService.executeTask(RequestContext.of(cid, uid), id, executions);

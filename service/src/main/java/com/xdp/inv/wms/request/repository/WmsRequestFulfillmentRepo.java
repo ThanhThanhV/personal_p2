@@ -1,18 +1,21 @@
-package com.xdp.inv.wms.outbound.repository;
+package com.xdp.inv.wms.request.repository;
 
-import com.xdp.inv.wms.outbound.model.WmsRequestFulfillment;
+import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
-import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
 public interface WmsRequestFulfillmentRepo extends BaseRepo<WmsRequestFulfillment, Long> {
 
-    List<WmsRequestFulfillment> findAllByCompanyIdAndInvHeaderId(Long companyId, Long invHeaderId);
+    Optional<WmsRequestFulfillment> findByCompanyIdAndId(
+            Long companyId,
+            Long id
+    );
 
     Stream<WmsRequestFulfillment> streamAllByCompanyIdAndInvHeaderId(
             Long companyId, Long invHeaderId);
@@ -25,5 +28,4 @@ public interface WmsRequestFulfillmentRepo extends BaseRepo<WmsRequestFulfillmen
 
     boolean existsByCompanyIdAndRequestHeaderIdAndStateIn(
             Long companyId, Long requestHeaderId, Set<String> states);
-
 }

@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.outbound.model;
+package com.xdp.inv.wms.request.model;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -16,24 +16,11 @@ class WmsRequestFulfillmentTest {
     @Test
     void createsClaimLinkBetweenRequestAndGiAllocation() {
         RequestContext context = RequestContext.of(1L, "tester");
-
         ItemWarehouseAllocation parent = ItemWarehouseAllocation.builder()
-                .id(100L)
-                .headerId(200L)
-                .transactionId(300L)
-                .build();
-
-        ItemWarehouseAllocation child = ItemWarehouseAllocation.builder()
-                .id(400L)
-                .build();
-
-        InvHeader giHeader = InvHeader.builder()
-                .id(500L)
-                .build();
-
-        InvTransaction giTransaction = InvTransaction.builder()
-                .id(600L)
-                .build();
+                .id(100L).headerId(200L).transactionId(300L).build();
+        ItemWarehouseAllocation child = ItemWarehouseAllocation.builder().id(400L).build();
+        InvHeader giHeader = InvHeader.builder().id(500L).build();
+        InvTransaction giTransaction = InvTransaction.builder().id(600L).build();
 
         WmsRequestFulfillment fulfillment = WmsRequestFulfillment.claimed(
                 context,
@@ -55,5 +42,28 @@ class WmsRequestFulfillmentTest {
                 ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
                 fulfillment.getState()
         );
+    }
+
+    @Test
+    void keepsApprovedVarianceAuditOnFulfillment() {
+        RequestContext context = RequestContext.of(1L, "approver");
+        WmsRequestFulfillment fulfillment = WmsRequestFulfillment.builder()
+                .claimedQuantity(BigDecimal.TEN)
+                .build();
+
+        fulfillment.approveVariance(
+                context,
+                BigDecimal.valueOf(12),
+                BigDecimal.valueOf(2),
+                "Khách tăng số lượng"
+        );
+
+        assertEquals(BigDecimal.valueOf(12), fulfillment.getClaimedQuantity());
+        assertEquals(BigDecimal.valueOf(2), fulfillment.getVarianceQuantity());
+        assertEquals(
+                ApplicationConstants.WmsOutboundDecisionState.APPROVED.getCode(),
+                fulfillment.getVarianceState()
+        );
+        assertEquals("approver", fulfillment.getVarianceApprovedBy());
     }
 }

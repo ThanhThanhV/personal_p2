@@ -1,8 +1,10 @@
-package com.xdp.inv.service;
+package com.xdp.inv.wms.service;
 
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.model.*;
@@ -22,6 +24,7 @@ import org.springframework.util.CollectionUtils;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -459,10 +462,54 @@ public class WmsEnrichmentService {
             if (source.getLotId() != null) lotIds.add(source.getLotId());
         }
 
-        Map<Long, Item> itemMap = itemIds.isEmpty() ? Map.of() : itemRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), itemIds).stream().collect(Collectors.toMap(Item::getId, Function.identity()));
-        Map<Long, Warehouse> warehouseMap = warehouseIds.isEmpty() ? Map.of() : warehouseRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), warehouseIds).stream().collect(Collectors.toMap(Warehouse::getId, Function.identity()));
-        Map<Long, WarehouseLocation> locationMap = locationIds.isEmpty() ? Map.of() : warehouseLocationRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), locationIds).stream().collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
-        Map<Long, LotMaster> lotMap = lotIds.isEmpty() ? Map.of() : lotMasterRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds).stream().collect(Collectors.toMap(LotMaster::getId, Function.identity()));
+        Map<Long, Item> itemMap;
+        Map<Long, Warehouse> warehouseMap;
+        Map<Long, WarehouseLocation> locationMap;
+        Map<Long, LotMaster> lotMap;
+
+        try (
+                Stream<Item> itemStream = itemIds.isEmpty()
+                        ? Stream.empty()
+                        : itemRepo.streamAllByCompanyIdAndIdIn(
+                                context.getCompanyId(),
+                                itemIds
+                        );
+                Stream<Warehouse> warehouseStream = warehouseIds.isEmpty()
+                        ? Stream.empty()
+                        : warehouseRepo.streamAllByCompanyIdAndIdIn(
+                                context.getCompanyId(),
+                                warehouseIds
+                        );
+                Stream<WarehouseLocation> locationStream = locationIds.isEmpty()
+                        ? Stream.empty()
+                        : warehouseLocationRepo.streamAllByCompanyIdAndIdIn(
+                                context.getCompanyId(),
+                                locationIds
+                        );
+                Stream<LotMaster> lotStream = lotIds.isEmpty()
+                        ? Stream.empty()
+                        : lotMasterRepo.streamAllByCompanyIdAndIdIn(
+                                context.getCompanyId(),
+                                lotIds
+                        )
+        ) {
+            itemMap = itemStream.collect(Collectors.toMap(
+                    Item::getId,
+                    Function.identity()
+            ));
+            warehouseMap = warehouseStream.collect(Collectors.toMap(
+                    Warehouse::getId,
+                    Function.identity()
+            ));
+            locationMap = locationStream.collect(Collectors.toMap(
+                    WarehouseLocation::getId,
+                    Function.identity()
+            ));
+            lotMap = lotStream.collect(Collectors.toMap(
+                    LotMaster::getId,
+                    Function.identity()
+            ));
+        }
 
         for (int i = 0; i < Math.min(targets.size(), sources.size()); i++) {
             WmsRequestLine target = targets.get(i);

@@ -1,5 +1,10 @@
 package com.xdp.inv.wms.request.dto;
 
+import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -13,6 +18,41 @@ import java.util.List;
 @Schema(description = "Thông tin dòng yêu cầu WMS dùng cho màn hình chọn nguồn nhập/xuất kho")
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestLineRefDTO {
+
+    /** Tạo dòng tham chiếu nguồn; target chỉ truyền khi yêu cầu là điều chuyển. */
+    public static WmsRequestLineRefDTO from(
+            WmsRequestLine source,
+            WmsRequestLine target,
+            ItemDTO item,
+            WarehouseDTO sourceWarehouse,
+            WarehouseLocationDTO sourceLocation,
+            LotMaster sourceLot,
+            WarehouseDTO targetWarehouse,
+            WarehouseLocationDTO targetLocation,
+            LotMaster targetLot,
+            double availableQuantity
+    ) {
+        return WmsRequestLineRefDTO.builder()
+                .id(source.getId())
+                .targetLineId(target != null ? target.getId() : null)
+                .itemCode(item != null ? item.getCode() : null)
+                .itemName(item != null ? item.getName() : null)
+                .reqQuantity(valueOrZero(source.getReqQuantity()))
+                .executedQuantity(valueOrZero(source.getExecutedQuantity()))
+                .availableQuantity(availableQuantity)
+                .unit(source.getUnit())
+                .warehouseCode(sourceWarehouse != null ? sourceWarehouse.getCode() : null)
+                .locationCode(sourceLocation != null ? sourceLocation.getCode() : null)
+                .lotCode(sourceLot != null ? sourceLot.getCode() : null)
+                .toWarehouseCode(targetWarehouse != null ? targetWarehouse.getCode() : null)
+                .toLocationCode(targetLocation != null ? targetLocation.getCode() : null)
+                .toLotCode(targetLot != null ? targetLot.getCode() : null)
+                .build();
+    }
+
+    private static double valueOrZero(java.math.BigDecimal value) {
+        return value != null ? value.doubleValue() : 0D;
+    }
 
     @Schema(description = "Source planning line ID", example = "10023000492")
     Long id;

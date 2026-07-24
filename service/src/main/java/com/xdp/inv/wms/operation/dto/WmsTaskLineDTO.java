@@ -13,57 +13,83 @@ import java.math.BigDecimal;
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "WMS Warehouse Execution Task Line Detail")
+@Schema(description = "Chi tiết một dòng tác vụ vận hành kho WMS")
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsTaskLineDTO extends XDPBaseDTO {
 
-    @Schema(description = "Line ID", example = "1002300100")
+    @Schema(description = "ID dòng tác vụ", example = "1002300100")
     Long id;
 
+    @Schema(description = "ID site/chi nhánh thực hiện", example = "10001")
     Long siteId;
 
+    @Schema(description = "Mã site/chi nhánh thực hiện", example = "SITE-HCM")
     String siteCode;
 
+    @Schema(description = "ID kho thực hiện", example = "20001")
     Long warehouseId;
 
+    @Schema(description = "Mã kho thực hiện", example = "WH-HCM")
     String warehouseCode;
 
-    @Schema(description = "Parent Task ID", example = "1002300099")
+    @Schema(description = "ID task header", example = "1002300099")
     Long taskId;
 
-    @Schema(description = "Item/Material Code", example = "ITEM-PLASTIC-PP")
+    @Schema(description = "ID hàng hóa/vật tư", example = "30001")
+    Long itemId;
+
+    @Schema(description = "Mã hàng hóa/vật tư", example = "ITEM-PLASTIC-PP")
     String itemCode;
 
-    @Schema(description = "Item/Material Name", example = "Hạt nhựa PP nguyên sinh")
+    @Schema(description = "Tên hàng hóa/vật tư", example = "Hạt nhựa PP nguyên sinh")
     String itemName;
 
-    @Schema(description = "Lot code", example = "LOT2026-PP-01")
+    @Schema(description = "ID lô", example = "40001")
+    Long lotId;
+
+    @Schema(description = "Mã lô", example = "LOT2026-PP-01")
     String lotCode;
 
-    @Schema(description = "Source location code (where to pick from)", example = "LOC-RECEIVING")
+    @Schema(description = "ID vị trí nguồn", example = "50001")
+    Long fromLocationId;
+
+    @Schema(description = "Mã vị trí nguồn cần lấy/di chuyển hàng", example = "LOC-RECEIVING")
     String fromLocationCode;
 
-    @Schema(description = "Target location code (where to put away to)", example = "LOC-ZONE-A-RACK-01")
+    @Schema(description = "ID vị trí đích", example = "50002")
+    Long toLocationId;
+
+    @Schema(description = "Mã vị trí đích cần cất/chuyển hàng", example = "LOC-ZONE-A-RACK-01")
     String toLocationCode;
 
-    @Schema(description = "Planned quantity", example = "100.00")
+    @Schema(description = "Số lượng kế hoạch phải thực hiện", example = "100.00")
     BigDecimal quantity;
 
-    @Schema(description = "Actual executed quantity", example = "80.00")
+    @Schema(description = "Số lượng đã thực hiện", example = "80.00")
     BigDecimal executedQuantity;
 
-    @Schema(description = "Unit of measure", example = "KG")
+    @Schema(description = "Đơn vị tính", example = "KG")
     String unit;
 
-    @Schema(description = "Reference type (e.g. REQ-GR, GR, PO)", example = "REQ-GR")
+    @Schema(description = "Loại nguồn tham chiếu", example = "GI")
     String refType;
 
-    @Schema(description = "Reference header code", example = "REQ-GR-2026-0001")
+    @Schema(description = "Mã header nguồn GR/GI", example = "GI-2026-0001")
     String refHeaderCode;
 
-    @Schema(description = "Reference detail line ID", example = "1002300099")
+    @Schema(description = "ID dòng nghiệp vụ gốc trước GR/GI nếu có", example = "1002300098")
+    Long refLineId;
+
+    @Schema(description = "ID giao dịch GR/GI trực tiếp tạo dòng task", example = "1002300099")
     Long refId;
 
-    @Schema(description = "Line status (NEW, COMPLETED, CANCELLED)", example = "NEW")
+    @Schema(
+            description = "Trạng thái dòng task",
+            allowableValues = {"NEW", "IN_PROGRESS", "COMPLETED", "CANCELLED"},
+            example = "NEW"
+    )
     String state;
+
+    @Schema(description = "Mô tả hoặc hướng dẫn riêng cho dòng tác vụ")
+    String description;
 }

@@ -1,0 +1,182 @@
+package com.xdp.inv.handler.sync_calculation.common;
+
+import com.xdp.inv.model.ItemLocation;
+import com.xdp.inv.model.ItemLocationHistory;
+import com.xdp.inv.model.Site;
+import com.xdp.inv.model.Warehouse;
+import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.repository.ItemLocationHistoryRepo;
+import com.xdp.inv.repository.ItemLocationRepo;
+import com.xdp.inv.repository.SiteRepo;
+import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.wms.operation.model.WmsTask;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ItemLocationCalculationProcessorPickingTest {
+
+    @Mock
+    private ItemLocationRepo itemLocationRepo;
+
+    @Mock
+    private ItemLocationHistoryRepo historyRepo;
+
+    @Mock
+    private WarehouseLocationRepo locationRepo;
+
+    @Mock
+    private WarehouseRepo warehouseRepo;
+
+    @Mock
+    private SiteRepo siteRepo;
+
+    private ItemLocationCalculationProcessor processor;
+
+    @BeforeEach
+    void setUp() {
+        processor = new ItemLocationCalculationProcessor(
+                itemLocationRepo,
+                historyRepo,
+                locationRepo,
+                warehouseRepo,
+                siteRepo
+        );
+    }
+
+    @Test
+    void stagingMovementKeepsWarehouseLocationTotalUnchanged() {
+        RequestContext context = RequestContext.of(1L, "picker");
+        Warehouse warehouse = Warehouse.builder()
+                .id(3L)
+                .companyId(1L)
+                .siteId(2L)
+                .build();
+        Site site = Site.builder()
+                .id(2L)
+                .companyId(1L)
+                .isLocation(true)
+                .build();
+        WarehouseLocation sourceLocation = WarehouseLocation.builder()
+                .id(4L)
+                .companyId(1L)
+                .warehouseId(3L)
+                .isLeaf(true)
+                .build();
+        WarehouseLocation stagingLocation = WarehouseLocation.builder()
+                .id(5L)
+                .companyId(1L)
+                .warehouseId(3L)
+                .isLeaf(true)
+                .build();
+        ItemLocation sourceStock = stock(10L, 4L, "10", "2");
+        ItemLocation stagingStock = stock(11L, 5L, "1", "0");
+
+        WmsTask task = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .code("TSK-PICK-GI-001")
+                .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                .build();
+        WmsTaskLine movement = WmsTaskLine.builder()
+                .id(30L)
+                .companyId(1L)
+                .taskId(20L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .itemId(6L)
+                .lotId(7L)
+                .fromLocationId(4L)
+                .toLocationId(5L)
+                .unit("EA")
+                .executedQuantity(new BigDecimal("4"))
+                .refHeaderCode("GI-001")
+                .refId(101L)
+                .build();
+
+        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse));
+        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
+                .thenReturn(Stream.of(site));
+        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L, 5L)))
+                .thenReturn(Stream.of(sourceLocation, stagingLocation));
+        when(itemLocationRepo
+                .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                        1L,
+                        Set.of(2L),
+                        Set.of(3L),
+                        Set.of(4L, 5L),
+                        Set.of(6L)
+                ))
+                .thenReturn(Stream.of(sourceStock, stagingStock));
+
+        processor.processTaskLocationStock(context, task, List.of(movement));
+
+        assertEquals(new BigDecimal("6"), sourceStock.getOnHand());
+        assertEquals(new BigDecimal("4"), sourceStock.getAvailable());
+        assertEquals(new BigDecimal("5"), stagingStock.getOnHand());
+        assertEquals(new BigDecimal("5"), stagingStock.getAvailable());
+        assertEquals(
+                new BigDecimal("11"),
+                sourceStock.getOnHand().add(stagingStock.getOnHand())
+        );
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ItemLocationHistory>> historyCaptor =
+                ArgumentCaptor.forClass(List.class);
+        verify(historyRepo).saveAll(historyCaptor.capture());
+        assertEquals(2, historyCaptor.getValue().size());
+        assertEquals(
+                Set.of(
+                        ApplicationConstants.Command.DECREASE.name(),
+                        ApplicationConstants.Command.INCREASE.name()
+                ),
+                historyCaptor.getValue().stream()
+                        .map(ItemLocationHistory::getCommand)
+                        .collect(java.util.stream.Collectors.toSet())
+        );
+        verify(itemLocationRepo).saveAll(anyList());
+    }
+
+    private ItemLocation stock(
+            Long id,
+            Long locationId,
+            String onHand,
+            String allocated
+    ) {
+        BigDecimal onHandQuantity = new BigDecimal(onHand);
+        BigDecimal allocatedQuantity = new BigDecimal(allocated);
+
+        return ItemLocation.builder()
+                .id(id)
+                .companyId(1L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .locationId(locationId)
+                .itemId(6L)
+                .lotId(7L)
+                .unit("EA")
+                .onHand(onHandQuantity)
+                .allocated(allocatedQuantity)
+                .available(onHandQuantity.subtract(allocatedQuantity))
+                .build();
+    }
+}

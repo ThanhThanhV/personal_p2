@@ -33,11 +33,17 @@ public class WmsTaskDTO extends XDPBaseDTO {
     @Schema(description = "Task type (PUT_AWAY, PICKING, TRANSFER)", example = "PUT_AWAY")
     String taskType;
 
+    @Schema(description = "ID bộ phận chịu trách nhiệm thực hiện tác vụ", example = "10001")
+    Long orgId;
+
     @Schema(description = "Username of the operator assigned to this task", example = "john_wms")
     String operatorId;
 
     @Schema(description = "Task state (NEW, IN_PROGRESS, COMPLETED, CANCELLED)", example = "NEW")
     String state;
+
+    @Schema(description = "Mô tả hoặc hướng dẫn thực hiện tác vụ")
+    String description;
 
     @Schema(description = "Creator username", example = "system")
     String createBy;

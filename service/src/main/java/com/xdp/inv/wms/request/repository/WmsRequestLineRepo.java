@@ -22,7 +22,17 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
 
     List<WmsRequestLine> findByCompanyIdAndHeaderId(Long cid, Long headerId);
 
+    Stream<WmsRequestLine> streamAllByCompanyIdAndHeaderId(
+            Long cid,
+            Long headerId
+    );
+
     List<WmsRequestLine> findAllByCompanyIdAndHeaderIdIn(Long cid, Collection<Long> headerIds);
+
+    Stream<WmsRequestLine> streamAllByCompanyIdAndHeaderIdIn(
+            Long cid,
+            Collection<Long> headerIds
+    );
 
     List<WmsRequestLine> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 

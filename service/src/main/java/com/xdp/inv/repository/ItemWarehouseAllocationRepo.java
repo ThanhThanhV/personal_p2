@@ -17,6 +17,13 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
     List<ItemWarehouseAllocation> findAllByCompanyIdAndTypeAndHeaderIdAndStatus(
             Long companyId, String type, Long headerId, Integer status);
 
+    Stream<ItemWarehouseAllocation> streamAllByCompanyIdAndTypeAndHeaderIdAndStatus(
+            Long companyId,
+            String type,
+            Long headerId,
+            Integer status
+    );
+
     Stream<ItemWarehouseAllocation> findByCompanyIdAndHeaderIdAndState(Long cid, Long sourceHeaderId, String state);
 
     @Query("""

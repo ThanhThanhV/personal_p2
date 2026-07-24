@@ -5,6 +5,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 @Setter
 @Getter
@@ -31,5 +32,29 @@ public class TenantWmsConfig {
 
     @Builder.Default
     String pickingCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode();
+
+    @Builder.Default
+    @Schema(
+            description = "Cách ghi nhận tồn vị trí khi lấy hàng",
+            allowableValues = {"CONFIRM_ONLY", "MOVE_TO_STAGING"},
+            example = "CONFIRM_ONLY"
+    )
+    String pickingLocationMode = ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode();
+
+    @Builder.Default
+    @Schema(description = "Cho phép GI xuất từng phần", defaultValue = "true")
+    boolean allowPartialIssue = true;
+
+    @Builder.Default
+    @Schema(description = "Cho phép đóng phần còn lại của REQ-GI", defaultValue = "true")
+    boolean allowPartialRequestClose = true;
+
+    @Builder.Default
+    @Schema(
+            description = "Chính sách xuất vượt yêu cầu",
+            allowableValues = {"STRICT", "ALLOW_WITH_APPROVAL"},
+            example = "STRICT"
+    )
+    String overIssuePolicy = ApplicationConstants.WmsOverIssuePolicy.STRICT.getCode();
 
 }

@@ -289,6 +289,8 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     List<WarehouseLocation> findAllByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
+    Stream<WarehouseLocation> streamAllByCompanyIdAndIdIn(Long cid, Set<Long> ids);
+
     @Query("""
             SELECT wl
             FROM WarehouseLocation wl

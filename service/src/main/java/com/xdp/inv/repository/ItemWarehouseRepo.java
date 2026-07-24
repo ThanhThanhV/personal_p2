@@ -38,6 +38,26 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("headerId") Long headerId
     );
 
+    @Query("""
+            SELECT DISTINCT iw
+            FROM ItemWarehouse iw
+            JOIN WmsRequestLine line
+              ON line.companyId = iw.companyId
+             AND line.itemId = iw.itemId
+             AND line.siteId = iw.siteId
+             AND line.warehouseId = iw.warehouseId
+             AND ((line.locationId IS NULL AND iw.locationId IS NULL)
+                  OR line.locationId = iw.locationId)
+            WHERE iw.companyId = :cid
+              AND line.headerId = :headerId
+              AND iw.status = 1
+            ORDER BY iw.id
+            """)
+    Stream<ItemWarehouse> streamForOutboundReservation(
+            @Param("cid") Long cid,
+            @Param("headerId") Long headerId
+    );
+
     @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :cid AND i.code IN :itemCodes AND w.code IN :warehouseCodes AND s.code IN :siteCodes")
     Stream<ItemWarehouse> findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(
             @Param("cid") Long cid, @Param("itemCodes") Set<String> itemCodes,

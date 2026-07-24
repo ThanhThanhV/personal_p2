@@ -15,9 +15,13 @@ public interface WmsTaskProjection {
 
     String getTaskType();
 
+    Long getOrgId();
+
     String getOperatorId();
 
     String getState();
+
+    String getDescription();
 
     Integer getStatus();
 
@@ -35,8 +39,10 @@ public interface WmsTaskProjection {
                 .companyId(getCompanyId())
                 .code(getCode())
                 .taskType(getTaskType())
+                .orgId(getOrgId())
                 .operatorId(getOperatorId())
                 .state(getState())
+                .description(getDescription())
                 .status(getStatus())
                 .createBy(getCreateBy())
                 .createDate(getCreateDate())

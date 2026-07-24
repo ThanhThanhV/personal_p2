@@ -1,8 +1,17 @@
 # TÀI LIỆU CHUẨN HÓA YÊU CẦU & KIẾN TRÚC WMS 3 LAYER (scm-inv-service)
 
-> **Ngày cập nhật:** 23/07/2026  
-> **Phiên bản:** 3.1 (Master Unified Specification)
+> **Ngày cập nhật:** 24/07/2026
+> **Phiên bản:** 3.2 (Master Unified Specification)
 > **Dịch vụ:** SCM Inventory Service (`scm-inv-service`) - ERP SICIX v3  
+
+Tài liệu triển khai theo màn hình/API:
+
+- Inbound: `wms_inbound_api_guide.md`.
+- Outbound Phase 1–4: `wms_outbound_api_guide.md`.
+- Checklist đóng gói: `wms_phase1_4_handover.md`.
+
+> Lưu ý phạm vi hiện tại: Phase 1–4 chỉ hoàn thiện outbound REQ-GI, reservation,
+> GI, picking và ngoại lệ. Yêu cầu kiểm kê/điều chuyển là phạm vi tương lai.
 
 ---
 

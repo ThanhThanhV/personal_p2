@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.operation.dto;
 
+import com.xdp.inv.model.InvHeader;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,6 +18,28 @@ import java.time.Instant;
 @AllArgsConstructor
 @Schema(description = "Phiếu nhập kho còn giao dịch có thể dùng để tạo tác vụ cất hàng")
 public class WmsPutAwaySourceHeaderDTO {
+
+    /** Tạo dữ liệu phiếu nhập kho còn khả dụng để màn hình cất hàng tham chiếu. */
+    public static WmsPutAwaySourceHeaderDTO from(
+            InvHeader header,
+            int availableLineCount,
+            BigDecimal receivedQuantity,
+            BigDecimal allocatedQuantity,
+            BigDecimal availableQuantity
+    ) {
+        return WmsPutAwaySourceHeaderDTO.builder()
+                .id(header.getId())
+                .code(header.getCode())
+                .transDate(header.getTransDate())
+                .documentNo(header.getDocumentNo())
+                .description(header.getDescription())
+                .status(header.getStatus())
+                .availableLineCount(availableLineCount)
+                .receivedQuantity(receivedQuantity)
+                .allocatedQuantity(allocatedQuantity)
+                .availableQuantity(availableQuantity)
+                .build();
+    }
 
     @Schema(description = "ID phiếu nhập kho", example = "1002390020")
     private Long id;

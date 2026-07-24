@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.outbound.model;
+package com.xdp.inv.wms.request.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.model.InvHeader;
@@ -24,7 +24,15 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
+/**
+ * Bảng liên kết vòng đời thực hiện một dòng yêu cầu xuất kho.
+ *
+ * <p>Mỗi bản ghi cho biết một phần số lượng của REQ-GI đã được phiếu GI nào nhận,
+ * đã lấy hàng bao nhiêu và cuối cùng đã xuất kho bao nhiêu. Bảng này phục vụ đối
+ * soát requested/claimed/picked/issued; không phải bảng giữ tồn kho.</p>
+ */
 @Entity
 @Getter
 @Setter
@@ -81,6 +89,13 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String varianceReason;
 
+    @Column(length = 20)
+    String varianceState;
+
+    String varianceApprovedBy;
+
+    Instant varianceApprovedAt;
+
     @Column(nullable = false, length = 20)
     String state;
 
@@ -114,5 +129,35 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .build();
+    }
+
+    /**
+     * Ghi nhận mức claim mới sau khi variance được duyệt.
+     *
+     * <p>Giữ toàn bộ thông tin audit tại fulfillment để màn hình GI và báo cáo
+     * không phải suy diễn lại từ lịch sử phê duyệt.</p>
+     */
+    public void approveVariance(
+            RequestContext context,
+            BigDecimal newClaimedQuantity,
+            BigDecimal variance,
+            String reason
+    ) {
+        Instant now = context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now();
+        String requester = context.getRequester() != null
+                ? context.getRequester()
+                : "system";
+
+        this.claimedQuantity = newClaimedQuantity;
+        this.varianceQuantity = variance;
+        this.varianceReason = reason;
+        this.varianceState =
+                ApplicationConstants.WmsOutboundDecisionState.APPROVED.getCode();
+        this.varianceApprovedBy = requester;
+        this.varianceApprovedAt = now;
+        this.setUpdateBy(requester);
+        this.setModifiedDate(now);
     }
 }

@@ -79,16 +79,26 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
 
         Set<Long> warehouseIds = detailMap.values().stream()
                 .map(WmsTaskLine::getWarehouseId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, Warehouse> warehouseMap = warehouseIds.isEmpty() ? Map.of()
-                : warehouseRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), warehouseIds).stream()
-                .collect(Collectors.toMap(Warehouse::getId, warehouse -> warehouse));
+        Map<Long, Warehouse> warehouseMap;
+        try (Stream<Warehouse> stream = warehouseIds.isEmpty()
+                ? Stream.empty()
+                : warehouseRepo.streamAllByCompanyIdAndIdIn(
+                        context.getCompanyId(), warehouseIds)) {
+            warehouseMap = stream.collect(Collectors.toMap(
+                    Warehouse::getId,
+                    warehouse -> warehouse
+            ));
+        }
         Set<Long> siteIds = detailMap.values().stream()
                 .map(WmsTaskLine::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
         warehouseMap.values().stream().map(Warehouse::getSiteId)
                 .filter(Objects::nonNull).forEach(siteIds::add);
-        Map<Long, Site> siteMap = siteIds.isEmpty() ? Map.of()
-                : siteRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), siteIds).stream()
-                .collect(Collectors.toMap(Site::getId, site -> site));
+        Map<Long, Site> siteMap;
+        try (Stream<Site> stream = siteIds.isEmpty()
+                ? Stream.empty()
+                : siteRepo.streamAllByCompanyIdAndIdIn(context.getCompanyId(), siteIds)) {
+            siteMap = stream.collect(Collectors.toMap(Site::getId, site -> site));
+        }
 
         // Pass 3: Line by line validation with O(1) map lookups
         for (WmsTaskExecutionDTO exec : executions) {

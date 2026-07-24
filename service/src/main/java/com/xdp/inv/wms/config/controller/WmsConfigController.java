@@ -1,6 +1,6 @@
 package com.xdp.inv.wms.config.controller;
 
-import com.xdp.inv.service.WmsConfigService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;

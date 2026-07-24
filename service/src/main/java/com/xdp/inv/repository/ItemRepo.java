@@ -878,7 +878,11 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     List<Item> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
+    Stream<Item> streamAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
     List<Item> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+
+    Stream<Item> streamAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
     List<Item> findByCompanyId(Long companyId);
 }

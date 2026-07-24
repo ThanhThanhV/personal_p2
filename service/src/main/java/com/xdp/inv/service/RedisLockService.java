@@ -112,18 +112,6 @@ public class RedisLockService {
 
                 log.warn("MultiLock retry {} / {} for keys {}", attempt, retryTimes, keys);
 
-                // Release in reverse order to avoid potential deadlocks
-                Collections.reverse(locks);
-                for (RLock lock : locks) {
-                    try {
-                        if (lock.isHeldByCurrentThread()) {
-                            lock.unlock();
-                        }
-                    } catch (Exception ex) {
-                        log.error("Unlock error", ex);
-                    }
-                }
-
                 // Validation/business failures from the protected transaction must not be
                 // converted into lock failures or retried.
                 if (actionStarted && e instanceof RuntimeException runtimeException) {
@@ -144,6 +132,19 @@ public class RedisLockService {
                             ApplicationConstants.ValidationCode.wms_lock_validate_invalid_retry);
                 }
 
+            } finally {
+                // Luôn nhả toàn bộ khóa sau action thành công hoặc thất bại.
+                // Đảo thứ tự để đối xứng với thứ tự acquire và tránh deadlock.
+                Collections.reverse(locks);
+                for (RLock lock : locks) {
+                    try {
+                        if (lock.isHeldByCurrentThread()) {
+                            lock.unlock();
+                        }
+                    } catch (Exception ex) {
+                        log.error("Unlock error", ex);
+                    }
+                }
             }
         }
     }

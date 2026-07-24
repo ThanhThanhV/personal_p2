@@ -57,6 +57,15 @@ public class WmsRequestHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
+    @Schema(description = "Lý do đóng phần còn lại của REQ-GI")
+    String closeReason;
+
+    @Schema(description = "Người đóng yêu cầu")
+    String closedBy;
+
+    @Schema(description = "Thời điểm đóng yêu cầu")
+    Instant closedAt;
+
     @Schema(description = "ID loại yêu cầu danh mục")
     Long cateRequestId;
 

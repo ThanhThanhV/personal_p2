@@ -134,6 +134,43 @@ public class InvHeader extends PersistableEntity<Long> {
     @Transient
     Boolean autoFindTargetLot;
 
+    /** Kiểm tra phiếu có phải GI đang chờ workflow xử lý hay không. */
+    public boolean isPendingGoodsIssue() {
+        return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
+                && ApplicationConstants.STATUS_PENDING.equals(getStatus());
+    }
+
+    /** Kiểm tra GI có lấy nguồn từ yêu cầu xuất kho WMS hay không. */
+    public boolean isWmsRequestSource() {
+        return ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(requestSourceType);
+    }
+
+    /** Tạo phiếu điều chuyển vị trí phát sinh sau khi hoàn thành cất hàng. */
+    public static InvHeader locationTransfer(RequestContext context, String taskCode) {
+        Instant now = context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now();
+        String creator = context.getRequester() != null ? context.getRequester() : "system";
+        Long id = SnowflakeId.getInstance().nextId();
+        String transactionType = ApplicationConstants.TransactionType.TRN.name();
+
+        return InvHeader.builder()
+                .id(id)
+                .companyId(context.getCompanyId())
+                .code("TRN-" + taskCode + "-" + id)
+                .transaction(transactionType)
+                .transType(transactionType)
+                .documentDate(now)
+                .transDate(now)
+                .status(ApplicationConstants.STATUS_NEW)
+                .createBy(creator)
+                .updateBy(creator)
+                .createDate(now)
+                .modifiedDate(now)
+                .build();
+    }
+
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
         String transaction =

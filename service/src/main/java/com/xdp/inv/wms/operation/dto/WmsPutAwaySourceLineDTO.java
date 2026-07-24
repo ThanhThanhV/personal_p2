@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.operation.dto;
 
+import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -16,6 +17,40 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @Schema(description = "Giao dịch nhập kho còn số lượng có thể dùng để tạo tác vụ cất hàng")
 public class WmsPutAwaySourceLineDTO {
+
+    /** Tạo dữ liệu giao dịch GR còn khả dụng để màn hình cất hàng tham chiếu. */
+    public static WmsPutAwaySourceLineDTO from(
+            PutAwaySourceLineProjection line,
+            BigDecimal allocatedQuantity
+    ) {
+        BigDecimal receivedQuantity = line.getQuantity() != null
+                ? line.getQuantity()
+                : BigDecimal.ZERO;
+        BigDecimal allocated = allocatedQuantity != null
+                ? allocatedQuantity
+                : BigDecimal.ZERO;
+
+        return WmsPutAwaySourceLineDTO.builder()
+                .id(line.getId())
+                .headerId(line.getHeaderId())
+                .headerCode(line.getHeaderCode())
+                .itemId(line.getItemId())
+                .itemCode(line.getItemCode())
+                .itemName(line.getItemName())
+                .siteId(line.getSiteId())
+                .siteCode(line.getSiteCode())
+                .warehouseId(line.getWarehouseId())
+                .warehouseCode(line.getWarehouseCode())
+                .locationId(line.getLocationId())
+                .locationCode(line.getLocationCode())
+                .lotId(line.getLotId())
+                .lotCode(line.getLotCode())
+                .receivedQuantity(receivedQuantity)
+                .allocatedQuantity(allocated)
+                .availableQuantity(receivedQuantity.subtract(allocated).max(BigDecimal.ZERO))
+                .unit(line.getUnit())
+                .build();
+    }
 
     @Schema(description = "ID giao dịch nhập kho; dùng làm refId của dòng tác vụ cất hàng")
     private Long id;

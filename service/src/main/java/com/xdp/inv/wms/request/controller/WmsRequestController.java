@@ -4,6 +4,13 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.inv.wms.request.dto.WmsRequest;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestSearch;
+import com.xdp.inv.wms.request.dto.WmsOutboundAmendmentRequest;
+import com.xdp.inv.wms.request.dto.WmsOutboundCloseRequest;
+import com.xdp.inv.wms.request.dto.WmsOutboundDecisionRequest;
+import com.xdp.inv.wms.request.dto.WmsOutboundVarianceRequest;
+import com.xdp.inv.wms.request.service.WmsOutboundAmendmentService;
+import com.xdp.inv.wms.request.service.WmsOutboundLifecycleService;
+import com.xdp.inv.wms.request.service.WmsOutboundVarianceService;
 import com.xdp.inv.wms.request.service.WmsRequestService;
 import com.xdp.inv.wms.request.service.WmsRequestTransitionService;
 import com.xdp.lib.annotation.ActionMapping;
@@ -30,6 +37,9 @@ public class WmsRequestController {
 
     private final WmsRequestService wmsRequestService;
     private final WmsRequestTransitionService wmsRequestTransitionService;
+    private final WmsOutboundAmendmentService outboundAmendmentService;
+    private final WmsOutboundLifecycleService outboundLifecycleService;
+    private final WmsOutboundVarianceService outboundVarianceService;
 
     @PostMapping
     @Operation(summary = "Create WMS planning request manually")
@@ -240,6 +250,160 @@ public class WmsRequestController {
                             id
                     )
             );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/{id}/amendments")
+    @Operation(summary = "Tạo phiên bản điều chỉnh cho REQ-GI đã duyệt")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> createOutboundAmendment(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id,
+            @RequestBody WmsOutboundAmendmentRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(outboundAmendmentService.create(
+                    RequestContext.of(cid, uid),
+                    id,
+                    request
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/{id}/amendments")
+    @Operation(summary = "Lấy lịch sử điều chỉnh của REQ-GI")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getOutboundAmendments(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(outboundAmendmentService.list(
+                    RequestContext.of(cid, uid),
+                    id
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/amendments/{amendmentId}/decision")
+    @Operation(summary = "Duyệt hoặc từ chối phiên bản điều chỉnh REQ-GI")
+    @ActionMapping(action = ApplicationPermission.APPROVE)
+    public ResponseEntity<?> decideOutboundAmendment(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("amendmentId") Long amendmentId,
+            @RequestBody WmsOutboundDecisionRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(outboundAmendmentService.decide(
+                    RequestContext.of(cid, uid),
+                    amendmentId,
+                    request
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/{id}/close-partial")
+    @Operation(summary = "Đóng và giải phóng phần giữ còn lại của REQ-GI")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> closeOutboundPartial(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id,
+            @RequestBody WmsOutboundCloseRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(outboundLifecycleService.closePartial(
+                    RequestContext.of(cid, uid),
+                    id,
+                    request
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/fulfillments/{fulfillmentId}/variances")
+    @Operation(summary = "Tạo đề nghị xuất thiếu hoặc xuất vượt cho dòng GI")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> createOutboundVariance(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("fulfillmentId") Long fulfillmentId,
+            @RequestBody WmsOutboundVarianceRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(outboundVarianceService.create(
+                    RequestContext.of(cid, uid),
+                    fulfillmentId,
+                    request
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/variances/{varianceId}/decision")
+    @Operation(summary = "Duyệt hoặc từ chối chênh lệch số lượng xuất")
+    @ActionMapping(action = ApplicationPermission.APPROVE)
+    public ResponseEntity<?> decideOutboundVariance(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("varianceId") Long varianceId,
+            @RequestBody WmsOutboundDecisionRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(outboundVarianceService.decide(
+                    RequestContext.of(cid, uid),
+                    varianceId,
+                    request
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/{id}/variances")
+    @Operation(summary = "Lấy lịch sử chênh lệch xuất của REQ-GI")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getOutboundVariances(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(outboundVarianceService.list(
+                    RequestContext.of(cid, uid),
+                    id
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/{id}/outbound-summary")
+    @Operation(summary = "Đối soát requested/reserved/claimed/picked/issued của REQ-GI")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getOutboundSummary(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(outboundLifecycleService.getSummary(
+                    RequestContext.of(cid, uid),
+                    id
+            ));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
