@@ -201,7 +201,7 @@ public class InvHeaderController {
     public ResponseEntity<?> countTask(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Param Status") @RequestParam(value = "transaction") String transaction
+            @Parameter(description = "Param Transaction") @RequestParam(value = "transaction") String transaction
     ) {
         try {
             return ResponseUtils.handlerSuccess(invHeaderService.countTask(RequestContext.of(cid, uid), transaction));

@@ -4,11 +4,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Schema(description = "WMS planning request line reference details for UI dropdown/lookup")
+@Schema(description = "Thông tin dòng yêu cầu WMS dùng cho màn hình chọn nguồn nhập/xuất kho")
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestLineRefDTO {
 
@@ -32,6 +34,18 @@ public class WmsRequestLineRefDTO {
 
     @Schema(description = "Quantity still available to pull into the inventory document", example = "60.0")
     Double availableQuantity;
+
+    @Schema(description = "Số lượng của dòng đã được các phiếu GI claim", example = "60.0")
+    Double claimedQuantity;
+
+    @Schema(description = "Số lượng của dòng đã thực xuất thành công", example = "40.0")
+    Double issuedQuantity;
+
+    @Schema(description = "Số lượng còn lại trên allocation REQ-GI và có thể claim", example = "40.0")
+    Double remainingToClaim;
+
+    @Schema(description = "Danh sách ID allocation REQ-GI còn hiệu lực của dòng", example = "[1001001, 1001002]")
+    List<Long> allocationIds;
 
     @Schema(description = "Unit of measure", example = "KG")
     String unit;

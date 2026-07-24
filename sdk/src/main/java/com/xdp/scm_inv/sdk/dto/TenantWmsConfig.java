@@ -29,4 +29,7 @@ public class TenantWmsConfig {
     @Builder.Default
     String putAwayCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode();
 
+    @Builder.Default
+    String pickingCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode();
+
 }

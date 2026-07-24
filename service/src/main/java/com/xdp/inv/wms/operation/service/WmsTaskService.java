@@ -1,11 +1,13 @@
 package com.xdp.inv.wms.operation.service;
 
+import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.WmsConfigService;
 import com.xdp.inv.wms.operation.dto.*;
+import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
 import com.xdp.inv.wms.operation.dto.projection.WmsTaskProjection;
 import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -17,12 +19,13 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -339,6 +342,20 @@ public class WmsTaskService {
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_validate_not_found_source, "GI", giCode));
 
+        boolean validPickingSource = ApplicationConstants.TransactionType.GI.getValue()
+                .equals(giHeader.getTransaction())
+                && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(giHeader.getRequestSourceType())
+                && Objects.equals(giHeader.getStatus(), ApplicationConstants.STATUS_PENDING);
+
+        if (!validPickingSource) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
+                    giCode,
+                    giHeader.getStatus()
+            );
+        }
+
         Optional<WmsTask> existing = taskRepo.findByCompanyIdAndCode(context.getCompanyId(),
                 ApplicationConstants.WmsTaskType.PICKING.getPrefix() + giCode);
         if (existing.isPresent()) {
@@ -527,6 +544,28 @@ public class WmsTaskService {
             }
         }
 
+        Set<String> lotCodes = executions.stream()
+                .map(WmsTaskExecutionDTO::getActualLotCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, LotMaster> actualLotMap;
+
+        if (lotCodes.isEmpty()) {
+            actualLotMap = Map.of();
+        } else {
+            try (Stream<LotMaster> stream = lotMasterRepo.findByCompanyIdAndCodeIn(
+                    context.getCompanyId(),
+                    lotCodes
+            )) {
+                actualLotMap = stream.collect(Collectors.toMap(
+                        LotMaster::getCode,
+                        Function.identity(),
+                        (first, ignored) -> first
+                ));
+            }
+        }
+
         List<WmsTaskLine> executedDetails = new ArrayList<>();
         List<WmsTaskLine> movementDetails = new ArrayList<>();
         Instant now = Instant.now();
@@ -556,6 +595,19 @@ public class WmsTaskService {
                 } else if (ApplicationConstants.WmsTaskType.TRANSFER.getCode().equals(task.getTaskType())) {
                     dtl.setToLocationId(actualLocationId);
                 }
+            }
+
+            if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())
+                    && exec.getActualLotCode() != null) {
+                LotMaster actualLot = actualLotMap.get(exec.getActualLotCode());
+
+                if (actualLot == null) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.lot_master_validate_not_found
+                    );
+                }
+
+                dtl.setLotId(actualLot.getId());
             }
 
             BigDecimal previousExecuted = dtl.getExecutedQuantity() != null
@@ -634,6 +686,121 @@ public class WmsTaskService {
         }
 
         return page.map(WmsTaskProjection::toDTO);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<WmsPutAwaySourceHeaderDTO> searchAvailablePutAwaySources(
+            RequestContext context,
+            WmsTaskSearch search,
+            Pageable pageable
+    ) {
+        WmsTaskSearch criteria = search != null ? search : new WmsTaskSearch();
+        Set<Integer> excludedStatuses = Set.of(
+                ApplicationConstants.STATUS_REJECTED,
+                ApplicationConstants.STATUS_CANCELLED
+        );
+
+        Page<InvHeader> page = invHeaderRepo.searchAvailablePutAwaySources(
+                context.getCompanyId(),
+                criteria.getSafeKeyword(),
+                ApplicationConstants.TransactionType.GR.getValue(),
+                ApplicationConstants.STATUS_APPROVED,
+                ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
+                excludedStatuses,
+                ApplicationConstants.WmsTaskState.CANCELLED.getCode(),
+                ApplicationConstants.EPSILON,
+                pageable
+        );
+
+        Set<Long> headerIds = page.getContent().stream()
+                .map(InvHeader::getId)
+                .collect(Collectors.toSet());
+
+        List<PutAwaySourceLineProjection> sourceLines = loadPutAwaySourceLines(
+                context,
+                headerIds
+        );
+        Map<Long, BigDecimal> allocatedByTransaction = loadAllocatedPutAwayQuantity(
+                context,
+                sourceLines
+        );
+
+        Map<Long, PutAwayHeaderQuantity> quantityByHeader = sourceLines.stream()
+                .collect(Collectors.groupingBy(
+                        PutAwaySourceLineProjection::getHeaderId,
+                        Collectors.collectingAndThen(
+                                Collectors.toList(),
+                                lines -> summarizePutAwayHeader(lines, allocatedByTransaction)
+                        )
+                ));
+
+        List<WmsPutAwaySourceHeaderDTO> result = page.getContent().stream()
+                .map(header -> {
+                    PutAwayHeaderQuantity quantity = quantityByHeader.getOrDefault(
+                            header.getId(),
+                            PutAwayHeaderQuantity.empty()
+                    );
+
+                    return WmsPutAwaySourceHeaderDTO.builder()
+                            .id(header.getId())
+                            .code(header.getCode())
+                            .transDate(header.getTransDate())
+                            .documentNo(header.getDocumentNo())
+                            .description(header.getDescription())
+                            .status(header.getStatus())
+                            .availableLineCount(quantity.availableLineCount())
+                            .receivedQuantity(quantity.received())
+                            .allocatedQuantity(quantity.allocated())
+                            .availableQuantity(quantity.available())
+                            .build();
+                })
+                .toList();
+
+        return new PageImpl<>(result, pageable, page.getTotalElements());
+    }
+
+    @Transactional(readOnly = true)
+    public List<WmsPutAwaySourceLineDTO> getAvailablePutAwaySourceLines(
+            RequestContext context,
+            Long headerId
+    ) {
+        InvHeader header = invHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), headerId)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_not_found_source,
+                        ApplicationConstants.TransactionType.GR.getValue(),
+                        headerId
+                ));
+
+        if (!ApplicationConstants.TransactionType.GR.getValue().equalsIgnoreCase(header.getTransaction())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
+                    header.getCode()
+            );
+        }
+        if (!ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())) {
+            return List.of();
+        }
+        if (invHeaderRepo.findByCompanyIdAndRefCodeAndRefType(
+                context.getCompanyId(),
+                header.getCode(),
+                ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
+        ).isPresent()) {
+            return List.of();
+        }
+
+        List<PutAwaySourceLineProjection> sourceLines = loadPutAwaySourceLines(
+                context,
+                Set.of(headerId)
+        );
+        Map<Long, BigDecimal> allocatedByTransaction = loadAllocatedPutAwayQuantity(
+                context,
+                sourceLines
+        );
+
+        return sourceLines.stream()
+                .map(line -> toPutAwaySourceLineDTO(line, allocatedByTransaction))
+                .filter(dto -> dto.getAvailableQuantity().compareTo(ApplicationConstants.EPSILON) > 0)
+                .toList();
     }
 
     public TaskCountResponse countTaskSummary(RequestContext context, String taskType) {
@@ -892,10 +1059,181 @@ public class WmsTaskService {
         }
     }
 
+    private List<PutAwaySourceLineProjection> loadPutAwaySourceLines(
+            RequestContext context,
+            Set<Long> headerIds
+    ) {
+        if (headerIds.isEmpty()) {
+            return List.of();
+        }
+
+        try (Stream<PutAwaySourceLineProjection> stream =
+                     invTransactionRepo.findPutAwaySourceLinesByHeaderIds(
+                             context.getCompanyId(),
+                             headerIds
+                     )) {
+            return stream.toList();
+        }
+    }
+
+    private Map<Long, BigDecimal> loadAllocatedPutAwayQuantity(
+            RequestContext context,
+            List<PutAwaySourceLineProjection> sourceLines
+    ) {
+        Set<Long> transactionIds = sourceLines.stream()
+                .map(PutAwaySourceLineProjection::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        if (transactionIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Set<Integer> excludedStatuses = Set.of(
+                ApplicationConstants.STATUS_REJECTED,
+                ApplicationConstants.STATUS_CANCELLED
+        );
+
+        // Task mới, chờ duyệt và đã hoàn thành đều giữ phần lượng đã chọn.
+        // Chỉ task bị từ chối hoặc hủy mới trả lại lượng cho giao dịch GR.
+        try (Stream<ReferenceQuantityProjection> stream =
+                     taskLineRepo.sumAllocatedQuantityByReferenceIds(
+                             context.getCompanyId(),
+                             ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
+                             excludedStatuses,
+                             ApplicationConstants.WmsTaskState.CANCELLED.getCode(),
+                             transactionIds
+                     )) {
+            return stream.collect(Collectors.toMap(
+                    ReferenceQuantityProjection::getRefId,
+                    projection -> ObjectUtils.defaultIfNull(
+                            projection.getQuantity(),
+                            BigDecimal.ZERO
+                    )
+            ));
+        }
+    }
+
+    private PutAwayHeaderQuantity summarizePutAwayHeader(
+            List<PutAwaySourceLineProjection> lines,
+            Map<Long, BigDecimal> allocatedByTransaction
+    ) {
+        BigDecimal received = BigDecimal.ZERO;
+        BigDecimal allocated = BigDecimal.ZERO;
+        BigDecimal available = BigDecimal.ZERO;
+        int availableLineCount = 0;
+
+        for (PutAwaySourceLineProjection line : lines) {
+            BigDecimal lineReceived = ObjectUtils.defaultIfNull(
+                    line.getQuantity(),
+                    BigDecimal.ZERO
+            );
+            BigDecimal lineAllocated = allocatedByTransaction.getOrDefault(
+                    line.getId(),
+                    BigDecimal.ZERO
+            );
+            BigDecimal lineAvailable = lineReceived.subtract(lineAllocated).max(BigDecimal.ZERO);
+
+            received = received.add(lineReceived);
+            allocated = allocated.add(lineAllocated);
+            available = available.add(lineAvailable);
+
+            if (lineAvailable.compareTo(ApplicationConstants.EPSILON) > 0) {
+                availableLineCount++;
+            }
+        }
+
+        return new PutAwayHeaderQuantity(
+                received,
+                allocated,
+                available,
+                availableLineCount
+        );
+    }
+
+    private WmsPutAwaySourceLineDTO toPutAwaySourceLineDTO(
+            PutAwaySourceLineProjection line,
+            Map<Long, BigDecimal> allocatedByTransaction
+    ) {
+        BigDecimal received = ObjectUtils.defaultIfNull(
+                line.getQuantity(),
+                BigDecimal.ZERO
+        );
+        BigDecimal allocated = allocatedByTransaction.getOrDefault(
+                line.getId(),
+                BigDecimal.ZERO
+        );
+
+        return WmsPutAwaySourceLineDTO.builder()
+                .id(line.getId())
+                .headerId(line.getHeaderId())
+                .headerCode(line.getHeaderCode())
+                .itemId(line.getItemId())
+                .itemCode(line.getItemCode())
+                .itemName(line.getItemName())
+                .siteId(line.getSiteId())
+                .siteCode(line.getSiteCode())
+                .warehouseId(line.getWarehouseId())
+                .warehouseCode(line.getWarehouseCode())
+                .locationId(line.getLocationId())
+                .locationCode(line.getLocationCode())
+                .lotId(line.getLotId())
+                .lotCode(line.getLotCode())
+                .receivedQuantity(received)
+                .allocatedQuantity(allocated)
+                .availableQuantity(received.subtract(allocated).max(BigDecimal.ZERO))
+                .unit(line.getUnit())
+                .build();
+    }
+
+    private record PutAwayHeaderQuantity(
+            BigDecimal received,
+            BigDecimal allocated,
+            BigDecimal available,
+            int availableLineCount
+    ) {
+
+        private static PutAwayHeaderQuantity empty() {
+            return new PutAwayHeaderQuantity(
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
+                    0
+            );
+        }
+    }
+
     private void validateWmsLogisticsEnabled(RequestContext context) {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
         if (config == null || !config.isEnableWarehouseLogistics()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics);
+        }
+    }
+
+    public void validatePickingCompletedForGi(
+            RequestContext context,
+            String giCode
+    ) {
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+
+        if (config == null || !config.isEnableWarehouseLogistics()) {
+            return;
+        }
+
+        String taskCode = ApplicationConstants.WmsTaskType.PICKING.getPrefix() + giCode;
+
+        WmsTask task = taskRepo.findByCompanyIdAndCode(context.getCompanyId(), taskCode)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_not_found_source,
+                        ApplicationConstants.WmsTaskType.PICKING.getCode(),
+                        giCode
+                ));
+
+        if (!ApplicationConstants.WmsTaskState.COMPLETED.getCode().equals(task.getState())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_state,
+                    task.getState()
+            );
         }
     }
 
