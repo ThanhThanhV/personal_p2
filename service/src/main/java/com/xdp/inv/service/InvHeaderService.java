@@ -1280,7 +1280,7 @@ public class InvHeaderService {
                 ApplicationConstants.EntityType.inv_header,
                 "document_no",
                 Map.of(ApplicationConstants.GenCodeType.INV.getValue(), dto.getTransaction()),
-                dto.getDocumentDate()
+                dto.getTransDate()
         );
     }
 
