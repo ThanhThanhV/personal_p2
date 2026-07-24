@@ -9,6 +9,7 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import com.xdp.scm_inv.sdk.dto.search.LotSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -60,7 +61,7 @@ public class CommonMobileController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(
-                    siteService.siteMobileSearch(RequestContext.of(cid, uid), search, pageable));
+                    siteService.siteSearch(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -97,16 +98,14 @@ public class CommonMobileController {
     @PostMapping("/request-in/products")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getSuggest(
+    public ResponseEntity<?> getList(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Search") @RequestBody BasicSearch search,
+            @Parameter(description = "Payload Filter") @RequestBody ItemSearch search,
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            /*ignoreItemTypes
-            :["semi_finished", "finished_goods"]0:"semi_finished" 1:"finished_goods"*/
-            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(cid, uid), search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

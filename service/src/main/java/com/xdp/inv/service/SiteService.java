@@ -264,7 +264,7 @@ public class SiteService {
         return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
     }
 
-    @Transactional(readOnly = true)
+    /*@Transactional(readOnly = true)
     public Page<SiteMobileResponse> siteMobileSearch(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable)
                 .map(site -> new SiteMobileResponse(
@@ -273,7 +273,7 @@ public class SiteService {
                         site.getName(),
                         site.getAddress()
                 ));
-    }
+    }*/
 
     /*@Transactional(readOnly = true)
     public Map<Long, SiteDTO> getMapByIds(RequestContext context, Set<Long> ids) {

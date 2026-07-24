@@ -1,5 +1,6 @@
 package com.xdp.inv.mobile.service;
 
+import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.mobile.dto.filter.InvAuditDetailMobileFilter;
 import com.xdp.inv.mobile.dto.filter.InvAuditMobileFilter;
 import com.xdp.inv.mobile.dto.request.AuditDetailMobileRequest;
@@ -7,15 +8,14 @@ import com.xdp.inv.mobile.dto.request.AuditQuantityMobileRequest;
 import com.xdp.inv.mobile.dto.request.InvAuditMobileRequest;
 import com.xdp.inv.mobile.dto.request.WorkflowMobileRequest;
 import com.xdp.inv.mobile.dto.response.*;
-import com.xdp.inv.model.InvAudit;
-import com.xdp.inv.model.InvAuditDetail;
-import com.xdp.inv.model.Involve;
-import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.InvolveService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.service.SiteService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -51,6 +51,8 @@ public class InvAuditMobileService {
     final InvolveService involveService;
     final SupportService supportService;
     final WorkflowService workflowService;
+    final SiteService siteService;
+    final WarehouseRepo warehouseRepo;
 
     @Transactional
     public InvAuditCreateMobileResponse create(RequestContext context, InvAuditMobileRequest request) {
@@ -84,13 +86,28 @@ public class InvAuditMobileService {
         return InvAuditUpdateMobileResponse.of(existing, involve);
     }
 
-    @Transactional(readOnly = true)
+    /*@Transactional(readOnly = true)
     public InvAuditInvolveMobileResponse findById(RequestContext context, Long id) {
         log.info("Tìm invAudit với id: {}", id);
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
         Set<Involve> involves = involveService.findById(context, InvAudit.class.getSimpleName(), invAudit.getId());
         return InvAuditInvolveMobileResponse.of(invAudit, Involve.toMap(involves));
+    }*/
+
+    @Transactional(readOnly = true)
+    public InvAuditInvolveResponse findById(RequestContext context, Long id) {
+        log.info("Tìm invAudit với id: {}", id);
+        InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        Set<Involve> involves = involveService.findById(context, InvAudit.class.getSimpleName(), invAudit.getId());
+        Site site = siteService.findById(context, invAudit.getSiteId());
+        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), invAudit.getWarehouseId())
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        InvAuditInvolveResponse response = InvAuditInvolveResponse.of(
+                invAudit, warehouse.getCode(), site.getCode(), Involve.toMap(involves));
+        response.buildConfigWorkflow();
+        return response;
     }
 
     @Transactional(readOnly = true)
