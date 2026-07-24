@@ -1,5 +1,6 @@
 package com.xdp.inv.mobile.controller;
 
+import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.SiteService;
 import com.xdp.inv.service.WarehouseService;
@@ -32,6 +33,7 @@ public class CommonMobileController {
     final WarehouseService warehouseService;
     final SiteService siteService;
     final LotService lotService;
+    final ItemService itemService;
 
     @GetMapping("/warehouse/all/warehouse")
     @Operation(summary = "Get warehouses by type")
@@ -73,6 +75,38 @@ public class CommonMobileController {
             @Parameter(description = "Pageable") Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(lotService.search(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/request-in/warehouses")
+    @Operation(summary = "Get warehouses belonging to sites where current user is admin or member")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getWarehouseByUser(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseByUser(RequestContext.of(cid, uid)));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/request-in/products")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getSuggest(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody BasicSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            /*ignoreItemTypes
+            :["semi_finished", "finished_goods"]0:"semi_finished" 1:"finished_goods"*/
+            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
