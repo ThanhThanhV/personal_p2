@@ -31,7 +31,6 @@ public class WmsRequestMobileController {
 
     private final WmsRequestService wmsRequestService;
     private final WmsRequestTransitionService wmsRequestTransitionService;
-    private final WmsRequestMobileService wmsRequestMobileService;
 
     @PostMapping
     @Operation(summary = "Create WMS planning request manually")
@@ -167,39 +166,6 @@ public class WmsRequestMobileController {
         }
     }
 
-    /*@GetMapping("/reference-lines")
-    @Operation(summary = "Get request lines for reference lookup (combines TRN pairs)")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getReferenceLines(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Request code for lookup") @RequestParam(name = "requestCode") String requestCode,
-            @Parameter(description = "Flag only pending") @RequestParam(name = "pendingOnly", required = false, defaultValue = "false") Boolean pendingOnly
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(wmsRequestService.getReferenceLines(RequestContext.of(cid, uid), requestCode, pendingOnly));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }*/
-
-    /*@GetMapping("/reference-headers")
-    @Operation(summary = "Search reference headers for lookup (includes both standard requests and active audits)")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getReferenceHeaders(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Type code of lookup") @RequestParam(name = "type") String type,
-            @Parameter(description = "Search keyword query") @RequestParam(name = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Pageable configuration") Pageable pageable
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(wmsRequestService.getReferenceHeaders(RequestContext.of(cid, uid), type, keyword, pageable));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }*/
-
     @PostMapping("/available-inbound/search")
     @Operation(summary = "Search available inbound requests for GR screen")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -233,6 +199,48 @@ public class WmsRequestMobileController {
             return ResponseUtils.handlerSuccess(wmsRequestService.getAvailableInboundLines(
                     RequestContext.of(cid, uid), id
             ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/available-outbound/search")
+    @Operation(summary = "Search available outbound requests for GI screen")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchAvailableOutbound(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody(required = false) WmsRequestSearch search,
+            Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.searchAvailableOutboundRequests(
+                            RequestContext.of(cid, uid),
+                            search != null ? search : new WmsRequestSearch(),
+                            pageable
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/available-outbound/{id}/lines")
+    @Operation(summary = "Get request lines still available for GI claim")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getAvailableOutboundLines(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.getAvailableOutboundLines(
+                            RequestContext.of(cid, uid),
+                            id
+                    )
+            );
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
