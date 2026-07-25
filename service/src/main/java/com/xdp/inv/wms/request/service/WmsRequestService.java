@@ -334,8 +334,8 @@ public class WmsRequestService {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
-        // Only allow editing in NEW / PENDING state
-        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
+        // Chỉ cho phép sửa bản nháp. PENDING đã tạo workflow và ghi nhận tham chiếu nguồn.
+        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
@@ -345,6 +345,11 @@ public class WmsRequestService {
                             ? ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header
                             : ApplicationConstants.ValidationCode.wms_request_validate_invalid_type,
                     headerDTO != null ? headerDTO.getType() : null);
+        }
+        if (!header.getType().equalsIgnoreCase(headerDTO.getType())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_invalid_type,
+                    headerDTO.getType());
         }
         normalizeInboundMode(headerDTO, lineDTOs);
 
@@ -626,8 +631,8 @@ public class WmsRequestService {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
-        // Only allow editing in NEW / PENDING state
-        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
+        // Không sửa dòng sau khi yêu cầu đã bắt đầu workflow.
+        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
@@ -658,6 +663,7 @@ public class WmsRequestService {
         WmsRequestProcessSaveHandler processSaveHandler = getProcessSaveHandler(header.getType());
         if (processSaveHandler != null) {
             WmsRequestHeaderDTO headerDTO = mapHeaderToDTO(context, header);
+            normalizeInboundMode(headerDTO, lineDTOs);
             Map<Long, List<InfoMessageDTO>> valMsgs = processSaveHandler.validate(context, headerDTO, lineDTOs, true);
             if (ObjectUtils.isNotEmpty(valMsgs)) {
                 infoMessages.putAll(valMsgs);
@@ -1381,15 +1387,37 @@ public class WmsRequestService {
             if (header != null) header.setMode(null);
             return;
         }
-        boolean hasPoReference = !CollectionUtils.isEmpty(lines) && lines.stream()
-                .anyMatch(line -> line != null
-                        && ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(line.getRefType()));
+
         ApplicationConstants.WmsRequestMode mode = ApplicationConstants.WmsRequestMode.fromCode(header.getMode());
-        if (mode == null
-                || (mode == ApplicationConstants.WmsRequestMode.DIRECT && hasPoReference)
-                || (mode == ApplicationConstants.WmsRequestMode.PO && !hasPoReference)) {
+        if (mode == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_mode, header.getMode());
         }
+
+        List<WmsRequestLineDTO> safeLines = CollectionUtils.isEmpty(lines) ? List.of() : lines;
+        if (mode == ApplicationConstants.WmsRequestMode.PO) {
+            boolean invalidPoLine = safeLines.isEmpty() || safeLines.stream().anyMatch(line ->
+                    line == null
+                            || !ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(line.getRefType())
+                            || line.getRefId() == null
+                            || StringUtils.isBlank(line.getRefHeaderCode()));
+            if (invalidPoLine) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_invalid_mode,
+                        header.getMode());
+            }
+        } else {
+            boolean containsSourceReference = safeLines.stream().anyMatch(line ->
+                    line != null
+                            && (ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(line.getRefType())
+                            || line.getRefId() != null
+                            || !StringUtils.isBlank(line.getRefHeaderCode())));
+            if (containsSourceReference) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_invalid_mode,
+                        header.getMode());
+            }
+        }
+
         header.setMode(mode.getCode());
     }
 

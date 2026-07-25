@@ -377,3 +377,37 @@ Khi duyệt phiếu hủy GR và Layer 2 đang bật:
 - nếu PUT_AWAY chưa execute, backend đóng toàn bộ task tham chiếu GR và giảm tồn tại vị trí nhận;
 - nếu bất kỳ PUT_AWAY nào đã execute một phần hoặc toàn bộ, backend chặn hủy GR để tránh đảo tồn sai vị trí;
 - phiếu hủy bị REJECTED/CANCELLED không làm GR biến mất khỏi danh sách tham chiếu cất hàng.
+
+## 11. Luồng dự kiến khi khách hàng yêu cầu GR không chọn vị trí
+
+Phần này là backlog, chưa được code trong phiên bản hiện tại.
+
+```mermaid
+flowchart LR
+    GR["Duyệt GR không truyền vị trí"]
+    CFG{"Kho có vị trí nhận mặc định?"}
+    ERR["Từ chối duyệt và yêu cầu cấu hình"]
+    REC["Gán RECEIVING mặc định<br/>Ghi tăng item_location"]
+    TASK["Tạo PUT_AWAY<br/>from=RECEIVING, to=null"]
+    MODE{"Chế độ phân bổ đích"}
+    UI["Người dùng chọn vị trí đích"]
+    RULE["Put-away Strategy đề xuất vị trí"]
+    EXE["Xác nhận vật lý và execute"]
+
+    GR --> CFG
+    CFG -- Không --> ERR
+    CFG -- Có --> REC
+    REC --> TASK
+    TASK --> MODE
+    MODE -- Thủ công --> UI
+    MODE -- Tự động --> RULE
+    UI --> EXE
+    RULE --> EXE
+```
+
+Nguyên tắc bắt buộc:
+
+- không để `item_location` nguồn là `null`;
+- vị trí nhận mặc định phải thuộc đúng kho và là vị trí hợp lệ;
+- phân bổ tự động chỉ đề xuất/chọn vị trí đích, không chứng minh hàng đã được di chuyển;
+- chỉ execute PUT_AWAY sau xác nhận của người vận hành hoặc thiết bị tự động có tích hợp xác nhận vật lý.

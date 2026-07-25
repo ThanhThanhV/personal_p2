@@ -233,6 +233,27 @@ Payload chuẩn:
 
 Không chỉ bật một cờ rồi giả định toàn bộ WMS hoạt động. Cần cấu hình đúng cả ba lớp theo nghiệp vụ doanh nghiệp và chạy checklist triển khai.
 
+### 8.1. Mở rộng tương lai — GR không truyền vị trí nhận
+
+Chức năng này **chưa được triển khai trong phiên bản hiện tại**. Hiện tại, khi
+`enableWarehouseLogistics=true`, mỗi dòng GR phải có vị trí nhận để hệ thống ghi
+nhận `item_location` và xác định nguồn của PUT_AWAY.
+
+Nếu khách hàng yêu cầu tạo GR không cần chọn vị trí, hướng triển khai chuẩn là:
+
+1. Bổ sung `receivingLocationId` hoặc `receivingLocationCode` mặc định theo kho.
+2. Khi duyệt GR không có vị trí, backend tự gán vị trí nhận mặc định; nếu kho chưa
+   cấu hình thì từ chối duyệt.
+3. Với `putAwayCreationMode=AUTO_CREATE`, backend tự tạo PUT_AWAY có
+   `fromLocation` là vị trí nhận mặc định và để trống `toLocation`.
+4. Màn hình cất hàng vẫn lấy danh sách GR còn số lượng chưa cất; người vận hành
+   chọn vị trí đích rồi execute như luồng hiện tại.
+5. Nếu khách hàng yêu cầu tự chọn vị trí đích, bổ sung Put-away Strategy theo
+   zone, loại hàng, sức chứa, vị trí đang chứa cùng hàng/lô và FIFO/FEFO.
+
+`AUTO_CREATE` chỉ có nghĩa là tự tạo task, không tự xác nhận hàng đã được di
+chuyển. Không tự execute PUT_AWAY ngay khi duyệt GR.
+
 ## 9. Quy ước tích hợp
 
 - Header bắt buộc theo chuẩn nền tảng: `cid`, `uid`, `Content-Type: application/json`.

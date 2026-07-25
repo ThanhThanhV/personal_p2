@@ -38,6 +38,8 @@ public class PickingTaskWorkflowHandler extends AbstractWmsTaskWorkflowHandler {
 
     @Override
     public void onClose(RequestContext context, WmsTask task) {
-        task.setState(ApplicationConstants.WmsTaskState.COMPLETED.getCode());
+        validateStatusForCancel(task);
+        task.setState(ApplicationConstants.WmsTaskState.CANCELLED.getCode());
+        task.setStatus(ApplicationConstants.STATUS_CANCELLED);
     }
 }

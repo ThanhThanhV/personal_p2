@@ -54,7 +54,11 @@ public class WmsTaskTransitionService {
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
 
         WmsTaskWorkflowHandler handler = getHandler(task);
+        boolean workflowPending = ApplicationConstants.STATUS_PENDING.equals(task.getStatus());
         handler.onClose(context, task);
+        if (workflowPending) {
+            handler.cancelWorkflow(context, task);
+        }
 
         task.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
         task.setModifiedDate(context.getRequestTime() != null ? context.getRequestTime() : Instant.now());
@@ -66,12 +70,41 @@ public class WmsTaskTransitionService {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
 
-        WmsTaskWorkflowHandler handler = getHandler(task);
-        handler.onStartTask(context, task);
+        if (!ApplicationConstants.STATUS_NEW.equals(task.getStatus())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_status,
+                    task.getStatus());
+        }
+        if (!ApplicationConstants.WmsTaskState.NEW.getCode().equals(task.getState())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_state,
+                    task.getState());
+        }
 
-        task.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
-        task.setModifiedDate(context.getRequestTime() != null ? context.getRequestTime() : Instant.now());
-        return taskRepo.save(task);
+        WmsTaskWorkflowHandler handler = getHandler(task);
+        boolean workflowStarted = false;
+        try {
+            // Khởi tạo workflow trước khi chuyển task sang trạng thái đang thực hiện.
+            handler.startWorkflow(context, task);
+            workflowStarted = true;
+            handler.onStartTask(context, task);
+
+            task.setStatus(ApplicationConstants.STATUS_PENDING);
+            task.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
+            task.setModifiedDate(context.getRequestTime() != null ? context.getRequestTime() : Instant.now());
+            return taskRepo.save(task);
+        } catch (RuntimeException startException) {
+            // Workflow là hệ thống ngoài transaction DB, cần chủ động hủy nếu bước sau bị lỗi.
+            if (workflowStarted) {
+                try {
+                    handler.cancelWorkflow(context, task);
+                } catch (RuntimeException cancelException) {
+                    startException.addSuppressed(cancelException);
+                    log.error("Cannot compensate workflow for WMS task {}", task.getCode(), cancelException);
+                }
+            }
+            throw startException;
+        }
     }
 
     private WmsTaskWorkflowHandler getHandler(WmsTask task) {

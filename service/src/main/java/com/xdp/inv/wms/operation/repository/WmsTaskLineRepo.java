@@ -33,6 +33,8 @@ public interface WmsTaskLineRepo extends BaseRepo<WmsTaskLine, Long> {
 
     List<WmsTaskLine> findByCompanyIdAndRefHeaderCode(Long cid, String refHeaderCode);
 
+    Stream<WmsTaskLine> streamAllByCompanyIdAndRefHeaderCode(Long cid, String refHeaderCode);
+
     List<WmsTaskLine> findByCompanyIdAndRefHeaderCodeIn(Long cid, Collection<String> refHeaderCodes);
 
     @Query("""

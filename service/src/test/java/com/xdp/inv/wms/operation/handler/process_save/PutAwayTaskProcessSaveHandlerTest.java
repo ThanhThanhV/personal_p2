@@ -1,0 +1,121 @@
+package com.xdp.inv.wms.operation.handler.process_save;
+
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
+import com.xdp.inv.wms.operation.model.WmsTask;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class PutAwayTaskProcessSaveHandlerTest {
+
+    @Mock
+    private InvHeaderRepo invHeaderRepo;
+
+    @Mock
+    private InvTransactionRepo invTransactionRepo;
+
+    @Mock
+    private WmsTaskLineRepo taskLineRepo;
+
+    @Mock
+    private WmsTaskRepo taskRepo;
+
+    private PutAwayTaskProcessSaveHandler handler;
+    private RequestContext context;
+
+    @BeforeEach
+    void setUp() {
+        handler = new PutAwayTaskProcessSaveHandler();
+        ReflectionTestUtils.setField(handler, "invHeaderRepo", invHeaderRepo);
+        ReflectionTestUtils.setField(handler, "invTransactionRepo", invTransactionRepo);
+        ReflectionTestUtils.setField(handler, "taskLineRepo", taskLineRepo);
+        ReflectionTestUtils.setField(handler, "taskRepo", taskRepo);
+        context = RequestContext.of(1L, "tester");
+    }
+
+    @Test
+    void preProcessValidatesOnlyLinesParticipatingInPartialExecution() {
+        WmsTask task = WmsTask.builder()
+                .id(10L)
+                .companyId(1L)
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .build();
+        WmsTaskLine executedLine = taskLine(11L, 101L, 1L);
+        WmsTaskLine untouchedLine = taskLine(12L, 102L, 2L);
+        WmsTaskExecutionDTO execution = WmsTaskExecutionDTO.builder()
+                .taskLineId(11L)
+                .actualQuantity(new BigDecimal("2"))
+                .build();
+
+        InvTransaction source = InvTransaction.builder()
+                .id(101L)
+                .companyId(1L)
+                .invHeaderId(1000L)
+                .itemId(1L)
+                .siteId(20L)
+                .warehouseId(30L)
+                .locationId(40L)
+                .quantity(new BigDecimal("5"))
+                .build();
+        InvHeader sourceHeader = InvHeader.builder()
+                .id(1000L)
+                .companyId(1L)
+                .code("GR-001")
+                .transaction(ApplicationConstants.TransactionType.GR.getValue())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
+
+        when(invTransactionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(Stream.of(source));
+        when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(1000L)))
+                .thenReturn(Stream.of(sourceHeader));
+        when(taskLineRepo.findByCompanyIdAndRefIdIn(1L, Set.of(101L)))
+                .thenReturn(List.of(executedLine));
+
+        assertDoesNotThrow(() -> handler.preProcess(
+                context,
+                task,
+                List.of(executedLine, untouchedLine),
+                List.of(execution)
+        ));
+    }
+
+    private WmsTaskLine taskLine(Long id, Long refId, Long itemId) {
+        return WmsTaskLine.builder()
+                .id(id)
+                .companyId(1L)
+                .taskId(10L)
+                .itemId(itemId)
+                .siteId(20L)
+                .warehouseId(30L)
+                .fromLocationId(40L)
+                .quantity(new BigDecimal("5"))
+                .executedQuantity(BigDecimal.ZERO)
+                .unit("EA")
+                .refId(refId)
+                .refType(ApplicationConstants.WmsRefType.GR.getCode())
+                .refHeaderCode("GR-001")
+                .build();
+    }
+}

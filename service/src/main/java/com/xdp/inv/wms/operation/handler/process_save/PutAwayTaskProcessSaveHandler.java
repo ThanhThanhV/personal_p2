@@ -100,6 +100,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         Map<Long, WmsTaskLine> lineById = lines.stream()
                 .collect(java.util.stream.Collectors.toMap(WmsTaskLine::getId, line -> line));
         Map<Long, BigDecimal> incomingByRefId = new HashMap<>();
+        Set<Long> participatingLineIds = new HashSet<>();
         for (WmsTaskExecutionDTO execution : executions) {
             WmsTaskLine line = lineById.get(execution.getTaskLineId());
             if (line == null) {
@@ -112,11 +113,15 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                         ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_ref_id,
                         line.getId());
             }
+            participatingLineIds.add(line.getId());
             incomingByRefId.merge(line.getRefId(), execution.getActualQuantity(), BigDecimal::add);
         }
 
-        List<InvTransaction> sourceLines = invTransactionRepo.findAllByCompanyIdAndIdIn(
-                context.getCompanyId(), incomingByRefId.keySet());
+        List<InvTransaction> sourceLines;
+        try (Stream<InvTransaction> stream = invTransactionRepo.streamAllByCompanyIdAndIdIn(
+                context.getCompanyId(), incomingByRefId.keySet())) {
+            sourceLines = stream.toList();
+        }
         Map<Long, InvTransaction> sourceById = sourceLines.stream()
                 .collect(java.util.stream.Collectors.toMap(InvTransaction::getId, source -> source));
         if (sourceById.size() != incomingByRefId.size()) {
@@ -136,7 +141,11 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_source);
         }
+        // Khi thực hiện một phần, chỉ kiểm tra các dòng có mặt trong request lần này.
         for (WmsTaskLine taskLine : lines) {
+            if (!participatingLineIds.contains(taskLine.getId())) {
+                continue;
+            }
             InvTransaction source = sourceById.get(taskLine.getRefId());
             if (source == null) {
                 throw new BusinessException(

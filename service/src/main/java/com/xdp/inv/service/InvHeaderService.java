@@ -25,6 +25,8 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.pipeline.WmsPipelineContext;
 import com.xdp.inv.wms.pipeline.steps.ValidateRequestStep;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
+import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
@@ -90,6 +92,7 @@ public class InvHeaderService {
     final UnitSharedService unitSharedService;
     final TransactionTypeSharedService transactionTypeSharedService;
     final ValidateRequestStep validateRequestStep;
+    final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
 
@@ -924,12 +927,87 @@ public class InvHeaderService {
         return !isCancelDocument;
     }
 
-    @Transactional
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
+        if (request == null) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
+
         Long id = Optional.ofNullable(request.getRootId()).orElse(0L);
         if (CompareUtil.compare(id, 0L)) {
             throw new BusinessException(ValidationCode.invalid_request);
         }
+
+        InvHeader snapshot = findById(context, id);
+        if (!Objects.equals(snapshot.getTransaction(), TransactionType.GR.getValue())) {
+            transactionTemplate.execute(transactionStatus -> {
+                finishRequestInTransaction(context, status, id);
+                return null;
+            });
+            return;
+        }
+
+        List<InvTransaction> transactions;
+        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
+                context.getCompanyId(),
+                id
+        )) {
+            transactions = stream.toList();
+        }
+
+        Set<String> lockKeySet = new LinkedHashSet<>();
+        if (isWmsRequestGR(snapshot)) {
+            transactions.stream()
+                    .map(InvTransaction::getRefId)
+                    .filter(Objects::nonNull)
+                    .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                            context.getCompanyId(),
+                            ApplicationConstants.WmsRequestType.REQ_GR.getCode(),
+                            requestLineId
+                    ))
+                    .forEach(lockKeySet::add);
+        }
+
+        // Mọi GR Layer 2 cùng item/vị trí phải tuần tự để không lost-update item_location.
+        transactions.stream()
+                .filter(transaction -> transaction.getItemId() != null
+                        && transaction.getWarehouseId() != null
+                        && transaction.getLocationId() != null)
+                .map(transaction -> RedisLockService.LockKeyBuilder.itemLocation(
+                        context.getCompanyId(),
+                        transaction.getSiteId() != null ? transaction.getSiteId() : 0L,
+                        transaction.getWarehouseId(),
+                        transaction.getLocationId(),
+                        transaction.getItemId(),
+                        transaction.getLotId()
+                ))
+                .forEach(lockKeySet::add);
+
+        if (ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(snapshot.getRefType())
+                && !StringUtils.isBlank(snapshot.getRefCode())) {
+            try (Stream<WmsTaskLine> stream = wmsTaskLineRepo.streamAllByCompanyIdAndRefHeaderCode(
+                    context.getCompanyId(), snapshot.getRefCode())) {
+                stream.map(WmsTaskLine::getTaskId)
+                        .filter(Objects::nonNull)
+                        .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
+                                context.getCompanyId(), taskId))
+                        .forEach(lockKeySet::add);
+            }
+        }
+        lockKeySet.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
+
+        // REQ-GR khóa theo dòng nguồn; mọi GR khóa thêm tồn theo vị trí.
+        redisLockService.executeMultiLock(
+                new ArrayList<>(lockKeySet),
+                () -> transactionTemplate.execute(transactionStatus -> {
+                    finishRequestInTransaction(context, status, id);
+                    return null;
+                }),
+                2,
+                100
+        );
+    }
+
+    private void finishRequestInTransaction(RequestContext context, Integer status, Long id) {
         InvHeaderDTO headerDTO = getById(context, id);
 
         // Trang thai cu
@@ -945,6 +1023,14 @@ public class InvHeaderService {
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             processSync(context, headerDTO, prevStatus);
         }
+    }
+
+    private boolean isWmsRequestGR(InvHeader header) {
+        return Objects.equals(header.getTransaction(), TransactionType.GR.getValue())
+                && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(header.getRequestSourceType())
+                && !ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
+                .equals(header.getRefType());
     }
 
     /**

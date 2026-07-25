@@ -78,6 +78,11 @@ public class WmsTaskService {
         WmsTaskDTO headerDTO = request.getHeader();
         List<WmsTaskLineDTO> detailDTOs = request.getLines();
 
+        if (ApplicationConstants.WmsTaskType.fromCode(headerDTO.getTaskType()) == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_type,
+                    headerDTO.getTaskType());
+        }
         if (CollectionUtils.isEmpty(detailDTOs)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_blank_lines);
         }
@@ -128,8 +133,11 @@ public class WmsTaskService {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
 
-        if (!ApplicationConstants.STATUS_NEW.equals(task.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(task.getStatus())) {
+        if (!ApplicationConstants.STATUS_NEW.equals(task.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_invalid_status, task.getStatus());
+        }
+        if (!ApplicationConstants.WmsTaskState.NEW.getCode().equals(task.getState())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_invalid_state, task.getState());
         }
 
         Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
@@ -209,8 +217,15 @@ public class WmsTaskService {
         return new WmsTaskResponse().buildInfoResponse(headerDTO, infoMessages);
     }
 
-    @Transactional
     public void deleteTask(RequestContext context, Long id) {
+        String taskLockKey = RedisLockService.LockKeyBuilder.wmsTask(context.getCompanyId(), id);
+        redisLockService.execute(taskLockKey, () -> transactionTemplate.execute(status -> {
+            deleteTaskLocked(context, id);
+            return null;
+        }));
+    }
+
+    private void deleteTaskLocked(RequestContext context, Long id) {
         validateWmsLogisticsEnabled(context);
 
         WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
@@ -219,8 +234,20 @@ public class WmsTaskService {
         if (!ApplicationConstants.STATUS_NEW.equals(task.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_invalid_status, task.getStatus());
         }
+        if (!ApplicationConstants.WmsTaskState.NEW.getCode().equals(task.getState())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_invalid_state, task.getState());
+        }
 
         List<WmsTaskLine> details = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), task.getId());
+        boolean hasExecutedQuantity = details.stream()
+                .map(WmsTaskLine::getExecutedQuantity)
+                .filter(Objects::nonNull)
+                .anyMatch(quantity -> quantity.compareTo(BigDecimal.ZERO) > 0);
+        if (hasExecutedQuantity) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_state,
+                    task.getState());
+        }
         if (!details.isEmpty()) {
             taskLineRepo.deleteAll(details);
         }
@@ -252,9 +279,19 @@ public class WmsTaskService {
         return mapToDTO(context, startedTask, details);
     }
 
-    @Transactional
     public WmsTaskDTO cancelRequest(RequestContext context, Integer status, com.xdp.scm_inv.sdk.dto.request.WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+        List<String> lockKeys = buildTaskAndSourceLockKeys(context, rootId);
+        return redisLockService.executeMultiLock(
+                lockKeys,
+                () -> transactionTemplate.execute(transactionStatus ->
+                        cancelRequestLocked(context, status, rootId)),
+                0,
+                0
+        );
+    }
+
+    private WmsTaskDTO cancelRequestLocked(RequestContext context, Integer status, Long rootId) {
         WmsTask task = wmsTaskTransitionService.reject(context, rootId);
         task.setStatus(Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED));
         task.setState(ApplicationConstants.WmsTaskState.CANCELLED.getCode());
@@ -277,6 +314,39 @@ public class WmsTaskService {
                 }), 0, 0);
     }
 
+    public WmsTask approveTask(RequestContext context, Long id) {
+        List<String> lockKeys = buildTaskAndSourceLockKeys(context, id);
+        return redisLockService.executeMultiLock(
+                lockKeys,
+                () -> transactionTemplate.execute(status ->
+                        wmsTaskTransitionService.approve(context, id)),
+                0,
+                0
+        );
+    }
+
+    public WmsTask rejectTask(RequestContext context, Long id) {
+        List<String> lockKeys = buildTaskAndSourceLockKeys(context, id);
+        return redisLockService.executeMultiLock(
+                lockKeys,
+                () -> transactionTemplate.execute(status ->
+                        wmsTaskTransitionService.reject(context, id)),
+                0,
+                0
+        );
+    }
+
+    public WmsTask closeTask(RequestContext context, Long id) {
+        List<String> lockKeys = buildTaskAndSourceLockKeys(context, id);
+        return redisLockService.executeMultiLock(
+                lockKeys,
+                () -> transactionTemplate.execute(status ->
+                        wmsTaskTransitionService.close(context, id)),
+                0,
+                0
+        );
+    }
+
     private List<String> buildTaskAndSourceLockKeys(RequestContext context, Long taskId) {
         List<WmsTaskLine> lines = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), taskId);
         Set<String> lockKeys = new LinkedHashSet<>();
@@ -297,6 +367,82 @@ public class WmsTaskService {
     @Transactional
     public WmsTaskDTO generatePutAwayTaskAfterApproval(RequestContext context, String grCode) {
         return generatePutAwayTask(context, grCode, false);
+    }
+
+    /**
+     * Chuẩn bị hủy GR ở Layer 2: chỉ cho hủy khi hàng chưa được cất và đóng task
+     * PUT_AWAY chưa thực hiện để không còn workflow/task mồ côi.
+     */
+    public void cancelUnexecutedPutAwayForGr(RequestContext context, String grCode) {
+        Set<Long> taskIds;
+        try (Stream<WmsTaskLine> stream = taskLineRepo.streamAllByCompanyIdAndRefHeaderCode(
+                context.getCompanyId(), grCode)) {
+            taskIds = stream.map(WmsTaskLine::getTaskId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+        }
+        if (taskIds.isEmpty()) {
+            return;
+        }
+
+        List<String> taskLockKeys = taskIds.stream()
+                .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
+                        context.getCompanyId(), taskId))
+                .toList();
+        redisLockService.executeMultiLock(taskLockKeys, () -> transactionTemplate.execute(status -> {
+            List<WmsTaskLine> referencedLines;
+            try (Stream<WmsTaskLine> stream = taskLineRepo.streamAllByCompanyIdAndRefHeaderCode(
+                    context.getCompanyId(), grCode)) {
+                referencedLines = stream.toList();
+            }
+
+            Set<Long> referencedTaskIds = referencedLines.stream()
+                    .map(WmsTaskLine::getTaskId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            Map<Long, WmsTask> taskById;
+            try (Stream<WmsTask> stream = taskRepo.streamAllByCompanyIdAndIdIn(
+                    context.getCompanyId(), referencedTaskIds)) {
+                taskById = stream.collect(Collectors.toMap(WmsTask::getId, Function.identity()));
+            }
+
+            List<WmsTask> activePutAwayTasks = taskById.values().stream()
+                    .filter(task -> ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()
+                            .equals(task.getTaskType()))
+                    .filter(task -> !ApplicationConstants.STATUS_REJECTED.equals(task.getStatus())
+                            && !ApplicationConstants.STATUS_CANCELLED.equals(task.getStatus()))
+                    .toList();
+            Set<Long> activeTaskIds = activePutAwayTasks.stream()
+                    .map(WmsTask::getId)
+                    .collect(Collectors.toSet());
+            boolean hasExecution = referencedLines.stream()
+                    .filter(line -> activeTaskIds.contains(line.getTaskId()))
+                    .map(WmsTaskLine::getExecutedQuantity)
+                    .filter(Objects::nonNull)
+                    .anyMatch(quantity -> quantity.compareTo(BigDecimal.ZERO) > 0);
+            if (hasExecution) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_invalid_state,
+                        ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
+            }
+
+            for (WmsTask task : activePutAwayTasks) {
+                wmsTaskTransitionService.close(context, task.getId());
+            }
+            referencedLines.stream()
+                    .filter(line -> activeTaskIds.contains(line.getTaskId()))
+                    .forEach(line -> {
+                        line.setState(ApplicationConstants.WmsTaskState.CANCELLED.getCode());
+                        line.setStatus(ApplicationConstants.STATUS_CANCELLED);
+                        line.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
+                        line.setModifiedDate(context.getRequestTime() != null
+                                ? context.getRequestTime() : Instant.now());
+                    });
+            taskLineRepo.saveAll(referencedLines.stream()
+                    .filter(line -> activeTaskIds.contains(line.getTaskId()))
+                    .toList());
+            return null;
+        }), 2, 100);
     }
 
     private WmsTaskDTO generatePutAwayTask(RequestContext context, String grCode,
@@ -457,19 +603,26 @@ public class WmsTaskService {
         return mapToDTO(context, savedTask, savedDetails);
     }
 
-    @Transactional
     public WmsTaskDTO assignTask(RequestContext context, Long id, String operatorId) {
+        String taskLockKey = RedisLockService.LockKeyBuilder.wmsTask(context.getCompanyId(), id);
+        return redisLockService.execute(taskLockKey,
+                () -> transactionTemplate.execute(status -> assignTaskLocked(context, id, operatorId)));
+    }
+
+    private WmsTaskDTO assignTaskLocked(RequestContext context, Long id, String operatorId) {
         validateWmsLogisticsEnabled(context);
 
         WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
 
-        if (!ApplicationConstants.WmsTaskState.NEW.getCode().equals(task.getState())) {
+        boolean assignableState = ApplicationConstants.WmsTaskState.NEW.getCode().equals(task.getState())
+                || ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode().equals(task.getState());
+        if (!assignableState) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_invalid_state, task.getState());
         }
 
+        // Gán người thực hiện không đồng nghĩa với bắt đầu task/workflow.
         task.setOperatorId(operatorId);
-        task.setState(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
         task.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
         task.setModifiedDate(Instant.now());
         WmsTask saved = taskRepo.save(task);
@@ -773,6 +926,7 @@ public class WmsTaskService {
                 ApplicationConstants.STATUS_APPROVED,
                 ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
                 excludedStatuses,
+                excludedStatuses,
                 ApplicationConstants.WmsTaskState.CANCELLED.getCode(),
                 ApplicationConstants.EPSILON,
                 pageable
@@ -841,11 +995,12 @@ public class WmsTaskService {
         if (!ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())) {
             return List.of();
         }
-        if (invHeaderRepo.findByCompanyIdAndRefCodeAndRefType(
+        if (invHeaderRepo.existsByCompanyIdAndRefCodeAndRefTypeAndStatusNotIn(
                 context.getCompanyId(),
                 header.getCode(),
-                ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
-        ).isPresent()) {
+                ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue(),
+                Set.of(ApplicationConstants.STATUS_REJECTED, ApplicationConstants.STATUS_CANCELLED)
+        )) {
             return List.of();
         }
 
@@ -1084,6 +1239,33 @@ public class WmsTaskService {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_id, dto.getId());
             }
+
+            BigDecimal quantity = dto.getQuantity() != null
+                    ? dto.getQuantity()
+                    : existing != null ? existing.getQuantity() : null;
+            if (quantity == null || quantity.signum() <= 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_quantity,
+                        dto.getId());
+            }
+            String unit = dto.getUnit() != null
+                    ? dto.getUnit()
+                    : existing != null ? existing.getUnit() : null;
+            if (StringUtils.isBlank(unit)) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_unit,
+                        dto.getId());
+            }
+            boolean missingNewItem = existing == null && StringUtils.isBlank(dto.getItemCode());
+            boolean unknownRequestedItem = !StringUtils.isBlank(dto.getItemCode())
+                    && !refs.items().containsKey(dto.getItemCode());
+            if (missingNewItem || unknownRequestedItem) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_item_code,
+                        dto.getId(),
+                        dto.getItemCode());
+            }
+
             Warehouse warehouse = dto.getWarehouseCode() != null
                     ? refs.warehouses().get(dto.getWarehouseCode())
                     : warehouseById.get(dto.getWarehouseId() != null ? dto.getWarehouseId()

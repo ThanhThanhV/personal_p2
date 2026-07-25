@@ -5,8 +5,6 @@ import com.xdp.inv.repository.*;
 import com.xdp.inv.wms.request.dto.WmsReference;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
-import com.xdp.inv.wms.request.model.WmsRequestHeader;
-import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -22,9 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.math.BigDecimal;
 import java.util.*;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -175,7 +172,8 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             // 2. Validate Item & Unit
             ItemDTO itemDTO = null;
             if (lineDTO.getItemId() != null) itemDTO = reference.getItemMap().get(lineDTO.getItemId());
-            else if (StringUtils.isNotBlank(lineDTO.getItemCode())) itemDTO = reference.getItemCodeMap().get(lineDTO.getItemCode());
+            else if (StringUtils.isNotBlank(lineDTO.getItemCode()))
+                itemDTO = reference.getItemCodeMap().get(lineDTO.getItemCode());
 
             if (isValidateItem() && itemDTO == null) {
                 handleInfoMessages(true, infoMessagesMap, lineId, "itemCode",
@@ -366,8 +364,9 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!locationIds.isEmpty()) {
-            List<WarehouseLocation> locations = warehouseLocationRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), locationIds);
-            if (!ObjectUtils.isEmpty(locations)) {
+            try (Stream<WarehouseLocation> locations =
+                         warehouseLocationRepo.streamAllByCompanyIdAndIdIn(
+                                 context.getCompanyId(), locationIds)) {
                 locations.forEach(l -> {
                     reference.getLocationMap().put(l.getId(), l);
                     if (StringUtils.isNotBlank(l.getCode())) reference.getLocationCodeMap().put(l.getCode(), l);
@@ -375,7 +374,7 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             }
         }
         if (!locationCodes.isEmpty()) {
-            try (java.util.stream.Stream<WarehouseLocation> locStream = warehouseLocationRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), locationCodes)) {
+            try (Stream<WarehouseLocation> locStream = warehouseLocationRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), locationCodes)) {
                 locStream.forEach(l -> {
                     if (l.getId() != null) reference.getLocationMap().put(l.getId(), l);
                     if (StringUtils.isNotBlank(l.getCode())) reference.getLocationCodeMap().put(l.getCode(), l);

@@ -702,3 +702,36 @@ Sau lần đầu cất 20/40:
 - Execute từng phần giữ `IN_PROGRESS`; đủ mới `COMPLETED`.
 - Retry cùng idempotency key không ghi lần hai.
 - PUT_AWAY chỉ đổi vị trí/trace, không tăng tổng tồn.
+
+## 10. Backlog — GR không có vị trí và phân bổ cất hàng tự động
+
+> Trạng thái: ghi nhận yêu cầu mở rộng, chưa phải hành vi của API hiện tại.
+
+Hiện tại Layer 2 yêu cầu dòng GR có `locationId/locationCode`. Đây là vị trí nhận
+hàng và là nguồn để trừ tồn khi execute PUT_AWAY. Vì vậy hệ thống không được tự
+cất một GR có vị trí nguồn hoàn toàn không xác định.
+
+Khi khách hàng phát sinh yêu cầu, triển khai theo hai mức:
+
+### Mức 1 — Tự gán vị trí nhận, người dùng chọn vị trí đích
+
+- Cấu hình vị trí `RECEIVING/STAGING-IN` mặc định theo từng kho.
+- GR không truyền vị trí sẽ được backend gán vị trí nhận mặc định lúc duyệt.
+- Nếu chưa cấu hình vị trí mặc định, API trả lỗi và không ghi tăng tồn.
+- `AUTO_CREATE` sinh task với `fromLocation` mặc định, `toLocation=null`.
+- Màn hình cất hàng dùng các API `available-put-away` hiện có để chọn GR/dòng GR,
+  chọn vị trí đích và execute.
+
+### Mức 2 — Tự đề xuất vị trí đích
+
+Bổ sung Put-away Strategy trả về vị trí đề xuất dựa trên:
+
+- kho, zone và loại vị trí được phép;
+- loại hàng, điều kiện bảo quản và quy tắc tương thích;
+- sức chứa khả dụng;
+- ưu tiên vị trí đang chứa cùng item/lô;
+- FIFO/FEFO và thứ tự ưu tiên do khách hàng cấu hình.
+
+Kết quả đề xuất phải được kiểm tra lại tại thời điểm tạo/execute task vì sức chứa
+có thể thay đổi đồng thời. Dù chọn tự động, việc duyệt GR chỉ tạo PUT_AWAY; không
+tự execute hoặc ghi nhận hàng đã di chuyển khi chưa có xác nhận vật lý.

@@ -77,6 +77,10 @@ public class ItemLocationCalculationProcessor {
             ItemLocation itemLoc = stockByKey.get(stockKey);
 
             if (itemLoc == null) {
+                if ("DECREASE".equalsIgnoreCase(command)) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand);
+                }
                 itemLoc = ItemLocation.builder()
                         .id(SnowflakeId.getInstance().nextId())
                         .companyId(companyId)
@@ -99,6 +103,10 @@ public class ItemLocationCalculationProcessor {
             if ("INCREASE".equalsIgnoreCase(command)) {
                 itemLoc.setOnHand(currentOnHand.add(qty));
             } else if ("DECREASE".equalsIgnoreCase(command)) {
+                if (currentOnHand.compareTo(qty) < 0) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand);
+                }
                 itemLoc.setOnHand(currentOnHand.subtract(qty));
             }
             itemLoc.setAvailable(itemLoc.getOnHand().subtract(currentAllocated));
