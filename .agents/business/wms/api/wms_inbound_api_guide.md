@@ -189,17 +189,17 @@ PUT /inv-transaction/process-save/8001
 | Detail đầy đủ | `GET /wms/task/{id}` | Header và lines |
 | Header riêng | `GET /wms/task/{id}/header` | Header/workflow |
 | Lines riêng | `GET /wms/task/{id}/lines` | Lưới task lines |
-| Cập nhật | `PUT /wms/task/{id}` | NEW/PENDING; xóa line bằng `deleteIds` |
-| Xóa task nháp | `DELETE /wms/task/{id}` | Xóa vật lý khi status NEW |
+| Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW` và `state=NEW`; xóa line bằng `deleteIds` |
+| Xóa task nháp | `DELETE /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` và chưa có số lượng thực hiện |
 | Tìm GR tham chiếu | `POST /wms/task/available-put-away/search` | GR approved còn quantity |
 | Lấy dòng GR tham chiếu | `GET /wms/task/available-put-away/{headerId}/lines` | Giao dịch GR còn quantity |
 | Giao nhân viên | `PUT /wms/task/{id}/assign?operatorId=...` | Chỉ gán người thực hiện |
-| Bắt đầu | `PUT /wms/task/start-request/{id}` | Pre-process và chuyển IN_PROGRESS |
+| Bắt đầu | `PUT /wms/task/start-request/{id}` | Pre-process, tạo workflow, chuyển `status=PENDING`, `state=IN_PROGRESS` |
 | Execute | `POST /wms/task/{id}/execute` | Mobile/Web xác nhận số thực tế |
 | Execute tương thích | `PUT /wms/task/{id}/execute` | Cùng xử lý như POST |
 | Approve | `POST /wms/task/{id}/approve` | Task phải COMPLETED |
 | Reject | `POST /wms/task/{id}/reject` | Chặn task đã COMPLETED |
-| Close | `POST /wms/task/{id}/close` | PUT_AWAY hiện đóng thành COMPLETED |
+| Close | `POST /wms/task/{id}/close` | Hủy task chưa hoàn tất, chuyển `status/state=CANCELLED` |
 | Workflow callback hủy | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest` |
 | Workflow callback hoàn tất | `POST /wms/task/finish-request?status=1` | Approve/reject theo status |
 | Export dataset | `POST /wms/task/export` | Body `WmsTaskSearch` |
@@ -318,7 +318,7 @@ Tên cột vật lý có thể thay đổi theo migration; quan hệ ID và ý n
 | Mở theo mã | `GET /wms/request/code/{code}` | Dùng từ deep link |
 | Chỉ tải header | `GET /wms/request/{id}/header` | Phục vụ workflow |
 | Chỉ tải lưới dòng | `GET /wms/request/{id}/lines` | Lazy-load |
-| Cập nhật toàn phiếu | `PUT /wms/request/{id}` | NEW/PENDING; hỗ trợ `deleteIds` |
+| Cập nhật toàn phiếu | `PUT /wms/request/{id}` | Chỉ bản nháp `NEW`; hỗ trợ `deleteIds` |
 | Lưu riêng lưới dòng | `PUT /wms/request/{id}/lines` | Chỉ thêm/sửa, không xóa dòng |
 | Xóa vật lý phiếu nháp | `DELETE /wms/request/{id}` | Chỉ `status=5` NEW |
 | Gửi duyệt | `PUT /wms/request/start-request/{id}` | Ghi PO ref usage nếu có |
@@ -363,6 +363,11 @@ PUT /wms/request/7001
 Chỉ ID trong `deleteIds` bị xóa. Không gửi một line không có nghĩa line đó tự bị xóa.
 
 `DELETE /wms/request/{id}` xóa vật lý cả header và lines, vì vậy FE chỉ hiện nút Xóa ở phiếu nháp và cần hộp xác nhận mã phiếu. Phiếu PENDING dùng reject/close; phiếu APPROVED không được xóa hoặc close bằng các API này.
+
+Với hủy chứng từ GR ở Layer 2, backend chỉ cho duyệt khi chưa có số lượng PUT_AWAY
+đã thực hiện. Task cất hàng chưa chạy sẽ được đóng và `item_location` tại khu nhận
+được giảm tương ứng. Nếu đã cất một phần, API trả lỗi trạng thái task; người dùng
+không được hủy GR trực tiếp vì hàng không còn nằm nguyên tại vị trí nhận.
 
 Chi tiết mọi endpoint và workflow callback xem [Danh mục API WMS](wms_api_catalog.md).
 
@@ -605,10 +610,10 @@ Mã vị trí được resolve thành ID khi lưu; response trả lại cả ID/
 | Tạo thủ công | `POST /wms/task` | Logistics đã bật |
 | Detail | `GET /wms/task/{id}` | Header và lines |
 | Header/lines riêng | `GET /wms/task/{id}/header`, `GET /wms/task/{id}/lines` | Lazy-load |
-| Cập nhật | `PUT /wms/task/{id}` | Status NEW/PENDING |
-| Xóa vật lý | `DELETE /wms/task/{id}` | Chỉ status NEW |
+| Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` |
+| Xóa vật lý | `DELETE /wms/task/{id}` | Chỉ task nháp chưa thực hiện |
 | Giao người làm | `PUT /wms/task/{id}/assign` | Query `operatorId` |
-| Bắt đầu | `PUT /wms/task/start-request/{id}` | Chạy pre-process nguồn |
+| Bắt đầu | `PUT /wms/task/start-request/{id}` | Chạy pre-process nguồn, tạo workflow và chuyển sang đang thực hiện |
 | Execute | `POST /wms/task/{id}/execute` | Mảng execution |
 | Approve/reject/close | `POST /wms/task/{id}/approve`, `POST /wms/task/{id}/reject`, `POST /wms/task/{id}/close` | Theo state và workflow |
 | Đếm/export | `GET /wms/task/count-task`, `POST /wms/task/export` | Phục vụ tab và xuất |

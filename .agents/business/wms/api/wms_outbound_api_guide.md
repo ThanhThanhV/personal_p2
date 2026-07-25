@@ -79,7 +79,7 @@ line và cấu hình workflow.
 | Detail theo mã | `GET /wms/request/code/{code}` | Mở từ mã/deep link |
 | Header riêng | `GET /wms/request/{id}/header` | Header và workflow config |
 | Lines riêng | `GET /wms/request/{id}/lines` | Lưới chi tiết, hỗ trợ `pendingOnly` |
-| Sửa cả phiếu | `PUT /wms/request/{id}` | NEW/PENDING; xóa line bằng `deleteIds` |
+| Sửa cả phiếu | `PUT /wms/request/{id}` | Chỉ NEW; xóa line bằng `deleteIds` |
 | Sửa riêng lines | `PUT /wms/request/{id}/lines` | Thêm/sửa, không xóa |
 | Xóa phiếu nháp | `DELETE /wms/request/{id}` | Xóa vật lý khi status NEW |
 | Gửi duyệt và giữ hàng | `PUT /wms/request/start-request/{id}` | NEW → PENDING, tạo reservation |
@@ -186,15 +186,15 @@ POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
 | Detail đầy đủ | `GET /wms/task/{id}` | Header và lines cho Web/Mobile |
 | Header riêng | `GET /wms/task/{id}/header` | Header/workflow |
 | Lines riêng | `GET /wms/task/{id}/lines` | Lưới task lines |
-| Cập nhật | `PUT /wms/task/{id}` | NEW/PENDING; `deleteIds` để xóa line |
-| Xóa task nháp | `DELETE /wms/task/{id}` | Xóa vật lý khi status NEW |
+| Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW`; `deleteIds` để xóa line |
+| Xóa task nháp | `DELETE /wms/task/{id}` | Chỉ task `NEW/NEW` và chưa thực hiện |
 | Giao nhân viên | `PUT /wms/task/{id}/assign?operatorId=...` | Chỉ assign |
-| Bắt đầu | `PUT /wms/task/start-request/{id}` | Chuyển IN_PROGRESS |
+| Bắt đầu | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `PENDING/IN_PROGRESS` |
 | Execute | `POST /wms/task/{id}/execute` | Xác nhận quét/lấy |
 | Execute tương thích | `PUT /wms/task/{id}/execute` | Cùng handler với POST |
 | Approve | `POST /wms/task/{id}/approve` | Task phải COMPLETED |
 | Reject | `POST /wms/task/{id}/reject` | Task chưa COMPLETED |
-| Close | `POST /wms/task/{id}/close` | PICKING hiện đóng thành COMPLETED |
+| Close | `POST /wms/task/{id}/close` | Hủy task chưa hoàn tất, chuyển `status/state=CANCELLED` |
 | Workflow callback hủy | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest` |
 | Workflow callback hoàn tất | `POST /wms/task/finish-request?status=1` | Approve/reject |
 | Export dataset | `POST /wms/task/export` | Body `WmsTaskSearch` |
@@ -316,7 +316,7 @@ Nếu không đủ tồn, transaction gửi duyệt phải rollback toàn bộ; 
 | Detail đầy đủ | `GET /wms/request/{id}` | Header và lines |
 | Detail theo mã | `GET /wms/request/code/{code}` | Deep link/tích hợp |
 | Header/lines riêng | `GET /wms/request/{id}/header`, `GET /wms/request/{id}/lines` | Lazy-load |
-| Cập nhật toàn phiếu | `PUT /wms/request/{id}` | NEW/PENDING; có `deleteIds` |
+| Cập nhật toàn phiếu | `PUT /wms/request/{id}` | Chỉ NEW; có `deleteIds` |
 | Lưu riêng lines | `PUT /wms/request/{id}/lines` | Thêm/sửa, không xóa |
 | Xóa vật lý | `DELETE /wms/request/{id}` | Chỉ status NEW |
 | Gửi duyệt và giữ hàng | `PUT /wms/request/start-request/{id}` | NEW → PENDING |
@@ -576,10 +576,10 @@ Sau khi lấy đủ:
 | Tạo thủ công | `POST /wms/task` | Logistics đã bật |
 | Detail | `GET /wms/task/{id}` | Header và lines |
 | Header/lines riêng | `GET /wms/task/{id}/header`, `GET /wms/task/{id}/lines` | Lazy-load |
-| Cập nhật | `PUT /wms/task/{id}` | Status NEW/PENDING |
-| Xóa vật lý | `DELETE /wms/task/{id}` | Chỉ status NEW |
+| Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` |
+| Xóa vật lý | `DELETE /wms/task/{id}` | Chỉ task nháp chưa thực hiện |
 | Assign | `PUT /wms/task/{id}/assign?operatorId=...` | Không execute |
-| Start | `PUT /wms/task/start-request/{id}` | Chuyển IN_PROGRESS |
+| Start | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `PENDING/IN_PROGRESS` |
 | Execute | `POST /wms/task/{id}/execute` hoặc `PUT /wms/task/{id}/execute` | Client mới nên dùng POST |
 | Approve/reject/close | `POST /wms/task/{id}/approve`, `POST /wms/task/{id}/reject`, `POST /wms/task/{id}/close` | Theo state |
 | Badge/export | `GET /wms/task/count-task`, `POST /wms/task/export` | Hỗ trợ danh sách |

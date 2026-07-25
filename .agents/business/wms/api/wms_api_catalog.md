@@ -324,7 +324,7 @@ Body là mảng trực tiếp, không bọc `header/lines`:
 ]
 ```
 
-Điều kiện NEW/PENDING giống cập nhật toàn phiếu.
+Điều kiện chỉ `NEW`, giống cập nhật toàn phiếu.
 
 API này:
 
@@ -595,7 +595,7 @@ Tác động: tạo `wms_task` và `wms_task_line`; chưa execute dịch chuyể
 
 ### 5.2. Cập nhật task — `PUT /wms/task/{id}`
 
-Chỉ cho phép task có workflow status NEW hoặc PENDING.
+Chỉ cho phép task có `status=NEW` và `state=NEW`.
 
 - Header hiện cập nhật các trường `orgId`, `operatorId`, `description` khi được truyền.
 - Line có ID: cập nhật.

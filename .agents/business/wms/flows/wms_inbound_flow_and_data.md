@@ -313,6 +313,9 @@ PUT  /wms/task/start-request/9001
 POST /wms/task/9001/execute
 ```
 
+`assign` chỉ gán người thực hiện, không tự đổi trạng thái. `start-request` mới là
+bước tạo workflow và chuyển task từ `NEW/NEW` sang `PENDING/IN_PROGRESS`.
+
 ```json
 [
   {
@@ -368,3 +371,9 @@ Không nối dữ liệu bằng mô tả hoặc mã item khi đã có ID tham ch
 | GR APPROVED | Tạo cancel document; không DELETE vật lý |
 | PUT_AWAY NEW | Có thể DELETE task |
 | PUT_AWAY đã execute | Không DELETE; cần luồng đảo dịch chuyển được kiểm soát |
+
+Khi duyệt phiếu hủy GR và Layer 2 đang bật:
+
+- nếu PUT_AWAY chưa execute, backend đóng toàn bộ task tham chiếu GR và giảm tồn tại vị trí nhận;
+- nếu bất kỳ PUT_AWAY nào đã execute một phần hoặc toàn bộ, backend chặn hủy GR để tránh đảo tồn sai vị trí;
+- phiếu hủy bị REJECTED/CANCELLED không làm GR biến mất khỏi danh sách tham chiếu cất hàng.
