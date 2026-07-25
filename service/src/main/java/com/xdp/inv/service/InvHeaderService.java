@@ -29,6 +29,7 @@ import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -142,6 +143,10 @@ public class InvHeaderService {
 
     private WmsConfigService getWmsConfigService() {
         return StaticContextAccessor.getBean(WmsConfigService.class);
+    }
+
+    private WmsGiExecutionPolicyService getWmsGiExecutionPolicyService() {
+        return StaticContextAccessor.getBean(WmsGiExecutionPolicyService.class);
     }
 
     @Transactional(readOnly = true)
@@ -730,30 +735,37 @@ public class InvHeaderService {
 
     public InvHeader startRequest(RequestContext context, Long id) {
         InvHeader snapshot = findById(context, id);
+        boolean wmsRequestGoodsIssue = isWmsRequestGI(snapshot);
+        boolean localWmsGoodsIssue = Objects.equals(
+                snapshot.getTransaction(),
+                TransactionType.GI.getValue()
+        )
+                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
 
-        if (!isWmsRequestGI(snapshot)) {
+        if (!wmsRequestGoodsIssue && !localWmsGoodsIssue) {
             return transactionTemplate.execute(status -> startRequestInTransaction(context, id));
         }
 
-        List<String> lockKeys;
+        List<String> lockKeys = new ArrayList<>();
 
-        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
-                context.getCompanyId(),
-                id
-        )) {
-            lockKeys = stream
-                    .map(InvTransaction::getRefId)
-                    .filter(Objects::nonNull)
-                    .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
-                            context.getCompanyId(),
-                            ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
-                            requestLineId
-                    ))
-                    .distinct()
-                    .toList();
+        if (wmsRequestGoodsIssue) {
+            try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
+                    context.getCompanyId(),
+                    id
+            )) {
+                lockKeys.addAll(stream
+                        .map(InvTransaction::getRefId)
+                        .filter(Objects::nonNull)
+                        .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                                context.getCompanyId(),
+                                ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                                requestLineId
+                        ))
+                        .distinct()
+                        .toList());
+            }
         }
 
-        lockKeys = new ArrayList<>(lockKeys);
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(
                 context.getCompanyId(),
                 id
@@ -816,11 +828,11 @@ public class InvHeaderService {
         invHeader.setModifiedDate(Instant.now());
         InvHeader savedHeader = repo.save(invHeader);
 
-        if (Objects.equals(savedHeader.getTransaction(), TransactionType.GI.getValue())) {
+        if (Objects.equals(savedHeader.getTransaction(), TransactionType.GI.getValue())
+                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, savedHeader)) {
             TenantWmsConfig config = getWmsConfigService().getWmsConfig(context);
 
             boolean autoCreatePicking = config != null
-                    && config.isEnableWarehouseLogistics()
                     && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
                     .equals(config.getPickingCreationMode());
 
@@ -851,8 +863,107 @@ public class InvHeaderService {
         validateRequestStep.execute(new WmsPipelineContext(context, headerDTO, transactions));
     }
 
-    @Transactional
     public InvHeader cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
+        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+        InvHeader snapshot = repo
+                .findByCompanyIdAndId(context.getCompanyId(), rootId)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
+
+        boolean localWmsGoodsIssue = Objects.equals(
+                snapshot.getTransaction(),
+                TransactionType.GI.getValue()
+        )
+                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
+
+        if (!localWmsGoodsIssue) {
+            return transactionTemplate.execute(transactionStatus ->
+                    cancelRequestInTransaction(context, status, request));
+        }
+
+        Set<String> lockKeys = new LinkedHashSet<>();
+        lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(
+                context.getCompanyId(),
+                rootId
+        ));
+
+        List<InvTransaction> transactions = invTransactionRepo
+                .findByCompanyIdAndInvHeaderId(context.getCompanyId(), rootId)
+                .toList();
+
+        transactions.stream()
+                .filter(transaction -> transaction.getItemId() != null
+                        && transaction.getSiteId() != null
+                        && transaction.getWarehouseId() != null)
+                .map(transaction -> RedisLockService.LockKeyBuilder.itemWarehouse(
+                        context.getCompanyId(),
+                        transaction.getItemId(),
+                        transaction.getSiteId(),
+                        transaction.getWarehouseId(),
+                        transaction.getLocationId()
+                ))
+                .forEach(lockKeys::add);
+
+        if (snapshot.isWmsRequestSource()) {
+            transactions.stream()
+                    .map(InvTransaction::getRefId)
+                    .filter(Objects::nonNull)
+                    .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                            context.getCompanyId(),
+                            ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                            requestLineId
+                    ))
+                    .forEach(lockKeys::add);
+        }
+
+        try (Stream<WmsTaskLine> stream = wmsTaskLineRepo
+                .streamAllByCompanyIdAndRefHeaderCode(
+                        context.getCompanyId(),
+                        snapshot.getCode()
+                )) {
+            List<WmsTaskLine> taskLines = stream.toList();
+
+            taskLines.stream()
+                    .map(WmsTaskLine::getTaskId)
+                    .filter(Objects::nonNull)
+                    .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
+                            context.getCompanyId(),
+                            taskId
+                    ))
+                    .forEach(lockKeys::add);
+
+            taskLines.stream()
+                    .filter(line -> line.getSiteId() != null
+                            && line.getWarehouseId() != null
+                            && line.getItemId() != null)
+                    .flatMap(line -> Stream.of(
+                            line.getFromLocationId(),
+                            line.getToLocationId()
+                    ).filter(Objects::nonNull)
+                            .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
+                                    context.getCompanyId(),
+                                    line.getSiteId(),
+                                    line.getWarehouseId(),
+                                    locationId,
+                                    line.getItemId(),
+                                    line.getLotId()
+                            )))
+                    .forEach(lockKeys::add);
+        }
+
+        return redisLockService.executeMultiLock(
+                new ArrayList<>(lockKeys),
+                () -> transactionTemplate.execute(transactionStatus ->
+                        cancelRequestInTransaction(context, status, request)),
+                2,
+                100
+        );
+    }
+
+    private InvHeader cancelRequestInTransaction(
+            RequestContext context,
+            Integer status,
+            WorkflowRequest request
+    ) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
         Integer processStatus = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
 
@@ -873,7 +984,7 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
             if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
-                if (isWarehouseLogisticsEnabled(context)) {
+                if (getWmsGiExecutionPolicyService().requiresLocalPicking(context, entity)) {
                     getWmsTaskService().cancelPickingForGi(
                             context,
                             entity.getId(),
@@ -938,7 +1049,14 @@ public class InvHeaderService {
         }
 
         InvHeader snapshot = findById(context, id);
-        if (!Objects.equals(snapshot.getTransaction(), TransactionType.GR.getValue())) {
+        boolean goodsReceipt = Objects.equals(
+                snapshot.getTransaction(),
+                TransactionType.GR.getValue()
+        );
+        boolean localWmsGoodsIssue = snapshot.isPendingGoodsIssue()
+                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
+
+        if (!goodsReceipt && !localWmsGoodsIssue) {
             transactionTemplate.execute(transactionStatus -> {
                 finishRequestInTransaction(context, status, id);
                 return null;
@@ -967,22 +1085,88 @@ public class InvHeaderService {
                     .forEach(lockKeySet::add);
         }
 
-        // Mọi GR Layer 2 cùng item/vị trí phải tuần tự để không lost-update item_location.
+        // Khóa các nguồn WMS và các khóa tồn bị tác động trước khi duyệt GR/GI.
+        if (localWmsGoodsIssue && snapshot.isWmsRequestSource()) {
+            transactions.stream()
+                    .map(InvTransaction::getRefId)
+                    .filter(Objects::nonNull)
+                    .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                            context.getCompanyId(),
+                            ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                            requestLineId
+                    ))
+                    .forEach(lockKeySet::add);
+        }
+
+        // Khóa tồn chính thức của GR/GI để tránh lost-update trên cùng một khóa tồn.
         transactions.stream()
                 .filter(transaction -> transaction.getItemId() != null
-                        && transaction.getWarehouseId() != null
-                        && transaction.getLocationId() != null)
-                .map(transaction -> RedisLockService.LockKeyBuilder.itemLocation(
+                        && transaction.getSiteId() != null
+                        && transaction.getWarehouseId() != null)
+                .map(transaction -> RedisLockService.LockKeyBuilder.itemWarehouse(
                         context.getCompanyId(),
-                        transaction.getSiteId() != null ? transaction.getSiteId() : 0L,
-                        transaction.getWarehouseId(),
-                        transaction.getLocationId(),
                         transaction.getItemId(),
-                        transaction.getLotId()
+                        transaction.getSiteId(),
+                        transaction.getWarehouseId(),
+                        transaction.getLocationId()
                 ))
                 .forEach(lockKeySet::add);
 
-        if (ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(snapshot.getRefType())
+        if (goodsReceipt) {
+            // GR có vị trí còn cập nhật tồn vật lý item_location.
+            transactions.stream()
+                    .filter(transaction -> transaction.getItemId() != null
+                            && transaction.getWarehouseId() != null
+                            && transaction.getLocationId() != null)
+                    .map(transaction -> RedisLockService.LockKeyBuilder.itemLocation(
+                            context.getCompanyId(),
+                            transaction.getSiteId() != null ? transaction.getSiteId() : 0L,
+                            transaction.getWarehouseId(),
+                            transaction.getLocationId(),
+                            transaction.getItemId(),
+                            transaction.getLotId()
+                    ))
+                    .forEach(lockKeySet::add);
+        }
+
+        if (localWmsGoodsIssue) {
+            try (Stream<WmsTaskLine> stream = wmsTaskLineRepo.streamAllByCompanyIdAndRefHeaderCode(
+                    context.getCompanyId(),
+                    snapshot.getCode()
+            )) {
+                List<WmsTaskLine> pickingLines = stream.toList();
+
+                pickingLines.stream()
+                        .map(WmsTaskLine::getTaskId)
+                        .filter(Objects::nonNull)
+                        .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
+                                context.getCompanyId(),
+                                taskId
+                        ))
+                        .forEach(lockKeySet::add);
+
+                pickingLines.stream()
+                        .filter(line -> line.getSiteId() != null
+                                && line.getWarehouseId() != null
+                                && line.getItemId() != null)
+                        .flatMap(line -> Stream.of(
+                                line.getFromLocationId(),
+                                line.getToLocationId()
+                        ).filter(Objects::nonNull)
+                                .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
+                                        context.getCompanyId(),
+                                        line.getSiteId(),
+                                        line.getWarehouseId(),
+                                        locationId,
+                                        line.getItemId(),
+                                        line.getLotId()
+                                )))
+                        .forEach(lockKeySet::add);
+            }
+        }
+
+        if (goodsReceipt
+                && ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(snapshot.getRefType())
                 && !StringUtils.isBlank(snapshot.getRefCode())) {
             try (Stream<WmsTaskLine> stream = wmsTaskLineRepo.streamAllByCompanyIdAndRefHeaderCode(
                     context.getCompanyId(), snapshot.getRefCode())) {
@@ -1068,13 +1252,22 @@ public class InvHeaderService {
                 handler.approved(context, List.of(headerDTO));
             } else {
                 if (TransactionType.GI.getValue().equals(transaction)) {
-                    getWmsTaskService().validatePickingCompletedForGi(context, code);
+                    if (getWmsGiExecutionPolicyService().requiresLocalPicking(
+                            context,
+                            headerDTO
+                    )) {
+                        getWmsTaskService().validatePickingCompletedForGi(context, code);
+                    }
                 }
 
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
-                if (TransactionType.GI.getValue().equals(transaction)) {
+                if (TransactionType.GI.getValue().equals(transaction)
+                        && getWmsGiExecutionPolicyService().requiresLocalPicking(
+                        context,
+                        headerDTO
+                )) {
                     getWmsTaskService().dispatchPickingForGi(context, id, code);
                 }
 
@@ -1112,11 +1305,6 @@ public class InvHeaderService {
             // Luu du lieu
             getLogSyncDataService().saveLog(logSyncData);
         }
-    }
-
-    private boolean isWarehouseLogisticsEnabled(RequestContext context) {
-        TenantWmsConfig config = getWmsConfigService().getWmsConfig(context);
-        return config != null && config.isEnableWarehouseLogistics();
     }
 
     @Transactional

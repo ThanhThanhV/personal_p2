@@ -463,3 +463,28 @@ wms_request_header.id = 17001
 | GI APPROVED | Cancel document theo Inventory Core | Đảo tồn bằng chứng từ, không DELETE |
 | PICKING NEW | DELETE task | Xóa task/lines |
 | PICKING đã execute | Không DELETE | Cần put-back/reversal nghiệp vụ |
+
+Quy tắc chi tiết:
+
+- Hủy GI đang `PENDING` thuộc `LOCAL_WMS`: hệ thống put-back lượng đã chuyển staging,
+  hủy fulfillment/task còn hoạt động và trả claim về REQ-GI trong cùng luồng nghiệp vụ.
+- Không reject/close trực tiếp task PICKING đã có `executedQuantity > 0`; phải hủy từ GI
+  để không để hàng treo ở staging.
+- Task PICKING đã hủy nhưng GI được khôi phục để xử lý lại sẽ sinh mã retry
+  `TSK-PICK-...-R...`; bước ghi sổ tìm task theo quan hệ `refHeaderCode`, không phụ thuộc
+  duy nhất vào mã task lần đầu.
+- GI đã `APPROVED` không xóa và không “trả task” thủ công. Dùng `DOCUMENT-CANCEL` của
+  Inventory Core để đảo tồn chính thức. Nghiệp vụ nhận hàng vật lý trở lại vị trí nào là
+  luồng inbound/put-away tiếp theo, không tự giả định trả về kệ cũ.
+
+## 13. Phân biệt tồn chính thức và tồn vị trí
+
+| Thao tác | `item_warehouse` | `item_location` |
+|---|---|---|
+| GR ghi sổ | Tăng tồn chính thức | Chỉ tăng tại vị trí nhận nếu GR có vị trí |
+| PUT_AWAY | Không đổi | Chuyển/phân bổ giữa vị trí nhận và vị trí cất |
+| PICKING | Không đổi | Xác nhận hoặc chuyển từ kệ sang staging |
+| GI ghi sổ | Giảm tồn chính thức | Dispatch lượng PICKED khỏi vị trí/staging |
+
+PUT_AWAY tuyệt đối không sinh chứng từ `TRN` để trừ/cộng `item_warehouse`. Đây là ranh
+giới bắt buộc để tránh tăng/giảm tồn chính thức hai lần.

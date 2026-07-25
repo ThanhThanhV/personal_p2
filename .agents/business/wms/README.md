@@ -70,6 +70,13 @@ flowchart LR
 - REQ-GI giữ hàng khi gọi `start-request` để gửi duyệt; bước approve chỉ chốt trạng thái.
   GI tham chiếu REQ-GI để nhận phần giữ hàng, không giữ trùng lần hai.
 - Lấy hàng diễn ra trước khi ghi sổ GI. Màn hình lấy hàng là nơi nhân viên quét vị trí, lot và số lượng thực tế.
+- Không phải mọi GI đều phải lấy hàng. GI từ `REQ-GI` và GI trực tiếp của Inventory dùng
+  `LOCAL_WMS`; GI tích hợp PO/SO/POS mặc định giữ luồng `DIRECT`, trừ khi nguồn gửi
+  `data.wmsExecutionMode=LOCAL_WMS`.
+- `syncAuto=true` nghĩa là nguồn đã thực thi xuất kho: không tạo thêm REQ-GI/PICKING.
+  `DOCUMENT-CANCEL` là chứng từ đảo của Inventory Core và không sinh PICKING.
+- `item_warehouse` là tồn chính thức được GR/GI/TRN thay đổi; `item_location` là tồn vật lý
+  do PUT_AWAY/PICKING thay đổi. PUT_AWAY không được sinh TRN để đổi tồn chính thức.
 - API danh sách tham chiếu chỉ trả chứng từ còn số lượng khả dụng. Khi lưu, backend luôn kiểm tra lại để chống dữ liệu màn hình đã cũ.
 
 ## 3. Nguồn sự thật

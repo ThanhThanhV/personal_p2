@@ -126,6 +126,42 @@ sequenceDiagram
 
 GI được tạo trước để làm chứng từ đích cho picking, nhưng chỉ được ghi sổ sau khi điều kiện picking được đáp ứng. Vì vậy “tạo phiếu xuất” không đồng nghĩa “đã xuất kho”.
 
+### 4.3. Chính sách áp dụng PICKING cho GI
+
+Không được suy luận rằng cứ bật Layer 2 thì mọi chứng từ `GI` đều phải đi qua màn hình
+PICKING. `GI` còn được dùng bởi PO, SO, POS, luồng đồng bộ và chứng từ đảo nên hệ thống
+phân loại theo nguồn:
+
+| Nguồn GI | Mode mặc định | Cách xử lý |
+|---|---|---|
+| GI tham chiếu `REQ-GI` (`requestSourceType=WMS_REQUEST`) | `LOCAL_WMS` | Phải hoàn tất PICKING trước khi ghi sổ |
+| GI trực tiếp do `scm-inv-service` tạo | `LOCAL_WMS` | Phải PICKING nếu Layer 2 được bật |
+| GI từ PO/SO/POS hoặc ứng dụng ngoài | `DIRECT` | Giữ luồng tích hợp cũ, không tự chặn bởi PICKING |
+| `refType=DOCUMENT-CANCEL` | `REVERSAL` | Đảo chứng từ theo Inventory Core, không sinh PICKING |
+
+Hệ thống tích hợp có thể yêu cầu kho nội bộ thực hiện bằng trường mở rộng:
+
+```json
+{
+  "data": {
+    "wmsExecutionMode": "LOCAL_WMS"
+  }
+}
+```
+
+Các giá trị hợp lệ do bên gửi chỉ định là `LOCAL_WMS`, `EXTERNAL_WMS`, `DIRECT`.
+`REVERSAL` chỉ được xác định từ `DOCUMENT-CANCEL`, không được giả mạo qua payload.
+Giá trị sai bị từ chối để tránh vô tình bỏ qua bước lấy hàng.
+
+Riêng sync GI có `syncAuto=true` là kết quả đã được hệ thống nguồn thực thi và yêu cầu
+Inventory ghi sổ ngay. Luồng này không được tạo thêm `REQ-GI`/allocation/PICKING sau khi
+tồn đã giảm. Với `GI-RET` từ PO:
+
+- `syncAuto=true`: trả hàng đã thực thi, ghi sổ trực tiếp;
+- `syncAuto=false` và `data.wmsExecutionMode=LOCAL_WMS`: tạo kế hoạch outbound để kho
+  nội bộ giữ hàng, lấy hàng rồi mới ghi sổ;
+- không chỉ định mode: giữ hành vi tích hợp `DIRECT` tương thích ngược.
+
 ## 5. Trạng thái
 
 ### 5.1. Yêu cầu WMS

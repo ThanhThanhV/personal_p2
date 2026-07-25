@@ -121,6 +121,16 @@ Không dùng: `taskTypes`, `states`, `statuses`.
 
 ## 3. API cấu hình
 
+Trước khi dùng API task PICKING cần phân biệt cấu hình tenant và mode của từng GI:
+
+- `enableWarehouseLogistics=true` chỉ bật khả năng vận hành vị trí;
+- GI `WMS_REQUEST` hoặc GI trực tiếp của `scm-inv-service` dùng `LOCAL_WMS`;
+- GI PO/SO/POS mặc định `DIRECT` để tương thích ngược;
+- nguồn tích hợp muốn kho nội bộ thực hiện truyền `data.wmsExecutionMode=LOCAL_WMS`;
+- `syncAuto=true` và `DOCUMENT-CANCEL` không tạo kế hoạch PICKING hậu kỳ.
+
+Mode sai hoặc mode `REVERSAL` do client tự truyền bị từ chối.
+
 | Method | Endpoint | Công dụng |
 |---|---|---|
 | GET | `/wms/config` | Lấy cấu hình WMS hiệu lực của company |

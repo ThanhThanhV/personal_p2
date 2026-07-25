@@ -11,6 +11,7 @@ import com.xdp.inv.wms.request.repository.custom.WmsRequestLineCustomRepo;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsEnrichmentService;
+import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
@@ -64,6 +65,7 @@ public class WmsRequestService {
     private final TransactionTemplate transactionTemplate;
     private final WmsConfigService wmsConfigService;
     private final WmsEnrichmentService wmsEnrichmentService;
+    private final WmsGiExecutionPolicyService giExecutionPolicyService;
     private final SupportService supportService;
 
     private final WmsRequestHeaderRepo requestHeaderRepo;
@@ -123,6 +125,40 @@ public class WmsRequestService {
     private void createOrUpdateRequestPlanning(RequestContext context, InvHeaderDTO headerDTO, List<InvTransactionDTO> transactions) throws SQLException {
         if (CollectionUtils.isEmpty(transactions)) return;
 
+        boolean goodsIssue = ApplicationConstants.TransactionType.GI.getValue()
+                .equalsIgnoreCase(headerDTO.getTransaction());
+
+        /*
+         * syncAuto của GI là kết quả xuất kho đã được handler sync_calculation ghi sổ.
+         * Không tạo REQ-GI sau khi tồn đã giảm vì sẽ sinh kế hoạch mồ côi và giữ hàng lần nữa.
+         */
+        if (goodsIssue && Boolean.TRUE.equals(headerDTO.getSyncAuto())) {
+            log.info(
+                    "Skip WMS request planning for posted GI {}, transType={}",
+                    headerDTO.getCode(),
+                    headerDTO.getTransType()
+            );
+            return;
+        }
+
+        /*
+         * Chỉ lập REQ-GI tự động khi bên gửi giao việc thực thi cho WMS nội bộ.
+         * GI tích hợp DIRECT/EXTERNAL_WMS không được sinh request và reservation mồ côi.
+         */
+        WmsGiExecutionPolicyService.ExecutionMode executionMode = goodsIssue
+                ? giExecutionPolicyService.resolve(headerDTO)
+                : null;
+
+        if (goodsIssue
+                && executionMode != WmsGiExecutionPolicyService.ExecutionMode.LOCAL_WMS) {
+            log.info(
+                    "Skip local WMS planning for GI {}, executionMode={}",
+                    headerDTO.getCode(),
+                    executionMode
+            );
+            return;
+        }
+
         String refCode = headerDTO.getRefCode();
         if (refCode == null) {
             log.warn("WMS Planning Request requires refCode from incoming sync header.");
@@ -133,9 +169,13 @@ public class WmsRequestService {
         String reqType = ApplicationConstants.WmsRequestType.REQ_GR.getCode();
         if (Set.of(
                 ApplicationConstants.TransactionType.GI_SO.getValue(),
-                ApplicationConstants.TransactionType.SI.getValue()
+                ApplicationConstants.TransactionType.SI.getValue(),
+                ApplicationConstants.TransactionType.GI_RET.getValue()
         ).contains(headerDTO.getTransType())) {
-            refType = ApplicationConstants.WmsRefType.SO.getCode();
+            refType = ApplicationConstants.TransactionType.GI_RET.getValue()
+                    .equals(headerDTO.getTransType())
+                    ? ApplicationConstants.WmsRefType.PO.getCode()
+                    : ApplicationConstants.WmsRefType.SO.getCode();
             reqType = ApplicationConstants.WmsRequestType.REQ_GI.getCode();
         } else if (ApplicationConstants.TransactionType.TRN.name().equalsIgnoreCase(headerDTO.getTransaction())
                 || (headerDTO.getTransType() != null && headerDTO.getTransType().toUpperCase().contains("TRN"))) {

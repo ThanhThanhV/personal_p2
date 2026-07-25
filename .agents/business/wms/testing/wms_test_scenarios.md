@@ -77,6 +77,11 @@ TOTAL delta = 0
 | OUT-09 | Hai GI cùng claim khi còn 20 | Tổng claim không vượt 20 |
 | OUT-10 | Hủy GI trước issue | Claim trả về request đúng một lần |
 | OUT-11 | GI không có `requestSourceType=WMS_REQUEST` | Không chạy claim WMS |
+| OUT-12 | GI PO/SO/POS không truyền execution mode | Không tự sinh REQ-GI/PICKING; luồng DIRECT vẫn ghi sổ như cũ |
+| OUT-13 | GI tích hợp truyền `data.wmsExecutionMode=LOCAL_WMS` | Có lập kế hoạch local và bị chặn ghi sổ đến khi picking đủ |
+| OUT-14 | GI sync có `syncAuto=true` | Không phát sinh REQ-GI, allocation hoặc task mồ côi sau ghi sổ |
+| OUT-15 | GI có `refType=DOCUMENT-CANCEL` | Mode REVERSAL, không yêu cầu PICKING |
+| OUT-16 | Truyền mode sai hoặc truyền `REVERSAL` trong data | Từ chối request, không âm thầm rơi về DIRECT |
 
 Sau OUT-07:
 
@@ -107,6 +112,10 @@ available = 50
 | PICK-12 | Retry post/workflow | Không trừ tồn hai lần |
 | PICK-13 | DELETE PICKING NEW chưa execute | Task/lines bị xóa |
 | PICK-14 | DELETE PICKING đã đi workflow/execute | Bị từ chối |
+| PICK-15 | Reject/close task đã execute một phần | Bị chặn; phải hủy từ GI để chạy put-back |
+| PICK-16 | Hủy GI sau MOVE_TO_STAGING | Staging giảm, vị trí nguồn tăng lại, task/fulfillment bị hủy |
+| PICK-17 | Tạo lại picking sau task cũ đã hủy | Sinh task retry `...-R...`; gate GI nhận đúng task mới |
+| PICK-18 | Một task line quét nhiều cặp vị trí/lot trong cùng payload | Khóa và xử lý đủ từng execution, không mất cặp do map trùng lineId |
 
 ## 5. Outbound Phase 4
 
@@ -193,3 +202,5 @@ Kỳ vọng chung:
 5. So sánh summary với tồn/allocation.
 6. Retry một execution bằng cùng key.
 7. Kiểm tra log không có lỗi migration/Redis/constraint.
+8. Chạy một GI tích hợp DIRECT và một GI tích hợp LOCAL_WMS để xác nhận policy không làm đổi luồng ngoài ý muốn.
+9. Hủy GI pending đã chuyển staging và đối soát put-back cùng allocation/fulfillment.

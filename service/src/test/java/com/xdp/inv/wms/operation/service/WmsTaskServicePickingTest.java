@@ -23,6 +23,7 @@ import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -72,6 +73,7 @@ class WmsTaskServicePickingTest {
     @Mock private ItemClient itemClient;
     @Mock private WarehouseLocationClient warehouseLocationClient;
     @Mock private WmsConfigService wmsConfigService;
+    @Mock private WmsGiExecutionPolicyService giExecutionPolicyService;
     @Mock private WmsTaskTransitionService transitionService;
     @Mock private RedisLockService redisLockService;
     @Mock private TransactionTemplate transactionTemplate;
@@ -97,6 +99,7 @@ class WmsTaskServicePickingTest {
                 itemClient,
                 warehouseLocationClient,
                 wmsConfigService,
+                giExecutionPolicyService,
                 transitionService,
                 List.<WmsTaskProcessSaveHandler>of(),
                 redisLockService,
@@ -106,6 +109,11 @@ class WmsTaskServicePickingTest {
         context = RequestContext.of(1L, "tester");
         lenient().when(wmsConfigService.getWmsConfig(any()))
                 .thenReturn(enabledLogistics());
+        lenient().when(giExecutionPolicyService.requiresLocalPicking(
+                        any(RequestContext.class),
+                        any(InvHeader.class)
+                ))
+                .thenReturn(true);
     }
 
     @Test
@@ -151,7 +159,53 @@ class WmsTaskServicePickingTest {
     }
 
     @Test
+    void createsRetryTaskAfterPreviousPickingWasCancelled() {
+        InvHeader directGi = goodsIssue(
+                ApplicationConstants.InventoryRequestSource.DIRECT.getCode(),
+                ApplicationConstants.STATUS_PENDING
+        );
+        WmsTask cancelledTask = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .code("TSK-PICK-GI-001")
+                .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                .state(ApplicationConstants.WmsTaskState.CANCELLED.getCode())
+                .status(ApplicationConstants.STATUS_CANCELLED)
+                .build();
+        InvTransactionDTO transaction = InvTransactionDTO.builder()
+                .id(101L)
+                .quantity(new BigDecimal("5"))
+                .unit("EA")
+                .build();
+
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GI-001"))
+                .thenReturn(Optional.of(directGi));
+        when(taskRepo.streamAllByReference(
+                1L,
+                ApplicationConstants.WmsTaskType.PICKING.getCode(),
+                "GI-001"
+        )).thenReturn(Stream.of(cancelledTask));
+        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
+                .thenReturn(Stream.of(transaction));
+        when(taskRepo.save(any(WmsTask.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(taskLineRepo.saveAll(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        WmsTaskDTO result = service.generatePickingTask(context, "GI-001");
+
+        assertTrue(result.getCode().startsWith("TSK-PICK-GI-001-R"));
+        assertTrue(result.getCode().length() <= 50);
+    }
+
+    @Test
     void acceptsCompletedPickingGateForDirectGi() {
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GI-001"))
+                .thenReturn(Optional.of(goodsIssue(
+                        ApplicationConstants.InventoryRequestSource.DIRECT.getCode(),
+                        ApplicationConstants.STATUS_PENDING
+                )));
+
         WmsTask task = WmsTask.builder()
                 .id(20L)
                 .companyId(1L)
@@ -201,6 +255,12 @@ class WmsTaskServicePickingTest {
 
     @Test
     void rejectsGoodsIssueWhenPickingTaskIsNotCompleted() {
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GI-001"))
+                .thenReturn(Optional.of(goodsIssue(
+                        ApplicationConstants.InventoryRequestSource.DIRECT.getCode(),
+                        ApplicationConstants.STATUS_PENDING
+                )));
+
         WmsTask task = WmsTask.builder()
                 .id(20L)
                 .companyId(1L)

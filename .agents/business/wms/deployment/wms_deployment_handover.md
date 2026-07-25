@@ -26,6 +26,9 @@ Chưa thuộc gói này:
 - Build và toàn bộ test pass.
 - Swagger deploy đúng version với service.
 - Quyền approve/reject/amendment/variance được gán đúng vai trò.
+- Các producer PO/SO/POS đã thống nhất `wmsExecutionMode`: không truyền là DIRECT;
+  chỉ truyền `LOCAL_WMS` khi thực sự giao kho nội bộ giữ/lấy hàng.
+- Không cho producer truyền `REVERSAL`; hệ thống chỉ suy ra mode này từ `DOCUMENT-CANCEL`.
 
 ## 3. Bật WMS cho doanh nghiệp
 
@@ -55,6 +58,10 @@ Sau khi người dùng quen vận hành:
 - cân nhắc `AUTO_CREATE`;
 - bật `MOVE_TO_STAGING` khi đã chuẩn hóa staging;
 - chỉ bật partial/over issue sau khi phân quyền người duyệt.
+
+Việc bật `enableWarehouseLogistics` không tự ép mọi GI tích hợp đi qua PICKING. Đây là
+chủ ý tương thích ngược; cần cấu hình payload tại đúng producer nếu muốn chuyển một luồng
+PO/SO sang WMS nội bộ.
 
 ## 4. Dữ liệu master bắt buộc
 
@@ -119,6 +126,7 @@ Tắt cờ tính năng không tự hoàn tác giao dịch đã ghi sổ.
 - Tester đối soát được một chuỗi Inbound và Outbound đến bảng dữ liệu.
 - Dev Web/Mobile dùng đúng endpoint `available-*`.
 - DevOps có phương án giám sát Redis, database và log.
+- Luồng hồi quy PO return (`GI-RET`), SO/POS, `syncAuto` và `DOCUMENT-CANCEL` đã pass.
 
 ## 9. Câu commit đề xuất
 

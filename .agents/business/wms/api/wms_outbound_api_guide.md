@@ -42,7 +42,40 @@ flowchart LR
 - `pickingLocationMode=CONFIRM_ONLY` hoặc `MOVE_TO_STAGING`.
 - Header: `cid`, `uid`, `Content-Type: application/json`.
 
-### 2.1. Quy ước input/output để làm màn hình
+### 2.1. Phân loại GI trước khi gọi API PICKING
+
+Chỉ gọi API sinh/execute PICKING khi GI được phân loại `LOCAL_WMS`:
+
+| Trường hợp | Có PICKING? | Ghi chú |
+|---|---:|---|
+| GI tạo từ REQ-GI | Có | Claim reservation khi gửi duyệt |
+| GI trực tiếp trên màn hình Inventory | Có, nếu bật Layer 2 | Có thể auto-create hoặc tạo tay |
+| GI PO/SO/POS/hệ thống ngoài | Không mặc định | Không làm hỏng luồng tích hợp đang chạy |
+| GI tích hợp có `data.wmsExecutionMode=LOCAL_WMS` | Có | Bên gửi chủ động giao kho nội bộ thực hiện |
+| GI/GR có `refType=DOCUMENT-CANCEL` | Không sinh PICKING cho chứng từ đảo | Inventory Core xử lý đảo số liệu |
+| GI sync có `syncAuto=true` | Không tạo REQ-GI/PICKING hậu kỳ | Chứng từ đã được ghi sổ |
+
+Ví dụ PO gửi lệnh trả hàng để kho nội bộ thực hiện:
+
+```json
+{
+  "header": {
+    "transaction": "GI",
+    "transType": "GI-RET",
+    "application": "scm-po-service",
+    "syncAuto": false,
+    "refCode": "PO-2026-0001",
+    "data": {
+      "wmsExecutionMode": "LOCAL_WMS"
+    }
+  }
+}
+```
+
+Nếu `wmsExecutionMode` sai hoặc cố truyền `REVERSAL`, API từ chối; không tự rơi về
+`DIRECT`. FE cũng không được tự thêm mode này cho chứng từ đã đến từ hệ thống ngoài.
+
+### 2.2. Quy ước input/output để làm màn hình
 
 Tất cả kết quả được bọc bởi response chuẩn của nền tảng qua `ResponseUtils`.
 Bảng dưới mô tả phần dữ liệu nghiệp vụ nằm trong response thành công:
@@ -66,7 +99,7 @@ Danh sách chỉ mang dữ liệu phục vụ lưới. Khi mở form sửa, FE p
 detail/header/lines tương ứng; không suy diễn rằng một dòng search đã đủ toàn bộ
 line và cấu hình workflow.
 
-### 2.2. Bản đồ API theo từng màn hình
+### 2.3. Bản đồ API theo từng màn hình
 
 #### Màn hình A — Yêu cầu xuất hàng REQ-GI
 

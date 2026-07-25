@@ -1,5 +1,6 @@
 package com.xdp.inv.wms.operation.handler.process_save;
 
+import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -24,6 +25,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,6 +43,9 @@ class PutAwayTaskProcessSaveHandlerTest {
     @Mock
     private WmsTaskRepo taskRepo;
 
+    @Mock
+    private ItemLocationCalculationProcessor itemLocationCalculationProcessor;
+
     private PutAwayTaskProcessSaveHandler handler;
     private RequestContext context;
 
@@ -51,6 +56,11 @@ class PutAwayTaskProcessSaveHandlerTest {
         ReflectionTestUtils.setField(handler, "invTransactionRepo", invTransactionRepo);
         ReflectionTestUtils.setField(handler, "taskLineRepo", taskLineRepo);
         ReflectionTestUtils.setField(handler, "taskRepo", taskRepo);
+        ReflectionTestUtils.setField(
+                handler,
+                "itemLocationCalculationProcessor",
+                itemLocationCalculationProcessor
+        );
         context = RequestContext.of(1L, "tester");
     }
 
@@ -99,6 +109,22 @@ class PutAwayTaskProcessSaveHandlerTest {
                 List.of(executedLine, untouchedLine),
                 List.of(execution)
         ));
+    }
+
+    @Test
+    void postProcessMovesOnlyPhysicalLocationStock() {
+        WmsTask task = WmsTask.builder()
+                .id(10L)
+                .companyId(1L)
+                .code("TSK-PUT-GR-001")
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .build();
+        WmsTaskLine completedLine = taskLine(11L, 101L, 1L);
+
+        handler.postProcess(context, task, List.of(completedLine));
+
+        verify(itemLocationCalculationProcessor)
+                .processTaskLocationStock(context, task, List.of(completedLine));
     }
 
     private WmsTaskLine taskLine(Long id, Long refId, Long itemId) {
