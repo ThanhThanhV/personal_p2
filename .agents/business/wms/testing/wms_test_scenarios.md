@@ -1,0 +1,195 @@
+# Kịch bản kiểm thử WMS
+
+> Vị trí tài liệu: nhóm `testing`, dùng cho QA và kiểm thử hồi quy.
+
+> Dùng cho API test, UI test, Mobile test và kiểm thử tích hợp. Mỗi case cần đối soát cả response lẫn dữ liệu sau giao dịch.
+
+## 1. Chuẩn bị dữ liệu
+
+Tạo một company test có:
+
+- site `SITE-HCM`;
+- kho nhận `WH-RAW`, kho thành phẩm `WH-FG`;
+- vị trí `RECEIVING-01`, `A-01-02-03`, `STAGING-OUT-01`;
+- item quản lý lot `ITEM-001`;
+- lot `LOT-20260725-01`;
+- tồn outbound 100 EA tại `WH-FG/A-01-02-03`;
+- cấu hình WMS bật cả request planning, allocation và warehouse logistics.
+
+Mỗi case nên dùng mã chứng từ và `idempotencyKey` riêng.
+
+## 2. Inbound
+
+| ID | Kịch bản | Kỳ vọng |
+|---|---|---|
+| IN-01 | Tạo REQ-GR 100 | Có header/line; tồn không đổi |
+| IN-01A | Update phiếu nháp, thêm line mới | Line cũ đúng ID được sửa, line mới được thêm |
+| IN-01B | Update có `deleteIds` | Chỉ line nằm trong `deleteIds` bị xóa |
+| IN-01C | Gọi API lines-only và bỏ một line cũ khỏi body | Line bị bỏ không tự bị xóa |
+| IN-01D | DELETE REQ-GR NEW | Header và lines bị xóa |
+| IN-01E | DELETE REQ-GR PENDING/APPROVED | Bị từ chối |
+| IN-02 | Search nguồn khi REQ-GR chưa duyệt | Không xuất hiện |
+| IN-03 | Duyệt và search | Header/dòng xuất hiện, available=100 |
+| IN-04 | GR nhận 60 | Tồn +60; executed=60; remaining=40 |
+| IN-05 | GR nhận tiếp 40 | REQ-GR hoàn tất; không còn trong available |
+| IN-06 | Hai GR đồng thời cùng nhận 30 khi còn 40 | Chỉ tổng tối đa 40 thành công |
+| IN-07 | Tạo PUT_AWAY 20 từ GR 60 | GR source available giảm 20 |
+| IN-08 | Hai task cùng chiếm vượt phần GR còn lại | Request sau bị từ chối |
+| IN-09 | Execute put-away 10/20 | Task `IN_PROGRESS`; tổng tồn giữ nguyên |
+| IN-10 | Execute đủ | Task `COMPLETED`; vị trí đích tăng đúng |
+| IN-11 | Retry cùng idempotency key | Không tăng executed/lịch sử lần hai |
+| IN-12 | Quét sai lot hoặc vị trí nguồn | Từ chối, không đổi dữ liệu |
+| IN-13 | DELETE PUT_AWAY NEW | Task và lines bị xóa |
+| IN-14 | DELETE PUT_AWAY PENDING/đã execute | Bị từ chối |
+
+Đối soát IN-04:
+
+```text
+request.req = 100
+request.executed = 60
+available inbound = 40
+inventory on-hand delta = +60
+```
+
+Đối soát IN-09:
+
+```text
+RECEIVING delta = -10
+STORAGE delta = +10
+TOTAL delta = 0
+```
+
+## 3. Outbound Phase 1–2
+
+| ID | Kịch bản | Kỳ vọng |
+|---|---|---|
+| OUT-01 | Tạo REQ-GI 50 | Tồn/allocation chưa đổi |
+| OUT-01A | Update REQ-GI NEW | Header/line đổi đúng, chưa giữ tồn |
+| OUT-01B | DELETE REQ-GI NEW | Header/lines bị xóa |
+| OUT-01C | DELETE REQ-GI sau gửi duyệt | Bị từ chối, allocation không bị xóa nhầm |
+| OUT-02 | Gửi duyệt khi available=100 | allocatedGi +50; available còn 50; on-hand=100 |
+| OUT-03 | Approve/callback sau khi đã giữ | Không giữ thêm lần hai |
+| OUT-04 | Gửi duyệt yêu cầu vượt available | Rollback toàn bộ |
+| OUT-05 | Search available outbound | Trả requested/reserved/remaining đúng |
+| OUT-06 | Tạo GI nháp 30 | Chưa có fulfillment claim; allocation giữ nguyên |
+| OUT-07 | Gửi duyệt GI 30 | fulfillment=30; tổng allocation không tăng trùng |
+| OUT-08 | GI thứ hai gửi duyệt claim 20 | remainingToClaim=0; request biến mất khỏi available |
+| OUT-09 | Hai GI cùng claim khi còn 20 | Tổng claim không vượt 20 |
+| OUT-10 | Hủy GI trước issue | Claim trả về request đúng một lần |
+| OUT-11 | GI không có `requestSourceType=WMS_REQUEST` | Không chạy claim WMS |
+
+Sau OUT-07:
+
+```text
+requested = 50
+reserved = 50
+claimed = 30
+remainingToClaim = 20
+onHand = 100
+available = 50
+```
+
+## 4. Outbound Phase 3
+
+| ID | Kịch bản | Kỳ vọng |
+|---|---|---|
+| PICK-01 | Sinh picking từ GI claim 30 | Task/line đúng GI, fulfillment chuyển tiến độ |
+| PICK-02 | Sinh trùng task cho cùng phần GI | Không tạo planned vượt GI |
+| PICK-03 | Execute 10 | executed/picked=10; task `IN_PROGRESS` |
+| PICK-04 | Execute vượt planned | Từ chối toàn bộ lần gọi |
+| PICK-05 | Retry cùng key | Không tăng số lượng lần hai |
+| PICK-06 | Cùng key nhưng payload khác | Từ chối conflict |
+| PICK-07 | `CONFIRM_ONLY` | Không bắt buộc staging; trace nguồn đúng |
+| PICK-08 | `MOVE_TO_STAGING` | Nguồn giảm, staging tăng, tổng tồn giữ nguyên |
+| PICK-09 | Sai item/lot/location thực quét | Từ chối |
+| PICK-10 | Post GI trước khi đủ điều kiện picking | Bị chặn |
+| PICK-11 | Post GI sau picking đủ | Tồn giảm, allocation giải, fulfillment `ISSUED` |
+| PICK-12 | Retry post/workflow | Không trừ tồn hai lần |
+| PICK-13 | DELETE PICKING NEW chưa execute | Task/lines bị xóa |
+| PICK-14 | DELETE PICKING đã đi workflow/execute | Bị từ chối |
+
+## 5. Outbound Phase 4
+
+| ID | Kịch bản | Kỳ vọng |
+|---|---|---|
+| P4-01 | Amendment tăng 50→60, đủ tồn | `PENDING`, chưa đổi request |
+| P4-02 | Duyệt amendment | Request/allocation cùng tăng 10 |
+| P4-03 | Amendment tăng nhưng thiếu tồn | Duyệt lỗi, rollback toàn bộ |
+| P4-04 | Amendment giảm dưới claimed | Từ chối |
+| P4-05 | Tạo amendment pending thứ hai | Từ chối |
+| P4-06 | Thêm dòng mới | Duyệt mới tạo request line/allocation |
+| P4-07 | Variance âm khi allowPartialIssue=false | Từ chối |
+| P4-08 | Variance âm thấp hơn picked | Từ chối |
+| P4-09 | Variance dương với STRICT | Từ chối |
+| P4-10 | Variance dương ALLOW_WITH_APPROVAL, đủ tồn | Duyệt và cập nhật đồng bộ |
+| P4-11 | Đóng thiếu khi còn fulfillment hoạt động | Từ chối |
+| P4-12 | Đóng thiếu hợp lệ | State `CLOSED_PARTIAL`, giải phần chưa claim |
+| P4-13 | Summary | Tổng header bằng tổng lines/fulfillments |
+
+## 6. Kiểm tra bất biến số lượng
+
+Với mỗi mốc, tester lưu snapshot:
+
+| Đại lượng | Nguồn đối soát |
+|---|---|
+| Requested | WMS request line |
+| Reserved | Allocation đang hiệu lực |
+| Claimed | Fulfillment chưa release/cancel |
+| Picked | Fulfillment/task execution |
+| Issued | GI đã ghi sổ |
+| On-hand | Sổ tồn lõi |
+| Available | On-hand trừ active allocation |
+
+Điều kiện:
+
+```text
+requested >= 0
+reserved >= 0
+claimed >= 0
+picked >= 0
+issued >= 0
+picked <= số GI đã được phép sau variance
+available = on-hand - active allocation
+task executed <= task planned
+```
+
+Không so sánh số lượng khác đơn vị khi chưa quy đổi.
+
+## 7. Kiểm thử đồng thời
+
+Các case bắt buộc chạy bằng hai request song song:
+
+1. Hai lần duyệt REQ-GI tranh cùng tồn.
+2. Hai GI claim cùng remaining.
+3. Hai task PUT_AWAY tranh cùng giao dịch GR.
+4. Hai lần execute cùng task line.
+5. Hai amendment cùng pending.
+6. Duyệt variance cùng lúc post GI.
+
+Kỳ vọng chung:
+
+- không số âm;
+- không over-claim/over-execute;
+- một transaction lỗi không để dữ liệu dở dang;
+- không deadlock kéo dài;
+- không cần repository `PESSIMISTIC_WRITE`; Redis lock và transaction bảo vệ khóa nghiệp vụ.
+
+## 8. Contract test Web/Mobile
+
+- Search gửi đúng field số ít.
+- Pagination không mất/nhân bản bản ghi khi chuyển trang.
+- Detail task giữ đủ `orgId`, `description`.
+- Task line giữ đủ ID/code item, lot, from/to location và references.
+- Mobile retry giữ cùng idempotency key.
+- Client xử lý được lỗi nguồn đã hết bằng reload.
+- Không lấy endpoint quản trị chung thay cho endpoint `available-*`.
+
+## 9. Smoke test sau triển khai
+
+1. `GET /wms/config` trả cấu hình company.
+2. Tạo/duyệt một REQ-GR nhỏ, tạo GR và PUT_AWAY.
+3. Tạo/duyệt một REQ-GI nhỏ, kiểm tra allocation.
+4. Tạo GI, picking, post GI.
+5. So sánh summary với tồn/allocation.
+6. Retry một execution bằng cùng key.
+7. Kiểm tra log không có lỗi migration/Redis/constraint.
