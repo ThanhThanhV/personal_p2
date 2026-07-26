@@ -17,7 +17,7 @@ import java.util.List;
 @AllArgsConstructor
 @Schema(description = "Thông tin dòng yêu cầu WMS dùng cho màn hình chọn nguồn nhập/xuất kho")
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class WmsRequestLineRefDTO {
+public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
     /** Tạo dòng tham chiếu nguồn; target chỉ truyền khi yêu cầu là điều chuyển. */
     public static WmsRequestLineRefDTO from(
@@ -50,6 +50,37 @@ public class WmsRequestLineRefDTO {
                 .build();
     }
 
+    /** Tạo dòng tham chiếu nguồn REQ-GR/REQ-GI với đầy đủ cặp ID/code cho FE. */
+    public static WmsRequestLineRefDTO fromSource(
+            WmsRequestLine source,
+            ItemDTO item,
+            String sourceSiteCode,
+            WarehouseDTO sourceWarehouse,
+            WarehouseLocationDTO sourceLocation,
+            LotMaster sourceLot,
+            double availableQuantity
+    ) {
+        WmsRequestLineRefDTO dto = from(
+                source,
+                null,
+                item,
+                sourceWarehouse,
+                sourceLocation,
+                sourceLot,
+                null,
+                null,
+                null,
+                availableQuantity
+        );
+        dto.setItemId(source.getItemId());
+        dto.setSiteId(source.getSiteId());
+        dto.setSiteCode(sourceSiteCode);
+        dto.setWarehouseId(source.getWarehouseId());
+        dto.setLocationId(source.getLocationId());
+        dto.setLotId(source.getLotId());
+        return dto;
+    }
+
     private static double valueOrZero(java.math.BigDecimal value) {
         return value != null ? value.doubleValue() : 0D;
     }
@@ -59,6 +90,9 @@ public class WmsRequestLineRefDTO {
 
     @Schema(description = "Target planning line ID (only populated for Transfer - REQ-TRN)", example = "10023000493")
     Long targetLineId;
+
+    @Schema(description = "ID hàng hóa/vật tư", example = "30001")
+    Long itemId;
 
     @Schema(description = "Material/Item code", example = "ITEM-PLASTIC-PP")
     String itemCode;
@@ -90,11 +124,26 @@ public class WmsRequestLineRefDTO {
     @Schema(description = "Unit of measure", example = "KG")
     String unit;
 
+    @Schema(description = "ID site nguồn", example = "10001")
+    Long siteId;
+
+    @Schema(description = "Mã site nguồn", example = "SITE-HCM")
+    String siteCode;
+
+    @Schema(description = "ID kho nguồn", example = "20001")
+    Long warehouseId;
+
     @Schema(description = "Source warehouse code (or issuing warehouse)", example = "WH-RAW-MATERIAL")
     String warehouseCode;
 
+    @Schema(description = "ID vị trí nguồn", example = "50001")
+    Long locationId;
+
     @Schema(description = "Source warehouse location/bin code", example = "LOC-ZONE-A-RACK-01")
     String locationCode;
+
+    @Schema(description = "ID lot nguồn", example = "40001")
+    Long lotId;
 
     @Schema(description = "Source lot code", example = "LOT2026-PP-01")
     String lotCode;

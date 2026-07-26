@@ -420,20 +420,27 @@ GET /wms/request/available-inbound/{requestId}/lines
   {
     "id": 7101,
     "targetLineId": null,
+    "itemId": 101,
     "itemCode": "ITEM-001",
     "itemName": "Nguyên vật liệu A",
     "reqQuantity": 100,
     "executedQuantity": 60,
     "availableQuantity": 40,
     "unit": "EA",
+    "siteId": 201,
+    "siteCode": "SITE-HCM",
+    "warehouseId": 301,
     "warehouseCode": "WH-RAW",
+    "locationId": 401,
     "locationCode": "RECEIVING-01",
+    "lotId": 501,
     "lotCode": "LOT-20260725-01"
   }
 ]
 ```
 
 `id=7101` là ID dòng REQ-GR; FE giữ nó để truyền vào `refId` của giao dịch GR.
+Các master nguồn luôn đi theo cặp ID/code để FE vừa hiển thị mã vừa kiểm tra và truyền đúng ID.
 
 ### 4.3. Tạo GR tham chiếu
 

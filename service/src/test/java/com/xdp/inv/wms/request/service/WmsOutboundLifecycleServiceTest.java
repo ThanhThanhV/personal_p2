@@ -11,6 +11,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ class WmsOutboundLifecycleServiceTest {
     @Mock private ItemWarehouseAllocationRepo allocationRepo;
     @Mock private WmsRequestAllocationService allocationService;
     @Mock private WmsConfigService configService;
+    @Mock private WmsEnrichmentService enrichmentService;
     @Mock private RedisLockService redisLockService;
     @Mock private TransactionTemplate transactionTemplate;
 
@@ -51,6 +53,7 @@ class WmsOutboundLifecycleServiceTest {
                 allocationRepo,
                 allocationService,
                 configService,
+                enrichmentService,
                 redisLockService,
                 transactionTemplate
         );

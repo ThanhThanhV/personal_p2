@@ -13,11 +13,13 @@ import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -44,6 +46,7 @@ public class WmsOutboundLifecycleService {
     private final ItemWarehouseAllocationRepo allocationRepo;
     private final WmsRequestAllocationService allocationService;
     private final WmsConfigService configService;
+    private final WmsEnrichmentService enrichmentService;
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
 
@@ -77,6 +80,7 @@ public class WmsOutboundLifecycleService {
         );
     }
 
+    @Transactional(readOnly = true)
     public WmsOutboundSummaryDTO getSummary(
             RequestContext context,
             Long requestId
@@ -129,6 +133,8 @@ public class WmsOutboundLifecycleService {
                         fulfillmentByLine.getOrDefault(line.getId(), List.of())
                 ))
                 .toList();
+
+        enrichmentService.enrichMasterDataCodes(context, lineSummaries);
 
         return WmsOutboundSummaryDTO.builder()
                 .requestId(header.getId())

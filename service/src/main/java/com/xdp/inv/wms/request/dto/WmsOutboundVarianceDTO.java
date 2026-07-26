@@ -24,30 +24,43 @@ public class WmsOutboundVarianceDTO {
 
     @Schema(description = "ID đề nghị variance")
     Long id;
+
     @Schema(description = "ID REQ-GI")
     Long requestHeaderId;
+
     @Schema(description = "ID dòng REQ-GI")
     Long requestLineId;
+
     @Schema(description = "ID fulfillment liên kết REQ-GI với GI")
     Long fulfillmentId;
+
     @Schema(description = "ID phiếu GI")
     Long invHeaderId;
+
     @Schema(description = "ID dòng GI")
     Long invTransactionId;
+
     @Schema(description = "Số lượng claim trước điều chỉnh")
     BigDecimal previousClaimedQuantity;
+
     @Schema(description = "Số lượng dự kiến xuất sau điều chỉnh")
     BigDecimal requestedIssueQuantity;
+
     @Schema(description = "Chênh lệch = dự kiến mới - claim cũ")
     BigDecimal varianceQuantity;
+
     @Schema(description = "Lý do chênh lệch")
     String reason;
+
     @Schema(description = "Trạng thái", allowableValues = {"PENDING", "APPROVED", "REJECTED"})
     String state;
+
     @Schema(description = "Ghi chú khi duyệt hoặc từ chối")
     String decisionReason;
+
     @Schema(description = "Người quyết định")
     String decidedBy;
+
     @Schema(description = "Thời điểm quyết định")
     Instant decidedAt;
 

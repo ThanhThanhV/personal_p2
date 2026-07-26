@@ -25,6 +25,7 @@ import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -97,6 +98,7 @@ public class WmsOutboundVarianceService {
         );
     }
 
+    @Transactional(readOnly = true)
     public List<WmsOutboundVarianceDTO> list(
             RequestContext context,
             Long requestId

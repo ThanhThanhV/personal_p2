@@ -27,6 +27,8 @@ import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
@@ -71,6 +73,8 @@ class WmsTaskServicePickingTest {
     @Mock private WarehouseLocationRepo warehouseLocationRepo;
     @Mock private SiteRepo siteRepo;
     @Mock private ItemClient itemClient;
+    @Mock private SiteClient siteClient;
+    @Mock private WarehouseClient warehouseClient;
     @Mock private WarehouseLocationClient warehouseLocationClient;
     @Mock private WmsConfigService wmsConfigService;
     @Mock private WmsGiExecutionPolicyService giExecutionPolicyService;
@@ -97,6 +101,8 @@ class WmsTaskServicePickingTest {
                 warehouseLocationRepo,
                 siteRepo,
                 itemClient,
+                siteClient,
+                warehouseClient,
                 warehouseLocationClient,
                 wmsConfigService,
                 giExecutionPolicyService,

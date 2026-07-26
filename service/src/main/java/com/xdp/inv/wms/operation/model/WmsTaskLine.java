@@ -19,6 +19,8 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 
 import java.time.Instant;
@@ -281,11 +283,23 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         this.setModifiedDate(now);
     }
 
-    public WmsTaskLineDTO toDTO(ItemDTO item, LotMaster lot, WarehouseLocationDTO fromLocation, WarehouseLocationDTO toLocation) {
+    /**
+     * Trả cặp ID/code master data; dữ liệu master đã được service nạp theo batch.
+     */
+    public WmsTaskLineDTO toDTO(
+            ItemDTO item,
+            SiteDTO site,
+            WarehouseDTO warehouse,
+            LotMaster lot,
+            WarehouseLocationDTO fromLocation,
+            WarehouseLocationDTO toLocation
+    ) {
         return WmsTaskLineDTO.builder()
                 .id(this.getId())
                 .siteId(this.getSiteId())
+                .siteCode(site != null ? site.getCode() : null)
                 .warehouseId(this.getWarehouseId())
+                .warehouseCode(warehouse != null ? warehouse.getCode() : null)
                 .taskId(this.getTaskId())
                 .itemId(this.getItemId())
                 .itemCode(item != null ? item.getCode() : null)

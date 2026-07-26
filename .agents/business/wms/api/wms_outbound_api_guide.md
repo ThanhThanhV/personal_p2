@@ -435,6 +435,7 @@ GET /wms/request/available-outbound/{requestId}/lines
 [
   {
     "id": 17101,
+    "itemId": 101,
     "itemCode": "ITEM-001",
     "itemName": "Thành phẩm A",
     "reqQuantity": 50,
@@ -443,14 +444,20 @@ GET /wms/request/available-outbound/{requestId}/lines
     "remainingToClaim": 30,
     "allocationIds": [17501],
     "unit": "EA",
+    "siteId": 201,
+    "siteCode": "SITE-HCM",
+    "warehouseId": 301,
     "warehouseCode": "WH-FG",
+    "locationId": 401,
     "locationCode": "A-01-02-03",
+    "lotId": 501,
     "lotCode": "LOT-20260725-01"
   }
 ]
 ```
 
 FE giữ `id=17101` làm `refId` và không cho nhập mặc định vượt `remainingToClaim`. Backend vẫn kiểm tra lại khi lưu.
+Các master nguồn luôn đi theo cặp ID/code để FE vừa hiển thị mã vừa kiểm tra và truyền đúng ID.
 
 ### 4.3. Tạo GI tham chiếu
 

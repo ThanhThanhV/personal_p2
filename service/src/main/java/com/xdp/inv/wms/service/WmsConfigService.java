@@ -6,12 +6,12 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RMapCache;
 import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -29,6 +29,7 @@ public class WmsConfigService {
     private static final String WMS_CONFIG_TYPE = "wms_config";
     private static final String CACHE_KEY = "wms:config:cache";
 
+    @Transactional(readOnly = true)
     public TenantWmsConfig getWmsConfig(RequestContext context) {
         Long companyId = context.getCompanyId();
         if (companyId == null) {
