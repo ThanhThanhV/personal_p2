@@ -41,6 +41,17 @@ Content-Type: application/json
 
 API sử dụng response wrapper chung của nền tảng. Client đọc `data/content/page` theo schema Swagger của phiên bản đang triển khai, không hard-code việc response luôn là mảng thuần.
 
+Quy ước master data dành cho FE:
+
+- response line có `itemId`, `siteId`, `warehouseId`, `locationId`, `lotId` thì trả kèm
+  `itemCode`, `siteCode`, `warehouseCode`, `locationCode`, `lotCode` tương ứng;
+- task line trả đủ mã site, kho, item, lot, vị trí nguồn và vị trí đích;
+- outbound summary và amendment snapshot trả cả ID/code, không yêu cầu FE tự gọi
+  từng danh mục để đổi ID sang mã.
+
+Backend nạp master data theo batch/projection. Không gọi client/repository riêng cho từng dòng
+response và không dùng `PESSIMISTIC_WRITE` cho các API đọc này.
+
 ### 1.4. Xử lý lỗi
 
 | Nhóm lỗi | Ý nghĩa | Hành vi client |
