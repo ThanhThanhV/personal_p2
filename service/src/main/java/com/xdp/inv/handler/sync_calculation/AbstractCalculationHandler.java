@@ -197,10 +197,15 @@ public abstract class AbstractCalculationHandler {
     ) {
         DataSource dataSource = null;
         Connection connection = null;
+        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
 
             // Luu Hang hoa theo Nha may
             itemSiteCustomRepo.processSaveAll(connection, context, rs.getItemSites());
@@ -225,8 +230,18 @@ public abstract class AbstractCalculationHandler {
                 integrationService.syncErpGL(context, invHeaderDTO.getId());
             }
 
-            connection.commit();
+            if (localTransaction) {
+                connection.commit();
+            }
         } catch (Exception e) {
+            if (localTransaction && connection != null) {
+                try {
+                    connection.rollback();
+                } catch (Exception rollbackException) {
+                    log.error("Khong the rollback batch tinh ton kho: {}", rollbackException.getMessage(), rollbackException);
+                }
+            }
+
             log.error("---> {}.calculate() ---> Catch: {}", AbstractCalculationHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {

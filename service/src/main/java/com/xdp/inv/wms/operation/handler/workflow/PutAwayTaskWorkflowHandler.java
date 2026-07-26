@@ -45,6 +45,8 @@ public class PutAwayTaskWorkflowHandler extends AbstractWmsTaskWorkflowHandler {
     @Override
     public void onClose(RequestContext context, WmsTask task) {
         log.info("Closing Put Away Task workflow for task: {}", task.getCode());
-        task.setState(ApplicationConstants.WmsTaskState.COMPLETED.getCode());
+        validateStatusForCancel(task);
+        task.setState(ApplicationConstants.WmsTaskState.CANCELLED.getCode());
+        task.setStatus(ApplicationConstants.STATUS_CANCELLED);
     }
 }

@@ -75,8 +75,11 @@ public class ValidateRequestStep implements GRPipelineStep {
                         Collectors.reducing(BigDecimal.ZERO,
                                 tx -> tx.getQuantity() == null ? BigDecimal.ZERO : tx.getQuantity(), BigDecimal::add)));
 
-        List<WmsRequestLine> referencedLines = requestLineRepo.findAllByCompanyIdAndIdIn(
-                context.getRequestContext().getCompanyId(), incomingByRefId.keySet());
+        List<WmsRequestLine> referencedLines;
+        try (java.util.stream.Stream<WmsRequestLine> stream = requestLineRepo.streamAllByCompanyIdAndIdIn(
+                context.getRequestContext().getCompanyId(), incomingByRefId.keySet())) {
+            referencedLines = stream.toList();
+        }
         if (referencedLines.size() != incomingByRefId.size()) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_request_line_validate_not_found_id);
@@ -90,8 +93,12 @@ public class ValidateRequestStep implements GRPipelineStep {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data);
         }
 
-        List<WmsRequestHeader> requestHeaders = requestHeaderRepo.findAllByCompanyIdAndIdInForUpdate(
-                context.getRequestContext().getCompanyId(), headerIds);
+        List<WmsRequestHeader> requestHeaders;
+        try (java.util.stream.Stream<WmsRequestHeader> stream =
+                     requestHeaderRepo.streamAllByCompanyIdAndIdInOrderById(
+                             context.getRequestContext().getCompanyId(), headerIds)) {
+            requestHeaders = stream.toList();
+        }
         if (requestHeaders.size() != headerIds.size()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data);
         }
@@ -103,9 +110,13 @@ public class ValidateRequestStep implements GRPipelineStep {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status);
         }
 
-        List<WmsRequestLine> lockedHeaderLines = requestLineRepo.findAllByCompanyIdAndHeaderIdInForUpdate(
-                context.getRequestContext().getCompanyId(), headerIds);
-        Map<Long, WmsRequestLine> lineById = lockedHeaderLines.stream()
+        List<WmsRequestLine> requestHeaderLines;
+        try (java.util.stream.Stream<WmsRequestLine> stream =
+                     requestLineRepo.streamAllByCompanyIdAndHeaderIdInOrderById(
+                             context.getRequestContext().getCompanyId(), headerIds)) {
+            requestHeaderLines = stream.toList();
+        }
+        Map<Long, WmsRequestLine> lineById = requestHeaderLines.stream()
                 .collect(Collectors.toMap(WmsRequestLine::getId, line -> line));
         List<WmsRequestLine> requestLines = incomingByRefId.keySet().stream()
                 .map(lineById::get)

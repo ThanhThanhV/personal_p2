@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -98,6 +99,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     WHERE cancelledHeader.companyId = :companyId
                       AND cancelledHeader.refType = 'DOCUMENT-CANCEL'
                       AND cancelledHeader.refCode = header.code
+                      AND cancelledHeader.status NOT IN :excludedCancelStatuses
               )
               AND (
                     :keyword = '#'
@@ -132,6 +134,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("approvedStatus") Integer approvedStatus,
             @Param("taskType") String taskType,
             @Param("excludedTaskStatuses") Set<Integer> excludedTaskStatuses,
+            @Param("excludedCancelStatuses") Set<Integer> excludedCancelStatuses,
             @Param("cancelledLineState") String cancelledLineState,
             @Param("epsilon") BigDecimal epsilon,
             Pageable pageable
@@ -154,6 +157,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     boolean existsByCompanyIdAndBillId(Long companyId, String billId);
 
     Optional<InvHeader> findByCompanyIdAndRefCodeAndRefType(Long companyId, String refCode, String refType);
+
+    boolean existsByCompanyIdAndRefCodeAndRefTypeAndStatusNotIn(
+            Long companyId,
+            String refCode,
+            String refType,
+            Collection<Integer> statuses
+    );
 
     @Query("""
             SELECT ih FROM InvHeader ih

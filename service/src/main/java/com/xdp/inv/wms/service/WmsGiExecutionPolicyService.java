@@ -1,0 +1,170 @@
+package com.xdp.inv.wms.service;
+
+import com.xdp.inv.model.InvHeader;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import org.springframework.stereotype.Service;
+
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Phân loại cách thực thi một phiếu xuất kho trước khi WMS can thiệp.
+ *
+ * <p>GI là chứng từ tồn kho dùng chung cho nhiều nguồn như INV, PO, SO, POS và hệ thống ngoài.
+ * Vì vậy không được suy luận rằng cứ bật Layer 2 thì mọi GI đều phải có task PICKING.</p>
+ */
+@Service
+public class WmsGiExecutionPolicyService {
+
+    public static final String EXECUTION_MODE_KEY = "wmsExecutionMode";
+
+    public enum ExecutionMode {
+        LOCAL_WMS,
+        EXTERNAL_WMS,
+        DIRECT,
+        REVERSAL
+    }
+
+    private final WmsConfigService wmsConfigService;
+
+    public WmsGiExecutionPolicyService(WmsConfigService wmsConfigService) {
+        this.wmsConfigService = wmsConfigService;
+    }
+
+    public boolean requiresLocalPicking(RequestContext context, InvHeader header) {
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+
+        return config != null
+                && config.isEnableWarehouseLogistics()
+                && resolve(header) == ExecutionMode.LOCAL_WMS;
+    }
+
+    public boolean requiresLocalPicking(RequestContext context, InvHeaderDTO header) {
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+
+        return config != null
+                && config.isEnableWarehouseLogistics()
+                && resolve(header) == ExecutionMode.LOCAL_WMS;
+    }
+
+    /**
+     * Xác định mode và giữ tương thích ngược:
+     *
+     * <ul>
+     *     <li>Phiếu đảo luôn là REVERSAL.</li>
+     *     <li>Nguồn tích hợp có thể chỉ định rõ mode trong {@code data.wmsExecutionMode}.</li>
+     *     <li>GI từ REQ-GI luôn do WMS nội bộ thực thi.</li>
+     *     <li>GI trực tiếp do scm-inv-service tạo dùng WMS nội bộ.</li>
+     *     <li>PO/SO/POS và hệ thống ngoài mặc định giữ luồng DIRECT cũ.</li>
+     * </ul>
+     */
+    public ExecutionMode resolve(InvHeader header) {
+        if (!isGoodsIssue(header)) {
+            return ExecutionMode.DIRECT;
+        }
+
+        if (isReversal(header)) {
+            return ExecutionMode.REVERSAL;
+        }
+
+        ExecutionMode explicitMode = resolveExplicitMode(header.getData());
+
+        if (explicitMode != null) {
+            return explicitMode;
+        }
+
+        if (header.isWmsRequestSource()) {
+            return ExecutionMode.LOCAL_WMS;
+        }
+
+        String application = header.getApplication();
+
+        if (application == null
+                || ApplicationConstants.Application.scm_inv_service.getValue()
+                .equalsIgnoreCase(application)) {
+            return ExecutionMode.LOCAL_WMS;
+        }
+
+        return ExecutionMode.DIRECT;
+    }
+
+    public ExecutionMode resolve(InvHeaderDTO header) {
+        if (header == null
+                || !ApplicationConstants.TransactionType.GI.getValue()
+                .equalsIgnoreCase(header.getTransaction())) {
+            return ExecutionMode.DIRECT;
+        }
+
+        if (ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
+                .equalsIgnoreCase(Objects.toString(header.getRefType(), ""))) {
+            return ExecutionMode.REVERSAL;
+        }
+
+        ExecutionMode explicitMode = resolveExplicitMode(header.getData());
+
+        if (explicitMode != null) {
+            return explicitMode;
+        }
+
+        if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equalsIgnoreCase(Objects.toString(header.getRequestSourceType(), ""))) {
+            return ExecutionMode.LOCAL_WMS;
+        }
+
+        String application = header.getApplication();
+
+        if (application == null
+                || ApplicationConstants.Application.scm_inv_service.getValue()
+                .equalsIgnoreCase(application)) {
+            return ExecutionMode.LOCAL_WMS;
+        }
+
+        return ExecutionMode.DIRECT;
+    }
+
+    private boolean isGoodsIssue(InvHeader header) {
+        return header != null
+                && ApplicationConstants.TransactionType.GI.getValue()
+                .equalsIgnoreCase(header.getTransaction());
+    }
+
+    private boolean isReversal(InvHeader header) {
+        return ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
+                .equalsIgnoreCase(Objects.toString(header.getRefType(), ""));
+    }
+
+    private ExecutionMode resolveExplicitMode(Map<String, Object> data) {
+        if (data == null) {
+            return null;
+        }
+
+        Object rawMode = data.get(EXECUTION_MODE_KEY);
+
+        if (rawMode == null) {
+            return null;
+        }
+
+        try {
+            ExecutionMode mode = ExecutionMode.valueOf(
+                    rawMode.toString().trim().toUpperCase(Locale.ROOT)
+            );
+
+            if (mode == ExecutionMode.REVERSAL) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.invalid_request
+                );
+            }
+
+            return mode;
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.invalid_request
+            );
+        }
+    }
+}

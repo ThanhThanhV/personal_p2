@@ -524,7 +524,6 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     && Objects.equals(lot.getItemId(), line.getItemId())
                     && Objects.equals(lot.getSiteId(), line.getSiteId())
                     && Objects.equals(lot.getWarehouseId(), line.getWarehouseId())
-                    && Objects.equals(lot.getLocationId(), location.getId())
                     && lot.getAvailable() != null;
 
             if (!validLot) {

@@ -39,7 +39,7 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
     Stream<WmsRequestLine> streamAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
     @Query("SELECT l FROM WmsRequestLine l WHERE l.companyId = :cid AND l.headerId IN :headerIds ORDER BY l.id")
-    List<WmsRequestLine> findAllByCompanyIdAndHeaderIdInForUpdate(
+    Stream<WmsRequestLine> streamAllByCompanyIdAndHeaderIdInOrderById(
             @Param("cid") Long cid, @Param("headerIds") Collection<Long> headerIds);
 
     @Modifying

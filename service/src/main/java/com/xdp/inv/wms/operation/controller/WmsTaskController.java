@@ -6,7 +6,6 @@ import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskSearch;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
-import com.xdp.inv.wms.operation.service.WmsTaskTransitionService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
@@ -29,7 +28,6 @@ import java.util.List;
 public class WmsTaskController {
 
     private final WmsTaskService wmsTaskService;
-    private final WmsTaskTransitionService wmsTaskTransitionService;
 
     @PostMapping
     @Operation(summary = "Create WMS logistics task manually")
@@ -164,7 +162,7 @@ public class WmsTaskController {
             @Parameter(description = "Id of Task record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsTaskTransitionService.approve(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsTaskService.approveTask(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -179,7 +177,7 @@ public class WmsTaskController {
             @Parameter(description = "Id of Task record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsTaskTransitionService.reject(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsTaskService.rejectTask(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -194,7 +192,7 @@ public class WmsTaskController {
             @Parameter(description = "Id of Task record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsTaskTransitionService.close(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsTaskService.closeTask(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

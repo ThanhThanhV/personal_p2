@@ -6,9 +6,14 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
+import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.operation.service.WmsTaskService;
+import com.xdp.inv.wms.pipeline.GRPipelineExecutor;
 import com.xdp.inv.wms.pipeline.WmsPipelineContext;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -45,16 +50,16 @@ public class GRCalculationHandler
     private RefUsagePoProcessor refUsagePoProcessor;
 
     @Autowired
-    private com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor itemLocationCalculationProcessor;
+    private ItemLocationCalculationProcessor itemLocationCalculationProcessor;
 
     @Autowired
-    private com.xdp.inv.wms.operation.service.WmsTaskService wmsTaskService;
+    private WmsTaskService wmsTaskService;
 
     @Autowired
-    private com.xdp.inv.wms.service.WmsConfigService wmsConfigService;
+    private WmsConfigService wmsConfigService;
 
     @Autowired
-    private com.xdp.inv.wms.pipeline.GRPipelineExecutor grPipelineExecutor;
+    private GRPipelineExecutor grPipelineExecutor;
 
     @Override
     public String getType() {
@@ -76,6 +81,8 @@ public class GRCalculationHandler
                 .validate(validate)
                 .invTransactions(transactions)
                 .build();
+
+        validateWarehouseLogisticsInput(context, transactions);
 
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, false, isThrow);
@@ -114,6 +121,8 @@ public class GRCalculationHandler
                 .invAccountings(invAccountings)
                 .build();
 
+        validateWarehouseLogisticsInput(context, invTransactions);
+
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, true, isThrow);
 
@@ -135,29 +144,48 @@ public class GRCalculationHandler
             InvHeaderDTO header,
             List<InvTransactionDTO> transactions
     ) {
-        try {
-            TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
-            if (config == null || !config.isEnableWarehouseLogistics()) {
-                return;
-            }
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        if (config == null || !config.isEnableWarehouseLogistics()) {
+            return;
+        }
 
-            // The GR location is the receiving/staging source for both DIRECT and
-            // WMS_REQUEST receipts, independent of how the put-away task is created.
-            itemLocationCalculationProcessor.processLocationStock(
-                    context, header, transactions, ApplicationConstants.Command.INCREASE.name());
+        // Vị trí trên dòng GR là khu nhận hàng, đồng thời là vị trí nguồn của task cất hàng.
+        itemLocationCalculationProcessor.processLocationStock(
+                context, header, transactions, ApplicationConstants.Command.INCREASE.name());
 
-            ApplicationConstants.PutAwayCreationMode creationMode =
-                    ApplicationConstants.PutAwayCreationMode.fromCode(config.getPutAwayCreationMode());
-            if (creationMode == ApplicationConstants.PutAwayCreationMode.AUTO_CREATE) {
-                wmsTaskService.generatePutAwayTaskAfterApproval(context, header.getCode());
-                log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
-            } else {
-                log.info("Skipped auto-generating Put Away Task for GR code {} because mode is MANUAL",
-                        header.getCode());
+        ApplicationConstants.PutAwayCreationMode creationMode =
+                ApplicationConstants.PutAwayCreationMode.fromCode(config.getPutAwayCreationMode());
+        if (creationMode == ApplicationConstants.PutAwayCreationMode.AUTO_CREATE) {
+            wmsTaskService.generatePutAwayTaskAfterApproval(context, header.getCode());
+            log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
+        } else {
+            log.info("Skipped auto-generating Put Away Task for GR code {} because mode is MANUAL",
+                    header.getCode());
+        }
+    }
+
+    /**
+     * Layer 2 không được phép duyệt GR thiếu vị trí nhận hàng. Nếu bỏ qua, tồn tổng
+     * vẫn tăng nhưng item_location và task cất hàng sẽ không có nguồn để thực hiện.
+     */
+    private void validateWarehouseLogisticsInput(
+            RequestContext context,
+            List<InvTransactionDTO> transactions
+    ) {
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        if (config == null || !config.isEnableWarehouseLogistics() || ObjectUtils.isEmpty(transactions)) {
+            return;
+        }
+
+        for (InvTransactionDTO transaction : transactions) {
+            if (transaction != null
+                    && transaction.getItemId() != null
+                    && transaction.getWarehouseId() != null
+                    && transaction.getLocationId() == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id,
+                        transaction.getId());
             }
-        } catch (Exception e) {
-            log.warn("Could not process warehouse logistics after GR approval for code {}: {}",
-                    header.getCode(), e.getMessage(), e);
         }
     }
 

@@ -5,6 +5,7 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.WarehouseLocationService;
+import com.xdp.inv.wms.request.dto.WmsMasterDataLineDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.model.*;
@@ -662,5 +663,86 @@ public class WmsEnrichmentService {
                         .ifPresent(target::setLotCode);
             }
         }
+    }
+
+    /**
+     * Bổ sung mã master data cho các response line đã có ID.
+     * Mỗi loại master chỉ được tải một lần cho toàn bộ danh sách response.
+     */
+    public void enrichMasterDataCodes(
+            RequestContext context,
+            List<? extends WmsMasterDataLineDTO> lines
+    ) {
+        if (CollectionUtils.isEmpty(lines)) return;
+
+        Set<Long> itemIds = lines.stream()
+                .map(WmsMasterDataLineDTO::getItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Set<Long> siteIds = lines.stream()
+                .map(WmsMasterDataLineDTO::getSiteId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Set<Long> warehouseIds = lines.stream()
+                .map(WmsMasterDataLineDTO::getWarehouseId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Set<Long> locationIds = lines.stream()
+                .map(WmsMasterDataLineDTO::getLocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Set<Long> lotIds = lines.stream()
+                .map(WmsMasterDataLineDTO::getLotId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemDTO> items = itemIds.isEmpty()
+                ? Map.of()
+                : itemClient.getMapByID(context, itemIds);
+
+        Map<Long, SiteDTO> sites = siteIds.isEmpty()
+                ? Map.of()
+                : siteClient.getMapByID(context, siteIds);
+
+        Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty()
+                ? Map.of()
+                : warehouseClient.getMapByID(context, warehouseIds);
+
+        Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty()
+                ? Map.of()
+                : warehouseLocationClient.getMapByID(context, locationIds);
+
+        Map<Long, LotMaster> lots;
+        try (Stream<LotMaster> stream = lotIds.isEmpty()
+                ? Stream.empty()
+                : lotMasterRepo.streamAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds)) {
+            lots = stream.collect(Collectors.toMap(
+                    LotMaster::getId,
+                    Function.identity(),
+                    (left, right) -> left
+            ));
+        }
+
+        lines.forEach(line -> {
+            ItemDTO item = items.get(line.getItemId());
+            line.setItemCode(item != null ? item.getCode() : null);
+            line.setItemName(item != null ? item.getName() : null);
+
+            SiteDTO site = sites.get(line.getSiteId());
+            line.setSiteCode(site != null ? site.getCode() : null);
+
+            WarehouseDTO warehouse = warehouses.get(line.getWarehouseId());
+            line.setWarehouseCode(warehouse != null ? warehouse.getCode() : null);
+
+            WarehouseLocationDTO location = locations.get(line.getLocationId());
+            line.setLocationCode(location != null ? location.getCode() : null);
+
+            LotMaster lot = lots.get(line.getLotId());
+            line.setLotCode(lot != null ? lot.getCode() : null);
+        });
     }
 }

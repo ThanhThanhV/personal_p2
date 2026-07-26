@@ -316,10 +316,15 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected void saveBatchAll(RequestContext context, HeaderRequest request) {
         DataSource dataSource = null;
         Connection connection = null;
+        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
 
             // Luu du lieu Giao dich
             invTransactionCustomRepo.processSaveAll(connection, context, request.getInvTransactions());
@@ -333,8 +338,18 @@ public abstract class BaseSyncHandler implements SyncHandler {
             // Luu du lieu khac
             saveBatchOtherAll(connection, context, request);
 
-            connection.commit();
+            if (localTransaction) {
+                connection.commit();
+            }
         } catch (Exception e) {
+            if (localTransaction && connection != null) {
+                try {
+                    connection.rollback();
+                } catch (Exception rollbackException) {
+                    log.error("Khong the rollback batch dong bo giao dich: {}", rollbackException.getMessage(), rollbackException);
+                }
+            }
+
             log.error("---> {}.calculate() ---> Catch: {}", GrSyncHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
