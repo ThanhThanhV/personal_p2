@@ -33,4 +33,14 @@ public interface ItemLocationRepo extends JpaRepository<ItemLocation, Long> {
             Long companyId, Collection<Long> siteIds, Collection<Long> warehouseIds,
             Collection<Long> locationIds, Collection<Long> itemIds
     );
+
+    /**
+     * Load physical picking candidates without constraining the location.
+     * The current location in {@code item_location} is authoritative after put-away;
+     * the location carried by the original GR/GI transaction may be stale.
+     */
+    Stream<ItemLocation> streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(
+            Long companyId, Collection<Long> siteIds, Collection<Long> warehouseIds,
+            Collection<Long> itemIds
+    );
 }
