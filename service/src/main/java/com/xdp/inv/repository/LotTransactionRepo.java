@@ -26,6 +26,11 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     Stream<LotTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
+    Stream<LotTransaction> streamAllByCompanyIdAndInvHeaderIdIn(
+            Long companyId,
+            Set<Long> invHeaderIds
+    );
+
     Stream<LotTransaction> findByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
     @Query("""

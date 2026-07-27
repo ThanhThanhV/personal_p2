@@ -1,0 +1,209 @@
+package com.xdp.inv.wms.operation.service;
+
+import com.xdp.inv.model.ItemLocation;
+import com.xdp.inv.model.ItemLocationHistory;
+import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.repository.ItemLocationHistoryRepo;
+import com.xdp.inv.repository.ItemLocationRepo;
+import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.wms.operation.model.WmsTask;
+import com.xdp.inv.wms.operation.model.WmsTransferExecution;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TransferLocationMovementServiceTest {
+
+    @Mock
+    private ItemLocationRepo itemLocationRepo;
+
+    @Mock
+    private ItemLocationHistoryRepo historyRepo;
+
+    @Mock
+    private WarehouseLocationRepo warehouseLocationRepo;
+
+    private TransferLocationMovementService service;
+
+    private RequestContext context;
+
+    private ItemLocation sourceStock;
+
+    private Map<Long, ItemLocation> stockStore;
+
+    @BeforeEach
+    void setUp() {
+        service = new TransferLocationMovementService(
+                itemLocationRepo,
+                historyRepo,
+                warehouseLocationRepo
+        );
+        context = RequestContext.of(1L, "tester");
+        sourceStock = stock(
+                100L,
+                10L,
+                1000L,
+                new BigDecimal("10"),
+                new BigDecimal("2")
+        );
+        stockStore = new LinkedHashMap<>();
+        stockStore.put(sourceStock.getId(), sourceStock);
+
+        when(warehouseLocationRepo.streamAllByCompanyIdAndIdIn(any(), any()))
+                .thenAnswer(ignored -> Stream.of(
+                        location(10L, 100L),
+                        location(20L, 200L)
+                ));
+        when(itemLocationRepo
+                .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        any()
+                ))
+                .thenAnswer(ignored -> stockStore.values().stream());
+        lenient().doAnswer(invocation -> {
+            Iterable<ItemLocation> saved = invocation.getArgument(0);
+            saved.forEach(stock -> stockStore.put(stock.getId(), stock));
+            return List.copyOf(stockStore.values());
+        }).when(itemLocationRepo).saveAll(any());
+        lenient().when(historyRepo.saveAll(any())).thenAnswer(invocation ->
+                invocation.getArgument(0));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void moveThenPutBackRestoresBothLocationsAndWritesReversalHistory() {
+        WmsTransferExecution execution = execution(new BigDecimal("4"));
+        WmsTask task = WmsTask.builder()
+                .id(700L)
+                .companyId(1L)
+                .code("TSK-TRN-001")
+                .build();
+
+        service.move(context, task, List.of(execution));
+
+        ItemLocation targetStock = stockStore.values().stream()
+                .filter(stock -> stock.getLocationId().equals(20L))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(new BigDecimal("6"), sourceStock.getOnHand());
+        assertEquals(new BigDecimal("4"), sourceStock.getAvailable());
+        assertEquals(new BigDecimal("4"), targetStock.getOnHand());
+
+        service.putBack(context, task, List.of(execution));
+
+        assertEquals(new BigDecimal("10"), sourceStock.getOnHand());
+        assertEquals(new BigDecimal("8"), sourceStock.getAvailable());
+        assertEquals(BigDecimal.ZERO, targetStock.getOnHand());
+
+        ArgumentCaptor<Collection<ItemLocationHistory>> histories =
+                ArgumentCaptor.forClass(Collection.class);
+        verify(historyRepo, org.mockito.Mockito.times(2))
+                .saveAll(histories.capture());
+        List<Collection<ItemLocationHistory>> batches =
+                histories.getAllValues();
+        assertTrue(batches.get(0).stream()
+                .noneMatch(history -> Boolean.TRUE.equals(
+                        history.getCancelled()
+                )));
+        assertTrue(batches.get(1).stream()
+                .allMatch(history -> Boolean.TRUE.equals(
+                        history.getCancelled()
+                )));
+    }
+
+    @Test
+    void moveRejectsQuantityThatWouldConsumeAllocatedPositionStock() {
+        WmsTransferExecution execution = execution(new BigDecimal("9"));
+        WmsTask task = WmsTask.builder()
+                .id(700L)
+                .companyId(1L)
+                .code("TSK-TRN-001")
+                .build();
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.move(context, task, List.of(execution))
+        );
+    }
+
+    private WmsTransferExecution execution(BigDecimal quantity) {
+        return WmsTransferExecution.builder()
+                .id(900L)
+                .companyId(1L)
+                .taskId(700L)
+                .taskLineId(701L)
+                .invHeaderId(800L)
+                .sourceLotTransactionId(801L)
+                .targetLotTransactionId(802L)
+                .sourceSiteId(1L)
+                .sourceWarehouseId(100L)
+                .sourceLocationId(10L)
+                .sourceLotId(1000L)
+                .targetSiteId(2L)
+                .targetWarehouseId(200L)
+                .targetLocationId(20L)
+                .targetLotId(2000L)
+                .itemId(300L)
+                .quantity(quantity)
+                .build();
+    }
+
+    private ItemLocation stock(
+            Long id,
+            Long locationId,
+            Long lotId,
+            BigDecimal onHand,
+            BigDecimal allocated
+    ) {
+        return ItemLocation.builder()
+                .id(id)
+                .companyId(1L)
+                .siteId(1L)
+                .warehouseId(100L)
+                .locationId(locationId)
+                .itemId(300L)
+                .lotId(lotId)
+                .locationType("STORAGE")
+                .unit("EA")
+                .onHand(onHand)
+                .allocated(allocated)
+                .available(onHand.subtract(allocated))
+                .build();
+    }
+
+    private WarehouseLocation location(Long id, Long warehouseId) {
+        return WarehouseLocation.builder()
+                .id(id)
+                .companyId(1L)
+                .warehouseId(warehouseId)
+                .code("LOC-" + id)
+                .type("STORAGE")
+                .isLeaf(true)
+                .build();
+    }
+}

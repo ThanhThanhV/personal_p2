@@ -34,7 +34,9 @@ public class LogSyncDataService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveLog(LogSyncData log) {
-        logSyncDataRepo.save(log);
+        // Flush ngay trong transaction độc lập. Vì vậy log ERROR không bị mất
+        // khi transaction nghiệp vụ bên ngoài rollback sau khi ném lại lỗi.
+        logSyncDataRepo.saveAndFlush(log);
     }
 
     @Async

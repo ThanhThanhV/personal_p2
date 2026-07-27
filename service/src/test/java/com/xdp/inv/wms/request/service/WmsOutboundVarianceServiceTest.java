@@ -94,6 +94,7 @@ class WmsOutboundVarianceServiceTest {
                 .requestHeaderId(20L)
                 .requestLineId(30L)
                 .invHeaderId(40L)
+                .documentType(ApplicationConstants.TransactionType.GI.getValue())
                 .claimedQuantity(BigDecimal.TEN)
                 .pickedQuantity(BigDecimal.ZERO)
                 .state(ApplicationConstants.WmsFulfillmentState.CLAIMED.name())

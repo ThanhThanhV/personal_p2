@@ -44,6 +44,30 @@ public class TransferLocationMovementService {
             WmsTask task,
             List<WmsTransferExecution> executions
     ) {
+        move(context, task, executions, false);
+    }
+
+    /**
+     * Hoàn tác movement vật lý của TRN chưa posting.
+     *
+     * <p>Chỉ Phase 4 cancellation gọi hàm này dưới Redis lock của task, header
+     * và cả hai khóa item_location.</p>
+     */
+    @Transactional
+    public void putBack(
+            RequestContext context,
+            WmsTask task,
+            List<WmsTransferExecution> executions
+    ) {
+        move(context, task, executions, true);
+    }
+
+    private void move(
+            RequestContext context,
+            WmsTask task,
+            List<WmsTransferExecution> executions,
+            boolean reverse
+    ) {
         if (executions == null || executions.isEmpty()) {
             return;
         }
@@ -112,18 +136,21 @@ public class TransferLocationMovementService {
 
         for (WmsTransferExecution execution : executions) {
             validateExecutionLocations(execution, locations);
+            MovementLeg movement = reverse
+                    ? MovementLeg.reverse(execution)
+                    : MovementLeg.forward(execution);
 
             String sourceKey = key(
-                    execution.getSourceSiteId(),
-                    execution.getSourceWarehouseId(),
-                    execution.getSourceLocationId(),
-                    execution.getSourceLotId(),
+                    movement.sourceSiteId(),
+                    movement.sourceWarehouseId(),
+                    movement.sourceLocationId(),
+                    movement.sourceLotId(),
                     execution.getItemId()
             );
             ItemLocation source = stocks.get(sourceKey);
             BigDecimal quantity = safe(execution.getQuantity());
             if (source == null
-                    || safe(source.getOnHand()).compareTo(quantity) < 0) {
+                    || movableQuantity(source).compareTo(quantity) < 0) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode
                                 .item_location_validate_not_enough_on_hand
@@ -139,28 +166,29 @@ public class TransferLocationMovementService {
                     source,
                     quantity,
                     ApplicationConstants.Command.DECREASE.name(),
-                    now
+                    now,
+                    reverse
             ));
 
             String targetKey = key(
-                    execution.getTargetSiteId(),
-                    execution.getTargetWarehouseId(),
-                    execution.getTargetLocationId(),
-                    execution.getTargetLotId(),
+                    movement.targetSiteId(),
+                    movement.targetWarehouseId(),
+                    movement.targetLocationId(),
+                    movement.targetLotId(),
                     execution.getItemId()
             );
             WarehouseLocation targetLocation =
-                    locations.get(execution.getTargetLocationId());
+                    locations.get(movement.targetLocationId());
             ItemLocation target = stocks.computeIfAbsent(
                     targetKey,
                     ignored -> ItemLocation.builder()
                             .id(SnowflakeId.getInstance().nextId())
                             .companyId(context.getCompanyId())
-                            .siteId(execution.getTargetSiteId())
-                            .warehouseId(execution.getTargetWarehouseId())
-                            .locationId(execution.getTargetLocationId())
+                            .siteId(movement.targetSiteId())
+                            .warehouseId(movement.targetWarehouseId())
+                            .locationId(movement.targetLocationId())
                             .itemId(source.getItemId())
-                            .lotId(execution.getTargetLotId())
+                            .lotId(movement.targetLotId())
                             .locationType(targetLocation.getType())
                             .unit(source.getUnit())
                             .onHand(BigDecimal.ZERO)
@@ -178,7 +206,8 @@ public class TransferLocationMovementService {
                     target,
                     quantity,
                     ApplicationConstants.Command.INCREASE.name(),
-                    now
+                    now,
+                    reverse
             ));
         }
 
@@ -231,7 +260,8 @@ public class TransferLocationMovementService {
             ItemLocation stock,
             BigDecimal quantity,
             String command,
-            Instant transDate
+            Instant transDate,
+            boolean cancelled
     ) {
         return ItemLocationHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -253,7 +283,7 @@ public class TransferLocationMovementService {
                 .command(command)
                 .refHeaderCode(task.getCode())
                 .refId(execution.getSourceLotTransactionId())
-                .cancelled(false)
+                .cancelled(cancelled)
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
     }
@@ -287,5 +317,46 @@ public class TransferLocationMovementService {
 
     private BigDecimal safe(BigDecimal value) {
         return value != null ? value : BigDecimal.ZERO;
+    }
+
+    private BigDecimal movableQuantity(ItemLocation stock) {
+        return safe(stock.getOnHand()).subtract(safe(stock.getAllocated()));
+    }
+
+    private record MovementLeg(
+            Long sourceSiteId,
+            Long sourceWarehouseId,
+            Long sourceLocationId,
+            Long sourceLotId,
+            Long targetSiteId,
+            Long targetWarehouseId,
+            Long targetLocationId,
+            Long targetLotId
+    ) {
+        private static MovementLeg forward(WmsTransferExecution execution) {
+            return new MovementLeg(
+                    execution.getSourceSiteId(),
+                    execution.getSourceWarehouseId(),
+                    execution.getSourceLocationId(),
+                    execution.getSourceLotId(),
+                    execution.getTargetSiteId(),
+                    execution.getTargetWarehouseId(),
+                    execution.getTargetLocationId(),
+                    execution.getTargetLotId()
+            );
+        }
+
+        private static MovementLeg reverse(WmsTransferExecution execution) {
+            return new MovementLeg(
+                    execution.getTargetSiteId(),
+                    execution.getTargetWarehouseId(),
+                    execution.getTargetLocationId(),
+                    execution.getTargetLotId(),
+                    execution.getSourceSiteId(),
+                    execution.getSourceWarehouseId(),
+                    execution.getSourceLocationId(),
+                    execution.getSourceLotId()
+            );
+        }
     }
 }

@@ -22,6 +22,7 @@ import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.service.PickingLocationMovementService;
 import com.xdp.inv.wms.operation.service.PickingLotTransactionService;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
+import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
@@ -57,6 +58,7 @@ class PickingTaskProcessSaveHandlerTest {
     @Mock private InvHeaderRepo invHeaderRepo;
     @Mock private InvTransactionRepo invTransactionRepo;
     @Mock private WmsRequestFulfillmentRepo fulfillmentRepo;
+    @Mock private WmsRequestHeaderRepo requestHeaderRepo;
     @Mock private LotMasterRepo lotMasterRepo;
     @Mock private ItemLocationRepo itemLocationRepo;
     @Mock private WmsPickingExecutionRepo pickingExecutionRepo;
@@ -77,6 +79,7 @@ class PickingTaskProcessSaveHandlerTest {
                 invHeaderRepo,
                 invTransactionRepo,
                 fulfillmentRepo,
+                requestHeaderRepo,
                 lotMasterRepo,
                 itemLocationRepo,
                 pickingExecutionRepo,

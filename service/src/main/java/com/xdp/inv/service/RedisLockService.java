@@ -76,6 +76,21 @@ public class RedisLockService {
             return String.format("lock:company_id:%d:wms_source:%s:%d", cid, refType, refId);
         }
 
+        public static String wmsPickingPool(
+                Long cid,
+                Long siteId,
+                Long warehouseId,
+                Long itemId
+        ) {
+            return String.format(
+                    "lock:company_id:%d:wms_picking_pool:%d:%d:%d",
+                    cid,
+                    siteId,
+                    warehouseId,
+                    itemId
+            );
+        }
+
         public static String itemLocation(Long cid, Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId) {
             return String.format("lock:company_id:%d:item_location:%d:%d:%d:%d:%s",
                     cid, siteId, warehouseId, locationId, itemId, String.valueOf(lotId));

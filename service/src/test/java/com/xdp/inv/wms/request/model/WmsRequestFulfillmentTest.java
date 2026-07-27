@@ -14,6 +14,34 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class WmsRequestFulfillmentTest {
 
     @Test
+    void createsPickingPlanBeforeGiExists() {
+        RequestContext context = RequestContext.of(1L, "planner");
+        ItemWarehouseAllocation allocation = ItemWarehouseAllocation.builder()
+                .id(100L)
+                .build();
+
+        WmsRequestFulfillment fulfillment = WmsRequestFulfillment.pickingPlanned(
+                context,
+                200L,
+                300L,
+                allocation,
+                400L,
+                500L,
+                BigDecimal.TEN
+        );
+
+        assertEquals(200L, fulfillment.getRequestHeaderId());
+        assertEquals(300L, fulfillment.getRequestLineId());
+        assertEquals(400L, fulfillment.getTaskId());
+        assertEquals(500L, fulfillment.getTaskLineId());
+        assertEquals(null, fulfillment.getInvHeaderId());
+        assertEquals(
+                ApplicationConstants.WmsFulfillmentState.PICKING_PLANNED.name(),
+                fulfillment.getState()
+        );
+    }
+
+    @Test
     void createsClaimLinkBetweenRequestAndGiAllocation() {
         RequestContext context = RequestContext.of(1L, "tester");
         ItemWarehouseAllocation parent = ItemWarehouseAllocation.builder()

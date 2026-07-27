@@ -63,7 +63,6 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long requestAllocationId;
 
-    @Column(nullable = false)
     Long invHeaderId;
 
     /** Dòng InvTransaction của GI; để trống đối với TRN. */
@@ -73,8 +72,12 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
     Long lotTransactionId;
 
     /** Allocation con thuộc chứng từ GI hoặc TRN. */
-    @Column(nullable = false)
     Long documentAllocationId;
+
+    /** Task/line Picking được tạo trước GI trong outbound flow chuẩn. */
+    Long taskId;
+
+    Long taskLineId;
 
     @Column(nullable = false, length = 10)
     String documentType;
@@ -137,6 +140,39 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
                 .transferredQuantity(BigDecimal.ZERO)
                 .varianceQuantity(BigDecimal.ZERO)
                 .state(ApplicationConstants.WmsFulfillmentState.CLAIMED.name())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .build();
+    }
+
+    /** Tạo liên kết giữ chỗ cho Picking từ REQ-GI trước khi có chứng từ GI. */
+    public static WmsRequestFulfillment pickingPlanned(
+            RequestContext context,
+            Long requestHeaderId,
+            Long requestLineId,
+            ItemWarehouseAllocation requestAllocation,
+            Long taskId,
+            Long taskLineId,
+            BigDecimal quantity
+    ) {
+        return WmsRequestFulfillment.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .requestHeaderId(requestHeaderId)
+                .requestLineId(requestLineId)
+                .requestAllocationId(requestAllocation.getId())
+                .taskId(taskId)
+                .taskLineId(taskLineId)
+                .documentType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                .claimedQuantity(quantity)
+                .pickedQuantity(BigDecimal.ZERO)
+                .issuedQuantity(BigDecimal.ZERO)
+                .transferredQuantity(BigDecimal.ZERO)
+                .varianceQuantity(BigDecimal.ZERO)
+                .state(ApplicationConstants.WmsFulfillmentState.PICKING_PLANNED.name())
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())

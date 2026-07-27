@@ -2,6 +2,7 @@ package com.xdp.inv.wms.request.dto;
 
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
+import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
@@ -18,6 +19,37 @@ import java.util.List;
 @Schema(description = "Thông tin dòng yêu cầu WMS dùng cho màn hình chọn nguồn nhập/xuất kho")
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
+
+    /** Tạo DTO trực tiếp từ projection đã join đầy đủ mã master-data. */
+    public static WmsRequestLineRefDTO fromProjection(
+            WmsRequestLineRefProjection source,
+            double availableQuantity
+    ) {
+        return WmsRequestLineRefDTO.builder()
+                .id(source.getId())
+                .itemId(source.getItemId())
+                .itemCode(source.getItemCode())
+                .itemName(source.getItemName())
+                .reqQuantity(valueOrZero(source.getReqQuantity()))
+                .executedQuantity(valueOrZero(source.getExecutedQuantity()))
+                .availableQuantity(availableQuantity)
+                .unit(source.getUnit())
+                .siteId(source.getSiteId())
+                .siteCode(source.getSiteCode())
+                .warehouseId(source.getWarehouseId())
+                .warehouseCode(source.getWarehouseCode())
+                .locationId(source.getLocationId())
+                .locationCode(source.getLocationCode())
+                .lotId(source.getLotId())
+                .lotCode(source.getLotCode())
+                .toSiteId(source.getToSiteId())
+                .toSiteCode(source.getToSiteCode())
+                .toWarehouseId(source.getToWarehouseId())
+                .toWarehouseCode(source.getToWarehouseCode())
+                .toLocationId(source.getToLocationId())
+                .toLocationCode(source.getToLocationCode())
+                .build();
+    }
 
     /** Tạo dòng tham chiếu nguồn; target chỉ truyền khi yêu cầu là điều chuyển. */
     public static WmsRequestLineRefDTO from(
@@ -151,11 +183,20 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "Số lượng của dòng đã được các phiếu GI claim", example = "60.0")
     Double claimedQuantity;
 
+    @Schema(description = "Số lượng đã Picking thực tế của dòng yêu cầu", example = "70.0")
+    Double pickedQuantity;
+
+    @Schema(description = "Số lượng đã được kéo vào các Picking task còn hiệu lực", example = "70.0")
+    Double plannedQuantity;
+
     @Schema(description = "Số lượng của dòng đã thực xuất thành công", example = "40.0")
     Double issuedQuantity;
 
-    @Schema(description = "Số lượng còn lại trên allocation REQ-GI và có thể claim", example = "40.0")
+    @Schema(description = "Số lượng đã lấy, chưa bị GI claim và còn reservation", example = "10.0")
     Double remainingToClaim;
+
+    @Schema(description = "Số lượng còn được phép kéo vào Picking mới", example = "30.0")
+    Double remainingToPlan;
 
     @Schema(description = "Danh sách ID allocation REQ-GI còn hiệu lực của dòng", example = "[1001001, 1001002]")
     List<Long> allocationIds;

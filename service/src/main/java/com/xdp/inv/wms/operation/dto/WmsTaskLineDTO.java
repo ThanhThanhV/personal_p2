@@ -80,11 +80,32 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã vị trí đích cần cất/chuyển hàng", example = "LOC-ZONE-A-RACK-01")
     String toLocationCode;
 
+    @Schema(description = "ID header REQ-GI nguồn của dòng lấy hàng", example = "40001")
+    Long requestHeaderId;
+
+    @Schema(description = "ID allocation REQ-GI mà dòng lấy hàng đang sử dụng", example = "60001")
+    Long requestAllocationId;
+
+    @Schema(description = "ID ItemWarehouse tồn chính thức sẽ bị trừ khi xuất", example = "70001")
+    Long inventoryStockId;
+
+    @Schema(description = "ID vị trí tồn chính thức; có thể khác vị trí lấy vật lý", example = "50000")
+    Long inventoryLocationId;
+
+    @Schema(description = "Mã vị trí tồn chính thức; có thể null ở tồn cấp kho", example = "LOC-RECEIVING")
+    String inventoryLocationCode;
+
     @Schema(description = "Số lượng kế hoạch phải thực hiện", example = "100.00")
     BigDecimal quantity;
 
     @Schema(description = "Số lượng đã thực hiện", example = "80.00")
     BigDecimal executedQuantity;
+
+    @Schema(description = "Số lượng Picking đã được GI ghi sổ", example = "40.00")
+    BigDecimal issuedQuantity;
+
+    @Schema(description = "Số lượng đã lấy nhưng chưa xuất, FE có thể dùng để tạo GI", example = "20.00")
+    BigDecimal availableToIssue;
 
     @Schema(description = "Đơn vị tính", example = "KG")
     String unit;

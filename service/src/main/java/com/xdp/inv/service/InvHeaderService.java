@@ -265,7 +265,7 @@ public class InvHeaderService {
         ).orElseThrow(() -> new BusinessException(ValidationCode.inv_header_validate_not_found));
 
         // 4. Approve ngay — đảo ngược tồn kho + set cancel document status=1
-        InvHeaderDTO cancelDTO = getById(context, cancelHeader.getId());
+        InvHeaderDTO cancelDTO = getByIdInternal(context, cancelHeader.getId());
         processSyncForPos(context, cancelDTO, ApplicationConstants.STATUS_NEW);
 
         // 5. Cập nhật phiếu gốc → status = CANCELLED (4)
@@ -313,7 +313,7 @@ public class InvHeaderService {
 
     @Transactional
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
-        InvHeader entity = findById(context, id);
+        InvHeader entity = findByIdInternal(context, id);
         validate(context, dto, entity, true);
 
         // Cap nhap Site
@@ -338,7 +338,7 @@ public class InvHeaderService {
     @Transactional
     public InvResponse updateV2(RequestContext context, Long id, InvRequest request) {
         InvHeaderDTO dto = request.getHeader();
-        InvHeader entity = findById(context, id);
+        InvHeader entity = findByIdInternal(context, id);
         validate(context, dto, entity, true);
         // Validate from processSave
         validateProcessSave(entity);
@@ -564,7 +564,7 @@ public class InvHeaderService {
 
     @Transactional
     public InvHeader changeStatus(RequestContext context, Long id, Integer status) {
-        InvHeader invHeader = findById(context, id);
+        InvHeader invHeader = findByIdInternal(context, id);
         invHeader.changeStatus(context, status);
         return invHeader;
     }
@@ -576,6 +576,12 @@ public class InvHeaderService {
 
     @Transactional(readOnly = true)
     public InvHeader findById(RequestContext context, Long id) {
+        return findByIdInternal(context, id);
+    }
+
+    // Dùng cho các luồng đã có TransactionTemplate/@Transactional bao ngoài.
+    // Không gọi lại public method qua self-invocation vì Spring proxy sẽ bị bỏ qua.
+    private InvHeader findByIdInternal(RequestContext context, Long id) {
         return repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
     }
@@ -594,6 +600,12 @@ public class InvHeaderService {
 
     @Transactional(readOnly = true)
     public InvHeaderDTO getById(RequestContext context, Long id) {
+        return getByIdInternal(context, id);
+    }
+
+    // Bản đọc nội bộ không khai báo transaction; transaction thuộc về method
+    // orchestration đang gọi, ví dụ finishRequestInTransaction.
+    private InvHeaderDTO getByIdInternal(RequestContext context, Long id) {
         return repo.getById(context.getCompanyId(), id)
                 .map(this::enrichWorkflowConfig)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeaderDTO.class, id));
@@ -813,7 +825,7 @@ public class InvHeaderService {
     }
 
     public InvHeader startRequest(RequestContext context, Long id) {
-        InvHeader snapshot = findById(context, id);
+        InvHeader snapshot = findByIdInternal(context, id);
         boolean wmsRequestGoodsIssue = isWmsRequestGI(snapshot);
         boolean transfer = isTransfer(snapshot);
         boolean localWmsGoodsIssue = Objects.equals(
@@ -983,7 +995,7 @@ public class InvHeaderService {
     }
 
     private InvHeader startRequestInTransaction(RequestContext context, Long id) {
-        InvHeader invHeader = findById(context, id);
+        InvHeader invHeader = findByIdInternal(context, id);
         validate(context, invHeader);
 
         if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
@@ -1097,7 +1109,7 @@ public class InvHeaderService {
         if (!Objects.equals(invHeader.getTransaction(), TransactionType.GR.getValue())) {
             return;
         }
-        InvHeaderDTO headerDTO = getById(context, invHeader.getId());
+        InvHeaderDTO headerDTO = getByIdInternal(context, invHeader.getId());
         List<InvTransactionDTO> transactions;
         try (Stream<InvTransactionDTO> stream = invTransactionRepo.getInvTransactionDTOsBy(
                 context.getCompanyId(), invHeader.getId(), true)) {
@@ -1155,6 +1167,13 @@ public class InvHeaderService {
                                 requestLineId
                         ))
                         .forEach(lockKeys::add);
+            }
+            if (snapshot.isReleasedTransfer()) {
+                lockKeys.addAll(getWmsTaskService()
+                        .buildTransferCancellationLockKeys(
+                                context,
+                                snapshot.getCode()
+                        ));
             }
         }
 
@@ -1251,12 +1270,34 @@ public class InvHeaderService {
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), entity.getId())
                 .toList();
 
-        if (isWmsRequestTransfer(entity)
-                && Set.of(
-                ApplicationConstants.STATUS_NEW,
-                ApplicationConstants.STATUS_PENDING
-        ).contains(prevStatus)) {
-            transferRequestExecutionService.cancelClaim(context, entity.getId());
+        if (isWmsRequestTransfer(entity)) {
+            if (entity.isPostedTransfer()) {
+                throw new BusinessException(
+                        ValidationCode.inv_header_not_pending
+                );
+            }
+            if (entity.isReleasedTransfer()) {
+                getWmsTaskService().cancelTransferForTrn(
+                        context,
+                        entity.getId(),
+                        entity.getCode()
+                );
+                transferRequestExecutionService.cancelClaim(
+                        context,
+                        entity.getId()
+                );
+                entity.markWmsTransferExecutionState(
+                        InvHeader.WMS_TRANSFER_CANCELLED
+                );
+            } else if (Set.of(
+                    ApplicationConstants.STATUS_NEW,
+                    ApplicationConstants.STATUS_PENDING
+            ).contains(prevStatus)) {
+                transferRequestExecutionService.cancelClaim(
+                        context,
+                        entity.getId()
+                );
+            }
         }
 
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
@@ -1316,7 +1357,6 @@ public class InvHeaderService {
         return !isCancelDocument;
     }
 
-    @Transactional
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
         if (request == null) {
             throw new BusinessException(ValidationCode.invalid_request);
@@ -1327,7 +1367,7 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.invalid_request);
         }
 
-        InvHeader snapshot = findById(context, id);
+        InvHeader snapshot = findByIdInternal(context, id);
         boolean goodsReceipt = Objects.equals(
                 snapshot.getTransaction(),
                 TransactionType.GR.getValue()
@@ -1519,10 +1559,10 @@ public class InvHeaderService {
     }
 
     private void finishRequestInTransaction(RequestContext context, Integer status, Long id) {
-        InvHeaderDTO headerDTO = getById(context, id);
+        InvHeaderDTO headerDTO = getByIdInternal(context, id);
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
-            InvHeader transfer = findById(context, id);
+            InvHeader transfer = findByIdInternal(context, id);
             if (requiresTransferTask(context, transfer)) {
                 releaseTransferForExecution(context, transfer);
                 return;
@@ -1531,7 +1571,9 @@ public class InvHeaderService {
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)
                 && TransactionType.GI.getValue().equals(headerDTO.getTransaction())
-                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)) {
+                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)
+                && !ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(headerDTO.getRequestSourceType())) {
             releaseGoodsIssueForPicking(context, id);
             return;
         }
@@ -1548,6 +1590,24 @@ public class InvHeaderService {
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             processSync(context, headerDTO, prevStatus);
+
+            boolean postedRequestGi = TransactionType.GI.getValue()
+                    .equals(headerDTO.getTransaction())
+                    && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                    .equals(headerDTO.getRequestSourceType())
+                    && getWmsGiExecutionPolicyService().requiresLocalPicking(
+                    context,
+                    headerDTO
+            );
+            if (postedRequestGi) {
+                InvHeader posted = findByIdInternal(context, id);
+                posted.markWmsGiExecutionState(InvHeader.WMS_GI_POSTED);
+                posted.setUpdateBy(context.getRequester());
+                posted.setModifiedDate(context.getRequestTime() != null
+                        ? context.getRequestTime()
+                        : Instant.now());
+                repo.save(posted);
+            }
         }
     }
 
@@ -1618,7 +1678,7 @@ public class InvHeaderService {
             RequestContext context,
             Long headerId
     ) {
-        InvHeader released = findById(context, headerId);
+        InvHeader released = findByIdInternal(context, headerId);
         try {
             getWmsTaskService().generateTransferTask(
                     context,
@@ -1643,7 +1703,7 @@ public class InvHeaderService {
             RequestContext context,
             Long id
     ) {
-        InvHeader snapshot = findById(context, id);
+        InvHeader snapshot = findByIdInternal(context, id);
         if (snapshot.isPostedTransfer()) {
             return true;
         }
@@ -1692,7 +1752,7 @@ public class InvHeaderService {
             RequestContext context,
             Long id
     ) {
-        InvHeader header = findById(context, id);
+        InvHeader header = findByIdInternal(context, id);
         if (header.isPostedTransfer()) {
             return true;
         }
@@ -1704,7 +1764,7 @@ public class InvHeaderService {
             return false;
         }
 
-        InvHeaderDTO headerDTO = getById(context, id);
+        InvHeaderDTO headerDTO = getByIdInternal(context, id);
         headerDTO.setStatus(ApplicationConstants.STATUS_APPROVED);
         processSync(
                 context,
@@ -1712,14 +1772,14 @@ public class InvHeaderService {
                 ApplicationConstants.STATUS_PENDING
         );
 
-        InvHeader posted = findById(context, id);
+        getWmsTaskService().markTransferPosted(context, id);
+        InvHeader posted = findByIdInternal(context, id);
         posted.markWmsTransferExecutionState(InvHeader.WMS_TRANSFER_POSTED);
         posted.setUpdateBy(context.getRequester());
         posted.setModifiedDate(context.getRequestTime() != null
                 ? context.getRequestTime()
                 : Instant.now());
         repo.save(posted);
-        transferRequestExecutionService.complete(context, id);
         return true;
     }
 
@@ -1751,7 +1811,7 @@ public class InvHeaderService {
      * được thực hiện sau, khi execution ledger xác nhận riêng GI đã được lấy đủ.
      */
     private void releaseGoodsIssueForPicking(RequestContext context, Long id) {
-        InvHeader header = findById(context, id);
+        InvHeader header = findByIdInternal(context, id);
         if (header.isReleasedGoodsIssue() || header.isPostedGoodsIssue()) {
             return;
         }
@@ -1790,7 +1850,7 @@ public class InvHeaderService {
     }
 
     private void createPickingAfterGiRelease(RequestContext context, Long headerId) {
-        InvHeader released = findById(context, headerId);
+        InvHeader released = findByIdInternal(context, headerId);
         try {
             getWmsTaskService().generatePickingTask(context, released.getCode());
             if (released.getData() != null
@@ -1818,7 +1878,7 @@ public class InvHeaderService {
      * Phương thức idempotent để execution cuối, retry API hoặc job có thể gọi lại an toàn.
      */
     public boolean postReleasedGoodsIssueIfReady(RequestContext context, Long id) {
-        InvHeader snapshot = findById(context, id);
+        InvHeader snapshot = findByIdInternal(context, id);
         if (snapshot.isPostedGoodsIssue()) {
             return true;
         }
@@ -1868,7 +1928,7 @@ public class InvHeaderService {
     }
 
     private boolean postReleasedGoodsIssueLocked(RequestContext context, Long id) {
-        InvHeader header = findById(context, id);
+        InvHeader header = findByIdInternal(context, id);
         if (header.isPostedGoodsIssue()) {
             return true;
         }
@@ -1877,11 +1937,11 @@ public class InvHeaderService {
             return false;
         }
 
-        InvHeaderDTO headerDTO = getById(context, id);
+        InvHeaderDTO headerDTO = getByIdInternal(context, id);
         headerDTO.setStatus(ApplicationConstants.STATUS_APPROVED);
         processSync(context, headerDTO, ApplicationConstants.STATUS_PENDING);
 
-        InvHeader posted = findById(context, id);
+        InvHeader posted = findByIdInternal(context, id);
         posted.markWmsGiExecutionState(InvHeader.WMS_GI_POSTED);
         posted.setUpdateBy(context.getRequester());
         posted.setModifiedDate(context.getRequestTime() != null
@@ -1932,6 +1992,18 @@ public class InvHeaderService {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
                 handler.approved(context, List.of(headerDTO));
             } else {
+                if (TransactionType.TRN.getValue().equals(transaction)) {
+                    InvHeader transferHeader = findByIdInternal(context, id);
+                    if (requiresTransferTask(context, transferHeader)
+                            && !getWmsTaskService().isTransferCompletedForTrn(
+                            context,
+                            code
+                    )) {
+                        throw new BusinessException(
+                                ValidationCode.inv_header_not_pending
+                        );
+                    }
+                }
                 if (TransactionType.GI.getValue().equals(transaction)) {
                     if (getWmsGiExecutionPolicyService().requiresLocalPicking(
                             context,
@@ -1971,7 +2043,9 @@ public class InvHeaderService {
             logSyncData.setMessageError(e.getMessage());
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
-            throw (RuntimeException) e;
+            throw e instanceof RuntimeException runtimeException
+                    ? runtimeException
+                    : new IllegalStateException(e);
         } finally {
             Instant end = Instant.now();
 
@@ -1987,7 +2061,8 @@ public class InvHeaderService {
             if (!hasError) {
                 logSyncData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
             }
-            // Luu du lieu
+            // Log được lưu bằng transaction độc lập để không bị rollback theo
+            // transaction cập nhật tồn/chứng từ khi quá trình đồng bộ thất bại.
             getLogSyncDataService().saveLog(logSyncData);
         }
     }

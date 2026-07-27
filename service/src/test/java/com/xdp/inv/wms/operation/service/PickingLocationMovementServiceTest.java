@@ -7,6 +7,7 @@ import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,9 @@ class PickingLocationMovementServiceTest {
     private WmsPickingExecutionCodeRepo executionCodeRepo;
 
     @Mock
+    private WmsPickingIssueLinkRepo issueLinkRepo;
+
+    @Mock
     private ItemLocationCalculationProcessor processor;
 
     private PickingLocationMovementService service;
@@ -48,6 +52,7 @@ class PickingLocationMovementServiceTest {
         service = new PickingLocationMovementService(
                 executionRepo,
                 executionCodeRepo,
+                issueLinkRepo,
                 processor
         );
         context = RequestContext.of(1L, "tester");

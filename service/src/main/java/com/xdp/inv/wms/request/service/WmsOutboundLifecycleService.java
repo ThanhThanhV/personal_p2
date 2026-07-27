@@ -201,8 +201,10 @@ public class WmsOutboundLifecycleService {
                         requestId,
                         Set.of(
                                 ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                                ApplicationConstants.WmsFulfillmentState.PICKING_PLANNED.name(),
                                 ApplicationConstants.WmsFulfillmentState.PICKING.name(),
-                                ApplicationConstants.WmsFulfillmentState.PICKED.name()
+                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
                         )
                 );
         if (active) {
@@ -240,21 +242,29 @@ public class WmsOutboundLifecycleService {
         List<WmsRequestFulfillment> effective = allFulfillments.stream()
                 .filter(this::isEffective)
                 .toList();
+        List<WmsRequestFulfillment> giFulfillments = effective.stream()
+                .filter(fulfillment -> ApplicationConstants.TransactionType.GI.getValue()
+                        .equals(fulfillment.getDocumentType()))
+                .toList();
+        List<WmsRequestFulfillment> pickingFulfillments = effective.stream()
+                .filter(fulfillment -> ApplicationConstants.WmsTaskType.PICKING.getCode()
+                        .equals(fulfillment.getDocumentType()))
+                .toList();
         BigDecimal requested = safe(line.getReqQuantity());
         BigDecimal claimed = sumFulfillments(
-                effective,
+                giFulfillments,
                 WmsRequestFulfillment::getClaimedQuantity
         );
         BigDecimal picked = sumFulfillments(
-                effective,
+                pickingFulfillments.isEmpty() ? giFulfillments : pickingFulfillments,
                 WmsRequestFulfillment::getPickedQuantity
         );
         BigDecimal issued = sumFulfillments(
-                effective,
+                giFulfillments,
                 WmsRequestFulfillment::getIssuedQuantity
         );
         BigDecimal variance = sumFulfillments(
-                effective,
+                giFulfillments,
                 WmsRequestFulfillment::getVarianceQuantity
         );
 

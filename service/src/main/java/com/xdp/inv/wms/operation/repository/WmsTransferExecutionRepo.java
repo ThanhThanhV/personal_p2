@@ -28,4 +28,9 @@ public interface WmsTransferExecutionRepo
             Long invHeaderId,
             Set<String> states
     );
+
+    Stream<WmsTransferExecution> streamAllByCompanyIdAndInvHeaderId(
+            Long companyId,
+            Long invHeaderId
+    );
 }

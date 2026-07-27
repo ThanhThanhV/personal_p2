@@ -16,6 +16,7 @@ import com.xdp.inv.wms.request.service.WmsRequestTransitionService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -214,7 +215,12 @@ public class WmsRequestController {
     }
 
     @PostMapping("/available-outbound/search")
-    @Operation(summary = "Search available outbound requests for GI screen")
+    @Deprecated(since = "2026.07", forRemoval = false)
+    @Operation(
+            summary = "[Deprecated] Search REQ-GI available for GI",
+            description = "Dùng POST /wms/request/goods-issue-sources/search thay thế.",
+            deprecated = true
+    )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchAvailableOutbound(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -236,9 +242,110 @@ public class WmsRequestController {
     }
 
     @GetMapping("/available-outbound/{id}/lines")
-    @Operation(summary = "Get request lines still available for GI claim")
+    @Deprecated(since = "2026.07", forRemoval = false)
+    @Operation(
+            summary = "[Deprecated] Get REQ-GI lines available for GI",
+            description = "Dùng GET /wms/request/goods-issue-sources/{id}/lines thay thế.",
+            deprecated = true
+    )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAvailableOutboundLines(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.getAvailableOutboundLines(
+                            RequestContext.of(cid, uid),
+                            id
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/picking-sources/search")
+    @Operation(
+            summary = "Tìm REQ-GI còn số lượng để lập Picking",
+            description = "Trả requestedQuantity, plannedQuantity, pickedQuantity và remainingToPlan."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchPickingSources(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody(required = false) WmsRequestSearch search,
+            Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.searchAvailablePickingRequests(
+                            RequestContext.of(cid, uid),
+                            search != null ? search : new WmsRequestSearch(),
+                            pageable
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/picking-sources/{id}/lines")
+    @Operation(
+            summary = "Lấy dòng REQ-GI còn số lượng để lập Picking",
+            description = "availableQuantity bằng remainingToPlan; backend đã trừ lượng của các Picking task còn hiệu lực."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getPickingSourceLines(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.getAvailablePickingRequestLines(
+                            RequestContext.of(cid, uid),
+                            id
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/goods-issue-sources/search")
+    @Operation(
+            summary = "Tìm REQ-GI đã Picking còn số lượng để lập GI",
+            description = "Chỉ trả lượng đã lấy nhưng chưa bị GI claim; availableQuantity bằng remainingToClaim."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchGoodsIssueSources(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody(required = false) WmsRequestSearch search,
+            Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.searchAvailableOutboundRequests(
+                            RequestContext.of(cid, uid),
+                            search != null ? search : new WmsRequestSearch(),
+                            pageable
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/goods-issue-sources/{id}/lines")
+    @Operation(
+            summary = "Lấy dòng REQ-GI đã Picking còn số lượng để lập GI",
+            description = "Trả planned/picked/claimed/issued và remainingToClaim để FE kiểm tra trước khi tạo GI."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getGoodsIssueSourceLines(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @PathVariable("id") Long id
@@ -555,10 +662,11 @@ public class WmsRequestController {
     public ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
             @Parameter(description = "Id of Request record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsRequestService.startRequest(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsRequestService.startRequest(RequestContext.of(cid, uid, locale), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -566,7 +674,7 @@ public class WmsRequestController {
 
     @PutMapping("/cancel-request")
     @Operation(summary = "Cancel workflow request for WMS planning request")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
+    @ActionMapping(action = {Permission.CANCEL, Permission.ADMIN})
     public ResponseEntity<?> cancelRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -591,7 +699,7 @@ public class WmsRequestController {
     ) {
         try {
             wmsRequestService.finishRequest(RequestContext.of(cid, uid), status, request);
-            return ResponseUtils.handlerSuccess("Workflow finished successfully");
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

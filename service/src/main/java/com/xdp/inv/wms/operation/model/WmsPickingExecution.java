@@ -56,11 +56,21 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long taskLineId;
 
-    @Column(nullable = false)
     Long invHeaderId;
 
-    @Column(nullable = false)
     Long invTransactionId;
+
+    /** Yêu cầu và allocation nguồn tồn tại trước GI trong outbound flow chuẩn. */
+    Long requestHeaderId;
+
+    Long requestLineId;
+
+    Long requestAllocationId;
+
+    /** Bucket tồn chính thức được giữ; tách khỏi sourceLocationId vật lý. */
+    Long inventoryStockId;
+
+    Long inventoryLocationId;
 
     @Column(nullable = false)
     Long itemId;
@@ -81,6 +91,10 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
 
     @Column(nullable = false, precision = 38, scale = 12)
     BigDecimal quantity;
+
+    @Column(nullable = false, precision = 38, scale = 12)
+    @Builder.Default
+    BigDecimal issuedQuantity = BigDecimal.ZERO;
 
     @Column(nullable = false, length = 20)
     String unit;
@@ -128,6 +142,57 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
                 .sourceLocationId(sourceLocationId)
                 .targetLocationId(targetLocationId)
                 .quantity(quantity)
+                .issuedQuantity(BigDecimal.ZERO)
+                .unit(line.getUnit())
+                .locationMode(locationMode)
+                .idempotencyKey(idempotencyKey)
+                .serialNumbers(joinCodes(serialNumbers))
+                .handlingUnitCodes(joinCodes(handlingUnitCodes))
+                .state(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .build();
+    }
+
+    /**
+     * Ghi execution lấy hàng từ REQ-GI trước khi tồn tại phiếu GI.
+     * inventoryStockId/inventoryLocationId là nguồn tồn chính thức; sourceLocationId
+     * là vị trí vật lý và hai khái niệm này tuyệt đối không được gán lẫn nhau.
+     */
+    public static WmsPickingExecution pickedFromRequest(
+            RequestContext context,
+            WmsTask task,
+            WmsTaskLine line,
+            Long lotId,
+            Long sourceLocationId,
+            Long targetLocationId,
+            BigDecimal quantity,
+            String locationMode,
+            String idempotencyKey,
+            List<String> serialNumbers,
+            List<String> handlingUnitCodes
+    ) {
+        return WmsPickingExecution.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .taskId(task.getId())
+                .taskLineId(line.getId())
+                .requestHeaderId(line.getRequestHeaderId())
+                .requestLineId(line.getRefId())
+                .requestAllocationId(line.getRequestAllocationId())
+                .inventoryStockId(line.getInventoryStockId())
+                .inventoryLocationId(line.getInventoryLocationId())
+                .itemId(line.getItemId())
+                .siteId(line.getSiteId())
+                .warehouseId(line.getWarehouseId())
+                .lotId(lotId)
+                .sourceLocationId(sourceLocationId)
+                .targetLocationId(targetLocationId)
+                .quantity(quantity)
+                .issuedQuantity(BigDecimal.ZERO)
                 .unit(line.getUnit())
                 .locationMode(locationMode)
                 .idempotencyKey(idempotencyKey)

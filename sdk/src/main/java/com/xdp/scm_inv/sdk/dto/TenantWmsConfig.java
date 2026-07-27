@@ -135,7 +135,7 @@ public class TenantWmsConfig {
                     Chế độ này không thay đổi nguyên tắc: Put-away cập nhật vị trí vật lý và không nhập
                     kho cấp warehouse lần thứ hai.
                     """,
-            allowableValues = {"AUTO_CREATE", "MANUAL"},
+            allowableValues = {"AUTO_CREATE", "MANUAL_CREATE"},
             defaultValue = "AUTO_CREATE",
             example = "AUTO_CREATE"
     )
@@ -152,9 +152,9 @@ public class TenantWmsConfig {
                     Dù chọn MANUAL, GI thuộc chính sách bắt buộc Picking không được ghi sổ hoàn tất nếu
                     chưa có/hoàn thành lượng Picking cần thiết.
                     """,
-            allowableValues = {"AUTO_CREATE", "MANUAL"},
+            allowableValues = {"AUTO_CREATE", "MANUAL_CREATE"},
             defaultValue = "AUTO_CREATE",
-            example = "MANUAL"
+            example = "MANUAL_CREATE"
     )
     String pickingCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode();
 
@@ -167,7 +167,7 @@ public class TenantWmsConfig {
                     MANUAL: TRN đã release xuất hiện để người dùng chủ động gọi API tạo task.
                     Dù ở chế độ nào, TRN WMS chỉ được post khi toàn bộ số lượng task đã thực hiện đủ.
                     """,
-            allowableValues = {"AUTO_CREATE", "MANUAL"},
+            allowableValues = {"AUTO_CREATE", "MANUAL_CREATE"},
             defaultValue = "AUTO_CREATE",
             example = "AUTO_CREATE"
     )

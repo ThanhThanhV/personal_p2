@@ -1702,6 +1702,7 @@ public class ApplicationConstants extends Constants {
         MANUAL("MANUAL"),
         GR("GR"),
         GI("GI"),
+        REQ_GI("REQ-GI"),
         TRN("TRN"),
         ADJ("ADJ");
 
@@ -1740,6 +1741,15 @@ public class ApplicationConstants extends Constants {
         CANCELLED("CANCELLED");
 
         private final String code;
+    }
+
+    /**
+     * Trạng thái ledger điều chuyển vật lý, tách khỏi trạng thái workflow của task.
+     */
+    public enum WmsTransferExecutionState {
+        COMPLETED,
+        POSTED,
+        CANCELLED
     }
 
     @Getter
@@ -1783,7 +1793,7 @@ public class ApplicationConstants extends Constants {
                     """
     )
     public enum PutAwayCreationMode {
-        MANUAL("MANUAL"),
+        MANUAL("MANUAL_CREATE"),
         AUTO_CREATE("AUTO_CREATE");
 
         private final String code;
@@ -1791,7 +1801,11 @@ public class ApplicationConstants extends Constants {
         public static PutAwayCreationMode fromCode(String code) {
             if (code == null || code.isBlank()) return AUTO_CREATE;
             for (PutAwayCreationMode mode : values()) {
-                if (mode.code.equalsIgnoreCase(code) || mode.name().equalsIgnoreCase(code)) return mode;
+                if (mode.code.equalsIgnoreCase(code)
+                        || mode.name().equalsIgnoreCase(code)
+                        || (mode == MANUAL && "MANUAL".equalsIgnoreCase(code))) {
+                    return mode;
+                }
             }
             return null;
         }
@@ -1902,9 +1916,11 @@ public class ApplicationConstants extends Constants {
     }
 
     public enum WmsFulfillmentState {
+        PICKING_PLANNED,
         CLAIMED,
         PICKING,
         PICKED,
+        PARTIALLY_ISSUED,
         ISSUED,
         TRANSFERRED,
         CANCELLED,
