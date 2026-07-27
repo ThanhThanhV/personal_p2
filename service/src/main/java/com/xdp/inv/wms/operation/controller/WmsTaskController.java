@@ -9,6 +9,8 @@ import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -229,13 +231,14 @@ public class WmsTaskController {
     @PutMapping("/start-request/{id}")
     @Operation(summary = "Start workflow request for WMS logistics execution task")
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> startTask(
+    public ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
             @Parameter(description = "Id of Task record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsTaskService.startRequest(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsTaskService.startRequest(RequestContext.of(cid, uid, locale), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -243,12 +246,12 @@ public class WmsTaskController {
 
     @PutMapping("/cancel-request")
     @Operation(summary = "Cancel workflow request for WMS logistics execution task")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
+    @ActionMapping(action = {Permission.CANCEL, Permission.ADMIN})
     public ResponseEntity<?> cancelRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Workflow status transition code") @RequestParam(value = "status", required = false) Integer status,
-            @Parameter(description = "Workflow status transition parameters") @RequestBody com.xdp.scm_inv.sdk.dto.request.WorkflowRequest request
+            @Parameter(description = "Workflow status transition parameters") @RequestBody WorkflowRequest request
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsTaskService.cancelRequest(RequestContext.of(cid, uid), status, request));
@@ -264,11 +267,11 @@ public class WmsTaskController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Workflow status transition code") @RequestParam(value = "status") Integer status,
-            @Parameter(description = "Workflow status transition parameters") @RequestBody com.xdp.scm_inv.sdk.dto.request.WorkflowRequest request
+            @Parameter(description = "Workflow status transition parameters") @RequestBody WorkflowRequest request
     ) {
         try {
             wmsTaskService.finishRequest(RequestContext.of(cid, uid), status, request);
-            return ResponseUtils.handlerSuccess("Workflow finished successfully");
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

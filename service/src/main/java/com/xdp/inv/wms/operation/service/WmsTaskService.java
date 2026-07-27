@@ -31,6 +31,7 @@ import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -321,7 +322,7 @@ public class WmsTaskService {
         return mapToDTO(context, startedTask, details);
     }
 
-    public WmsTaskDTO cancelRequest(RequestContext context, Integer status, com.xdp.scm_inv.sdk.dto.request.WorkflowRequest request) {
+    public WmsTaskDTO cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
         List<String> lockKeys = buildTaskAndSourceLockKeys(context, rootId);
         return redisLockService.executeMultiLock(
@@ -344,7 +345,7 @@ public class WmsTaskService {
         return mapToDTO(context, saved, details);
     }
 
-    public void finishRequest(RequestContext context, Integer status, com.xdp.scm_inv.sdk.dto.request.WorkflowRequest request) {
+    public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
         List<String> lockKeys = buildTaskAndSourceLockKeys(context, rootId);
         redisLockService.executeMultiLock(lockKeys,

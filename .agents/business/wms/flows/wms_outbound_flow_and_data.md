@@ -121,7 +121,8 @@ Không trừ on-hand tại bước reserve.
 Approve request:
 
 ```http
-POST /wms/request/17001/approve
+POST /wms/request/finish-request?status=1
+Body: {"requestedBy":"manager.01","rootId":17001,"state":"APPROVED"}
 ```
 
 ```text

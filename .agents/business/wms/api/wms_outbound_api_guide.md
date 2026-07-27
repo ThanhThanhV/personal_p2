@@ -116,11 +116,9 @@ line và cấu hình workflow.
 | Sửa riêng lines | `PUT /wms/request/{id}/lines` | Thêm/sửa, không xóa |
 | Xóa phiếu nháp | `DELETE /wms/request/{id}` | Xóa vật lý khi status NEW |
 | Gửi duyệt và giữ hàng | `PUT /wms/request/start-request/{id}` | NEW → PENDING, tạo reservation |
-| Duyệt | `POST /wms/request/{id}/approve` | PENDING → APPROVED, không giữ lần hai |
-| Từ chối | `POST /wms/request/{id}/reject` | Giải reservation và CANCELLED |
-| Close | `POST /wms/request/{id}/close` | Chỉ NEW/PENDING |
-| Workflow callback hủy | `PUT /wms/request/cancel-request?status=4` | Body `WorkflowRequest` |
-| Workflow callback hoàn tất | `POST /wms/request/finish-request?status=1` | Approve/reject |
+| Duyệt workflow | `POST /wms/request/finish-request?status=1` | Body `WorkflowRequest`; PENDING → APPROVED, không giữ lần hai |
+| Từ chối workflow | `POST /wms/request/finish-request?status=3` | Body `WorkflowRequest`; giải reservation và REJECTED |
+| Hủy yêu cầu duyệt | `PUT /wms/request/cancel-request?status=4` | Body `WorkflowRequest`; chỉ NEW/PENDING |
 | Export dataset | `POST /wms/request/export` | Body `WmsRequestSearch` |
 | Amendment | `POST /wms/request/{id}/amendments` | Sửa REQ-GI đã approved qua phiên bản |
 | Lịch sử amendment | `GET /wms/request/{id}/amendments` | Xem version/snapshot |
@@ -225,11 +223,9 @@ POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
 | Bắt đầu | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `PENDING/IN_PROGRESS` |
 | Execute | `POST /wms/task/{id}/execute` | Xác nhận quét/lấy |
 | Execute tương thích | `PUT /wms/task/{id}/execute` | Cùng handler với POST |
-| Approve | `POST /wms/task/{id}/approve` | Task phải COMPLETED |
-| Reject | `POST /wms/task/{id}/reject` | Task chưa COMPLETED |
-| Close | `POST /wms/task/{id}/close` | Hủy task chưa hoàn tất, chuyển `status/state=CANCELLED` |
-| Workflow callback hủy | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest` |
-| Workflow callback hoàn tất | `POST /wms/task/finish-request?status=1` | Approve/reject |
+| Duyệt workflow | `POST /wms/task/finish-request?status=1` | Body `WorkflowRequest`; task phải COMPLETED |
+| Từ chối workflow | `POST /wms/task/finish-request?status=3` | Body `WorkflowRequest`; task chưa COMPLETED |
+| Hủy yêu cầu duyệt | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest`; hủy task hợp lệ |
 | Export dataset | `POST /wms/task/export` | Body `WmsTaskSearch` |
 
 #### Thứ tự gọi API Outbound theo màn hình
@@ -243,7 +239,7 @@ sequenceDiagram
     R->>R: POST /wms/request/search
     R->>R: POST /wms/request
     R->>R: PUT /wms/request/start-request/{id}
-    R->>R: POST /wms/request/{id}/approve
+    R->>R: POST /wms/request/finish-request?status=1<br/>{rootId: id}
     G->>G: POST /wms/request/available-outbound/search
     G->>G: GET /wms/request/available-outbound/{id}/lines
     G->>G: POST /inv-header hoặc /inv-header/create
@@ -312,8 +308,8 @@ REQ-GI mô tả nhu cầu. Việc tạo nháp không giữ và không trừ tồ
 
 ```http
 PUT  /wms/request/start-request/{requestId}
-POST /wms/request/{requestId}/approve
-POST /wms/request/{requestId}/reject
+POST /wms/request/finish-request?status=1  body {rootId: requestId}
+POST /wms/request/finish-request?status=3  body {rootId: requestId}
 ```
 
 Khi gọi `start-request` thành công:
@@ -353,8 +349,8 @@ Nếu không đủ tồn, transaction gửi duyệt phải rollback toàn bộ; 
 | Lưu riêng lines | `PUT /wms/request/{id}/lines` | Thêm/sửa, không xóa |
 | Xóa vật lý | `DELETE /wms/request/{id}` | Chỉ status NEW |
 | Gửi duyệt và giữ hàng | `PUT /wms/request/start-request/{id}` | NEW → PENDING |
-| Approve/reject | `POST /wms/request/{id}/approve`, `POST /wms/request/{id}/reject` | Approve không giữ lần hai |
-| Close | `POST /wms/request/{id}/close` | Chỉ NEW/PENDING |
+| Duyệt/từ chối workflow | `POST /wms/request/finish-request?status=1|3` | ID nằm trong body `rootId`; approve không giữ lần hai |
+| Hủy yêu cầu duyệt | `PUT /wms/request/cancel-request?status=4` | Chỉ NEW/PENDING |
 | Đóng thiếu approved | `POST /wms/request/{id}/close-partial` | Luồng Phase 4 riêng |
 | Badge/export | `GET /wms/request/count-task`, `POST /wms/request/export` | Hỗ trợ danh sách |
 
@@ -621,7 +617,7 @@ Sau khi lấy đủ:
 | Assign | `PUT /wms/task/{id}/assign?operatorId=...` | Không execute |
 | Start | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `PENDING/IN_PROGRESS` |
 | Execute | `POST /wms/task/{id}/execute` hoặc `PUT /wms/task/{id}/execute` | Client mới nên dùng POST |
-| Approve/reject/close | `POST /wms/task/{id}/approve`, `POST /wms/task/{id}/reject`, `POST /wms/task/{id}/close` | Theo state |
+| Duyệt/từ chối workflow | `POST /wms/task/finish-request?status=1|3` | Body `WorkflowRequest`, theo state |
 | Badge/export | `GET /wms/task/count-task`, `POST /wms/task/export` | Hỗ trợ danh sách |
 
 Không DELETE task picking đã execute để “làm lại”. DELETE chỉ dành cho task nháp; dữ liệu execution và vị trí cần luồng hoàn tác nghiệp vụ riêng.

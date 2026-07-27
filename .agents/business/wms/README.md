@@ -1,6 +1,6 @@
 # Bộ tài liệu vận hành kho WMS
 
-> Phiên bản tài liệu: 2026-07-26
+> Phiên bản tài liệu: 2026-07-27
 > Phạm vi hiện tại: nhập kho, cất hàng, yêu cầu xuất kho, giữ hàng, lấy hàng và xuất kho.  
 > Điều chuyển đang ở giai đoạn phân tích/thiết kế; kiểm kê chưa thuộc phạm vi triển khai.
 
@@ -13,6 +13,7 @@
 | Dev/Tester cần hiểu dữ liệu | [Luồng dữ liệu Inbound](flows/wms_inbound_flow_and_data.md), [Luồng dữ liệu Outbound](flows/wms_outbound_flow_and_data.md) | Theo một ví dụ xuyên suốt và xem bản ghi thay đổi tại từng bảng |
 | Tester | [Kịch bản kiểm thử](testing/wms_test_scenarios.md) | Kiểm tra luồng đúng, luồng lỗi, số lượng và xử lý đồng thời |
 | Dev tích hợp | [Danh mục API](api/wms_api_catalog.md) | Tra đủ 52 endpoint WMS, CRUD, payload, trạng thái và tác động dữ liệu |
+| Dev cấu hình workflow | [Chuẩn API phê duyệt WMS](api/wms_workflow_api_standard.md) | Cấu hình gửi duyệt, hủy yêu cầu duyệt và callback hoàn thành giống InvHeader |
 | DevOps/Release | [Bàn giao triển khai](deployment/wms_deployment_handover.md) | Cấu hình Layer 2, migration, Redis và smoke test |
 | BA/Dev nghiên cứu điều chuyển | [TRN hiện tại và phương án WMS](flows/wms_transfer_current_and_proposed.md) | Hiểu flow TRN, lô/giá/tồn, khoảng trống hiện tại và bốn phase đề xuất |
 
@@ -25,6 +26,7 @@ wms/
 │   └── wms_master_specification.md
 ├── api/
 │   ├── wms_api_catalog.md
+│   ├── wms_workflow_api_standard.md
 │   ├── wms_inbound_api_guide.md
 │   └── wms_outbound_api_guide.md
 ├── flows/

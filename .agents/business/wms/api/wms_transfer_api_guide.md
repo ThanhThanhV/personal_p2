@@ -72,11 +72,9 @@ ID/code nguồn, đích, lot, location và workflow config.
 | Sửa riêng lines | `PUT /wms/request/{id}/lines` | Thêm/sửa, không xóa |
 | Xóa phiếu nháp | `DELETE /wms/request/{id}` | Chỉ bản nháp đủ điều kiện |
 | Gửi duyệt | `PUT /wms/request/start-request/{id}` | Tạo hold `REQ_TRN` |
-| Duyệt | `POST /wms/request/{id}/approve` | Approved/IN_PROGRESS |
-| Từ chối | `POST /wms/request/{id}/reject` | Giải hold và cancel |
-| Đóng | `POST /wms/request/{id}/close` | Đóng phiếu chưa thực hiện |
-| Callback hủy | `PUT /wms/request/cancel-request?status=4` | Body `WorkflowRequest` |
-| Callback hoàn tất | `POST /wms/request/finish-request?status=1` | Approve/reject |
+| Duyệt workflow | `POST /wms/request/finish-request?status=1` | Body `WorkflowRequest`; APPROVED/IN_PROGRESS |
+| Từ chối workflow | `POST /wms/request/finish-request?status=3` | Body `WorkflowRequest`; giải hold và reject |
+| Hủy yêu cầu duyệt | `PUT /wms/request/cancel-request?status=4` | Body `WorkflowRequest`; đóng phiếu chưa thực hiện |
 | Export | `POST /wms/request/export` | Body `WmsRequestSearch` |
 
 Payload danh sách:
@@ -223,9 +221,9 @@ Sau approve workflow, TRN WMS có `status=APPROVED` và
 | Lines | `GET /wms/task/{id}/lines` | Nguồn và đích đầy đủ ID/code |
 | Gán nhân viên | `PUT /wms/task/{id}/assign?operatorId=...` | Gán người thực hiện |
 | Gửi workflow | `PUT /wms/task/start-request/{id}` | NEW → PENDING |
-| Approve | `POST /wms/task/{id}/approve` | Cho phép execute |
-| Reject/close | `POST /wms/task/{id}/reject`, `/close` | Chỉ khi chưa có execution |
-| Callback workflow | `PUT /wms/task/cancel-request`, `POST /wms/task/finish-request` | Workflow engine |
+| Duyệt workflow | `POST /wms/task/finish-request?status=1` | Body `WorkflowRequest`; cho phép execute |
+| Từ chối workflow | `POST /wms/task/finish-request?status=3` | Chỉ khi chưa có execution |
+| Hủy yêu cầu duyệt | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest` |
 | Execute | `POST` hoặc `PUT /wms/task/{id}/execute` | Partial/full, idempotent |
 | Reconcile posting | `POST /wms/task/reconcile-transfer/{trnCode}` | Retry sau lỗi posting |
 | Export | `POST /wms/task/export` | Body `WmsTaskSearch` |

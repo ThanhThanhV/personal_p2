@@ -99,7 +99,8 @@ Chưa thay đổi tồn hoặc reservation.
 
 ```http
 PUT  /wms/request/start-request/20001
-POST /wms/request/20001/approve
+POST /wms/request/finish-request?status=1
+Body: {"requestedBy":"manager.01","rootId":20001,"state":"APPROVED"}
 ```
 
 Sau `start-request`:

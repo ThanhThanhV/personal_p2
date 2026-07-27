@@ -16,6 +16,7 @@ import com.xdp.inv.wms.request.service.WmsRequestTransitionService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -555,10 +556,11 @@ public class WmsRequestController {
     public ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
             @Parameter(description = "Id of Request record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsRequestService.startRequest(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsRequestService.startRequest(RequestContext.of(cid, uid, locale), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -566,7 +568,7 @@ public class WmsRequestController {
 
     @PutMapping("/cancel-request")
     @Operation(summary = "Cancel workflow request for WMS planning request")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
+    @ActionMapping(action = {Permission.CANCEL, Permission.ADMIN})
     public ResponseEntity<?> cancelRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -591,7 +593,7 @@ public class WmsRequestController {
     ) {
         try {
             wmsRequestService.finishRequest(RequestContext.of(cid, uid), status, request);
-            return ResponseUtils.handlerSuccess("Workflow finished successfully");
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
