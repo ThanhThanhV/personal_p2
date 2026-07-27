@@ -35,7 +35,7 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
     );
 
     @Query("SELECT r FROM WmsRequestHeader r WHERE r.companyId = :cid AND r.id IN :ids ORDER BY r.id")
-    List<WmsRequestHeader> findAllByCompanyIdAndIdInForUpdate(
+    Stream<WmsRequestHeader> streamAllByCompanyIdAndIdInOrderById(
             @Param("cid") Long cid, @Param("ids") Collection<Long> ids);
 
     @Query(value = """

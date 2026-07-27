@@ -13,11 +13,13 @@ import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -44,6 +46,7 @@ public class WmsOutboundLifecycleService {
     private final ItemWarehouseAllocationRepo allocationRepo;
     private final WmsRequestAllocationService allocationService;
     private final WmsConfigService configService;
+    private final WmsEnrichmentService enrichmentService;
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
 
@@ -60,13 +63,6 @@ public class WmsOutboundLifecycleService {
                             .wms_outbound_validate_required_reason
             );
         }
-        if (!configService.getWmsConfig(context).isAllowPartialRequestClose()) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode
-                            .wms_outbound_validate_partial_close_disabled
-            );
-        }
-
         return redisLockService.executeMultiLock(
                 buildCloseLockKeys(context, requestId),
                 () -> transactionTemplate.execute(status ->
@@ -77,6 +73,7 @@ public class WmsOutboundLifecycleService {
         );
     }
 
+    @Transactional(readOnly = true)
     public WmsOutboundSummaryDTO getSummary(
             RequestContext context,
             Long requestId
@@ -130,6 +127,8 @@ public class WmsOutboundLifecycleService {
                 ))
                 .toList();
 
+        enrichmentService.enrichMasterDataCodes(context, lineSummaries);
+
         return WmsOutboundSummaryDTO.builder()
                 .requestId(header.getId())
                 .requestCode(header.getCode())
@@ -176,6 +175,20 @@ public class WmsOutboundLifecycleService {
             WmsOutboundCloseRequest request
     ) {
         WmsRequestHeader header = findOutboundRequest(context, requestId);
+        com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = header.getWmsConfigData() != null
+                && header.getWmsConfigData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? configService.getWmsConfig(
+                        context,
+                        header.getWmsConfigData(),
+                        header.getExpectedDate()
+                )
+                : configService.getWmsConfig(context);
+        if (!config.isAllowPartialRequestClose()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode
+                            .wms_outbound_validate_partial_close_disabled
+            );
+        }
         if (!Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
                 || !ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
                 .equals(header.getState())) {

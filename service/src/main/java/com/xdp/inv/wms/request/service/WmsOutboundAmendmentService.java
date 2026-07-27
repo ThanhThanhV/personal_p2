@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.request.service;
 
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.inv.wms.request.dto.WmsOutboundAmendmentDTO;
 import com.xdp.inv.wms.request.dto.WmsOutboundAmendmentRequest;
 import com.xdp.inv.wms.request.dto.WmsOutboundDecisionRequest;
@@ -19,6 +20,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -46,6 +48,7 @@ public class WmsOutboundAmendmentService {
     private final WmsOutboundAmendmentRepo amendmentRepo;
     private final WmsOutboundAmendmentLineRepo amendmentLineRepo;
     private final WmsRequestAllocationService allocationService;
+    private final WmsEnrichmentService enrichmentService;
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
 
@@ -56,7 +59,7 @@ public class WmsOutboundAmendmentService {
     ) {
         validatePayload(request);
 
-        return redisLockService.executeMultiLock(
+        WmsOutboundAmendmentDTO result = redisLockService.executeMultiLock(
                 buildMutationLockKeys(context, requestId, request.getLines()),
                 () -> transactionTemplate.execute(status ->
                         createLocked(context, requestId, request)
@@ -64,6 +67,8 @@ public class WmsOutboundAmendmentService {
                 2,
                 100L
         );
+        enrichmentService.enrichMasterDataCodes(context, result.getLines());
+        return result;
     }
 
     public WmsOutboundAmendmentDTO decide(
@@ -84,7 +89,7 @@ public class WmsOutboundAmendmentService {
                 amendmentId
         );
 
-        return redisLockService.executeMultiLock(
+        WmsOutboundAmendmentDTO result = redisLockService.executeMultiLock(
                 buildDecisionLockKeys(context, amendment, amendmentLines),
                 () -> transactionTemplate.execute(status ->
                         decideLocked(context, amendmentId, request)
@@ -92,8 +97,11 @@ public class WmsOutboundAmendmentService {
                 2,
                 100L
         );
+        enrichmentService.enrichMasterDataCodes(context, result.getLines());
+        return result;
     }
 
+    @Transactional(readOnly = true)
     public List<WmsOutboundAmendmentDTO> list(
             RequestContext context,
             Long requestId
@@ -115,20 +123,24 @@ public class WmsOutboundAmendmentService {
         try (Stream<WmsOutboundAmendmentLine> stream = amendmentIds.isEmpty()
                 ? Stream.empty()
                 : amendmentLineRepo.streamAllByCompanyIdAndAmendmentIdIn(
-                        context.getCompanyId(),
-                        amendmentIds
-                )) {
+                        context.getCompanyId(), amendmentIds)) {
             linesByAmendment = stream.collect(Collectors.groupingBy(
                     WmsOutboundAmendmentLine::getAmendmentId
             ));
         }
 
-        return amendments.stream()
+        List<WmsOutboundAmendmentDTO> result = amendments.stream()
                 .map(amendment -> WmsOutboundAmendmentDTO.from(
                         amendment,
                         linesByAmendment.getOrDefault(amendment.getId(), List.of())
                 ))
                 .toList();
+
+        enrichmentService.enrichMasterDataCodes(
+                context,
+                result.stream().flatMap(value -> value.getLines().stream()).toList()
+        );
+        return result;
     }
 
     private WmsOutboundAmendmentDTO createLocked(

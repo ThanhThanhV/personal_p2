@@ -6,6 +6,8 @@ import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import org.junit.jupiter.api.Test;
 
@@ -50,6 +52,8 @@ class WmsTaskLineDescriptionTest {
         );
         WmsTaskLineDTO response = line.toDTO(
                 ItemDTO.builder().id(50L).code("ITEM-001").build(),
+                SiteDTO.builder().id(10L).code("SITE-HCM").build(),
+                WarehouseDTO.builder().id(20L).code("WH-HCM").build(),
                 lot,
                 WarehouseLocationDTO.builder().id(70L).code("A-01").build(),
                 WarehouseLocationDTO.builder().id(80L).code("STAGING-01").build()
@@ -58,6 +62,8 @@ class WmsTaskLineDescriptionTest {
         assertEquals(30L, response.getRefLineId());
         assertEquals(40L, response.getRefId());
         assertEquals(50L, response.getItemId());
+        assertEquals("SITE-HCM", response.getSiteCode());
+        assertEquals("WH-HCM", response.getWarehouseCode());
         assertEquals(60L, response.getLotId());
         assertEquals(70L, response.getFromLocationId());
         assertEquals(80L, response.getToLocationId());

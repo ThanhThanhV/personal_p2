@@ -11,6 +11,7 @@ import com.xdp.inv.wms.request.repository.custom.WmsRequestLineCustomRepo;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsEnrichmentService;
+import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
@@ -64,6 +65,7 @@ public class WmsRequestService {
     private final TransactionTemplate transactionTemplate;
     private final WmsConfigService wmsConfigService;
     private final WmsEnrichmentService wmsEnrichmentService;
+    private final WmsGiExecutionPolicyService giExecutionPolicyService;
     private final SupportService supportService;
 
     private final WmsRequestHeaderRepo requestHeaderRepo;
@@ -123,6 +125,40 @@ public class WmsRequestService {
     private void createOrUpdateRequestPlanning(RequestContext context, InvHeaderDTO headerDTO, List<InvTransactionDTO> transactions) throws SQLException {
         if (CollectionUtils.isEmpty(transactions)) return;
 
+        boolean goodsIssue = ApplicationConstants.TransactionType.GI.getValue()
+                .equalsIgnoreCase(headerDTO.getTransaction());
+
+        /*
+         * syncAuto của GI là kết quả xuất kho đã được handler sync_calculation ghi sổ.
+         * Không tạo REQ-GI sau khi tồn đã giảm vì sẽ sinh kế hoạch mồ côi và giữ hàng lần nữa.
+         */
+        if (goodsIssue && Boolean.TRUE.equals(headerDTO.getSyncAuto())) {
+            log.info(
+                    "Skip WMS request planning for posted GI {}, transType={}",
+                    headerDTO.getCode(),
+                    headerDTO.getTransType()
+            );
+            return;
+        }
+
+        /*
+         * Chỉ lập REQ-GI tự động khi bên gửi giao việc thực thi cho WMS nội bộ.
+         * GI tích hợp DIRECT/EXTERNAL_WMS không được sinh request và reservation mồ côi.
+         */
+        WmsGiExecutionPolicyService.ExecutionMode executionMode = goodsIssue
+                ? giExecutionPolicyService.resolve(headerDTO)
+                : null;
+
+        if (goodsIssue
+                && executionMode != WmsGiExecutionPolicyService.ExecutionMode.LOCAL_WMS) {
+            log.info(
+                    "Skip local WMS planning for GI {}, executionMode={}",
+                    headerDTO.getCode(),
+                    executionMode
+            );
+            return;
+        }
+
         String refCode = headerDTO.getRefCode();
         if (refCode == null) {
             log.warn("WMS Planning Request requires refCode from incoming sync header.");
@@ -133,9 +169,13 @@ public class WmsRequestService {
         String reqType = ApplicationConstants.WmsRequestType.REQ_GR.getCode();
         if (Set.of(
                 ApplicationConstants.TransactionType.GI_SO.getValue(),
-                ApplicationConstants.TransactionType.SI.getValue()
+                ApplicationConstants.TransactionType.SI.getValue(),
+                ApplicationConstants.TransactionType.GI_RET.getValue()
         ).contains(headerDTO.getTransType())) {
-            refType = ApplicationConstants.WmsRefType.SO.getCode();
+            refType = ApplicationConstants.TransactionType.GI_RET.getValue()
+                    .equals(headerDTO.getTransType())
+                    ? ApplicationConstants.WmsRefType.PO.getCode()
+                    : ApplicationConstants.WmsRefType.SO.getCode();
             reqType = ApplicationConstants.WmsRequestType.REQ_GI.getCode();
         } else if (ApplicationConstants.TransactionType.TRN.name().equalsIgnoreCase(headerDTO.getTransaction())
                 || (headerDTO.getTransType() != null && headerDTO.getTransType().toUpperCase().contains("TRN"))) {
@@ -334,10 +374,24 @@ public class WmsRequestService {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
-        // Only allow editing in NEW / PENDING state
-        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
+        // Chỉ cho phép sửa bản nháp. PENDING đã tạo workflow và ghi nhận tham chiếu nguồn.
+        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
+
+        Instant configEffectiveAt = header.getExpectedDate() != null
+                ? header.getExpectedDate()
+                : (context.getRequestTime() != null ? context.getRequestTime() : Instant.now());
+        Map<String, Object> configData = wmsConfigService.snapshot(
+                context,
+                header.getWmsConfigData(),
+                configEffectiveAt
+        );
+        header.setWmsConfigData(configData);
+        header.setWmsConfigVersion(Objects.toString(
+                configData.get(WmsConfigService.SNAPSHOT_VERSION_KEY),
+                null
+        ));
 
         if (headerDTO == null || ApplicationConstants.WmsRequestType.fromCode(headerDTO.getType()) == null) {
             throw new BusinessException(
@@ -345,6 +399,11 @@ public class WmsRequestService {
                             ? ApplicationConstants.ValidationCode.wms_request_validate_not_blank_header
                             : ApplicationConstants.ValidationCode.wms_request_validate_invalid_type,
                     headerDTO != null ? headerDTO.getType() : null);
+        }
+        if (!header.getType().equalsIgnoreCase(headerDTO.getType())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_invalid_type,
+                    headerDTO.getType());
         }
         normalizeInboundMode(headerDTO, lineDTOs);
 
@@ -439,19 +498,23 @@ public class WmsRequestService {
         log.info("Deleted WMS Planning Request: {}", header.getCode());
     }
 
+    @Transactional(readOnly = true)
     public WmsRequest getRequestDetail(RequestContext context, Long id, Boolean pendingOnly) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
-        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(
+                context.getCompanyId(), header.getCode());
         if (Boolean.TRUE.equals(pendingOnly)) {
             lines = lines.stream()
-                    .filter(line -> line.getExecutedQuantity() == null || line.getReqQuantity().compareTo(line.getExecutedQuantity()) > 0)
+                    .filter(line -> line.getExecutedQuantity() == null
+                            || line.getReqQuantity().compareTo(line.getExecutedQuantity()) > 0)
                     .collect(Collectors.toList());
         }
         return buildDetailDTO(context, header, lines);
     }
 
+    @Transactional(readOnly = true)
     public WmsRequestHeaderDTO getRequestHeader(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(
@@ -459,18 +522,22 @@ public class WmsRequestService {
         return mapHeaderToDTO(context, header);
     }
 
+    @Transactional(readOnly = true)
     public List<WmsRequestLineDTO> getRequestLines(RequestContext context, Long id, Boolean pendingOnly) {
         return getRequestDetail(context, id, pendingOnly).getLines();
     }
 
+    @Transactional(readOnly = true)
     public WmsRequest getRequestDetailByCode(RequestContext context, String code, Boolean pendingOnly) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), code)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, code));
 
-        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(
+                context.getCompanyId(), header.getCode());
         if (Boolean.TRUE.equals(pendingOnly)) {
             lines = lines.stream()
-                    .filter(line -> line.getExecutedQuantity() == null || line.getReqQuantity().compareTo(line.getExecutedQuantity()) > 0)
+                    .filter(line -> line.getExecutedQuantity() == null
+                            || line.getReqQuantity().compareTo(line.getExecutedQuantity()) > 0)
                     .collect(Collectors.toList());
         }
         return buildDetailDTO(context, header, lines);
@@ -499,6 +566,7 @@ public class WmsRequestService {
         return page.map(WmsRequestHeaderProjection::toDTO);
     }
 
+    @Transactional(readOnly = true)
     public TaskCountResponse countTaskSummary(RequestContext context, String type) {
         Set<String> types = StringUtils.isNotEmpty(type) ? Set.of(type.trim()) : Set.of("#");
         return requestHeaderRepo.countTaskSummary(context.getCompanyId(), context.getRequester(), types);
@@ -558,21 +626,6 @@ public class WmsRequestService {
         return WmsRequest.of(headerDTO, lineDTOs);
     }
 
-    private WmsRequestHeaderDTO mapHeaderToDTO(RequestContext context, WmsRequestHeader entity) {
-        String cateRequestCode = null;
-        if (entity.getCateRequestId() != null) {
-            CategoryDTO category = categoryClient.getById(RequestContext.of(entity.getCompanyId(), "system"), entity.getCateRequestId()).orElse(null);
-            if (category != null) {
-                cateRequestCode = category.getCode();
-            }
-        }
-        return mapHeaderToDTO(entity, cateRequestCode);
-    }
-
-    private WmsRequestHeaderDTO mapHeaderToDTO(WmsRequestHeader entity, String cateRequestCode) {
-        return entity.toDTO(cateRequestCode);
-    }
-
     private WmsRequestLineDTO mapLineToDTOWithBatchMaps(
             WmsRequestLine entity,
             int lineNo,
@@ -616,6 +669,21 @@ public class WmsRequestService {
         );
     }
 
+    private WmsRequestHeaderDTO mapHeaderToDTO(RequestContext context, WmsRequestHeader entity) {
+        String cateRequestCode = null;
+        if (entity.getCateRequestId() != null) {
+            CategoryDTO category = categoryClient.getById(RequestContext.of(entity.getCompanyId(), "system"), entity.getCateRequestId()).orElse(null);
+            if (category != null) {
+                cateRequestCode = category.getCode();
+            }
+        }
+        return mapHeaderToDTO(entity, cateRequestCode);
+    }
+
+    private WmsRequestHeaderDTO mapHeaderToDTO(WmsRequestHeader entity, String cateRequestCode) {
+        return entity.toDTO(cateRequestCode);
+    }
+
     public Map<Long, List<InfoMessageDTO>> updateRequestLinesOnly(RequestContext context, Long id, List<WmsRequestLineDTO> lineDTOs) {
         String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);
         return redisLockService.execute(lockKey,
@@ -626,8 +694,8 @@ public class WmsRequestService {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
 
-        // Only allow editing in NEW / PENDING state
-        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus()) && !ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
+        // Không sửa dòng sau khi yêu cầu đã bắt đầu workflow.
+        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
@@ -658,6 +726,7 @@ public class WmsRequestService {
         WmsRequestProcessSaveHandler processSaveHandler = getProcessSaveHandler(header.getType());
         if (processSaveHandler != null) {
             WmsRequestHeaderDTO headerDTO = mapHeaderToDTO(context, header);
+            normalizeInboundMode(headerDTO, lineDTOs);
             Map<Long, List<InfoMessageDTO>> valMsgs = processSaveHandler.validate(context, headerDTO, lineDTOs, true);
             if (ObjectUtils.isNotEmpty(valMsgs)) {
                 infoMessages.putAll(valMsgs);
@@ -807,6 +876,7 @@ public class WmsRequestService {
         }
     }
 
+    @Transactional(readOnly = true)
     public Page<WmsRequestHeaderRefDTO> searchAvailableInboundRequests(
             RequestContext context, WmsRequestSearch search, Pageable pageable) {
         WmsRequestSearch criteria = search != null ? search : new WmsRequestSearch();
@@ -856,6 +926,7 @@ public class WmsRequestService {
         return new PageImpl<>(result, pageable, page.getTotalElements());
     }
 
+    @Transactional(readOnly = true)
     public List<WmsRequestLineRefDTO> getAvailableInboundLines(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(
@@ -908,6 +979,7 @@ public class WmsRequestService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public Page<WmsRequestHeaderRefDTO> searchAvailableOutboundRequests(
             RequestContext context,
             WmsRequestSearch search,
@@ -970,6 +1042,7 @@ public class WmsRequestService {
         return new PageImpl<>(result, pageable, page.getTotalElements());
     }
 
+    @Transactional(readOnly = true)
     public List<WmsRequestLineRefDTO> getAvailableOutboundLines(
             RequestContext context,
             Long requestId
@@ -1037,24 +1110,27 @@ public class WmsRequestService {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), requestCode)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, requestCode));
 
-        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
+        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(
+                context.getCompanyId(), header.getCode());
 
         if (Boolean.TRUE.equals(pendingOnly)) {
             lines = lines.stream()
-                    .filter(line -> line.getExecutedQuantity() == null || line.getReqQuantity().compareTo(line.getExecutedQuantity()) > 0)
+                    .filter(line -> line.getExecutedQuantity() == null
+                            || line.getReqQuantity().compareTo(line.getExecutedQuantity()) > 0)
                     .toList();
         }
 
         Set<Long> refItemIds = lines.stream().map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> refWhIds = lines.stream().flatMap(l -> Stream.of(l.getWarehouseId(), l.getToWarehouseId())).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> refLocIds = lines.stream().flatMap(l -> Stream.of(l.getLocationId(), l.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> refSiteIds = lines.stream().map(WmsRequestLine::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> refWhIds = lines.stream().flatMap(line -> Stream.of(line.getWarehouseId(), line.getToWarehouseId())).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> refLocIds = lines.stream().flatMap(line -> Stream.of(line.getLocationId(), line.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> refLotIds = lines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
 
         Map<Long, ItemDTO> refItemMap = refItemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, refItemIds);
+        Map<Long, SiteDTO> refSiteMap = refSiteIds.isEmpty() ? Map.of() : siteClient.getMapByID(context, refSiteIds);
         Map<Long, WarehouseDTO> refWhMap = refWhIds.isEmpty() ? Map.of() : warehouseClient.getMapByID(context, refWhIds);
         Map<Long, WarehouseLocationDTO> refLocMap = refLocIds.isEmpty() ? Map.of() : warehouseLocationClient.getMapByID(context, refLocIds);
         Map<Long, LotMaster> refLotMap = getLotMap(header.getCompanyId(), refLotIds);
-
         List<WmsRequestLineRefDTO> refDTOs = new ArrayList<>();
 
         if (ApplicationConstants.WmsRequestType.REQ_TRN.getCode().equalsIgnoreCase(header.getType())) {
@@ -1101,20 +1177,24 @@ public class WmsRequestService {
                     refDTOs.add(dto);
                 }
             }
+
         } else {
             for (WmsRequestLine line : lines) {
                 ItemDTO item = line.getItemId() != null ? refItemMap.get(line.getItemId()) : null;
-                WarehouseDTO wh = line.getWarehouseId() != null ? refWhMap.get(line.getWarehouseId()) : null;
-                WarehouseLocationDTO loc = line.getLocationId() != null ? refLocMap.get(line.getLocationId()) : null;
+                SiteDTO site = line.getSiteId() != null ? refSiteMap.get(line.getSiteId()) : null;
+                WarehouseDTO warehouse = line.getWarehouseId() != null ? refWhMap.get(line.getWarehouseId()) : null;
+                WarehouseLocationDTO location = line.getLocationId() != null ? refLocMap.get(line.getLocationId()) : null;
                 LotMaster lot = line.getLotId() != null ? refLotMap.get(line.getLotId()) : null;
 
-                WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.from(
-                        line, null, item,
-                        wh, loc, lot,
-                        null, null, null,
+                refDTOs.add(WmsRequestLineRefDTO.fromSource(
+                        line,
+                        item,
+                        site != null ? site.getCode() : null,
+                        warehouse,
+                        location,
+                        lot,
                         getAvailableQuantity(line).doubleValue()
-                );
-                refDTOs.add(dto);
+                ));
             }
         }
 
@@ -1381,15 +1461,37 @@ public class WmsRequestService {
             if (header != null) header.setMode(null);
             return;
         }
-        boolean hasPoReference = !CollectionUtils.isEmpty(lines) && lines.stream()
-                .anyMatch(line -> line != null
-                        && ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(line.getRefType()));
+
         ApplicationConstants.WmsRequestMode mode = ApplicationConstants.WmsRequestMode.fromCode(header.getMode());
-        if (mode == null
-                || (mode == ApplicationConstants.WmsRequestMode.DIRECT && hasPoReference)
-                || (mode == ApplicationConstants.WmsRequestMode.PO && !hasPoReference)) {
+        if (mode == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_mode, header.getMode());
         }
+
+        List<WmsRequestLineDTO> safeLines = CollectionUtils.isEmpty(lines) ? List.of() : lines;
+        if (mode == ApplicationConstants.WmsRequestMode.PO) {
+            boolean invalidPoLine = safeLines.isEmpty() || safeLines.stream().anyMatch(line ->
+                    line == null
+                            || !ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(line.getRefType())
+                            || line.getRefId() == null
+                            || StringUtils.isBlank(line.getRefHeaderCode()));
+            if (invalidPoLine) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_invalid_mode,
+                        header.getMode());
+            }
+        } else {
+            boolean containsSourceReference = safeLines.stream().anyMatch(line ->
+                    line != null
+                            && (ApplicationConstants.WmsRefType.PO.getCode().equalsIgnoreCase(line.getRefType())
+                            || line.getRefId() != null
+                            || !StringUtils.isBlank(line.getRefHeaderCode())));
+            if (containsSourceReference) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_invalid_mode,
+                        header.getMode());
+            }
+        }
+
         header.setMode(mode.getCode());
     }
 

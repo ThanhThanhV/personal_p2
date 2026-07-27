@@ -3,6 +3,7 @@ package com.xdp.inv.wms.request.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.wms.request.dto.WmsRequestHeaderDTO;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -12,6 +13,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.time.Instant;
+import java.util.Map;
 
 /**
  * Entity đại diện cho Header của Yêu cầu Kho WMS (Layer 3 - Request Planning Layer).
@@ -75,6 +77,13 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     String closedBy;
 
     Instant closedAt;
+
+    @Column(name = "wms_config_version", length = 100)
+    String wmsConfigVersion;
+
+    @Column(name = "wms_config_data", columnDefinition = "TEXT")
+    @Convert(converter = HashMapConverter.class)
+    Map<String, Object> wmsConfigData;
 
     Long requesterId;
 
@@ -194,6 +203,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .closeReason(this.getCloseReason())
                 .closedBy(this.getClosedBy())
                 .closedAt(this.getClosedAt())
+                .wmsConfigVersion(this.getWmsConfigVersion())
                 .status(this.getStatus())
                 .cateRequestId(this.getCateRequestId())
                 .cateRequestCode(cateRequestCode)

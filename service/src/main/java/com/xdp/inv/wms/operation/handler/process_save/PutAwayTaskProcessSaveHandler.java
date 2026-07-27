@@ -3,7 +3,6 @@ package com.xdp.inv.wms.operation.handler.process_save;
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
-import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
@@ -11,7 +10,6 @@ import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +17,6 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -35,18 +32,6 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
 
     @Autowired
     private InvTransactionRepo invTransactionRepo;
-
-    @Autowired
-    private LotTransactionRepo lotTransactionRepo;
-
-    @Autowired
-    private ItemRepo itemRepo;
-
-    @Autowired
-    private LotMasterRepo lotMasterRepo;
-
-    @Autowired
-    private InvHeaderService invHeaderService;
 
     @Autowired
     private WmsTaskLineRepo taskLineRepo;
@@ -100,6 +85,7 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         Map<Long, WmsTaskLine> lineById = lines.stream()
                 .collect(java.util.stream.Collectors.toMap(WmsTaskLine::getId, line -> line));
         Map<Long, BigDecimal> incomingByRefId = new HashMap<>();
+        Set<Long> participatingLineIds = new HashSet<>();
         for (WmsTaskExecutionDTO execution : executions) {
             WmsTaskLine line = lineById.get(execution.getTaskLineId());
             if (line == null) {
@@ -112,11 +98,15 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                         ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_ref_id,
                         line.getId());
             }
+            participatingLineIds.add(line.getId());
             incomingByRefId.merge(line.getRefId(), execution.getActualQuantity(), BigDecimal::add);
         }
 
-        List<InvTransaction> sourceLines = invTransactionRepo.findAllByCompanyIdAndIdIn(
-                context.getCompanyId(), incomingByRefId.keySet());
+        List<InvTransaction> sourceLines;
+        try (Stream<InvTransaction> stream = invTransactionRepo.streamAllByCompanyIdAndIdIn(
+                context.getCompanyId(), incomingByRefId.keySet())) {
+            sourceLines = stream.toList();
+        }
         Map<Long, InvTransaction> sourceById = sourceLines.stream()
                 .collect(java.util.stream.Collectors.toMap(InvTransaction::getId, source -> source));
         if (sourceById.size() != incomingByRefId.size()) {
@@ -136,7 +126,11 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_source);
         }
+        // Khi thực hiện một phần, chỉ kiểm tra các dòng có mặt trong request lần này.
         for (WmsTaskLine taskLine : lines) {
+            if (!participatingLineIds.contains(taskLine.getId())) {
+                continue;
+            }
             InvTransaction source = sourceById.get(taskLine.getRefId());
             if (source == null) {
                 throw new BusinessException(
@@ -245,103 +239,12 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     @Override
     public void postProcess(RequestContext context, WmsTask task, List<WmsTaskLine> completedDetails) {
         log.info("Executing post-process for PUT_AWAY task: {}", task.getCode());
+
+        /*
+         * PUT_AWAY chỉ phân bố tồn vật lý trong item_location.
+         * GR/GI mới được thay đổi tồn chính thức trong item_warehouse; vì vậy không tạo
+         * chứng từ TRN và không chạy TransferCalculationHandler tại đây.
+         */
         itemLocationCalculationProcessor.processTaskLocationStock(context, task, completedDetails);
-        createLocationTransferVoucher(context, task, completedDetails);
-    }
-
-    private void createLocationTransferVoucher(RequestContext context, WmsTask task, List<WmsTaskLine> completedDetails) {
-        if (org.springframework.util.CollectionUtils.isEmpty(completedDetails)) return;
-
-        InvHeader header = InvHeader.locationTransfer(context, task.getCode());
-
-        invHeaderRepo.save(header);
-
-        Set<Long> itemIds = completedDetails.stream().map(WmsTaskLine::getItemId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
-        Set<Long> locIds = completedDetails.stream().flatMap(d -> java.util.stream.Stream.of(d.getFromLocationId(), d.getToLocationId())).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
-        Set<Long> lotIds = completedDetails.stream().map(WmsTaskLine::getLotId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
-
-        Map<Long, Item> itemMap;
-        try (Stream<Item> stream = itemIds.isEmpty()
-                ? Stream.empty()
-                : itemRepo.streamAllByCompanyIdAndIdIn(context.getCompanyId(), itemIds)) {
-            itemMap = stream.collect(Collectors.toMap(Item::getId, Function.identity(), (a, b) -> a));
-        }
-
-        Map<Long, WarehouseLocation> locMap;
-        try (Stream<WarehouseLocation> stream = locIds.isEmpty()
-                ? Stream.empty()
-                : warehouseLocationRepo.streamAllByCompanyIdAndIdIn(
-                        context.getCompanyId(), locIds)) {
-            locMap = stream.collect(Collectors.toMap(
-                    WarehouseLocation::getId, Function.identity(), (a, b) -> a));
-        }
-
-        Map<Long, LotMaster> lotMap;
-        try (Stream<LotMaster> stream = lotIds.isEmpty()
-                ? Stream.empty()
-                : lotMasterRepo.streamAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds)) {
-            lotMap = stream.collect(Collectors.toMap(
-                    LotMaster::getId, Function.identity(), (a, b) -> a));
-        }
-
-        List<InvTransaction> transactions = new ArrayList<>();
-        List<LotTransaction> lotTransactions = new ArrayList<>();
-
-        for (WmsTaskLine dtl : completedDetails) {
-            if (dtl.getExecutedQuantity().compareTo(BigDecimal.ZERO) <= 0) continue;
-
-            Item item = dtl.getItemId() != null ? itemMap.get(dtl.getItemId()) : null;
-            WarehouseLocation srcLoc = dtl.getFromLocationId() != null ? locMap.get(dtl.getFromLocationId()) : null;
-            WarehouseLocation tgtLoc = dtl.getToLocationId() != null ? locMap.get(dtl.getToLocationId()) : null;
-            LotMaster lot = dtl.getLotId() != null ? lotMap.get(dtl.getLotId()) : null;
-
-            Long itemId = item != null ? item.getId() : 0L;
-            Long lotId = lot != null ? lot.getId() : null;
-            Long siteId = dtl.getSiteId() != null ? dtl.getSiteId() : 0L;
-            Long whId = dtl.getWarehouseId() != null ? dtl.getWarehouseId() : 0L;
-
-            InvTransaction tx = InvTransaction.locationTransfer(
-                    context,
-                    header,
-                    itemId,
-                    siteId,
-                    whId,
-                    srcLoc != null ? srcLoc.getId() : null,
-                    lotId,
-                    dtl.getExecutedQuantity(),
-                    dtl.getUnit() != null ? dtl.getUnit() : "KG"
-            );
-
-            transactions.add(tx);
-
-            LotTransaction srcLotTx = LotTransaction.locationTransfer(
-                    context,
-                    header,
-                    tx,
-                    srcLoc != null ? srcLoc.getId() : null,
-                    lotId,
-                    ApplicationConstants.RefTypeLot.SOURCE.key()
-            );
-
-            LotTransaction tgtLotTx = LotTransaction.locationTransfer(
-                    context,
-                    header,
-                    tx,
-                    tgtLoc != null ? tgtLoc.getId() : null,
-                    lotId,
-                    ApplicationConstants.RefTypeLot.TARGET.key()
-            );
-
-            lotTransactions.add(srcLotTx);
-            lotTransactions.add(tgtLotTx);
-        }
-
-        if (!transactions.isEmpty()) {
-            invTransactionRepo.saveAll(transactions);
-            lotTransactionRepo.saveAll(lotTransactions);
-        }
-
-        InvHeaderDTO headerDTO = invHeaderService.getById(context, header.getId());
-        invHeaderService.processSyncForPos(context, headerDTO, ApplicationConstants.STATUS_NEW);
     }
 }

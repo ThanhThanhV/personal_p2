@@ -112,7 +112,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             List<WmsTaskExecutionDTO> executions,
             Map<Long, WmsTaskLine> lineMap
     ) {
-        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(context);
+        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(context, lines);
         if (mode == ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING) {
             executions.stream()
                     .filter(execution -> execution.getToLocationCode() == null
@@ -270,7 +270,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             ));
         }
 
-        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(context);
+        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(context, lines);
         List<WmsPickingExecution> ledgerEntries = new ArrayList<>();
         List<WmsPickingExecutionCode> executionCodes = new ArrayList<>();
         List<WmsTaskLine> stagingMovements = new ArrayList<>();
@@ -506,7 +506,10 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             ));
         }
 
-        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(context);
+        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(
+                context,
+                new ArrayList<>(lineMap.values())
+        );
         Map<PickingStockKey, BigDecimal> incomingByStock = new java.util.HashMap<>();
         Map<Long, BigDecimal> incomingByLot = new java.util.HashMap<>();
 
@@ -524,7 +527,6 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     && Objects.equals(lot.getItemId(), line.getItemId())
                     && Objects.equals(lot.getSiteId(), line.getSiteId())
                     && Objects.equals(lot.getWarehouseId(), line.getWarehouseId())
-                    && Objects.equals(lot.getLocationId(), location.getId())
                     && lot.getAvailable() != null;
 
             if (!validLot) {
@@ -837,11 +839,25 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     }
 
     private ApplicationConstants.PickingLocationMode getPickingLocationMode(
-            RequestContext context
+            RequestContext context,
+            List<WmsTaskLine> lines
     ) {
+        String giCode = lines.stream()
+                .map(WmsTaskLine::getRefHeaderCode)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        InvHeader header = giCode != null
+                ? invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), giCode).orElse(null)
+                : null;
+        com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = header != null
+                && header.getData() != null
+                && header.getData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? wmsConfigService.getWmsConfig(context, header.getData(), header.getDocumentDate())
+                : wmsConfigService.getWmsConfig(context);
         ApplicationConstants.PickingLocationMode mode =
                 ApplicationConstants.PickingLocationMode.fromCode(
-                        wmsConfigService.getWmsConfig(context).getPickingLocationMode()
+                        config.getPickingLocationMode()
                 );
 
         if (mode == null) {

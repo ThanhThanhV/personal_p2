@@ -25,6 +25,21 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
 
     Optional<WmsTask> findByCompanyIdAndCode(Long cid, String code);
 
+    @Query("""
+            SELECT DISTINCT task
+            FROM WmsTask task
+            JOIN WmsTaskLine taskLine ON taskLine.taskId = task.id
+            WHERE task.companyId = :companyId
+              AND task.taskType = :taskType
+              AND taskLine.refHeaderCode = :refHeaderCode
+            ORDER BY task.createDate DESC
+            """)
+    Stream<WmsTask> streamAllByReference(
+            @Param("companyId") Long companyId,
+            @Param("taskType") String taskType,
+            @Param("refHeaderCode") String refHeaderCode
+    );
+
     List<WmsTask> findAllByCompanyIdAndIdIn(Long companyId, Collection<Long> ids);
 
     Stream<WmsTask> streamAllByCompanyIdAndIdIn(Long companyId, Collection<Long> ids);

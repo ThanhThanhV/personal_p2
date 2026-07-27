@@ -19,6 +19,8 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 
 import java.time.Instant;
@@ -160,6 +162,33 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .build();
     }
 
+    /**
+     * Create a picking plan from the current physical stock location.
+     * One GI transaction can be split into several lines when its stock is stored
+     * in more than one location or lot.
+     */
+    public static WmsTaskLine pickingPlan(
+            RequestContext context,
+            Long taskId,
+            InvTransactionDTO tx,
+            String refHeaderCode,
+            Long lotId,
+            Long sourceLocationId,
+            BigDecimal quantity
+    ) {
+        WmsTaskLine line = of(
+                context,
+                taskId,
+                tx,
+                ApplicationConstants.WmsRefType.GI,
+                refHeaderCode
+        );
+        line.setLotId(lotId);
+        line.setFromLocationId(sourceLocationId);
+        line.setQuantity(quantity);
+        return line;
+    }
+
     /** Tạo bản sao chỉ mang delta thực hiện để chuyển cho handler hậu xử lý. */
     public static WmsTaskLine executedDelta(WmsTaskLine source, BigDecimal executedDelta) {
         return WmsTaskLine.builder()
@@ -281,11 +310,23 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         this.setModifiedDate(now);
     }
 
-    public WmsTaskLineDTO toDTO(ItemDTO item, LotMaster lot, WarehouseLocationDTO fromLocation, WarehouseLocationDTO toLocation) {
+    /**
+     * Trả cặp ID/code master data; dữ liệu master đã được service nạp theo batch.
+     */
+    public WmsTaskLineDTO toDTO(
+            ItemDTO item,
+            SiteDTO site,
+            WarehouseDTO warehouse,
+            LotMaster lot,
+            WarehouseLocationDTO fromLocation,
+            WarehouseLocationDTO toLocation
+    ) {
         return WmsTaskLineDTO.builder()
                 .id(this.getId())
                 .siteId(this.getSiteId())
+                .siteCode(site != null ? site.getCode() : null)
                 .warehouseId(this.getWarehouseId())
+                .warehouseCode(warehouse != null ? warehouse.getCode() : null)
                 .taskId(this.getTaskId())
                 .itemId(this.getItemId())
                 .itemCode(item != null ? item.getCode() : null)

@@ -1,0 +1,744 @@
+# Hướng dẫn API WMS Inbound
+
+> Phạm vi riêng: `REQ-GR → GR → PUT_AWAY`. Không mô tả yêu cầu xuất, giữ hàng hay picking.
+>
+> Tài liệu này là hợp đồng API theo từng màn hình: danh sách, tạo, sửa, xóa,
+> detail, workflow và tham chiếu. Ví dụ xuyên suốt và dữ liệu thay đổi tại từng
+> bảng xem [Luồng và dữ liệu mẫu WMS Inbound](../flows/wms_inbound_flow_and_data.md).
+
+## 1. Tổng quan
+
+```mermaid
+flowchart LR
+    A["Yêu cầu nhập<br/>REQ-GR"] --> B["Duyệt yêu cầu"]
+    B --> C["Nhập kho<br/>chọn REQ-GR"]
+    C --> D["Tạo và ghi sổ GR"]
+    D --> E["Cất hàng<br/>chọn GR"]
+    E --> F["Tạo PUT_AWAY"]
+    F --> G["Mobile thực thi"]
+    G --> H["Hàng ở vị trí lưu trữ"]
+```
+
+| Chứng từ | Trả lời câu hỏi | Thay đổi tổng tồn? |
+|---|---|---:|
+| REQ-GR | Dự kiến nhận mặt hàng nào, bao nhiêu? | Không |
+| GR | Đã nhận thực tế mặt hàng nào, bao nhiêu? | Có, tăng tồn |
+| PUT_AWAY | Đã cất từ vị trí nhận đến vị trí nào? | Không tăng lần hai |
+
+## 2. Điều kiện trước khi dùng
+
+- Header: `cid`, `uid`, `Content-Type: application/json`.
+- `enableRequestPlanning=true` để dùng REQ-GR.
+- `enableWarehouseLogistics=true` để dùng PUT_AWAY.
+- `putAwayCreationMode=AUTO_CREATE` hoặc `MANUAL_CREATE`.
+- Mã item, site, warehouse, location, lot hợp lệ trong company hiện tại.
+
+Kiểm tra cấu hình bằng `GET /wms/config`.
+
+### 2.1. Quy ước input/output để làm màn hình
+
+Tất cả kết quả được bọc bởi response chuẩn của nền tảng qua `ResponseUtils`.
+Bảng dưới mô tả phần dữ liệu nghiệp vụ nằm trong response thành công:
+
+| Nhóm API | Input | Dữ liệu nghiệp vụ trả về |
+|---|---|---|
+| Search REQ-GR | `WmsRequestSearch` + `page`, `size`, `sort` | `Page<WmsRequestHeaderDTO>` |
+| Create/update REQ-GR | `WmsRequest {header, lines, deleteIds, showError}` | `WmsRequestResponse` gồm header đã lưu và thông tin lỗi theo dòng |
+| Detail REQ-GR | Path `id` hoặc `code`; tùy chọn `pendingOnly` | `WmsRequest {header, lines}` |
+| Search GR | `InvHeaderSearch` + pageable | `Page<InvHeaderDTO>` |
+| Create/update GR V1 | `InvHeaderDTO` | Entity `InvHeader` đã lưu |
+| Create/update/detail GR V2 | `InvRequest {header, item}` | `InvResponse` hoặc `InvResponseV2` gồm header và items |
+| Search PUT_AWAY | `WmsTaskSearch` + pageable | `Page<WmsTaskDTO>` |
+| Create/update PUT_AWAY | `WmsTaskRequest {header, lines, deleteIds, showError}` | `WmsTaskResponse` |
+| Header/lines PUT_AWAY | Path `id` | `WmsTaskDTO` hoặc `List<WmsTaskLineDTO>` |
+| Delete REQ-GR/PUT_AWAY | Path `id` | Success rỗng; chỉ xóa vật lý bản nháp đủ điều kiện |
+| Delete GR | Path `id` | Disable mềm `InvHeader`, không xóa vật lý |
+
+`Page<T>` cung cấp nội dung trang và metadata phân trang. FE không dùng response
+của API search như detail; khi mở form sửa phải gọi API detail/header/lines
+tương ứng để lấy đủ dữ liệu.
+
+### 2.2. Bản đồ API theo từng màn hình
+
+Phần này là checklist triển khai màn hình. Các phần phía sau giải thích payload và dữ liệu sinh ra.
+
+#### Màn hình A — Yêu cầu nhập hàng REQ-GR
+
+| Nhóm chức năng | Method và endpoint | Ý nghĩa |
+|---|---|---|
+| Danh sách | `POST /wms/request/search` | Danh sách phân trang; body đặt `type=REQ-GR` |
+| Đếm tab workflow | `GET /wms/request/count-task?type=REQ-GR` | Số tất cả/chờ duyệt/đã duyệt/việc cần làm |
+| Tạo mới | `POST /wms/request` | Tạo header và lines REQ-GR |
+| Detail đầy đủ | `GET /wms/request/{id}` | Trả `{header, lines}` |
+| Detail theo mã | `GET /wms/request/code/{code}` | Mở từ mã/deep link |
+| Header riêng | `GET /wms/request/{id}/header` | Tải header và workflow config |
+| Lines riêng | `GET /wms/request/{id}/lines` | Tải lưới chi tiết; hỗ trợ `pendingOnly` |
+| Sửa cả phiếu | `PUT /wms/request/{id}` | Sửa header, thêm/sửa line, xóa line bằng `deleteIds` |
+| Sửa riêng lines | `PUT /wms/request/{id}/lines` | Chỉ thêm/sửa; không xóa |
+| Xóa phiếu nháp | `DELETE /wms/request/{id}` | Xóa vật lý khi `status=5` |
+| Gửi duyệt | `PUT /wms/request/start-request/{id}` | NEW → PENDING; ghi PO ref usage nếu có |
+| Duyệt | `POST /wms/request/{id}/approve` | PENDING → APPROVED/IN_PROGRESS |
+| Từ chối | `POST /wms/request/{id}/reject` | NEW/PENDING → REJECTED/CANCELLED |
+| Đóng/hủy | `POST /wms/request/{id}/close` | NEW/PENDING → CANCELLED |
+| Workflow callback hủy | `PUT /wms/request/cancel-request?status=4` | Workflow engine gọi với `WorkflowRequest` |
+| Workflow callback hoàn tất | `POST /wms/request/finish-request?status=1` | Approve/reject theo status |
+| Export dataset | `POST /wms/request/export` | Body dùng cùng search DTO |
+
+Tham chiếu nguồn khi tạo REQ-GR:
+
+- REQ-GR mode `DIRECT` không cần chứng từ nguồn.
+- REQ-GR mode `PO` lưu `refType=PO`, `refHeaderCode` và `refId` trên từng line.
+- Trong package WMS hiện không còn API `/reference-headers` hoặc `/reference-lines`.
+- API tìm PO header/line thuộc PO service/client, không nằm trong `scm-inv-service`; FE không được gọi một endpoint WMS không tồn tại.
+- Sau khi FE chọn PO, payload REQ-GR mang ID/code nguồn; backend ghi `ref_usage` khi gọi `start-request`.
+
+#### Màn hình B — Nhập kho GR
+
+Màn hình này dùng Inventory Core để CRUD chứng từ và dùng WMS để chọn REQ-GR.
+
+| Nhóm chức năng | Method và endpoint | Ý nghĩa |
+|---|---|---|
+| Danh sách GR | `POST /inv-header/list/search` | Phân trang, body filter `transactions=["GR"]` |
+| Đếm tab workflow | `GET /inv-header/count-task?transaction=GR` | Badge trạng thái GR |
+| Tạo V1 | `POST /inv-header` | Body `InvHeaderDTO`, có thể chứa `transactions` |
+| Tạo V2 | `POST /inv-header/create` | Body `InvRequest {header, item}` |
+| Header detail V1 | `GET /inv-header/{id}` | Chỉ `InvHeaderDTO` |
+| Detail V2 | `GET /inv-header/v2/{id}` | Header và danh sách items |
+| Sửa V1 | `PUT /inv-header/{id}` | Body `InvHeaderDTO` |
+| Sửa V2 | `PUT /inv-header/update/{id}` | Body `InvRequest` |
+| Disable | `DELETE /inv-header/{id}` | Đổi trạng thái inactive, không xóa vật lý |
+| Enable lại | `PUT /inv-header/{id}/enable` | Đưa chứng từ về active |
+| Detail một giao dịch | `GET /inv-transaction/{transactionId}` | Xem một dòng GR |
+| Toàn bộ dòng GR | `GET /inv-transaction/inv-header/{headerId}` | Trả tất cả transaction |
+| Dòng GR phân trang | `POST /inv-transaction/inv-header/{headerId}/search` | Body `BasicSearch` và pageable |
+| Dòng GR không phân trang | `POST /inv-transaction/inv-header/{headerId}/list` | Body `BasicSearch` |
+| Lưu lưới giao dịch | `PUT /inv-transaction/process-save/{headerId}` | Thêm/sửa/xóa line qua `TransactionRequest` |
+| Gửi duyệt GR | `PUT /inv-header/start-request/{id}` | NEW → PENDING, kiểm tra REQ-GR remaining |
+| Hủy workflow | `PUT /inv-header/cancel-request?status=4` | Body `WorkflowRequest` |
+| Hoàn tất workflow | `POST /inv-header/finish-request?status=1` | Approved mới ghi tăng tồn |
+| Tạo chứng từ hủy | `POST /inv-header/create/cancel-document` | Body là tập ID chứng từ cần hủy |
+| Import | `POST /inv-header/import-data` | Import chứng từ GR |
+| Export dataset | `POST /inv-header/export` | Body `InvHeaderSearch` |
+| Export file theo handler | `POST /inv-header/export-data` | Body `ExportRequest` |
+| Tham chiếu REQ-GR header | `POST /wms/request/available-inbound/search` | Chỉ REQ-GR approved còn giao dịch |
+| Tham chiếu REQ-GR lines | `GET /wms/request/available-inbound/{requestId}/lines` | Chỉ line còn nhận |
+
+Không dùng đồng thời cặp V1 và V2 trong cùng một form. Chọn một contract nhất quán:
+
+- V1: `POST/PUT /inv-header` và API transaction riêng.
+- V2: `POST /inv-header/create`, `PUT /inv-header/update/{id}`, `GET /inv-header/v2/{id}`.
+
+Payload search GR:
+
+```http
+POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
+```
+
+```json
+{
+  "keyword": "#",
+  "transactions": ["GR"],
+  "tranTypes": ["IN"],
+  "statuses": [-1],
+  "statusWork": -1,
+  "checkFromDate": false,
+  "checkToDate": false
+}
+```
+
+Khác với `WmsRequestSearch`, `InvHeaderSearch` thực sự dùng các field số nhiều `transactions`, `tranTypes`, `statuses`.
+
+Payload lưu riêng lưới giao dịch:
+
+```http
+PUT /inv-transaction/process-save/8001
+```
+
+```json
+{
+  "showError": true,
+  "restore": false,
+  "type": "IN",
+  "configWarehouse": "WAREHOUSE",
+  "deleteIds": [8102],
+  "transactions": [
+    {
+      "id": 8101,
+      "refId": 7101,
+      "refHeaderCode": "REQ-GR-20260725-001",
+      "itemCode": "ITEM-001",
+      "siteCode": "SITE-HCM",
+      "warehouseCode": "WH-RAW",
+      "locationCode": "RECEIVING-01",
+      "lotCode": "LOT-20260725-01",
+      "quantity": 60,
+      "unit": "EA"
+    }
+  ]
+}
+```
+
+#### Màn hình C — Cất hàng PUT_AWAY
+
+| Nhóm chức năng | Method và endpoint | Ý nghĩa |
+|---|---|---|
+| Danh sách task | `POST /wms/task/search` | Filter `taskType=PUT_AWAY`, có phân trang |
+| Đếm tab workflow | `GET /wms/task/count-task?taskType=PUT_AWAY` | Badge task |
+| Tạo thủ công | `POST /wms/task` | Tạo header và lines |
+| Sinh từ GR | `POST /wms/task/generate-putaway/{grCode}` | Tạo task theo giao dịch GR còn lại |
+| Detail đầy đủ | `GET /wms/task/{id}` | Header và lines |
+| Header riêng | `GET /wms/task/{id}/header` | Header/workflow |
+| Lines riêng | `GET /wms/task/{id}/lines` | Lưới task lines |
+| Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW` và `state=NEW`; xóa line bằng `deleteIds` |
+| Xóa task nháp | `DELETE /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` và chưa có số lượng thực hiện |
+| Tìm GR tham chiếu | `POST /wms/task/available-put-away/search` | GR approved còn quantity |
+| Lấy dòng GR tham chiếu | `GET /wms/task/available-put-away/{headerId}/lines` | Giao dịch GR còn quantity |
+| Giao nhân viên | `PUT /wms/task/{id}/assign?operatorId=...` | Chỉ gán người thực hiện |
+| Bắt đầu | `PUT /wms/task/start-request/{id}` | Pre-process, tạo workflow, chuyển `status=PENDING`, `state=IN_PROGRESS` |
+| Execute | `POST /wms/task/{id}/execute` | Mobile/Web xác nhận số thực tế |
+| Execute tương thích | `PUT /wms/task/{id}/execute` | Cùng xử lý như POST |
+| Approve | `POST /wms/task/{id}/approve` | Task phải COMPLETED |
+| Reject | `POST /wms/task/{id}/reject` | Chặn task đã COMPLETED |
+| Close | `POST /wms/task/{id}/close` | Hủy task chưa hoàn tất, chuyển `status/state=CANCELLED` |
+| Workflow callback hủy | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest` |
+| Workflow callback hoàn tất | `POST /wms/task/finish-request?status=1` | Approve/reject theo status |
+| Export dataset | `POST /wms/task/export` | Body `WmsTaskSearch` |
+
+#### Thứ tự gọi API Inbound theo màn hình
+
+```mermaid
+sequenceDiagram
+    participant R as "Màn hình REQ-GR"
+    participant G as "Màn hình GR"
+    participant P as "Màn hình PUT_AWAY"
+
+    R->>R: POST /wms/request/search
+    R->>R: POST /wms/request
+    R->>R: PUT /wms/request/start-request/{id}
+    R->>R: POST /wms/request/{id}/approve
+    G->>G: POST /wms/request/available-inbound/search
+    G->>G: GET /wms/request/available-inbound/{id}/lines
+    G->>G: POST /inv-header hoặc /inv-header/create
+    G->>G: PUT /inv-header/start-request/{id}
+    G->>G: POST /inv-header/finish-request?status=1
+    P->>P: POST /wms/task/available-put-away/search
+    P->>P: GET /wms/task/available-put-away/{id}/lines
+    P->>P: POST /wms/task
+    P->>P: PUT /wms/task/start-request/{id}
+    P->>P: POST /wms/task/{id}/execute
+```
+
+#### API danh mục dùng chung trên các form inbound
+
+Các API này phục vụ combobox/autocomplete, không phải API tham chiếu chứng từ:
+
+| Dữ liệu chọn | Method và endpoint | Input chính | Output dùng trên UI |
+|---|---|---|---|
+| Item | `POST /item/list/suggest` | `BasicSearch` | Danh sách item gợi ý |
+| Item theo kho | `POST /item/list/suggest/{warehouseCode}` | `BasicSearch` | Item có thể dùng tại kho |
+| Site | `POST /site/list/search` | `BasicSearch`, pageable | Trang site |
+| Kho theo site | `POST /warehouse/site/{siteCode}/search` | `BasicSearch`, pageable | Trang warehouse |
+| Kho theo quyền user | `GET /warehouse/by-user` | Query theo controller | Kho user được phép thao tác |
+| Vị trí theo kho | `POST /warehouse-location/warehouse/{warehouseCode}/search` | Query `keyword`, `status` + pageable; không có body | Trang location |
+| Lot theo item | `POST /lot/item/search` | `itemCode`, `warehouseCode`, `unit` | Lot hợp lệ của item |
+
+Quy tắc phân biệt:
+
+- API danh mục trả đối tượng để người dùng chọn mã.
+- `available-inbound` trả REQ-GR còn số lượng để GR tham chiếu.
+- `available-put-away` trả GR còn số lượng chưa cất để PUT_AWAY tham chiếu.
+
+## 3. Tạo yêu cầu nhập REQ-GR
+
+### 3.1. API tạo
+
+```http
+POST /wms/request
+```
+
+Mục đích: ghi nhận kế hoạch nhập, chưa làm tăng tồn.
+
+```json
+{
+  "header": {
+    "code": "REQ-GR-20260725-001",
+    "type": "REQ-GR",
+    "mode": "DIRECT",
+    "orgId": 10001,
+    "expectedDate": "2026-07-26T02:00:00Z",
+    "supplier": "NCC-001",
+    "description": "Nhận 100 EA nguyên vật liệu A"
+  },
+  "lines": [
+    {
+      "itemCode": "ITEM-001",
+      "siteCode": "SITE-HCM",
+      "warehouseCode": "WH-RAW",
+      "locationCode": "RECEIVING-01",
+      "lotCode": "LOT-20260725-01",
+      "reqQuantity": 100,
+      "unit": "EA",
+      "description": "Nhận theo lô nhà cung cấp"
+    }
+  ],
+  "showError": true
+}
+```
+
+`locationCode` là vị trí nhận dự kiến, không nhất thiết là vị trí cất cuối cùng.
+
+### 3.2. Workflow
+
+```http
+PUT  /wms/request/start-request/{requestId}
+POST /wms/request/{requestId}/approve
+POST /wms/request/{requestId}/reject
+```
+
+Hệ thống có API workflow tổng quát và API approve/reject. Mỗi màn hình dùng một chiến lược theo cấu hình, không gọi hai lần cho cùng hành động.
+
+REQ-GR chỉ là nguồn hợp lệ của GR khi đã duyệt, chưa hủy/đóng và còn dòng có `availableQuantity > 0`.
+
+### 3.3. Dữ liệu tạo ra
+
+| Bảng | Dữ liệu minh họa | Tác dụng |
+|---|---|---|
+| `wms_request_header` | `id=7001`, `code=REQ-GR-...`, `type=REQ-GR`, `state=NEW` | Header kế hoạch nhận |
+| `wms_request_line` | `id=7101`, `header_id=7001`, `req_quantity=100`, `executed_quantity=0` | Nhu cầu theo item/kho/lot |
+
+Tên cột vật lý có thể thay đổi theo migration; quan hệ ID và ý nghĩa nghiệp vụ là phần bắt buộc.
+
+### 3.4. API đầy đủ cho màn hình quản lý REQ-GR
+
+| Chức năng màn hình | API | Lưu ý |
+|---|---|---|
+| Danh sách có phân trang | `POST /wms/request/search` | Filter `type=REQ-GR` |
+| Tạo mới | `POST /wms/request` | Tạo header và lines |
+| Mở detail | `GET /wms/request/{id}` | Có thể dùng `pendingOnly` |
+| Mở theo mã | `GET /wms/request/code/{code}` | Dùng từ deep link |
+| Chỉ tải header | `GET /wms/request/{id}/header` | Phục vụ workflow |
+| Chỉ tải lưới dòng | `GET /wms/request/{id}/lines` | Lazy-load |
+| Cập nhật toàn phiếu | `PUT /wms/request/{id}` | Chỉ bản nháp `NEW`; hỗ trợ `deleteIds` |
+| Lưu riêng lưới dòng | `PUT /wms/request/{id}/lines` | Chỉ thêm/sửa, không xóa dòng |
+| Xóa vật lý phiếu nháp | `DELETE /wms/request/{id}` | Chỉ `status=5` NEW |
+| Gửi duyệt | `PUT /wms/request/start-request/{id}` | Ghi PO ref usage nếu có |
+| Duyệt/từ chối | `POST /wms/request/{id}/approve`, `POST /wms/request/{id}/reject` | Dùng theo workflow |
+| Đóng/hủy | `POST /wms/request/{id}/close` | Không dùng cho approved |
+| Badge workflow | `GET /wms/request/count-task?type=REQ-GR` | Không thay danh sách |
+| Dataset export | `POST /wms/request/export` | Body là search DTO |
+
+Ví dụ cập nhật và xóa một dòng:
+
+```http
+PUT /wms/request/7001
+```
+
+```json
+{
+  "header": {
+    "type": "REQ-GR",
+    "mode": "DIRECT",
+    "orgId": 10001,
+    "expectedDate": "2026-07-27T02:00:00Z",
+    "supplier": "NCC-001",
+    "description": "Đổi lịch nhận"
+  },
+  "lines": [
+    {
+      "id": 7101,
+      "itemCode": "ITEM-001",
+      "siteCode": "SITE-HCM",
+      "warehouseCode": "WH-RAW",
+      "locationCode": "RECEIVING-01",
+      "lotCode": "LOT-20260725-01",
+      "reqQuantity": 90,
+      "unit": "EA"
+    }
+  ],
+  "deleteIds": [7102],
+  "showError": true
+}
+```
+
+Chỉ ID trong `deleteIds` bị xóa. Không gửi một line không có nghĩa line đó tự bị xóa.
+
+`DELETE /wms/request/{id}` xóa vật lý cả header và lines, vì vậy FE chỉ hiện nút Xóa ở phiếu nháp và cần hộp xác nhận mã phiếu. Phiếu PENDING dùng reject/close; phiếu APPROVED không được xóa hoặc close bằng các API này.
+
+Với hủy chứng từ GR ở Layer 2, backend chỉ cho duyệt khi chưa có số lượng PUT_AWAY
+đã thực hiện. Task cất hàng chưa chạy sẽ được đóng và `item_location` tại khu nhận
+được giảm tương ứng. Nếu đã cất một phần, API trả lỗi trạng thái task; người dùng
+không được hủy GR trực tiếp vì hàng không còn nằm nguyên tại vị trí nhận.
+
+Chi tiết mọi endpoint và workflow callback xem [Danh mục API WMS](wms_api_catalog.md).
+
+## 4. Màn hình nhập kho chọn REQ-GR
+
+### 4.1. Tìm header còn khả dụng
+
+```http
+POST /wms/request/available-inbound/search?page=0&size=20&sort=createDate,desc
+```
+
+```json
+{
+  "keyword": "REQ-GR-20260725",
+  "type": "REQ-GR",
+  "mode": "DIRECT",
+  "status": 1
+}
+```
+
+`WmsRequestSearch` dùng `status` số ít. Chỉ dùng `modes` khi truyền danh sách mode; không gửi `statuses`.
+
+Response minh họa:
+
+```json
+{
+  "id": 7001,
+  "code": "REQ-GR-20260725-001",
+  "type": "REQ-GR",
+  "mode": "DIRECT",
+  "warehouseCode": "WH-RAW",
+  "status": 1,
+  "state": "IN_PROGRESS",
+  "availableLineCount": 1,
+  "availableQuantity": 40,
+  "requestedQuantity": 100
+}
+```
+
+API đã lọc giao dịch còn lại. FE không dùng `/wms/request/search` rồi tự tính remaining.
+
+### 4.2. Lấy dòng còn nhận
+
+```http
+GET /wms/request/available-inbound/{requestId}/lines
+```
+
+```json
+[
+  {
+    "id": 7101,
+    "targetLineId": null,
+    "itemId": 101,
+    "itemCode": "ITEM-001",
+    "itemName": "Nguyên vật liệu A",
+    "reqQuantity": 100,
+    "executedQuantity": 60,
+    "availableQuantity": 40,
+    "unit": "EA",
+    "siteId": 201,
+    "siteCode": "SITE-HCM",
+    "warehouseId": 301,
+    "warehouseCode": "WH-RAW",
+    "locationId": 401,
+    "locationCode": "RECEIVING-01",
+    "lotId": 501,
+    "lotCode": "LOT-20260725-01"
+  }
+]
+```
+
+`id=7101` là ID dòng REQ-GR; FE giữ nó để truyền vào `refId` của giao dịch GR.
+Các master nguồn luôn đi theo cặp ID/code để FE vừa hiển thị mã vừa kiểm tra và truyền đúng ID.
+
+### 4.3. Tạo GR tham chiếu
+
+```http
+POST /inv-header
+```
+
+```json
+{
+  "transaction": "GR",
+  "type": "IN",
+  "requestSourceType": "WMS_REQUEST",
+  "refType": "REQ-GR",
+  "refCode": "REQ-GR-20260725-001",
+  "transCode": "GR",
+  "transType": "IN",
+  "currency": "VND",
+  "transDate": "2026-07-25T08:00:00Z",
+  "documentDate": "2026-07-25T08:00:00Z",
+  "description": "Nhận đợt 1",
+  "transactions": [
+    {
+      "refId": 7101,
+      "refHeaderCode": "REQ-GR-20260725-001",
+      "itemCode": "ITEM-001",
+      "siteCode": "SITE-HCM",
+      "warehouseCode": "WH-RAW",
+      "locationCode": "RECEIVING-01",
+      "quantity": 60,
+      "unit": "EA",
+      "lotCode": "LOT-20260725-01"
+    }
+  ]
+}
+```
+
+Backend kiểm tra lại nguồn, chiều item/site/warehouse/lot, số dương, company và remaining. Danh sách trên UI chỉ là snapshot.
+
+### 4.4. Dữ liệu sau GR
+
+Giả sử ghi sổ 60/100:
+
+| Vùng dữ liệu | Kết quả minh họa |
+|---|---|
+| `inv_header` | GR `id=8001`, tham chiếu `REQ-GR-...` |
+| `inv_transaction` | `id=8101`, `ref_id=7101`, `quantity=60` |
+| `wms_request_line` | `executed_quantity=60`, còn nhận `40` |
+| Sổ tồn lõi | Tăng `60 EA` tại `RECEIVING-01`, đúng lot |
+| `wms_request_header` | `IN_PROGRESS`; đủ 100 mới `COMPLETED` |
+
+GR nháp chưa được coi là đã nhập kho. Chỉ workflow/post hợp lệ của Inventory Core mới ghi tăng tồn và executed.
+
+## 5. Màn hình cất hàng chọn GR
+
+### 5.1. Tìm GR còn cần cất
+
+```http
+POST /wms/task/available-put-away/search?page=0&size=20&sort=createDate,desc
+```
+
+```json
+{
+  "keyword": "GR-20260725",
+  "taskType": "PUT_AWAY",
+  "status": 1
+}
+```
+
+Response minh họa:
+
+```json
+{
+  "id": 8001,
+  "code": "GR-20260725-001",
+  "status": 1,
+  "availableLineCount": 1,
+  "receivedQuantity": 60,
+  "allocatedQuantity": 20,
+  "availableQuantity": 40
+}
+```
+
+`allocatedQuantity` là phần đã đưa vào task cất hàng còn hiệu lực.
+
+### 5.2. Lấy giao dịch GR còn có thể cất
+
+```http
+GET /wms/task/available-put-away/{grHeaderId}/lines
+```
+
+```json
+[
+  {
+    "id": 8101,
+    "headerId": 8001,
+    "headerCode": "GR-20260725-001",
+    "itemId": 10001,
+    "itemCode": "ITEM-001",
+    "itemName": "Nguyên vật liệu A",
+    "siteId": 20001,
+    "siteCode": "SITE-HCM",
+    "warehouseId": 30001,
+    "warehouseCode": "WH-RAW",
+    "locationId": 40001,
+    "locationCode": "RECEIVING-01",
+    "lotId": 50001,
+    "lotCode": "LOT-20260725-01",
+    "receivedQuantity": 60,
+    "allocatedQuantity": 20,
+    "availableQuantity": 40,
+    "unit": "EA"
+  }
+]
+```
+
+`id=8101` là ID giao dịch GR và dùng làm `refId` của dòng task.
+
+### 5.3. Sinh hoặc tạo PUT_AWAY
+
+Nếu thủ công:
+
+```http
+POST /wms/task/generate-putaway/{grCode}
+```
+
+Hoặc tạo task và chọn đích cất:
+
+```http
+POST /wms/task
+```
+
+```json
+{
+  "header": {
+    "taskType": "PUT_AWAY",
+    "orgId": 10001,
+    "operatorId": "putaway.01",
+    "description": "Cất hàng khu nguyên vật liệu"
+  },
+  "lines": [
+    {
+      "itemCode": "ITEM-001",
+      "siteCode": "SITE-HCM",
+      "warehouseCode": "WH-RAW",
+      "lotCode": "LOT-20260725-01",
+      "fromLocationCode": "RECEIVING-01",
+      "toLocationCode": "A-01-02-03",
+      "quantity": 40,
+      "unit": "EA",
+      "refType": "GR",
+      "refHeaderCode": "GR-20260725-001",
+      "refLineId": 8101,
+      "refId": 8101,
+      "description": "Không xếp chồng quá ba pallet"
+    }
+  ]
+}
+```
+
+Mã vị trí được resolve thành ID khi lưu; response trả lại cả ID/code. Tạo task chỉ dành phần nguồn cho công việc, chưa chuyển hàng.
+
+### 5.4. Dữ liệu tạo ra
+
+| Bảng | Dữ liệu minh họa |
+|---|---|
+| `wms_task` | `id=9001`, `task_type=PUT_AWAY`, `org_id=10001`, `state=NEW` |
+| `wms_task_line` | `id=9101`, `ref_id=8101`, `from_location_id=40001`, `to_location_id=40002`, `quantity=40`, `executed_quantity=0` |
+
+### 5.5. CRUD màn hình quản lý PUT_AWAY
+
+| Chức năng | API | Điều kiện |
+|---|---|---|
+| Danh sách | `POST /wms/task/search` | Filter `taskType=PUT_AWAY` |
+| Tạo thủ công | `POST /wms/task` | Logistics đã bật |
+| Detail | `GET /wms/task/{id}` | Header và lines |
+| Header/lines riêng | `GET /wms/task/{id}/header`, `GET /wms/task/{id}/lines` | Lazy-load |
+| Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` |
+| Xóa vật lý | `DELETE /wms/task/{id}` | Chỉ task nháp chưa thực hiện |
+| Giao người làm | `PUT /wms/task/{id}/assign` | Query `operatorId` |
+| Bắt đầu | `PUT /wms/task/start-request/{id}` | Chạy pre-process nguồn, tạo workflow và chuyển sang đang thực hiện |
+| Execute | `POST /wms/task/{id}/execute` | Mảng execution |
+| Approve/reject/close | `POST /wms/task/{id}/approve`, `POST /wms/task/{id}/reject`, `POST /wms/task/{id}/close` | Theo state và workflow |
+| Đếm/export | `GET /wms/task/count-task`, `POST /wms/task/export` | Phục vụ tab và xuất |
+
+Khi cập nhật task, line chỉ bị xóa nếu ID nằm trong `deleteIds`. `DELETE /wms/task/{id}` không dùng để hoàn tác hàng đã cất; task đã thực hiện phải đi luồng reject/cancel/điều chỉnh được thiết kế.
+
+## 6. Mobile giao việc và thực thi
+
+### 6.1. API
+
+```http
+PUT  /wms/task/{taskId}/assign?operatorId=mobile.user
+GET  /wms/task/{taskId}
+GET  /wms/task/{taskId}/header
+GET  /wms/task/{taskId}/lines
+POST /wms/task/{taskId}/execute
+```
+
+Payload execute:
+
+```json
+[
+  {
+    "taskLineId": 9101,
+    "actualLocationCode": "RECEIVING-01",
+    "actualLotCode": "LOT-20260725-01",
+    "toLocationCode": "A-01-02-03",
+    "actualQuantity": 20,
+    "idempotencyKey": "PDA-PUT-20260725-000001",
+    "comments": "Cất pallet thứ nhất"
+  }
+]
+```
+
+Mobile tạo khóa mới cho thao tác mới. Khi timeout, retry đúng payload và cùng khóa; không sinh khóa khác chỉ vì chưa nhận response.
+
+### 6.2. Dữ liệu sau execute
+
+Sau lần đầu cất 20/40:
+
+| Vùng dữ liệu | Kết quả |
+|---|---|
+| `wms_task_line` | `executed_quantity=20` |
+| `wms_task` | `state=IN_PROGRESS` |
+| Execution ledger | Ghi một lần theo `idempotencyKey` |
+| Tồn vị trí | Giảm 20 ở `RECEIVING-01`, tăng 20 ở `A-01-02-03` khi có di chuyển |
+| Lot transaction | Lưu dấu vết lot/vị trí thực tế |
+| Tổng tồn kho | Vẫn là 60 |
+
+Đủ 40 thì line/task thành `COMPLETED`. Retry cùng khóa không tăng lần hai.
+
+## 7. API theo màn hình
+
+| Màn hình | API | Công dụng |
+|---|---|---|
+| Quản lý REQ-GR | `POST /wms/request/search` | Tìm toàn bộ yêu cầu |
+| Chi tiết REQ-GR | `GET /wms/request/{id}` | Xem header và lines |
+| GR chọn yêu cầu | `POST /wms/request/available-inbound/search` | Chỉ header còn nhận |
+| GR chọn dòng | `GET /wms/request/available-inbound/{id}/lines` | Chỉ dòng còn nhận |
+| Cất hàng chọn GR | `POST /wms/task/available-put-away/search` | Chỉ GR còn có thể cất |
+| Cất hàng chọn dòng | `GET /wms/task/available-put-away/{id}/lines` | Chỉ giao dịch còn có thể cất |
+| Điều phối/Mobile | `POST /wms/task/search` | Danh sách task |
+| Thực thi | `GET /wms/task/{id}` | Detail task |
+
+## 8. Xử lý lỗi
+
+| Tình huống | FE/Mobile xử lý |
+|---|---|
+| Nguồn hết khả dụng | Báo dữ liệu thay đổi và reload |
+| Vượt remaining | Refresh số còn lại và yêu cầu sửa |
+| Sai vị trí/lot | Yêu cầu quét hoặc chọn lại |
+| Task đã hoàn tất/hủy | Đóng execute và reload inbox |
+| Retry | Dùng lại idempotency key |
+| Chưa bật Layer 2 | Hiển thị lỗi cấu hình, không fallback âm thầm |
+
+## 9. Checklist nghiệm thu
+
+- REQ-GR nháp không xuất hiện trong nguồn GR.
+- Header hết dòng khả dụng không xuất hiện.
+- Nhận từng phần cập nhật đúng executed/available.
+- Hai request đồng thời không nhận vượt yêu cầu.
+- GR tăng tồn đúng một lần.
+- GR hết số có thể cất không xuất hiện ở PUT_AWAY.
+- Hai task đồng thời không vượt số giao dịch GR còn lại.
+- Task detail trả đủ from/to location ID/code, lot và reference.
+- Execute từng phần giữ `IN_PROGRESS`; đủ mới `COMPLETED`.
+- Retry cùng idempotency key không ghi lần hai.
+- PUT_AWAY chỉ đổi vị trí/trace, không tăng tổng tồn.
+
+## 10. Backlog — GR không có vị trí và phân bổ cất hàng tự động
+
+> Trạng thái: ghi nhận yêu cầu mở rộng, chưa phải hành vi của API hiện tại.
+
+Hiện tại Layer 2 yêu cầu dòng GR có `locationId/locationCode`. Đây là vị trí nhận
+hàng và là nguồn để trừ tồn khi execute PUT_AWAY. Vì vậy hệ thống không được tự
+cất một GR có vị trí nguồn hoàn toàn không xác định.
+
+Khi khách hàng phát sinh yêu cầu, triển khai theo hai mức:
+
+### Mức 1 — Tự gán vị trí nhận, người dùng chọn vị trí đích
+
+- Cấu hình vị trí `RECEIVING/STAGING-IN` mặc định theo từng kho.
+- GR không truyền vị trí sẽ được backend gán vị trí nhận mặc định lúc duyệt.
+- Nếu chưa cấu hình vị trí mặc định, API trả lỗi và không ghi tăng tồn.
+- `AUTO_CREATE` sinh task với `fromLocation` mặc định, `toLocation=null`.
+- Màn hình cất hàng dùng các API `available-put-away` hiện có để chọn GR/dòng GR,
+  chọn vị trí đích và execute.
+
+### Mức 2 — Tự đề xuất vị trí đích
+
+Bổ sung Put-away Strategy trả về vị trí đề xuất dựa trên:
+
+- kho, zone và loại vị trí được phép;
+- loại hàng, điều kiện bảo quản và quy tắc tương thích;
+- sức chứa khả dụng;
+- ưu tiên vị trí đang chứa cùng item/lô;
+- FIFO/FEFO và thứ tự ưu tiên do khách hàng cấu hình.
+
+Kết quả đề xuất phải được kiểm tra lại tại thời điểm tạo/execute task vì sức chứa
+có thể thay đổi đồng thời. Dù chọn tự động, việc duyệt GR chỉ tạo PUT_AWAY; không
+tự execute hoặc ghi nhận hàng đã di chuyển khi chưa có xác nhận vật lý.

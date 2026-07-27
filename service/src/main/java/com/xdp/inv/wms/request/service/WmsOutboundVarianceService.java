@@ -25,6 +25,7 @@ import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -97,6 +98,7 @@ public class WmsOutboundVarianceService {
         );
     }
 
+    @Transactional(readOnly = true)
     public List<WmsOutboundVarianceDTO> list(
             RequestContext context,
             Long requestId
@@ -132,7 +134,20 @@ public class WmsOutboundVarianceService {
         BigDecimal requestedQuantity = request.getRequestedIssueQuantity();
         BigDecimal claimedQuantity = safe(fulfillment.getClaimedQuantity());
         BigDecimal pickedQuantity = safe(fulfillment.getPickedQuantity());
-        TenantWmsConfig config = configService.getWmsConfig(context);
+        InvHeader giHeader = invHeaderRepo.findByCompanyIdAndId(
+                        context.getCompanyId(),
+                        fulfillment.getInvHeaderId()
+                )
+                .orElse(null);
+        TenantWmsConfig config = giHeader != null
+                && giHeader.getData() != null
+                && giHeader.getData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? configService.getWmsConfig(
+                        context,
+                        giHeader.getData(),
+                        giHeader.getDocumentDate()
+                )
+                : configService.getWmsConfig(context);
 
         if (requestedQuantity.subtract(claimedQuantity).abs()
                 .compareTo(ApplicationConstants.EPSILON) < 0) {
