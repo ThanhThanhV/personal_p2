@@ -2,6 +2,7 @@ package com.xdp.inv.wms.operation.handler.workflow;
 
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -19,13 +20,19 @@ public class PickingTaskWorkflowHandler extends AbstractWmsTaskWorkflowHandler {
 
     @Override
     public void onStartTask(RequestContext context, WmsTask task) {
-        task.setState(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
+        // Gửi duyệt chỉ tạo workflow. Nhân viên kho chưa được thực hiện trước khi lib phê duyệt.
+        task.setState(ApplicationConstants.WmsTaskState.NEW.getCode());
     }
 
     @Override
     public void onApprove(RequestContext context, WmsTask task) {
-        validateStatusForApprove(task);
-        task.setState(ApplicationConstants.WmsTaskState.COMPLETED.getCode());
+        if (task == null
+                || !ApplicationConstants.STATUS_PENDING.equals(task.getStatus())
+                || !ApplicationConstants.WmsTaskState.NEW.getCode().equals(task.getState())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.field_status);
+        }
+        // Approval là quyền bắt đầu lấy hàng; COMPLETED do executeTask quyết định theo từng dòng.
+        task.setState(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
         task.setStatus(ApplicationConstants.STATUS_APPROVED);
     }
 
