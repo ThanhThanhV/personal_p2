@@ -36,6 +36,22 @@ public class WmsConfigController {
         }
     }
 
+    @GetMapping("/profiles")
+    @Operation(summary = "List published WMS configuration profiles and effective periods")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getWmsConfigProfiles(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsConfigService.getWmsConfigProfiles(RequestContext.of(cid, uid))
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping
     @Operation(summary = "Save or update dynamic WMS 3-layer configuration for tenant")
     @ActionMapping(action = ApplicationPermission.UPDATE)

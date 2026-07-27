@@ -550,11 +550,10 @@ public class WmsTaskService {
 
     @Transactional
     public WmsTaskDTO generatePickingTask(RequestContext context, String giCode) {
-        validateWmsLogisticsEnabled(context);
-
         InvHeader giHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), giCode)
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_validate_not_found_source, "GI", giCode));
+        validateWmsLogisticsEnabled(context, giHeader);
 
         boolean validPickingSource = giHeader.isPendingGoodsIssue()
                 && giExecutionPolicyService.requiresLocalPicking(context, giHeader);
@@ -1711,6 +1710,16 @@ public class WmsTaskService {
 
     private void validateWmsLogisticsEnabled(RequestContext context) {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        if (config == null || !config.isEnableWarehouseLogistics()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics);
+        }
+    }
+
+    private void validateWmsLogisticsEnabled(RequestContext context, InvHeader header) {
+        TenantWmsConfig config = header.getData() != null
+                && header.getData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? wmsConfigService.getWmsConfig(context, header.getData(), header.getDocumentDate())
+                : wmsConfigService.getWmsConfig(context);
         if (config == null || !config.isEnableWarehouseLogistics()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics);
         }

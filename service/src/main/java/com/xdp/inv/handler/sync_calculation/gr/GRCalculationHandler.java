@@ -81,7 +81,7 @@ public class GRCalculationHandler
                 .invTransactions(transactions)
                 .build();
 
-        validateWarehouseLogisticsInput(context, transactions);
+        validateWarehouseLogisticsInput(context, header, transactions);
 
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, false, isThrow);
@@ -119,7 +119,7 @@ public class GRCalculationHandler
                 .invAccountings(invAccountings)
                 .build();
 
-        validateWarehouseLogisticsInput(context, invTransactions);
+        validateWarehouseLogisticsInput(context, header, invTransactions);
 
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, true, isThrow);
@@ -147,7 +147,7 @@ public class GRCalculationHandler
             InvHeaderDTO header,
             List<InvTransactionDTO> transactions
     ) {
-        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        TenantWmsConfig config = resolveWmsConfig(context, header);
         if (config == null || !config.isEnableWarehouseLogistics()) {
             return;
         }
@@ -173,9 +173,10 @@ public class GRCalculationHandler
      */
     private void validateWarehouseLogisticsInput(
             RequestContext context,
+            InvHeaderDTO header,
             List<InvTransactionDTO> transactions
     ) {
-        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        TenantWmsConfig config = resolveWmsConfig(context, header);
         if (config == null || !config.isEnableWarehouseLogistics() || ObjectUtils.isEmpty(transactions)) {
             return;
         }
@@ -190,6 +191,13 @@ public class GRCalculationHandler
                         transaction.getId());
             }
         }
+    }
+
+    private TenantWmsConfig resolveWmsConfig(RequestContext context, InvHeaderDTO header) {
+        return header.getData() != null
+                && header.getData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? wmsConfigService.getWmsConfig(context, header.getData(), header.getDocumentDate())
+                : wmsConfigService.getWmsConfig(context);
     }
 
     private void processCalculation(

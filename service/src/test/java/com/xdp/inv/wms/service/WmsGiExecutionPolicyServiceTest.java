@@ -12,6 +12,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Map;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -115,6 +116,27 @@ class WmsGiExecutionPolicyServiceTest {
                 .thenReturn(TenantWmsConfig.builder()
                         .enableWarehouseLogistics(true)
                         .build());
+        assertTrue(service.requiresLocalPicking(context, header));
+    }
+
+    @Test
+    void usesDocumentSnapshotInsteadOfCurrentTenantProfile() {
+        InvHeader header = goodsIssue(null);
+        header.setDocumentDate(Instant.parse("2026-12-20T00:00:00Z"));
+        header.setData(Map.of(
+                WmsConfigService.SNAPSHOT_KEY,
+                Map.of("version", "WMS-2026")
+        ));
+        TenantWmsConfig snapshotted = TenantWmsConfig.builder()
+                .version("WMS-2026")
+                .enableWarehouseLogistics(true)
+                .build();
+        when(wmsConfigService.getWmsConfig(
+                context,
+                header.getData(),
+                header.getDocumentDate()
+        )).thenReturn(snapshotted);
+
         assertTrue(service.requiresLocalPicking(context, header));
     }
 

@@ -379,6 +379,20 @@ public class WmsRequestService {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
+        Instant configEffectiveAt = header.getExpectedDate() != null
+                ? header.getExpectedDate()
+                : (context.getRequestTime() != null ? context.getRequestTime() : Instant.now());
+        Map<String, Object> configData = wmsConfigService.snapshot(
+                context,
+                header.getWmsConfigData(),
+                configEffectiveAt
+        );
+        header.setWmsConfigData(configData);
+        header.setWmsConfigVersion(Objects.toString(
+                configData.get(WmsConfigService.SNAPSHOT_VERSION_KEY),
+                null
+        ));
+
         if (headerDTO == null || ApplicationConstants.WmsRequestType.fromCode(headerDTO.getType()) == null) {
             throw new BusinessException(
                     headerDTO == null

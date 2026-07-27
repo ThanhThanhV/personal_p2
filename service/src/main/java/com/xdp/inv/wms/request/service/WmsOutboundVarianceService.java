@@ -134,7 +134,20 @@ public class WmsOutboundVarianceService {
         BigDecimal requestedQuantity = request.getRequestedIssueQuantity();
         BigDecimal claimedQuantity = safe(fulfillment.getClaimedQuantity());
         BigDecimal pickedQuantity = safe(fulfillment.getPickedQuantity());
-        TenantWmsConfig config = configService.getWmsConfig(context);
+        InvHeader giHeader = invHeaderRepo.findByCompanyIdAndId(
+                        context.getCompanyId(),
+                        fulfillment.getInvHeaderId()
+                )
+                .orElse(null);
+        TenantWmsConfig config = giHeader != null
+                && giHeader.getData() != null
+                && giHeader.getData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? configService.getWmsConfig(
+                        context,
+                        giHeader.getData(),
+                        giHeader.getDocumentDate()
+                )
+                : configService.getWmsConfig(context);
 
         if (requestedQuantity.subtract(claimedQuantity).abs()
                 .compareTo(ApplicationConstants.EPSILON) < 0) {
