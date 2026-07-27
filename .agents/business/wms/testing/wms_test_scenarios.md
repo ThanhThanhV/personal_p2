@@ -71,8 +71,8 @@ TOTAL delta = 0
 | OUT-03 | Approve/callback sau khi đã giữ | Không giữ thêm lần hai |
 | OUT-04 | Gửi duyệt yêu cầu vượt available | Rollback toàn bộ |
 | OUT-05 | Search available outbound | Trả requested/reserved/remaining đúng |
-| OUT-06 | Tạo GI nháp 30 | Chưa có fulfillment claim; allocation giữ nguyên |
-| OUT-07 | Gửi duyệt GI 30 | fulfillment=30; tổng allocation không tăng trùng |
+| OUT-06 | Sinh Picking 30 từ REQ-GI và execute đủ | Picking ledger=30; chưa giảm tồn chính thức |
+| OUT-07 | Tạo, gửi duyệt GI 30 sau Picking | Claim đúng picked-not-issued=30; tổng allocation không tăng trùng |
 | OUT-08 | GI thứ hai gửi duyệt claim 20 | remainingToClaim=0; request biến mất khỏi available |
 | OUT-09 | Hai GI cùng claim khi còn 20 | Tổng claim không vượt 20 |
 | OUT-10 | Hủy GI trước issue | Claim trả về request đúng một lần |
@@ -82,6 +82,14 @@ TOTAL delta = 0
 | OUT-14 | GI sync có `syncAuto=true` | Không phát sinh REQ-GI, allocation hoặc task mồ côi sau ghi sổ |
 | OUT-15 | GI có `refType=DOCUMENT-CANCEL` | Mode REVERSAL, không yêu cầu PICKING |
 | OUT-16 | Truyền mode sai hoặc truyền `REVERSAL` trong data | Từ chối request, không âm thầm rơi về DIRECT |
+| OUT-17 | Tồn chính thức tại A nhưng hàng vật lý tại B/C/D | Task lấy B/C/D; GI vẫn trừ bucket chính thức A |
+| OUT-18 | Picking 50, GI 40 | 10 còn picked-not-issued và dùng được cho GI sau |
+| OUT-19 | REQ-GI giữ đủ 100, GI trực tiếp khác xuất 40 | GI trực tiếp bị chặn vì available chính thức bằng 0 |
+| OUT-20 | Gọi `picking-sources` sau khi đã lập Picking 30/50 | planned=30, remainingToPlan=20; dòng hết remaining không được trả |
+| OUT-21 | Hai request sinh Picking đồng thời trên cùng pool | Redis lock tuần tự hóa; tổng planned không vượt reservation |
+| OUT-22 | Picking 50, GI PENDING claim 40 | Không trừ kép; unclaimed plan=10 và remainingToPlan=50 nếu request ban đầu 100 |
+| OUT-23 | Gọi legacy `generate-picking/{giCode}` với GI nguồn WMS_REQUEST | Bị từ chối; không sinh task ngược luồng |
+| OUT-24 | API line tham chiếu | Trả đủ item/site/warehouse/location/lot theo cặp ID/code từ query join |
 
 Sau OUT-07:
 
@@ -98,7 +106,7 @@ available = 50
 
 | ID | Kịch bản | Kỳ vọng |
 |---|---|---|
-| PICK-01 | Sinh picking từ GI claim 30 | Task/line đúng GI, fulfillment chuyển tiến độ |
+| PICK-01 | Sinh picking từ REQ-GI 30 | Task/line đúng request/allocation, fulfillment chuyển tiến độ |
 | PICK-02 | Sinh trùng task cho cùng phần GI | Không tạo planned vượt GI |
 | PICK-03 | Execute 10 | executed/picked=10; task `IN_PROGRESS` |
 | PICK-04 | Execute vượt planned | Từ chối toàn bộ lần gọi |

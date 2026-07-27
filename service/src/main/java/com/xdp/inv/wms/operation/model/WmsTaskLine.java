@@ -14,6 +14,9 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.model.ItemLocation;
+import com.xdp.inv.model.ItemWarehouseAllocation;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -74,6 +77,18 @@ public class WmsTaskLine extends PersistableEntity<Long> {
 
     Long toLocationId;
 
+    /** Header REQ-GI nguồn của dòng Picking; tồn tại trước khi tạo GI. */
+    Long requestHeaderId;
+
+    /** Allocation REQ-GI xác định phần tồn chính thức mà dòng Picking sử dụng. */
+    Long requestAllocationId;
+
+    /** ID ItemWarehouse phải bị trừ khi GI ghi sổ; không phải vị trí lấy vật lý. */
+    Long inventoryStockId;
+
+    /** Vị trí bucket tồn chính thức; có thể khác fromLocationId sau Put-away. */
+    Long inventoryLocationId;
+
     @Column(nullable = false)
     BigDecimal quantity;
 
@@ -117,6 +132,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .lotId(lot != null ? lot.getId() : null)
                 .fromLocationId(fromLoc != null ? fromLoc.getId() : null)
                 .toLocationId(toLoc != null ? toLoc.getId() : null)
+                .requestHeaderId(dto.getRequestHeaderId())
+                .requestAllocationId(dto.getRequestAllocationId())
+                .inventoryStockId(dto.getInventoryStockId())
+                .inventoryLocationId(dto.getInventoryLocationId())
                 .quantity(dto.getQuantity() != null ? dto.getQuantity() : BigDecimal.ZERO)
                 .executedQuantity(BigDecimal.ZERO)
                 .unit(dto.getUnit())
@@ -196,6 +215,51 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         return line;
     }
 
+    /**
+     * Lập kế hoạch lấy từ REQ-GI trước khi có GI.
+     * Allocation giữ bucket tồn chính thức, còn physicalStock chỉ ra vị trí lấy thực tế.
+     */
+    public static WmsTaskLine requestPickingPlan(
+            RequestContext context,
+            Long taskId,
+            WmsRequestLine requestLine,
+            ItemWarehouseAllocation allocation,
+            ItemLocation physicalStock,
+            BigDecimal quantity
+    ) {
+        Instant now = context.getRequestTime() != null ? context.getRequestTime() : Instant.now();
+        String creator = context.getRequester() != null ? context.getRequester() : "system";
+
+        return WmsTaskLine.builder()
+                .companyId(context.getCompanyId())
+                .taskId(taskId)
+                .requestHeaderId(requestLine.getHeaderId())
+                .requestAllocationId(allocation.getId())
+                .inventoryStockId(allocation.getItemWarehouseId())
+                .inventoryLocationId(allocation.getLocationId())
+                .siteId(requestLine.getSiteId())
+                .warehouseId(requestLine.getWarehouseId())
+                .itemId(requestLine.getItemId())
+                .lotId(physicalStock.getLotId())
+                .fromLocationId(physicalStock.getLocationId())
+                .quantity(quantity)
+                .executedQuantity(BigDecimal.ZERO)
+                .unit(requestLine.getUnit())
+                .refType(ApplicationConstants.WmsRefType.REQ_GI.getCode())
+                .refHeaderCode(requestLine.getHeaderCode())
+                .refLineId(requestLine.getRefId())
+                .refId(requestLine.getId())
+                .state(ApplicationConstants.WmsTaskState.NEW.getCode())
+                .description(requestLine.getDescription())
+                .status(ApplicationConstants.STATUS_NEW)
+                .createBy(creator)
+                .updateBy(creator)
+                .createDate(now)
+                .modifiedDate(now)
+                .isNew(true)
+                .build();
+    }
+
     /** Tạo dòng TRANSFER từ đúng một cặp LotTransaction SOURCE/TARGET. */
     public static WmsTaskLine transferPlan(
             RequestContext context,
@@ -256,6 +320,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .toLotId(source.getToLotId())
                 .fromLocationId(source.getFromLocationId())
                 .toLocationId(source.getToLocationId())
+                .requestHeaderId(source.getRequestHeaderId())
+                .requestAllocationId(source.getRequestAllocationId())
+                .inventoryStockId(source.getInventoryStockId())
+                .inventoryLocationId(source.getInventoryLocationId())
                 .quantity(source.getQuantity())
                 .executedQuantity(executedDelta)
                 .unit(source.getUnit())
@@ -287,6 +355,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .lotId(lotId)
                 .fromLocationId(sourceLocationId)
                 .toLocationId(targetLocationId)
+                .requestHeaderId(source.getRequestHeaderId())
+                .requestAllocationId(source.getRequestAllocationId())
+                .inventoryStockId(source.getInventoryStockId())
+                .inventoryLocationId(source.getInventoryLocationId())
                 .quantity(quantity)
                 .executedQuantity(quantity)
                 .unit(source.getUnit())
@@ -337,6 +409,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .lotId(execution.getLotId())
                 .fromLocationId(sourceLocationId)
                 .toLocationId(targetLocationId)
+                .requestHeaderId(execution.getRequestHeaderId())
+                .requestAllocationId(execution.getRequestAllocationId())
+                .inventoryStockId(execution.getInventoryStockId())
+                .inventoryLocationId(execution.getInventoryLocationId())
                 .quantity(execution.getQuantity())
                 .executedQuantity(execution.getQuantity())
                 .unit(execution.getUnit())
@@ -362,6 +438,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         if (dto.getRefHeaderCode() != null) this.refHeaderCode = dto.getRefHeaderCode();
         if (dto.getRefLineId() != null) this.refLineId = dto.getRefLineId();
         if (dto.getRefId() != null) this.refId = dto.getRefId();
+        if (dto.getRequestHeaderId() != null) this.requestHeaderId = dto.getRequestHeaderId();
+        if (dto.getRequestAllocationId() != null) this.requestAllocationId = dto.getRequestAllocationId();
+        if (dto.getInventoryStockId() != null) this.inventoryStockId = dto.getInventoryStockId();
+        if (dto.getInventoryLocationId() != null) this.inventoryLocationId = dto.getInventoryLocationId();
         if (dto.getState() != null) this.state = dto.getState();
         if (dto.getDescription() != null) this.description = dto.getDescription();
         this.setUpdateBy(updater);
@@ -404,6 +484,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .fromLocationCode(fromLocation != null ? fromLocation.getCode() : null)
                 .toLocationId(this.getToLocationId())
                 .toLocationCode(toLocation != null ? toLocation.getCode() : null)
+                .requestHeaderId(this.getRequestHeaderId())
+                .requestAllocationId(this.getRequestAllocationId())
+                .inventoryStockId(this.getInventoryStockId())
+                .inventoryLocationId(this.getInventoryLocationId())
                 .quantity(this.getQuantity())
                 .executedQuantity(this.getExecutedQuantity())
                 .unit(this.getUnit())

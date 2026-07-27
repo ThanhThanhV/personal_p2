@@ -1571,7 +1571,9 @@ public class InvHeaderService {
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)
                 && TransactionType.GI.getValue().equals(headerDTO.getTransaction())
-                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)) {
+                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)
+                && !ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(headerDTO.getRequestSourceType())) {
             releaseGoodsIssueForPicking(context, id);
             return;
         }
@@ -1588,6 +1590,24 @@ public class InvHeaderService {
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             processSync(context, headerDTO, prevStatus);
+
+            boolean postedRequestGi = TransactionType.GI.getValue()
+                    .equals(headerDTO.getTransaction())
+                    && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                    .equals(headerDTO.getRequestSourceType())
+                    && getWmsGiExecutionPolicyService().requiresLocalPicking(
+                    context,
+                    headerDTO
+            );
+            if (postedRequestGi) {
+                InvHeader posted = findByIdInternal(context, id);
+                posted.markWmsGiExecutionState(InvHeader.WMS_GI_POSTED);
+                posted.setUpdateBy(context.getRequester());
+                posted.setModifiedDate(context.getRequestTime() != null
+                        ? context.getRequestTime()
+                        : Instant.now());
+                repo.save(posted);
+            }
         }
     }
 

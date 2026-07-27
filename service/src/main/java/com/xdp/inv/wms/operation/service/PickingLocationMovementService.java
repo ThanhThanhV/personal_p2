@@ -5,8 +5,10 @@ import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
+import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -24,6 +30,7 @@ public class PickingLocationMovementService {
 
     private final WmsPickingExecutionRepo executionRepo;
     private final WmsPickingExecutionCodeRepo executionCodeRepo;
+    private final WmsPickingIssueLinkRepo issueLinkRepo;
     private final ItemLocationCalculationProcessor itemLocationCalculationProcessor;
 
     @Transactional
@@ -44,6 +51,7 @@ public class PickingLocationMovementService {
         List<WmsPickingExecution> executions = loadPickedExecutions(context, invHeaderId);
 
         if (executions.isEmpty()) {
+            dispatchRequestPicking(context, invHeaderId, giCode);
             return;
         }
 
@@ -83,6 +91,77 @@ public class PickingLocationMovementService {
                 executions,
                 ApplicationConstants.WmsFulfillmentState.ISSUED.name(),
                 now
+        );
+    }
+
+    private void dispatchRequestPicking(
+            RequestContext context,
+            Long invHeaderId,
+            String giCode
+    ) {
+        List<WmsPickingIssueLink> links;
+        try (Stream<WmsPickingIssueLink> stream = issueLinkRepo
+                .streamAllByCompanyIdAndInvHeaderId(
+                        context.getCompanyId(),
+                        invHeaderId
+                )) {
+            links = stream
+                    .filter(link -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE,
+                            link.getStatus()
+                    ))
+                    .toList();
+        }
+        Set<Long> executionIds = links.stream()
+                .map(WmsPickingIssueLink::getPickingExecutionId)
+                .collect(Collectors.toSet());
+        if (executionIds.isEmpty()) {
+            return;
+        }
+
+        Map<Long, WmsPickingExecution> executionById;
+        try (Stream<WmsPickingExecution> stream = executionRepo
+                .streamAllByCompanyIdAndIdIn(
+                        context.getCompanyId(),
+                        executionIds
+                )) {
+            executionById = stream.collect(Collectors.toMap(
+                    WmsPickingExecution::getId,
+                    Function.identity()
+            ));
+        }
+
+        WmsTask dispatchTask = WmsTask.movementReference(
+                context.getCompanyId(),
+                giCode
+        );
+        List<WmsTaskLine> dispatchLines = links.stream()
+                .map(link -> {
+                    WmsPickingExecution execution = executionById.get(
+                            link.getPickingExecutionId()
+                    );
+                    if (execution == null) {
+                        return null;
+                    }
+                    WmsTaskLine line = WmsTaskLine.pickingMovement(
+                            execution,
+                            ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
+                                    .equals(execution.getLocationMode())
+                                    ? execution.getTargetLocationId()
+                                    : execution.getSourceLocationId(),
+                            null
+                    );
+                    line.setQuantity(link.getQuantity());
+                    line.setExecutedQuantity(link.getQuantity());
+                    return line;
+                })
+                .filter(Objects::nonNull)
+                .toList();
+
+        itemLocationCalculationProcessor.decreaseTaskLocationStock(
+                context,
+                dispatchTask,
+                dispatchLines
         );
     }
 

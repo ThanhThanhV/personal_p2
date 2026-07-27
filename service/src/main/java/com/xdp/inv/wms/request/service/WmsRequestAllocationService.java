@@ -84,8 +84,10 @@ public class WmsRequestAllocationService {
     public void release(RequestContext context, WmsRequestHeader header) {
         Set<String> activeStates = Set.of(
                 ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKING_PLANNED.name(),
                 ApplicationConstants.WmsFulfillmentState.PICKING.name(),
-                ApplicationConstants.WmsFulfillmentState.PICKED.name()
+                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
         );
 
         boolean hasActiveClaim = fulfillmentRepo.existsByCompanyIdAndRequestHeaderIdAndStateIn(

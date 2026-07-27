@@ -111,20 +111,24 @@ sequenceDiagram
     Planner->>WMS: Gửi duyệt REQ-GI
     WMS->>INV: Giữ tồn theo dòng yêu cầu
     Planner->>WMS: Duyệt REQ-GI
-    Issuer->>WMS: Tìm REQ-GI còn khả dụng
-    WMS-->>Issuer: Header + dòng còn có thể claim
-    Issuer->>INV: Tạo GI nháp tham chiếu REQ-GI
-    Issuer->>INV: Gửi duyệt GI
-    INV->>WMS: Claim reservation, tạo fulfillment
-    Issuer->>WMS: Sinh PICKING từ GI
+    Picker->>WMS: Sinh PICKING từ REQ-GI
     Picker->>WMS: Quét vị trí, lot, số lượng
     WMS->>WMS: Hoàn tất PICKING
-    Issuer->>INV: Ghi sổ GI
+    Issuer->>INV: Tạo và gửi duyệt GI theo lượng đã lấy
+    INV->>WMS: Claim reservation và lượng picked-not-issued
+    Issuer->>INV: Duyệt, ghi sổ GI
     INV->>INV: Trừ tồn và giải allocation
     INV->>WMS: Cập nhật fulfillment và REQ-GI
 ```
 
-GI được tạo trước để làm chứng từ đích cho picking, nhưng chỉ được ghi sổ sau khi điều kiện picking được đáp ứng. Vì vậy “tạo phiếu xuất” không đồng nghĩa “đã xuất kho”.
+Với REQ-GI, Picking tồn tại trước GI. GI là chứng từ cuối: dùng đúng bucket tồn chính thức đã giữ và liên kết lượng đã lấy nhưng chưa xuất. Vị trí lấy vật lý có thể khác vị trí của bucket tồn chính thức.
+
+API tham chiếu chuẩn:
+
+- Picking chọn nguồn bằng `POST /wms/request/picking-sources/search` và `GET /wms/request/picking-sources/{id}/lines`.
+- GI chọn phần đã lấy bằng `POST /wms/request/goods-issue-sources/search` và `GET /wms/request/goods-issue-sources/{id}/lines`.
+- `plannedQuantity`, `pickedQuantity`, `claimedQuantity`, `issuedQuantity`, `remainingToPlan` và `remainingToClaim` do backend tính từ allocation/fulfillment; client không tự trừ.
+- Master-data code được join trực tiếp trong query tham chiếu. Việc tạo task và gửi duyệt GI vẫn khóa, đọc lại và kiểm tra remaining để chống kéo vượt.
 
 ### 4.3. Chính sách áp dụng PICKING cho GI
 

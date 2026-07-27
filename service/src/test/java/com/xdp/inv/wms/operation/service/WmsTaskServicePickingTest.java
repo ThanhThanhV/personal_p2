@@ -10,6 +10,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
 import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SiteRepo;
@@ -28,8 +29,11 @@ import com.xdp.inv.wms.operation.model.WmsTransferExecution;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
+import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -73,8 +77,12 @@ class WmsTaskServicePickingTest {
     @Mock private WmsTaskRepo taskRepo;
     @Mock private WmsTaskLineRepo taskLineRepo;
     @Mock private WmsPickingExecutionRepo pickingExecutionRepo;
+    @Mock private WmsPickingIssueLinkRepo pickingIssueLinkRepo;
     @Mock private WmsTransferExecutionRepo transferExecutionRepo;
     @Mock private WmsRequestHeaderRepo requestHeaderRepo;
+    @Mock private WmsRequestLineRepo requestLineRepo;
+    @Mock private WmsRequestFulfillmentRepo requestFulfillmentRepo;
+    @Mock private ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     @Mock private InvHeaderRepo invHeaderRepo;
     @Mock private InvTransactionRepo invTransactionRepo;
     @Mock private LotTransactionRepo lotTransactionRepo;
@@ -105,8 +113,12 @@ class WmsTaskServicePickingTest {
                 taskRepo,
                 taskLineRepo,
                 pickingExecutionRepo,
+                pickingIssueLinkRepo,
                 transferExecutionRepo,
                 requestHeaderRepo,
+                requestLineRepo,
+                requestFulfillmentRepo,
+                itemWarehouseAllocationRepo,
                 invHeaderRepo,
                 invTransactionRepo,
                 lotTransactionRepo,
@@ -141,6 +153,11 @@ class WmsTaskServicePickingTest {
         lenient().when(siteClient.getMapByID(any(), any())).thenReturn(Map.of());
         lenient().when(warehouseClient.getMapByID(any(), any())).thenReturn(Map.of());
         lenient().when(warehouseLocationClient.getMapByID(any(), any())).thenReturn(Map.of());
+        lenient().when(requestFulfillmentRepo.streamAllByCompanyIdAndTaskLineIdIn(
+                        any(),
+                        any()
+                ))
+                .thenAnswer(ignored -> Stream.empty());
     }
 
     @Test
@@ -266,6 +283,20 @@ class WmsTaskServicePickingTest {
                 .thenReturn(Optional.of(goodsIssue(
                         ApplicationConstants.InventoryRequestSource.DIRECT.getCode(),
                         ApplicationConstants.STATUS_NEW
+                )));
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.generatePickingTask(context, "GI-001")
+        );
+    }
+
+    @Test
+    void rejectsLegacyPickingEndpointForGiCreatedFromWmsRequest() {
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GI-001"))
+                .thenReturn(Optional.of(goodsIssue(
+                        ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode(),
+                        ApplicationConstants.STATUS_APPROVED
                 )));
 
         assertThrows(

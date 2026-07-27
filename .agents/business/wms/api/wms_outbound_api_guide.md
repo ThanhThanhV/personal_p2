@@ -1,24 +1,24 @@
 # Hướng dẫn API WMS Outbound — Phase 1 đến 4
 
-> Phạm vi riêng: `REQ-GI → giữ hàng → GI claim → PICKING → ghi sổ GI → đóng/đối soát`.
+> Phạm vi riêng: `REQ-GI → giữ hàng → PICKING → GI claim lượng đã lấy → ghi sổ GI → đóng/đối soát`.
 > Không mô tả REQ-GR, GR hay PUT_AWAY.
 >
 > Tài liệu này là hợp đồng API theo từng màn hình: danh sách, tạo, sửa, xóa,
 > detail, workflow và tham chiếu. Ví dụ xuyên suốt và dữ liệu thay đổi tại từng
-> bảng xem [Luồng và dữ liệu mẫu WMS Outbound](../flows/wms_outbound_flow_and_data.md).
+> bảng xem [Luồng thực thi WMS Outbound chuẩn](../flows/wms_outbound_execution_model.md).
 
 ## 1. Tổng quan
 
 ```mermaid
 flowchart LR
-    A["Phase 1<br/>REQ-GI"] --> B["Gửi duyệt<br/>giữ hàng"]
+    A["Phase 1<br/>REQ-GI"] --> B["Phase 2<br/>Gửi duyệt và giữ hàng"]
     B --> C["Approve REQ-GI"]
-    C --> D["Phase 2<br/>Tạo GI nháp"]
-    D --> D2["Gửi duyệt GI<br/>claim reservation"]
-    D2 --> E["Phase 3<br/>PICKING"]
-    E --> F["Ghi sổ GI"]
+    C --> E["Phase 3<br/>PICKING từ REQ-GI"]
+    E --> D["Phase 4<br/>Tạo GI theo lượng đã lấy"]
+    D --> D2["Gửi duyệt GI<br/>claim picked-not-issued"]
+    D2 --> F["Duyệt và ghi sổ GI"]
     F --> G["Trừ tồn thực tế"]
-    H["Phase 4<br/>Amendment / Variance"] -. "điều chỉnh có phê duyệt" .-> C
+    H["Kiểm soát<br/>Amendment / Variance"] -. "điều chỉnh có phê duyệt" .-> C
     H -. "điều chỉnh có phê duyệt" .-> D
     G --> I["Hoàn tất hoặc đóng thiếu"]
 ```
@@ -28,9 +28,9 @@ flowchart LR
 | Tạo REQ-GI nháp | Chưa đổi | Chưa đổi |
 | Gửi duyệt REQ-GI (`start-request`) | Tăng phần giữ | Chưa đổi |
 | Approve REQ-GI | Giữ nguyên reservation, chốt approved | Chưa đổi |
-| Tạo GI nháp tham chiếu | Chưa đổi reservation | Chưa đổi |
-| Gửi duyệt GI (`/inv-header/start-request`) | Claim phần giữ, không cộng lần hai | Chưa đổi |
 | Picking | Ghi nhận lấy hoặc chuyển staging | Chưa xuất khỏi doanh nghiệp |
+| Tạo GI nháp tham chiếu | Chưa đổi reservation | Chưa đổi |
+| Gửi duyệt GI (`/inv-header/start-request`) | Claim đúng lượng picked-not-issued, không cộng lần hai | Chưa đổi |
 | Ghi sổ GI | Giải phần giữ tương ứng | Giảm |
 
 ## 2. Điều kiện trước khi dùng
@@ -48,7 +48,7 @@ Chỉ gọi API sinh/execute PICKING khi GI được phân loại `LOCAL_WMS`:
 
 | Trường hợp | Có PICKING? | Ghi chú |
 |---|---:|---|
-| GI tạo từ REQ-GI | Có | Claim reservation khi gửi duyệt |
+| GI tạo từ REQ-GI | Có, nhưng PICKING phải tạo từ REQ-GI trước | Claim lượng đã lấy khi gửi duyệt |
 | GI trực tiếp trên màn hình Inventory | Có, nếu bật Layer 2 | Có thể auto-create hoặc tạo tay |
 | GI PO/SO/POS/hệ thống ngoài | Không mặc định | Không làm hỏng luồng tích hợp đang chạy |
 | GI tích hợp có `data.wmsExecutionMode=LOCAL_WMS` | Có | Bên gửi chủ động giao kho nội bộ thực hiện |
@@ -131,7 +131,7 @@ Tham chiếu nguồn khi tạo REQ-GI:
 
 - Trong package WMS hiện không có `/reference-headers` hoặc `/reference-lines`.
 - Nếu REQ-GI được tạo từ SO/DO, API tìm nguồn thuộc service sở hữu SO/DO; FE truyền `refType`, `refHeaderCode`, `refId` vào line.
-- API `available-outbound` không dùng trên màn hình tạo REQ-GI; nó dùng ở màn hình GI để chọn REQ-GI đã approved.
+- Màn Picking dùng `picking-sources/**`; màn GI dùng `goods-issue-sources/**`. `available-outbound/**` chỉ là alias deprecated.
 
 Payload danh sách REQ-GI:
 
@@ -169,15 +169,15 @@ Màn hình này CRUD bằng Inventory Core và tham chiếu REQ-GI bằng WMS.
 | Dòng GI phân trang | `POST /inv-transaction/inv-header/{headerId}/search` | Body `BasicSearch` |
 | Dòng GI không phân trang | `POST /inv-transaction/inv-header/{headerId}/list` | Body `BasicSearch` |
 | Lưu lưới GI | `PUT /inv-transaction/process-save/{headerId}` | `TransactionRequest`, có `deleteIds` |
-| Gửi duyệt GI | `PUT /inv-header/start-request/{id}` | Claim REQ-GI; có thể auto-generate picking |
+| Gửi duyệt GI | `PUT /inv-header/start-request/{id}` | Claim REQ-GI và đúng lượng Picking chưa xuất |
 | Hủy workflow | `PUT /inv-header/cancel-request?status=4` | Hoàn claim/allocation và hủy picking hợp lệ |
 | Hoàn tất workflow | `POST /inv-header/finish-request?status=1` | Approved mới trừ tồn thực tế |
 | Tạo chứng từ hủy | `POST /inv-header/create/cancel-document` | Body tập ID |
 | Import | `POST /inv-header/import-data` | Import GI |
 | Export dataset | `POST /inv-header/export` | Body `InvHeaderSearch` |
 | Export file | `POST /inv-header/export-data` | Body `ExportRequest` |
-| Tham chiếu REQ-GI header | `POST /wms/request/available-outbound/search` | REQ-GI approved còn claim |
-| Tham chiếu REQ-GI lines | `GET /wms/request/available-outbound/{requestId}/lines` | Line còn `remainingToClaim` |
+| Tham chiếu REQ-GI header | `POST /wms/request/goods-issue-sources/search` | REQ-GI đã Picking còn lượng chưa bị GI claim |
+| Tham chiếu REQ-GI lines | `GET /wms/request/goods-issue-sources/{requestId}/lines` | Trả planned/picked/claimed/issued và remainingToClaim |
 | Tạo variance | `POST /wms/request/fulfillments/{fulfillmentId}/variances` | Đề nghị xuất thiếu/vượt |
 | Quyết định variance | `POST /wms/request/variances/{varianceId}/decision` | Duyệt/từ chối |
 
@@ -211,13 +211,16 @@ POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
 | Nhóm chức năng | Method và endpoint | Ý nghĩa |
 |---|---|---|
 | Danh sách | `POST /wms/task/search` | Filter `taskType=PICKING`, có phân trang |
+| Chọn REQ-GI header | `POST /wms/request/picking-sources/search` | Chỉ trả request còn `remainingToPlan > 0` |
+| Chọn REQ-GI lines | `GET /wms/request/picking-sources/{requestId}/lines` | Trả `plannedQuantity`, `pickedQuantity`, `remainingToPlan` |
 | Đếm tab | `GET /wms/task/count-task?taskType=PICKING` | Badge workflow |
-| Sinh từ GI | `POST /wms/task/generate-picking/{giCode}` | Tạo task cho GI còn cần lấy |
-| Tạo thủ công | `POST /wms/task` | Tạo header và lines |
+| Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | Luồng chuẩn; phân bổ vị trí vật lý trước GI |
+| Sinh từ GI | `POST /wms/task/generate-picking/{giCode}` | **Deprecated**; chỉ tương thích GI trực tiếp, chặn GI nguồn WMS_REQUEST |
+| Tạo thủ công | `POST /wms/task` | Với PICKING chỉ dành cho nguồn GI trực tiếp cũ; REQ-GI dùng endpoint generate theo request |
 | Detail đầy đủ | `GET /wms/task/{id}` | Header và lines cho Web/Mobile |
 | Header riêng | `GET /wms/task/{id}/header` | Header/workflow |
 | Lines riêng | `GET /wms/task/{id}/lines` | Lưới task lines |
-| Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW`; `deleteIds` để xóa line |
+| Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW`; Picking nguồn REQ-GI không sửa tham chiếu bằng API legacy |
 | Xóa task nháp | `DELETE /wms/task/{id}` | Chỉ task `NEW/NEW` và chưa thực hiện |
 | Giao nhân viên | `PUT /wms/task/{id}/assign?operatorId=...` | Chỉ assign |
 | Bắt đầu | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `PENDING/IN_PROGRESS` |
@@ -233,19 +236,22 @@ POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
 ```mermaid
 sequenceDiagram
     participant R as "Màn hình REQ-GI"
-    participant G as "Màn hình GI"
     participant P as "Màn hình PICKING"
+    participant G as "Màn hình GI"
 
     R->>R: POST /wms/request/search
     R->>R: POST /wms/request
     R->>R: PUT /wms/request/start-request/{id}
     R->>R: POST /wms/request/finish-request?status=1<br/>{rootId: id}
-    G->>G: POST /wms/request/available-outbound/search
-    G->>G: GET /wms/request/available-outbound/{id}/lines
-    G->>G: POST /inv-header hoặc /inv-header/create
-    G->>G: PUT /inv-header/start-request/{id}
+    P->>P: POST /wms/request/picking-sources/search
+    P->>P: GET /wms/request/picking-sources/{requestId}/lines
+    P->>P: POST /wms/task/generate-picking/request/{requestCode}
     P->>P: POST /wms/task/search
     P->>P: POST /wms/task/{id}/execute
+    G->>G: POST /wms/request/goods-issue-sources/search
+    G->>G: GET /wms/request/goods-issue-sources/{requestId}/lines
+    G->>G: POST /inv-header hoặc /inv-header/create
+    G->>G: PUT /inv-header/start-request/{id}
     G->>G: POST /inv-header/finish-request?status=1
 ```
 
@@ -265,8 +271,12 @@ Quy tắc phân biệt:
 
 - API danh mục chỉ phục vụ chọn item/site/kho/vị trí/lot.
 - API nguồn SO/DO thuộc service sở hữu SO/DO, không thuộc WMS.
-- `available-outbound` chỉ dùng trên GI để chọn REQ-GI approved còn số lượng.
-- Picking đọc nguồn từ fulfillment/GI đã claim, không lấy tùy ý từ toàn bộ tồn kho.
+- `picking-sources` dùng ở màn hình Picking; `availableQuantity = remainingToPlan`.
+- `goods-issue-sources` dùng ở màn hình GI; `availableQuantity = remainingToClaim`.
+- Hai API cũ `available-outbound/**` còn hoạt động nhưng đã deprecated.
+- Picking đọc nguồn từ allocation REQ-GI và `item_location`, không phụ thuộc GI.
+- `inventoryLocationId/code` là vị trí tồn chính thức GI phải trừ; `fromLocationId/code` là vị trí vật lý thực lấy.
+- Task detail trả thêm `issuedQuantity` và `availableToIssue = picked - issued` cho FE lập GI theo từng lot/vị trí chính thức.
 
 ## 3. Phase 1 — Yêu cầu xuất REQ-GI
 
@@ -386,12 +396,15 @@ Ví dụ cập nhật phiếu nháp:
 
 Chi tiết điều kiện từng endpoint xem [Danh mục API WMS](wms_api_catalog.md).
 
-## 4. Phase 2 — Màn hình GI chọn REQ-GI và claim
+## 4. Màn hình GI — bước cuối sau Picking
+
+> Đọc và thực hiện mục 5 (PICKING từ REQ-GI) trước mục này. Phần GI được đặt trước trong file
+> chỉ để gom đầy đủ CRUD Inventory Core, không thể hiện thứ tự nghiệp vụ.
 
 ### 4.1. Tìm header còn có thể claim
 
 ```http
-POST /wms/request/available-outbound/search?page=0&size=20&sort=createDate,desc
+POST /wms/request/goods-issue-sources/search?page=0&size=20&sort=createDate,desc
 ```
 
 ```json
@@ -415,6 +428,8 @@ Response minh họa:
   "state": "IN_PROGRESS",
   "availableLineCount": 1,
   "requestedQuantity": 50,
+  "plannedQuantity": 50,
+  "pickedQuantity": 50,
   "claimedQuantity": 20,
   "issuedQuantity": 0,
   "remainingToClaim": 30
@@ -424,7 +439,7 @@ Response minh họa:
 ### 4.2. Lấy dòng còn có thể claim
 
 ```http
-GET /wms/request/available-outbound/{requestId}/lines
+GET /wms/request/goods-issue-sources/{requestId}/lines
 ```
 
 ```json
@@ -435,6 +450,8 @@ GET /wms/request/available-outbound/{requestId}/lines
     "itemCode": "ITEM-001",
     "itemName": "Thành phẩm A",
     "reqQuantity": 50,
+    "plannedQuantity": 50,
+    "pickedQuantity": 50,
     "claimedQuantity": 20,
     "issuedQuantity": 0,
     "remainingToClaim": 30,
@@ -498,10 +515,11 @@ Tạo GI nháp:
 
 Khi gọi `PUT /inv-header/start-request/{id}`:
 
-- claim đúng phần allocation của REQ-GI;
+- claim đúng phần allocation của REQ-GI đã được Picking;
+- tạo `wms_picking_issue_link` để khóa lượng picked-not-issued cho GI này;
 - tạo fulfillment nối request line với GI line;
 - không tăng `allocatedGi` lần thứ hai;
-- chuyển GI sang PENDING và có thể tự sinh PICKING theo cấu hình.
+- chuyển GI sang PENDING; không sinh Picking ngược lại cho GI từ REQ-GI.
 
 ### 4.4. Dữ liệu tạo/cập nhật
 
@@ -515,15 +533,59 @@ Khi gọi `PUT /inv-header/start-request/{id}`:
 
 Hủy GI trước khi issue phải trả claim về REQ-GI và giải liên kết đúng một lần.
 
-## 5. Phase 3 — Lấy hàng PICKING
+## 5. Màn hình lấy hàng PICKING — thực hiện trước GI
+
+### 5.0. Chọn REQ-GI làm nguồn
+
+```http
+POST /wms/request/picking-sources/search?page=0&size=20&sort=createDate,desc
+GET  /wms/request/picking-sources/{requestId}/lines
+```
+
+Header và line đều trả các số lượng sau:
+
+- `requestedQuantity`: tổng yêu cầu.
+- `plannedQuantity`: lượng đã kéo vào Picking còn hiệu lực.
+- `pickedQuantity`: lượng đã xác nhận lấy thực tế.
+- `remainingToPlan`: lượng còn được phép kéo vào Picking mới.
+- `availableQuantity`: alias của `remainingToPlan` trên API nguồn Picking.
+
+Các mã `itemCode`, `siteCode`, `warehouseCode`, `locationCode`, `lotCode` được join trực tiếp từ bảng master-data trong query tham chiếu; FE vẫn nhận đồng thời ID và code.
+
+Response line minh họa:
+
+```json
+{
+  "id": 17101,
+  "itemId": 101,
+  "itemCode": "ITEM-001",
+  "siteId": 201,
+  "siteCode": "SITE-HCM",
+  "warehouseId": 301,
+  "warehouseCode": "WH-FG",
+  "locationId": 401,
+  "locationCode": "A-01-02-03",
+  "lotId": 501,
+  "lotCode": "LOT-20260725-01",
+  "reqQuantity": 100,
+  "plannedQuantity": 50,
+  "pickedQuantity": 40,
+  "issuedQuantity": 0,
+  "remainingToPlan": 50,
+  "availableQuantity": 50,
+  "allocationIds": [17501]
+}
+```
+
+Không dùng `reqQuantity - plannedQuantity` ở FE. Khi GI đang claim một phần, reservation đã giảm tương ứng nên backend phải loại phần GI open-claim khỏi lượng Picking chưa claim để tránh trừ kép.
 
 ### 5.1. Sinh task
 
 ```http
-POST /wms/task/generate-picking/{giCode}
+POST /wms/task/generate-picking/request/{requestCode}
 ```
 
-Hoặc task tự sinh theo `pickingCreationMode=AUTO_CREATE`.
+Luồng `POST /wms/task/generate-picking/{giCode}` đã deprecated, chỉ giữ cho GI trực tiếp và dữ liệu tương thích cũ. Backend từ chối GI có `requestSourceType=WMS_REQUEST` tại endpoint này.
 
 ```http
 POST /wms/task/search?page=0&size=20
@@ -535,7 +597,7 @@ Payload tìm task:
 {
   "taskType": "PICKING",
   "state": "NEW",
-  "keyword": "GI-20260725"
+  "keyword": "REQ-GI-20260725"
 }
 ```
 
@@ -544,8 +606,9 @@ Payload tìm task:
 Task sinh ra có:
 
 - `orgId`, `operatorId`, `description`;
-- dòng nguồn theo GI/fulfillment;
+- dòng nguồn theo REQ-GI/allocation;
 - item, warehouse, lot, vị trí nguồn/đích bằng cả ID và code;
+- `inventoryStockId`, `inventoryLocationId/code` là bucket tồn chính thức; `fromLocationId/code` là vị trí lấy vật lý;
 - `refLineId`, `refId`, `description`.
 
 ### 5.2. Dữ liệu task
@@ -553,8 +616,8 @@ Task sinh ra có:
 | Bảng | Dữ liệu minh họa |
 |---|---|
 | `wms_task` | `id=19001`, `task_type=PICKING`, `state=NEW`, `description=...` |
-| `wms_task_line` | `id=19101`, `ref_id=18101`, `quantity=30`, `executed_quantity=0`, from location/lot |
-| `wms_request_fulfillment` | `state=PICKING` khi bắt đầu theo quy tắc |
+| `wms_task_line` | `id=19101`, `ref_type=REQ-GI`, `ref_id=17101`, `request_allocation_id=17501`, `inventory_stock_id=...`, `inventory_location_id=...`, from location/lot vật lý |
+| `wms_request_fulfillment` | `document_type=PICKING`, `state=PICKING_PLANNED` rồi `PICKING/PICKED` |
 
 ### 5.3. Giao và thực thi
 
@@ -608,8 +671,11 @@ Sau khi lấy đủ:
 | Chức năng | API | Điều kiện |
 |---|---|---|
 | Danh sách | `POST /wms/task/search` | Filter `taskType=PICKING` |
-| Sinh từ GI | `POST /wms/task/generate-picking/{giCode}` | GI còn cần lấy |
-| Tạo thủ công | `POST /wms/task` | Logistics đã bật |
+| Chọn header nguồn | `POST /wms/request/picking-sources/search` | REQ-GI approved còn `remainingToPlan` |
+| Chọn line nguồn | `GET /wms/request/picking-sources/{id}/lines` | Không trả line đã được kéo hết |
+| Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | REQ-GI approved còn reservation |
+| Sinh từ GI | `POST /wms/task/generate-picking/{giCode}` | Deprecated; chỉ GI trực tiếp/tương thích cũ |
+| Tạo thủ công | `POST /wms/task` | Chỉ Picking nguồn GI trực tiếp tương thích cũ |
 | Detail | `GET /wms/task/{id}` | Header và lines |
 | Header/lines riêng | `GET /wms/task/{id}/header`, `GET /wms/task/{id}/lines` | Lazy-load |
 | Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` |
@@ -791,9 +857,10 @@ Màn hình dashboard và tester dùng API này để đối soát, không tự c
 | Màn hình | API chính |
 |---|---|
 | Quản lý REQ-GI | `POST /wms/request/search`, `GET /wms/request/{id}` |
-| GI chọn REQ-GI | `POST /wms/request/available-outbound/search` |
-| GI chọn dòng | `GET /wms/request/available-outbound/{id}/lines` |
-| Điều phối picking | `POST /wms/task/search`, `POST /wms/task/generate-picking/{giCode}` |
+| Picking chọn REQ-GI | `POST /wms/request/picking-sources/search`, `GET /wms/request/picking-sources/{id}/lines` |
+| GI chọn REQ-GI | `POST /wms/request/goods-issue-sources/search` |
+| GI chọn dòng | `GET /wms/request/goods-issue-sources/{id}/lines` |
+| Điều phối picking | `POST /wms/task/search`, `POST /wms/task/generate-picking/request/{requestCode}` |
 | Mobile picking | `GET /wms/task/{id}`, `PUT /wms/task/{id}/assign`, `POST /wms/task/{id}/execute` |
 | Điều chỉnh yêu cầu | `POST /wms/request/{id}/amendments`, `GET /wms/request/{id}/amendments` |
 | Duyệt adjustment | `POST /wms/request/amendments/{id}/decision` |
@@ -806,7 +873,10 @@ Màn hình dashboard và tester dùng API này để đối soát, không tự c
 - Gửi duyệt REQ-GI giữ tồn đúng một lần; approve không giữ lần hai; lỗi rollback toàn bộ.
 - REQ-GI hết remaining không xuất hiện trong danh sách GI.
 - Hai GI đồng thời không claim vượt reservation.
-- Tạo GI nháp chưa claim; gửi duyệt GI claim nhưng không tăng `allocatedGi` lần hai.
+- Hai lần kéo Picking đồng thời không vượt `remainingToPlan`; kiểm tra lại diễn ra trong Redis lock và transaction.
+- Picking 50, GI đang claim 40 không bị trừ kép: phần kế hoạch chưa claim là 10, phần còn lập Picking là 50.
+- Picking phải tồn tại trước GI từ REQ-GI; gửi duyệt GI chỉ claim lượng picked-not-issued.
+- GI dùng `inventoryLocationId` chính thức, không lấy nhầm `fromLocationId` vật lý làm bucket trừ tồn.
 - Hủy GI trả claim đúng một lần.
 - Picking sai vị trí/lot hoặc vượt planned bị từ chối.
 - Retry cùng idempotency key không tăng executed/picked.

@@ -88,6 +88,7 @@ class WmsOutboundLifecycleServiceTest {
                 .requestLineId(20L)
                 .invHeaderId(70L)
                 .invTransactionId(80L)
+                .documentType(ApplicationConstants.TransactionType.GI.getValue())
                 .claimedQuantity(BigDecimal.valueOf(6))
                 .pickedQuantity(BigDecimal.valueOf(5))
                 .issuedQuantity(BigDecimal.valueOf(4))

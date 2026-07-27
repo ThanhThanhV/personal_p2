@@ -38,6 +38,30 @@ public interface WmsTaskLineRepo extends BaseRepo<WmsTaskLine, Long> {
     List<WmsTaskLine> findByCompanyIdAndRefHeaderCodeIn(Long cid, Collection<String> refHeaderCodes);
 
     @Query("""
+            SELECT line
+            FROM WmsTaskLine line
+            JOIN WmsTask task ON task.id = line.taskId
+            WHERE line.companyId = :companyId
+              AND task.companyId = :companyId
+              AND task.taskType = :taskType
+              AND task.status NOT IN :excludedTaskStatuses
+              AND task.state <> :cancelledState
+              AND line.state <> :cancelledState
+              AND line.siteId IN :siteIds
+              AND line.warehouseId IN :warehouseIds
+              AND line.itemId IN :itemIds
+            """)
+    Stream<WmsTaskLine> streamActivePhysicalPlans(
+            @Param("companyId") Long companyId,
+            @Param("taskType") String taskType,
+            @Param("excludedTaskStatuses") Set<Integer> excludedTaskStatuses,
+            @Param("cancelledState") String cancelledState,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemIds") Set<Long> itemIds
+    );
+
+    @Query("""
             SELECT taskLine.refId AS refId,
                    SUM(taskLine.quantity) AS quantity
             FROM WmsTaskLine taskLine

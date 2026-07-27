@@ -17,6 +17,7 @@ import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.wms.request.dto.*;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestHeaderProjection;
+import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
 import com.xdp.inv.wms.request.handler.process_save.WmsRequestProcessSaveHandler;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
@@ -994,7 +995,7 @@ public class WmsRequestService {
                 lines
         );
 
-        Map<Long, WmsRequestLineRefDTO> dtoByLine = getReferenceLines(
+        Map<Long, WmsRequestLineRefDTO> dtoByLine = getJoinedReferenceLines(
                 context,
                 header.getCode(),
                 false
@@ -1076,6 +1077,8 @@ public class WmsRequestService {
                             header,
                             summary.availableLineCount(),
                             summary.requested().doubleValue(),
+                            summary.planned().doubleValue(),
+                            summary.picked().doubleValue(),
                             summary.claimed().doubleValue(),
                             summary.issued().doubleValue(),
                             summary.remainingToClaim().doubleValue()
@@ -1086,27 +1089,107 @@ public class WmsRequestService {
         return new PageImpl<>(result, pageable, page.getTotalElements());
     }
 
+    /**
+     * Danh sách REQ-GI còn lượng giữ chưa được kéo hết vào Picking.
+     */
+    @Transactional(readOnly = true)
+    public Page<WmsRequestHeaderRefDTO> searchAvailablePickingRequests(
+            RequestContext context,
+            WmsRequestSearch search,
+            Pageable pageable
+    ) {
+        WmsRequestSearch criteria = search != null ? search : new WmsRequestSearch();
+        Set<String> activeAllocationStates = Set.of(
+                ApplicationConstants.AllocationState.HOLD.name(),
+                ApplicationConstants.AllocationState.CONFIRMED.name()
+        );
+
+        Page<WmsRequestHeader> page = requestHeaderRepo.searchAvailableForPicking(
+                context.getCompanyId(),
+                criteria.getSafeKeyword(),
+                ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                ApplicationConstants.STATUS_APPROVED,
+                ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode(),
+                ApplicationConstants.AllocationType.REQ_GI.getValue(),
+                activeAllocationStates,
+                ApplicationConstants.EPSILON,
+                pageable
+        );
+
+        Set<Long> headerIds = page.getContent().stream()
+                .map(WmsRequestHeader::getId)
+                .collect(Collectors.toSet());
+        List<WmsRequestLine> lines = headerIds.isEmpty()
+                ? List.of()
+                : requestLineRepo.findAllByCompanyIdAndHeaderIdIn(
+                        context.getCompanyId(),
+                        headerIds
+                );
+        Map<Long, List<WmsRequestLine>> linesByHeader = lines.stream()
+                .collect(Collectors.groupingBy(WmsRequestLine::getHeaderId));
+        Map<Long, OutboundLineQuantity> quantityByLine = buildOutboundQuantityByLine(
+                context,
+                lines
+        );
+
+        List<WmsRequestHeaderRefDTO> content = page.getContent().stream()
+                .map(header -> summarizePickingRequest(
+                        header,
+                        linesByHeader.getOrDefault(header.getId(), List.of()),
+                        quantityByLine
+                ))
+                .filter(dto -> dto.getRemainingToPlan() != null
+                        && dto.getRemainingToPlan()
+                        > ApplicationConstants.EPSILON.doubleValue())
+                .toList();
+
+        return new PageImpl<>(content, pageable, page.getTotalElements());
+    }
+
+    /**
+     * Các dòng REQ-GI còn được kéo vào Picking. Kết quả luôn trả cả lượng đã kéo
+     * và lượng còn lại để FE không tự suy diễn từ số lượng yêu cầu.
+     */
+    @Transactional(readOnly = true)
+    public List<WmsRequestLineRefDTO> getAvailablePickingRequestLines(
+            RequestContext context,
+            Long requestId
+    ) {
+        WmsRequestHeader header = requireAvailableOutboundHeader(context, requestId);
+        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndHeaderId(
+                context.getCompanyId(),
+                requestId
+        );
+        Map<Long, OutboundLineQuantity> quantityByLine = buildOutboundQuantityByLine(
+                context,
+                lines
+        );
+        Map<Long, WmsRequestLineRefDTO> dtoByLine = getJoinedReferenceLines(
+                context,
+                header.getCode(),
+                false
+        ).stream().collect(Collectors.toMap(
+                WmsRequestLineRefDTO::getId,
+                Function.identity()
+        ));
+
+        return lines.stream()
+                .map(line -> applyPickingAvailability(
+                        dtoByLine.get(line.getId()),
+                        quantityByLine.getOrDefault(line.getId(), OutboundLineQuantity.empty())
+                ))
+                .filter(Objects::nonNull)
+                .filter(dto -> dto.getRemainingToPlan()
+                        > ApplicationConstants.EPSILON.doubleValue())
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<WmsRequestLineRefDTO> getAvailableOutboundLines(
             RequestContext context,
             Long requestId
     ) {
-        WmsRequestHeader header = requestHeaderRepo
-                .findByCompanyIdAndId(context.getCompanyId(), requestId)
-                .orElseThrow(() -> new BusinessException(
-                        ApplicationConstants.ValidationCode.wms_request_validate_not_found_data,
-                        requestId
-                ));
-
-        boolean availableHeader = ApplicationConstants.WmsRequestType.REQ_GI.getCode()
-                .equalsIgnoreCase(header.getType())
-                && Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
-                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
-                .equals(header.getState());
-
-        if (!availableHeader) {
-            return List.of();
-        }
+        WmsRequestHeader header = requireAvailableOutboundHeader(context, requestId);
 
         List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndHeaderId(
                 context.getCompanyId(),
@@ -1118,7 +1201,7 @@ public class WmsRequestService {
                 lines
         );
 
-        Map<Long, WmsRequestLineRefDTO> dtoByLine = getReferenceLines(
+        Map<Long, WmsRequestLineRefDTO> dtoByLine = getJoinedReferenceLines(
                 context,
                 header.getCode(),
                 false
@@ -1137,8 +1220,11 @@ public class WmsRequestService {
                         return null;
                     }
 
+                    dto.setPlannedQuantity(quantity.planned().doubleValue());
                     dto.setClaimedQuantity(quantity.claimed().doubleValue());
+                    dto.setPickedQuantity(quantity.picked().doubleValue());
                     dto.setIssuedQuantity(quantity.issued().doubleValue());
+                    dto.setRemainingToPlan(quantity.remainingToPlan().doubleValue());
                     dto.setRemainingToClaim(quantity.remainingToClaim().doubleValue());
                     dto.setAvailableQuantity(quantity.remainingToClaim().doubleValue());
                     dto.setAllocationIds(quantity.allocationIds());
@@ -1244,7 +1330,7 @@ public class WmsRequestService {
             return List.of();
         }
 
-        List<WmsRequestLineRefDTO> referenceLines = getReferenceLines(
+        List<WmsRequestLineRefDTO> referenceLines = getJoinedReferenceLines(
                 context,
                 header.getCode(),
                 false
@@ -1263,83 +1349,65 @@ public class WmsRequestService {
                 .toList();
     }
 
-    private List<WmsRequestLineRefDTO> getReferenceLines(RequestContext context, String requestCode, Boolean pendingOnly) {
-        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), requestCode)
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, requestCode));
-
-        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(
-                context.getCompanyId(), header.getCode());
-
-        if (Boolean.TRUE.equals(pendingOnly)) {
-            lines = lines.stream()
-                    .filter(line -> line.getExecutedQuantity() == null
-                            || line.getReqQuantity().compareTo(line.getExecutedQuantity()) > 0)
-                    .toList();
-        }
-
-        Set<Long> refItemIds = lines.stream().map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> refSiteIds = lines.stream()
-                .flatMap(line -> Stream.of(line.getSiteId(), line.getToSiteId()))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Set<Long> refWhIds = lines.stream().flatMap(line -> Stream.of(line.getWarehouseId(), line.getToWarehouseId())).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> refLocIds = lines.stream().flatMap(line -> Stream.of(line.getLocationId(), line.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> refLotIds = lines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
-
-        Map<Long, ItemDTO> refItemMap = refItemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, refItemIds);
-        Map<Long, SiteDTO> refSiteMap = refSiteIds.isEmpty() ? Map.of() : siteClient.getMapByID(context, refSiteIds);
-        Map<Long, WarehouseDTO> refWhMap = refWhIds.isEmpty() ? Map.of() : warehouseClient.getMapByID(context, refWhIds);
-        Map<Long, WarehouseLocationDTO> refLocMap = refLocIds.isEmpty() ? Map.of() : warehouseLocationClient.getMapByID(context, refLocIds);
-        Map<Long, LotMaster> refLotMap = getLotMap(header.getCompanyId(), refLotIds);
-        List<WmsRequestLineRefDTO> refDTOs = new ArrayList<>();
-
-        if (ApplicationConstants.WmsRequestType.REQ_TRN.getCode().equalsIgnoreCase(header.getType())) {
-            // REQ-TRN lưu nguồn và đích trên cùng một dòng; tuyệt đối không ghép theo item.
-            for (WmsRequestLine line : lines) {
-                ItemDTO item = refItemMap.get(line.getItemId());
-                SiteDTO sourceSite = refSiteMap.get(line.getSiteId());
-                WarehouseDTO sourceWarehouse = refWhMap.get(line.getWarehouseId());
-                WarehouseLocationDTO sourceLocation = refLocMap.get(line.getLocationId());
-                LotMaster sourceLot = refLotMap.get(line.getLotId());
-                SiteDTO targetSite = refSiteMap.get(line.getToSiteId());
-                WarehouseDTO targetWarehouse = refWhMap.get(line.getToWarehouseId());
-                WarehouseLocationDTO targetLocation = refLocMap.get(line.getToLocationId());
-
-                refDTOs.add(WmsRequestLineRefDTO.fromTransfer(
-                        line,
-                        item,
-                        sourceSite != null ? sourceSite.getCode() : null,
-                        sourceWarehouse,
-                        sourceLocation,
-                        sourceLot,
-                        targetSite != null ? targetSite.getCode() : null,
-                        targetWarehouse,
-                        targetLocation,
-                        getAvailableQuantity(line).doubleValue()
+    /**
+     * Đọc dòng tham chiếu và mã master-data bằng một query join duy nhất.
+     */
+    private List<WmsRequestLineRefDTO> getJoinedReferenceLines(
+            RequestContext context,
+            String requestCode,
+            Boolean pendingOnly
+    ) {
+        WmsRequestHeader header = requestHeaderRepo
+                .findByCompanyIdAndCode(context.getCompanyId(), requestCode)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_not_found_data,
+                        requestCode
                 ));
-            }
 
-        } else {
-            for (WmsRequestLine line : lines) {
-                ItemDTO item = line.getItemId() != null ? refItemMap.get(line.getItemId()) : null;
-                SiteDTO site = line.getSiteId() != null ? refSiteMap.get(line.getSiteId()) : null;
-                WarehouseDTO warehouse = line.getWarehouseId() != null ? refWhMap.get(line.getWarehouseId()) : null;
-                WarehouseLocationDTO location = line.getLocationId() != null ? refLocMap.get(line.getLocationId()) : null;
-                LotMaster lot = line.getLotId() != null ? refLotMap.get(line.getLotId()) : null;
-
-                refDTOs.add(WmsRequestLineRefDTO.fromSource(
+        return requestLineRepo.findReferenceLines(
+                        context.getCompanyId(),
+                        header.getCode()
+                ).stream()
+                .filter(line -> !Boolean.TRUE.equals(pendingOnly)
+                        || getAvailableQuantity(line)
+                        .compareTo(ApplicationConstants.EPSILON) > 0)
+                .map(line -> WmsRequestLineRefDTO.fromProjection(
                         line,
-                        item,
-                        site != null ? site.getCode() : null,
-                        warehouse,
-                        location,
-                        lot,
                         getAvailableQuantity(line).doubleValue()
-                ));
-            }
-        }
+                ))
+                .toList();
+    }
 
-        return refDTOs;
+    private WmsRequestHeader requireAvailableOutboundHeader(
+            RequestContext context,
+            Long requestId
+    ) {
+        WmsRequestHeader header = requestHeaderRepo
+                .findByCompanyIdAndId(context.getCompanyId(), requestId)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_not_found_data,
+                        requestId
+                ));
+
+        boolean available = ApplicationConstants.WmsRequestType.REQ_GI.getCode()
+                .equalsIgnoreCase(header.getType())
+                && Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
+                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
+                .equals(header.getState());
+        if (!available) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
+                    header.getCode(),
+                    header.getStatus()
+            );
+        }
+        return header;
+    }
+
+    private BigDecimal getAvailableQuantity(WmsRequestLineRefProjection line) {
+        return safeQuantity(line.getReqQuantity())
+                .subtract(safeQuantity(line.getExecutedQuantity()))
+                .max(BigDecimal.ZERO);
     }
 
     private Map<Long, OutboundLineQuantity> buildOutboundQuantityByLine(
@@ -1393,13 +1461,15 @@ public class WmsRequestService {
                     List.of()
             );
 
-            BigDecimal remainingToClaim = allocations.stream()
+            BigDecimal remainingAllocation = allocations.stream()
                     .map(ItemWarehouseAllocation::getRemainingQuantity)
                     .map(this::safeQuantity)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
 
             BigDecimal claimed = fulfillments.stream()
                     .filter(this::isNonCancelledFulfillment)
+                    .filter(fulfillment -> ApplicationConstants.TransactionType.GI.getValue()
+                            .equals(fulfillment.getDocumentType()))
                     .map(WmsRequestFulfillment::getClaimedQuantity)
                     .map(this::safeQuantity)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -1407,9 +1477,50 @@ public class WmsRequestService {
             BigDecimal issued = fulfillments.stream()
                     .filter(fulfillment -> ApplicationConstants.WmsFulfillmentState.ISSUED.name()
                             .equals(fulfillment.getState()))
+                    .filter(fulfillment -> ApplicationConstants.TransactionType.GI.getValue()
+                            .equals(fulfillment.getDocumentType()))
                     .map(WmsRequestFulfillment::getIssuedQuantity)
                     .map(this::safeQuantity)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal picked = fulfillments.stream()
+                    .filter(this::isNonCancelledFulfillment)
+                    .filter(fulfillment -> ApplicationConstants.WmsTaskType.PICKING.getCode()
+                            .equals(fulfillment.getDocumentType()))
+                    .map(WmsRequestFulfillment::getPickedQuantity)
+                    .map(this::safeQuantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal planned = fulfillments.stream()
+                    .filter(this::isNonCancelledFulfillment)
+                    .filter(fulfillment -> ApplicationConstants.WmsTaskType.PICKING.getCode()
+                            .equals(fulfillment.getDocumentType()))
+                    .map(fulfillment -> safeQuantity(fulfillment.getClaimedQuantity())
+                            .subtract(safeQuantity(fulfillment.getIssuedQuantity()))
+                            .max(BigDecimal.ZERO))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal openGiClaim = fulfillments.stream()
+                    .filter(this::isNonCancelledFulfillment)
+                    .filter(fulfillment -> ApplicationConstants.TransactionType.GI.getValue()
+                            .equals(fulfillment.getDocumentType()))
+                    .filter(fulfillment -> !ApplicationConstants.WmsFulfillmentState.ISSUED.name()
+                            .equals(fulfillment.getState()))
+                    .map(WmsRequestFulfillment::getClaimedQuantity)
+                    .map(this::safeQuantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal unclaimedPlan = planned
+                    .subtract(openGiClaim)
+                    .max(BigDecimal.ZERO);
+
+            BigDecimal remainingToPlan = remainingAllocation
+                    .subtract(unclaimedPlan)
+                    .max(BigDecimal.ZERO);
+
+            BigDecimal remainingToClaim = remainingAllocation.min(
+                    picked.subtract(claimed).max(BigDecimal.ZERO)
+            );
 
             List<Long> allocationIds = allocations.stream()
                     .map(ItemWarehouseAllocation::getId)
@@ -1418,8 +1529,11 @@ public class WmsRequestService {
             result.put(
                     line.getId(),
                     new OutboundLineQuantity(
+                            planned,
                             claimed,
+                            picked,
                             issued,
+                            remainingToPlan,
                             remainingToClaim,
                             allocationIds
                     )
@@ -1456,6 +1570,20 @@ public class WmsRequestService {
                     ).claimed())
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
 
+            BigDecimal planned = requestLines.stream()
+                    .map(line -> quantityByLine.getOrDefault(
+                            line.getId(),
+                            OutboundLineQuantity.empty()
+                    ).planned())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal picked = requestLines.stream()
+                    .map(line -> quantityByLine.getOrDefault(
+                            line.getId(),
+                            OutboundLineQuantity.empty()
+                    ).picked())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
             BigDecimal issued = requestLines.stream()
                     .map(line -> quantityByLine.getOrDefault(
                             line.getId(),
@@ -1475,13 +1603,15 @@ public class WmsRequestService {
                             line.getId(),
                             OutboundLineQuantity.empty()
                     ).remainingToClaim())
-                    .filter(quantity -> quantity.compareTo(ApplicationConstants.EPSILON) >= 0)
+                    .filter(quantity -> quantity.compareTo(ApplicationConstants.EPSILON) > 0)
                     .count();
 
             result.put(
                     headerId,
                     new OutboundQuantitySummary(
                             requested,
+                            planned,
+                            picked,
                             claimed,
                             issued,
                             remaining,
@@ -1491,6 +1621,58 @@ public class WmsRequestService {
         });
 
         return result;
+    }
+
+    private WmsRequestHeaderRefDTO summarizePickingRequest(
+            WmsRequestHeader header,
+            List<WmsRequestLine> lines,
+            Map<Long, OutboundLineQuantity> quantityByLine
+    ) {
+        BigDecimal requested = BigDecimal.ZERO;
+        BigDecimal planned = BigDecimal.ZERO;
+        BigDecimal picked = BigDecimal.ZERO;
+        BigDecimal remainingToPlan = BigDecimal.ZERO;
+        int availableLineCount = 0;
+
+        for (WmsRequestLine line : lines) {
+            OutboundLineQuantity quantity = quantityByLine.getOrDefault(
+                    line.getId(),
+                    OutboundLineQuantity.empty()
+            );
+            requested = requested.add(safeQuantity(line.getReqQuantity()));
+            planned = planned.add(quantity.planned());
+            picked = picked.add(quantity.picked());
+            remainingToPlan = remainingToPlan.add(quantity.remainingToPlan());
+            if (quantity.remainingToPlan()
+                    .compareTo(ApplicationConstants.EPSILON) > 0) {
+                availableLineCount++;
+            }
+        }
+
+        return WmsRequestHeaderRefDTO.picking(
+                header,
+                availableLineCount,
+                requested.doubleValue(),
+                planned.doubleValue(),
+                picked.doubleValue(),
+                remainingToPlan.doubleValue()
+        );
+    }
+
+    private WmsRequestLineRefDTO applyPickingAvailability(
+            WmsRequestLineRefDTO dto,
+            OutboundLineQuantity quantity
+    ) {
+        if (dto == null) {
+            return null;
+        }
+        dto.setPlannedQuantity(quantity.planned().doubleValue());
+        dto.setPickedQuantity(quantity.picked().doubleValue());
+        dto.setIssuedQuantity(quantity.issued().doubleValue());
+        dto.setRemainingToPlan(quantity.remainingToPlan().doubleValue());
+        dto.setAvailableQuantity(quantity.remainingToPlan().doubleValue());
+        dto.setAllocationIds(quantity.allocationIds());
+        return dto;
     }
 
     private boolean isNonCancelledFulfillment(WmsRequestFulfillment fulfillment) {
@@ -1564,13 +1746,19 @@ public class WmsRequestService {
     }
 
     private record OutboundLineQuantity(
+            BigDecimal planned,
             BigDecimal claimed,
+            BigDecimal picked,
             BigDecimal issued,
+            BigDecimal remainingToPlan,
             BigDecimal remainingToClaim,
             List<Long> allocationIds
     ) {
         private static OutboundLineQuantity empty() {
             return new OutboundLineQuantity(
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
                     BigDecimal.ZERO,
                     BigDecimal.ZERO,
                     BigDecimal.ZERO,
@@ -1581,6 +1769,8 @@ public class WmsRequestService {
 
     private record OutboundQuantitySummary(
             BigDecimal requested,
+            BigDecimal planned,
+            BigDecimal picked,
             BigDecimal claimed,
             BigDecimal issued,
             BigDecimal remainingToClaim,
@@ -1588,6 +1778,8 @@ public class WmsRequestService {
     ) {
         private static OutboundQuantitySummary empty() {
             return new OutboundQuantitySummary(
+                    BigDecimal.ZERO,
+                    BigDecimal.ZERO,
                     BigDecimal.ZERO,
                     BigDecimal.ZERO,
                     BigDecimal.ZERO,

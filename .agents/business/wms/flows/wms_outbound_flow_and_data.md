@@ -1,5 +1,22 @@
 # Luồng và dữ liệu mẫu WMS Outbound
 
+> **Lưu ý:** phần ví dụ lịch sử phía dưới chỉ dùng để đối chiếu dữ liệu cũ, không dùng làm hướng dẫn gọi API.
+> Trình tự, API và mô hình dữ liệu có hiệu lực duy nhất xem
+> [Luồng thực thi WMS Outbound chuẩn](wms_outbound_execution_model.md).
+
+API tham chiếu chuẩn hiện tại:
+
+```http
+POST /wms/request/picking-sources/search
+GET  /wms/request/picking-sources/{requestId}/lines
+POST /wms/task/generate-picking/request/{requestCode}
+
+POST /wms/request/goods-issue-sources/search
+GET  /wms/request/goods-issue-sources/{requestId}/lines
+```
+
+`available-outbound/**`, `available-picking/**` và `generate-picking/{giCode}` là API tương thích cũ đã deprecated; không dùng cho phát triển mới.
+
 > Tài liệu này giải thích REQ-GI, reservation, GI, fulfillment, picking và issue biến đổi dữ liệu ra sao.  
 > Danh sách API theo từng màn hình xem [WMS Outbound API Guide](../api/wms_outbound_api_guide.md).
 
@@ -17,8 +34,8 @@ available   = 100
 Nghiệp vụ:
 
 - REQ-GI yêu cầu 50;
-- GI đợt 1 dự kiến xuất 30;
 - picking lấy 30 về staging;
+- GI đợt 1 xuất 30 từ lượng đã lấy;
 - approve GI xuất thực tế 30;
 - REQ-GI còn 20.
 
@@ -26,10 +43,10 @@ Nghiệp vụ:
 flowchart LR
     R["REQ-GI<br/>50"] --> S["Gửi duyệt<br/>reserve 50"]
     S --> A["Approve REQ-GI"]
-    A --> G["Tạo GI nháp<br/>30"]
-    G --> C["Gửi duyệt GI<br/>claim 30"]
-    C --> P["PICKING<br/>30"]
-    P --> I["Approve GI<br/>issue 30"]
+    A --> P["PICKING từ REQ-GI<br/>30"]
+    P --> G["Tạo GI nháp<br/>30"]
+    G --> C["Gửi duyệt GI<br/>claim picked 30"]
+    C --> I["Approve GI<br/>issue 30"]
     I --> X["REQ-GI còn 20"]
 ```
 
@@ -136,8 +153,8 @@ Approve không reserve lần hai.
 ## 4. Bước 3 — Màn hình GI chọn REQ-GI
 
 ```http
-POST /wms/request/available-outbound/search?page=0&size=20
-GET  /wms/request/available-outbound/17001/lines
+POST /wms/request/goods-issue-sources/search?page=0&size=20
+GET  /wms/request/goods-issue-sources/17001/lines
 ```
 
 Response:
@@ -280,7 +297,7 @@ Claim không cộng `allocatedGi` lần hai.
 Nếu thủ công:
 
 ```http
-POST /wms/task/generate-picking/GI-20260725-001
+POST /wms/task/generate-picking/request/REQ-GI-20260725-001
 ```
 
 Dữ liệu task:
@@ -383,7 +400,7 @@ REQ-GI vẫn `IN_PROGRESS` vì còn 20.
 Lặp:
 
 ```text
-available-outbound → tạo GI 20 → gửi duyệt claim 20
+goods-issue-sources → tạo GI 20 → gửi duyệt claim 20
 → picking 20 → approve GI
 ```
 

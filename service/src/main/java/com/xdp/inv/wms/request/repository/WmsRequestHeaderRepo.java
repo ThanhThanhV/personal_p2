@@ -427,6 +427,24 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
                     AND allocation.state IN :activeStates
                     AND allocation.remainingQuantity > 0
               )
+              AND EXISTS (
+                  SELECT picking.id
+                  FROM WmsRequestFulfillment picking
+                  WHERE picking.companyId = :companyId
+                    AND picking.requestHeaderId = r.id
+                    AND picking.documentType = 'PICKING'
+                    AND picking.status = 1
+                    AND picking.state NOT IN ('CANCELLED', 'RELEASED')
+                    AND COALESCE(picking.pickedQuantity, 0) > COALESCE((
+                        SELECT SUM(issue.claimedQuantity)
+                        FROM WmsRequestFulfillment issue
+                        WHERE issue.companyId = :companyId
+                          AND issue.requestLineId = picking.requestLineId
+                          AND issue.documentType = 'GI'
+                          AND issue.status = 1
+                          AND issue.state NOT IN ('CANCELLED', 'RELEASED')
+                    ), 0)
+              )
             ORDER BY r.createDate DESC
             """)
     Page<WmsRequestHeader> searchAvailableOutbound(
@@ -437,6 +455,61 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             @Param("state") String state,
             @Param("allocationType") String allocationType,
             @Param("activeStates") Collection<String> activeStates,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT request
+            FROM WmsRequestHeader request
+            WHERE request.companyId = :companyId
+              AND LOWER(request.type) = LOWER(:type)
+              AND request.status = :status
+              AND request.state = :state
+              AND (
+                  :keyword = '#'
+                  OR LOWER(request.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  OR LOWER(request.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              )
+              AND EXISTS (
+                  SELECT allocation.id
+                  FROM ItemWarehouseAllocation allocation
+                  WHERE allocation.companyId = :companyId
+                    AND allocation.headerId = request.id
+                    AND allocation.type = :allocationType
+                    AND allocation.status = 1
+                    AND allocation.state IN :activeStates
+                    AND allocation.remainingQuantity - GREATEST(COALESCE((
+                        SELECT SUM(
+                            COALESCE(picking.claimedQuantity, 0)
+                            - COALESCE(picking.issuedQuantity, 0)
+                        )
+                        FROM WmsRequestFulfillment picking
+                        WHERE picking.companyId = :companyId
+                          AND picking.requestAllocationId = allocation.id
+                          AND picking.documentType = 'PICKING'
+                          AND picking.status = 1
+                          AND picking.state NOT IN ('CANCELLED', 'RELEASED', 'ISSUED')
+                    ), 0) - COALESCE((
+                        SELECT SUM(issue.claimedQuantity)
+                        FROM WmsRequestFulfillment issue
+                        WHERE issue.companyId = :companyId
+                          AND issue.requestAllocationId = allocation.id
+                          AND issue.documentType = 'GI'
+                          AND issue.status = 1
+                          AND issue.state NOT IN ('CANCELLED', 'RELEASED', 'ISSUED')
+                    ), 0), 0) > :epsilon
+              )
+            ORDER BY request.createDate DESC
+            """)
+    Page<WmsRequestHeader> searchAvailableForPicking(
+            @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("type") String type,
+            @Param("status") Integer status,
+            @Param("state") String state,
+            @Param("allocationType") String allocationType,
+            @Param("activeStates") Collection<String> activeStates,
+            @Param("epsilon") BigDecimal epsilon,
             Pageable pageable
     );
 

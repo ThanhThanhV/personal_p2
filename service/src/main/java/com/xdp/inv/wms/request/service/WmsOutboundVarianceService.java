@@ -346,6 +346,10 @@ public class WmsOutboundVarianceService {
             RequestContext context,
             WmsRequestFulfillment fulfillment
     ) {
+        if (!ApplicationConstants.TransactionType.GI.getValue()
+                .equals(fulfillment.getDocumentType())) {
+            throw invalidVariance();
+        }
         if (!Set.of(
                 ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
                 ApplicationConstants.WmsFulfillmentState.PICKING.name(),

@@ -1702,6 +1702,7 @@ public class ApplicationConstants extends Constants {
         MANUAL("MANUAL"),
         GR("GR"),
         GI("GI"),
+        REQ_GI("REQ-GI"),
         TRN("TRN"),
         ADJ("ADJ");
 
@@ -1911,9 +1912,11 @@ public class ApplicationConstants extends Constants {
     }
 
     public enum WmsFulfillmentState {
+        PICKING_PLANNED,
         CLAIMED,
         PICKING,
         PICKED,
+        PARTIALLY_ISSUED,
         ISSUED,
         TRANSFERRED,
         CANCELLED,
