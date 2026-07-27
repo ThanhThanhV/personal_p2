@@ -115,7 +115,8 @@ class WmsTransferRequestExecutionServiceTest {
 
         assertEquals(50L, allocation.getLotId());
         assertEquals(new BigDecimal("4"), allocation.getReservedQuantity());
-        assertEquals(new BigDecimal("14"), stock.getAllocatedGi());
+        assertEquals(BigDecimal.TEN, stock.getAllocatedGi());
+        assertEquals(new BigDecimal("4"), stock.getAllocatedTransfer());
         assertEquals(new BigDecimal("86"), stock.getAvailable());
     }
 
@@ -225,6 +226,7 @@ class WmsTransferRequestExecutionServiceTest {
         service.complete(context, 700L);
 
         assertEquals(new BigDecimal("6"), stock.getAllocatedGi());
+        assertEquals(BigDecimal.ZERO, stock.getAllocatedTransfer());
         assertEquals(new BigDecimal("94"), stock.getAvailable());
         assertEquals(
                 ApplicationConstants.WmsFulfillmentState.TRANSFERRED.name(),

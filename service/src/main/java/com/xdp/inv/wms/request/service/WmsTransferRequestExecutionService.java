@@ -115,7 +115,11 @@ public class WmsTransferRequestExecutionService {
                 .existsByCompanyIdAndRequestHeaderIdAndStateIn(
                         context.getCompanyId(),
                         header.getId(),
-                        Set.of(ApplicationConstants.WmsFulfillmentState.CLAIMED.name())
+                        Set.of(
+                                ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                                ApplicationConstants.WmsFulfillmentState.PICKING.name(),
+                                ApplicationConstants.WmsFulfillmentState.PICKED.name()
+                        )
                 );
         if (hasActiveClaim) {
             throw new BusinessException(
@@ -396,8 +400,10 @@ public class WmsTransferRequestExecutionService {
                 transferHeaderId
         );
         List<WmsRequestFulfillment> claimed = fulfillments.stream()
-                .filter(link -> ApplicationConstants.WmsFulfillmentState.CLAIMED.name()
-                        .equals(link.getState()))
+                .filter(link -> Set.of(
+                        ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                        ApplicationConstants.WmsFulfillmentState.PICKED.name()
+                ).contains(link.getState()))
                 .toList();
 
         if (!claimed.isEmpty()) {
@@ -483,8 +489,11 @@ public class WmsTransferRequestExecutionService {
             return stream
                     .filter(link -> ApplicationConstants.TransactionType.TRN.getValue()
                             .equals(link.getDocumentType()))
-                    .filter(link -> ApplicationConstants.WmsFulfillmentState.CLAIMED.name()
-                            .equals(link.getState()))
+                    .filter(link -> Set.of(
+                            ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                            ApplicationConstants.WmsFulfillmentState.PICKING.name(),
+                            ApplicationConstants.WmsFulfillmentState.PICKED.name()
+                    ).contains(link.getState()))
                     .collect(Collectors.groupingBy(
                             WmsRequestFulfillment::getRequestLineId,
                             Collectors.reducing(
@@ -632,7 +641,9 @@ public class WmsTransferRequestExecutionService {
                     line,
                     reserved
             ));
-            stock.setAllocatedGi(safe(stock.getAllocatedGi()).add(reserved));
+            stock.setAllocatedTransfer(
+                    safe(stock.getAllocatedTransfer()).add(reserved)
+            );
             recompute(stock);
             remaining = remaining.subtract(reserved);
 
@@ -939,27 +950,45 @@ public class WmsTransferRequestExecutionService {
                 .equals(fulfillment.getDocumentType())
                 && Set.of(
                 ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKING.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
                 ApplicationConstants.WmsFulfillmentState.TRANSFERRED.name()
         ).contains(fulfillment.getState());
     }
 
     private void recompute(ItemWarehouse stock) {
         BigDecimal allocated = safe(stock.getAllocatedSo())
-                .add(safe(stock.getAllocatedGi()));
+                .add(safe(stock.getAllocatedGi()))
+                .add(safe(stock.getAllocatedTransfer()));
         stock.setAllocated(allocated);
         stock.setAvailable(safe(stock.getOnHand()).subtract(allocated));
     }
 
     private void releaseStockHold(ItemWarehouse stock, BigDecimal quantity) {
-        BigDecimal allocatedGi = safe(stock.getAllocatedGi());
-        if (allocatedGi.add(ApplicationConstants.EPSILON).compareTo(quantity) < 0) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode
-                            .item_warehouse_allocation_validate_invalid_parent
+        BigDecimal allocatedTransfer = safe(stock.getAllocatedTransfer());
+        if (allocatedTransfer.add(ApplicationConstants.EPSILON)
+                .compareTo(quantity) < 0) {
+            // Compatibility for reservations created before allocatedTransfer
+            // was introduced; new TRN reservations always use the dedicated
+            // bucket above.
+            BigDecimal allocatedGi = safe(stock.getAllocatedGi());
+            if (allocatedGi.add(ApplicationConstants.EPSILON)
+                    .compareTo(quantity) < 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode
+                                .item_warehouse_allocation_validate_invalid_parent
+                );
+            }
+            stock.setAllocatedGi(
+                    allocatedGi.subtract(quantity).max(BigDecimal.ZERO)
             );
+            recompute(stock);
+            return;
         }
 
-        stock.setAllocatedGi(allocatedGi.subtract(quantity).max(BigDecimal.ZERO));
+        stock.setAllocatedTransfer(
+                allocatedTransfer.subtract(quantity).max(BigDecimal.ZERO)
+        );
         recompute(stock);
     }
 

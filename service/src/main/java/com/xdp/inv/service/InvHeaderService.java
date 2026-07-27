@@ -17,21 +17,17 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
-import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
-import com.xdp.inv.wms.request.service.WmsTransferRequestExecutionService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
+import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
+import com.xdp.inv.wms.request.service.WmsTransferRequestExecutionService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -43,12 +39,7 @@ import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
@@ -69,9 +60,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -1009,17 +1000,17 @@ public class InvHeaderService {
         WmsRequestHeader sourceRequest = invHeader.isWmsRequestSource()
                 && !StringUtils.isBlank(invHeader.getRefCode())
                 ? wmsRequestHeaderRepo.findByCompanyIdAndCode(
-                        context.getCompanyId(),
-                        invHeader.getRefCode()
-                ).orElse(null)
+                context.getCompanyId(),
+                invHeader.getRefCode()
+        ).orElse(null)
                 : null;
         InvHeader sourceDocument = ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
                 .equals(invHeader.getRefType())
                 && !StringUtils.isBlank(invHeader.getRefCode())
                 ? repo.findByCompanyIdAndCode(
-                        context.getCompanyId(),
-                        invHeader.getRefCode()
-                ).orElse(null)
+                context.getCompanyId(),
+                invHeader.getRefCode()
+        ).orElse(null)
                 : null;
         if (sourceDocument != null
                 && sourceDocument.getData() != null
@@ -1214,9 +1205,9 @@ public class InvHeaderService {
                                 && line.getWarehouseId() != null
                                 && line.getItemId() != null)
                         .flatMap(line -> Stream.of(
-                                line.getFromLocationId(),
-                                line.getToLocationId()
-                        ).filter(Objects::nonNull)
+                                        line.getFromLocationId(),
+                                        line.getToLocationId()
+                                ).filter(Objects::nonNull)
                                 .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
                                         context.getCompanyId(),
                                         line.getSiteId(),
@@ -1325,6 +1316,7 @@ public class InvHeaderService {
         return !isCancelDocument;
     }
 
+    @Transactional(readOnly = true)
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
         if (request == null) {
             throw new BusinessException(ValidationCode.invalid_request);
@@ -1452,9 +1444,9 @@ public class InvHeaderService {
                                 && line.getWarehouseId() != null
                                 && line.getItemId() != null)
                         .flatMap(line -> Stream.of(
-                                line.getFromLocationId(),
-                                line.getToLocationId()
-                        ).filter(Objects::nonNull)
+                                        line.getFromLocationId(),
+                                        line.getToLocationId()
+                                ).filter(Objects::nonNull)
                                 .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
                                         context.getCompanyId(),
                                         line.getSiteId(),
@@ -1529,6 +1521,14 @@ public class InvHeaderService {
     private void finishRequestInTransaction(RequestContext context, Integer status, Long id) {
         InvHeaderDTO headerDTO = getById(context, id);
 
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
+            InvHeader transfer = findById(context, id);
+            if (requiresTransferTask(context, transfer)) {
+                releaseTransferForExecution(context, transfer);
+                return;
+            }
+        }
+
         if (ApplicationConstants.STATUS_APPROVED.equals(status)
                 && TransactionType.GI.getValue().equals(headerDTO.getTransaction())
                 && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)) {
@@ -1549,6 +1549,201 @@ public class InvHeaderService {
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             processSync(context, headerDTO, prevStatus);
         }
+    }
+
+    private boolean requiresTransferTask(
+            RequestContext context,
+            InvHeader header
+    ) {
+        if (!isWmsRequestTransfer(header)) {
+            return false;
+        }
+        TenantWmsConfig config = getWmsConfigService().getWmsConfig(
+                context,
+                header.getData(),
+                header.getDocumentDate()
+        );
+        return config != null && config.isEnableWarehouseLogistics();
+    }
+
+    private void releaseTransferForExecution(
+            RequestContext context,
+            InvHeader header
+    ) {
+        if (header.isReleasedTransfer() || header.isPostedTransfer()) {
+            return;
+        }
+        if (!ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
+            throw new BusinessException(ValidationCode.inv_header_not_pending);
+        }
+
+        header.setStatus(ApplicationConstants.STATUS_APPROVED);
+        header.markWmsTransferExecutionState(InvHeader.WMS_TRANSFER_RELEASED);
+        header.setUpdateBy(context.getRequester());
+        header.setModifiedDate(context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now());
+        InvHeader released = repo.save(header);
+
+        TenantWmsConfig config = getWmsConfigService().getWmsConfig(
+                context,
+                released.getData(),
+                released.getDocumentDate()
+        );
+        boolean autoCreate = config != null
+                && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
+                .equals(config.getTransferCreationMode());
+        if (!autoCreate) {
+            return;
+        }
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            createTransferTaskAfterRelease(
+                                    context,
+                                    released.getId()
+                            );
+                        }
+                    }
+            );
+        } else {
+            createTransferTaskAfterRelease(context, released.getId());
+        }
+    }
+
+    private void createTransferTaskAfterRelease(
+            RequestContext context,
+            Long headerId
+    ) {
+        InvHeader released = findById(context, headerId);
+        try {
+            getWmsTaskService().generateTransferTask(
+                    context,
+                    released.getCode()
+            );
+            clearExecutionError(released, "wmsTransferCreationError");
+        } catch (RuntimeException exception) {
+            recordExecutionError(
+                    released,
+                    "wmsTransferCreationError",
+                    exception
+            );
+            log.error(
+                    "Cannot auto-create Transfer task for released TRN {}",
+                    released.getCode(),
+                    exception
+            );
+        }
+    }
+
+    public boolean postReleasedTransferIfReady(
+            RequestContext context,
+            Long id
+    ) {
+        InvHeader snapshot = findById(context, id);
+        if (snapshot.isPostedTransfer()) {
+            return true;
+        }
+        if (!snapshot.isReleasedTransfer()
+                || !getWmsTaskService().isTransferCompletedForTrn(
+                context,
+                snapshot.getCode()
+        )) {
+            return false;
+        }
+
+        Set<String> lockKeys = new LinkedHashSet<>();
+        lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(
+                context.getCompanyId(),
+                id
+        ));
+        List<LotTransaction> transactions = findTransferTransactions(
+                context,
+                id
+        );
+        addTransferStockLockKeys(context, transactions, lockKeys);
+        transactions.stream()
+                .filter(transaction -> ApplicationConstants.TransferType.SOURCE
+                        .getValue().equals(transaction.getRefType()))
+                .map(LotTransaction::getRefId)
+                .filter(Objects::nonNull)
+                .map(requestLineId ->
+                        RedisLockService.LockKeyBuilder.wmsSourceLine(
+                                context.getCompanyId(),
+                                ApplicationConstants.WmsRequestType.REQ_TRN
+                                        .getCode(),
+                                requestLineId
+                        ))
+                .forEach(lockKeys::add);
+
+        return redisLockService.executeMultiLock(
+                new ArrayList<>(lockKeys),
+                () -> transactionTemplate.execute(transactionStatus ->
+                        postReleasedTransferLocked(context, id)),
+                2,
+                100
+        );
+    }
+
+    private boolean postReleasedTransferLocked(
+            RequestContext context,
+            Long id
+    ) {
+        InvHeader header = findById(context, id);
+        if (header.isPostedTransfer()) {
+            return true;
+        }
+        if (!header.isReleasedTransfer()
+                || !getWmsTaskService().isTransferCompletedForTrn(
+                context,
+                header.getCode()
+        )) {
+            return false;
+        }
+
+        InvHeaderDTO headerDTO = getById(context, id);
+        headerDTO.setStatus(ApplicationConstants.STATUS_APPROVED);
+        processSync(
+                context,
+                headerDTO,
+                ApplicationConstants.STATUS_PENDING
+        );
+
+        InvHeader posted = findById(context, id);
+        posted.markWmsTransferExecutionState(InvHeader.WMS_TRANSFER_POSTED);
+        posted.setUpdateBy(context.getRequester());
+        posted.setModifiedDate(context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now());
+        repo.save(posted);
+        transferRequestExecutionService.complete(context, id);
+        return true;
+    }
+
+    private void clearExecutionError(InvHeader header, String key) {
+        if (header.getData() == null || !header.getData().containsKey(key)) {
+            return;
+        }
+        Map<String, Object> data = new LinkedHashMap<>(header.getData());
+        data.remove(key);
+        header.setData(data);
+        repo.save(header);
+    }
+
+    private void recordExecutionError(
+            InvHeader header,
+            String key,
+            RuntimeException exception
+    ) {
+        Map<String, Object> data = header.getData() != null
+                ? new LinkedHashMap<>(header.getData())
+                : new LinkedHashMap<>();
+        data.put(key, exception.getMessage());
+        header.setData(data);
+        repo.save(header);
     }
 
     /**

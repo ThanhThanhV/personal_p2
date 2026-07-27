@@ -112,6 +112,33 @@ public class WmsTaskController {
         }
     }
 
+    @PostMapping("/generate-transfer/{trnCode}")
+    @Operation(
+            summary = "Tạo TRANSFER task từ chứng từ TRN đã release",
+            description = """
+                    Backend ghép từng cặp LotTransaction SOURCE/TARGET theo refCode,
+                    giữ đầy đủ site/kho/vị trí/lô nguồn và đích. Gọi lặp lại cùng
+                    trnCode trả về task đã có, không tạo trùng.
+                    """
+    )
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> generateTransfer(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("trnCode") String trnCode
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsTaskService.generateTransferTask(
+                            RequestContext.of(cid, uid),
+                            trnCode
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PutMapping("/{id}/assign")
     @Operation(summary = "Assign execution task to warehouse operator")
     @ActionMapping(action = ApplicationPermission.UPDATE)

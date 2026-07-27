@@ -160,6 +160,22 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
+            title = "Cách tạo Transfer task",
+            description = """
+                    Quyết định cách sinh tác vụ điều chuyển sau khi chứng từ TRN được phê duyệt và release cho WMS.
+                    AUTO_CREATE: backend tự sinh task từ từng cặp LotTransaction SOURCE/TARGET.
+                    MANUAL: TRN đã release xuất hiện để người dùng chủ động gọi API tạo task.
+                    Dù ở chế độ nào, TRN WMS chỉ được post khi toàn bộ số lượng task đã thực hiện đủ.
+                    """,
+            allowableValues = {"AUTO_CREATE", "MANUAL"},
+            defaultValue = "AUTO_CREATE",
+            example = "AUTO_CREATE"
+    )
+    String transferCreationMode =
+            ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode();
+
+    @Builder.Default
+    @Schema(
             title = "Cách xử lý vị trí khi Picking",
             description = """
                     Quyết định thời điểm và vị trí ghi giảm tồn vật lý.

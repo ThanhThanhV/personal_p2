@@ -564,7 +564,9 @@ public class WmsRequestAllocationService {
     }
 
     private void recompute(ItemWarehouse stock) {
-        BigDecimal allocated = safe(stock.getAllocatedSo()).add(safe(stock.getAllocatedGi()));
+        BigDecimal allocated = safe(stock.getAllocatedSo())
+                .add(safe(stock.getAllocatedGi()))
+                .add(safe(stock.getAllocatedTransfer()));
         stock.setAllocated(allocated);
         stock.setAvailable(safe(stock.getOnHand()).subtract(allocated));
     }

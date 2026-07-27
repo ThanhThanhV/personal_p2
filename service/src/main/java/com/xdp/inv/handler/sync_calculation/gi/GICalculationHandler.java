@@ -788,7 +788,14 @@ public class GICalculationHandler
                 Optional.ofNullable(itemWarehouseDTO.getAllocatedGi()).orElse(BigDecimal.ZERO)
         );
 
-        BigDecimal allocated = normalizeQuantity(allocatedSo.add(allocatedGi));
+        BigDecimal allocatedTransfer = normalizeQuantity(
+                Optional.ofNullable(itemWarehouseDTO.getAllocatedTransfer())
+                        .orElse(BigDecimal.ZERO)
+        );
+
+        BigDecimal allocated = normalizeQuantity(
+                allocatedSo.add(allocatedGi).add(allocatedTransfer)
+        );
         BigDecimal available = onHand.subtract(allocated);
 
         if (available.signum() < 0) {
@@ -798,6 +805,7 @@ public class GICalculationHandler
         itemWarehouseDTO.setOnHand(onHand);
         itemWarehouseDTO.setAllocatedSo(allocatedSo);
         itemWarehouseDTO.setAllocatedGi(allocatedGi);
+        itemWarehouseDTO.setAllocatedTransfer(allocatedTransfer);
         itemWarehouseDTO.setAllocated(allocated);
         itemWarehouseDTO.setAvailable(normalizeQuantity(available));
     }

@@ -334,6 +334,19 @@ public class WmsRequestService {
 
         WmsRequestHeader header = WmsRequestHeader.of(context, headerDTO);
         wmsEnrichmentService.enrichRequestHeader(context, header, headerDTO);
+        Instant configEffectiveAt = header.getExpectedDate() != null
+                ? header.getExpectedDate()
+                : (context.getRequestTime() != null ? context.getRequestTime() : Instant.now());
+        Map<String, Object> configData = wmsConfigService.snapshot(
+                context,
+                header.getWmsConfigData(),
+                configEffectiveAt
+        );
+        header.setWmsConfigData(configData);
+        header.setWmsConfigVersion(Objects.toString(
+                configData.get(WmsConfigService.SNAPSHOT_VERSION_KEY),
+                null
+        ));
 
         WmsRequestHeader savedHeader = requestHeaderRepo.save(header);
         log.info("Created WMS Request Header: code={}, type={}", savedHeader.getCode(), savedHeader.getType());

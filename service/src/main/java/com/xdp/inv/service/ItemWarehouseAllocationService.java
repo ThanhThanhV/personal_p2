@@ -1355,6 +1355,7 @@ public class ItemWarehouseAllocationService {
     ) {
         BigDecimal so = MapUtils.safe(w.getAllocatedSo());
         BigDecimal gi = MapUtils.safe(w.getAllocatedGi());
+        BigDecimal transfer = MapUtils.safe(w.getAllocatedTransfer());
         BigDecimal onHand = MapUtils.safe(w.getOnHand());
 
         switch (type) {
@@ -1368,7 +1369,7 @@ public class ItemWarehouseAllocationService {
         w.setAllocatedSo(so);
         w.setAllocatedGi(gi);
 
-        BigDecimal allocated = so.add(gi);
+        BigDecimal allocated = so.add(gi).add(transfer);
 
         w.setAllocated(allocated);
         w.setAvailable(onHand.subtract(allocated));
@@ -1381,6 +1382,7 @@ public class ItemWarehouseAllocationService {
     ) {
         BigDecimal so = MapUtils.safe(w.getAllocatedSo());
         BigDecimal gi = MapUtils.safe(w.getAllocatedGi());
+        BigDecimal transfer = MapUtils.safe(w.getAllocatedTransfer());
         BigDecimal onHand = MapUtils.safe(w.getOnHand());
 
         switch (type) {
@@ -1394,7 +1396,7 @@ public class ItemWarehouseAllocationService {
         w.setAllocatedSo(so);
         w.setAllocatedGi(gi);
 
-        BigDecimal allocated = so.add(gi);
+        BigDecimal allocated = so.add(gi).add(transfer);
 
         w.setAllocated(allocated);
         w.setAvailable(onHand.subtract(allocated));
