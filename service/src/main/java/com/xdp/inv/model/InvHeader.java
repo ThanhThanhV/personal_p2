@@ -17,6 +17,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -42,6 +43,10 @@ import java.util.Optional;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeader extends PersistableEntity<Long> {
+
+    public static final String WMS_GI_EXECUTION_STATE_KEY = "wmsGiExecutionState";
+    public static final String WMS_GI_RELEASED = "RELEASED_FOR_PICKING";
+    public static final String WMS_GI_POSTED = "POSTED";
 
     @Id
     // @IdSnowflake
@@ -138,6 +143,31 @@ public class InvHeader extends PersistableEntity<Long> {
     public boolean isPendingGoodsIssue() {
         return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
                 && ApplicationConstants.STATUS_PENDING.equals(getStatus());
+    }
+
+    /** GI đã được workflow phê duyệt và được phép làm nguồn cho Picking, nhưng chưa ghi sổ xuất kho. */
+    public boolean isReleasedGoodsIssue() {
+        return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
+                && ApplicationConstants.STATUS_APPROVED.equals(getStatus())
+                && WMS_GI_RELEASED.equals(getWmsGiExecutionState());
+    }
+
+    public boolean isPostedGoodsIssue() {
+        return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
+                && WMS_GI_POSTED.equals(getWmsGiExecutionState());
+    }
+
+    public String getWmsGiExecutionState() {
+        Object value = data != null ? data.get(WMS_GI_EXECUTION_STATE_KEY) : null;
+        return value != null ? value.toString() : null;
+    }
+
+    public void markWmsGiExecutionState(String state) {
+        Map<String, Object> mutableData = data != null
+                ? new LinkedHashMap<>(data)
+                : new LinkedHashMap<>();
+        mutableData.put(WMS_GI_EXECUTION_STATE_KEY, state);
+        data = mutableData;
     }
 
     /** Kiểm tra GI có lấy nguồn từ yêu cầu xuất kho WMS hay không. */

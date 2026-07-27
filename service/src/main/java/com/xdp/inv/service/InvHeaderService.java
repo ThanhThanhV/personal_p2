@@ -66,6 +66,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -883,23 +885,6 @@ public class InvHeaderService {
         invHeader.setModifiedDate(Instant.now());
         InvHeader savedHeader = repo.save(invHeader);
 
-        if (Objects.equals(savedHeader.getTransaction(), TransactionType.GI.getValue())
-                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, savedHeader)) {
-            TenantWmsConfig config = getWmsConfigService().getWmsConfig(
-                    context,
-                    savedHeader.getData(),
-                    savedHeader.getDocumentDate()
-            );
-
-            boolean autoCreatePicking = config != null
-                    && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
-                    .equals(config.getPickingCreationMode());
-
-            if (autoCreatePicking) {
-                getWmsTaskService().generatePickingTask(context, savedHeader.getCode());
-            }
-        }
-
         return savedHeader;
     }
 
@@ -1112,8 +1097,10 @@ public class InvHeaderService {
                 snapshot.getTransaction(),
                 TransactionType.GR.getValue()
         );
-        boolean localWmsGoodsIssue = snapshot.isPendingGoodsIssue()
-                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
+        boolean localWmsGoodsIssue = Objects.equals(
+                snapshot.getTransaction(),
+                TransactionType.GI.getValue()
+        ) && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
 
         if (!goodsReceipt && !localWmsGoodsIssue) {
             transactionTemplate.execute(transactionStatus -> {
@@ -1253,6 +1240,13 @@ public class InvHeaderService {
     private void finishRequestInTransaction(RequestContext context, Integer status, Long id) {
         InvHeaderDTO headerDTO = getById(context, id);
 
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)
+                && TransactionType.GI.getValue().equals(headerDTO.getTransaction())
+                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)) {
+            releaseGoodsIssueForPicking(context, id);
+            return;
+        }
+
         // Trang thai cu
         Integer prevStatus = headerDTO.getStatus();
 
@@ -1266,6 +1260,150 @@ public class InvHeaderService {
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             processSync(context, headerDTO, prevStatus);
         }
+    }
+
+    /**
+     * Workflow approval của GI WMS chỉ release chứng từ cho kho. Ghi sổ xuất kho
+     * được thực hiện sau, khi execution ledger xác nhận riêng GI đã được lấy đủ.
+     */
+    private void releaseGoodsIssueForPicking(RequestContext context, Long id) {
+        InvHeader header = findById(context, id);
+        if (header.isReleasedGoodsIssue() || header.isPostedGoodsIssue()) {
+            return;
+        }
+        if (!ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
+            throw new BusinessException(ValidationCode.inv_header_not_pending);
+        }
+
+        header.setStatus(ApplicationConstants.STATUS_APPROVED);
+        header.markWmsGiExecutionState(InvHeader.WMS_GI_RELEASED);
+        header.setUpdateBy(context.getRequester());
+        header.setModifiedDate(context.getRequestTime() != null
+                ? context.getRequestTime() : Instant.now());
+        InvHeader released = repo.save(header);
+
+        TenantWmsConfig config = getWmsConfigService().getWmsConfig(
+                context,
+                released.getData(),
+                released.getDocumentDate()
+        );
+        boolean autoCreatePicking = config != null
+                && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
+                .equals(config.getPickingCreationMode());
+        if (autoCreatePicking) {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(
+                        new TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                createPickingAfterGiRelease(context, released.getId());
+                            }
+                        });
+            } else {
+                createPickingAfterGiRelease(context, released.getId());
+            }
+        }
+    }
+
+    private void createPickingAfterGiRelease(RequestContext context, Long headerId) {
+        InvHeader released = findById(context, headerId);
+        try {
+            getWmsTaskService().generatePickingTask(context, released.getCode());
+            if (released.getData() != null
+                    && released.getData().containsKey("wmsPickingCreationError")) {
+                Map<String, Object> data = new LinkedHashMap<>(released.getData());
+                data.remove("wmsPickingCreationError");
+                released.setData(data);
+                repo.save(released);
+            }
+        } catch (RuntimeException exception) {
+            // Approval đã commit; lỗi tạo task chỉ được ghi nhận để retry, không trả lỗi về workflow lib.
+            Map<String, Object> data = released.getData() != null
+                    ? new LinkedHashMap<>(released.getData())
+                    : new LinkedHashMap<>();
+            data.put("wmsPickingCreationError", exception.getMessage());
+            released.setData(data);
+            repo.save(released);
+            log.error("Cannot auto-create Picking for released GI {}",
+                    released.getCode(), exception);
+        }
+    }
+
+    /**
+     * Ghi sổ một GI đã release khi toàn bộ transaction của chính GI đã được lấy đủ.
+     * Phương thức idempotent để execution cuối, retry API hoặc job có thể gọi lại an toàn.
+     */
+    public boolean postReleasedGoodsIssueIfReady(RequestContext context, Long id) {
+        InvHeader snapshot = findById(context, id);
+        if (snapshot.isPostedGoodsIssue()) {
+            return true;
+        }
+        if (!snapshot.isReleasedGoodsIssue()) {
+            return false;
+        }
+
+        List<InvTransaction> transactions;
+        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
+                context.getCompanyId(), id)) {
+            transactions = stream.toList();
+        }
+
+        Set<String> lockKeys = new LinkedHashSet<>();
+        lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
+        transactions.stream()
+                .filter(transaction -> transaction.getItemId() != null
+                        && transaction.getSiteId() != null
+                        && transaction.getWarehouseId() != null)
+                .map(transaction -> RedisLockService.LockKeyBuilder.itemWarehouse(
+                        context.getCompanyId(),
+                        transaction.getItemId(),
+                        transaction.getSiteId(),
+                        transaction.getWarehouseId(),
+                        transaction.getLocationId()
+                ))
+                .forEach(lockKeys::add);
+        if (snapshot.isWmsRequestSource()) {
+            transactions.stream()
+                    .map(InvTransaction::getRefId)
+                    .filter(Objects::nonNull)
+                    .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                            context.getCompanyId(),
+                            ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                            requestLineId
+                    ))
+                    .forEach(lockKeys::add);
+        }
+
+        return redisLockService.executeMultiLock(
+                new ArrayList<>(lockKeys),
+                () -> transactionTemplate.execute(transactionStatus ->
+                        postReleasedGoodsIssueLocked(context, id)),
+                2,
+                100
+        );
+    }
+
+    private boolean postReleasedGoodsIssueLocked(RequestContext context, Long id) {
+        InvHeader header = findById(context, id);
+        if (header.isPostedGoodsIssue()) {
+            return true;
+        }
+        if (!header.isReleasedGoodsIssue()
+                || !getWmsTaskService().isPickingCompletedForGi(context, header.getCode())) {
+            return false;
+        }
+
+        InvHeaderDTO headerDTO = getById(context, id);
+        headerDTO.setStatus(ApplicationConstants.STATUS_APPROVED);
+        processSync(context, headerDTO, ApplicationConstants.STATUS_PENDING);
+
+        InvHeader posted = findById(context, id);
+        posted.markWmsGiExecutionState(InvHeader.WMS_GI_POSTED);
+        posted.setUpdateBy(context.getRequester());
+        posted.setModifiedDate(context.getRequestTime() != null
+                ? context.getRequestTime() : Instant.now());
+        repo.save(posted);
+        return true;
     }
 
     private boolean isWmsRequestGR(InvHeader header) {

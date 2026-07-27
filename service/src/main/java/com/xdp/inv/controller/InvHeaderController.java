@@ -256,6 +256,23 @@ public class InvHeaderController {
         }
     }
 
+    @PostMapping("/{id}/post-goods-issue")
+    @Operation(summary = "Retry posting a released GI after its Picking executions are complete")
+    @ActionMapping(action = Permission.UPDATE)
+    public ResponseEntity<?> postGoodsIssue(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    invHeaderService.postReleasedGoodsIssueIfReady(
+                            RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/import-data")
     @ActionMapping(action = Permission.CREATE)
     public ResponseEntity<?> importData(

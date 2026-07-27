@@ -310,6 +310,42 @@ public class WmsTaskController {
         }
     }
 
+    @PostMapping("/available-picking/search")
+    @Operation(summary = "Search released Goods Issues that still have quantity available for Picking")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchAvailablePickingSources(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody(required = false) WmsTaskSearch search,
+            Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsTaskService.searchAvailablePickingSources(
+                    RequestContext.of(cid, uid),
+                    search != null ? search : new WmsTaskSearch(),
+                    pageable
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/available-picking/{headerId}/lines")
+    @Operation(summary = "Get remaining Goods Issue transactions available for Picking")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getAvailablePickingSourceLines(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("headerId") Long headerId
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsTaskService.getAvailablePickingSourceLines(
+                    RequestContext.of(cid, uid), headerId));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/count-task")
     @Operation(summary = "Count workflow tasks for logistics execution tasks by taskType")
     @ActionMapping(action = ApplicationPermission.VIEW)

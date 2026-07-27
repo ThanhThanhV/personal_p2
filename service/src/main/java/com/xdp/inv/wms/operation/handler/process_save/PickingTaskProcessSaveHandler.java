@@ -112,7 +112,15 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             List<WmsTaskExecutionDTO> executions,
             Map<Long, WmsTaskLine> lineMap
     ) {
-        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(context, lines);
+        Set<Long> executionLineIds = executions.stream()
+                .map(WmsTaskExecutionDTO::getTaskLineId)
+                .collect(Collectors.toSet());
+        List<WmsTaskLine> executionLines = lines.stream()
+                .filter(line -> executionLineIds.contains(line.getId()))
+                .toList();
+
+        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(
+                context, executionLines);
         if (mode == ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING) {
             executions.stream()
                     .filter(execution -> execution.getToLocationCode() == null
@@ -126,7 +134,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     });
         }
 
-        Set<Long> transactionIds = lines.stream()
+        Set<Long> transactionIds = executionLines.stream()
                 .map(WmsTaskLine::getRefId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -158,14 +166,14 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             ));
         }
 
-        for (WmsTaskLine line : lines) {
+        for (WmsTaskLine line : executionLines) {
             InvTransaction transaction = transactionMap.get(line.getRefId());
             InvHeader header = transaction == null
                     ? null
                     : headerMap.get(transaction.getInvHeaderId());
 
             boolean validSource = header != null
-                    && header.isPendingGoodsIssue();
+                    && header.isReleasedGoodsIssue();
 
             if (!validSource) {
                 throw new BusinessException(
@@ -220,6 +228,12 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     ) {
         Map<Long, WmsTaskLine> lineMap = lines.stream()
                 .collect(Collectors.toMap(WmsTaskLine::getId, Function.identity()));
+        Set<Long> executionLineIds = executions.stream()
+                .map(WmsTaskExecutionDTO::getTaskLineId)
+                .collect(Collectors.toSet());
+        List<WmsTaskLine> executionLines = lines.stream()
+                .filter(line -> executionLineIds.contains(line.getId()))
+                .toList();
 
         Set<String> lotCodes = executions.stream()
                 .map(WmsTaskExecutionDTO::getActualLotCode)
@@ -256,7 +270,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             ));
         }
 
-        Set<Long> transactionIds = lines.stream()
+        Set<Long> transactionIds = executionLines.stream()
                 .map(WmsTaskLine::getRefId)
                 .collect(Collectors.toSet());
         Map<Long, InvTransaction> transactionMap;
@@ -270,7 +284,8 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             ));
         }
 
-        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(context, lines);
+        ApplicationConstants.PickingLocationMode mode = getPickingLocationMode(
+                context, executionLines);
         List<WmsPickingExecution> ledgerEntries = new ArrayList<>();
         List<WmsPickingExecutionCode> executionCodes = new ArrayList<>();
         List<WmsTaskLine> stagingMovements = new ArrayList<>();

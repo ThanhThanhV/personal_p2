@@ -135,7 +135,8 @@ class PickingTaskProcessSaveHandlerTest {
         InvHeader header = InvHeader.builder()
                 .id(10L).companyId(1L).transaction(ApplicationConstants.TransactionType.GI.getValue())
                 .requestSourceType(ApplicationConstants.InventoryRequestSource.DIRECT.getCode())
-                .status(ApplicationConstants.STATUS_PENDING).build();
+                .status(ApplicationConstants.STATUS_APPROVED).build();
+        header.markWmsGiExecutionState(InvHeader.WMS_GI_RELEASED);
 
         when(configService.getWmsConfig(context)).thenReturn(TenantWmsConfig.builder()
                 .pickingLocationMode(ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode())
@@ -502,8 +503,9 @@ class PickingTaskProcessSaveHandlerTest {
                 .companyId(1L)
                 .transaction(ApplicationConstants.TransactionType.GI.getValue())
                 .requestSourceType(ApplicationConstants.InventoryRequestSource.DIRECT.getCode())
-                .status(ApplicationConstants.STATUS_PENDING)
+                .status(ApplicationConstants.STATUS_APPROVED)
                 .build();
+        header.markWmsGiExecutionState(InvHeader.WMS_GI_RELEASED);
 
         return new PickingValidationData(
                 task,
