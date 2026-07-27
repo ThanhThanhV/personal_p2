@@ -255,6 +255,48 @@ public class WmsRequestController {
         }
     }
 
+    @PostMapping("/available-transfer/search")
+    @Operation(summary = "Tìm yêu cầu điều chuyển còn số lượng để tạo TRN")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchAvailableTransfer(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody(required = false) WmsRequestSearch search,
+            Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.searchAvailableTransferRequests(
+                            RequestContext.of(cid, uid),
+                            search != null ? search : new WmsRequestSearch(),
+                            pageable
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/available-transfer/{id}/lines")
+    @Operation(summary = "Lấy các dòng nguồn - đích còn khả dụng của yêu cầu điều chuyển")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getAvailableTransferLines(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsRequestService.getAvailableTransferLines(
+                            RequestContext.of(cid, uid),
+                            id
+                    )
+            );
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/{id}/amendments")
     @Operation(summary = "Tạo phiên bản điều chỉnh cho REQ-GI đã duyệt")
     @ActionMapping(action = ApplicationPermission.UPDATE)

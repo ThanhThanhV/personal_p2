@@ -440,4 +440,38 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
             Pageable pageable
     );
 
+    @Query("""
+            SELECT r
+            FROM WmsRequestHeader r
+            WHERE r.companyId = :companyId
+              AND LOWER(r.type) = LOWER(:type)
+              AND r.status = :status
+              AND r.state = :state
+              AND ('#' IN :modes OR r.mode IN :modes)
+              AND (
+                  :keyword = '#'
+                  OR LOWER(r.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              )
+              AND EXISTS (
+                  SELECT line.id
+                  FROM WmsRequestLine line
+                  WHERE line.companyId = :companyId
+                    AND line.headerId = r.id
+                    AND COALESCE(line.reqQuantity, 0)
+                        - COALESCE(line.executedQuantity, 0) > :epsilon
+              )
+            ORDER BY r.createDate DESC
+            """)
+    Page<WmsRequestHeader> searchAvailableTransfer(
+            @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("type") String type,
+            @Param("modes") Collection<String> modes,
+            @Param("status") Integer status,
+            @Param("state") String state,
+            @Param("epsilon") BigDecimal epsilon,
+            Pageable pageable
+    );
+
 }

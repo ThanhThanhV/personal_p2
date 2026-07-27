@@ -1428,6 +1428,10 @@ public class ApplicationConstants extends Constants {
         wms_outbound_validate_over_issue_disabled("11438", "wms_outbound.validate.over_issue_disabled", "wms_outbound.validate.over_issue_disabled"),
         wms_outbound_validate_partial_issue_disabled("11439", "wms_outbound.validate.partial_issue_disabled", "wms_outbound.validate.partial_issue_disabled"),
         wms_outbound_validate_quantity_below_picked("11440", "wms_outbound.validate.quantity_below_picked", "wms_outbound.validate.quantity_below_picked"),
+        wms_transfer_request_validate_required_source("11441", "wms_transfer_request.validate.required_source", "wms_transfer_request.validate.required_source"),
+        wms_transfer_request_validate_required_target("11442", "wms_transfer_request.validate.required_target", "wms_transfer_request.validate.required_target"),
+        wms_transfer_request_validate_source_lot_scope("11443", "wms_transfer_request.validate.source_lot_scope", "wms_transfer_request.validate.source_lot_scope"),
+        wms_transfer_request_validate_executed_quantity("11444", "wms_transfer_request.validate.executed_quantity", "wms_transfer_request.validate.executed_quantity"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

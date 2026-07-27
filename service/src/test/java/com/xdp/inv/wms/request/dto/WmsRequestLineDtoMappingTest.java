@@ -22,6 +22,9 @@ class WmsRequestLineDtoMappingTest {
                 .warehouseId(30L)
                 .locationId(40L)
                 .lotId(50L)
+                .toSiteId(60L)
+                .toWarehouseId(70L)
+                .toLocationId(80L)
                 .build();
 
         WmsRequestLineDTO dto = WmsRequestLineDTO.detailed(
@@ -31,9 +34,9 @@ class WmsRequestLineDtoMappingTest {
                 "SITE-HCM",
                 WarehouseDTO.builder().id(30L).code("WH-HCM").build(),
                 WarehouseLocationDTO.builder().id(40L).code("A-01").build(),
-                null,
-                null,
-                null,
+                "SITE-HN",
+                WarehouseDTO.builder().id(70L).code("WH-HN").build(),
+                WarehouseLocationDTO.builder().id(80L).code("B-01").build(),
                 LotMaster.builder().id(50L).code("LOT-001").build()
         );
 
@@ -47,5 +50,11 @@ class WmsRequestLineDtoMappingTest {
         assertEquals("A-01", dto.getLocationCode());
         assertEquals(50L, dto.getLotId());
         assertEquals("LOT-001", dto.getLotCode());
+        assertEquals(60L, dto.getToSiteId());
+        assertEquals("SITE-HN", dto.getToSiteCode());
+        assertEquals(70L, dto.getToWarehouseId());
+        assertEquals("WH-HN", dto.getToWarehouseCode());
+        assertEquals(80L, dto.getToLocationId());
+        assertEquals("B-01", dto.getToLocationCode());
     }
 }

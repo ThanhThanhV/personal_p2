@@ -81,6 +81,45 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
         return dto;
     }
 
+    /** Tạo một dòng tham chiếu REQ-TRN chứa đủ cặp nguồn và đích trên cùng bản ghi. */
+    public static WmsRequestLineRefDTO fromTransfer(
+            WmsRequestLine line,
+            ItemDTO item,
+            String sourceSiteCode,
+            WarehouseDTO sourceWarehouse,
+            WarehouseLocationDTO sourceLocation,
+            LotMaster sourceLot,
+            String targetSiteCode,
+            WarehouseDTO targetWarehouse,
+            WarehouseLocationDTO targetLocation,
+            double availableQuantity
+    ) {
+        return WmsRequestLineRefDTO.builder()
+                .id(line.getId())
+                .itemId(line.getItemId())
+                .itemCode(item != null ? item.getCode() : null)
+                .itemName(item != null ? item.getName() : null)
+                .reqQuantity(valueOrZero(line.getReqQuantity()))
+                .executedQuantity(valueOrZero(line.getExecutedQuantity()))
+                .availableQuantity(availableQuantity)
+                .unit(line.getUnit())
+                .siteId(line.getSiteId())
+                .siteCode(sourceSiteCode)
+                .warehouseId(line.getWarehouseId())
+                .warehouseCode(sourceWarehouse != null ? sourceWarehouse.getCode() : null)
+                .locationId(line.getLocationId())
+                .locationCode(sourceLocation != null ? sourceLocation.getCode() : null)
+                .lotId(line.getLotId())
+                .lotCode(sourceLot != null ? sourceLot.getCode() : null)
+                .toSiteId(line.getToSiteId())
+                .toSiteCode(targetSiteCode)
+                .toWarehouseId(line.getToWarehouseId())
+                .toWarehouseCode(targetWarehouse != null ? targetWarehouse.getCode() : null)
+                .toLocationId(line.getToLocationId())
+                .toLocationCode(targetLocation != null ? targetLocation.getCode() : null)
+                .build();
+    }
+
     private static double valueOrZero(java.math.BigDecimal value) {
         return value != null ? value.doubleValue() : 0D;
     }
@@ -148,8 +187,20 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "Source lot code", example = "LOT2026-PP-01")
     String lotCode;
 
+    @Schema(description = "ID site đích của yêu cầu điều chuyển", example = "10002")
+    Long toSiteId;
+
+    @Schema(description = "Mã site đích của yêu cầu điều chuyển", example = "SITE-HN")
+    String toSiteCode;
+
+    @Schema(description = "ID kho đích của yêu cầu điều chuyển", example = "20002")
+    Long toWarehouseId;
+
     @Schema(description = "Target warehouse code (only populated for Transfer - REQ-TRN)", example = "WH-FINISHED-GOODS")
     String toWarehouseCode;
+
+    @Schema(description = "ID vị trí đích của yêu cầu điều chuyển", example = "50002")
+    Long toLocationId;
 
     @Schema(description = "Target warehouse location/bin code (only populated for Transfer - REQ-TRN)", example = "LOC-ZONE-B-RACK-02")
     String toLocationCode;

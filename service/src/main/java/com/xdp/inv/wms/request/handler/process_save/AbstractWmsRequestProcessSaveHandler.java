@@ -113,6 +113,8 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
         Set<String> locationCodes = new HashSet<>();
         Set<Long> siteIds = new HashSet<>();
         Set<String> siteCodes = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
 
         for (WmsRequestLineDTO lineDTO : lineDTOs) {
             if (lineDTO.getItemId() != null) itemIds.add(lineDTO.getItemId());
@@ -135,10 +137,25 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
 
             if (lineDTO.getToSiteId() != null) siteIds.add(lineDTO.getToSiteId());
             if (StringUtils.isNotBlank(lineDTO.getToSiteCode())) siteCodes.add(lineDTO.getToSiteCode());
+
+            if (lineDTO.getLotId() != null) lotIds.add(lineDTO.getLotId());
+            if (StringUtils.isNotBlank(lineDTO.getLotCode())) lotCodes.add(lineDTO.getLotCode());
         }
 
         // Nạp lô dữ liệu tham chiếu
-        WmsReference reference = loadReferencesBatch(context, itemIds, itemCodes, warehouseIds, warehouseCodes, locationIds, locationCodes, siteIds, siteCodes);
+        WmsReference reference = loadReferencesBatch(
+                context,
+                itemIds,
+                itemCodes,
+                warehouseIds,
+                warehouseCodes,
+                locationIds,
+                locationCodes,
+                siteIds,
+                siteCodes,
+                lotIds,
+                lotCodes
+        );
 
         // VÒNG LẶP 2: Validate toàn diện trên DTOs
         for (int i = 0; i < lineDTOs.size(); i++) {
@@ -312,7 +329,9 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
             Set<Long> locationIds,
             Set<String> locationCodes,
             Set<Long> siteIds,
-            Set<String> siteCodes
+            Set<String> siteCodes,
+            Set<Long> lotIds,
+            Set<String> lotCodes
     ) {
         WmsReference reference = new WmsReference();
 
@@ -378,6 +397,40 @@ public abstract class AbstractWmsRequestProcessSaveHandler implements WmsRequest
                 locStream.forEach(l -> {
                     if (l.getId() != null) reference.getLocationMap().put(l.getId(), l);
                     if (StringUtils.isNotBlank(l.getCode())) reference.getLocationCodeMap().put(l.getCode(), l);
+                });
+            }
+        }
+
+        if (!lotIds.isEmpty()) {
+            try (Stream<com.xdp.inv.model.LotMaster> lots = lotMasterRepo
+                    .streamAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds)) {
+                lots.forEach(lot -> {
+                    reference.getLotMap().put(lot.getId(), lot);
+                    if (StringUtils.isNotBlank(lot.getCode())) {
+                        reference.getLotCodeMap().put(lot.getCode(), lot);
+                    }
+                });
+            }
+        }
+        if (!siteCodes.isEmpty()) {
+            Map<String, SiteDTO> sitesByCode = siteClient.getMapByCodes(context, siteCodes);
+            if (sitesByCode != null) {
+                reference.getSiteCodeMap().putAll(sitesByCode);
+                sitesByCode.values().forEach(site -> {
+                    if (site.getId() != null) {
+                        reference.getSiteMap().put(site.getId(), site);
+                    }
+                });
+            }
+        }
+        if (!lotCodes.isEmpty()) {
+            try (Stream<com.xdp.inv.model.LotMaster> lots = lotMasterRepo
+                    .findByCompanyIdAndCodeIn(context.getCompanyId(), lotCodes)) {
+                lots.forEach(lot -> {
+                    reference.getLotMap().put(lot.getId(), lot);
+                    if (StringUtils.isNotBlank(lot.getCode())) {
+                        reference.getLotCodeMap().put(lot.getCode(), lot);
+                    }
                 });
             }
         }
