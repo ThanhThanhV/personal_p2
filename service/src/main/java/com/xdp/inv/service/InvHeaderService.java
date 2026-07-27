@@ -23,11 +23,10 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
-import com.xdp.inv.wms.pipeline.WmsPipelineContext;
-import com.xdp.inv.wms.pipeline.steps.ValidateRequestStep;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
+import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -92,7 +91,7 @@ public class InvHeaderService {
     final SupportService supportService;
     final UnitSharedService unitSharedService;
     final TransactionTypeSharedService transactionTypeSharedService;
-    final ValidateRequestStep validateRequestStep;
+    final WmsInboundRequestExecutionService inboundRequestExecutionService;
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
@@ -860,7 +859,7 @@ public class InvHeaderService {
                 context.getCompanyId(), invHeader.getId(), true)) {
             transactions = stream.toList();
         }
-        validateRequestStep.execute(new WmsPipelineContext(context, headerDTO, transactions));
+        inboundRequestExecutionService.validateReference(context, headerDTO, transactions);
     }
 
     public InvHeader cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {

@@ -9,9 +9,8 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
-import com.xdp.inv.wms.pipeline.GRPipelineExecutor;
-import com.xdp.inv.wms.pipeline.WmsPipelineContext;
 import com.xdp.inv.wms.service.WmsConfigService;
+import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -59,7 +58,7 @@ public class GRCalculationHandler
     private WmsConfigService wmsConfigService;
 
     @Autowired
-    private GRPipelineExecutor grPipelineExecutor;
+    private WmsInboundRequestExecutionService inboundRequestExecutionService;
 
     @Override
     public String getType() {
@@ -91,10 +90,9 @@ public class GRCalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
-        grPipelineExecutor.executePipeline(
-                new com.xdp.inv.wms.pipeline.WmsPipelineContext(context, header, transactions));
-        // Save after Layer 3 validation/update. saveBatchAll commits its JDBC batch,
-        // so planning validation must complete before that commit boundary.
+        // Kiểm tra tham chiếu và cập nhật tiến độ REQ-GR trước ranh giới commit JDBC batch.
+        inboundRequestExecutionService.validateAndUpdateProgress(context, header, transactions);
+
         super.saveBatchAll(context, header, result, false);
 
         processWarehouseLogisticsAfterApproval(context, header, transactions);
@@ -130,8 +128,13 @@ public class GRCalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
-        grPipelineExecutor.executePipeline(new WmsPipelineContext(context, header, invTransactions));
-        // Keep planning validation ahead of the explicit JDBC commit in saveBatchAll.
+        // Luồng đồng bộ vẫn dùng cùng quy tắc REQ-GR như luồng duyệt thông thường.
+        inboundRequestExecutionService.validateAndUpdateProgress(
+                context,
+                header,
+                invTransactions
+        );
+
         super.saveBatchAll(context, header, result, true);
 
         processWarehouseLogisticsAfterApproval(context, header, invTransactions);
