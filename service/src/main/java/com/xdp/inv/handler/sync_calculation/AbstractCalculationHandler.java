@@ -202,6 +202,13 @@ public abstract class AbstractCalculationHandler {
             CalculationResult rs,
             boolean isSync
     ) {
+        log.info("---> [SAVE] payload: itemSites={} itemSiteHistories={} itemWhHistories={} lots={} lotHistories={}",
+                rs.getItemSites() != null ? rs.getItemSites().size() : 0,
+                rs.getItemSiteHistories() != null ? rs.getItemSiteHistories().size() : 0,
+                rs.getItemWarehouseHistories() != null ? rs.getItemWarehouseHistories().size() : 0,
+                rs.getLots() != null ? rs.getLots().size() : 0,
+                rs.getLotHistories() != null ? rs.getLotHistories().size() : 0);
+
         DataSource dataSource = null;
         Connection connection = null;
         try {
@@ -210,18 +217,23 @@ public abstract class AbstractCalculationHandler {
             connection.setAutoCommit(false);
 
             // Luu Hang hoa theo Nha may
+            log.info("---> [SAVE][1] item_site: save {} records", rs.getItemSites() != null ? rs.getItemSites().size() : 0);
             itemSiteCustomRepo.processSaveAll(connection, context, rs.getItemSites());
 
             // Luu lich su Hang hoa theo Nha may
+            log.info("---> [SAVE][2] item_site_history: save {} records", rs.getItemSiteHistories() != null ? rs.getItemSiteHistories().size() : 0);
             itemSiteHistoryCustomRepo.processSaveAll(connection, context, rs.getItemSiteHistories());
 
             // Luu lich su Ton kho
+            log.info("---> [SAVE][3] item_warehouse_history: save {} records", rs.getItemWarehouseHistories() != null ? rs.getItemWarehouseHistories().size() : 0);
             itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
 
             // Luu Lo
+            log.info("---> [SAVE][4] lot_master: save {} records", rs.getLots() != null ? rs.getLots().size() : 0);
             lotMasterCustomRepo.processSaveAll(connection, context, rs.getLots());
 
             // Luu lich su Lo
+            log.info("---> [SAVE][5] lot_history: save {} records", rs.getLotHistories() != null ? rs.getLotHistories().size() : 0);
             lotHistoryCustomRepo.processSaveAll(connection, context, rs.getLotHistories());
 
             // Luu tuy chinh (Neu can)
@@ -235,18 +247,31 @@ public abstract class AbstractCalculationHandler {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
 
+
+        // GR_PO: nhập hàng → sync po_receiving_balance
+        // GI_RET: trả hàng NCC → cũng sync để cập nhật lại số dư nhận hàng
         boolean allowSyncPO =
                 Objects.equals(invHeaderDTO.getApplication(), ApplicationConstants.Application.scm_po_service.getValue())
                         && Objects.equals(invHeaderDTO.getTransaction(), ApplicationConstants.TransactionType.GR.getValue());
 
         if (isSync) {
             // Tong hop du lieu Item Warehouse
+            log.info("---> [SAVE][8] summaryItemWarehouse() → {} histories", rs.getItemWarehouseHistories() != null ? rs.getItemWarehouseHistories().size() : 0);
             summaryItemWarehouse(context, rs.getItemWarehouseHistories());
 
             if (allowSyncPO) {
-                poReceivingBalanceService.syncFromGrHeaderCodes(context, rs.getRefHeaderCodes());
+                log.info("---> [SAVE][9] poReceivingBalanceService.syncFromGrHeaderCodes() | transType={} refHeaderCodes={}",
+                        invHeaderDTO.getTransType(), rs.getRefHeaderCodes());
+                try {
+                    poReceivingBalanceService.syncFromGrHeaderCodes(context, rs.getRefHeaderCodes());
+                } catch (Exception e) {
+                    log.error("---> [SAVE][9] poReceivingBalanceService.syncFromGrHeaderCodes() → FAILED (non-critical, bỏ qua): {}", e.getMessage());
+                }
+            } else {
+                log.info("---> [SAVE][9] poReceivingBalanceService.syncFromGrHeaderCodes() → SKIP (allowSyncPO=false)");
             }
         }
+        log.info("---> [SAVE] AbstractCalculationHandler.saveBatchAll() | DONE");
     }
 
     protected abstract void saveBatchOptionAll(

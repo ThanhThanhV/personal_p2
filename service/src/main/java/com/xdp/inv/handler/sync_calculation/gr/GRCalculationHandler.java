@@ -167,6 +167,10 @@ public class GRCalculationHandler
             String lotCode = generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
             LotMasterDTO lotMasterDTO = LotMasterDTO.build(header, tranDTO, lotCode);
 
+            log.debug("---> [GR][lot] after build: lotCode={} itemId={} qty={} available={} unit='{}' unitCost={}",
+                    lotCode, tranDTO.getItemId(), tranDTO.getQuantity(), lotMasterDTO.getAvailable(),
+                    tranDTO.getUnit(), tranDTO.getUnitCost());
+
             // Thong tin hang hoa
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
             String unitBase = itemDTO.getUnit();
@@ -182,11 +186,14 @@ public class GRCalculationHandler
             }
 
             if (!Objects.equals(unitBase, tranDTO.getUnit())) {
+                log.debug("---> [GR][lot] unit convert: itemId={} from='{}' to='{}' qty={}",
+                        tranDTO.getItemId(), tranDTO.getUnit(), unitBase, tranDTO.getQuantity());
                 BigDecimal baseQuantity = itemExchangeService.convertQuantity(
                         context, tranDTO.getItemId(), tranDTO.getUnit(), unitBase, tranDTO.getQuantity());
                 lotMasterDTO.setQuantity(baseQuantity);
                 lotMasterDTO.setAvailable(baseQuantity);
                 lotMasterDTO.setUnit(unitBase);
+                log.debug("---> [GR][lot] after unit convert: qty={} available={}", baseQuantity, baseQuantity);
 
                 BigDecimal amount = tranDTO.getTotalAmount()
                         .divide(
@@ -279,6 +286,38 @@ public class GRCalculationHandler
             return;
         }
 
+        // Build lot_transaction cho từng lot_master vừa tạo (GR_PO nhập → +qty)
+        Map<Long, InvTransactionDTO> txByLotId = invTransactions.stream()
+                .filter(t -> t.getLotId() != null)
+                .collect(Collectors.toMap(InvTransactionDTO::getLotId, t -> t, (a, b) -> a));
+
+        List<LotTransactionDTO> processLotTransactions = new ArrayList<>();
+        for (LotMasterDTO lot : processLotMasters) {
+            InvTransactionDTO matchedTx = txByLotId.get(lot.getId());
+            if (matchedTx == null) {
+                log.warn("---> [GR] lot_transaction: SKIP lotId={} code={} — không tìm thấy inv_transaction tương ứng", lot.getId(), lot.getCode());
+                continue;
+            }
+            LotTransactionDTO lt = LotTransactionDTO.create(
+                    context,
+                    header.getId(),
+                    header.getTransCode(),
+                    header.getTransaction(),
+                    matchedTx,
+                    lot,
+                    lot.getAvailable()
+            );
+            processLotTransactions.add(lt);
+        }
+
+        log.info("---> [GR][processCalculation] lots={} lotTransactions={} lotHistories={} invTx={}",
+                processLotMasters.size(), processLotTransactions.size(),
+                processLotHistories.size(), invTransactions.size());
+        processLotMasters.forEach(l -> log.debug("---> [GR] lot_master: id={} code={} itemId={} available={} unitCost={}",
+                l.getId(), l.getCode(), l.getItemId(), l.getAvailable(), l.getUnitCost()));
+        processLotTransactions.forEach(lt -> log.debug("---> [GR] lot_transaction: id={} lotId={} qty={} unitCost={}",
+                lt.getId(), lt.getLotId(), lt.getQuantity(), lt.getUnitCost()));
+
         result.setValidate(validate);
         result.setItemWarehouses(processItemWarehouses);
         result.setItemWarehouseHistories(processItemWarehouseHistories);
@@ -286,6 +325,7 @@ public class GRCalculationHandler
         result.setItemSiteHistories(processItemSiteHistories);
         result.setLots(processLotMasters);
         result.setLotHistories(processLotHistories);
+        result.setLotTransactions(processLotTransactions);
         result.setInvTransactions(invTransactions);
         result.setRefHeaderCodes(refHeaderCodes);
     }
@@ -331,13 +371,24 @@ public class GRCalculationHandler
             boolean isSync
     ) {
         // Luu du lieu Ton kho
+        log.info("---> [GR][SAVE-OPT][6a] item_warehouse: save {} records", rs.getItemWarehouses() != null ? rs.getItemWarehouses().size() : 0);
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
         if (isSync) {
             // Luu du lieu Giao dich
+            log.info("---> [GR][SAVE-OPT][6b] inv_transaction: save {} records (isSourceOther=true → INSERT mới)", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 
+            // Luu du lieu Giao dich Lot
+            log.info("---> [GR][SAVE-OPT][6b2] lot_transaction: save {} records", rs.getLotTransactions() != null ? rs.getLotTransactions().size() : 0);
+            if (rs.getLotTransactions() != null && !rs.getLotTransactions().isEmpty()) {
+                lotTransactionCustomRepo.processSaveAll(connection, context, rs.getLotTransactions());
+            } else {
+                log.warn("---> [GR][SAVE-OPT][6b2] lot_transaction: EMPTY → không có biến động lô nào được ghi nhận!");
+            }
+
             // Luu di lieu Tai khoan
+            log.info("---> [GR][SAVE-OPT][6c] inv_accounting: save {} records", rs.getInvAccountings() != null ? rs.getInvAccountings().size() : 0);
             invAccountingCustomRepo.processSaveAll(connection, context, rs.getInvAccountings());
 
             // Tong tien
@@ -348,16 +399,22 @@ public class GRCalculationHandler
             header.setTotalAmount(totalAmount);
 
             // Luu du lieu Phieu
+            log.info("---> [GR][SAVE-OPT][6d] inv_header: INSERT | id={} code={} status={} totalAmount={}",
+                    header.getId(), header.getCode(), header.getStatus(), totalAmount);
             invHeaderCustomRepo.processSave(connection, context, header);
         } else {
-            // Cap nhap lai Lot cho Giao dich
+            // Cap nhap lai Lot cho Giao dich (approve manual)
+            log.info("---> [GR][SAVE-OPT][6b] inv_transaction: UPDATE lot_id cho {} records (approve manual)", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
             invTransactionCustomRepo.processUpdateByLot(connection, context, rs.getInvTransactions());
 
             // Cap nhap trang thai Phieu
+            log.info("---> [GR][SAVE-OPT][6c] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
-        // Luu du lieu ghi nhan So luong
+        // Luu du lieu ghi nhan So luong (sync ref_usage sang PO)
+        log.info("---> [GR][SAVE-OPT][6e] processQuantityGRPO() → sync ref_usage sang PO | {} transactions", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
+        // tạm ẩn để test các phần khác trước
         processQuantityGRPO(context, header, rs.getInvTransactions());
     }
 

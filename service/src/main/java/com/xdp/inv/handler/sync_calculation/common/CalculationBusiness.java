@@ -202,7 +202,12 @@ public class CalculationBusiness {
         // Xu ly lay hoac tao moi ItemSite
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
 
+        log.debug("---> [GI][ItemSite] lookup key={} found={} | mapKeys={}",
+                itemKey.toKey(), itemSiteDTO != null, itemSiteDTOByMap.keySet());
+
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
+            log.warn("---> [GI][ItemSite] NOT FOUND → sẽ INSERT mới | siteId={} itemId={} unit={} | CẢNH BÁO: nếu record đã tồn tại sẽ duplicate!",
+                    itemKey.siteId, itemKey.itemId, itemKey.unit);
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GI");
@@ -711,9 +716,10 @@ public class CalculationBusiness {
 
     public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto) {
         // Khóa nội bộ dùng ID; code chỉ phục vụ API/hiển thị.
+        String unit = dto.getUnit() != null ? dto.getUnit().trim() : null;
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+                ? StringUtils.buildMultiKey(unit, dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(unit, dto.getItemId(), dto.getSiteId());
     }
 
     public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto, boolean transfer) {

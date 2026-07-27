@@ -134,25 +134,6 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         }
     }
 
-    protected void validateTransactionInvoice(
-            int count,
-            InvTransactionDTO invTransactionDTO,
-            BasicInfoResponse resp
-    ) {
-        String refKey = StringUtils.buildMultiKey(
-                invTransactionDTO.getRefHeaderCode(),
-                invTransactionDTO.getRefId()
-        );
-
-        ApInvoiceTransactionDTO apInvoiceTransactionDTO = resp.getApInvoiceTransactionMap().get(refKey);
-        if (ObjectUtils.isNotEmpty(apInvoiceTransactionDTO)) {
-            throw new BusinessException(
-                    ValidationCode.inv_transaction_validate_not_found_check_row_has_invoice_ap,
-                    count, refKey
-            );
-        }
-    }
-
     @Override
     @Transactional
     public void approved(RequestContext context, List<InvHeaderDTO> headers) {

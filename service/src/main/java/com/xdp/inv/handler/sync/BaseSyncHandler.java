@@ -137,6 +137,8 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setModifiedDate(context.getRequestTime());
         header.setUpdateBy(uid);
         header.setStatus(header.getSyncAuto() ? ApplicationConstants.STATUS_APPROVED : ApplicationConstants.STATUS_NEW);
+        log.info("---> BaseSyncHandler.copyHeader() → id={} code={} docNo={} status={} application={}",
+                header.getId(), header.getCode(), header.getDocumentNo(), header.getStatus(), header.getApplication());
     }
 
     protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, String refHeaderCode, boolean keepRef) {
@@ -277,6 +279,12 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void saveBatchAll(RequestContext context, HeaderRequest request) {
+        log.info("---> BaseSyncHandler.saveBatchAll() → invHeader={} txCount={} accountingCount={} lotTxCount={} itemWarehouseCount={}",
+                request.getHeader().getCode(),
+                request.getInvTransactions() != null ? request.getInvTransactions().size() : 0,
+                request.getInvAccountings() != null ? request.getInvAccountings().size() : 0,
+                request.getLotTransactions() != null ? request.getLotTransactions().size() : 0,
+                request.getItemWarehouses() != null ? request.getItemWarehouses().size() : 0);
         DataSource dataSource = null;
         Connection connection = null;
         try {
@@ -285,12 +293,16 @@ public abstract class BaseSyncHandler implements SyncHandler {
             connection.setAutoCommit(false);
 
             // Luu du lieu Giao dich
+            log.info("---> BaseSyncHandler.saveBatchAll() → [1] save {} inv_transactions", request.getInvTransactions().size());
             invTransactionCustomRepo.processSaveAll(connection, context, request.getInvTransactions());
 
             // Luu du lieu Tai khoan
+            log.info("---> BaseSyncHandler.saveBatchAll() → [2] save {} inv_accountings", request.getInvAccountings().size());
             invAccountingCustomRepo.processSaveAll(connection, context, request.getInvAccountings());
 
             // Luu du lieu Phieu
+            log.info("---> BaseSyncHandler.saveBatchAll() → [3] save inv_header id={} code={} status={}",
+                    request.getHeader().getId(), request.getHeader().getCode(), request.getHeader().getStatus());
             invHeaderCustomRepo.processSave(connection, context, request.getHeader());
 
             // Luu du lieu khac
@@ -305,6 +317,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         }
 
         // Luu InvHeader
+        log.info("---> BaseSyncHandler.saveBatchAll() → [4] updateTotalAmount invHeaderId={}", request.getHeader().getId());
         invHeaderRepo.updateTotalAmount(context.getCompanyId(), request.getHeader().getId());
     }
 
