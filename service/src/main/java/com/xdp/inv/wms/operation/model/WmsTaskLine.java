@@ -162,6 +162,33 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .build();
     }
 
+    /**
+     * Create a picking plan from the current physical stock location.
+     * One GI transaction can be split into several lines when its stock is stored
+     * in more than one location or lot.
+     */
+    public static WmsTaskLine pickingPlan(
+            RequestContext context,
+            Long taskId,
+            InvTransactionDTO tx,
+            String refHeaderCode,
+            Long lotId,
+            Long sourceLocationId,
+            BigDecimal quantity
+    ) {
+        WmsTaskLine line = of(
+                context,
+                taskId,
+                tx,
+                ApplicationConstants.WmsRefType.GI,
+                refHeaderCode
+        );
+        line.setLotId(lotId);
+        line.setFromLocationId(sourceLocationId);
+        line.setQuantity(quantity);
+        return line;
+    }
+
     /** Tạo bản sao chỉ mang delta thực hiện để chuyển cho handler hậu xử lý. */
     public static WmsTaskLine executedDelta(WmsTaskLine source, BigDecimal executedDelta) {
         return WmsTaskLine.builder()

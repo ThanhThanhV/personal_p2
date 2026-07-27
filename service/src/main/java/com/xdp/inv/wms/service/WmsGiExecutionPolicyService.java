@@ -37,7 +37,10 @@ public class WmsGiExecutionPolicyService {
     }
 
     public boolean requiresLocalPicking(RequestContext context, InvHeader header) {
-        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        TenantWmsConfig config = header != null
+                && (hasSnapshot(header.getData()) || header.getDocumentDate() != null)
+                ? wmsConfigService.getWmsConfig(context, header.getData(), header.getDocumentDate())
+                : wmsConfigService.getWmsConfig(context);
 
         return config != null
                 && config.isEnableWarehouseLogistics()
@@ -45,11 +48,18 @@ public class WmsGiExecutionPolicyService {
     }
 
     public boolean requiresLocalPicking(RequestContext context, InvHeaderDTO header) {
-        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        TenantWmsConfig config = header != null
+                && (hasSnapshot(header.getData()) || header.getDocumentDate() != null)
+                ? wmsConfigService.getWmsConfig(context, header.getData(), header.getDocumentDate())
+                : wmsConfigService.getWmsConfig(context);
 
         return config != null
                 && config.isEnableWarehouseLogistics()
                 && resolve(header) == ExecutionMode.LOCAL_WMS;
+    }
+
+    private boolean hasSnapshot(Map<String, Object> data) {
+        return data != null && data.containsKey(WmsConfigService.SNAPSHOT_KEY);
     }
 
     /**

@@ -63,13 +63,6 @@ public class WmsOutboundLifecycleService {
                             .wms_outbound_validate_required_reason
             );
         }
-        if (!configService.getWmsConfig(context).isAllowPartialRequestClose()) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode
-                            .wms_outbound_validate_partial_close_disabled
-            );
-        }
-
         return redisLockService.executeMultiLock(
                 buildCloseLockKeys(context, requestId),
                 () -> transactionTemplate.execute(status ->
@@ -182,6 +175,20 @@ public class WmsOutboundLifecycleService {
             WmsOutboundCloseRequest request
     ) {
         WmsRequestHeader header = findOutboundRequest(context, requestId);
+        com.xdp.scm_inv.sdk.dto.TenantWmsConfig config = header.getWmsConfigData() != null
+                && header.getWmsConfigData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? configService.getWmsConfig(
+                        context,
+                        header.getWmsConfigData(),
+                        header.getExpectedDate()
+                )
+                : configService.getWmsConfig(context);
+        if (!config.isAllowPartialRequestClose()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode
+                            .wms_outbound_validate_partial_close_disabled
+            );
+        }
         if (!Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
                 || !ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
                 .equals(header.getState())) {

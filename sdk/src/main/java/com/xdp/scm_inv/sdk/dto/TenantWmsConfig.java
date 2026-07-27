@@ -7,6 +7,8 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.time.Instant;
+
 @Setter
 @Getter
 @SuperBuilder
@@ -17,6 +19,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public class TenantWmsConfig {
 
     Long companyId;
+
+    @Schema(description = "Mã phiên bản cấu hình, ví dụ WMS-2027")
+    String version;
+
+    @Schema(description = "Thời điểm bắt đầu hiệu lực, inclusive")
+    Instant effectiveFrom;
+
+    @Schema(description = "Thời điểm kết thúc hiệu lực, exclusive; null nghĩa là không giới hạn")
+    Instant effectiveTo;
 
     @Builder.Default
     boolean enableRequestPlanning = false;

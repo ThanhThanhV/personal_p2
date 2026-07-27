@@ -23,11 +23,12 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
-import com.xdp.inv.wms.pipeline.WmsPipelineContext;
-import com.xdp.inv.wms.pipeline.steps.ValidateRequestStep;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
+import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
+import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -92,7 +93,8 @@ public class InvHeaderService {
     final SupportService supportService;
     final UnitSharedService unitSharedService;
     final TransactionTypeSharedService transactionTypeSharedService;
-    final ValidateRequestStep validateRequestStep;
+    final WmsInboundRequestExecutionService inboundRequestExecutionService;
+    final WmsRequestHeaderRepo wmsRequestHeaderRepo;
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
@@ -788,6 +790,59 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.inv_header_not_init);
         }
 
+        // Freeze the effective WMS profile for the entire document lifecycle.
+        Map<String, Object> snapshotSourceData = invHeader.getData() != null
+                ? new LinkedHashMap<>(invHeader.getData())
+                : new LinkedHashMap<>();
+        // Snapshot fields are server-owned; never trust values supplied in create/update payloads.
+        snapshotSourceData.remove(WmsConfigService.SNAPSHOT_KEY);
+        snapshotSourceData.remove(WmsConfigService.SNAPSHOT_VERSION_KEY);
+        WmsRequestHeader sourceRequest = invHeader.isWmsRequestSource()
+                && !StringUtils.isBlank(invHeader.getRefCode())
+                ? wmsRequestHeaderRepo.findByCompanyIdAndCode(
+                        context.getCompanyId(),
+                        invHeader.getRefCode()
+                ).orElse(null)
+                : null;
+        InvHeader sourceDocument = ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue()
+                .equals(invHeader.getRefType())
+                && !StringUtils.isBlank(invHeader.getRefCode())
+                ? repo.findByCompanyIdAndCode(
+                        context.getCompanyId(),
+                        invHeader.getRefCode()
+                ).orElse(null)
+                : null;
+        if (sourceDocument != null
+                && sourceDocument.getData() != null
+                && sourceDocument.getData().containsKey(WmsConfigService.SNAPSHOT_KEY)) {
+            snapshotSourceData.put(
+                    WmsConfigService.SNAPSHOT_KEY,
+                    sourceDocument.getData().get(WmsConfigService.SNAPSHOT_KEY)
+            );
+            snapshotSourceData.put(
+                    WmsConfigService.SNAPSHOT_VERSION_KEY,
+                    sourceDocument.getData().get(WmsConfigService.SNAPSHOT_VERSION_KEY)
+            );
+            invHeader.setData(snapshotSourceData);
+        } else if (sourceRequest != null
+                && sourceRequest.getWmsConfigData() != null
+                && sourceRequest.getWmsConfigData().containsKey(WmsConfigService.SNAPSHOT_KEY)) {
+            Object inheritedSnapshot = sourceRequest.getWmsConfigData()
+                    .get(WmsConfigService.SNAPSHOT_KEY);
+            snapshotSourceData.put(WmsConfigService.SNAPSHOT_KEY, inheritedSnapshot);
+            snapshotSourceData.put(
+                    WmsConfigService.SNAPSHOT_VERSION_KEY,
+                    sourceRequest.getWmsConfigVersion()
+            );
+            invHeader.setData(snapshotSourceData);
+        } else {
+            invHeader.setData(getWmsConfigService().snapshot(
+                    context,
+                    snapshotSourceData,
+                    invHeader.getDocumentDate()
+            ));
+        }
+
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, invHeader.getTransDate());
 
@@ -830,7 +885,11 @@ public class InvHeaderService {
 
         if (Objects.equals(savedHeader.getTransaction(), TransactionType.GI.getValue())
                 && getWmsGiExecutionPolicyService().requiresLocalPicking(context, savedHeader)) {
-            TenantWmsConfig config = getWmsConfigService().getWmsConfig(context);
+            TenantWmsConfig config = getWmsConfigService().getWmsConfig(
+                    context,
+                    savedHeader.getData(),
+                    savedHeader.getDocumentDate()
+            );
 
             boolean autoCreatePicking = config != null
                     && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
@@ -860,7 +919,7 @@ public class InvHeaderService {
                 context.getCompanyId(), invHeader.getId(), true)) {
             transactions = stream.toList();
         }
-        validateRequestStep.execute(new WmsPipelineContext(context, headerDTO, transactions));
+        inboundRequestExecutionService.validateReference(context, headerDTO, transactions);
     }
 
     public InvHeader cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {

@@ -66,6 +66,9 @@ public class WmsRequestHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Thời điểm đóng yêu cầu")
     Instant closedAt;
 
+    @Schema(description = "Phiên bản cấu hình WMS đã chốt khi yêu cầu bắt đầu workflow")
+    String wmsConfigVersion;
+
     @Schema(description = "ID loại yêu cầu danh mục")
     Long cateRequestId;
 

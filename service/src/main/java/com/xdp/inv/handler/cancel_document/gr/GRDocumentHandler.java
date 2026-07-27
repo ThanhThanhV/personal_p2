@@ -197,7 +197,19 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             List<InvHeaderDTO> headers,
             BasicInfoResponse response
     ) {
-        TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
+        InvHeaderDTO firstHeader = headers.stream()
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        TenantWmsConfig config = firstHeader != null
+                && firstHeader.getData() != null
+                && firstHeader.getData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? wmsConfigService.getWmsConfig(
+                        context,
+                        firstHeader.getData(),
+                        firstHeader.getDocumentDate()
+                )
+                : wmsConfigService.getWmsConfig(context);
         if (config == null || !config.isEnableWarehouseLogistics()) {
             return;
         }
