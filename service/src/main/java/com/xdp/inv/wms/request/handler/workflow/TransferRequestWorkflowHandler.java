@@ -3,6 +3,7 @@ package com.xdp.inv.wms.request.handler.workflow;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.inv.wms.request.service.WmsTransferRequestExecutionService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -22,6 +23,8 @@ import java.util.Objects;
 public class TransferRequestWorkflowHandler extends AbstractWmsRequestWorkflowHandler {
 
     private final WmsRequestLineRepo requestLineRepo;
+
+    private final WmsTransferRequestExecutionService transferExecutionService;
 
     @Override
     public boolean supports(WmsRequestHeader header) {
@@ -53,6 +56,9 @@ public class TransferRequestWorkflowHandler extends AbstractWmsRequestWorkflowHa
                     ApplicationConstants.ValidationCode.lot_master_validate_required_data_transfer
             );
         }
+
+        // REQ-TRN giữ tồn nguồn ngay khi gửi duyệt để các chứng từ khác không dùng trùng.
+        transferExecutionService.reserve(context, header);
     }
 
     @Override
@@ -65,6 +71,7 @@ public class TransferRequestWorkflowHandler extends AbstractWmsRequestWorkflowHa
     @Override
     public void onReject(RequestContext context, WmsRequestHeader header) {
         validateStatusForReject(header);
+        transferExecutionService.release(context, header);
         header.setStatus(ApplicationConstants.STATUS_REJECTED);
         header.setState(ApplicationConstants.WmsRequestState.CANCELLED.getCode());
     }
@@ -72,6 +79,7 @@ public class TransferRequestWorkflowHandler extends AbstractWmsRequestWorkflowHa
     @Override
     public void onClose(RequestContext context, WmsRequestHeader header) {
         validateStatusForCancel(header);
+        transferExecutionService.release(context, header);
         header.setStatus(ApplicationConstants.STATUS_CANCELLED);
         header.setState(ApplicationConstants.WmsRequestState.CANCELLED.getCode());
     }

@@ -139,7 +139,7 @@ public class TransferRequestProcessSaveHandler extends AbstractWmsRequestProcess
             WmsRequestHeader header,
             List<WmsRequestLine> lines
     ) {
-        // Phase 1 chỉ lưu kế hoạch; reservation và fulfillment thuộc Phase 2.
+        // Reservation được tạo lúc gửi duyệt, không tạo khi lưu nháp.
     }
 
     private LotMaster resolveSourceLot(WmsRequestLineDTO line, WmsReference reference) {

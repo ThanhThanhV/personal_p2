@@ -392,7 +392,7 @@ public class ItemWarehouseAllocationService {
                 .collect(Collectors.toSet());
 
         Set<Long> childIds = links.stream()
-                .map(WmsRequestFulfillment::getGiAllocationId)
+                .map(WmsRequestFulfillment::getDocumentAllocationId)
                 .collect(Collectors.toSet());
 
         Map<Long, ItemWarehouseAllocation> parents = itemWarehouseAllocationRepo
@@ -409,7 +409,7 @@ public class ItemWarehouseAllocationService {
             }
 
             ItemWarehouseAllocation parent = parents.get(link.getRequestAllocationId());
-            ItemWarehouseAllocation child = children.get(link.getGiAllocationId());
+            ItemWarehouseAllocation child = children.get(link.getDocumentAllocationId());
             BigDecimal returnQuantity = MapUtils.safe(link.getClaimedQuantity())
                     .subtract(MapUtils.safe(link.getIssuedQuantity()));
 
@@ -451,7 +451,7 @@ public class ItemWarehouseAllocationService {
         }
 
         Set<Long> childAllocationIds = currentLinks.stream()
-                .map(WmsRequestFulfillment::getGiAllocationId)
+                .map(WmsRequestFulfillment::getDocumentAllocationId)
                 .collect(Collectors.toSet());
 
         Map<Long, ItemWarehouseAllocation> childAllocationMap = itemWarehouseAllocationRepo
@@ -471,7 +471,7 @@ public class ItemWarehouseAllocationService {
                 continue;
             }
 
-            ItemWarehouseAllocation child = childAllocationMap.get(link.getGiAllocationId());
+            ItemWarehouseAllocation child = childAllocationMap.get(link.getDocumentAllocationId());
 
             if (child == null) {
                 throw new BusinessException(

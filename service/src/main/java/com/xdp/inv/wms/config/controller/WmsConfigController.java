@@ -17,13 +17,24 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/wms/config")
 @RequiredArgsConstructor
-@Tag(name = "WmsConfigController", description = "WMS Dynamic Layer Configuration Controller")
+@Tag(
+        name = "WmsConfigController",
+        description = "Quản lý profile cấu hình WMS theo tenant và khoảng thời gian hiệu lực"
+)
 public class WmsConfigController {
 
     private final WmsConfigService wmsConfigService;
 
     @GetMapping
-    @Operation(summary = "Get dynamic WMS 3-layer configuration for tenant")
+    @Operation(
+            summary = "Lấy cấu hình WMS đang có hiệu lực",
+            description = """
+                    Trả profile được áp dụng tại thời điểm request của tenant trong header cid.
+                    Dùng để khởi tạo màn hình cấu hình hoặc để client biết luồng Request, Allocation,
+                    Put-away và Picking hiện hành. Không dùng endpoint này để truy vết toàn bộ lịch sử
+                    profile; lịch sử nằm tại GET /wms/config/profiles.
+                    """
+    )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWmsConfig(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -37,7 +48,14 @@ public class WmsConfigController {
     }
 
     @GetMapping("/profiles")
-    @Operation(summary = "List published WMS configuration profiles and effective periods")
+    @Operation(
+            summary = "Lấy danh sách profile cấu hình WMS",
+            description = """
+                    Trả các profile đã lưu cùng version, effectiveFrom và effectiveTo để màn hình quản
+                    trị trình bày lịch sử/cấu hình tương lai. effectiveTo=null nghĩa là profile không
+                    có ngày kết thúc. Các profile được sắp theo effectiveFrom.
+                    """
+    )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWmsConfigProfiles(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -53,7 +71,15 @@ public class WmsConfigController {
     }
 
     @PostMapping
-    @Operation(summary = "Save or update dynamic WMS 3-layer configuration for tenant")
+    @Operation(
+            summary = "Tạo hoặc cập nhật profile cấu hình WMS",
+            description = """
+                    Backend lấy tenant từ cid, chuẩn hóa các enum và kiểm tra khoảng hiệu lực không
+                    chồng lấn. Nếu version đã tồn tại thì cập nhật profile đó; nếu chưa có thì tạo mới.
+                    version và effectiveFrom phải được truyền cùng nhau. Thay đổi profile không làm đổi
+                    snapshot của yêu cầu/chứng từ đã bắt đầu chạy.
+                    """
+    )
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> saveWmsConfig(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,

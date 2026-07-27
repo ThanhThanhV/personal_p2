@@ -1,7 +1,7 @@
 # Điều chuyển TRN và phương án tích hợp WMS
 
-> Trạng thái tài liệu: phân tích code hiện tại và thiết kế đề xuất.  
-> TRN của Inventory Core đang hoạt động; luồng `REQ-TRN -> TRANSFER task -> ghi sổ TRN` chưa được triển khai đầy đủ trong WMS.  
+> Trạng thái tài liệu: Transfer Phase 0, 1 và 2 đã được triển khai; Phase 3 và 4 là thiết kế tiếp theo.
+> Luồng hiện dùng được đến `REQ-TRN -> TRN claim -> ghi sổ TRN`; chưa bật TRANSFER task cho production.
 > Tài liệu này không mô tả kiểm kê và không thay đổi phạm vi Outbound Phase 1-4.
 
 ## 1. Kết luận nghiệp vụ
@@ -135,29 +135,32 @@ thực thi nội bộ, TRN không được duyệt trước khi task vật lý h
 - `autoFindTargetLot=true` cho phép tìm lô phù hợp; nếu không có lô đích, calculation có thể
   sinh lô và cập nhật lại dòng target.
 
-## 4. Phần WMS đã có nhưng chưa tạo thành luồng hoàn chỉnh
+## 4. Phần WMS đã triển khai và khoảng trống còn lại
 
-Các cấu trúc sau đã tồn tại:
+Các cấu trúc và nghiệp vụ sau đã dùng được:
 
 - `WmsRequestType.REQ_TRN`;
 - `WmsTaskType.TRANSFER`, prefix `TSK-TRN-`;
 - dòng `WmsRequestLine` có nguồn `site/warehouse/location/lot` và đích
   `toSite/toWarehouse/toLocation`;
-- phương thức `WmsTaskService.generateTransferTask(...)`;
-- generic task API có thể tìm kiếm `taskType=TRANSFER`.
+- `TransferRequestProcessSaveHandler` kiểm tra một dòng nguyên tử nguồn → đích;
+- API tham chiếu REQ-TRN trả đúng một dòng, đủ ID/code nguồn và đích;
+- gửi duyệt REQ-TRN giữ tồn nguồn theo kho/vị trí và lô;
+- gửi duyệt TRN tham chiếu REQ-TRN chuyển quyền giữ từ allocation cha sang allocation con;
+- hủy TRN nháp/chờ duyệt trả claim về REQ-TRN; ghi sổ thành công giải phóng lượng giữ,
+  cập nhật fulfillment và tiến độ request;
+- mọi điểm thay đổi tồn/claim dùng Redis multi-lock và transaction, không dùng
+  `PESSIMISTIC_WRITE`.
 
-Nhưng **chưa được coi là sử dụng được** vì:
+Các khoảng trống của Phase 3-4:
 
-1. chưa có `TransferRequestProcessSaveHandler` để kiểm tra nguồn/đích, giữ số lượng và quản
-   lý fulfillment của REQ-TRN;
-2. API tham chiếu REQ-TRN chưa có hợp đồng riêng; code hiện ghép hai dòng cùng item thành
-   source/target trong khi entity đã chứa trường `to*` trên cùng một dòng;
-3. `generateTransferTask` đọc `InvTransaction`, còn TRN Core lưu chi tiết ở `LotTransaction`;
-4. controller chưa expose endpoint `generate-transfer`;
-5. chưa có `TransferTaskProcessSaveHandler`, vì vậy hoàn thành task chưa di chuyển
+1. `generateTransferTask` hiện chưa đọc đúng cặp `LotTransaction` để trở thành API production;
+2. controller chưa expose endpoint tạo TRANSFER task theo hợp đồng mới;
+3. chưa có `TransferTaskProcessSaveHandler`, vì vậy hoàn thành task chưa di chuyển
    `item_location` theo đúng cặp nguồn/đích và chưa gate việc ghi sổ TRN;
-6. chưa có cơ chế rollback/put-back riêng khi task hoặc TRN bị hủy;
-7. chưa có handler sync TRN tương đương GR/GI cho nguồn tích hợp.
+4. chưa có execution ledger/idempotency cho Mobile và cơ chế put-back sau khi đã di chuyển
+   vật lý;
+5. chưa có handler sync TRN tương đương GR/GI cho nguồn tích hợp.
 
 ## 5. Luồng WMS đề xuất
 
@@ -260,7 +263,8 @@ chuyển vật lý” với “đã ghi sổ”.
 | Transfer Phase 3 | Sinh và thực thi TRANSFER task từ `LotTransaction`, Mobile idempotency, `item_location` | Quét lại không cộng/trừ hai lần; nguồn/đích đúng lot và location |
 | Transfer Phase 4 | Gate ghi sổ, lot/giá/history, cancel/put-back, retry và reconciliation | Task và TRN nhất quán sau lỗi, hủy và chạy lại |
 
-Đây là bốn phase mới dành cho điều chuyển, không phải Phase 1-4 Outbound đã hoàn thành.
+Phase 0, 1 và 2 đã hoàn thành trong code. Phase 3 và 4 chưa được bật production. Đây là các
+phase riêng của điều chuyển, không phải Phase 1-4 Outbound.
 
 ## 9. Kết quả gia cố Transfer Phase 0
 
@@ -288,15 +292,68 @@ Lưu ý: map quantity theo `item_site` trong calculation vẫn dùng `put` có c
 đó sẽ cộng lại số đã xử lý và làm sai tồn. Việc cộng gộp cần thiết đã được thực hiện tại bước
 validation theo lot.
 
-Các phần sau không thuộc Phase 0 và vẫn phải hoàn thiện ở Phase 1-4:
+Các phần sau không thuộc Phase 0:
 
 - chưa có reversal handler chuyên biệt cho TRN đã ghi sổ;
-- chưa có REQ-TRN reservation/fulfillment, TRANSFER task và execution ledger;
+- REQ-TRN reservation/fulfillment đã được hoàn thiện ở Phase 2;
+- TRANSFER task và execution ledger thuộc Phase 3-4;
 - cần test tích hợp database cho khác bucket giá, auto-create lot, retry post và cancel/đảo.
 
 Không được bật `generateTransferTask` hiện có cho production trước khi các mục trên được xử lý.
 
-## 10. Các quyết định cần chốt trước khi code Phase 1
+## 10. Kết quả Transfer Phase 1 và Phase 2
+
+### 10.1. Phase 1 — lập yêu cầu và chọn tham chiếu
+
+- REQ-TRN dùng CRUD/workflow chung của WMS request.
+- Mỗi `WmsRequestLine` là một cặp nguồn → đích, không ghép dòng theo item.
+- Nguồn bắt buộc có lot và phải khớp item/site/kho/vị trí của `LotMaster`.
+- Nguồn và đích phải cùng cấp: kho → kho hoặc vị trí → vị trí; không được trùng nhau.
+- API `POST /wms/request/available-transfer/search` trả header còn khả dụng.
+- API `GET /wms/request/available-transfer/{requestId}/lines` trả dòng còn khả dụng,
+  đầy đủ ID/code nguồn và đích cho FE tạo cặp `LotTransaction`.
+
+### 10.2. Phase 2 — reservation, claim và fulfillment
+
+```mermaid
+sequenceDiagram
+    actor User as Người dùng
+    participant REQ as REQ-TRN
+    participant HOLD as Allocation
+    participant TRN as Chứng từ TRN
+    participant CORE as Transfer calculation
+
+    User->>REQ: Gửi duyệt
+    REQ->>HOLD: Tạo REQ_TRN hold theo stock + lot
+    User->>TRN: Tạo TRN từ dòng còn khả dụng
+    User->>TRN: Gửi duyệt
+    TRN->>HOLD: Claim REQ_TRN → TRN
+    alt Hủy TRN NEW/PENDING
+        TRN->>HOLD: Trả claim về REQ_TRN
+    else Ghi sổ thành công
+        TRN->>CORE: Giảm nguồn + tăng đích
+        CORE->>HOLD: Release hold, ghi TRANSFERRED
+        CORE->>REQ: Cập nhật executed/completed
+    end
+```
+
+Quy tắc dữ liệu:
+
+- `item_warehouse_allocation.type=REQ_TRN` là lượng request đang giữ;
+- `type=TRN` là allocation con của chứng từ, `ref_id` trỏ allocation cha;
+- `lot_id` bảo đảm giữ đúng lot nguồn;
+- `wms_request_fulfillment.document_type=TRN` liên kết request line, source
+  `LotTransaction`, allocation cha/con và lượng claim/đã chuyển;
+- claim không tăng `allocatedGi` lần hai, chỉ chuyển quyền sở hữu lượng đã giữ;
+- hủy claim không thay đổi tổng lượng giữ; ghi sổ thành công mới giảm lượng giữ;
+- API tham chiếu tính `available = requested - executed - activeClaim`;
+- request line và lot nguồn dùng đơn vị của lot; Phase 2 không tự quy đổi allocation.
+
+Mọi thao tác reserve/claim/cancel/complete đều chạy trong transaction và dưới Redis lock
+theo request line, lot và khóa tồn liên quan. Không có repository/client call trong vòng lặp
+và không dùng khóa pessimistic.
+
+## 11. Các quyết định cho Phase 3-4
 
 | Câu hỏi | Khuyến nghị ban đầu | Lý do |
 |---|---|---|
@@ -308,4 +365,4 @@ Không được bật `generateTransferTask` hiện có cho production trước 
 | Có tự sinh PUT_AWAY sau TRN? | Không | Chỉ sinh khi đích là receiving/staging và có cấu hình hai chặng |
 | Có dùng PICKING cho bước lấy nguồn? | Không tạo task PICKING riêng | Dùng lại validator/scanner, nhưng task nghiệp vụ vẫn là TRANSFER |
 
-Sau khi BA chốt bảng quyết định này mới khóa API và schema của Transfer Phase 1.
+Các quyết định liên quan task vật lý phải được chốt trước khi triển khai Phase 3.

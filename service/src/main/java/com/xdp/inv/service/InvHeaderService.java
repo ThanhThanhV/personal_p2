@@ -20,6 +20,7 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
@@ -28,6 +29,7 @@ import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
+import com.xdp.inv.wms.request.service.WmsTransferRequestExecutionService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
@@ -91,6 +93,7 @@ public class InvHeaderService {
     final InvTransactionRepo invTransactionRepo;
     final LotTransactionRepo lotTransactionRepo;
     final ItemWarehouseRepo itemWarehouseRepo;
+    final ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     final TransactionTypeMappingService transactionTypeMappingService;
     // final SiteService siteService;
     // final WorkflowConfigService workflowConfigService;
@@ -99,6 +102,7 @@ public class InvHeaderService {
     final UnitSharedService unitSharedService;
     final TransactionTypeSharedService transactionTypeSharedService;
     final WmsInboundRequestExecutionService inboundRequestExecutionService;
+    final WmsTransferRequestExecutionService transferRequestExecutionService;
     final WmsRequestHeaderRepo wmsRequestHeaderRepo;
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
@@ -719,6 +723,23 @@ public class InvHeaderService {
                         (a, b) -> a
                 ));
 
+        Map<Long, BigDecimal> requestHoldByLot = itemWarehouseAllocationRepo
+                .sumActiveRemainingByLot(
+                        context.getCompanyId(),
+                        lotIds,
+                        ApplicationConstants.AllocationType.REQ_TRN.getValue(),
+                        Set.of(
+                                ApplicationConstants.AllocationState.HOLD.name(),
+                                ApplicationConstants.AllocationState.CONFIRMED.name()
+                        )
+                )
+                .stream()
+                .collect(Collectors.toMap(
+                        row -> (Long) row[0],
+                        row -> (BigDecimal) row[1],
+                        BigDecimal::add
+                ));
+
         // 4. Cộng gộp toàn bộ vế nguồn của chính phiếu theo lô. Nếu kiểm tra từng
         // dòng riêng lẻ, hai dòng cùng lấy một lô có thể cùng vượt qua validation.
         Set<Long> sourceItemIds = currentLotTransactions.stream()
@@ -759,7 +780,13 @@ public class InvHeaderService {
             }
 
             BigDecimal pendingQty = pendingQtyMap.getOrDefault(lotId, BigDecimal.ZERO);
-            BigDecimal totalRequestedQty = pendingQty.add(entry.getValue());
+            BigDecimal requestHold = requestHoldByLot.getOrDefault(
+                    lotId,
+                    BigDecimal.ZERO
+            );
+            BigDecimal totalRequestedQty = pendingQty
+                    .add(entry.getValue())
+                    .add(requestHold);
 
             if (totalRequestedQty.compareTo(Optional.ofNullable(lotMaster.getAvailable()).orElse(BigDecimal.ZERO)) > 0) {
                 throw new BusinessException(ValidationCode.lot_transaction_validate_insufficient_availability);
@@ -829,11 +856,31 @@ public class InvHeaderService {
         }
 
         if (transfer) {
+            List<LotTransaction> transferTransactions = findTransferTransactions(
+                    context,
+                    id
+            );
             addTransferStockLockKeys(
                     context,
-                    findTransferTransactions(context, id),
+                    transferTransactions,
                     lockKeys
             );
+
+            if (isWmsRequestTransfer(snapshot)) {
+                transferTransactions.stream()
+                        .filter(transaction -> Objects.equals(
+                                transaction.getRefType(),
+                                ApplicationConstants.TransferType.SOURCE.getValue()
+                        ))
+                        .map(LotTransaction::getRefId)
+                        .filter(Objects::nonNull)
+                        .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                                context.getCompanyId(),
+                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                requestLineId
+                        ))
+                        .forEach(lockKeys::add);
+            }
         }
 
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(
@@ -859,6 +906,12 @@ public class InvHeaderService {
     private boolean isTransfer(InvHeader header) {
         return header != null
                 && TransactionType.TRN.getValue().equals(header.getTransaction());
+    }
+
+    private boolean isWmsRequestTransfer(InvHeader header) {
+        return isTransfer(header)
+                && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(header.getRequestSourceType());
     }
 
     private List<LotTransaction> findTransferTransactions(
@@ -1020,6 +1073,7 @@ public class InvHeaderService {
 
         // Kiem tra chan trung lap / dieu chuyen am cho giao dich TRN
         if (Objects.equals(invHeader.getTransaction(), TransactionType.TRN.getValue())) {
+            transferRequestExecutionService.claim(context, invHeader);
             validatePendingLotAvailableForTransfer(context, invHeader);
         }
 
@@ -1072,8 +1126,9 @@ public class InvHeaderService {
                 TransactionType.GI.getValue()
         )
                 && getWmsGiExecutionPolicyService().requiresLocalPicking(context, snapshot);
+        boolean transfer = isTransfer(snapshot);
 
-        if (!localWmsGoodsIssue) {
+        if (!localWmsGoodsIssue && !transfer) {
             return transactionTemplate.execute(transactionStatus ->
                     cancelRequestInTransaction(context, status, request));
         }
@@ -1087,6 +1142,30 @@ public class InvHeaderService {
         List<InvTransaction> transactions = invTransactionRepo
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), rootId)
                 .toList();
+
+        if (transfer) {
+            List<LotTransaction> transferTransactions = findTransferTransactions(
+                    context,
+                    rootId
+            );
+            addTransferStockLockKeys(context, transferTransactions, lockKeys);
+
+            if (isWmsRequestTransfer(snapshot)) {
+                transferTransactions.stream()
+                        .filter(transaction -> Objects.equals(
+                                transaction.getRefType(),
+                                ApplicationConstants.TransferType.SOURCE.getValue()
+                        ))
+                        .map(LotTransaction::getRefId)
+                        .filter(Objects::nonNull)
+                        .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                                context.getCompanyId(),
+                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                requestLineId
+                        ))
+                        .forEach(lockKeys::add);
+            }
+        }
 
         transactions.stream()
                 .filter(transaction -> transaction.getItemId() != null
@@ -1113,39 +1192,41 @@ public class InvHeaderService {
                     .forEach(lockKeys::add);
         }
 
-        try (Stream<WmsTaskLine> stream = wmsTaskLineRepo
-                .streamAllByCompanyIdAndRefHeaderCode(
-                        context.getCompanyId(),
-                        snapshot.getCode()
-                )) {
-            List<WmsTaskLine> taskLines = stream.toList();
-
-            taskLines.stream()
-                    .map(WmsTaskLine::getTaskId)
-                    .filter(Objects::nonNull)
-                    .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
+        if (localWmsGoodsIssue) {
+            try (Stream<WmsTaskLine> stream = wmsTaskLineRepo
+                    .streamAllByCompanyIdAndRefHeaderCode(
                             context.getCompanyId(),
-                            taskId
-                    ))
-                    .forEach(lockKeys::add);
+                            snapshot.getCode()
+                    )) {
+                List<WmsTaskLine> taskLines = stream.toList();
 
-            taskLines.stream()
-                    .filter(line -> line.getSiteId() != null
-                            && line.getWarehouseId() != null
-                            && line.getItemId() != null)
-                    .flatMap(line -> Stream.of(
-                            line.getFromLocationId(),
-                            line.getToLocationId()
-                    ).filter(Objects::nonNull)
-                            .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
-                                    context.getCompanyId(),
-                                    line.getSiteId(),
-                                    line.getWarehouseId(),
-                                    locationId,
-                                    line.getItemId(),
-                                    line.getLotId()
-                            )))
-                    .forEach(lockKeys::add);
+                taskLines.stream()
+                        .map(WmsTaskLine::getTaskId)
+                        .filter(Objects::nonNull)
+                        .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
+                                context.getCompanyId(),
+                                taskId
+                        ))
+                        .forEach(lockKeys::add);
+
+                taskLines.stream()
+                        .filter(line -> line.getSiteId() != null
+                                && line.getWarehouseId() != null
+                                && line.getItemId() != null)
+                        .flatMap(line -> Stream.of(
+                                line.getFromLocationId(),
+                                line.getToLocationId()
+                        ).filter(Objects::nonNull)
+                                .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
+                                        context.getCompanyId(),
+                                        line.getSiteId(),
+                                        line.getWarehouseId(),
+                                        locationId,
+                                        line.getItemId(),
+                                        line.getLotId()
+                                )))
+                        .forEach(lockKeys::add);
+            }
         }
 
         return redisLockService.executeMultiLock(
@@ -1178,6 +1259,14 @@ public class InvHeaderService {
         List<InvTransaction> invTransactions = invTransactionRepo
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), entity.getId())
                 .toList();
+
+        if (isWmsRequestTransfer(entity)
+                && Set.of(
+                ApplicationConstants.STATUS_NEW,
+                ApplicationConstants.STATUS_PENDING
+        ).contains(prevStatus)) {
+            transferRequestExecutionService.cancelClaim(context, entity.getId());
+        }
 
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
@@ -1392,11 +1481,31 @@ public class InvHeaderService {
         }
 
         if (transfer) {
+            List<LotTransaction> transferTransactions = findTransferTransactions(
+                    context,
+                    id
+            );
             addTransferStockLockKeys(
                     context,
-                    findTransferTransactions(context, id),
+                    transferTransactions,
                     lockKeySet
             );
+
+            if (isWmsRequestTransfer(snapshot)) {
+                transferTransactions.stream()
+                        .filter(transaction -> Objects.equals(
+                                transaction.getRefType(),
+                                ApplicationConstants.TransferType.SOURCE.getValue()
+                        ))
+                        .map(LotTransaction::getRefId)
+                        .filter(Objects::nonNull)
+                        .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                                context.getCompanyId(),
+                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                requestLineId
+                        ))
+                        .forEach(lockKeySet::add);
+            }
         }
 
         lockKeySet.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
@@ -1652,6 +1761,12 @@ public class InvHeaderService {
                         && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                         .equals(headerDTO.getRequestSourceType())) {
                     getItemWarehouseAllocationService().completeRequestGI(context, id);
+                }
+
+                if (TransactionType.TRN.getValue().equals(transaction)
+                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                        .equals(headerDTO.getRequestSourceType())) {
+                    transferRequestExecutionService.complete(context, id);
                 }
             }
         } catch (Exception e) {

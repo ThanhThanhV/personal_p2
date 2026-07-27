@@ -67,7 +67,18 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
-    @Schema(description = "Nguồn yêu cầu nghiệp vụ của phiếu: DIRECT hoặc WMS_REQUEST")
+    @Schema(
+            description = """
+                    Nguồn nghiệp vụ của phiếu Inventory.
+                    DIRECT: không claim dòng từ WMS Request; phiếu vẫn có thể phải Put-away/Picking
+                    nếu execution policy xác định LOCAL_WMS.
+                    WMS_REQUEST: phiếu tham chiếu REQ-GR/REQ-GI, backend kiểm tra refId, số lượng còn
+                    lại và cập nhật lifecycle requested/claimed/issued.
+                    """,
+            allowableValues = {"DIRECT", "WMS_REQUEST"},
+            defaultValue = "DIRECT",
+            example = "WMS_REQUEST"
+    )
     String requestSourceType;
 
     // Ky hach toan

@@ -34,7 +34,7 @@ class WmsRequestFulfillmentTest {
         );
 
         assertEquals(100L, fulfillment.getRequestAllocationId());
-        assertEquals(400L, fulfillment.getGiAllocationId());
+        assertEquals(400L, fulfillment.getDocumentAllocationId());
         assertEquals(500L, fulfillment.getInvHeaderId());
         assertEquals(600L, fulfillment.getInvTransactionId());
         assertEquals(BigDecimal.TEN, fulfillment.getClaimedQuantity());

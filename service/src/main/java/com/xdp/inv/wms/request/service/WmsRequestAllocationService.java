@@ -294,7 +294,7 @@ public class WmsRequestAllocationService {
     ) {
         Set<Long> allocationIds = Set.of(
                 fulfillment.getRequestAllocationId(),
-                fulfillment.getGiAllocationId()
+                fulfillment.getDocumentAllocationId()
         );
 
         Map<Long, ItemWarehouseAllocation> allocationById;
@@ -310,7 +310,7 @@ public class WmsRequestAllocationService {
                 fulfillment.getRequestAllocationId()
         );
         ItemWarehouseAllocation child = allocationById.get(
-                fulfillment.getGiAllocationId()
+                fulfillment.getDocumentAllocationId()
         );
 
         if (parent == null || child == null) {

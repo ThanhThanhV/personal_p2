@@ -81,6 +81,8 @@ public class WmsRequestService {
     private final ItemWarehouseAllocationRepo allocationRepo;
     private final WmsRequestFulfillmentRepo fulfillmentRepo;
 
+    private final WmsTransferRequestExecutionService transferExecutionService;
+
     private final ItemClient itemClient;
     private final SiteClient siteClient;
     private final WarehouseClient warehouseClient;
@@ -761,10 +763,17 @@ public class WmsRequestService {
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
         List<String> lockKeys = new ArrayList<>();
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
-        if (ApplicationConstants.WmsRequestType.REQ_GI.getCode().equalsIgnoreCase(snapshot.getType())) {
+        boolean reservesStock = ApplicationConstants.WmsRequestType.REQ_GI.getCode()
+                .equalsIgnoreCase(snapshot.getType())
+                || ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+                .equalsIgnoreCase(snapshot.getType());
+        if (reservesStock) {
             try (Stream<WmsRequestLine> stream = requestLineRepo
                     .streamAllByCompanyIdAndHeaderId(context.getCompanyId(), id)) {
-                stream.map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
+                List<WmsRequestLine> lines = stream.toList();
+
+                lines.stream()
+                        .map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
                                 context.getCompanyId(),
                                 line.getItemId(),
                                 line.getSiteId(),
@@ -773,6 +782,28 @@ public class WmsRequestService {
                         ))
                         .distinct()
                         .forEach(lockKeys::add);
+
+                if (ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+                        .equalsIgnoreCase(snapshot.getType())) {
+                    lines.stream()
+                            .map(WmsRequestLine::getId)
+                            .map(lineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                                    context.getCompanyId(),
+                                    ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                    lineId
+                            ))
+                            .forEach(lockKeys::add);
+
+                    lines.stream()
+                            .map(WmsRequestLine::getLotId)
+                            .filter(Objects::nonNull)
+                            .map(lotId -> RedisLockService.LockKeyBuilder.lot(
+                                    context.getCompanyId(),
+                                    lotId
+                            ))
+                            .distinct()
+                            .forEach(lockKeys::add);
+                }
             }
         }
         return redisLockService.executeMultiLock(lockKeys,
@@ -1138,6 +1169,8 @@ public class WmsRequestService {
                 context.getCompanyId(),
                 headerIds
         );
+        Map<Long, BigDecimal> activeClaims = transferExecutionService
+                .loadActiveClaimByRequestLine(context, lines);
         Map<Long, List<WmsRequestLine>> linesByHeader = lines.stream()
                 .collect(Collectors.groupingBy(WmsRequestLine::getHeaderId));
 
@@ -1148,14 +1181,20 @@ public class WmsRequestService {
                             List.of()
                     );
                     List<WmsRequestLine> availableLines = requestLines.stream()
-                            .filter(this::hasAvailableQuantity)
+                            .filter(line -> getAvailableTransferQuantity(
+                                    line,
+                                    activeClaims
+                            ).compareTo(ApplicationConstants.EPSILON) > 0)
                             .toList();
                     BigDecimal requested = requestLines.stream()
                             .map(WmsRequestLine::getReqQuantity)
                             .map(this::safeQuantity)
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
                     BigDecimal available = availableLines.stream()
-                            .map(this::getAvailableQuantity)
+                            .map(line -> getAvailableTransferQuantity(
+                                    line,
+                                    activeClaims
+                            ))
                             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
                     return WmsRequestHeaderRefDTO.transfer(
@@ -1192,9 +1231,22 @@ public class WmsRequestService {
             return List.of();
         }
 
-        return getReferenceLines(context, header.getCode(), true).stream()
+        List<WmsRequestLineRefDTO> referenceLines = getReferenceLines(
+                context,
+                header.getCode(),
+                false
+        );
+        Set<Long> lineIds = referenceLines.stream()
+                .map(WmsRequestLineRefDTO::getId)
+                .collect(Collectors.toSet());
+        Map<Long, BigDecimal> activeClaims = transferExecutionService
+                .loadActiveClaimByRequestLineIds(context, lineIds);
+
+        return referenceLines.stream()
+                .peek(dto -> applyTransferAvailability(dto, activeClaims))
                 .filter(dto -> dto.getAvailableQuantity() != null
-                        && dto.getAvailableQuantity() > ApplicationConstants.EPSILON.doubleValue())
+                        && dto.getAvailableQuantity()
+                        > ApplicationConstants.EPSILON.doubleValue())
                 .toList();
     }
 
@@ -1571,16 +1623,42 @@ public class WmsRequestService {
         header.setMode(mode.getCode());
     }
 
-    private boolean hasAvailableQuantity(WmsRequestLine line) {
-        return getAvailableQuantity(line).compareTo(BigDecimal.ZERO) > 0;
-    }
-
     private BigDecimal getAvailableQuantity(WmsRequestLine line) {
         BigDecimal required = line != null && line.getReqQuantity() != null
                 ? line.getReqQuantity() : BigDecimal.ZERO;
         BigDecimal executed = line != null && line.getExecutedQuantity() != null
                 ? line.getExecutedQuantity() : BigDecimal.ZERO;
         return required.subtract(executed).max(BigDecimal.ZERO);
+    }
+
+    private BigDecimal getAvailableTransferQuantity(
+            WmsRequestLine line,
+            Map<Long, BigDecimal> activeClaims
+    ) {
+        return getAvailableQuantity(line)
+                .subtract(activeClaims.getOrDefault(line.getId(), BigDecimal.ZERO))
+                .max(BigDecimal.ZERO);
+    }
+
+    private void applyTransferAvailability(
+            WmsRequestLineRefDTO dto,
+            Map<Long, BigDecimal> activeClaims
+    ) {
+        BigDecimal claimed = activeClaims.getOrDefault(dto.getId(), BigDecimal.ZERO);
+        BigDecimal requested = dto.getReqQuantity() != null
+                ? BigDecimal.valueOf(dto.getReqQuantity())
+                : BigDecimal.ZERO;
+        BigDecimal executed = dto.getExecutedQuantity() != null
+                ? BigDecimal.valueOf(dto.getExecutedQuantity())
+                : BigDecimal.ZERO;
+        BigDecimal available = requested
+                .subtract(executed)
+                .subtract(claimed)
+                .max(BigDecimal.ZERO);
+
+        dto.setClaimedQuantity(claimed.doubleValue());
+        dto.setRemainingToClaim(available.doubleValue());
+        dto.setAvailableQuantity(available.doubleValue());
     }
 
     private String normalizeModeFilter(String mode) {

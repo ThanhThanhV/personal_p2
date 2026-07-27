@@ -18,11 +18,24 @@ import java.time.Instant;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Schema(
         name = "TenantWmsConfig",
-        description = "Cấu hình WMS theo tenant và khoảng hiệu lực. Mỗi chứng từ/yêu cầu sẽ chụp snapshot cấu hình khi bắt đầu quy trình để việc thay đổi cấu hình về sau không làm đổi nghiệp vụ của chứng từ đang chạy. Các khoảng hiệu lực không được chồng lấn."
+        description = """
+                Cấu hình chính sách WMS theo tenant và khoảng hiệu lực.
+
+                Ba nhóm cấu hình:
+                1. Bật/tắt tầng nghiệp vụ: request planning, allocation và warehouse logistics.
+                2. Cách vận hành task: tự động/thủ công tạo Put-away, Picking và cách xử lý vị trí khi Picking.
+                3. Chính sách chênh lệch: xuất một phần, đóng phần còn lại và vượt yêu cầu.
+
+                Mỗi yêu cầu/chứng từ sẽ chụp snapshot cấu hình khi bắt đầu quy trình. Vì vậy thay đổi
+                profile sau này chỉ áp dụng cho nghiệp vụ mới, không làm đổi cách xử lý của chứng từ
+                đang chạy. Profile có version phải có effectiveFrom; effectiveTo=null nghĩa là hiệu
+                lực không thời hạn. Các khoảng hiệu lực trong cùng tenant không được chồng lấn.
+                """
 )
 public class TenantWmsConfig {
 
     @Schema(
+            title = "Tenant sở hữu cấu hình",
             description = "ID công ty/tenant sở hữu cấu hình. Giá trị thực tế được backend lấy từ header cid; client không được dùng field này để ghi cấu hình cho tenant khác.",
             example = "1",
             accessMode = Schema.AccessMode.READ_ONLY
@@ -30,19 +43,36 @@ public class TenantWmsConfig {
     Long companyId;
 
     @Schema(
-            description = "Mã phiên bản nghiệp vụ duy nhất trong tenant, dùng để truy vết snapshot trên yêu cầu và chứng từ. Khi sử dụng cấu hình theo thời gian, version và effectiveFrom phải được truyền cùng nhau.",
+            title = "Phiên bản cấu hình",
+            description = """
+                    Mã phiên bản nghiệp vụ duy nhất trong tenant, dùng để truy vết cấu hình nào đã
+                    được snapshot trên yêu cầu/chứng từ. Khi quản lý cấu hình theo thời gian, version
+                    và effectiveFrom bắt buộc truyền cùng nhau. Nên dùng mã có ý nghĩa như WMS-2027
+                    thay vì số thứ tự khó truy vết.
+                    """,
             example = "WMS-2027"
     )
     String version;
 
     @Schema(
-            description = "Thời điểm cấu hình bắt đầu có hiệu lực, tính cả thời điểm này (inclusive). Backend chọn profile theo điều kiện effectiveFrom <= thời điểm nghiệp vụ.",
+            title = "Bắt đầu hiệu lực",
+            description = """
+                    Thời điểm cấu hình bắt đầu có hiệu lực, tính cả thời điểm này (inclusive).
+                    Backend chọn profile thỏa effectiveFrom <= thời điểm nghiệp vụ và thời điểm
+                    nghiệp vụ < effectiveTo nếu effectiveTo có giá trị.
+                    """,
             example = "2027-01-01T00:00:00+07:00"
     )
     Instant effectiveFrom;
 
     @Schema(
-            description = "Thời điểm kết thúc hiệu lực, không tính thời điểm này (exclusive). null nghĩa là có hiệu lực vĩnh viễn và sẽ chặn việc tạo profile tương lai bị chồng khoảng cho đến khi cấu hình được đóng effectiveTo.",
+            title = "Kết thúc hiệu lực",
+            description = """
+                    Thời điểm kết thúc hiệu lực, không tính thời điểm này (exclusive).
+                    null nghĩa là profile có hiệu lực vĩnh viễn/không thời hạn. Muốn thêm profile
+                    tương lai, cần đóng profile hiện tại bằng effectiveTo phù hợp để hai khoảng
+                    không chồng lấn.
+                    """,
             example = "2028-01-01T00:00:00+07:00",
             nullable = true
     )
@@ -50,7 +80,14 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
-            description = "Bật tầng lập kế hoạch yêu cầu kho REQ-GR/REQ-GI. false: chứng từ GR/GI có thể chạy trực tiếp mà không bắt buộc tham chiếu yêu cầu kho. true: cho phép sử dụng luồng yêu cầu, theo dõi requested/claimed/issued và phần còn lại.",
+            title = "Bật yêu cầu kho",
+            description = """
+                    Bật tầng lập kế hoạch REQ-GR/REQ-GI.
+                    false: GR/GI có thể được tạo trực tiếp, không bắt buộc tham chiếu WMS Request.
+                    true: cho phép dùng request để theo dõi requested, claimed, picked/issued và phần
+                    còn lại. Phiếu có requestSourceType=WMS_REQUEST chỉ hợp lệ khi chính sách này bật.
+                    Field này không tự động bắt mọi phiếu DIRECT phải sinh request.
+                    """,
             defaultValue = "false",
             example = "true"
     )
@@ -58,7 +95,14 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
-            description = "Bật giữ/phân bổ tồn cho yêu cầu xuất kho. Khi bật, REQ-GI có thể reserve tồn và GI tham chiếu sẽ claim phần đã giữ; hủy hoặc đóng phần còn lại phải giải phóng allocation. Field này không thay thế kiểm tra tồn vật lý tại vị trí khi Picking.",
+            title = "Bật giữ hàng",
+            description = """
+                    Bật giữ/phân bổ tồn cho yêu cầu xuất kho REQ-GI.
+                    Khi bật, request có thể reserve tồn; GI tham chiếu sẽ claim phần đã giữ, không giữ
+                    lần hai. Hủy/từ chối/đóng phần còn lại phải giải phóng allocation chưa sử dụng.
+                    Allocation là cam kết tồn cấp nghiệp vụ, không thay thế bước Picking kiểm tra lô,
+                    vị trí thực tế và số lượng khả dụng trong item_location.
+                    """,
             defaultValue = "false",
             example = "true"
     )
@@ -66,7 +110,15 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
-            description = "Bật vận hành kho theo vị trí (Layer 2) gồm Put-away, Picking và tồn ItemLocation. false: GR/GI chỉ xử lý tồn cấp kho theo luồng truyền thống và không bắt buộc task WMS. true: chứng từ thuộc chính sách WMS phải đi qua task vị trí tương ứng.",
+            title = "Bật WMS theo vị trí",
+            description = """
+                    Bật tầng vận hành kho theo vị trí (Layer 2): Put-away, Picking, item_location và
+                    item_location_history.
+                    false: GR/GI xử lý tồn cấp kho theo luồng Inventory Core, không bắt buộc task vị trí.
+                    true: chứng từ được execution policy xác định LOCAL_WMS phải hoàn thành task vị trí
+                    tương ứng. Các field putAwayCreationMode, pickingCreationMode và pickingLocationMode
+                    chỉ có ý nghĩa vận hành đầy đủ khi field này bật.
+                    """,
             defaultValue = "false",
             example = "true"
     )
@@ -74,7 +126,15 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
-            description = "Cách tạo task Put-away sau khi GR đủ điều kiện. AUTO_CREATE: backend tự tạo task cất hàng. MANUAL: người dùng chọn GR và các dòng còn số lượng trên màn hình Put-away rồi lưu task thủ công.",
+            title = "Cách tạo Put-away",
+            description = """
+                    Quyết định ai tạo task cất hàng sau khi GR đủ điều kiện.
+                    AUTO_CREATE: backend tự sinh Put-away từ các dòng GR cần cất.
+                    MANUAL: GR chưa xử lý hết xuất hiện trong danh sách nguồn; người dùng chọn các dòng
+                    và số lượng rồi tạo task trên màn hình Put-away.
+                    Chế độ này không thay đổi nguyên tắc: Put-away cập nhật vị trí vật lý và không nhập
+                    kho cấp warehouse lần thứ hai.
+                    """,
             allowableValues = {"AUTO_CREATE", "MANUAL"},
             defaultValue = "AUTO_CREATE",
             example = "AUTO_CREATE"
@@ -83,7 +143,15 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
-            description = "Cách tạo task Picking sau khi GI được workflow phê duyệt và chuyển sang RELEASED_FOR_PICKING. AUTO_CREATE: tạo task cho toàn bộ GI sau khi transaction phê duyệt đã commit. MANUAL: GI đã release xuất hiện trong danh sách available-picking để người dùng chọn một phần hoặc gom nhiều GI vào cùng task.",
+            title = "Cách tạo Picking",
+            description = """
+                    Quyết định ai tạo task lấy hàng khi GI đã được workflow phê duyệt và release cho Picking.
+                    AUTO_CREATE: backend tạo task cho GI sau khi transaction phê duyệt commit thành công.
+                    MANUAL: GI còn số lượng chưa xử lý xuất hiện trong available-picking; người dùng có
+                    thể chọn một phần dòng hoặc gom dòng của nhiều GI vào cùng task.
+                    Dù chọn MANUAL, GI thuộc chính sách bắt buộc Picking không được ghi sổ hoàn tất nếu
+                    chưa có/hoàn thành lượng Picking cần thiết.
+                    """,
             allowableValues = {"AUTO_CREATE", "MANUAL"},
             defaultValue = "AUTO_CREATE",
             example = "MANUAL"
@@ -92,7 +160,16 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
-            description = "Cách ghi nhận tồn vị trí khi thực hiện Picking. CONFIRM_ONLY: xác nhận hàng tại vị trí nguồn, tồn vị trí chỉ giảm khi GI được post. MOVE_TO_STAGING: mỗi lần lấy sẽ chuyển tồn vật lý từ vị trí nguồn sang vị trí staging; khi GI post, tồn staging giảm, còn khi hủy GI thì hàng được put-back về nguồn.",
+            title = "Cách xử lý vị trí khi Picking",
+            description = """
+                    Quyết định thời điểm và vị trí ghi giảm tồn vật lý.
+                    CONFIRM_ONLY: nhân viên quét/xác nhận nguồn, lô và lượng thực lấy; task lưu execution
+                    nhưng chưa chuyển hàng sang staging. Tồn nguồn được giảm theo bước ghi sổ GI.
+                    MOVE_TO_STAGING: xác nhận Picking chuyển hàng từ nguồn sang staging/outbound ngay;
+                    GI ghi sổ giảm tồn staging. Khi hủy theo luồng hỗ trợ, backend put-back hàng về nguồn.
+                    MOVE_TO_STAGING yêu cầu cấu hình và dữ liệu vị trí đích hợp lệ; CONFIRM_ONLY có thể
+                    để trống toLocationCode.
+                    """,
             allowableValues = {"CONFIRM_ONLY", "MOVE_TO_STAGING"},
             defaultValue = "CONFIRM_ONLY",
             example = "CONFIRM_ONLY"
@@ -101,7 +178,14 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
-            description = "Cho phép xử lý chênh lệch thiếu/xuất một phần so với lượng GI hoặc yêu cầu đã lập. true không có nghĩa nút phê duyệt GI được âm thầm post phần thiếu: GI WMS vẫn chỉ tự post khi các transaction của chính GI được Picking đủ; trường hợp kết thúc phần đã lấy phải đi qua nghiệp vụ partial/variance rõ ràng.",
+            title = "Cho phép xuất một phần",
+            description = """
+                    Cho phép ghi nhận và xử lý trường hợp lượng thực lấy/xuất nhỏ hơn lượng kế hoạch.
+                    true không có nghĩa workflow được tự bỏ qua phần thiếu: GI WMS chỉ tự post khi các
+                    transaction thuộc chính GI đã đủ điều kiện Picking. Muốn kết thúc với lượng thực tế
+                    thấp hơn phải đi qua quyết định partial/variance rõ ràng để giữ audit và điều chỉnh
+                    phần còn lại.
+                    """,
             defaultValue = "true",
             example = "true"
     )
@@ -109,7 +193,14 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
-            description = "Cho phép đóng phần chưa được claim/issue còn lại của REQ-GI. Khi đóng, backend cập nhật lifecycle yêu cầu và giải phóng phần allocation không còn sử dụng. false: yêu cầu chỉ được đóng khi toàn bộ số lượng đã hoàn tất.",
+            title = "Cho phép đóng phần còn lại",
+            description = """
+                    Cho phép đóng phần REQ-GI còn lại chưa claim/issue.
+                    true: người có quyền có thể kết thúc request một phần; backend cập nhật lifecycle,
+                    lưu lý do/audit và giải phóng allocation không còn sử dụng.
+                    false: request chỉ kết thúc bình thường khi toàn bộ số lượng đã hoàn tất; không được
+                    dùng thao tác đóng một phần để né kiểm tra fulfillment.
+                    """,
             defaultValue = "true",
             example = "true"
     )
@@ -117,7 +208,14 @@ public class TenantWmsConfig {
 
     @Builder.Default
     @Schema(
-            description = "Chính sách khi số lượng GI muốn claim/issue vượt phần còn lại của yêu cầu. STRICT: từ chối ngay. ALLOW_WITH_APPROVAL: chỉ cho phép đi tiếp qua nhánh chênh lệch có phê duyệt; không tự động bỏ qua kiểm tra tồn kho hoặc tồn vị trí.",
+            title = "Chính sách xuất vượt yêu cầu",
+            description = """
+                    Chính sách khi GI muốn claim/issue vượt số lượng còn lại của request.
+                    STRICT: từ chối ngay và yêu cầu người dùng điều chỉnh chứng từ.
+                    ALLOW_WITH_APPROVAL: tạo/đi qua nhánh chênh lệch cần phê duyệt trước khi được tiếp tục.
+                    Cả hai chế độ vẫn kiểm tra tồn cấp kho, lô và tồn vật lý theo vị trí; cấu hình này
+                    không cho phép xuất âm hoặc tự bỏ qua kiểm tra tồn.
+                    """,
             allowableValues = {"STRICT", "ALLOW_WITH_APPROVAL"},
             defaultValue = "STRICT",
             example = "STRICT"

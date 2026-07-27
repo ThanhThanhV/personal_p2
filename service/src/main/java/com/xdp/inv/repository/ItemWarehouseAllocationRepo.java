@@ -46,6 +46,23 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
     Stream<ItemWarehouseAllocation> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     @Query("""
+            SELECT allocation.lotId, COALESCE(SUM(allocation.remainingQuantity), 0)
+            FROM ItemWarehouseAllocation allocation
+            WHERE allocation.companyId = :companyId
+              AND allocation.lotId IN :lotIds
+              AND allocation.type = :type
+              AND allocation.status = 1
+              AND allocation.state IN :states
+            GROUP BY allocation.lotId
+            """)
+    List<Object[]> sumActiveRemainingByLot(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("type") String type,
+            @Param("states") Set<String> states
+    );
+
+    @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
                 iwhr.id, iwhr.refId, iwhr.itemWarehouseId,
                 iwhr.siteId, iwhr.warehouseId, iwhr.locationId, iwhr.itemId, site.code,

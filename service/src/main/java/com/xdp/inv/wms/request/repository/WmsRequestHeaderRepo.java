@@ -459,7 +459,15 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
                   WHERE line.companyId = :companyId
                     AND line.headerId = r.id
                     AND COALESCE(line.reqQuantity, 0)
-                        - COALESCE(line.executedQuantity, 0) > :epsilon
+                        - COALESCE(line.executedQuantity, 0)
+                        - COALESCE((
+                            SELECT SUM(fulfillment.claimedQuantity)
+                            FROM WmsRequestFulfillment fulfillment
+                            WHERE fulfillment.companyId = :companyId
+                              AND fulfillment.requestLineId = line.id
+                              AND fulfillment.documentType = 'TRN'
+                              AND fulfillment.state = 'CLAIMED'
+                        ), 0) > :epsilon
               )
             ORDER BY r.createDate DESC
             """)
