@@ -139,8 +139,12 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         data.put("accountCreditName", creditDTO != null ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName()) : null);
 
         // Tham chieu
-        DoTransactionDTO doTransactionDTO = safeGet(response.getDoTransactionDTOMap(), transaction.getRefId(), DoTransactionDTO::new);
-        data.put("refQuantity", doTransactionDTO.getQuantity());
+        DoTransactionDTO doTransactionDTO = safeGet(
+                response.getDoTransactionDTOMap(),
+                transaction.getRefId(),
+                () -> null
+        );
+        data.put("refQuantity", doTransactionDTO != null ? doTransactionDTO.getQuantity() : null);
 
         // Don gia
         data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
