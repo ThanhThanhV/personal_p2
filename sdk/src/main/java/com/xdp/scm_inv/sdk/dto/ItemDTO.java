@@ -147,6 +147,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
+    Boolean supplierSerialRequired;
+
     @Schema(description = "Converted quantities")
     Map<String, Double> convertedQuantities;
 
