@@ -249,6 +249,35 @@ public class SiteController {
         }
     }
 
+    @GetMapping("/get-all")
+    @Operation(summary = "Get all sites with current user role (admin/member/none)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getAllWithRole(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.getAllSitesWithRole(RequestContext.of(cid, uid)));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/check-role")
+    @Operation(summary = "Check user role on given list of siteIds, throws exception if user has no role in any site")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> checkRole(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "List of Site IDs to check") @RequestBody Set<Long> siteIds
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.checkSiteRole(RequestContext.of(cid, uid), siteIds));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/test-cache")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> testCache(

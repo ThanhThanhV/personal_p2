@@ -4,6 +4,7 @@ import com.xdp.inv.dto.response.WarehouseFlatNode;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.WarehouseSearch;
+import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
@@ -52,6 +53,8 @@ public class WarehouseService {
     final WarehouseCustomRepo customRepo;
 
     final SiteService siteService;
+
+    final InvolveService involveService;
 
     final WarehouseClient warehouseClient;
 
@@ -594,6 +597,121 @@ public class WarehouseService {
                     .collect(Collectors.toSet());
         }
 
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Warehouse> searchBySiteCodesWithRole(RequestContext context, WarehouseSearch search, Pageable pageable) {
+        Set<String> siteCodes = search.resolveSiteCodes();
+        if (ObjectUtils.isEmpty(siteCodes)) {
+            siteCodes = Set.of("#"); // lấy tất cả site nếu không truyền
+        }
+        return repo.searchBySiteCodesWithRole(
+                context.getCompanyId(),
+                context.getRequester(),
+                siteCodes,
+                search.getKeyword(),
+                search.getStatus(),
+                pageable
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getWarehouseByUser(RequestContext context) {
+        // Dùng "#" để match tất cả site, permission filter được xử lý bởi query
+        Page<Warehouse> page = repo.searchBySiteCodesWithRole(
+                context.getCompanyId(),
+                context.getRequester(),
+                Set.of("#"),
+                "#",
+                -1,
+                Pageable.unpaged()
+        );
+        Set<Long> siteIds = page.getContent().stream().map(Warehouse::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, SiteDTO> siteMap = siteService.findMapByIds(context, siteIds);
+        return page.getContent().stream()
+                .map(w -> {
+                    SiteDTO siteDTO = siteMap.get(w.getSiteId());
+                    WarehouseDTO warehouseDTO = MapperUtils.copy(w, new WarehouseDTO());
+                    if (siteDTO != null) {
+                        warehouseDTO.setSiteCode(siteDTO.getCode());
+                        warehouseDTO.setSiteName(siteDTO.getName());
+                    }
+                    return warehouseDTO;
+                })
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getWarehouseBySiteCodesWithRole(RequestContext context, Set<String> siteCodes) {
+        if (ObjectUtils.isEmpty(siteCodes)) return Collections.emptyList();
+
+        // Resolve codes → Site entities (cần permission field)
+        List<Site> sites;
+        try (Stream<Site> stream = siteService.findSiteByCodes(context, siteCodes)) {
+            sites = stream.toList();
+        }
+        if (sites.isEmpty()) return Collections.emptyList();
+
+        Map<Long, Site> siteById = sites.stream().collect(Collectors.toMap(Site::getId, Function.identity()));
+        Set<Long> allSiteIds = siteById.keySet();
+
+        // Lấy role của uid trên từng site
+        List<Involve> involves = involveService.findSiteRolesByUid(allSiteIds, context);
+        Map<Long, String> roleMap = new HashMap<>();
+        for (Involve inv : involves) {
+            roleMap.merge(inv.getEntityId(), inv.getRole(),
+                    (existing, incoming) -> "admin".equals(existing) ? existing : incoming);
+        }
+
+        // Phân loại site theo case
+        Set<Long> adminSiteIds = new HashSet<>();
+        Set<Long> memberReadGroupSiteIds = new HashSet<>();
+        Set<Long> memberReadOnlySiteIds = new HashSet<>();
+
+        roleMap.forEach((siteId, role) -> {
+            if ("admin".equals(role)) {
+                adminSiteIds.add(siteId);
+            } else {
+                Site site = siteById.get(siteId);
+                String permission = site != null ? site.getPermission() : null;
+                if ("READ_GROUP".equals(permission)) {
+                    memberReadGroupSiteIds.add(siteId);
+                } else {
+                    // READ_ONLY hoặc mặc định
+                    memberReadOnlySiteIds.add(siteId);
+                }
+            }
+        });
+
+        List<WarehouseDTO> result = new ArrayList<>();
+        Long cid = context.getCompanyId();
+        String uid = context.getRequester();
+
+        // Admin: lấy toàn bộ kho của site
+        if (!adminSiteIds.isEmpty()) {
+            try (Stream<WarehouseDTO> stream = repo.getBySiteIds(cid, adminSiteIds)) {
+                result.addAll(stream.toList());
+            }
+        }
+
+        // Member READ_GROUP: lấy kho của tất cả member trong nhóm site
+        if (!memberReadGroupSiteIds.isEmpty()) {
+            Set<String> memberUids = involveService.findMemberUidsBySiteIds(memberReadGroupSiteIds);
+            memberUids.add(uid); // uid bản thân luôn được tính
+            try (Stream<WarehouseDTO> stream = repo.getBySiteIdsAndCreateByIn(cid, memberReadGroupSiteIds, memberUids)) {
+                result.addAll(stream.toList());
+            }
+        }
+
+        // Member READ_ONLY: chỉ lấy kho do uid tạo
+        if (!memberReadOnlySiteIds.isEmpty()) {
+            try (Stream<WarehouseDTO> stream = repo.getBySiteIdsAndCreateByIn(cid, memberReadOnlySiteIds, Set.of(uid))) {
+                result.addAll(stream.toList());
+            }
+        }
+
+        fillSiteNames(context, result);
         return result;
     }
 

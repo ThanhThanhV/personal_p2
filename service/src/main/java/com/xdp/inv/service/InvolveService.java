@@ -10,7 +10,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -96,6 +98,23 @@ public class InvolveService {
     @Transactional
     public void saveAll(List<Involve> involve) {
         involveRepo.saveAll(involve);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Involve> findSiteRolesByUid(Set<Long> siteIds, RequestContext context) {
+        if (siteIds == null || siteIds.isEmpty()) return new ArrayList<>();
+        return involveRepo.findSiteRolesByUid(siteIds, context.getRequester(), context.getCompanyId());
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> findAllowedSiteIdsByUid(RequestContext context) {
+        return involveRepo.findAllowedSiteIdsByUid(context.getCompanyId(), context.getRequester());
+    }
+
+    @Transactional(readOnly = true)
+    public Set<String> findMemberUidsBySiteIds(Set<Long> siteIds) {
+        if (siteIds == null || siteIds.isEmpty()) return new HashSet<>();
+        return involveRepo.findMemberUidsBySiteIds(siteIds);
     }
 
     @Transactional(readOnly = true)
