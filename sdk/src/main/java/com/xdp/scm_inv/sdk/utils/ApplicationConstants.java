@@ -1793,7 +1793,7 @@ public class ApplicationConstants extends Constants {
                     """
     )
     public enum PutAwayCreationMode {
-        MANUAL("MANUAL"),
+        MANUAL("MANUAL_CREATE"),
         AUTO_CREATE("AUTO_CREATE");
 
         private final String code;
@@ -1801,7 +1801,11 @@ public class ApplicationConstants extends Constants {
         public static PutAwayCreationMode fromCode(String code) {
             if (code == null || code.isBlank()) return AUTO_CREATE;
             for (PutAwayCreationMode mode : values()) {
-                if (mode.code.equalsIgnoreCase(code) || mode.name().equalsIgnoreCase(code)) return mode;
+                if (mode.code.equalsIgnoreCase(code)
+                        || mode.name().equalsIgnoreCase(code)
+                        || (mode == MANUAL && "MANUAL".equalsIgnoreCase(code))) {
+                    return mode;
+                }
             }
             return null;
         }

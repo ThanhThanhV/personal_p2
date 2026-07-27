@@ -323,9 +323,9 @@ stateDiagram-v2
 ## 6. API không thuộc màn hình Transfer
 
 - `/wms/task/available-put-away/**`: chỉ cho PUT_AWAY.
-- `/wms/task/available-picking/**`: chỉ cho PICKING.
+- `/wms/task/available-picking/**`: API PICKING từ GI trực tiếp cũ, đã deprecated.
 - `/wms/request/available-inbound/**`: chỉ REQ-GR.
-- `/wms/request/available-outbound/**`: chỉ REQ-GI.
+- `/wms/request/picking-sources/**` và `/wms/request/goods-issue-sources/**`: chỉ REQ-GI.
 - `/reference-headers`, `/reference-lines`: không tồn tại trong package WMS.
 
 ## 7. Thứ tự gọi API khuyến nghị
