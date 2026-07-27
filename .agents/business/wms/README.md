@@ -1,8 +1,8 @@
 # Bộ tài liệu vận hành kho WMS
 
-> Phiên bản tài liệu: 2026-07-24  
+> Phiên bản tài liệu: 2026-07-26
 > Phạm vi hiện tại: nhập kho, cất hàng, yêu cầu xuất kho, giữ hàng, lấy hàng và xuất kho.  
-> Chưa thuộc phạm vi: kiểm kê và điều chuyển kho.
+> Điều chuyển đang ở giai đoạn phân tích/thiết kế; kiểm kê chưa thuộc phạm vi triển khai.
 
 ## 1. Bắt đầu từ đâu?
 
@@ -14,6 +14,7 @@
 | Tester | [Kịch bản kiểm thử](testing/wms_test_scenarios.md) | Kiểm tra luồng đúng, luồng lỗi, số lượng và xử lý đồng thời |
 | Dev tích hợp | [Danh mục API](api/wms_api_catalog.md) | Tra đủ 52 endpoint WMS, CRUD, payload, trạng thái và tác động dữ liệu |
 | DevOps/Release | [Bàn giao triển khai](deployment/wms_deployment_handover.md) | Cấu hình Layer 2, migration, Redis và smoke test |
+| BA/Dev nghiên cứu điều chuyển | [TRN hiện tại và phương án WMS](flows/wms_transfer_current_and_proposed.md) | Hiểu flow TRN, lô/giá/tồn, khoảng trống hiện tại và bốn phase đề xuất |
 
 ### Cấu trúc thư mục
 
@@ -28,7 +29,8 @@ wms/
 │   └── wms_outbound_api_guide.md
 ├── flows/
 │   ├── wms_inbound_flow_and_data.md
-│   └── wms_outbound_flow_and_data.md
+│   ├── wms_outbound_flow_and_data.md
+│   └── wms_transfer_current_and_proposed.md
 ├── testing/
 │   └── wms_test_scenarios.md
 └── deployment/
@@ -95,6 +97,7 @@ Không sao chép tài liệu này sang thư mục khác. Hãy liên kết về �
 |---|---|---|
 | REQ-GR → GR → PUT_AWAY | [WMS Inbound API Guide](api/wms_inbound_api_guide.md) | [WMS Inbound Flow and Data](flows/wms_inbound_flow_and_data.md) |
 | REQ-GI → reservation → GI → PICKING → issue | [WMS Outbound API Guide](api/wms_outbound_api_guide.md) | [WMS Outbound Flow and Data](flows/wms_outbound_flow_and_data.md) |
+| REQ-TRN → TRN → TRANSFER | Chưa có API production hoàn chỉnh | [TRN hiện tại và phương án tích hợp WMS](flows/wms_transfer_current_and_proposed.md) |
 
 Hai file API Guide trả lời câu hỏi “màn hình phải gọi API nào, truyền gì và
 nhận gì”. Hai file Flow and Data trả lời câu hỏi “sau mỗi thao tác, nghiệp vụ đi

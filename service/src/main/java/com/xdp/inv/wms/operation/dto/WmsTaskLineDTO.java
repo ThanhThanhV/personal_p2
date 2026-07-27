@@ -32,6 +32,18 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã kho thực hiện", example = "WH-HCM")
     String warehouseCode;
 
+    @Schema(description = "ID site đích của tác vụ điều chuyển", example = "10002")
+    Long toSiteId;
+
+    @Schema(description = "Mã site đích của tác vụ điều chuyển", example = "SITE-HN")
+    String toSiteCode;
+
+    @Schema(description = "ID kho đích của tác vụ điều chuyển", example = "20002")
+    Long toWarehouseId;
+
+    @Schema(description = "Mã kho đích của tác vụ điều chuyển", example = "WH-HN")
+    String toWarehouseCode;
+
     @Schema(description = "ID task header", example = "1002300099")
     Long taskId;
 
@@ -49,6 +61,12 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
 
     @Schema(description = "Mã lô", example = "LOT2026-PP-01")
     String lotCode;
+
+    @Schema(description = "ID lô đích của tác vụ điều chuyển", example = "40002")
+    Long toLotId;
+
+    @Schema(description = "Mã lô đích của tác vụ điều chuyển", example = "LOT2026-PP-02")
+    String toLotCode;
 
     @Schema(description = "ID vị trí nguồn", example = "50001")
     Long fromLocationId;

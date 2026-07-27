@@ -109,13 +109,20 @@ public class WmsRequestTransitionService {
         List<String> lockKeys = new ArrayList<>();
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
 
-        if (!ApplicationConstants.WmsRequestType.REQ_GI.getCode().equalsIgnoreCase(header.getType())) {
+        boolean goodsIssue = ApplicationConstants.WmsRequestType.REQ_GI.getCode()
+                .equalsIgnoreCase(header.getType());
+        boolean transfer = ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+                .equalsIgnoreCase(header.getType());
+        if (!goodsIssue && !transfer) {
             return lockKeys;
         }
 
         try (Stream<WmsRequestLine> stream = requestLineRepo
                 .streamAllByCompanyIdAndHeaderId(context.getCompanyId(), id)) {
-            stream.map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
+            List<WmsRequestLine> lines = stream.toList();
+
+            lines.stream()
+                    .map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
                             context.getCompanyId(),
                             line.getItemId(),
                             line.getSiteId(),
@@ -124,6 +131,27 @@ public class WmsRequestTransitionService {
                     ))
                     .distinct()
                     .forEach(lockKeys::add);
+
+            if (transfer) {
+                lines.stream()
+                        .map(WmsRequestLine::getId)
+                        .map(lineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                                context.getCompanyId(),
+                                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                lineId
+                        ))
+                        .forEach(lockKeys::add);
+
+                lines.stream()
+                        .map(WmsRequestLine::getLotId)
+                        .filter(java.util.Objects::nonNull)
+                        .map(lotId -> RedisLockService.LockKeyBuilder.lot(
+                                context.getCompanyId(),
+                                lotId
+                        ))
+                        .distinct()
+                        .forEach(lockKeys::add);
+            }
         }
         return lockKeys;
     }

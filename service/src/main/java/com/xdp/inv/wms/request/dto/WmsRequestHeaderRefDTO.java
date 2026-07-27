@@ -45,6 +45,20 @@ public class WmsRequestHeaderRefDTO {
                 .build();
     }
 
+    /** Tạo header REQ-TRN còn số lượng chưa được điều chuyển thực tế. */
+    public static WmsRequestHeaderRefDTO transfer(
+            WmsRequestHeader header,
+            int availableLineCount,
+            double requestedQuantity,
+            double availableQuantity
+    ) {
+        return base(header)
+                .availableLineCount(availableLineCount)
+                .requestedQuantity(requestedQuantity)
+                .availableQuantity(availableQuantity)
+                .build();
+    }
+
     private static WmsRequestHeaderRefDTOBuilder base(WmsRequestHeader header) {
         return WmsRequestHeaderRefDTO.builder()
                 .id(header.getId())

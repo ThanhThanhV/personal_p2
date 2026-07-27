@@ -81,6 +81,8 @@ public class WmsRequestService {
     private final ItemWarehouseAllocationRepo allocationRepo;
     private final WmsRequestFulfillmentRepo fulfillmentRepo;
 
+    private final WmsTransferRequestExecutionService transferExecutionService;
+
     private final ItemClient itemClient;
     private final SiteClient siteClient;
     private final WarehouseClient warehouseClient;
@@ -332,6 +334,19 @@ public class WmsRequestService {
 
         WmsRequestHeader header = WmsRequestHeader.of(context, headerDTO);
         wmsEnrichmentService.enrichRequestHeader(context, header, headerDTO);
+        Instant configEffectiveAt = header.getExpectedDate() != null
+                ? header.getExpectedDate()
+                : (context.getRequestTime() != null ? context.getRequestTime() : Instant.now());
+        Map<String, Object> configData = wmsConfigService.snapshot(
+                context,
+                header.getWmsConfigData(),
+                configEffectiveAt
+        );
+        header.setWmsConfigData(configData);
+        header.setWmsConfigVersion(Objects.toString(
+                configData.get(WmsConfigService.SNAPSHOT_VERSION_KEY),
+                null
+        ));
 
         WmsRequestHeader savedHeader = requestHeaderRepo.save(header);
         log.info("Created WMS Request Header: code={}, type={}", savedHeader.getCode(), savedHeader.getType());
@@ -761,10 +776,17 @@ public class WmsRequestService {
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
         List<String> lockKeys = new ArrayList<>();
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
-        if (ApplicationConstants.WmsRequestType.REQ_GI.getCode().equalsIgnoreCase(snapshot.getType())) {
+        boolean reservesStock = ApplicationConstants.WmsRequestType.REQ_GI.getCode()
+                .equalsIgnoreCase(snapshot.getType())
+                || ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+                .equalsIgnoreCase(snapshot.getType());
+        if (reservesStock) {
             try (Stream<WmsRequestLine> stream = requestLineRepo
                     .streamAllByCompanyIdAndHeaderId(context.getCompanyId(), id)) {
-                stream.map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
+                List<WmsRequestLine> lines = stream.toList();
+
+                lines.stream()
+                        .map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
                                 context.getCompanyId(),
                                 line.getItemId(),
                                 line.getSiteId(),
@@ -773,6 +795,28 @@ public class WmsRequestService {
                         ))
                         .distinct()
                         .forEach(lockKeys::add);
+
+                if (ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+                        .equalsIgnoreCase(snapshot.getType())) {
+                    lines.stream()
+                            .map(WmsRequestLine::getId)
+                            .map(lineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                                    context.getCompanyId(),
+                                    ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                                    lineId
+                            ))
+                            .forEach(lockKeys::add);
+
+                    lines.stream()
+                            .map(WmsRequestLine::getLotId)
+                            .filter(Objects::nonNull)
+                            .map(lotId -> RedisLockService.LockKeyBuilder.lot(
+                                    context.getCompanyId(),
+                                    lotId
+                            ))
+                            .distinct()
+                            .forEach(lockKeys::add);
+                }
             }
         }
         return redisLockService.executeMultiLock(lockKeys,
@@ -1106,6 +1150,119 @@ public class WmsRequestService {
                 .toList();
     }
 
+    /**
+     * Danh sách REQ-TRN đã duyệt và còn số lượng có thể tạo giao dịch điều chuyển.
+     * Phase 1 tính phần còn lại theo requested - executed; Phase 2 sẽ bổ sung lượng đang claim.
+     */
+    @Transactional(readOnly = true)
+    public Page<WmsRequestHeaderRefDTO> searchAvailableTransferRequests(
+            RequestContext context,
+            WmsRequestSearch search,
+            Pageable pageable
+    ) {
+        WmsRequestSearch criteria = search != null ? search : new WmsRequestSearch();
+
+        Page<WmsRequestHeader> page = requestHeaderRepo.searchAvailableTransfer(
+                context.getCompanyId(),
+                criteria.getSafeKeyword(),
+                ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
+                criteria.getResolvedModes(),
+                ApplicationConstants.STATUS_APPROVED,
+                ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode(),
+                ApplicationConstants.EPSILON,
+                pageable
+        );
+
+        Set<Long> headerIds = page.getContent().stream()
+                .map(WmsRequestHeader::getId)
+                .collect(Collectors.toSet());
+        List<WmsRequestLine> lines = headerIds.isEmpty()
+                ? List.of()
+                : requestLineRepo.findAllByCompanyIdAndHeaderIdIn(
+                context.getCompanyId(),
+                headerIds
+        );
+        Map<Long, BigDecimal> activeClaims = transferExecutionService
+                .loadActiveClaimByRequestLine(context, lines);
+        Map<Long, List<WmsRequestLine>> linesByHeader = lines.stream()
+                .collect(Collectors.groupingBy(WmsRequestLine::getHeaderId));
+
+        List<WmsRequestHeaderRefDTO> result = page.getContent().stream()
+                .map(header -> {
+                    List<WmsRequestLine> requestLines = linesByHeader.getOrDefault(
+                            header.getId(),
+                            List.of()
+                    );
+                    List<WmsRequestLine> availableLines = requestLines.stream()
+                            .filter(line -> getAvailableTransferQuantity(
+                                    line,
+                                    activeClaims
+                            ).compareTo(ApplicationConstants.EPSILON) > 0)
+                            .toList();
+                    BigDecimal requested = requestLines.stream()
+                            .map(WmsRequestLine::getReqQuantity)
+                            .map(this::safeQuantity)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal available = availableLines.stream()
+                            .map(line -> getAvailableTransferQuantity(
+                                    line,
+                                    activeClaims
+                            ))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    return WmsRequestHeaderRefDTO.transfer(
+                            header,
+                            availableLines.size(),
+                            requested.doubleValue(),
+                            available.doubleValue()
+                    );
+                })
+                .toList();
+
+        return new PageImpl<>(result, pageable, page.getTotalElements());
+    }
+
+    /** Trả các dòng nguồn -> đích còn khả dụng của một REQ-TRN. */
+    @Transactional(readOnly = true)
+    public List<WmsRequestLineRefDTO> getAvailableTransferLines(
+            RequestContext context,
+            Long requestId
+    ) {
+        WmsRequestHeader header = requestHeaderRepo
+                .findByCompanyIdAndId(context.getCompanyId(), requestId)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_not_found_data,
+                        requestId
+                ));
+
+        boolean availableHeader = ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+                .equalsIgnoreCase(header.getType())
+                && Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
+                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
+                .equals(header.getState());
+        if (!availableHeader) {
+            return List.of();
+        }
+
+        List<WmsRequestLineRefDTO> referenceLines = getReferenceLines(
+                context,
+                header.getCode(),
+                false
+        );
+        Set<Long> lineIds = referenceLines.stream()
+                .map(WmsRequestLineRefDTO::getId)
+                .collect(Collectors.toSet());
+        Map<Long, BigDecimal> activeClaims = transferExecutionService
+                .loadActiveClaimByRequestLineIds(context, lineIds);
+
+        return referenceLines.stream()
+                .peek(dto -> applyTransferAvailability(dto, activeClaims))
+                .filter(dto -> dto.getAvailableQuantity() != null
+                        && dto.getAvailableQuantity()
+                        > ApplicationConstants.EPSILON.doubleValue())
+                .toList();
+    }
+
     private List<WmsRequestLineRefDTO> getReferenceLines(RequestContext context, String requestCode, Boolean pendingOnly) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), requestCode)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, requestCode));
@@ -1121,7 +1278,10 @@ public class WmsRequestService {
         }
 
         Set<Long> refItemIds = lines.stream().map(WmsRequestLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> refSiteIds = lines.stream().map(WmsRequestLine::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> refSiteIds = lines.stream()
+                .flatMap(line -> Stream.of(line.getSiteId(), line.getToSiteId()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         Set<Long> refWhIds = lines.stream().flatMap(line -> Stream.of(line.getWarehouseId(), line.getToWarehouseId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> refLocIds = lines.stream().flatMap(line -> Stream.of(line.getLocationId(), line.getToLocationId())).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> refLotIds = lines.stream().map(WmsRequestLine::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -1134,48 +1294,29 @@ public class WmsRequestService {
         List<WmsRequestLineRefDTO> refDTOs = new ArrayList<>();
 
         if (ApplicationConstants.WmsRequestType.REQ_TRN.getCode().equalsIgnoreCase(header.getType())) {
-            // For TRN: pair up lines on same itemId into a single DTO line
-            Map<Long, List<WmsRequestLine>> groupedByItem = lines.stream()
-                    .filter(l -> l.getItemId() != null)
-                    .collect(Collectors.groupingBy(WmsRequestLine::getItemId));
+            // REQ-TRN lưu nguồn và đích trên cùng một dòng; tuyệt đối không ghép theo item.
+            for (WmsRequestLine line : lines) {
+                ItemDTO item = refItemMap.get(line.getItemId());
+                SiteDTO sourceSite = refSiteMap.get(line.getSiteId());
+                WarehouseDTO sourceWarehouse = refWhMap.get(line.getWarehouseId());
+                WarehouseLocationDTO sourceLocation = refLocMap.get(line.getLocationId());
+                LotMaster sourceLot = refLotMap.get(line.getLotId());
+                SiteDTO targetSite = refSiteMap.get(line.getToSiteId());
+                WarehouseDTO targetWarehouse = refWhMap.get(line.getToWarehouseId());
+                WarehouseLocationDTO targetLocation = refLocMap.get(line.getToLocationId());
 
-            for (Map.Entry<Long, List<WmsRequestLine>> entry : groupedByItem.entrySet()) {
-                List<WmsRequestLine> itemLines = entry.getValue();
-                if (itemLines.size() >= 2) {
-                    WmsRequestLine sourceLine = itemLines.get(0);
-                    WmsRequestLine targetLine = itemLines.get(1);
-
-                    ItemDTO item = refItemMap.get(sourceLine.getItemId());
-                    WarehouseDTO srcWh = sourceLine.getWarehouseId() != null ? refWhMap.get(sourceLine.getWarehouseId()) : null;
-                    WarehouseLocationDTO srcLoc = sourceLine.getLocationId() != null ? refLocMap.get(sourceLine.getLocationId()) : null;
-                    LotMaster srcLot = sourceLine.getLotId() != null ? refLotMap.get(sourceLine.getLotId()) : null;
-
-                    WarehouseDTO tgtWh = targetLine.getWarehouseId() != null ? refWhMap.get(targetLine.getWarehouseId()) : null;
-                    WarehouseLocationDTO tgtLoc = targetLine.getLocationId() != null ? refLocMap.get(targetLine.getLocationId()) : null;
-                    LotMaster tgtLot = targetLine.getLotId() != null ? refLotMap.get(targetLine.getLotId()) : null;
-
-                    WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.from(
-                            sourceLine, targetLine, item,
-                            srcWh, srcLoc, srcLot,
-                            tgtWh, tgtLoc, tgtLot,
-                            getAvailableQuantity(sourceLine).doubleValue()
-                    );
-                    refDTOs.add(dto);
-                } else if (!itemLines.isEmpty()) {
-                    WmsRequestLine singleLine = itemLines.get(0);
-                    ItemDTO item = refItemMap.get(singleLine.getItemId());
-                    WarehouseDTO srcWh = singleLine.getWarehouseId() != null ? refWhMap.get(singleLine.getWarehouseId()) : null;
-                    WarehouseLocationDTO srcLoc = singleLine.getLocationId() != null ? refLocMap.get(singleLine.getLocationId()) : null;
-                    LotMaster srcLot = singleLine.getLotId() != null ? refLotMap.get(singleLine.getLotId()) : null;
-
-                    WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.from(
-                            singleLine, null, item,
-                            srcWh, srcLoc, srcLot,
-                            null, null, null,
-                            getAvailableQuantity(singleLine).doubleValue()
-                    );
-                    refDTOs.add(dto);
-                }
+                refDTOs.add(WmsRequestLineRefDTO.fromTransfer(
+                        line,
+                        item,
+                        sourceSite != null ? sourceSite.getCode() : null,
+                        sourceWarehouse,
+                        sourceLocation,
+                        sourceLot,
+                        targetSite != null ? targetSite.getCode() : null,
+                        targetWarehouse,
+                        targetLocation,
+                        getAvailableQuantity(line).doubleValue()
+                ));
             }
 
         } else {
@@ -1495,16 +1636,42 @@ public class WmsRequestService {
         header.setMode(mode.getCode());
     }
 
-    private boolean hasAvailableQuantity(WmsRequestLine line) {
-        return getAvailableQuantity(line).compareTo(BigDecimal.ZERO) > 0;
-    }
-
     private BigDecimal getAvailableQuantity(WmsRequestLine line) {
         BigDecimal required = line != null && line.getReqQuantity() != null
                 ? line.getReqQuantity() : BigDecimal.ZERO;
         BigDecimal executed = line != null && line.getExecutedQuantity() != null
                 ? line.getExecutedQuantity() : BigDecimal.ZERO;
         return required.subtract(executed).max(BigDecimal.ZERO);
+    }
+
+    private BigDecimal getAvailableTransferQuantity(
+            WmsRequestLine line,
+            Map<Long, BigDecimal> activeClaims
+    ) {
+        return getAvailableQuantity(line)
+                .subtract(activeClaims.getOrDefault(line.getId(), BigDecimal.ZERO))
+                .max(BigDecimal.ZERO);
+    }
+
+    private void applyTransferAvailability(
+            WmsRequestLineRefDTO dto,
+            Map<Long, BigDecimal> activeClaims
+    ) {
+        BigDecimal claimed = activeClaims.getOrDefault(dto.getId(), BigDecimal.ZERO);
+        BigDecimal requested = dto.getReqQuantity() != null
+                ? BigDecimal.valueOf(dto.getReqQuantity())
+                : BigDecimal.ZERO;
+        BigDecimal executed = dto.getExecutedQuantity() != null
+                ? BigDecimal.valueOf(dto.getExecutedQuantity())
+                : BigDecimal.ZERO;
+        BigDecimal available = requested
+                .subtract(executed)
+                .subtract(claimed)
+                .max(BigDecimal.ZERO);
+
+        dto.setClaimedQuantity(claimed.doubleValue());
+        dto.setRemainingToClaim(available.doubleValue());
+        dto.setAvailableQuantity(available.doubleValue());
     }
 
     private String normalizeModeFilter(String mode) {

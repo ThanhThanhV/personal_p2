@@ -32,6 +32,10 @@ public class RedisLockService {
                     cid, itemCode, siteCode);
         }
 
+        public static String itemSite(Long cid, Long itemId, Long siteId) {
+            return String.format("lock:company_id:%d:item_site:%d:%d", cid, itemId, siteId);
+        }
+
         public static String itemWarehouse(Long cid, String itemCode, String siteCode, String warehouseCode) {
             return String.format("lock:company_id:%d:item_code:%s:site_code:%s:warehouse_code:%s",
                     cid, itemCode, siteCode, warehouseCode);
@@ -50,6 +54,10 @@ public class RedisLockService {
 
         public static String lot(Long cid, String lotCode) {
             return String.format("lock:company_id:%d:lot_code:%s", cid, lotCode);
+        }
+
+        public static String lot(Long cid, Long lotId) {
+            return String.format("lock:company_id:%d:lot_id:%d", cid, lotId);
         }
 
         public static String wmsTask(Long cid, Long taskId) {

@@ -26,6 +26,9 @@ public interface WmsRequestFulfillmentRepo extends BaseRepo<WmsRequestFulfillmen
     Stream<WmsRequestFulfillment> streamAllByCompanyIdAndInvTransactionIdIn(
             Long companyId, Collection<Long> invTransactionIds);
 
+    Stream<WmsRequestFulfillment> streamAllByCompanyIdAndLotTransactionIdIn(
+            Long companyId, Collection<Long> lotTransactionIds);
+
     boolean existsByCompanyIdAndRequestHeaderIdAndStateIn(
             Long companyId, Long requestHeaderId, Set<String> states);
 }

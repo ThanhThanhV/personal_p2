@@ -47,6 +47,11 @@ public class InvHeader extends PersistableEntity<Long> {
     public static final String WMS_GI_EXECUTION_STATE_KEY = "wmsGiExecutionState";
     public static final String WMS_GI_RELEASED = "RELEASED_FOR_PICKING";
     public static final String WMS_GI_POSTED = "POSTED";
+    public static final String WMS_TRANSFER_EXECUTION_STATE_KEY =
+            "wmsTransferExecutionState";
+    public static final String WMS_TRANSFER_RELEASED =
+            "RELEASED_FOR_TRANSFER";
+    public static final String WMS_TRANSFER_POSTED = "POSTED";
 
     @Id
     // @IdSnowflake
@@ -167,6 +172,34 @@ public class InvHeader extends PersistableEntity<Long> {
                 ? new LinkedHashMap<>(data)
                 : new LinkedHashMap<>();
         mutableData.put(WMS_GI_EXECUTION_STATE_KEY, state);
+        data = mutableData;
+    }
+
+    public boolean isReleasedTransfer() {
+        return ApplicationConstants.TransactionType.TRN.getValue()
+                .equals(transaction)
+                && ApplicationConstants.STATUS_APPROVED.equals(getStatus())
+                && WMS_TRANSFER_RELEASED.equals(getWmsTransferExecutionState());
+    }
+
+    public boolean isPostedTransfer() {
+        return ApplicationConstants.TransactionType.TRN.getValue()
+                .equals(transaction)
+                && WMS_TRANSFER_POSTED.equals(getWmsTransferExecutionState());
+    }
+
+    public String getWmsTransferExecutionState() {
+        Object value = data != null
+                ? data.get(WMS_TRANSFER_EXECUTION_STATE_KEY)
+                : null;
+        return value != null ? value.toString() : null;
+    }
+
+    public void markWmsTransferExecutionState(String state) {
+        Map<String, Object> mutableData = data != null
+                ? new LinkedHashMap<>(data)
+                : new LinkedHashMap<>();
+        mutableData.put(WMS_TRANSFER_EXECUTION_STATE_KEY, state);
         data = mutableData;
     }
 

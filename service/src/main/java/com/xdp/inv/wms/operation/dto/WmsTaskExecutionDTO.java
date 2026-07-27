@@ -75,13 +75,21 @@ public class WmsTaskExecutionDTO {
     String idempotencyKey;
 
     @Schema(
-            description = "Danh sách serial thực tế được picking",
+            description = """
+                    Danh sách mã SERIAL thực tế được picking. Mỗi mã nhận dạng một đơn vị sản phẩm,
+                    không được rỗng, trùng trong request hoặc đã được dùng ở execution PICKED/ISSUED khác.
+                    Backend lưu từng mã với codeType=SERIAL để audit và chống hai PDA quét trùng.
+                    """,
             example = "[\"SERIAL-001\", \"SERIAL-002\"]"
     )
     List<String> serialNumbers;
 
     @Schema(
-            description = "Danh sách handling unit thực tế được picking",
+            description = """
+                    Danh sách mã HANDLING_UNIT thực tế được picking, ví dụ pallet, thùng, kiện hoặc tote.
+                    Không được rỗng, trùng trong request hoặc đã được dùng ở execution PICKED/ISSUED khác.
+                    Backend lưu từng mã với codeType=HANDLING_UNIT.
+                    """,
             example = "[\"HU-0001\"]"
     )
     List<String> handlingUnitCodes;

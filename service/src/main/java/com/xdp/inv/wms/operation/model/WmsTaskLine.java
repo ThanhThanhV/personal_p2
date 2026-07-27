@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
 import com.xdp.lib.dto.RequestContext;
@@ -61,7 +62,13 @@ public class WmsTaskLine extends PersistableEntity<Long> {
 
     Long warehouseId;
 
+    Long toSiteId;
+
+    Long toWarehouseId;
+
     Long lotId;
+
+    Long toLotId;
 
     Long fromLocationId;
 
@@ -189,6 +196,51 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         return line;
     }
 
+    /** Tạo dòng TRANSFER từ đúng một cặp LotTransaction SOURCE/TARGET. */
+    public static WmsTaskLine transferPlan(
+            RequestContext context,
+            Long taskId,
+            String transferCode,
+            LotTransaction source,
+            LotTransaction target
+    ) {
+        Instant now = context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now();
+        String creator = context.getRequester() != null
+                ? context.getRequester()
+                : "system";
+
+        return WmsTaskLine.builder()
+                .companyId(context.getCompanyId())
+                .taskId(taskId)
+                .siteId(source.getSiteId())
+                .warehouseId(source.getWarehouseId())
+                .toSiteId(target.getSiteId())
+                .toWarehouseId(target.getWarehouseId())
+                .itemId(source.getItemId())
+                .lotId(source.getLotId())
+                .toLotId(target.getLotId())
+                .fromLocationId(source.getLocationId())
+                .toLocationId(target.getLocationId())
+                .quantity(source.getQuantity())
+                .executedQuantity(BigDecimal.ZERO)
+                .unit(source.getUnit())
+                .refType(ApplicationConstants.WmsRefType.TRN.getCode())
+                .refHeaderCode(transferCode)
+                .refLineId(source.getRefId())
+                .refId(source.getId())
+                .state(ApplicationConstants.WmsTaskState.NEW.getCode())
+                .description("Transfer pair " + source.getRefCode())
+                .status(ApplicationConstants.STATUS_NEW)
+                .createBy(creator)
+                .updateBy(creator)
+                .createDate(now)
+                .modifiedDate(now)
+                .isNew(true)
+                .build();
+    }
+
     /** Tạo bản sao chỉ mang delta thực hiện để chuyển cho handler hậu xử lý. */
     public static WmsTaskLine executedDelta(WmsTaskLine source, BigDecimal executedDelta) {
         return WmsTaskLine.builder()
@@ -198,7 +250,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .itemId(source.getItemId())
                 .siteId(source.getSiteId())
                 .warehouseId(source.getWarehouseId())
+                .toSiteId(source.getToSiteId())
+                .toWarehouseId(source.getToWarehouseId())
                 .lotId(source.getLotId())
+                .toLotId(source.getToLotId())
                 .fromLocationId(source.getFromLocationId())
                 .toLocationId(source.getToLocationId())
                 .quantity(source.getQuantity())
@@ -297,6 +352,9 @@ public class WmsTaskLine extends PersistableEntity<Long> {
 
         if (dto.getSiteId() != null) this.siteId = dto.getSiteId();
         if (dto.getWarehouseId() != null) this.warehouseId = dto.getWarehouseId();
+        if (dto.getToSiteId() != null) this.toSiteId = dto.getToSiteId();
+        if (dto.getToWarehouseId() != null) this.toWarehouseId = dto.getToWarehouseId();
+        if (dto.getToLotId() != null) this.toLotId = dto.getToLotId();
         if (dto.getQuantity() != null) this.quantity = dto.getQuantity();
         if (dto.getExecutedQuantity() != null) this.executedQuantity = dto.getExecutedQuantity();
         if (dto.getUnit() != null) this.unit = dto.getUnit();
@@ -319,7 +377,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
             WarehouseDTO warehouse,
             LotMaster lot,
             WarehouseLocationDTO fromLocation,
-            WarehouseLocationDTO toLocation
+            WarehouseLocationDTO toLocation,
+            SiteDTO toSite,
+            WarehouseDTO toWarehouse,
+            LotMaster toLot
     ) {
         return WmsTaskLineDTO.builder()
                 .id(this.getId())
@@ -327,12 +388,18 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .siteCode(site != null ? site.getCode() : null)
                 .warehouseId(this.getWarehouseId())
                 .warehouseCode(warehouse != null ? warehouse.getCode() : null)
+                .toSiteId(this.getToSiteId())
+                .toSiteCode(toSite != null ? toSite.getCode() : null)
+                .toWarehouseId(this.getToWarehouseId())
+                .toWarehouseCode(toWarehouse != null ? toWarehouse.getCode() : null)
                 .taskId(this.getTaskId())
                 .itemId(this.getItemId())
                 .itemCode(item != null ? item.getCode() : null)
                 .itemName(item != null ? item.getName() : null)
                 .lotId(this.getLotId())
                 .lotCode(lot != null ? lot.getCode() : null)
+                .toLotId(this.getToLotId())
+                .toLotCode(toLot != null ? toLot.getCode() : null)
                 .fromLocationId(this.getFromLocationId())
                 .fromLocationCode(fromLocation != null ? fromLocation.getCode() : null)
                 .toLocationId(this.getToLocationId())
@@ -347,5 +414,27 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .state(this.getState())
                 .description(this.getDescription())
                 .build();
+    }
+
+    /** Tương thích các client/test cũ không cần chiều đích site/kho/lô. */
+    public WmsTaskLineDTO toDTO(
+            ItemDTO item,
+            SiteDTO site,
+            WarehouseDTO warehouse,
+            LotMaster lot,
+            WarehouseLocationDTO fromLocation,
+            WarehouseLocationDTO toLocation
+    ) {
+        return toDTO(
+                item,
+                site,
+                warehouse,
+                lot,
+                fromLocation,
+                toLocation,
+                null,
+                null,
+                null
+        );
     }
 }
