@@ -1316,7 +1316,7 @@ public class InvHeaderService {
         return !isCancelDocument;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
         if (request == null) {
             throw new BusinessException(ValidationCode.invalid_request);
@@ -1971,9 +1971,7 @@ public class InvHeaderService {
             logSyncData.setMessageError(e.getMessage());
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
-            throw e instanceof RuntimeException runtimeException
-                    ? runtimeException
-                    : new IllegalStateException(e);
+            throw (RuntimeException) e;
         } finally {
             Instant end = Instant.now();
 
