@@ -1,0 +1,36 @@
+package com.xdp.inv.wms.operation.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.models.PersistableEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+import lombok.experimental.SuperBuilder;
+
+import java.math.BigDecimal;
+
+@Entity
+@Getter
+@Setter
+@SuperBuilder
+@AllArgsConstructor
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = false)
+@JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
+public class WmsInvTransactionSerial extends PersistableEntity<Long> {
+
+    @Id
+    Long id;
+
+    @Column(name = "transaction_id", nullable = false)
+    private Long transactionId;
+
+    @Column(name = "serial_id", nullable = false)
+    private Long serialId;
+
+    @Column(name = "quantity", nullable = false)
+    private BigDecimal quantity = BigDecimal.ONE;
+}

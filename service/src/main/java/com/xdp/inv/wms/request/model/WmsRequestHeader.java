@@ -76,6 +76,10 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
 
     Instant closedAt;
 
+    Long requesterId;
+
+    Instant requestingDate;
+
     /**
      * Đóng phần yêu cầu xuất còn lại sau khi đã giải phóng lượng giữ chưa được GI nhận.
      */
@@ -143,6 +147,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .cateRequestId(dto.getCateRequestId())
                 .status(ApplicationConstants.STATUS_NEW)
                 .state(ApplicationConstants.WmsRequestState.NEW.getCode())
+                .requesterId(dto.getRequesterId())
+                .requestingDate(dto.getRequestingDate())
                 .createBy(creator)
                 .updateBy(creator)
                 .createDate(now)
@@ -164,6 +170,8 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
         if (dto.getExpectedDate() != null) this.expectedDate = dto.getExpectedDate();
         if (dto.getCateRequestId() != null) this.cateRequestId = dto.getCateRequestId();
         if (dto.getOrgId() != null) this.orgId = dto.getOrgId();
+        if (dto.getRequesterId() != null) this.requesterId = dto.getRequesterId();
+        if (dto.getRequestingDate() != null) this.requestingDate = dto.getRequestingDate();
         this.setUpdateBy(updater);
         this.setModifiedDate(now);
     }
