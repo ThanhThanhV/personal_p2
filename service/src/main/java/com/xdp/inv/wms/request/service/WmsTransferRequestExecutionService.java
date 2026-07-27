@@ -333,8 +333,11 @@ public class WmsTransferRequestExecutionService {
                 context,
                 transferHeaderId
         ).stream()
-                .filter(link -> ApplicationConstants.WmsFulfillmentState.CLAIMED.name()
-                        .equals(link.getState()))
+                .filter(link -> Set.of(
+                        ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                        ApplicationConstants.WmsFulfillmentState.PICKING.name(),
+                        ApplicationConstants.WmsFulfillmentState.PICKED.name()
+                ).contains(link.getState()))
                 .toList();
         if (fulfillments.isEmpty()) {
             return;

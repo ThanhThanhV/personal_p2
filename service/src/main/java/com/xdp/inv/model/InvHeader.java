@@ -51,6 +51,7 @@ public class InvHeader extends PersistableEntity<Long> {
     public static final String WMS_TRANSFER_RELEASED =
             "RELEASED_FOR_TRANSFER";
     public static final String WMS_TRANSFER_POSTED = "POSTED";
+    public static final String WMS_TRANSFER_CANCELLED = "CANCELLED";
 
     @Id
     // @IdSnowflake

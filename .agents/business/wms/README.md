@@ -97,8 +97,8 @@ Không sao chép tài liệu này sang thư mục khác. Hãy liên kết về �
 |---|---|---|
 | REQ-GR → GR → PUT_AWAY | [WMS Inbound API Guide](api/wms_inbound_api_guide.md) | [WMS Inbound Flow and Data](flows/wms_inbound_flow_and_data.md) |
 | REQ-GI → reservation → GI → PICKING → issue | [WMS Outbound API Guide](api/wms_outbound_api_guide.md) | [WMS Outbound Flow and Data](flows/wms_outbound_flow_and_data.md) |
-| REQ-TRN → TRN → TRANSFER | Chưa có API production hoàn chỉnh | [TRN hiện tại và phương án tích hợp WMS](flows/wms_transfer_current_and_proposed.md) |
+| REQ-TRN → TRN → TRANSFER | [WMS Transfer API Guide](api/wms_transfer_api_guide.md) | [WMS Transfer Flow and Data](flows/wms_transfer_flow_and_data.md) |
 
-Hai file API Guide trả lời câu hỏi “màn hình phải gọi API nào, truyền gì và
-nhận gì”. Hai file Flow and Data trả lời câu hỏi “sau mỗi thao tác, nghiệp vụ đi
+Ba file API Guide trả lời câu hỏi “màn hình phải gọi API nào, truyền gì và
+nhận gì”. Ba file Flow and Data trả lời câu hỏi “sau mỗi thao tác, nghiệp vụ đi
 tiếp ra sao và bảng nào có bản ghi gì”.

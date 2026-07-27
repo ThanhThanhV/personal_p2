@@ -117,8 +117,9 @@ public class WmsTaskController {
             summary = "Tạo TRANSFER task từ chứng từ TRN đã release",
             description = """
                     Backend ghép từng cặp LotTransaction SOURCE/TARGET theo refCode,
-                    giữ đầy đủ site/kho/vị trí/lô nguồn và đích. Gọi lặp lại cùng
-                    trnCode trả về task đã có, không tạo trùng.
+                    giữ đầy đủ site/kho/vị trí/lô nguồn và đích. Hai vị trí phải là
+                    location lá và lô đích phải tồn tại trước khi sinh task. Gọi lặp
+                    lại cùng trnCode trả về task đã có, không tạo trùng.
                     """
     )
     @ActionMapping(action = ApplicationPermission.UPDATE)
@@ -352,6 +353,32 @@ public class WmsTaskController {
                     search != null ? search : new WmsTaskSearch(),
                     pageable
             ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/reconcile-transfer/{trnCode}")
+    @Operation(
+            summary = "Retry đồng bộ TRANSFER task với posting TRN",
+            description = """
+                    Dùng khi Mobile đã thực hiện đủ nhưng callback ghi sổ TRN lỗi tạm thời.
+                    API idempotent: TRN đã POSTED chỉ đồng bộ lại trạng thái ledger.
+                    """
+    )
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> reconcileTransfer(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("trnCode") String trnCode
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsTaskService.reconcileTransfer(
+                            RequestContext.of(cid, uid),
+                            trnCode
+                    )
+            );
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

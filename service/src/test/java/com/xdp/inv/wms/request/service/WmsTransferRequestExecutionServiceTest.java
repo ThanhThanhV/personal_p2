@@ -200,6 +200,39 @@ class WmsTransferRequestExecutionServiceTest {
     }
 
     @Test
+    void cancelClaimAlsoReturnsQuantityAfterTransferTaskWasPicked() {
+        ItemWarehouseAllocation parent = parentAllocation();
+        parent.setExecutedQuantity(new BigDecimal("4"));
+        parent.setRemainingQuantity(new BigDecimal("6"));
+        ItemWarehouseAllocation child = childAllocation();
+        WmsRequestFulfillment fulfillment = claimedFulfillment();
+        fulfillment.setPickedQuantity(new BigDecimal("4"));
+        fulfillment.setState(
+                ApplicationConstants.WmsFulfillmentState.PICKED.name()
+        );
+
+        when(fulfillmentRepo.streamAllByCompanyIdAndInvHeaderId(1L, 700L))
+                .thenReturn(Stream.of(fulfillment));
+        when(allocationRepo.findByCompanyIdAndIdIn(1L, Set.of(300L)))
+                .thenReturn(Stream.of(parent));
+        when(allocationRepo.findByCompanyIdAndIdIn(1L, Set.of(301L)))
+                .thenReturn(Stream.of(child));
+
+        service.cancelClaim(context, 700L);
+
+        assertEquals(BigDecimal.TEN, parent.getRemainingQuantity());
+        assertEquals(BigDecimal.ZERO, parent.getExecutedQuantity());
+        assertEquals(
+                ApplicationConstants.AllocationState.CANCELLED.name(),
+                child.getState()
+        );
+        assertEquals(
+                ApplicationConstants.WmsFulfillmentState.CANCELLED.name(),
+                fulfillment.getState()
+        );
+    }
+
+    @Test
     void completeReleasesHoldAndClosesFullyTransferredRequest() {
         ItemWarehouseAllocation child = childAllocation();
         WmsRequestFulfillment fulfillment = claimedFulfillment();

@@ -89,6 +89,47 @@ public class TransferTaskProcessSaveHandler
             ));
         }
 
+        Set<String> locationCodes = executions.stream()
+                .flatMap(execution -> Stream.of(
+                        execution.getActualLocationCode(),
+                        execution.getToLocationCode()
+                ))
+                .map(this::normalizeKey)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<String, Long> locationIdByCode;
+        try (Stream<WarehouseLocation> stream = locationCodes.isEmpty()
+                ? Stream.empty()
+                : warehouseLocationRepo.findByCompanyIdAndCodeIn(
+                        context.getCompanyId(),
+                        locationCodes
+                )) {
+            locationIdByCode = stream.collect(Collectors.toMap(
+                    WarehouseLocation::getCode,
+                    WarehouseLocation::getId,
+                    (first, ignored) -> first
+            ));
+        }
+
+        Set<String> lotCodes = executions.stream()
+                .map(WmsTaskExecutionDTO::getActualLotCode)
+                .map(this::normalizeKey)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<String, Long> lotIdByCode;
+        try (Stream<LotMaster> stream = lotCodes.isEmpty()
+                ? Stream.empty()
+                : lotMasterRepo.findByCompanyIdAndCodeIn(
+                        context.getCompanyId(),
+                        lotCodes
+                )) {
+            lotIdByCode = stream.collect(Collectors.toMap(
+                    LotMaster::getCode,
+                    LotMaster::getId,
+                    (first, ignored) -> first
+            ));
+        }
+
         List<WmsTaskExecutionDTO> result = new ArrayList<>();
         for (WmsTaskExecutionDTO execution : executions) {
             String key = normalizeKey(execution.getIdempotencyKey());
@@ -98,10 +139,36 @@ public class TransferTaskProcessSaveHandler
                 result.add(execution);
                 continue;
             }
+            if (ApplicationConstants.WmsTransferExecutionState.CANCELLED.name()
+                    .equals(recorded.getState())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode
+                                .wms_task_validate_invalid_state,
+                        recorded.getState()
+                );
+            }
             boolean sameRequest = Objects.equals(recorded.getTaskId(), task.getId())
                     && Objects.equals(
                     recorded.getTaskLineId(),
                     execution.getTaskLineId()
+            )
+                    && Objects.equals(
+                    recorded.getSourceLocationId(),
+                    locationIdByCode.get(normalizeKey(
+                            execution.getActualLocationCode()
+                    ))
+            )
+                    && Objects.equals(
+                    recorded.getTargetLocationId(),
+                    locationIdByCode.get(normalizeKey(
+                            execution.getToLocationCode()
+                    ))
+            )
+                    && Objects.equals(
+                    recorded.getSourceLotId(),
+                    lotIdByCode.get(normalizeKey(
+                            execution.getActualLotCode()
+                    ))
             )
                     && safe(recorded.getQuantity()).compareTo(
                     safe(execution.getActualQuantity())
@@ -190,11 +257,24 @@ public class TransferTaskProcessSaveHandler
             ));
         }
 
-        Set<Long> lotIds = executions.stream()
+        Set<Long> sourceLotIds = executions.stream()
                 .map(WmsTaskExecutionDTO::getTaskLineId)
                 .map(lineMap::get)
                 .filter(Objects::nonNull)
                 .map(WmsTaskLine::getLotId)
+                .collect(Collectors.toSet());
+        Set<Long> targetLotIds = executions.stream()
+                .map(WmsTaskExecutionDTO::getTaskLineId)
+                .map(lineMap::get)
+                .filter(Objects::nonNull)
+                .map(WmsTaskLine::getToLotId)
+                .collect(Collectors.toSet());
+        Set<Long> lotIds = Stream.concat(
+                        sourceLotIds.stream(),
+                        targetLotIds.stream()
+                )
+                .filter(Objects::nonNull)
+                .filter(id -> id > 0)
                 .collect(Collectors.toSet());
         Map<Long, LotMaster> lots;
         try (Stream<LotMaster> stream =
@@ -214,7 +294,8 @@ public class TransferTaskProcessSaveHandler
             InvHeader header = source != null
                     ? headers.get(source.getInvHeaderId())
                     : null;
-            LotMaster lot = lots.get(line.getLotId());
+            LotMaster sourceLot = lots.get(line.getLotId());
+            LotMaster targetLot = lots.get(line.getToLotId());
             boolean valid = header != null
                     && header.isReleasedTransfer()
                     && source != null
@@ -227,9 +308,28 @@ public class TransferTaskProcessSaveHandler
                     source.getWarehouseId(),
                     line.getWarehouseId()
             )
-                    && lot != null
+                    && sourceLot != null
+                    && targetLot != null
+                    && line.getFromLocationId() != null
+                    && line.getToLocationId() != null
                     && Objects.equals(
-                    lot.getCode(),
+                    targetLot.getItemId(),
+                    line.getItemId()
+            )
+                    && Objects.equals(
+                    targetLot.getSiteId(),
+                    line.getToSiteId()
+            )
+                    && Objects.equals(
+                    targetLot.getWarehouseId(),
+                    line.getToWarehouseId()
+            )
+                    && Objects.equals(
+                    targetLot.getLocationId(),
+                    line.getToLocationId()
+            )
+                    && Objects.equals(
+                    sourceLot.getCode(),
                     execution.getActualLotCode()
             );
             if (!valid) {
@@ -402,17 +502,16 @@ public class TransferTaskProcessSaveHandler
             RequestContext context,
             Set<Long> headerIds
     ) {
-        List<LotTransaction> result = new ArrayList<>();
-        for (Long headerId : headerIds) {
-            try (Stream<LotTransaction> stream =
-                         lotTransactionRepo.findByCompanyIdAndInvHeaderId(
-                                 context.getCompanyId(),
-                                 headerId
-                         )) {
-                result.addAll(stream.toList());
-            }
+        if (headerIds.isEmpty()) {
+            return List.of();
         }
-        return result;
+        try (Stream<LotTransaction> stream = lotTransactionRepo
+                .streamAllByCompanyIdAndInvHeaderIdIn(
+                        context.getCompanyId(),
+                        headerIds
+                )) {
+            return stream.toList();
+        }
     }
 
     private LotTransaction findTarget(

@@ -1,7 +1,8 @@
-# Điều chuyển TRN và phương án tích hợp WMS
+# Điều chuyển TRN và tích hợp WMS
 
-> Trạng thái tài liệu: Transfer Phase 0, 1 và 2 đã được triển khai; Phase 3 và 4 là thiết kế tiếp theo.
-> Luồng hiện dùng được đến `REQ-TRN -> TRN claim -> ghi sổ TRN`; chưa bật TRANSFER task cho production.
+> Trạng thái tài liệu: Transfer Phase 0, 1, 2, 3 và 4 đã được triển khai trong code.
+> Chi tiết hợp đồng posting, hủy và retry xem
+> [Transfer Phase 4](wms_transfer_phase4.md).
 > Tài liệu này không mô tả kiểm kê và không thay đổi phạm vi Outbound Phase 1-4.
 
 ## 1. Kết luận nghiệp vụ
@@ -135,7 +136,7 @@ thực thi nội bộ, TRN không được duyệt trước khi task vật lý h
 - `autoFindTargetLot=true` cho phép tìm lô phù hợp; nếu không có lô đích, calculation có thể
   sinh lô và cập nhật lại dòng target.
 
-## 4. Phần WMS đã triển khai và khoảng trống còn lại
+## 4. Phần WMS đã triển khai
 
 Các cấu trúc và nghiệp vụ sau đã dùng được:
 
@@ -149,18 +150,16 @@ Các cấu trúc và nghiệp vụ sau đã dùng được:
 - gửi duyệt TRN tham chiếu REQ-TRN chuyển quyền giữ từ allocation cha sang allocation con;
 - hủy TRN nháp/chờ duyệt trả claim về REQ-TRN; ghi sổ thành công giải phóng lượng giữ,
   cập nhật fulfillment và tiến độ request;
+- sinh TRANSFER task từ đúng cặp SOURCE/TARGET và thực thi từng phần từ Mobile;
+- execution ledger chống retry trùng và di chuyển `item_location` nguồn → đích;
+- gate posting chỉ cho ghi sổ khi mọi SOURCE đã hoàn tất;
+- hủy TRN đã release sẽ put-back vị trí, trả claim và đóng task;
+- reconciliation cho phép retry posting mà không execute movement lần hai;
 - mọi điểm thay đổi tồn/claim dùng Redis multi-lock và transaction, không dùng
   `PESSIMISTIC_WRITE`.
 
-Các khoảng trống của Phase 3-4:
-
-1. `generateTransferTask` hiện chưa đọc đúng cặp `LotTransaction` để trở thành API production;
-2. controller chưa expose endpoint tạo TRANSFER task theo hợp đồng mới;
-3. chưa có `TransferTaskProcessSaveHandler`, vì vậy hoàn thành task chưa di chuyển
-   `item_location` theo đúng cặp nguồn/đích và chưa gate việc ghi sổ TRN;
-4. chưa có execution ledger/idempotency cho Mobile và cơ chế put-back sau khi đã di chuyển
-   vật lý;
-5. chưa có handler sync TRN tương đương GR/GI cho nguồn tích hợp.
+Giới hạn chủ động: WMS TRANSFER một chặng yêu cầu location lá và target lot đã tồn tại;
+chưa hỗ trợ `IN_TRANSIT`, tự sinh PUT_AWAY sau TRN hoặc đảo một TRN đã POSTED.
 
 ## 5. Luồng WMS đề xuất
 
@@ -263,8 +262,9 @@ chuyển vật lý” với “đã ghi sổ”.
 | Transfer Phase 3 | Sinh và thực thi TRANSFER task từ `LotTransaction`, Mobile idempotency, `item_location` | Quét lại không cộng/trừ hai lần; nguồn/đích đúng lot và location |
 | Transfer Phase 4 | Gate ghi sổ, lot/giá/history, cancel/put-back, retry và reconciliation | Task và TRN nhất quán sau lỗi, hủy và chạy lại |
 
-Phase 0, 1 và 2 đã hoàn thành trong code. Phase 3 và 4 chưa được bật production. Đây là các
-phase riêng của điều chuyển, không phải Phase 1-4 Outbound.
+Phase 0 đến 4 đã hoàn thành trong code. Đây là các phase riêng của điều chuyển,
+không phải Phase 1-4 Outbound. Việc bật production vẫn phải chạy migration,
+cấu hình tenant và hoàn tất checklist tại tài liệu Phase 4.
 
 ## 9. Kết quả gia cố Transfer Phase 0
 

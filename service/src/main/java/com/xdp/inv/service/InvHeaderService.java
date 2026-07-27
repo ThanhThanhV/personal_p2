@@ -1156,6 +1156,13 @@ public class InvHeaderService {
                         ))
                         .forEach(lockKeys::add);
             }
+            if (snapshot.isReleasedTransfer()) {
+                lockKeys.addAll(getWmsTaskService()
+                        .buildTransferCancellationLockKeys(
+                                context,
+                                snapshot.getCode()
+                        ));
+            }
         }
 
         transactions.stream()
@@ -1251,12 +1258,34 @@ public class InvHeaderService {
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), entity.getId())
                 .toList();
 
-        if (isWmsRequestTransfer(entity)
-                && Set.of(
-                ApplicationConstants.STATUS_NEW,
-                ApplicationConstants.STATUS_PENDING
-        ).contains(prevStatus)) {
-            transferRequestExecutionService.cancelClaim(context, entity.getId());
+        if (isWmsRequestTransfer(entity)) {
+            if (entity.isPostedTransfer()) {
+                throw new BusinessException(
+                        ValidationCode.inv_header_not_pending
+                );
+            }
+            if (entity.isReleasedTransfer()) {
+                getWmsTaskService().cancelTransferForTrn(
+                        context,
+                        entity.getId(),
+                        entity.getCode()
+                );
+                transferRequestExecutionService.cancelClaim(
+                        context,
+                        entity.getId()
+                );
+                entity.markWmsTransferExecutionState(
+                        InvHeader.WMS_TRANSFER_CANCELLED
+                );
+            } else if (Set.of(
+                    ApplicationConstants.STATUS_NEW,
+                    ApplicationConstants.STATUS_PENDING
+            ).contains(prevStatus)) {
+                transferRequestExecutionService.cancelClaim(
+                        context,
+                        entity.getId()
+                );
+            }
         }
 
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
@@ -1712,6 +1741,7 @@ public class InvHeaderService {
                 ApplicationConstants.STATUS_PENDING
         );
 
+        getWmsTaskService().markTransferPosted(context, id);
         InvHeader posted = findById(context, id);
         posted.markWmsTransferExecutionState(InvHeader.WMS_TRANSFER_POSTED);
         posted.setUpdateBy(context.getRequester());
@@ -1719,7 +1749,6 @@ public class InvHeaderService {
                 ? context.getRequestTime()
                 : Instant.now());
         repo.save(posted);
-        transferRequestExecutionService.complete(context, id);
         return true;
     }
 
@@ -1932,6 +1961,18 @@ public class InvHeaderService {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
                 handler.approved(context, List.of(headerDTO));
             } else {
+                if (TransactionType.TRN.getValue().equals(transaction)) {
+                    InvHeader transferHeader = findById(context, id);
+                    if (requiresTransferTask(context, transferHeader)
+                            && !getWmsTaskService().isTransferCompletedForTrn(
+                            context,
+                            code
+                    )) {
+                        throw new BusinessException(
+                                ValidationCode.inv_header_not_pending
+                        );
+                    }
+                }
                 if (TransactionType.GI.getValue().equals(transaction)) {
                     if (getWmsGiExecutionPolicyService().requiresLocalPicking(
                             context,

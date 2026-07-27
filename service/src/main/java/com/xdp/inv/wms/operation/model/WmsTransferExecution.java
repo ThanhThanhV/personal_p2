@@ -127,7 +127,7 @@ public class WmsTransferExecution extends PersistableEntity<Long> {
                 .targetLotId(line.getToLotId())
                 .quantity(quantity)
                 .idempotencyKey(idempotencyKey)
-                .state(ApplicationConstants.WmsTaskState.COMPLETED.getCode())
+                .state(ApplicationConstants.WmsTransferExecutionState.COMPLETED.name())
                 .comments(comments)
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .createBy(requester)
@@ -135,5 +135,34 @@ public class WmsTransferExecution extends PersistableEntity<Long> {
                 .createDate(now)
                 .modifiedDate(now)
                 .build();
+    }
+
+    public boolean isCompleted() {
+        return ApplicationConstants.WmsTransferExecutionState.COMPLETED.name()
+                .equals(state);
+    }
+
+    public boolean isPosted() {
+        return ApplicationConstants.WmsTransferExecutionState.POSTED.name()
+                .equals(state);
+    }
+
+    public void markPosted(RequestContext context) {
+        state = ApplicationConstants.WmsTransferExecutionState.POSTED.name();
+        touch(context);
+    }
+
+    public void markCancelled(RequestContext context) {
+        state = ApplicationConstants.WmsTransferExecutionState.CANCELLED.name();
+        touch(context);
+    }
+
+    private void touch(RequestContext context) {
+        setUpdateBy(context.getRequester() != null
+                ? context.getRequester()
+                : "system");
+        setModifiedDate(context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now());
     }
 }

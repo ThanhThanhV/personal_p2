@@ -1742,6 +1742,15 @@ public class ApplicationConstants extends Constants {
         private final String code;
     }
 
+    /**
+     * Trạng thái ledger điều chuyển vật lý, tách khỏi trạng thái workflow của task.
+     */
+    public enum WmsTransferExecutionState {
+        COMPLETED,
+        POSTED,
+        CANCELLED
+    }
+
     @Getter
     @AllArgsConstructor
     public enum WmsRequestMode {
