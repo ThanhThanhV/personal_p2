@@ -53,6 +53,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
@@ -521,6 +522,12 @@ public class ItemService {
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         return getSuggestions(context, search, pageable);
     }
+
+    @Transactional(readOnly = true)
+    public Page<ItemSuggestResponse> getSuggestAll(RequestContext context, BasicSearch search, Pageable pageable) {
+        return getSuggestions(context, search, PageRequest.of(0, Integer.MAX_VALUE));
+    }
+
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
