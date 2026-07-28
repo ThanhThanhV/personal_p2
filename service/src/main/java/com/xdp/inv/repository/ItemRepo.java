@@ -142,7 +142,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.pricingMethod, it.standardCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
-                it.vendorId, it.orgId,
+                it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
@@ -182,7 +182,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.pricingMethod, it.standardCost, it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand,
                 it.maxOnHand, gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.grossWeight, it.weightUnit, it.size, it.netWeight, it.oldMaterialNumber,
-                it.vendorId, it.orgId,
+                it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
@@ -206,7 +206,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.pricingMethod, it.standardCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
-                it.vendorId, it.orgId,
+                it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
