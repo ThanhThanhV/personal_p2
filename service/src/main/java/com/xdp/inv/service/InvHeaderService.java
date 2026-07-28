@@ -1190,7 +1190,9 @@ public class InvHeaderService {
                 ))
                 .forEach(lockKeys::add);
 
-        if (snapshot.isWmsRequestSource()) {
+        // Chỉ GI tham chiếu REQ-GI mới lấy khóa nguồn REQ-GI.
+        // TRN WMS đã có nhánh khóa REQ-TRN riêng phía trên.
+        if (isWmsRequestGI(snapshot)) {
             transactions.stream()
                     .map(InvTransaction::getRefId)
                     .filter(Objects::nonNull)
