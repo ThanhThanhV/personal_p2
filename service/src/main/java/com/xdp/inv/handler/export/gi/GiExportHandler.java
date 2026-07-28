@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.export.gi;
 
+import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.model.InvHeader;
@@ -103,6 +104,9 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         if (ObjectUtils.isNotEmpty(transaction.getDebit())) {
             idCollector.addAccountCode(transaction.getDebit());
         }
+        if (ObjectUtils.isNotEmpty(transaction.getLocationCode())) {
+            idCollector.addLocationCode(transaction.getLocationCode());
+        }
     }
 
     @Override
@@ -124,6 +128,20 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
 
         // Mo ta
         data.put("description", header.getDescription());
+
+        // Location path name cho Header tu dong dau tien
+        List<InvTransactionDTO> transactions = getTransactions(header);
+        if (ObjectUtils.isNotEmpty(transactions)) {
+            InvTransactionDTO firstTrans = transactions.get(0);
+            if (ObjectUtils.isNotEmpty(firstTrans.getLocationCode())) {
+                WarehouseResponse warehouseResponse = safeGet(response.getWarehousePathMap(), firstTrans.getLocationCode(), () -> null);
+                if (warehouseResponse != null && ObjectUtils.isNotEmpty(warehouseResponse.getPathName())) {
+                    data.put("siteAddress", warehouseResponse.getPathName());
+                    data.put("location", warehouseResponse.getPathName());
+                    data.put("locationPathName", warehouseResponse.getPathName());
+                }
+            }
+        }
     }
 
     @Override
@@ -146,6 +164,17 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         );
         data.put("refQuantity", doTransactionDTO != null ? doTransactionDTO.getQuantity() : null);
 
+        String locationCode = transaction.getLocationCode();
+        data.put("locationCode", locationCode);
+
+        WarehouseResponse warehouseResponse = safeGet(
+                response.getWarehousePathMap(),
+                locationCode,
+                () -> null
+        );
+        data.put("locationPathCode", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathCode() : StringUtils.EMPTY);
+        data.put("locationPathName", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathName() : StringUtils.EMPTY);
+
         // Don gia
         data.put("unitCost", transaction.getUnitCost());
 
@@ -163,6 +192,9 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
 
         // REF TRANSACTION GI-DO
         response.setDoTransactionDTOMap(referenceLoader.getDoTransactionMap(context, idCollector));
+
+        // WAREHOUSE
+        response.setWarehousePathMap(referenceLoader.getWarehousePathMap(context, idCollector));
     }
 
 }
