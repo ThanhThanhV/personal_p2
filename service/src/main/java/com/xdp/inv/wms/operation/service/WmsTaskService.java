@@ -1451,6 +1451,24 @@ public class WmsTaskService {
                         LinkedHashMap::new,
                         Collectors.toList()
                 ));
+        Set<String> selectedLocationCodes = selections.stream()
+                .filter(Objects::nonNull)
+                .map(WmsPickingPlanLineRequest::getFromLocationCode)
+                .filter(code -> !StringUtils.isBlank(code))
+                .collect(Collectors.toSet());
+        Map<String, WarehouseLocation> selectedLocationByCode;
+        try (Stream<WarehouseLocation> stream = selectedLocationCodes.isEmpty()
+                ? Stream.empty()
+                : warehouseLocationRepo.findByCompanyIdAndCodeIn(
+                        context.getCompanyId(),
+                        selectedLocationCodes
+                )) {
+            selectedLocationByCode = stream.collect(Collectors.toMap(
+                    WarehouseLocation::getCode,
+                    Function.identity(),
+                    (first, ignored) -> first
+            ));
+        }
         Map<Long, BigDecimal> remainingByAllocation = allocations.stream()
                 .collect(Collectors.toMap(
                         ItemWarehouseAllocation::getId,
@@ -1518,6 +1536,11 @@ public class WmsTaskService {
                         selection.getRequestLineId()
                 );
             }
+            resolvePickingSelectionLocation(
+                    selection,
+                    requestLine,
+                    selectedLocationByCode
+            );
             if (requestLine.getLotId() != null
                     && !Objects.equals(requestLine.getLotId(), selection.getLotId())) {
                 throw new BusinessException(
@@ -1593,7 +1616,8 @@ public class WmsTaskService {
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_ref_id
             );
         }
-        if (selection.getFromLocationId() == null) {
+        if (selection.getFromLocationId() == null
+                && StringUtils.isBlank(selection.getFromLocationCode())) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id
             );
@@ -1609,6 +1633,38 @@ public class WmsTaskService {
                     ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_quantity
             );
         }
+    }
+
+    void resolvePickingSelectionLocation(
+            WmsPickingPlanLineRequest selection,
+            WmsRequestLine requestLine,
+            Map<String, WarehouseLocation> locationByCode
+    ) {
+        if (StringUtils.isBlank(selection.getFromLocationCode())) {
+            return;
+        }
+        WarehouseLocation location = locationByCode.get(selection.getFromLocationCode());
+        if (location == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_found
+            );
+        }
+        if (selection.getFromLocationId() != null
+                && !Objects.equals(selection.getFromLocationId(), location.getId())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode
+                            .wms_task_line_validate_not_equals_location_id
+            );
+        }
+        if (requestLine.getWarehouseId() != null
+                && location.getWarehouseId() != null
+                && !Objects.equals(requestLine.getWarehouseId(), location.getWarehouseId())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode
+                            .warehouse_location_validate_not_belong_warehouse
+            );
+        }
+        selection.setFromLocationId(location.getId());
     }
 
     private List<WmsTaskLine> buildRequestPickingPlan(

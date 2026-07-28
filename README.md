@@ -1,3 +1,10 @@
+# SCM Inventory Service
+
+## Tài liệu nghiệp vụ WMS
+
+- [Luồng tồn kho WMS, picking và outbound](docs/WMS_INVENTORY_FLOW_2026-07-28.md)
+- [Tổng hợp tiến độ WMS ngày 23/07/2026](docs/WMS_PROGRESS_2026-07-23.md)
+
 ## Getting started
 
 To make it easy for you to get started with GitLab, here's a list of recommended next steps.

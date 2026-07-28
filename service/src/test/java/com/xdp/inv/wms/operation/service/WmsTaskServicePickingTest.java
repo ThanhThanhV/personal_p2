@@ -20,6 +20,7 @@ import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
+import com.xdp.inv.wms.operation.dto.WmsPickingPlanLineRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskRequest;
 import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -34,6 +35,7 @@ import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -187,6 +189,52 @@ class WmsTaskServicePickingTest {
                 completed.getState()
         );
         verify(transferExecutionRepo).saveAll(List.of(completed));
+    }
+
+    @Test
+    void resolvesRequestPickingSourceCodeToPersistedLocationId() {
+        WmsPickingPlanLineRequest selection = new WmsPickingPlanLineRequest();
+        selection.setFromLocationCode("BIN-A-01");
+        WmsRequestLine requestLine = WmsRequestLine.builder()
+                .warehouseId(2L)
+                .build();
+        WarehouseLocation location = WarehouseLocation.builder()
+                .id(4L)
+                .code("BIN-A-01")
+                .warehouseId(2L)
+                .build();
+
+        service.resolvePickingSelectionLocation(
+                selection,
+                requestLine,
+                Map.of("BIN-A-01", location)
+        );
+
+        assertEquals(4L, selection.getFromLocationId());
+    }
+
+    @Test
+    void rejectsRequestPickingWhenSourceCodeAndIdDoNotMatch() {
+        WmsPickingPlanLineRequest selection = new WmsPickingPlanLineRequest();
+        selection.setFromLocationCode("BIN-A-01");
+        selection.setFromLocationId(5L);
+        WmsRequestLine requestLine = WmsRequestLine.builder()
+                .warehouseId(2L)
+                .build();
+        WarehouseLocation location = WarehouseLocation.builder()
+                .id(4L)
+                .code("BIN-A-01")
+                .warehouseId(2L)
+                .build();
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.resolvePickingSelectionLocation(
+                        selection,
+                        requestLine,
+                        Map.of("BIN-A-01", location)
+                )
+        );
     }
 
     @Test

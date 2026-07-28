@@ -61,14 +61,18 @@ public class PickingLocationMovementService {
         );
 
         List<WmsTaskLine> dispatchLines = executions.stream()
-                .map(execution -> WmsTaskLine.pickingMovement(
-                        execution,
-                        ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
-                                .equals(execution.getLocationMode())
-                                ? execution.getTargetLocationId()
-                                : execution.getSourceLocationId(),
-                        null
-                ))
+                .map(execution -> {
+                    WmsTaskLine line = WmsTaskLine.pickingMovement(
+                            execution,
+                            ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode()
+                                    .equals(execution.getLocationMode())
+                                    ? execution.getTargetLocationId()
+                                    : execution.getSourceLocationId(),
+                            null
+                    );
+                    line.setRefHeaderCode(giCode);
+                    return line;
+                })
                 .toList();
 
         itemLocationCalculationProcessor.decreaseTaskLocationStock(
@@ -81,6 +85,7 @@ public class PickingLocationMovementService {
                 ? context.getRequestTime()
                 : Instant.now();
         executions.forEach(execution -> {
+            execution.setIssuedQuantity(execution.getQuantity());
             execution.setState(ApplicationConstants.WmsFulfillmentState.ISSUED.name());
             execution.setUpdateBy(context.getRequester());
             execution.setModifiedDate(now);
@@ -153,6 +158,8 @@ public class PickingLocationMovementService {
                     );
                     line.setQuantity(link.getQuantity());
                     line.setExecutedQuantity(link.getQuantity());
+                    line.setRefHeaderCode(giCode);
+                    line.setRefId(link.getInvTransactionId());
                     return line;
                 })
                 .filter(Objects::nonNull)
@@ -163,6 +170,7 @@ public class PickingLocationMovementService {
                 dispatchTask,
                 dispatchLines
         );
+
     }
 
     @Transactional
