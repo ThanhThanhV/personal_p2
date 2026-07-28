@@ -5,6 +5,7 @@ import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskSearch;
+import com.xdp.inv.wms.operation.dto.WmsPickingPlanRequest;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -32,7 +33,10 @@ public class WmsTaskController {
     private final WmsTaskService wmsTaskService;
 
     @PostMapping
-    @Operation(summary = "Create WMS logistics task manually")
+    @Operation(
+            summary = "Tạo task WMS thủ công",
+            description = "PICKING tạo tại đây chỉ nhận giao dịch GI trực tiếp. Picking từ REQ-GI bắt buộc dùng /generate-picking/request/{requestCode} để giữ đủ allocation và fulfillment."
+    )
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -100,8 +104,8 @@ public class WmsTaskController {
 
     @PostMapping("/generate-picking/request/{requestCode}")
     @Operation(
-            summary = "Tạo phiếu lấy hàng từ REQ-GI đã duyệt",
-            description = "REQ-GI giữ tồn chính thức; API phân bổ vị trí vật lý để lấy trước khi tạo GI."
+            summary = "Tạo Picking từ REQ-GI: tự phân bổ hoặc chọn vị trí",
+            description = "Không truyền body để backend tự phân bổ toàn bộ lượng còn lại. Truyền lines để chọn thủ công vị trí/lô/số lượng. Đây là API duy nhất tạo Picking từ REQ-GI nhằm bảo toàn allocation, fulfillment và giới hạn số lượng."
     )
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> generatePickingFromRequest(
@@ -110,12 +114,14 @@ public class WmsTaskController {
             @Parameter(description = "Id of User")
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Mã yêu cầu xuất kho REQ-GI")
-            @PathVariable("requestCode") String requestCode
+            @PathVariable("requestCode") String requestCode,
+            @RequestBody(required = false) WmsPickingPlanRequest payload
     ) {
         try {
             WmsTaskDTO task = wmsTaskService.generatePickingTaskFromRequest(
                     RequestContext.of(cid, uid),
-                    requestCode
+                    requestCode,
+                    payload
             );
             return ResponseUtils.handlerSuccess(task);
         } catch (Exception e) {

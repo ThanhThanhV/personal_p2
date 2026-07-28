@@ -1056,6 +1056,14 @@ public class WmsTaskService {
             RequestContext context,
             String requestCode
     ) {
+        return generatePickingTaskFromRequest(context, requestCode, null);
+    }
+
+    public WmsTaskDTO generatePickingTaskFromRequest(
+            RequestContext context,
+            String requestCode,
+            WmsPickingPlanRequest payload
+    ) {
         WmsRequestHeader request = requestHeaderRepo
                 .findByCompanyIdAndCode(context.getCompanyId(), requestCode)
                 .orElseThrow(() -> new BusinessException(
@@ -1087,7 +1095,7 @@ public class WmsTaskService {
         return redisLockService.executeMultiLock(
                 new ArrayList<>(lockKeys),
                 () -> transactionTemplate.execute(status ->
-                        generatePickingTaskFromRequestLocked(context, requestCode)),
+                        generatePickingTaskFromRequestLocked(context, requestCode, payload)),
                 2,
                 100
         );
@@ -1095,7 +1103,8 @@ public class WmsTaskService {
 
     private WmsTaskDTO generatePickingTaskFromRequestLocked(
             RequestContext context,
-            String requestCode
+            String requestCode,
+            WmsPickingPlanRequest payload
     ) {
         validateWmsLogisticsEnabled(context);
 
@@ -1183,13 +1192,22 @@ public class WmsTaskService {
                 request.getDescription()
         ));
 
-        List<WmsTaskLine> plannedLines = buildRequestPickingPlan(
-                context,
-                savedTask.getId(),
-                requestLines,
-                allocations,
-                plannedByAllocation
-        );
+        List<WmsTaskLine> plannedLines = isManualPickingPlan(payload)
+                ? buildSelectedRequestPickingPlan(
+                        context,
+                        savedTask.getId(),
+                        requestLines,
+                        allocations,
+                        plannedByAllocation,
+                        payload.getLines()
+                )
+                : buildRequestPickingPlan(
+                        context,
+                        savedTask.getId(),
+                        requestLines,
+                        allocations,
+                        plannedByAllocation
+                );
         if (plannedLines.isEmpty()) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_validate_not_exists_source_lines,
@@ -1314,6 +1332,192 @@ public class WmsTaskService {
                     : Instant.now());
         });
         requestFulfillmentRepo.saveAll(fulfillments);
+    }
+
+    private boolean isManualPickingPlan(WmsPickingPlanRequest payload) {
+        return payload != null && !CollectionUtils.isEmpty(payload.getLines());
+    }
+
+    /**
+     * Lập Picking theo đúng các vị trí FE đã chọn từ {@code locationOptions}.
+     * FE chỉ gửi dòng yêu cầu, vị trí, lô và số lượng; các khóa allocation/tồn chính thức
+     * luôn được backend tự ánh xạ để không thể lấy nhầm reservation của yêu cầu khác.
+     */
+    private List<WmsTaskLine> buildSelectedRequestPickingPlan(
+            RequestContext context,
+            Long taskId,
+            List<WmsRequestLine> requestLines,
+            List<ItemWarehouseAllocation> allocations,
+            Map<Long, BigDecimal> plannedByAllocation,
+            List<WmsPickingPlanLineRequest> selections
+    ) {
+        Map<Long, WmsRequestLine> lineById = requestLines.stream()
+                .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
+        Map<Long, List<ItemWarehouseAllocation>> allocationsByLine = allocations.stream()
+                .filter(allocation -> lineById.containsKey(allocation.getTransactionId()))
+                .collect(Collectors.groupingBy(
+                        ItemWarehouseAllocation::getTransactionId,
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+        Map<Long, BigDecimal> remainingByAllocation = allocations.stream()
+                .collect(Collectors.toMap(
+                        ItemWarehouseAllocation::getId,
+                        allocation -> safe(allocation.getRemainingQuantity())
+                                .subtract(plannedByAllocation.getOrDefault(
+                                        allocation.getId(),
+                                        BigDecimal.ZERO
+                                ))
+                                .max(BigDecimal.ZERO)
+                ));
+
+        Set<Long> siteIds = requestLines.stream()
+                .map(WmsRequestLine::getSiteId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> warehouseIds = requestLines.stream()
+                .map(WmsRequestLine::getWarehouseId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> itemIds = requestLines.stream()
+                .map(WmsRequestLine::getItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        List<ItemLocation> physicalStocks;
+        try (Stream<ItemLocation> stream = itemLocationRepo
+                .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(
+                        context.getCompanyId(),
+                        siteIds,
+                        warehouseIds,
+                        itemIds
+                )) {
+            physicalStocks = stream
+                    .filter(stock -> stock.getLocationId() != null
+                            && stock.getLotId() != null
+                            && safe(stock.getAvailable()).compareTo(ApplicationConstants.EPSILON) > 0)
+                    .toList();
+        }
+
+        Map<PickingPlanStockKey, ItemLocation> stockByKey = physicalStocks.stream()
+                .collect(Collectors.toMap(
+                        this::toPickingPlanStockKey,
+                        Function.identity(),
+                        (first, ignored) -> first,
+                        LinkedHashMap::new
+                ));
+        Map<PickingPlanStockKey, BigDecimal> remainingPhysical = physicalStocks.stream()
+                .collect(Collectors.toMap(
+                        this::toPickingPlanStockKey,
+                        stock -> safe(stock.getAvailable()),
+                        BigDecimal::add,
+                        LinkedHashMap::new
+                ));
+        subtractOpenPhysicalPlans(context, siteIds, warehouseIds, itemIds, remainingPhysical);
+        subtractPickedNotIssued(context, itemIds, remainingPhysical);
+
+        List<WmsTaskLine> result = new ArrayList<>();
+        for (WmsPickingPlanLineRequest selection : selections) {
+            validatePickingSelection(selection);
+
+            WmsRequestLine requestLine = lineById.get(selection.getRequestLineId());
+            if (requestLine == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_source,
+                        selection.getRequestLineId()
+                );
+            }
+            if (requestLine.getLotId() != null
+                    && !Objects.equals(requestLine.getLotId(), selection.getLotId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id
+                );
+            }
+
+            PickingPlanStockKey stockKey = new PickingPlanStockKey(
+                    requestLine.getSiteId(),
+                    requestLine.getWarehouseId(),
+                    selection.getFromLocationId(),
+                    requestLine.getItemId(),
+                    selection.getLotId()
+            );
+            ItemLocation physicalStock = stockByKey.get(stockKey);
+            BigDecimal physicalAvailable = remainingPhysical.getOrDefault(
+                    stockKey,
+                    BigDecimal.ZERO
+            );
+            if (physicalStock == null
+                    || physicalAvailable.compareTo(selection.getQuantity()) < 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand
+                );
+            }
+
+            BigDecimal quantityToAllocate = selection.getQuantity();
+            for (ItemWarehouseAllocation allocation : allocationsByLine.getOrDefault(
+                    requestLine.getId(),
+                    List.of()
+            )) {
+                BigDecimal allocationAvailable = remainingByAllocation.getOrDefault(
+                        allocation.getId(),
+                        BigDecimal.ZERO
+                );
+                if (allocationAvailable.compareTo(ApplicationConstants.EPSILON) <= 0) {
+                    continue;
+                }
+
+                BigDecimal planned = quantityToAllocate.min(allocationAvailable);
+                result.add(WmsTaskLine.requestPickingPlan(
+                        context,
+                        taskId,
+                        requestLine,
+                        allocation,
+                        physicalStock,
+                        planned
+                ));
+                remainingByAllocation.put(
+                        allocation.getId(),
+                        allocationAvailable.subtract(planned)
+                );
+                quantityToAllocate = quantityToAllocate.subtract(planned);
+
+                if (quantityToAllocate.compareTo(ApplicationConstants.EPSILON) <= 0) {
+                    break;
+                }
+            }
+
+            if (quantityToAllocate.compareTo(ApplicationConstants.EPSILON) > 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_remaining_quantity
+                );
+            }
+            remainingPhysical.put(stockKey, physicalAvailable.subtract(selection.getQuantity()));
+        }
+        return result;
+    }
+
+    private void validatePickingSelection(WmsPickingPlanLineRequest selection) {
+        if (selection == null || selection.getRequestLineId() == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_ref_id
+            );
+        }
+        if (selection.getFromLocationId() == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id
+            );
+        }
+        if (selection.getLotId() == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id
+            );
+        }
+        if (selection.getQuantity() == null
+                || selection.getQuantity().compareTo(ApplicationConstants.EPSILON) <= 0) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_quantity
+            );
+        }
     }
 
     private List<WmsTaskLine> buildRequestPickingPlan(
@@ -2496,6 +2700,9 @@ public class WmsTaskService {
             );
             dto.setInventoryLocationCode(
                     inventoryLocation != null ? inventoryLocation.getCode() : null
+            );
+            dto.setInventoryLocationName(
+                    inventoryLocation != null ? inventoryLocation.getName() : null
             );
             return dto;
         }).collect(Collectors.toList());

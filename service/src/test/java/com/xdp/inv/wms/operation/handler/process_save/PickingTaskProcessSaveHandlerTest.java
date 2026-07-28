@@ -108,6 +108,8 @@ class PickingTaskProcessSaveHandlerTest {
                 .itemId(1L)
                 .siteId(2L)
                 .warehouseId(3L)
+                .fromLocationId(4L)
+                .lotId(5L)
                 .refId(101L)
                 .refType(ApplicationConstants.WmsRefType.GI.getCode())
                 .refHeaderCode("GI-001")
@@ -304,6 +306,50 @@ class PickingTaskProcessSaveHandlerTest {
     }
 
     @Test
+    void rejectsPickingWhenMobileScansAnotherLocationThanPlanned() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("2"),
+                new BigDecimal("5"),
+                1L,
+                3L
+        );
+        data.line().setFromLocationId(999L);
+        stubDirectPicking(data, false);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
+    void rejectsPickingWhenMobileScansAnotherLotThanPlanned() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("2"),
+                new BigDecimal("5"),
+                1L,
+                3L
+        );
+        data.line().setLotId(999L);
+        stubDirectPicking(data, false);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
     void rejectsPickingAboveRemainingGoodsIssueQuantity() {
         PickingValidationData data = directPicking(
                 new BigDecimal("3"),
@@ -445,6 +491,8 @@ class PickingTaskProcessSaveHandlerTest {
                 .itemId(1L)
                 .siteId(2L)
                 .warehouseId(3L)
+                .fromLocationId(4L)
+                .lotId(5L)
                 .refId(101L)
                 .refType(ApplicationConstants.WmsRefType.GI.getCode())
                 .refHeaderCode("GI-001")

@@ -84,6 +84,7 @@ flowchart LR
   do PUT_AWAY/PICKING thay đổi. PUT_AWAY không được sinh TRN để đổi tồn chính thức.
 - API danh sách tham chiếu chỉ trả chứng từ còn số lượng khả dụng. Khi lưu, backend luôn kiểm tra lại để chống dữ liệu màn hình đã cũ.
 - Màn Picking dùng `available-picking/**`; màn GI dùng `available-outbound/**`. Các API nguồn trả cả lượng đã kéo/đã lấy/đã claim/còn lại và join trực tiếp ID/code từ master-data.
+- Một dòng REQ-GI trả `locationOptions` từ `item_location`. Khi sinh Picking, không body nghĩa là backend tự chia vị trí; body `lines[]` cho phép Web/Mobile chọn vị trí/lô/số lượng và tạo nhiều task line từ cùng một request line.
 - Các endpoint Picking từ GI cũ (`/wms/task/generate-picking/{giCode}` và `/wms/task/available-picking/**`) đã được rào code (commented out / bỏ khỏi controller).
 
 ## 3. Nguồn sự thật

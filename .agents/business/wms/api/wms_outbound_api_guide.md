@@ -42,6 +42,10 @@ flowchart LR
 - `pickingLocationMode=CONFIRM_ONLY` hoặc `MOVE_TO_STAGING`.
 - Header: `cid`, `uid`, `Content-Type: application/json`.
 
+`pickingCreationMode=MANUAL_CREATE` chỉ có nghĩa người dùng chủ động kích hoạt sinh
+task. Nó không bắt buộc chọn vị trí thủ công: endpoint sinh task không body sẽ tự
+phân bổ, còn body `lines[]` mới dùng các vị trí người dùng chọn từ `locationOptions`.
+
 ### 2.1. Phân loại GI trước khi gọi API PICKING
 
 Chỉ gọi API sinh/execute PICKING khi GI được phân loại `LOCAL_WMS`:
@@ -214,7 +218,7 @@ POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
 | Chọn REQ-GI header | `POST /wms/request/available-picking/search` | Chỉ trả request còn `remainingToPlan > 0` |
 | Chọn REQ-GI lines | `GET /wms/request/available-picking/{requestId}/lines` | Trả `plannedQuantity`, `pickedQuantity`, `remainingToPlan` |
 | Đếm tab | `GET /wms/task/count-task?taskType=PICKING` | Badge workflow |
-| Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | Luồng chuẩn; phân bổ vị trí vật lý trước GI |
+| Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | Không body tự phân bổ; `lines[]` chọn vị trí thủ công trước GI |
 | Tạo thủ công | `POST /wms/task` | Với PICKING chỉ dành cho nguồn GI trực tiếp cũ; REQ-GI dùng endpoint generate theo request |
 | Detail đầy đủ | `GET /wms/task/{id}` | Header và lines cho Web/Mobile |
 | Header riêng | `GET /wms/task/{id}/header` | Header/workflow |
@@ -571,9 +575,27 @@ Response line minh họa:
   "issuedQuantity": 0,
   "remainingToPlan": 50,
   "availableQuantity": 50,
-  "allocationIds": [17501]
+  "allocationIds": [17501],
+  "locationOptions": [
+    {
+      "fromLocationId": 401,
+      "fromLocationCode": "A-01-02-03",
+      "fromLocationName": "Kệ A - tầng 01 - ô 02-03",
+      "locationType": "STORAGE",
+      "lotId": 501,
+      "lotCode": "LOT-20260725-01",
+      "onHand": 40,
+      "physicalAvailable": 35,
+      "suggestedQuantity": 35
+    }
+  ]
 }
 ```
+
+`locationOptions` lấy từ `item_location` hiện hành, không truy ngược phiếu
+cất hàng. `physicalAvailable` đã trừ kế hoạch Picking đang mở và lượng
+đã lấy chưa xuất. `fromLocationName` được backend trả kèm code để
+Web/Mobile không phải query master-data thêm.
 
 Không dùng `reqQuantity - plannedQuantity` ở FE. Khi GI đang claim một phần, reservation đã giảm tương ứng nên backend phải loại phần GI open-claim khỏi lượng Picking chưa claim để tránh trừ kép.
 
@@ -582,6 +604,29 @@ Không dùng `reqQuantity - plannedQuantity` ở FE. Khi GI đang claim một ph
 ```http
 POST /wms/task/generate-picking/request/{requestCode}
 ```
+
+Có hai cách gọi cùng một endpoint:
+
+- Không truyền body: backend tự phân bổ toàn bộ lượng còn lại qua các vị trí vật lý khả dụng.
+- Truyền `lines`: Web/Mobile chọn một hoặc nhiều vị trí từ `locationOptions`; có thể tạo Picking một phần.
+
+Ví dụ REQ-GI một dòng 100, hàng vật lý nằm ở A=40, B=35, C=25:
+
+```json
+{
+  "lines": [
+    { "requestLineId": 17101, "fromLocationId": 401, "lotId": 501, "quantity": 40 },
+    { "requestLineId": 17101, "fromLocationId": 402, "lotId": 501, "quantity": 35 },
+    { "requestLineId": 17101, "fromLocationId": 403, "lotId": 501, "quantity": 25 }
+  ]
+}
+```
+
+Kết quả là một `wms_task` và ba `wms_task_line`; Mobile quét lần lượt A, B, C.
+FE không gửi `requestAllocationId`, `inventoryStockId` hoặc `inventoryLocationId`.
+Backend tự ánh xạ các khóa này và kiểm tra lại trong Redis lock: đúng dòng REQ-GI,
+đúng pool site/kho/item/vị trí/lô, không vượt `physicalAvailable` và không vượt
+reservation còn lại. Vị trí/lô Mobile quét cũng phải khớp task line đã lập.
 
 ```http
 POST /wms/task/search?page=0&size=20
@@ -604,7 +649,8 @@ Task sinh ra có:
 - `orgId`, `operatorId`, `description`;
 - dòng nguồn theo REQ-GI/allocation;
 - item, warehouse, lot, vị trí nguồn/đích bằng cả ID và code;
-- `inventoryStockId`, `inventoryLocationId/code` là bucket tồn chính thức; `fromLocationId/code` là vị trí lấy vật lý;
+- `inventoryStockId`, `inventoryLocationId/code/name` là bucket tồn chính thức;
+- `fromLocationId/code/name` là vị trí lấy vật lý, `toLocationId/code/name` là vị trí đích;
 - `refLineId`, `refId`, `description`.
 
 ### 5.2. Dữ liệu task
@@ -669,7 +715,7 @@ Sau khi lấy đủ:
 | Danh sách | `POST /wms/task/search` | Filter `taskType=PICKING` |
 | Chọn header nguồn | `POST /wms/request/available-picking/search` | REQ-GI approved còn `remainingToPlan` |
 | Chọn line nguồn | `GET /wms/request/available-picking/{id}/lines` | Không trả line đã được kéo hết |
-| Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | REQ-GI approved còn reservation |
+| Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | REQ-GI approved còn reservation; body chọn vị trí là tùy chọn |
 | Tạo thủ công | `POST /wms/task` | Chỉ Picking nguồn GI trực tiếp tương thích cũ |
 | Detail | `GET /wms/task/{id}` | Header và lines |
 | Header/lines riêng | `GET /wms/task/{id}/header`, `GET /wms/task/{id}/lines` | Lazy-load |

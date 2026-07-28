@@ -67,6 +67,17 @@ GET  /wms/task/{taskId}
 POST /wms/task/{taskId}/execute
 ```
 
+Endpoint sinh Picking hỗ trợ hai chế độ trên cùng URL:
+
+```text
+AUTO   : không body -> backend tự chia lượng còn lại theo item_location
+MANUAL : body.lines -> chọn requestLineId + vị trí + lô + số lượng
+```
+
+Một dòng REQ-GI có thể tạo nhiều `wms_task_line` theo A/B/C. Các dòng task cùng
+trỏ về một request line nhưng giữ riêng vị trí/lô/số lượng để Mobile quét. Backend
+tự tìm allocation và bucket tồn chính thức; client không được truyền các khóa đó.
+
 Task line mẫu:
 
 ```json
@@ -78,8 +89,10 @@ Task line mẫu:
   "inventoryStockId": 50101,
   "inventoryLocationId": 30101,
   "inventoryLocationCode": "A",
+  "inventoryLocationName": "Vị trí tồn chính thức A",
   "fromLocationId": 30202,
   "fromLocationCode": "B",
+  "fromLocationName": "Kệ B - ô 02",
   "lotId": 40101,
   "lotCode": "LOT-01",
   "quantity": 20,
@@ -87,6 +100,11 @@ Task line mẫu:
   "availableToIssue": 15
 }
 ```
+
+API `available-picking/{requestId}/lines` còn trả `locationOptions` từ
+`item_location`, gồm `fromLocationId/code/name`, lot, `physicalAvailable` và
+`suggestedQuantity`. Dòng REQ-GI có thể mang location tồn chính thức A
+nhưng các lựa chọn vật lý lại là B/C/D.
 
 GI cuối luồng:
 
