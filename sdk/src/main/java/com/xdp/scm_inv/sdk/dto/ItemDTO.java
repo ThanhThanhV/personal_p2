@@ -144,6 +144,9 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(name = "vendorId", description = "ID nha cung cap")
     Long vendorId;
 
+    @Schema(name = "vendorItemCode", description = "Mã hàng NCC quản lý")
+    String vendorItemCode;
+
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
@@ -174,7 +177,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    String pricingMethod, BigDecimal standardCost,
                    Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
                    Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
-                   Long vendorId, Long orgId,
+                   Long vendorId, String vendorItemCode, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -201,6 +204,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.cogsAccount = cogsAccount;
         this.revenueAccount = revenueAccount;
         this.vendorId = vendorId;
+        this.vendorItemCode = vendorItemCode;
         this.orgId = orgId;
 
         // Info Audit
@@ -215,7 +219,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount,
                    String cogsAccount, Double grossWeight, String weightUnit, String size, Double netWeight,
                    String oldMaterialNumber,
-                   Long vendorId, Long orgId,
+                   Long vendorId, String vendorItemCode, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -248,6 +252,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.netWeight = netWeight;
         this.oldMaterialNumber = oldMaterialNumber;
         this.vendorId = vendorId;
+        this.vendorItemCode = vendorItemCode;
         this.orgId = orgId;
 
         // Info Audit
