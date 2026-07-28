@@ -35,7 +35,7 @@ class LogSyncDataServiceTest {
 
     @Test
     void saveLogPhaiFlushNgayTrongTransactionDocLap() throws Exception {
-        LogSyncData log = LogSyncData.builder().id(1L).build();
+        LogSyncData log = LogSyncData.builder().id(1L).isNew(false).build();
 
         service.saveLog(log);
 
@@ -47,6 +47,20 @@ class LogSyncDataServiceTest {
 
         assertThat(transactional).isNotNull();
         assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    @Test
+    void saveLogMoiCoSnowflakeIdVaVersionNullPhaiPersistThayViMerge() {
+        LogSyncData log = LogSyncData.builder()
+                .id(1L)
+                .isNew(true)
+                .build();
+
+        assertThat(log.getVersion()).isNull();
+        service.saveLog(log);
+
+        verify(entityManager).persist(log);
+        verify(entityManager).flush();
     }
 
     @Test
@@ -83,7 +97,7 @@ class LogSyncDataServiceTest {
         ArgumentCaptor<LogSyncData> logCaptor = ArgumentCaptor.forClass(
                 LogSyncData.class
         );
-        verify(entityManager).merge(logCaptor.capture());
+        verify(entityManager).persist(logCaptor.capture());
         verify(entityManager).flush();
 
         LogSyncData errorLog = logCaptor.getValue();

@@ -19,6 +19,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Set;
 
 @Service
@@ -66,6 +67,10 @@ public class ItemLocationService {
             Pageable pageable
     ) {
         ItemLocationHistorySearch search = input != null ? input : new ItemLocationHistorySearch();
+        Instant transDateFrom = search.getTransDateFrom();
+        Instant transDateTo = search.getTransDateTo();
+        Boolean cancelled = search.getCancelled();
+
         return itemLocationHistoryRepo.searchView(
                 context.getCompanyId(), text(search.getKeyword()),
                 ids(search.getIds()), ids(search.getItemLocationIds()), ids(search.getSiteIds()),
@@ -73,8 +78,11 @@ public class ItemLocationService {
                 ids(search.getLotIds()), ids(search.getInvHeaderIds()), ids(search.getInvTransactionIds()),
                 texts(search.getSiteCodes()), texts(search.getWarehouseCodes()), texts(search.getLocationCodes()),
                 texts(search.getItemCodes()), texts(search.getLotCodes()), texts(search.getTransTypes()),
-                texts(search.getCommands()), texts(search.getActions()), search.getTransDateFrom(), search.getTransDateTo(),
-                search.getCancelled(), statuses(search.getStatuses()), pageable(pageable)
+                texts(search.getCommands()), texts(search.getActions()),
+                transDateFrom != null, transDateFrom != null ? transDateFrom : Instant.EPOCH,
+                transDateTo != null, transDateTo != null ? transDateTo : Instant.EPOCH,
+                cancelled != null, cancelled != null ? cancelled : Boolean.FALSE,
+                statuses(search.getStatuses()), pageable(pageable)
         ).map(ItemLocationHistoryViewDTO::from);
     }
 

@@ -15,6 +15,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 @Entity
@@ -63,6 +64,11 @@ public class Site extends PersistableEntity<Long> {
     @Column(name = "is_location")
     Boolean isLocation = Boolean.FALSE;
 
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
     public static Site of(RequestContext context, SiteDTO dto) {
         return Site.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -72,15 +78,17 @@ public class Site extends PersistableEntity<Long> {
                 .config(dto.getConfig())
                 .description(dto.getDescription())
                 .involves(dto.getInvolves())
-                .permission(dto.getPermission())
-                .lotRequired(dto.getLotRequired())
-                .isLocation(dto.getIsLocation())
+                .permission(Optional.ofNullable(dto.getPermission())
+                        .orElse(ApplicationConstants.Permission.READ_ONLY.name()))
+                .lotRequired(Optional.ofNullable(dto.getLotRequired()).orElse(Boolean.FALSE))
+                .isLocation(Optional.ofNullable(dto.getIsLocation()).orElse(Boolean.FALSE))
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
+                .isNew(true)
                 .build();
     }
 
@@ -102,6 +110,7 @@ public class Site extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
+                .isNew(true)
                 .build();
     }
 
@@ -119,18 +128,35 @@ public class Site extends PersistableEntity<Long> {
         this.setStatus(Optional.ofNullable(dto.getStatus()).orElse(Constants.ENTITY_INACTIVE));
     }
 
-    public void updateSyncMD(RequestContext context, SiteDTO dto) {
-        this.setAddress(Optional.ofNullable(dto.getAddress()).orElse(address));
-        this.setConfig(Optional.ofNullable(dto.getConfig()).orElse(config));
-        this.setInvolves(Optional.ofNullable(dto.getInvolves()).orElse(involves));
-        this.setPermission(Optional.ofNullable(dto.getPermission()).orElse(permission));
-        this.setLotRequired(Optional.ofNullable(dto.getLotRequired()).orElse(lotRequired));
-        this.setIsLocation(Optional.ofNullable(dto.getIsLocation()).orElse(isLocation));
-        this.setName(dto.getName());
-        this.setDescription(dto.getDescription());
+    public boolean updateSyncMD(RequestContext context, SiteDTO dto) {
+        String nextAddress = Optional.ofNullable(dto.getAddress()).orElse(address);
+        Map<String, Object> nextConfig = Optional.ofNullable(dto.getConfig()).orElse(config);
+        Map<String, List<String>> nextInvolves = Optional.ofNullable(dto.getInvolves()).orElse(involves);
+        String nextPermission = Optional.ofNullable(dto.getPermission()).orElse(permission);
+        String nextName = Optional.ofNullable(dto.getName()).orElse(name);
+        String nextDescription = Optional.ofNullable(dto.getDescription()).orElse(description);
+        Integer nextStatus = Optional.ofNullable(dto.getStatus()).orElse(getStatus());
+
+        if (Objects.equals(address, nextAddress)
+                && Objects.equals(config, nextConfig)
+                && Objects.equals(involves, nextInvolves)
+                && Objects.equals(permission, nextPermission)
+                && Objects.equals(name, nextName)
+                && Objects.equals(description, nextDescription)
+                && Objects.equals(getStatus(), nextStatus)) {
+            return false;
+        }
+
+        this.setAddress(nextAddress);
+        this.setConfig(nextConfig);
+        this.setInvolves(nextInvolves);
+        this.setPermission(nextPermission);
+        this.setName(nextName);
+        this.setDescription(nextDescription);
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
-        this.setStatus(Optional.ofNullable(dto.getStatus()).orElse(Constants.ENTITY_INACTIVE));
+        this.setStatus(nextStatus);
+        return true;
     }
 
     public void changeStatus(RequestContext context, Integer status) {

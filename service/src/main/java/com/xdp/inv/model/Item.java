@@ -113,6 +113,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     Long vendorId;
 
+    String vendorItemCode;
+
     Long orgId;
 
     @Column(
@@ -229,6 +231,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setNetWeight(request.getNetWeight());
         this.setOldMaterialNumber(request.getOldMaterialNumber());
         this.setVendorId(request.getVendorId());
+        this.setVendorItemCode(request.getVendorItemCode());
         this.setOrgId(request.getOrgId());
         this.setSupplierSerialRequired(request.getSupplierSerialRequired());
         // Info Audit
@@ -278,6 +281,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .netWeight(getNetWeight())
                 .oldMaterialNumber(getOldMaterialNumber())
                 .vendorId(getVendorId())
+                .vendorItemCode(getVendorItemCode())
                 .orgId(getOrgId())
                 .supplierSerialRequired(getSupplierSerialRequired())
                 // Info Audit
@@ -305,6 +309,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Override
     public String getCouchId() {
         return id != null ? String.valueOf(id) : null;
+    }
+
+    public Boolean getSupplierSerialRequired() {
+        return this.supplierSerialRequired != null ? supplierSerialRequired : false;
     }
 
 }
