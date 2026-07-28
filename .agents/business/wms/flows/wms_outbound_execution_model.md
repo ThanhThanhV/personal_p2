@@ -1,6 +1,7 @@
 # Luồng thực thi WMS Outbound chuẩn
 
-> Luồng chuẩn từ 2026-07-27: `REQ-GI → giữ tồn chính thức → PICKING → GI → ghi sổ`.
+> Luồng đầy đủ từ 2026-07-27: `REQ-GI → giữ tồn chính thức → PICKING → GI → ghi sổ`.
+> Nếu tắt Warehouse Logistics: `REQ-GI → giữ tồn chính thức → GI → ghi sổ`.
 
 ## 1. Hai lớp tồn
 
@@ -28,6 +29,10 @@ chỉ có bucket cấp kho, reservation phải giữ bucket cấp kho. Picking s
 mới phân bổ A/B/C từ `item_location`.
 
 ## 2. Trình tự chuẩn
+
+Điều kiện bắt buộc: `enableAllocation=true`. Hệ thống từ chối gửi duyệt
+`REQ-GI`/`REQ-TRN` nếu không bật lớp này, tránh tạo yêu cầu outbound không có
+reservation tương ứng.
 
 ```mermaid
 sequenceDiagram
@@ -161,7 +166,10 @@ Không dùng `PESSIMISTIC_WRITE`.
 ## 6. GI không có REQ-GI
 
 - GI trực tiếp `LOCAL_WMS` giữ nhánh tương thích `GI → PICKING → post`, vì không có yêu cầu đứng trước.
-- GI từ REQ-GI bắt buộc dùng `REQ-GI → PICKING → GI`.
+- GI từ REQ-GI dùng `REQ-GI → PICKING → GI` khi bật Warehouse Logistics.
+- Khi tắt Warehouse Logistics, GI claim trực tiếp phần `remaining_quantity` của
+  allocation REQ-GI; vẫn tạo allocation GI con và `wms_request_fulfillment`,
+  nhưng không tạo `wms_picking_execution`/`wms_picking_issue_link`.
 - `/wms/task/generate-picking/{giCode}` và `/wms/task/available-picking/**` đã được rào code (commented out / không còn trong controller).
 - PO/SO/POS mặc định `DIRECT` để không phá luồng tích hợp cũ.
 - Nguồn ngoài muốn kho nội bộ thực thi truyền `data.wmsExecutionMode=LOCAL_WMS`.

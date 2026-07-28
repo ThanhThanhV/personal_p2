@@ -1097,7 +1097,11 @@ public class InvHeaderService {
         // Xu ly Giu so luong Ton kho, Cap nhap gia cho Giao dich GI
         if (Objects.equals(invHeader.getTransaction(), TransactionType.GI.getValue())) {
             if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(invHeader.getRequestSourceType())) {
-                getItemWarehouseAllocationService().claimRequestGI(context, invHeader);
+                getItemWarehouseAllocationService().claimRequestGI(
+                        context,
+                        invHeader,
+                        getWmsGiExecutionPolicyService().requiresLocalPicking(context, invHeader)
+                );
             } else {
                 getItemWarehouseAllocationService().processGI(context, invHeader);
             }

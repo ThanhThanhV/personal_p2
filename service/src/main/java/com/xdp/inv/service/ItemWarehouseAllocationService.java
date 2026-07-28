@@ -247,6 +247,20 @@ public class ItemWarehouseAllocationService {
      */
     @Transactional
     public void claimRequestGI(RequestContext context, InvHeader header) {
+        claimRequestGI(context, header, true);
+    }
+
+    /**
+     * Claim reservation của REQ-GI theo profile WMS đã snapshot trên chứng từ.
+     * Khi Logistics bật, chỉ lượng Picking thực tế mới được claim. Khi Logistics
+     * tắt, GI claim trực tiếp allocation cha của request mà không giữ kho lần hai.
+     */
+    @Transactional
+    public void claimRequestGI(
+            RequestContext context,
+            InvHeader header,
+            boolean requirePicking
+    ) {
         AllocationData data = initContext(context, header);
 
         if (data.transactions().isEmpty()) {
@@ -301,15 +315,16 @@ public class ItemWarehouseAllocationService {
                 ));
 
         List<WmsPickingExecution> pickedExecutions;
-        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
-                .streamAllByCompanyIdAndRequestLineIdInAndStateIn(
+        try (Stream<WmsPickingExecution> stream = requirePicking
+                ? pickingExecutionRepo.streamAllByCompanyIdAndRequestLineIdInAndStateIn(
                         context.getCompanyId(),
                         requestLineIds,
                         Set.of(
                                 ApplicationConstants.WmsFulfillmentState.PICKED.name(),
                                 ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
                         )
-                )) {
+                )
+                : Stream.empty()) {
             pickedExecutions = stream
                     .sorted(Comparator.comparing(WmsPickingExecution::getId))
                     .toList();
@@ -384,6 +399,61 @@ public class ItemWarehouseAllocationService {
 
             if (remainingClaim.compareTo(ApplicationConstants.EPSILON) < 0) {
                 throw new BusinessException(ValidationCode.invalid_request);
+            }
+
+            if (!requirePicking) {
+                for (ItemWarehouseAllocation parent : parentAllocations) {
+                    boolean sameOfficialBucket =
+                            Objects.equals(parent.getItemId(), tran.getItemId())
+                                    && Objects.equals(parent.getSiteId(), tran.getSiteId())
+                                    && Objects.equals(parent.getWarehouseId(), tran.getWarehouseId())
+                                    && Objects.equals(parent.getLocationId(), tran.getLocationId());
+                    if (!sameOfficialBucket) {
+                        continue;
+                    }
+
+                    BigDecimal selected = remainingClaim.min(
+                            MapUtils.safe(parent.getRemainingQuantity())
+                    );
+                    if (selected.compareTo(ApplicationConstants.EPSILON) <= 0) {
+                        continue;
+                    }
+
+                    claimParentAllocation(parent, selected);
+
+                    ItemWarehouseAllocation child = ItemWarehouseAllocation.ofGI(
+                            context,
+                            parent.getItemWarehouseId(),
+                            tran,
+                            selected
+                    );
+                    child.setRefId(parent.getId());
+
+                    parents.add(parent);
+                    children.add(child);
+                    links.add(WmsRequestFulfillment.claimed(
+                            context,
+                            parent.getHeaderId(),
+                            parent.getTransactionId(),
+                            parent,
+                            header,
+                            tran,
+                            child,
+                            selected
+                    ));
+
+                    remainingClaim = remainingClaim.subtract(selected);
+                    if (remainingClaim.compareTo(ApplicationConstants.EPSILON) <= 0) {
+                        break;
+                    }
+                }
+
+                if (remainingClaim.compareTo(ApplicationConstants.EPSILON) > 0) {
+                    throw new BusinessException(
+                            ValidationCode.wms_fulfillment_validate_exceed_remaining
+                    );
+                }
+                continue;
             }
 
             List<PickingClaim> selectedPicks = new ArrayList<>();

@@ -1373,6 +1373,7 @@ public class ApplicationConstants extends Constants {
         wms_task_line_validate_not_blank_ref_id("11321", "wms_task_line.validate.not_blank.ref_id", "wms_task_line.validate.not_blank.ref_id"),
         wms_task_line_validate_not_found_source("11322", "wms_task_line.validate.not_found.source", "wms_task_line.validate.not_found.source"),
         wms_config_validate_not_equals_enable_request_planning("11323", "wms_config.validate.not_equals.enable_request_planning", "wms_config.validate.not_equals.enable_request_planning"),
+        wms_config_validate_not_equals_enable_allocation("11341", "wms_config.validate.not_equals.enable_allocation", "wms_config.validate.not_equals.enable_allocation"),
         wms_task_line_validate_not_equals_ref_header_code("11324", "wms_task_line.validate.not_equals.ref_header_code", "wms_task_line.validate.not_equals.ref_header_code"),
         wms_task_line_validate_not_equals_item_id("11325", "wms_task_line.validate.not_equals.item_id", "wms_task_line.validate.not_equals.item_id"),
         wms_task_line_validate_not_equals_site_id("11326", "wms_task_line.validate.not_equals.site_id", "wms_task_line.validate.not_equals.site_id"),
