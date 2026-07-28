@@ -217,3 +217,8 @@ Kỳ vọng chung:
 7. Kiểm tra log không có lỗi migration/Redis/constraint.
 8. Chạy một GI tích hợp DIRECT và một GI tích hợp LOCAL_WMS để xác nhận policy không làm đổi luồng ngoài ý muốn.
 9. Hủy GI pending đã chuyển staging và đối soát put-back cùng allocation/fulfillment.
+
+### Bổ sung theo cấu hình mới
+
+- OUT-20: REQ-GI giữ 100, tắt Warehouse Logistics, GI claim 40; không sinh Picking, allocation cha còn 60.
+- OUT-21: Tắt Allocation rồi gửi duyệt REQ-GI/REQ-TRN; bị từ chối trước khi reserve.
