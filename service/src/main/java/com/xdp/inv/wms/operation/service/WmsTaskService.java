@@ -6,6 +6,7 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.inv.wms.operation.dto.*;
@@ -358,7 +359,24 @@ public class WmsTaskService {
     }
 
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+        Long rootId = Optional.ofNullable(request)
+                .map(WorkflowRequest::getRootId)
+                .orElse(0L);
+        getLogSyncDataService().logProcessVoid(
+                context,
+                String.valueOf(rootId),
+                "WmsTaskService.finishRequest() ---> Status: " + status,
+                "WMS_TASK",
+                () -> finishRequestLogged(context, status, rootId),
+                true
+        );
+    }
+
+    private void finishRequestLogged(
+            RequestContext context,
+            Integer status,
+            Long rootId
+    ) {
         List<String> lockKeys = buildTaskAndSourceLockKeys(context, rootId);
         redisLockService.executeMultiLock(lockKeys,
                 () -> transactionTemplate.execute(transactionStatus -> {
@@ -377,6 +395,10 @@ public class WmsTaskService {
                     }
                     return null;
                 }), 0, 0);
+    }
+
+    private LogSyncDataService getLogSyncDataService() {
+        return StaticContextAccessor.getBean(LogSyncDataService.class);
     }
 
     public WmsTask approveTask(RequestContext context, Long id) {

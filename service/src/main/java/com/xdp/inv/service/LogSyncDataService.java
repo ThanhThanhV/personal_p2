@@ -143,7 +143,8 @@ public class LogSyncDataService {
                 logSyncData.setState(LogSyncDataStatus.SUCCESS.name());
             }
 
-            saveLog(logSyncData);
+            // Đi qua Spring proxy để REQUIRES_NEW thực sự được áp dụng.
+            getLogSyncDataService().saveLog(logSyncData);
         }
 
         return new LogSyncDataRecord<>(result, logSyncData);
