@@ -371,31 +371,6 @@ public class WmsTaskController {
         }
     }
 
-    @PostMapping("/available-picking/search")
-    @Deprecated(since = "2026.07", forRemoval = false)
-    @Operation(
-            summary = "[Deprecated] Search direct GI available for Picking",
-            description = "Chỉ dành cho luồng GI trực tiếp cũ. Luồng chuẩn dùng POST /wms/request/picking-sources/search.",
-            deprecated = true
-    )
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> searchAvailablePickingSources(
-            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestBody(required = false) WmsTaskSearch search,
-            Pageable pageable
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(wmsTaskService.searchAvailablePickingSources(
-                    RequestContext.of(cid, uid),
-                    search != null ? search : new WmsTaskSearch(),
-                    pageable
-            ));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
     @PostMapping("/reconcile-transfer/{trnCode}")
     @Operation(
             summary = "Retry đồng bộ TRANSFER task với posting TRN",
@@ -417,27 +392,6 @@ public class WmsTaskController {
                             trnCode
                     )
             );
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @GetMapping("/available-picking/{headerId}/lines")
-    @Deprecated(since = "2026.07", forRemoval = false)
-    @Operation(
-            summary = "[Deprecated] Get direct GI lines available for Picking",
-            description = "Luồng chuẩn dùng GET /wms/request/picking-sources/{requestId}/lines.",
-            deprecated = true
-    )
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getAvailablePickingSourceLines(
-            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @PathVariable("headerId") Long headerId
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(wmsTaskService.getAvailablePickingSourceLines(
-                    RequestContext.of(cid, uid), headerId));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

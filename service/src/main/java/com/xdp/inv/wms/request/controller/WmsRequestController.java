@@ -1,18 +1,8 @@
 package com.xdp.inv.wms.request.controller;
 
 import com.xdp.inv.utils.ApplicationPermission;
-import com.xdp.inv.wms.request.dto.WmsRequest;
-import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
-import com.xdp.inv.wms.request.dto.WmsRequestSearch;
-import com.xdp.inv.wms.request.dto.WmsOutboundAmendmentRequest;
-import com.xdp.inv.wms.request.dto.WmsOutboundCloseRequest;
-import com.xdp.inv.wms.request.dto.WmsOutboundDecisionRequest;
-import com.xdp.inv.wms.request.dto.WmsOutboundVarianceRequest;
-import com.xdp.inv.wms.request.service.WmsOutboundAmendmentService;
-import com.xdp.inv.wms.request.service.WmsOutboundLifecycleService;
-import com.xdp.inv.wms.request.service.WmsOutboundVarianceService;
-import com.xdp.inv.wms.request.service.WmsRequestService;
-import com.xdp.inv.wms.request.service.WmsRequestTransitionService;
+import com.xdp.inv.wms.request.dto.*;
+import com.xdp.inv.wms.request.service.*;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
@@ -214,65 +204,13 @@ public class WmsRequestController {
         }
     }
 
-    @PostMapping("/available-outbound/search")
-    @Deprecated(since = "2026.07", forRemoval = false)
-    @Operation(
-            summary = "[Deprecated] Search REQ-GI available for GI",
-            description = "Dùng POST /wms/request/goods-issue-sources/search thay thế.",
-            deprecated = true
-    )
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> searchAvailableOutbound(
-            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestBody(required = false) WmsRequestSearch search,
-            Pageable pageable
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(
-                    wmsRequestService.searchAvailableOutboundRequests(
-                            RequestContext.of(cid, uid),
-                            search != null ? search : new WmsRequestSearch(),
-                            pageable
-                    )
-            );
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @GetMapping("/available-outbound/{id}/lines")
-    @Deprecated(since = "2026.07", forRemoval = false)
-    @Operation(
-            summary = "[Deprecated] Get REQ-GI lines available for GI",
-            description = "Dùng GET /wms/request/goods-issue-sources/{id}/lines thay thế.",
-            deprecated = true
-    )
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getAvailableOutboundLines(
-            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @PathVariable("id") Long id
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(
-                    wmsRequestService.getAvailableOutboundLines(
-                            RequestContext.of(cid, uid),
-                            id
-                    )
-            );
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @PostMapping("/picking-sources/search")
+    @PostMapping("/available-picking/search")
     @Operation(
             summary = "Tìm REQ-GI còn số lượng để lập Picking",
             description = "Trả requestedQuantity, plannedQuantity, pickedQuantity và remainingToPlan."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> searchPickingSources(
+    public ResponseEntity<?> searchAvailablePicking(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestBody(required = false) WmsRequestSearch search,
@@ -291,13 +229,13 @@ public class WmsRequestController {
         }
     }
 
-    @GetMapping("/picking-sources/{id}/lines")
+    @GetMapping("/available-picking/{id}/lines")
     @Operation(
             summary = "Lấy dòng REQ-GI còn số lượng để lập Picking",
             description = "availableQuantity bằng remainingToPlan; backend đã trừ lượng của các Picking task còn hiệu lực."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getPickingSourceLines(
+    public ResponseEntity<?> getAvailablePickingLines(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @PathVariable("id") Long id

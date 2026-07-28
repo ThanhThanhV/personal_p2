@@ -60,8 +60,8 @@ POST /wms/request/finish-request?status=1
 Picking:
 
 ```http
-POST /wms/request/picking-sources/search
-GET  /wms/request/picking-sources/{requestId}/lines
+POST /wms/request/available-picking/search
+GET  /wms/request/available-picking/{requestId}/lines
 POST /wms/task/generate-picking/request/{requestCode}
 GET  /wms/task/{taskId}
 POST /wms/task/{taskId}/execute

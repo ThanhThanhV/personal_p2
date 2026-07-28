@@ -125,7 +125,7 @@ Với REQ-GI, Picking tồn tại trước GI. GI là chứng từ cuối: dùng
 
 API tham chiếu chuẩn:
 
-- Picking chọn nguồn bằng `POST /wms/request/picking-sources/search` và `GET /wms/request/picking-sources/{id}/lines`.
+- Picking chọn nguồn bằng `POST /wms/request/available-picking/search` và `GET /wms/request/available-picking/{id}/lines`.
 - GI chọn phần đã lấy bằng `POST /wms/request/goods-issue-sources/search` và `GET /wms/request/goods-issue-sources/{id}/lines`.
 - `plannedQuantity`, `pickedQuantity`, `claimedQuantity`, `issuedQuantity`, `remainingToPlan` và `remainingToClaim` do backend tính từ allocation/fulfillment; client không tự trừ.
 - Master-data code được join trực tiếp trong query tham chiếu. Việc tạo task và gửi duyệt GI vẫn khóa, đọc lại và kiểm tra remaining để chống kéo vượt.

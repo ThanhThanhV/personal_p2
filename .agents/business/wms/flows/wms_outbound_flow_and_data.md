@@ -7,8 +7,8 @@
 API tham chiếu chuẩn hiện tại:
 
 ```http
-POST /wms/request/picking-sources/search
-GET  /wms/request/picking-sources/{requestId}/lines
+POST /wms/request/available-picking/search
+GET  /wms/request/available-picking/{requestId}/lines
 POST /wms/task/generate-picking/request/{requestCode}
 
 POST /wms/request/goods-issue-sources/search

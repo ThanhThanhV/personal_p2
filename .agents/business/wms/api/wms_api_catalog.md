@@ -497,8 +497,8 @@ dùng `finish-request?status=1|3` và truyền ID trong `WorkflowRequest.rootId`
 |---|---|---|---|
 | POST | `/wms/request/available-inbound/search` | `WmsRequestSearch` → page header ref | GR chọn REQ-GR còn nhận |
 | GET | `/wms/request/available-inbound/{id}/lines` | Không → line ref còn nhận | GR chọn dòng còn nhận |
-| POST | `/wms/request/picking-sources/search` | `WmsRequestSearch` → page header ref | Picking chọn REQ-GI còn `remainingToPlan` |
-| GET | `/wms/request/picking-sources/{id}/lines` | Không → line ref | Picking chọn dòng; có planned/picked/remainingToPlan |
+| POST | `/wms/request/available-picking/search` | `WmsRequestSearch` → page header ref | Picking chọn REQ-GI còn `remainingToPlan` |
+| GET | `/wms/request/available-picking/{id}/lines` | Không → line ref | Picking chọn dòng; có planned/picked/remainingToPlan |
 | POST | `/wms/request/goods-issue-sources/search` | `WmsRequestSearch` → page header ref | GI chọn REQ-GI đã Picking còn `remainingToClaim` |
 | GET | `/wms/request/goods-issue-sources/{id}/lines` | Không → line ref | GI chọn dòng; có planned/picked/claimed/issued |
 | POST | `/wms/request/available-outbound/search` | Deprecated alias | Dùng `/goods-issue-sources/search` |
