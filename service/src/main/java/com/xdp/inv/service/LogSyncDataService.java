@@ -34,19 +34,25 @@ public class LogSyncDataService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveLog(LogSyncData log) {
-        // Flush ngay trong transaction độc lập. Vì vậy log ERROR không bị mất
-        // khi transaction nghiệp vụ bên ngoài rollback sau khi ném lại lỗi.
-        // Transaction độc lập phải nhận cả log mới có Snowflake ID và log detached.
-        // merge tránh lỗi "detached entity passed to persist" khi transaction ngoài bị suspend.
-        entityManager.merge(log);
+        save(log);
         entityManager.flush();
     }
 
     @Async
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveLogAsync(LogSyncData log) {
-        entityManager.merge(log);
+        save(log);
         entityManager.flush();
+    }
+
+    private void save(LogSyncData log) {
+        // LogSyncData.of() cấp sẵn Snowflake ID nhưng để JPA tự khởi tạo version.
+        // Persist log mới; chỉ merge log đã tồn tại hoặc detached.
+        if (log.isNew()) {
+            entityManager.persist(log);
+        } else {
+            entityManager.merge(log);
+        }
     }
 
     public void logProcess(RequestContext context,

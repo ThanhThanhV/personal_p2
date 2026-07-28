@@ -86,6 +86,10 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             // Bind Header
             bindInfoHeader(context, fillHeader, header, response);
 
+            // Bind Header Site
+            String firstSiteCode = ObjectUtils.isNotEmpty(getTransactions(header)) ? getTransactions(header).get(0).getSiteCode() : null;
+            bindInfoBusinessSite(fillHeader, firstSiteCode, response);
+
             // Bind Business Header
             bindInfoBusinessHeader(context, fillHeader, header, response);
 
@@ -392,9 +396,18 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
     protected void bindInfoBusinessSite(Map<String, Object> data, String siteCode, ExportResponse<H> response) {
         // Lay du lieu Site
         SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), siteCode, SiteDTO::new);
-        data.put("siteCode", siteDTO != null ? siteDTO.getCode() : null);
-        data.put("siteName", siteDTO != null ? siteDTO.getName() : null);
-        data.put("siteAddress", siteDTO != null ? siteDTO.getAddress() : null);
+        String code = siteDTO != null && ObjectUtils.isNotEmpty(siteDTO.getCode()) ? siteDTO.getCode() : siteCode;
+        String name = siteDTO != null ? siteDTO.getName() : null;
+
+        String displaySiteName = ObjectUtils.isNotEmpty(code) && ObjectUtils.isNotEmpty(name)
+                ? String.format("%s - %s", code, name)
+                : (ObjectUtils.isNotEmpty(name) ? name : (ObjectUtils.isNotEmpty(code) ? code : StringUtils.EMPTY));
+
+        data.put("siteCode", Optional.ofNullable(code).orElse(StringUtils.EMPTY));
+        data.put("siteName", displaySiteName);
+        if (siteDTO != null && ObjectUtils.isNotEmpty(siteDTO.getAddress())) {
+            data.put("siteAddress", siteDTO.getAddress());
+        }
     }
 
     protected void bindInfoBusinessTransDate(Map<String, Object> data, Instant transDate, ExportResponse<H> response) {
