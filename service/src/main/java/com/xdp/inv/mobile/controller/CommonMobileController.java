@@ -1,5 +1,6 @@
 package com.xdp.inv.mobile.controller;
 
+import com.xdp.inv.mobile.service.CommonMobileService;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.service.SiteService;
@@ -35,6 +36,7 @@ public class CommonMobileController {
     final SiteService siteService;
     final LotService lotService;
     final ItemService itemService;
+    final CommonMobileService commonMobileService;
 
     @GetMapping("/warehouse/all/warehouse")
     @Operation(summary = "Get warehouses by type")
@@ -106,6 +108,22 @@ public class CommonMobileController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/scan")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> scanQR(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Filter") @RequestBody String code,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(commonMobileService.scanQR(RequestContext.of(cid, uid), code, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
