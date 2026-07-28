@@ -1,6 +1,8 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.model.ItemWarehouseAllocation;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
@@ -28,10 +30,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.Set;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.eq;
 
 @ExtendWith(MockitoExtension.class)
 class ItemWarehouseAllocationServicePickingTest {
@@ -55,6 +62,90 @@ class ItemWarehouseAllocationServicePickingTest {
 
     @InjectMocks
     ItemWarehouseAllocationService service;
+
+    @Test
+    void claimsRequestAllocationDirectlyWhenPickingIsNotRequired() {
+        RequestContext context = RequestContext.of(1L, "tester");
+        InvHeader giHeader = InvHeader.builder().id(100L).build();
+        InvTransaction transaction = InvTransaction.builder()
+                .id(101L)
+                .invHeaderId(100L)
+                .refId(11L)
+                .itemId(10L)
+                .siteId(20L)
+                .warehouseId(30L)
+                .locationId(40L)
+                .quantity(new BigDecimal("4"))
+                .unit("EA")
+                .build();
+        WmsRequestLine requestLine = WmsRequestLine.builder()
+                .id(11L)
+                .headerId(12L)
+                .itemId(10L)
+                .siteId(20L)
+                .warehouseId(30L)
+                .locationId(40L)
+                .build();
+        WmsRequestHeader requestHeader = WmsRequestHeader.builder()
+                .id(12L)
+                .type(ApplicationConstants.WmsRequestType.REQ_GI.getCode())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .state(ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode())
+                .build();
+        ItemWarehouseAllocation parent = ItemWarehouseAllocation.builder()
+                .id(13L)
+                .headerId(12L)
+                .transactionId(11L)
+                .itemWarehouseId(14L)
+                .itemId(10L)
+                .siteId(20L)
+                .warehouseId(30L)
+                .locationId(40L)
+                .reservedQuantity(new BigDecimal("10"))
+                .executedQuantity(BigDecimal.ZERO)
+                .remainingQuantity(new BigDecimal("10"))
+                .state(ApplicationConstants.AllocationState.HOLD.name())
+                .build();
+
+        when(configService.isCompany(context)).thenReturn(true);
+        when(invTransactionRepo.findByCompanyIdAndInvHeaderId(1L, 100L))
+                .thenReturn(Stream.of(transaction));
+        when(itemClient.getMapByIds(context, Set.of(10L))).thenReturn(Map.of());
+        when(itemWarehouseService.getItemWarehouseByIdsMap(
+                1L, Set.of(10L), Set.of(30L), Set.of(20L)
+        )).thenReturn(Map.of());
+        when(itemSiteService.loadItemSiteMapByIds(
+                1L, Set.of(10L), Set.of(20L), true
+        )).thenReturn(Map.of());
+        when(lotTransactionRepo.findByCompanyIdAndInvTransactionIdIn(1L, Set.of(101L)))
+                .thenReturn(Stream.empty());
+        when(lotService.getLotMasterDTOByIds(context, Set.of())).thenReturn(Map.of());
+        when(lotService.getLotMasterDTOGroupByIds(
+                context, Set.of(10L), Set.of(20L), Set.of(30L)
+        )).thenReturn(Map.of());
+        when(requestLineRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(11L)))
+                .thenReturn(Stream.of(requestLine));
+        when(requestHeaderRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(12L)))
+                .thenReturn(Stream.of(requestHeader));
+        when(itemWarehouseAllocationRepo.findData(
+                eq(1L), eq(Set.of(-1L)), eq(Set.of(11L)),
+                eq(ApplicationConstants.AllocationType.REQ_GI.getValue()), anySet()
+        )).thenReturn(Stream.of(parent));
+        when(fulfillmentRepo.streamAllByCompanyIdAndInvHeaderId(1L, 100L))
+                .thenReturn(Stream.empty());
+
+        service.claimRequestGI(context, giHeader, false);
+
+        assertEquals(new BigDecimal("4"), parent.getExecutedQuantity());
+        assertEquals(new BigDecimal("6"), parent.getRemainingQuantity());
+        verify(pickingExecutionRepo, never())
+                .streamAllByCompanyIdAndRequestLineIdInAndStateIn(
+                        eq(1L), eq(Set.of(11L)), anySet()
+                );
+        verify(fulfillmentRepo).saveAll(org.mockito.ArgumentMatchers.argThat(
+                values -> values.iterator().hasNext()
+        ));
+    }
 
     @Test
     void recomputesPartialIssueFromAllActiveLinksAndIgnoresCancelledLinks() {

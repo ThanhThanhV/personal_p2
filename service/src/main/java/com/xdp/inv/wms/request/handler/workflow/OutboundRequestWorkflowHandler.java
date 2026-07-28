@@ -2,7 +2,9 @@ package com.xdp.inv.wms.request.handler.workflow;
 
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.service.WmsRequestAllocationService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Component;
 public class OutboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHandler {
 
     private final WmsRequestAllocationService allocationService;
+    private final WmsConfigService wmsConfigService;
 
     @Override
     public boolean supports(WmsRequestHeader header) {
@@ -24,6 +27,11 @@ public class OutboundRequestWorkflowHandler extends AbstractWmsRequestWorkflowHa
 
     @Override
     public void onStartRequest(RequestContext context, WmsRequestHeader header) {
+        if (!wmsConfigService.getWmsConfig(context).isEnableAllocation()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_allocation
+            );
+        }
         allocationService.reserve(context, header);
     }
 

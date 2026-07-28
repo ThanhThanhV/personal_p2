@@ -4,8 +4,10 @@ import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.service.WmsTransferRequestExecutionService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
 class TransferRequestWorkflowHandlerTest {
@@ -30,6 +33,9 @@ class TransferRequestWorkflowHandlerTest {
     @Mock
     private WmsTransferRequestExecutionService transferExecutionService;
 
+    @Mock
+    private WmsConfigService wmsConfigService;
+
     private TransferRequestWorkflowHandler handler;
     private RequestContext context;
 
@@ -37,9 +43,13 @@ class TransferRequestWorkflowHandlerTest {
     void setUp() {
         handler = new TransferRequestWorkflowHandler(
                 requestLineRepo,
-                transferExecutionService
+                transferExecutionService,
+                wmsConfigService
         );
         context = RequestContext.of(1L, "tester");
+        lenient().when(wmsConfigService.getWmsConfig(context)).thenReturn(
+                TenantWmsConfig.builder().enableAllocation(true).build()
+        );
     }
 
     @Test
@@ -60,6 +70,18 @@ class TransferRequestWorkflowHandlerTest {
                 .thenReturn(List.of(invalid));
 
         assertThrows(BusinessException.class, () -> handler.onStartRequest(context, header));
+    }
+
+    @Test
+    void startRejectsWhenAllocationIsDisabled() {
+        when(wmsConfigService.getWmsConfig(context)).thenReturn(
+                TenantWmsConfig.builder().enableAllocation(false).build()
+        );
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.onStartRequest(context, header(ApplicationConstants.STATUS_NEW))
+        );
     }
 
     @Test

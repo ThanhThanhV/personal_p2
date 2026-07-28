@@ -139,7 +139,7 @@ phân loại theo nguồn:
 
 | Nguồn GI | Mode mặc định | Cách xử lý |
 |---|---|---|
-| GI tham chiếu `REQ-GI` (`requestSourceType=WMS_REQUEST`) | `LOCAL_WMS` | Phải hoàn tất PICKING trước khi ghi sổ |
+| GI tham chiếu `REQ-GI` (`requestSourceType=WMS_REQUEST`) | Theo cấu hình | Nếu bật Logistics thì claim lượng PICKING đã hoàn tất; nếu tắt Logistics thì claim trực tiếp reservation của REQ-GI |
 | GI trực tiếp do `scm-inv-service` tạo | `LOCAL_WMS` | Phải PICKING nếu Layer 2 được bật |
 | GI từ PO/SO/POS hoặc ứng dụng ngoài | `DIRECT` | Giữ luồng tích hợp cũ, không tự chặn bởi PICKING |
 | `refType=DOCUMENT-CANCEL` | `REVERSAL` | Đảo chứng từ theo Inventory Core, không sinh PICKING |
@@ -271,6 +271,12 @@ Payload chuẩn:
 | `allowPartialIssue` | Cho phép đề nghị xuất thiếu |
 | `allowPartialRequestClose` | Cho phép đóng phần yêu cầu còn lại |
 | `overIssuePolicy` | Cấm xuất vượt hoặc bắt buộc variance được duyệt |
+
+`REQ-GI` và `REQ-TRN` chỉ được gửi duyệt khi `enableAllocation=true`, vì cả hai
+luồng đều phải giữ tồn nguồn trước khi thực thi. Khi bật Request Planning và
+Allocation nhưng tắt Warehouse Logistics, GI tham chiếu REQ-GI vẫn hợp lệ:
+backend claim trực tiếp allocation cha và không tạo/đòi hỏi PICKING. Khi bật cả
+Warehouse Logistics, GI chỉ claim phần Picking đã hoàn tất nhưng chưa xuất.
 
 Không chỉ bật một cờ rồi giả định toàn bộ WMS hoạt động. Cần cấu hình đúng cả ba lớp theo nghiệp vụ doanh nghiệp và chạy checklist triển khai.
 
