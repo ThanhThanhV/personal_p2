@@ -30,20 +30,31 @@ public class GrHandler extends AbstractHandler<Map<String, Object>> {
     @Override
     public Object process(EventRequest<Map<String, Object>> record) {
         if (ObjectUtils.isEmpty(record)) {
+            log.warn("---> [KAFKA][GR] GrHandler.process() ---> record is EMPTY, skip");
             return null;
         }
         Long cid = record.getCompanyId();
+
+        // ══════════════════════════════════════════════════
+        // [B1] NHẬN KAFKA MESSAGE TỪ PO SERVICE
+        // ══════════════════════════════════════════════════
+        log.info("---> [KAFKA][GR] B1 | companyId={} eventType={}",
+                cid, record.getEvent());
+
         try {
             setTenant(cid);
             Map<String, Object> payload = record.getPayload();
             if (ObjectUtils.isNotEmpty(payload)) {
+                // Log header info từ payload để biết GR_PO hay GI_RET
                 log.info("---> GrHandler.process() ---> Processing...");
                 return getSyncTransactionService().processSync(record);
+            } else {
+                log.warn("---> [KAFKA][GR] B1 | payload is EMPTY, skip");
             }
         } catch (TenantNotFoundException e) {
-            log.error("---> Tenant not found: {}", e.getMessage(), e);
+            log.error("---> [KAFKA][GR] B1 | Tenant not found cid={} error={}", cid, e.getMessage(), e);
         } catch (Exception e) {
-            log.error("---> Message Error: {}", e.getMessage(), e);
+            log.error("---> [KAFKA][GR] B1 | ERROR cid={} error={}", cid, e.getMessage(), e);
         }
         return null;
     }
