@@ -98,7 +98,7 @@ public class WmsTaskController {
         }
     }
 
-    @PostMapping("/generate-picking/{giCode}")
+    /*@PostMapping("/generate-picking/{giCode}")
     @Deprecated(since = "2026.07", forRemoval = false)
     @Operation(
             summary = "[Deprecated] Generate Picking from a direct GI",
@@ -117,7 +117,7 @@ public class WmsTaskController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
-    }
+    }*/
 
     @PostMapping("/generate-picking/request/{requestCode}")
     @Operation(

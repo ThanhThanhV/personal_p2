@@ -590,8 +590,8 @@ Close partial:
 | GET | `/wms/task/{id}/lines` | Chỉ lines | Không |
 | POST | `/wms/task/available-put-away/search` | GR còn có thể cất | `WmsTaskSearch` |
 | GET | `/wms/task/available-put-away/{headerId}/lines` | Dòng GR còn có thể cất | Không |
-| POST | `/wms/task/available-picking/search` | Deprecated; nguồn GI trực tiếp cũ | `WmsTaskSearch` |
-| GET | `/wms/task/available-picking/{headerId}/lines` | Deprecated; dòng GI trực tiếp cũ | Không |
+| POST | `/wms/task/available-picking/search` | nguồn GI trực tiếp cũ | `WmsTaskSearch` |
+| GET | `/wms/task/available-picking/{headerId}/lines` | dòng GI trực tiếp cũ | Không |
 
 ### 5.1. Tạo task — `POST /wms/task`
 

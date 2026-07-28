@@ -2216,7 +2216,7 @@ public class WmsTaskService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    /*@Transactional(readOnly = true)
     public Page<WmsPickingSourceHeaderDTO> searchAvailablePickingSources(
             RequestContext context,
             WmsTaskSearch search,
@@ -2259,9 +2259,9 @@ public class WmsTaskService {
                 .filter(dto -> dto.getRemainingToPlan().compareTo(ApplicationConstants.EPSILON) > 0)
                 .toList();
         return new PageImpl<>(content, pageable, content.size());
-    }
+    }*/
 
-    @Transactional(readOnly = true)
+    /*@Transactional(readOnly = true)
     public List<WmsPickingSourceLineDTO> getAvailablePickingSourceLines(
             RequestContext context,
             Long headerId
@@ -2287,7 +2287,7 @@ public class WmsTaskService {
                 ))
                 .filter(line -> line.getRemainingToPlan().compareTo(ApplicationConstants.EPSILON) > 0)
                 .toList();
-    }
+    }*/
 
     @Transactional(readOnly = true)
     public TaskCountResponse countTaskSummary(RequestContext context, String taskType) {
