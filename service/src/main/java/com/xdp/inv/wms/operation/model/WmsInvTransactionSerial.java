@@ -32,5 +32,6 @@ public class WmsInvTransactionSerial extends PersistableEntity<Long> {
     private Long serialId;
 
     @Column(name = "quantity", nullable = false)
+    @Builder.Default
     private BigDecimal quantity = BigDecimal.ONE;
 }
