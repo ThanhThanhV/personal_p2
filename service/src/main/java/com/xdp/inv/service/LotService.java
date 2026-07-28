@@ -1138,7 +1138,15 @@ public class LotService {
                     deduct
             );
 
-            lotTransactionDTO.setUnitBase(baseUnit);
+            log.debug("---> [LotService] lotTransaction created: id={} lotId={} itemId={} siteId={} unit='{}' unitBase='{}' qty={}",
+                    lotTransactionDTO.getId(), lotTransactionDTO.getLotId(),
+                    lotTransactionDTO.getItemId(), lotTransactionDTO.getSiteId(),
+                    lotTransactionDTO.getUnit(), baseUnit, deduct);
+
+            if (lotTransactionDTO.getUnit() != null) {
+                lotTransactionDTO.setUnit(lotTransactionDTO.getUnit().trim());
+            }
+            lotTransactionDTO.setUnitBase(baseUnit != null ? baseUnit.trim() : null);
             lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
             invTransaction.setLotId(lot.getId());
