@@ -2,9 +2,11 @@ package com.xdp.inv.wms.operation.service;
 
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemLocationHistory;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationHistoryRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTransferExecution;
@@ -22,6 +24,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,6 +48,9 @@ class TransferLocationMovementServiceTest {
     @Mock
     private WarehouseLocationRepo warehouseLocationRepo;
 
+    @Mock
+    private LotTransactionRepo lotTransactionRepo;
+
     private TransferLocationMovementService service;
 
     private RequestContext context;
@@ -58,7 +64,8 @@ class TransferLocationMovementServiceTest {
         service = new TransferLocationMovementService(
                 itemLocationRepo,
                 historyRepo,
-                warehouseLocationRepo
+                warehouseLocationRepo,
+                lotTransactionRepo
         );
         context = RequestContext.of(1L, "tester");
         sourceStock = stock(
@@ -92,6 +99,22 @@ class TransferLocationMovementServiceTest {
         }).when(itemLocationRepo).saveAll(any());
         lenient().when(historyRepo.saveAll(any())).thenAnswer(invocation ->
                 invocation.getArgument(0));
+        lenient().when(lotTransactionRepo.findAllByCompanyIdAndIdIn(
+                        1L, Set.of(801L, 802L)))
+                .thenReturn(List.of(
+                        LotTransaction.builder()
+                                .id(801L)
+                                .companyId(1L)
+                                .invHeaderId(800L)
+                                .invTransactionId(811L)
+                                .build(),
+                        LotTransaction.builder()
+                                .id(802L)
+                                .companyId(1L)
+                                .invHeaderId(800L)
+                                .invTransactionId(812L)
+                                .build()
+                ));
     }
 
     @Test
@@ -136,6 +159,23 @@ class TransferLocationMovementServiceTest {
                         history.getCancelled()
                 )));
         assertTrue(batches.get(1).stream().allMatch(ItemLocationHistory::isNew));
+        assertTrue(batches.stream()
+                .flatMap(Collection::stream)
+                .allMatch(history -> Long.valueOf(800L).equals(history.getInvHeaderId())));
+        assertEquals(
+                Set.of(811L, 812L),
+                batches.stream()
+                        .flatMap(Collection::stream)
+                        .map(ItemLocationHistory::getInvTransactionId)
+                        .collect(java.util.stream.Collectors.toSet())
+        );
+        assertEquals(
+                Set.of(801L, 802L),
+                batches.stream()
+                        .flatMap(Collection::stream)
+                        .map(ItemLocationHistory::getLotTransactionId)
+                        .collect(java.util.stream.Collectors.toSet())
+        );
     }
 
     @Test

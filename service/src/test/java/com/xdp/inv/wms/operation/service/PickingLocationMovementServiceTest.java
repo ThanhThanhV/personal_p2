@@ -3,6 +3,7 @@ package com.xdp.inv.wms.operation.service;
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
+import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
@@ -85,7 +86,9 @@ class PickingLocationMovementServiceTest {
 
         WmsTaskLine dispatchLine = lineCaptor.getValue().getFirst();
         assertEquals(20L, dispatchLine.getFromLocationId());
+        assertEquals("GI-001", dispatchLine.getRefHeaderCode());
         assertEquals(BigDecimal.TEN, dispatchLine.getExecutedQuantity());
+        assertEquals(BigDecimal.TEN, execution.getIssuedQuantity());
         assertEquals(ApplicationConstants.WmsFulfillmentState.ISSUED.name(), execution.getState());
         assertEquals(ApplicationConstants.WmsFulfillmentState.ISSUED.name(), executionCode.getState());
         verify(executionRepo).saveAll(List.of(execution));
@@ -128,6 +131,57 @@ class PickingLocationMovementServiceTest {
         assertEquals(ApplicationConstants.WmsFulfillmentState.CANCELLED.name(), staging.getState());
         assertEquals(ApplicationConstants.WmsFulfillmentState.CANCELLED.name(), confirmOnly.getState());
         assertEquals(ApplicationConstants.WmsFulfillmentState.CANCELLED.name(), executionCode.getState());
+    }
+
+    @Test
+    void dispatchesRequestPickingWithGiReferencesAndTracksPartialIssue() {
+        WmsPickingExecution execution = execution(
+                ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode(),
+                10L,
+                20L
+        );
+        execution.setInvHeaderId(null);
+        execution.setInvTransactionId(null);
+        WmsPickingIssueLink link = WmsPickingIssueLink.builder()
+                .id(60L)
+                .companyId(1L)
+                .pickingExecutionId(execution.getId())
+                .invHeaderId(100L)
+                .invTransactionId(104L)
+                .quantity(new BigDecimal("4"))
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .build();
+        WmsPickingExecutionCode executionCode = executionCode();
+
+        when(executionRepo.streamAllByCompanyIdAndInvHeaderIdAndStateIn(
+                anyLong(), anyLong(), anySet()
+        )).thenReturn(Stream.empty());
+        when(issueLinkRepo.streamAllByCompanyIdAndInvHeaderId(1L, 100L))
+                .thenReturn(Stream.of(link));
+        when(executionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(execution.getId())))
+                .thenReturn(Stream.of(execution));
+        when(executionCodeRepo.streamAllByCompanyIdAndExecutionIdIn(
+                1L, Set.of(execution.getId())
+        )).thenReturn(Stream.of(executionCode));
+
+        service.dispatch(context, 100L, "GI-REQ-001");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<WmsTaskLine>> lineCaptor = ArgumentCaptor.forClass(List.class);
+        verify(processor).decreaseTaskLocationStock(
+                any(RequestContext.class),
+                any(WmsTask.class),
+                lineCaptor.capture()
+        );
+        WmsTaskLine line = lineCaptor.getValue().getFirst();
+        assertEquals(104L, line.getRefId());
+        assertEquals("GI-REQ-001", line.getRefHeaderCode());
+        assertEquals(ApplicationConstants.WmsRefType.GI.getCode(), line.getRefType());
+        assertEquals(new BigDecimal("4"), line.getExecutedQuantity());
+        assertEquals(new BigDecimal("4"), execution.getIssuedQuantity());
+        assertEquals(ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name(), execution.getState());
+        assertEquals(ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name(), executionCode.getState());
+        verify(executionRepo).saveAll(List.of(execution));
     }
 
     private WmsPickingExecution execution(

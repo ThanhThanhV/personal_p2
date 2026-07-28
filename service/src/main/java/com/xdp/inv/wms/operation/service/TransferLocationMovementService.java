@@ -2,9 +2,11 @@ package com.xdp.inv.wms.operation.service;
 
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemLocationHistory;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationHistoryRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTransferExecution;
@@ -37,6 +39,7 @@ public class TransferLocationMovementService {
     private final ItemLocationRepo itemLocationRepo;
     private final ItemLocationHistoryRepo historyRepo;
     private final WarehouseLocationRepo warehouseLocationRepo;
+    private final LotTransactionRepo lotTransactionRepo;
 
     @Transactional
     public void move(
@@ -128,6 +131,20 @@ public class TransferLocationMovementService {
             ));
         }
 
+        Set<Long> lotTransactionIds = executions.stream()
+                .flatMap(execution -> Stream.of(
+                        execution.getSourceLotTransactionId(),
+                        execution.getTargetLotTransactionId()
+                ))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, LotTransaction> lotTransactions = lotTransactionIds.isEmpty()
+                ? Map.of()
+                : lotTransactionRepo
+                        .findAllByCompanyIdAndIdIn(context.getCompanyId(), lotTransactionIds)
+                        .stream()
+                        .collect(Collectors.toMap(LotTransaction::getId, Function.identity()));
+
         List<ItemLocationHistory> histories = new ArrayList<>();
         Set<String> touched = new LinkedHashSet<>();
         Instant now = context.getRequestTime() != null
@@ -167,7 +184,10 @@ public class TransferLocationMovementService {
                     quantity,
                     ApplicationConstants.Command.DECREASE.name(),
                     now,
-                    reverse
+                    reverse,
+                    lotTransactions.get(reverse
+                            ? execution.getTargetLotTransactionId()
+                            : execution.getSourceLotTransactionId())
             ));
 
             String targetKey = key(
@@ -207,7 +227,10 @@ public class TransferLocationMovementService {
                     quantity,
                     ApplicationConstants.Command.INCREASE.name(),
                     now,
-                    reverse
+                    reverse,
+                    lotTransactions.get(reverse
+                            ? execution.getSourceLotTransactionId()
+                            : execution.getTargetLotTransactionId())
             ));
         }
 
@@ -261,7 +284,8 @@ public class TransferLocationMovementService {
             BigDecimal quantity,
             String command,
             Instant transDate,
-            boolean cancelled
+            boolean cancelled,
+            LotTransaction lotTransaction
     ) {
         return ItemLocationHistory.builder()
                 .itemLocationId(stock.getId())
@@ -272,6 +296,8 @@ public class TransferLocationMovementService {
                 .itemId(stock.getItemId())
                 .lotId(stock.getLotId())
                 .invHeaderId(execution.getInvHeaderId())
+                .invTransactionId(lotTransaction != null ? lotTransaction.getInvTransactionId() : null)
+                .lotTransactionId(lotTransaction != null ? lotTransaction.getId() : null)
                 .transType(ApplicationConstants.WmsTaskType.TRANSFER.getCode())
                 .unit(stock.getUnit())
                 .transDate(transDate)

@@ -2,11 +2,15 @@ package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemLocationHistory;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemLocationHistoryRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.repository.WarehouseRepo;
@@ -52,6 +56,12 @@ class ItemLocationCalculationProcessorPickingTest {
     @Mock
     private SiteRepo siteRepo;
 
+    @Mock
+    private InvTransactionRepo invTransactionRepo;
+
+    @Mock
+    private LotTransactionRepo lotTransactionRepo;
+
     private ItemLocationCalculationProcessor processor;
 
     @BeforeEach
@@ -61,7 +71,9 @@ class ItemLocationCalculationProcessorPickingTest {
                 historyRepo,
                 locationRepo,
                 warehouseRepo,
-                siteRepo
+                siteRepo,
+                invTransactionRepo,
+                lotTransactionRepo
         );
     }
 
@@ -111,6 +123,7 @@ class ItemLocationCalculationProcessorPickingTest {
                 .toLocationId(5L)
                 .unit("EA")
                 .executedQuantity(new BigDecimal("4"))
+                .refType(ApplicationConstants.WmsRefType.GI.getCode())
                 .refHeaderCode("GI-001")
                 .refId(101L)
                 .build();
@@ -130,6 +143,21 @@ class ItemLocationCalculationProcessorPickingTest {
                         Set.of(6L)
                 ))
                 .thenReturn(Stream.of(sourceStock, stagingStock));
+        when(invTransactionRepo.findAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(List.of(InvTransaction.builder()
+                        .id(101L)
+                        .companyId(1L)
+                        .invHeaderId(100L)
+                        .build()));
+        when(lotTransactionRepo.findAllByCompanyIdAndInvTransactionIdIn(1L, Set.of(101L)))
+                .thenReturn(List.of(LotTransaction.builder()
+                        .id(102L)
+                        .companyId(1L)
+                        .invHeaderId(100L)
+                        .invTransactionId(101L)
+                        .lotId(7L)
+                        .locationId(4L)
+                        .build()));
 
         processor.processTaskLocationStock(context, task, List.of(movement));
 
@@ -147,6 +175,24 @@ class ItemLocationCalculationProcessorPickingTest {
                 ArgumentCaptor.forClass(List.class);
         verify(historyRepo).saveAll(historyCaptor.capture());
         assertEquals(2, historyCaptor.getValue().size());
+        assertEquals(
+                Set.of(100L),
+                historyCaptor.getValue().stream()
+                        .map(ItemLocationHistory::getInvHeaderId)
+                        .collect(java.util.stream.Collectors.toSet())
+        );
+        assertEquals(
+                Set.of(101L),
+                historyCaptor.getValue().stream()
+                        .map(ItemLocationHistory::getInvTransactionId)
+                        .collect(java.util.stream.Collectors.toSet())
+        );
+        assertEquals(
+                Set.of(102L),
+                historyCaptor.getValue().stream()
+                        .map(ItemLocationHistory::getLotTransactionId)
+                        .collect(java.util.stream.Collectors.toSet())
+        );
         assertEquals(
                 Set.of(
                         ApplicationConstants.Command.DECREASE.name(),

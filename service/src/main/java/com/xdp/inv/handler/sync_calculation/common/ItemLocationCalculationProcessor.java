@@ -37,6 +37,8 @@ public class ItemLocationCalculationProcessor {
     private final WarehouseLocationRepo warehouseLocationRepo;
     private final WarehouseRepo warehouseRepo;
     private final SiteRepo siteRepo;
+    private final InvTransactionRepo invTransactionRepo;
+    private final LotTransactionRepo lotTransactionRepo;
 
     @Transactional
     public void processLocationStock(RequestContext context, InvHeaderDTO header, List<InvTransactionDTO> transactions, String command) {
@@ -61,6 +63,14 @@ public class ItemLocationCalculationProcessor {
                                 context.getCompanyId(), siteIds, warehouseIds, locationIds, itemIds).stream()
                         .collect(Collectors.toMap(this::itemLocationKey, stock -> stock, (left, right) -> left, HashMap::new));
         Set<String> touchedStockKeys = new LinkedHashSet<>();
+        Map<Long, List<LotTransaction>> lotTransactionReferences = loadLotTransactionReferences(
+                context.getCompanyId(),
+                transactions.stream()
+                        .filter(Objects::nonNull)
+                        .map(InvTransactionDTO::getId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet())
+        );
 
         for (InvTransactionDTO tx : transactions) {
             if (tx == null || tx.getLocationId() == null || tx.getItemId() == null || tx.getWarehouseId() == null) {
@@ -127,6 +137,9 @@ public class ItemLocationCalculationProcessor {
                     .lotId(lotId)
                     .invHeaderId(header.getId())
                     .invTransactionId(tx.getId())
+                    .lotTransactionId(lotTransactionId(
+                            lotTransactionReferences, tx.getId(), lotId, locationId
+                    ))
                     .transType(header.getTransType())
                     .unit(tx.getUnit())
                     .transDate(transDate)
@@ -230,8 +243,13 @@ public class ItemLocationCalculationProcessor {
         }
         Set<String> touchedStockKeys = new LinkedHashSet<>();
         Set<String> createdInPlaceStockKeys = new HashSet<>();
+        Map<Long, InvTransaction> transactionReferences = loadTransactionReferences(companyId, details);
+        Map<Long, List<LotTransaction>> lotTransactionReferences = loadLotTransactionReferences(
+                companyId, transactionReferences.keySet()
+        );
 
         for (WmsTaskLine dtl : details) {
+            InvTransaction transactionReference = transactionReferences.get(dtl.getRefId());
             Long sourceLocId = dtl.getFromLocationId();
             Long targetLocId = dtl.getToLocationId();
             Long warehouseId = dtl.getWarehouseId();
@@ -303,6 +321,14 @@ public class ItemLocationCalculationProcessor {
                         .locationId(targetLocId)
                         .itemId(itemId)
                         .lotId(lotId)
+                        .invHeaderId(invHeaderId(transactionReference))
+                        .invTransactionId(invTransactionId(transactionReference))
+                        .lotTransactionId(lotTransactionId(
+                                lotTransactionReferences,
+                                invTransactionId(transactionReference),
+                                lotId,
+                                targetLocId
+                        ))
                         .transType(task.getTaskType())
                         .unit(dtl.getUnit())
                         .transDate(transDate)
@@ -337,6 +363,14 @@ public class ItemLocationCalculationProcessor {
                     .locationId(sourceLocId)
                     .itemId(itemId)
                     .lotId(lotId)
+                    .invHeaderId(invHeaderId(transactionReference))
+                    .invTransactionId(invTransactionId(transactionReference))
+                    .lotTransactionId(lotTransactionId(
+                            lotTransactionReferences,
+                            invTransactionId(transactionReference),
+                            lotId,
+                            sourceLocId
+                    ))
                     .transType(task.getTaskType())
                     .unit(dtl.getUnit())
                     .transDate(transDate)
@@ -380,6 +414,14 @@ public class ItemLocationCalculationProcessor {
                     .locationId(targetLocId)
                     .itemId(itemId)
                     .lotId(lotId)
+                    .invHeaderId(invHeaderId(transactionReference))
+                    .invTransactionId(invTransactionId(transactionReference))
+                    .lotTransactionId(lotTransactionId(
+                            lotTransactionReferences,
+                            invTransactionId(transactionReference),
+                            lotId,
+                            targetLocId
+                    ))
                     .transType(task.getTaskType())
                     .unit(dtl.getUnit())
                     .transDate(transDate)
@@ -466,8 +508,13 @@ public class ItemLocationCalculationProcessor {
 
         Set<String> touchedKeys = new LinkedHashSet<>();
         List<ItemLocationHistory> histories = new ArrayList<>();
+        Map<Long, InvTransaction> transactionReferences = loadTransactionReferences(companyId, details);
+        Map<Long, List<LotTransaction>> lotTransactionReferences = loadLotTransactionReferences(
+                companyId, transactionReferences.keySet()
+        );
 
         for (WmsTaskLine line : details) {
+            InvTransaction transactionReference = transactionReferences.get(line.getRefId());
             BigDecimal quantity = Optional.ofNullable(line.getExecutedQuantity())
                     .orElse(BigDecimal.ZERO);
             String key = itemLocationKey(
@@ -503,7 +550,14 @@ public class ItemLocationCalculationProcessor {
                     .locationId(line.getFromLocationId())
                     .itemId(line.getItemId())
                     .lotId(line.getLotId())
-                    .invTransactionId(line.getRefId())
+                    .invHeaderId(invHeaderId(transactionReference))
+                    .invTransactionId(invTransactionId(transactionReference))
+                    .lotTransactionId(lotTransactionId(
+                            lotTransactionReferences,
+                            invTransactionId(transactionReference),
+                            line.getLotId(),
+                            line.getFromLocationId()
+                    ))
                     .transType(task.getTaskType())
                     .unit(line.getUnit())
                     .transDate(transDate)
@@ -521,6 +575,72 @@ public class ItemLocationCalculationProcessor {
 
         itemLocationRepo.saveAll(touchedKeys.stream().map(stockByKey::get).toList());
         itemLocationHistoryRepo.saveAll(histories);
+    }
+
+    private Map<Long, InvTransaction> loadTransactionReferences(
+            Long companyId,
+            List<WmsTaskLine> details
+    ) {
+        Set<Long> transactionIds = details.stream()
+                .filter(Objects::nonNull)
+                .filter(this::hasInventoryTransactionReference)
+                .map(WmsTaskLine::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (transactionIds.isEmpty()) {
+            return Map.of();
+        }
+        return invTransactionRepo.findAllByCompanyIdAndIdIn(companyId, transactionIds)
+                .stream()
+                .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
+    }
+
+    private boolean hasInventoryTransactionReference(WmsTaskLine line) {
+        return Objects.equals(line.getRefType(), ApplicationConstants.WmsRefType.GR.getCode())
+                || Objects.equals(line.getRefType(), ApplicationConstants.WmsRefType.GI.getCode());
+    }
+
+    private Long invHeaderId(InvTransaction transaction) {
+        return transaction != null ? transaction.getInvHeaderId() : null;
+    }
+
+    private Long invTransactionId(InvTransaction transaction) {
+        return transaction != null ? transaction.getId() : null;
+    }
+
+    private Map<Long, List<LotTransaction>> loadLotTransactionReferences(
+            Long companyId,
+            Set<Long> transactionIds
+    ) {
+        if (transactionIds.isEmpty()) {
+            return Map.of();
+        }
+        return lotTransactionRepo.findAllByCompanyIdAndInvTransactionIdIn(companyId, transactionIds)
+                .stream()
+                .collect(Collectors.groupingBy(LotTransaction::getInvTransactionId));
+    }
+
+    private Long lotTransactionId(
+            Map<Long, List<LotTransaction>> references,
+            Long invTransactionId,
+            Long lotId,
+            Long locationId
+    ) {
+        if (invTransactionId == null) {
+            return null;
+        }
+        List<LotTransaction> candidates = references.getOrDefault(invTransactionId, List.of());
+        Optional<LotTransaction> exact = candidates.stream()
+                .filter(transaction -> Objects.equals(transaction.getLotId(), lotId))
+                .filter(transaction -> Objects.equals(transaction.getLocationId(), locationId))
+                .findFirst();
+        if (exact.isPresent()) {
+            return exact.get().getId();
+        }
+        List<LotTransaction> sameLot = candidates.stream()
+                .filter(transaction -> Objects.equals(transaction.getLotId(), lotId))
+                .toList();
+        return sameLot.size() == 1 ? sameLot.get(0).getId() : null;
     }
 
     private WarehouseLocation validateTaskLocation(WarehouseLocation location, Long warehouseId, Warehouse taskWarehouse) {
