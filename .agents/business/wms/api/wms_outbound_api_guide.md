@@ -131,7 +131,7 @@ Tham chiếu nguồn khi tạo REQ-GI:
 
 - Trong package WMS hiện không có `/reference-headers` hoặc `/reference-lines`.
 - Nếu REQ-GI được tạo từ SO/DO, API tìm nguồn thuộc service sở hữu SO/DO; FE truyền `refType`, `refHeaderCode`, `refId` vào line.
-- Màn Picking dùng `picking-sources/**`; màn GI dùng `goods-issue-sources/**`. `available-outbound/**` chỉ là alias deprecated.
+- Màn Picking dùng `available-picking/**`; màn GI dùng `available-outbound/**`.
 
 Payload danh sách REQ-GI:
 
@@ -176,8 +176,8 @@ Màn hình này CRUD bằng Inventory Core và tham chiếu REQ-GI bằng WMS.
 | Import | `POST /inv-header/import-data` | Import GI |
 | Export dataset | `POST /inv-header/export` | Body `InvHeaderSearch` |
 | Export file | `POST /inv-header/export-data` | Body `ExportRequest` |
-| Tham chiếu REQ-GI header | `POST /wms/request/goods-issue-sources/search` | REQ-GI đã Picking còn lượng chưa bị GI claim |
-| Tham chiếu REQ-GI lines | `GET /wms/request/goods-issue-sources/{requestId}/lines` | Trả planned/picked/claimed/issued và remainingToClaim |
+| Tham chiếu REQ-GI header | `POST /wms/request/available-outbound/search` | REQ-GI đã Picking còn lượng chưa bị GI claim |
+| Tham chiếu REQ-GI lines | `GET /wms/request/available-outbound/{requestId}/lines` | Trả planned/picked/claimed/issued và remainingToClaim |
 | Tạo variance | `POST /wms/request/fulfillments/{fulfillmentId}/variances` | Đề nghị xuất thiếu/vượt |
 | Quyết định variance | `POST /wms/request/variances/{varianceId}/decision` | Duyệt/từ chối |
 
@@ -211,11 +211,10 @@ POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
 | Nhóm chức năng | Method và endpoint | Ý nghĩa |
 |---|---|---|
 | Danh sách | `POST /wms/task/search` | Filter `taskType=PICKING`, có phân trang |
-| Chọn REQ-GI header | `POST /wms/request/picking-sources/search` | Chỉ trả request còn `remainingToPlan > 0` |
-| Chọn REQ-GI lines | `GET /wms/request/picking-sources/{requestId}/lines` | Trả `plannedQuantity`, `pickedQuantity`, `remainingToPlan` |
+| Chọn REQ-GI header | `POST /wms/request/available-picking/search` | Chỉ trả request còn `remainingToPlan > 0` |
+| Chọn REQ-GI lines | `GET /wms/request/available-picking/{requestId}/lines` | Trả `plannedQuantity`, `pickedQuantity`, `remainingToPlan` |
 | Đếm tab | `GET /wms/task/count-task?taskType=PICKING` | Badge workflow |
 | Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | Luồng chuẩn; phân bổ vị trí vật lý trước GI |
-| Sinh từ GI | `POST /wms/task/generate-picking/{giCode}` | **Deprecated**; chỉ tương thích GI trực tiếp, chặn GI nguồn WMS_REQUEST |
 | Tạo thủ công | `POST /wms/task` | Với PICKING chỉ dành cho nguồn GI trực tiếp cũ; REQ-GI dùng endpoint generate theo request |
 | Detail đầy đủ | `GET /wms/task/{id}` | Header và lines cho Web/Mobile |
 | Header riêng | `GET /wms/task/{id}/header` | Header/workflow |
@@ -243,13 +242,13 @@ sequenceDiagram
     R->>R: POST /wms/request
     R->>R: PUT /wms/request/start-request/{id}
     R->>R: POST /wms/request/finish-request?status=1<br/>{rootId: id}
-    P->>P: POST /wms/request/picking-sources/search
-    P->>P: GET /wms/request/picking-sources/{requestId}/lines
+    P->>P: POST /wms/request/available-picking/search
+    P->>P: GET /wms/request/available-picking/{requestId}/lines
     P->>P: POST /wms/task/generate-picking/request/{requestCode}
     P->>P: POST /wms/task/search
     P->>P: POST /wms/task/{id}/execute
-    G->>G: POST /wms/request/goods-issue-sources/search
-    G->>G: GET /wms/request/goods-issue-sources/{requestId}/lines
+    G->>G: POST /wms/request/available-outbound/search
+    G->>G: GET /wms/request/available-outbound/{requestId}/lines
     G->>G: POST /inv-header hoặc /inv-header/create
     G->>G: PUT /inv-header/start-request/{id}
     G->>G: POST /inv-header/finish-request?status=1
@@ -271,9 +270,8 @@ Quy tắc phân biệt:
 
 - API danh mục chỉ phục vụ chọn item/site/kho/vị trí/lot.
 - API nguồn SO/DO thuộc service sở hữu SO/DO, không thuộc WMS.
-- `picking-sources` dùng ở màn hình Picking; `availableQuantity = remainingToPlan`.
-- `goods-issue-sources` dùng ở màn hình GI; `availableQuantity = remainingToClaim`.
-- Hai API cũ `available-outbound/**` còn hoạt động nhưng đã deprecated.
+- `available-picking` dùng ở màn hình Picking; `availableQuantity = remainingToPlan`.
+- `available-outbound` dùng ở màn hình GI; `availableQuantity = remainingToClaim`.
 - Picking đọc nguồn từ allocation REQ-GI và `item_location`, không phụ thuộc GI.
 - `inventoryLocationId/code` là vị trí tồn chính thức GI phải trừ; `fromLocationId/code` là vị trí vật lý thực lấy.
 - Task detail trả thêm `issuedQuantity` và `availableToIssue = picked - issued` cho FE lập GI theo từng lot/vị trí chính thức.
@@ -404,7 +402,7 @@ Chi tiết điều kiện từng endpoint xem [Danh mục API WMS](wms_api_catal
 ### 4.1. Tìm header còn có thể claim
 
 ```http
-POST /wms/request/goods-issue-sources/search?page=0&size=20&sort=createDate,desc
+POST /wms/request/available-outbound/search?page=0&size=20&sort=createDate,desc
 ```
 
 ```json
@@ -439,7 +437,7 @@ Response minh họa:
 ### 4.2. Lấy dòng còn có thể claim
 
 ```http
-GET /wms/request/goods-issue-sources/{requestId}/lines
+GET /wms/request/available-outbound/{requestId}/lines
 ```
 
 ```json
@@ -538,8 +536,8 @@ Hủy GI trước khi issue phải trả claim về REQ-GI và giải liên kế
 ### 5.0. Chọn REQ-GI làm nguồn
 
 ```http
-POST /wms/request/picking-sources/search?page=0&size=20&sort=createDate,desc
-GET  /wms/request/picking-sources/{requestId}/lines
+POST /wms/request/available-picking/search?page=0&size=20&sort=createDate,desc
+GET  /wms/request/available-picking/{requestId}/lines
 ```
 
 Header và line đều trả các số lượng sau:
@@ -584,8 +582,6 @@ Không dùng `reqQuantity - plannedQuantity` ở FE. Khi GI đang claim một ph
 ```http
 POST /wms/task/generate-picking/request/{requestCode}
 ```
-
-Luồng `POST /wms/task/generate-picking/{giCode}` đã deprecated, chỉ giữ cho GI trực tiếp và dữ liệu tương thích cũ. Backend từ chối GI có `requestSourceType=WMS_REQUEST` tại endpoint này.
 
 ```http
 POST /wms/task/search?page=0&size=20
@@ -671,10 +667,9 @@ Sau khi lấy đủ:
 | Chức năng | API | Điều kiện |
 |---|---|---|
 | Danh sách | `POST /wms/task/search` | Filter `taskType=PICKING` |
-| Chọn header nguồn | `POST /wms/request/picking-sources/search` | REQ-GI approved còn `remainingToPlan` |
-| Chọn line nguồn | `GET /wms/request/picking-sources/{id}/lines` | Không trả line đã được kéo hết |
+| Chọn header nguồn | `POST /wms/request/available-picking/search` | REQ-GI approved còn `remainingToPlan` |
+| Chọn line nguồn | `GET /wms/request/available-picking/{id}/lines` | Không trả line đã được kéo hết |
 | Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | REQ-GI approved còn reservation |
-| Sinh từ GI | `POST /wms/task/generate-picking/{giCode}` | Deprecated; chỉ GI trực tiếp/tương thích cũ |
 | Tạo thủ công | `POST /wms/task` | Chỉ Picking nguồn GI trực tiếp tương thích cũ |
 | Detail | `GET /wms/task/{id}` | Header và lines |
 | Header/lines riêng | `GET /wms/task/{id}/header`, `GET /wms/task/{id}/lines` | Lazy-load |
@@ -857,9 +852,9 @@ Màn hình dashboard và tester dùng API này để đối soát, không tự c
 | Màn hình | API chính |
 |---|---|
 | Quản lý REQ-GI | `POST /wms/request/search`, `GET /wms/request/{id}` |
-| Picking chọn REQ-GI | `POST /wms/request/picking-sources/search`, `GET /wms/request/picking-sources/{id}/lines` |
-| GI chọn REQ-GI | `POST /wms/request/goods-issue-sources/search` |
-| GI chọn dòng | `GET /wms/request/goods-issue-sources/{id}/lines` |
+| Picking chọn REQ-GI | `POST /wms/request/available-picking/search`, `GET /wms/request/available-picking/{id}/lines` |
+| GI chọn REQ-GI | `POST /wms/request/available-outbound/search` |
+| GI chọn dòng | `GET /wms/request/available-outbound/{id}/lines` |
 | Điều phối picking | `POST /wms/task/search`, `POST /wms/task/generate-picking/request/{requestCode}` |
 | Mobile picking | `GET /wms/task/{id}`, `PUT /wms/task/{id}/assign`, `POST /wms/task/{id}/execute` |
 | Điều chỉnh yêu cầu | `POST /wms/request/{id}/amendments`, `GET /wms/request/{id}/amendments` |

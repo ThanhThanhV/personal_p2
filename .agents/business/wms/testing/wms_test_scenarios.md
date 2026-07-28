@@ -85,7 +85,7 @@ TOTAL delta = 0
 | OUT-17 | Tồn chính thức tại A nhưng hàng vật lý tại B/C/D | Task lấy B/C/D; GI vẫn trừ bucket chính thức A |
 | OUT-18 | Picking 50, GI 40 | 10 còn picked-not-issued và dùng được cho GI sau |
 | OUT-19 | REQ-GI giữ đủ 100, GI trực tiếp khác xuất 40 | GI trực tiếp bị chặn vì available chính thức bằng 0 |
-| OUT-20 | Gọi `picking-sources` sau khi đã lập Picking 30/50 | planned=30, remainingToPlan=20; dòng hết remaining không được trả |
+| OUT-20 | Gọi `available-picking` sau khi đã lập Picking 30/50 | planned=30, remainingToPlan=20; dòng hết remaining không được trả |
 | OUT-21 | Hai request sinh Picking đồng thời trên cùng pool | Redis lock tuần tự hóa; tổng planned không vượt reservation |
 | OUT-22 | Picking 50, GI PENDING claim 40 | Không trừ kép; unclaimed plan=10 và remainingToPlan=50 nếu request ban đầu 100 |
 | OUT-23 | Gọi legacy `generate-picking/{giCode}` với GI nguồn WMS_REQUEST | Bị từ chối; không sinh task ngược luồng |

@@ -60,8 +60,8 @@ POST /wms/request/finish-request?status=1
 Picking:
 
 ```http
-POST /wms/request/picking-sources/search
-GET  /wms/request/picking-sources/{requestId}/lines
+POST /wms/request/available-picking/search
+GET  /wms/request/available-picking/{requestId}/lines
 POST /wms/task/generate-picking/request/{requestCode}
 GET  /wms/task/{taskId}
 POST /wms/task/{taskId}/execute
@@ -91,8 +91,8 @@ Task line mẫu:
 GI cuối luồng:
 
 ```http
-POST /wms/request/goods-issue-sources/search
-GET  /wms/request/goods-issue-sources/{requestId}/lines
+POST /wms/request/available-outbound/search
+GET  /wms/request/available-outbound/{requestId}/lines
 POST /inv-header/create
 PUT  /inv-header/start-request/{giId}
 POST /inv-header/finish-request?status=1
@@ -141,8 +141,7 @@ Không dùng `PESSIMISTIC_WRITE`.
 
 - GI trực tiếp `LOCAL_WMS` giữ nhánh tương thích `GI → PICKING → post`, vì không có yêu cầu đứng trước.
 - GI từ REQ-GI bắt buộc dùng `REQ-GI → PICKING → GI`.
-- `/wms/task/generate-picking/{giCode}` và `/wms/task/available-picking/**` đã deprecated, đồng thời chặn GI nguồn `WMS_REQUEST`.
-- `/wms/request/available-outbound/**` là alias deprecated; client mới dùng `/goods-issue-sources/**`.
+- `/wms/task/generate-picking/{giCode}` và `/wms/task/available-picking/**` đã được rào code (commented out / không còn trong controller).
 - PO/SO/POS mặc định `DIRECT` để không phá luồng tích hợp cũ.
 - Nguồn ngoài muốn kho nội bộ thực thi truyền `data.wmsExecutionMode=LOCAL_WMS`.
 

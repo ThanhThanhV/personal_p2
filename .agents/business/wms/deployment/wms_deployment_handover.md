@@ -125,8 +125,7 @@ Tắt cờ tính năng không tự hoàn tác giao dịch đã ghi sổ.
 - Task response đủ ID/code/reference/description.
 - Tester đối soát được một chuỗi Inbound và Outbound đến bảng dữ liệu.
 - Dev Web/Mobile dùng đúng endpoint `available-*`.
-- Client mới dùng `picking-sources/**` cho màn Picking và `goods-issue-sources/**` cho màn GI.
-- Không dùng ba endpoint Picking từ GI cũ và hai alias `available-outbound/**` cho phát triển mới; chúng đã deprecated.
+- Không dùng các endpoint Picking từ GI cũ đã bị rào code cho phát triển mới.
 - DevOps có phương án giám sát Redis, database và log.
 - Luồng hồi quy PO return (`GI-RET`), SO/POS, `syncAuto` và `DOCUMENT-CANCEL` đã pass.
 
