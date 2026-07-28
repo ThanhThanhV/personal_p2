@@ -9,7 +9,6 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.HashSet;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @EqualsAndHashCode(callSuper = true)
 @Setter
@@ -58,7 +57,6 @@ public class WarehouseSearch extends BasicSearch {
         return result;
     }
 
-    @Deprecated
     public Set<Long> resolveSiteIds() {
         Set<Long> result = new HashSet<>();
 
