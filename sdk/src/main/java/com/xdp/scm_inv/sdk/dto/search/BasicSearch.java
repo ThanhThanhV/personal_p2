@@ -151,6 +151,10 @@ public class BasicSearch {
     Set<String> warehouseCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "Tham chiếu codes")
+    Set<String> refCodes = DEFAULT_STRING_SET;
+
+    @Builder.Default
     @Schema(description = "Mã các nhà máy/chi nhánh lọc")
     Set<String> siteCodes = DEFAULT_STRING_SET;
 
@@ -177,10 +181,6 @@ public class BasicSearch {
     @Builder.Default
     @Schema(description = "IDs các vị trí kho lọc")
     Set<Long> locationIds = DEFAULT_LONG_SET;
-
-    @Builder.Default
-    @Schema(description = "Tham chiếu codes")
-    Set<String> refCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
     @Schema(description = "Is permission")
