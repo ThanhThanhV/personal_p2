@@ -28,6 +28,10 @@ public interface WmsRequestLineRefProjection {
 
     String getUnit();
 
+    BigDecimal getUnitPrice();
+
+    BigDecimal getAmount();
+
     Long getSiteId();
 
     String getSiteCode();

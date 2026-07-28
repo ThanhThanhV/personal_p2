@@ -33,6 +33,8 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
                    line.reqQuantity AS reqQuantity,
                    line.executedQuantity AS executedQuantity,
                    line.unit AS unit,
+                   line.unitPrice AS unitPrice,
+                   line.amount AS amount,
                    line.siteId AS siteId,
                    site.code AS siteCode,
                    line.warehouseId AS warehouseId,
