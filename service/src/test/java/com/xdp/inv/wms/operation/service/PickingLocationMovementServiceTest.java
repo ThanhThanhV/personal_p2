@@ -134,7 +134,7 @@ class PickingLocationMovementServiceTest {
     }
 
     @Test
-    void dispatchesRequestPickingWithGiReferencesAndTracksPartialIssue() {
+    void dispatchesRequestPickingWithGiReferencesWithoutCompletingLedgerTwice() {
         WmsPickingExecution execution = execution(
                 ApplicationConstants.PickingLocationMode.MOVE_TO_STAGING.getCode(),
                 10L,
@@ -151,7 +151,6 @@ class PickingLocationMovementServiceTest {
                 .quantity(new BigDecimal("4"))
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
-        WmsPickingExecutionCode executionCode = executionCode();
 
         when(executionRepo.streamAllByCompanyIdAndInvHeaderIdAndStateIn(
                 anyLong(), anyLong(), anySet()
@@ -160,10 +159,6 @@ class PickingLocationMovementServiceTest {
                 .thenReturn(Stream.of(link));
         when(executionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(execution.getId())))
                 .thenReturn(Stream.of(execution));
-        when(executionCodeRepo.streamAllByCompanyIdAndExecutionIdIn(
-                1L, Set.of(execution.getId())
-        )).thenReturn(Stream.of(executionCode));
-
         service.dispatch(context, 100L, "GI-REQ-001");
 
         @SuppressWarnings("unchecked")
@@ -178,10 +173,8 @@ class PickingLocationMovementServiceTest {
         assertEquals("GI-REQ-001", line.getRefHeaderCode());
         assertEquals(ApplicationConstants.WmsRefType.GI.getCode(), line.getRefType());
         assertEquals(new BigDecimal("4"), line.getExecutedQuantity());
-        assertEquals(new BigDecimal("4"), execution.getIssuedQuantity());
-        assertEquals(ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name(), execution.getState());
-        assertEquals(ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name(), executionCode.getState());
-        verify(executionRepo).saveAll(List.of(execution));
+        assertEquals(BigDecimal.ZERO, execution.getIssuedQuantity());
+        assertEquals(ApplicationConstants.WmsFulfillmentState.PICKED.name(), execution.getState());
     }
 
     private WmsPickingExecution execution(

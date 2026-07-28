@@ -15,7 +15,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -172,38 +171,6 @@ public class PickingLocationMovementService {
                 dispatchLines
         );
 
-        Map<Long, BigDecimal> issuedByExecution = links.stream()
-                .collect(Collectors.groupingBy(
-                        WmsPickingIssueLink::getPickingExecutionId,
-                        Collectors.mapping(
-                                WmsPickingIssueLink::getQuantity,
-                                Collectors.reducing(BigDecimal.ZERO, this::safeAdd)
-                        )
-                ));
-        Instant now = context.getRequestTime() != null
-                ? context.getRequestTime()
-                : Instant.now();
-        List<WmsPickingExecution> issuedExecutions = executionById.values().stream().toList();
-        issuedExecutions.forEach(execution -> {
-            BigDecimal issued = safe(execution.getIssuedQuantity())
-                    .add(issuedByExecution.getOrDefault(execution.getId(), BigDecimal.ZERO));
-            execution.setIssuedQuantity(issued);
-            execution.setState(issued.compareTo(safe(execution.getQuantity())) >= 0
-                    ? ApplicationConstants.WmsFulfillmentState.ISSUED.name()
-                    : ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name());
-            execution.setUpdateBy(context.getRequester());
-            execution.setModifiedDate(now);
-        });
-        executionRepo.saveAll(issuedExecutions);
-
-        issuedExecutions.stream()
-                .collect(Collectors.groupingBy(WmsPickingExecution::getState))
-                .forEach((state, stateExecutions) -> updateExecutionCodeState(
-                        context,
-                        stateExecutions,
-                        state,
-                        now
-                ));
     }
 
     @Transactional
@@ -266,14 +233,6 @@ public class PickingLocationMovementService {
                 )) {
             return stream.toList();
         }
-    }
-
-    private BigDecimal safe(BigDecimal value) {
-        return value != null ? value : BigDecimal.ZERO;
-    }
-
-    private BigDecimal safeAdd(BigDecimal left, BigDecimal right) {
-        return safe(left).add(safe(right));
     }
 
     private void updateExecutionCodeState(

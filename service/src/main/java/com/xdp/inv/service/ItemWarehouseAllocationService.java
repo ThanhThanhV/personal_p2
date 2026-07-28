@@ -14,7 +14,9 @@ import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
+import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
+import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -69,6 +71,7 @@ public class ItemWarehouseAllocationService {
     final WmsRequestLineRepo requestLineRepo;
     final WmsRequestHeaderRepo requestHeaderRepo;
     final WmsPickingExecutionRepo pickingExecutionRepo;
+    final WmsPickingExecutionCodeRepo pickingExecutionCodeRepo;
     final WmsPickingIssueLinkRepo pickingIssueLinkRepo;
 
     private boolean isZero(BigDecimal val) {
@@ -302,7 +305,10 @@ public class ItemWarehouseAllocationService {
                 .streamAllByCompanyIdAndRequestLineIdInAndStateIn(
                         context.getCompanyId(),
                         requestLineIds,
-                        Set.of(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                        Set.of(
+                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
+                        )
                 )) {
             pickedExecutions = stream
                     .sorted(Comparator.comparing(WmsPickingExecution::getId))
@@ -766,15 +772,37 @@ public class ItemWarehouseAllocationService {
                     Function.identity()
             ));
         }
-        issueLinks.forEach(link -> {
-            WmsPickingExecution execution = executionById.get(link.getPickingExecutionId());
-            if (execution == null) {
-                throw new BusinessException(
-                        ValidationCode.wms_fulfillment_validate_invalid_state
-                );
-            }
-            BigDecimal issued = MapUtils.safe(execution.getIssuedQuantity())
-                    .add(MapUtils.safe(link.getQuantity()));
+        if (!executionById.keySet().containsAll(executionIds)) {
+            throw new BusinessException(
+                    ValidationCode.wms_fulfillment_validate_invalid_state
+            );
+        }
+
+        Map<Long, BigDecimal> issuedByExecution;
+        try (Stream<WmsPickingIssueLink> stream = pickingIssueLinkRepo
+                .streamAllByCompanyIdAndPickingExecutionIdIn(
+                        context.getCompanyId(),
+                        executionIds
+                )) {
+            issuedByExecution = stream
+                    .filter(link -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE,
+                            link.getStatus()
+                    ))
+                    .collect(Collectors.groupingBy(
+                            WmsPickingIssueLink::getPickingExecutionId,
+                            Collectors.reducing(
+                                    BigDecimal.ZERO,
+                                    link -> MapUtils.safe(link.getQuantity()),
+                                    BigDecimal::add
+                            )
+                    ));
+        }
+        executionById.values().forEach(execution -> {
+            BigDecimal issued = issuedByExecution.getOrDefault(
+                    execution.getId(),
+                    BigDecimal.ZERO
+            );
             if (issued.compareTo(
                     MapUtils.safe(execution.getQuantity())
                             .add(ApplicationConstants.EPSILON)
@@ -789,11 +817,12 @@ public class ItemWarehouseAllocationService {
                             .subtract(ApplicationConstants.EPSILON)
             ) >= 0
                     ? ApplicationConstants.WmsFulfillmentState.ISSUED.name()
-                    : ApplicationConstants.WmsFulfillmentState.PICKED.name());
+                    : ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name());
             execution.setUpdateBy(context.getRequester());
             execution.setModifiedDate(context.getRequestTime());
         });
         pickingExecutionRepo.saveAll(executionById.values());
+        updatePickingExecutionCodeStates(context, executionById);
 
         Set<Long> taskLineIds = executionById.values().stream()
                 .map(WmsPickingExecution::getTaskLineId)
@@ -840,6 +869,35 @@ public class ItemWarehouseAllocationService {
                     : ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name());
         });
         fulfillmentRepo.saveAll(pickingFulfillments);
+    }
+
+    private void updatePickingExecutionCodeStates(
+            RequestContext context,
+            Map<Long, WmsPickingExecution> executionById
+    ) {
+        if (executionById.isEmpty()) {
+            return;
+        }
+        List<WmsPickingExecutionCode> codes;
+        try (Stream<WmsPickingExecutionCode> stream = pickingExecutionCodeRepo
+                .streamAllByCompanyIdAndExecutionIdIn(
+                        context.getCompanyId(),
+                        executionById.keySet()
+                )) {
+            codes = stream.toList();
+        }
+        codes.forEach(code -> {
+            WmsPickingExecution execution = executionById.get(code.getExecutionId());
+            if (execution == null) {
+                return;
+            }
+            code.setState(execution.getState());
+            code.setUpdateBy(context.getRequester());
+            code.setModifiedDate(context.getRequestTime() != null
+                    ? context.getRequestTime()
+                    : java.time.Instant.now());
+        });
+        pickingExecutionCodeRepo.saveAll(codes);
     }
 
     private WmsRequestLine validateOutboundReference(
@@ -908,6 +966,7 @@ public class ItemWarehouseAllocationService {
                 ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
                 ApplicationConstants.WmsFulfillmentState.PICKING.name(),
                 ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name(),
                 ApplicationConstants.WmsFulfillmentState.ISSUED.name()
         ).contains(fulfillment.getState());
     }

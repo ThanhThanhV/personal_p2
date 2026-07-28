@@ -14,8 +14,11 @@ public class WmsPickingPlanLineRequest {
     @Schema(description = "ID dòng REQ-GI trả bởi available-picking", example = "70001", requiredMode = Schema.RequiredMode.REQUIRED)
     private Long requestLineId;
 
-    @Schema(description = "ID vị trí nguồn trả trong locationOptions", example = "50001", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "ID vị trí nguồn trả trong locationOptions; chỉ cần truyền ID hoặc mã vị trí", example = "50001")
     private Long fromLocationId;
+
+    @Schema(description = "Mã vị trí nguồn trả trong locationOptions; backend sẽ resolve và lưu fromLocationId", example = "LOC-ZONE-A-RACK-01-BIN-03")
+    private String fromLocationCode;
 
     @Schema(description = "ID lô tại vị trí nguồn trả trong locationOptions", example = "40001", requiredMode = Schema.RequiredMode.REQUIRED)
     private Long lotId;

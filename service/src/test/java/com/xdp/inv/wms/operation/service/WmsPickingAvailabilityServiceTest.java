@@ -110,12 +110,16 @@ class WmsPickingAvailabilityServiceTest {
                 .lotId(40L)
                 .locationMode(ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode())
                 .quantity(new BigDecimal("5"))
-                .issuedQuantity(BigDecimal.ZERO)
+                .issuedQuantity(new BigDecimal("2"))
+                .state(ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name())
                 .build();
         when(pickingExecutionRepo.streamAllByCompanyIdAndItemIdInAndStateIn(
                 1L,
                 Set.of(30L),
-                Set.of(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                Set.of(
+                        ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                        ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
+                )
         )).thenReturn(Stream.of(picked));
 
         when(warehouseLocationRepo.findByCompanyIdAndIdIn(
@@ -141,8 +145,8 @@ class WmsPickingAvailabilityServiceTest {
         assertEquals(new BigDecimal("30"), options.get(0).getSuggestedQuantity());
         assertEquals("B", options.get(1).getFromLocationCode());
         assertEquals("Kệ B", options.get(1).getFromLocationName());
-        assertEquals(new BigDecimal("35"), options.get(1).getPhysicalAvailable());
-        assertEquals(new BigDecimal("35"), options.get(1).getSuggestedQuantity());
+        assertEquals(new BigDecimal("37"), options.get(1).getPhysicalAvailable());
+        assertEquals(new BigDecimal("37"), options.get(1).getSuggestedQuantity());
         assertEquals(999L, line.getLocationId());
     }
 
