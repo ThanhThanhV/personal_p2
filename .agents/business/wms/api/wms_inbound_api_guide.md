@@ -200,6 +200,22 @@ PUT /inv-transaction/process-save/8001
 | Hủy yêu cầu duyệt | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest`; hủy task hợp lệ |
 | Export dataset | `POST /wms/task/export` | Body `WmsTaskSearch` |
 
+PUT_AWAY cho phép `fromLocationId = toLocationId`. Nếu `item_location` tại vị trí
+đó đã tồn tại thì task hoàn thành theo cơ chế no-op để không cộng tồn hai lần.
+Nếu chưa có `item_location`, backend tạo mới tồn vật lý và ghi lịch sử `INCREASE`.
+Nhiều dòng phân bổ trùng vị trí trong cùng lần duyệt được cộng dồn vào một bản
+ghi `item_location`; mỗi dòng vẫn có lịch sử riêng để truy vết. Quy tắc này chỉ
+áp dụng cho PUT_AWAY, không áp dụng cho PICKING hoặc TRANSFER.
+
+Một giao dịch GR có thể được tách thành nhiều dòng PUT_AWAY, ví dụ
+20 và 30 cùng một vị trí, 40 ở vị trí khác. Backend không giới hạn
+số dòng hay cấm trùng vị trí; chỉ chặn khi tổng số lượng của các task
+đang hoạt động và lần thực hiện hiện tại vượt số lượng GR gốc.
+
+Với PUT_AWAY, backend luôn lưu `wms_task_line.ref_type=GR`; FE không bắt buộc
+truyền `refType`. API dòng GR tham chiếu cũng trả `refType=GR`. Dữ liệu cũ
+có `ref_type=null` được tự chuẩn hóa trước `validateSourceLine` khi duyệt.
+
 #### Thứ tự gọi API Inbound theo màn hình
 
 ```mermaid

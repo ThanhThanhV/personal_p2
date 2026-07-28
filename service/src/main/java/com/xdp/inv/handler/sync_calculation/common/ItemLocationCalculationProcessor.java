@@ -2,6 +2,8 @@ package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.wms.operation.model.WmsTask;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
@@ -94,6 +96,7 @@ public class ItemLocationCalculationProcessor {
                         .onHand(BigDecimal.ZERO)
                         .allocated(BigDecimal.ZERO)
                         .available(BigDecimal.ZERO)
+                        .isNew(true)
                         .build();
             }
 
@@ -115,7 +118,6 @@ public class ItemLocationCalculationProcessor {
             touchedStockKeys.add(stockKey);
 
             ItemLocationHistory history = ItemLocationHistory.builder()
-                    .id(SnowflakeId.getInstance().nextId())
                     .itemLocationId(itemLoc.getId())
                     .companyId(companyId)
                     .siteId(siteId)
@@ -136,6 +138,7 @@ public class ItemLocationCalculationProcessor {
                     .refHeaderCode(tx.getRefHeaderCode())
                     .refId(tx.getRefId())
                     .cancelled(false)
+                    .isNew(true)
                     .build();
 
             historiesToSave.add(history);
@@ -151,7 +154,7 @@ public class ItemLocationCalculationProcessor {
     }
 
     @Transactional
-    public void processTaskLocationStock(RequestContext context, com.xdp.inv.wms.operation.model.WmsTask task, List<com.xdp.inv.wms.operation.model.WmsTaskLine> details) {
+    public void processTaskLocationStock(RequestContext context, WmsTask task, List<WmsTaskLine> details) {
         if (ObjectUtils.isEmpty(details) || task == null) {
             return;
         }
@@ -165,11 +168,11 @@ public class ItemLocationCalculationProcessor {
         Set<Long> locationIds = details.stream()
                 .flatMap(line -> java.util.stream.Stream.of(line.getFromLocationId(), line.getToLocationId()))
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> warehouseIds = details.stream().map(com.xdp.inv.wms.operation.model.WmsTaskLine::getWarehouseId)
+        Set<Long> warehouseIds = details.stream().map(WmsTaskLine::getWarehouseId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> siteIds = details.stream().map(com.xdp.inv.wms.operation.model.WmsTaskLine::getSiteId)
+        Set<Long> siteIds = details.stream().map(WmsTaskLine::getSiteId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> itemIds = details.stream().map(com.xdp.inv.wms.operation.model.WmsTaskLine::getItemId)
+        Set<Long> itemIds = details.stream().map(WmsTaskLine::getItemId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
 
         Map<Long, Warehouse> warehouseMap;
@@ -211,13 +214,13 @@ public class ItemLocationCalculationProcessor {
                              || locationIds.isEmpty() || itemIds.isEmpty()
                              ? Stream.empty()
                              : itemLocationRepo
-                                     .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
-                                             companyId,
-                                             siteIds,
-                                             warehouseIds,
-                                             locationIds,
-                                             itemIds
-                                     )) {
+                             .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                                     companyId,
+                                     siteIds,
+                                     warehouseIds,
+                                     locationIds,
+                                     itemIds
+                             )) {
             stockByKey = stream.collect(Collectors.toMap(
                     this::itemLocationKey,
                     Function.identity(),
@@ -226,8 +229,9 @@ public class ItemLocationCalculationProcessor {
             ));
         }
         Set<String> touchedStockKeys = new LinkedHashSet<>();
+        Set<String> createdInPlaceStockKeys = new HashSet<>();
 
-        for (com.xdp.inv.wms.operation.model.WmsTaskLine dtl : details) {
+        for (WmsTaskLine dtl : details) {
             Long sourceLocId = dtl.getFromLocationId();
             Long targetLocId = dtl.getToLocationId();
             Long warehouseId = dtl.getWarehouseId();
@@ -243,25 +247,81 @@ public class ItemLocationCalculationProcessor {
 
             WarehouseLocation sourceLoc = validateTaskLocation(locationMap.get(sourceLocId), warehouseId, taskWarehouse);
             WarehouseLocation targetLoc = validateTaskLocation(locationMap.get(targetLocId), warehouseId, taskWarehouse);
-            if (Objects.equals(sourceLocId, targetLocId)) {
-                continue;
-            }
-
             Long stockWarehouseId = warehouseId != null ? warehouseId : 0L;
             Long itemId = dtl.getItemId();
             Long lotId = dtl.getLotId();
             BigDecimal qty = dtl.getExecutedQuantity();
-
             Long stockSiteId = siteId != null ? siteId : 0L;
             String sourceKey = itemLocationKey(stockSiteId, stockWarehouseId, sourceLocId, itemId, lotId);
-            ItemLocation sourceStock = stockByKey.get(sourceKey);
-            BigDecimal sourceOnHand = sourceStock != null && sourceStock.getOnHand() != null
-                    ? sourceStock.getOnHand() : BigDecimal.ZERO;
+
             if (qty == null || qty.signum() <= 0) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_executed_quantity,
                         dtl.getId());
             }
+
+            if (Objects.equals(sourceLocId, targetLocId)) {
+                if (!ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())) {
+                    continue;
+                }
+
+                ItemLocation inPlaceStock = stockByKey.get(sourceKey);
+
+                // Nếu GR đã ghi nhận tồn vật lý tại đúng vị trí này thì cất tại chỗ là no-op.
+                // Nếu chưa có, PUT_AWAY phải khởi tạo tồn. Các dòng trùng vị trí trong cùng
+                // lần duyệt tiếp tục cộng dồn vào bản ghi vừa tạo.
+                if (inPlaceStock != null && !createdInPlaceStockKeys.contains(sourceKey)) {
+                    continue;
+                }
+                if (inPlaceStock == null) {
+                    inPlaceStock = ItemLocation.builder()
+                            .id(SnowflakeId.getInstance().nextId())
+                            .companyId(companyId)
+                            .siteId(stockSiteId)
+                            .warehouseId(stockWarehouseId)
+                            .locationId(targetLocId)
+                            .itemId(itemId)
+                            .lotId(lotId)
+                            .locationType(targetLoc.getType())
+                            .unit(dtl.getUnit())
+                            .onHand(BigDecimal.ZERO)
+                            .allocated(BigDecimal.ZERO)
+                            .available(BigDecimal.ZERO)
+                            .isNew(true)
+                            .build();
+                    stockByKey.put(sourceKey, inPlaceStock);
+                    createdInPlaceStockKeys.add(sourceKey);
+                }
+
+                applyQuantity(inPlaceStock, qty);
+                touchedStockKeys.add(sourceKey);
+                historiesToSave.add(ItemLocationHistory.builder()
+                        .itemLocationId(inPlaceStock.getId())
+                        .companyId(companyId)
+                        .siteId(stockSiteId)
+                        .warehouseId(stockWarehouseId)
+                        .locationId(targetLocId)
+                        .itemId(itemId)
+                        .lotId(lotId)
+                        .transType(task.getTaskType())
+                        .unit(dtl.getUnit())
+                        .transDate(transDate)
+                        .quantity(qty)
+                        .onHand(inPlaceStock.getOnHand())
+                        .allocated(inPlaceStock.getAllocated())
+                        .available(inPlaceStock.getAvailable())
+                        .command(ApplicationConstants.Command.INCREASE.name())
+                        .refHeaderCode(dtl.getRefHeaderCode())
+                        .refId(dtl.getRefId())
+                        .cancelled(false)
+                        .isNew(true)
+                        .build());
+                continue;
+            }
+
+            ItemLocation sourceStock = stockByKey.get(sourceKey);
+            BigDecimal sourceOnHand = sourceStock != null && sourceStock.getOnHand() != null
+                    ? sourceStock.getOnHand() : BigDecimal.ZERO;
             if (sourceStock == null || sourceOnHand.compareTo(qty) < 0) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand);
             }
@@ -270,7 +330,6 @@ public class ItemLocationCalculationProcessor {
             touchedStockKeys.add(sourceKey);
 
             ItemLocationHistory history = ItemLocationHistory.builder()
-                    .id(SnowflakeId.getInstance().nextId())
                     .itemLocationId(sourceStock.getId())
                     .companyId(companyId)
                     .siteId(stockSiteId)
@@ -289,6 +348,7 @@ public class ItemLocationCalculationProcessor {
                     .refHeaderCode(dtl.getRefHeaderCode())
                     .refId(dtl.getRefId())
                     .cancelled(false)
+                    .isNew(true)
                     .build();
 
             historiesToSave.add(history);
@@ -307,12 +367,12 @@ public class ItemLocationCalculationProcessor {
                     .onHand(BigDecimal.ZERO)
                     .allocated(BigDecimal.ZERO)
                     .available(BigDecimal.ZERO)
+                    .isNew(true)
                     .build());
             applyQuantity(targetStock, qty);
             touchedStockKeys.add(targetKey);
 
             ItemLocationHistory targetHistory = ItemLocationHistory.builder()
-                    .id(SnowflakeId.getInstance().nextId())
                     .itemLocationId(targetStock.getId())
                     .companyId(companyId)
                     .siteId(stockSiteId)
@@ -331,6 +391,7 @@ public class ItemLocationCalculationProcessor {
                     .refHeaderCode(dtl.getRefHeaderCode())
                     .refId(dtl.getRefId())
                     .cancelled(false)
+                    .isNew(true)
                     .build();
             historiesToSave.add(targetHistory);
         }
@@ -351,8 +412,8 @@ public class ItemLocationCalculationProcessor {
     @Transactional
     public void decreaseTaskLocationStock(
             RequestContext context,
-            com.xdp.inv.wms.operation.model.WmsTask task,
-            List<com.xdp.inv.wms.operation.model.WmsTaskLine> details
+            WmsTask task,
+            List<WmsTaskLine> details
     ) {
         if (ObjectUtils.isEmpty(details) || task == null) {
             return;
@@ -362,19 +423,22 @@ public class ItemLocationCalculationProcessor {
         Instant transDate = Instant.now();
 
         Set<Long> siteIds = details.stream()
-                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getSiteId)
+                .map(WmsTaskLine::getSiteId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+
         Set<Long> warehouseIds = details.stream()
-                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getWarehouseId)
+                .map(WmsTaskLine::getWarehouseId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+
         Set<Long> locationIds = details.stream()
-                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getFromLocationId)
+                .map(WmsTaskLine::getFromLocationId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+
         Set<Long> itemIds = details.stream()
-                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getItemId)
+                .map(WmsTaskLine::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
@@ -403,7 +467,7 @@ public class ItemLocationCalculationProcessor {
         Set<String> touchedKeys = new LinkedHashSet<>();
         List<ItemLocationHistory> histories = new ArrayList<>();
 
-        for (com.xdp.inv.wms.operation.model.WmsTaskLine line : details) {
+        for (WmsTaskLine line : details) {
             BigDecimal quantity = Optional.ofNullable(line.getExecutedQuantity())
                     .orElse(BigDecimal.ZERO);
             String key = itemLocationKey(
@@ -432,7 +496,6 @@ public class ItemLocationCalculationProcessor {
             touchedKeys.add(key);
 
             histories.add(ItemLocationHistory.builder()
-                    .id(SnowflakeId.getInstance().nextId())
                     .itemLocationId(stock.getId())
                     .companyId(companyId)
                     .siteId(line.getSiteId())
@@ -452,6 +515,7 @@ public class ItemLocationCalculationProcessor {
                     .refHeaderCode(line.getRefHeaderCode())
                     .refId(line.getRefId())
                     .cancelled(false)
+                    .isNew(true)
                     .build());
         }
 

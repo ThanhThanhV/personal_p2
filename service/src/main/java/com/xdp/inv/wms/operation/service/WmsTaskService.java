@@ -148,7 +148,17 @@ public class WmsTaskService {
                 dto.setSiteId(warehouse.getSiteId());
             }
 
-            details.add(WmsTaskLine.of(context, savedTask.getId(), dto, item, lot, fromLoc, toLoc));
+            WmsTaskLine detail = WmsTaskLine.of(
+                    context,
+                    savedTask.getId(),
+                    dto,
+                    item,
+                    lot,
+                    fromLoc,
+                    toLoc
+            );
+            detail.normalizeReferenceType(savedTask.getTaskType());
+            details.add(detail);
         }
 
         taskLineRepo.saveAll(details);
@@ -258,8 +268,16 @@ public class WmsTaskService {
                     if (dto.getSiteId() != null) dtl.setSiteId(dto.getSiteId());
                     if (dto.getWarehouseId() != null) dtl.setWarehouseId(dto.getWarehouseId());
                     if (lot != null) dtl.setLotId(lot.getId());
-                    if (fromLoc != null) dtl.setFromLocationId(fromLoc.getId());
-                    if (toLoc != null) dtl.setToLocationId(toLoc.getId());
+                    if (fromLoc != null) {
+                        dtl.setFromLocationId(fromLoc.getId());
+                    } else if (dto.getFromLocationId() != null) {
+                        dtl.setFromLocationId(dto.getFromLocationId());
+                    }
+                    if (toLoc != null) {
+                        dtl.setToLocationId(toLoc.getId());
+                    } else if (dto.getToLocationId() != null) {
+                        dtl.setToLocationId(dto.getToLocationId());
+                    }
                     if (dto.getQuantity() != null) dtl.setQuantity(dto.getQuantity());
                     if (dto.getUnit() != null) dtl.setUnit(dto.getUnit());
                     if (dto.getRefType() != null) dtl.setRefType(dto.getRefType());
@@ -270,6 +288,7 @@ public class WmsTaskService {
                     dtl.setUpdateBy(updater);
                     dtl.setModifiedDate(now);
                 }
+                dtl.normalizeReferenceType(savedTask.getTaskType());
                 toSave.add(dtl);
             }
             taskLineRepo.saveAll(toSave);
@@ -2859,6 +2878,10 @@ public class WmsTaskService {
 
         Set<Long> locationIds = refs.locations().values().stream().map(WarehouseLocation::getId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
+        lines.stream()
+                .flatMap(line -> Stream.of(line.getFromLocationId(), line.getToLocationId()))
+                .filter(Objects::nonNull)
+                .forEach(locationIds::add);
         existingLines.stream().flatMap(line -> Stream.of(line.getFromLocationId(), line.getToLocationId()))
                 .filter(Objects::nonNull).forEach(locationIds::add);
         Map<Long, WarehouseLocation> locationById;
@@ -2928,10 +2951,16 @@ public class WmsTaskService {
             }
 
             WarehouseLocation fromLocation = resolveTaskLocation(
-                    dto.getFromLocationCode(), existing != null ? existing.getFromLocationId() : null,
+                    dto.getFromLocationCode(),
+                    dto.getFromLocationId() != null
+                            ? dto.getFromLocationId()
+                            : existing != null ? existing.getFromLocationId() : null,
                     refs.locations(), locationById);
             WarehouseLocation toLocation = resolveTaskLocation(
-                    dto.getToLocationCode(), existing != null ? existing.getToLocationId() : null,
+                    dto.getToLocationCode(),
+                    dto.getToLocationId() != null
+                            ? dto.getToLocationId()
+                            : existing != null ? existing.getToLocationId() : null,
                     refs.locations(), locationById);
             Site site = warehouse.getSiteId() != null ? siteById.get(warehouse.getSiteId()) : null;
             if (warehouse.getSiteId() != null && site == null) {
@@ -2943,7 +2972,7 @@ public class WmsTaskService {
     }
 
     private WarehouseLocation resolveTaskLocation(String locationCode,
-                                                  Long existingLocationId,
+                                                  Long requestedLocationId,
                                                   Map<String, WarehouseLocation> locationByCode,
                                                   Map<Long, WarehouseLocation> locationById) {
         if (locationCode != null) {
@@ -2952,9 +2981,25 @@ public class WmsTaskService {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
             }
+            if (requestedLocationId != null
+                    && !Objects.equals(requestedLocationId, location.getId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode
+                                .wms_task_line_validate_not_equals_location_id
+                );
+            }
             return location;
         }
-        return existingLocationId != null ? locationById.get(existingLocationId) : null;
+        if (requestedLocationId == null) {
+            return null;
+        }
+        WarehouseLocation location = locationById.get(requestedLocationId);
+        if (location == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_found
+            );
+        }
+        return location;
     }
 
     private void validateTaskLocationForSave(WarehouseLocation location, Warehouse warehouse, Site site) {

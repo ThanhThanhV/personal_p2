@@ -82,4 +82,10 @@ public class ItemLocationHistory extends PersistableEntity<Long> {
     Long refId;
 
     Boolean cancelled;
+
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
 }
