@@ -129,6 +129,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     Stream<LotMaster> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
+    List<LotMaster> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+
     @Modifying
     @Query("delete LotMaster lot where lot.companyId= :companyId and lot.invTransactionId in" +
             " (select tran.id from InvTransaction tran where tran.companyId= :companyId and tran.invHeaderId = :invHeaderId)")

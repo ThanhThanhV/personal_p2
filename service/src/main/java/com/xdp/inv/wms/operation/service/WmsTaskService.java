@@ -515,13 +515,12 @@ public class WmsTaskService {
      * PUT_AWAY chưa thực hiện để không còn workflow/task mồ côi.
      */
     public void cancelUnexecutedPutAwayForGr(RequestContext context, String grCode) {
-        Set<Long> taskIds;
-        try (Stream<WmsTaskLine> stream = taskLineRepo.streamAllByCompanyIdAndRefHeaderCode(
-                context.getCompanyId(), grCode)) {
-            taskIds = stream.map(WmsTaskLine::getTaskId)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-        }
+        Set<Long> taskIds = taskLineRepo.findByCompanyIdAndRefHeaderCode(
+                        context.getCompanyId(), grCode)
+                .stream()
+                .map(WmsTaskLine::getTaskId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         if (taskIds.isEmpty()) {
             return;
         }
@@ -1898,11 +1897,14 @@ public class WmsTaskService {
         if (actualLocationCodes.isEmpty()) {
             actualLocationIds = Map.of();
         } else {
-            try (Stream<WarehouseLocation> stream = warehouseLocationRepo.findByCompanyIdAndCodeIn(
-                    context.getCompanyId(), actualLocationCodes)) {
-                actualLocationIds = stream.collect(Collectors.toMap(
-                        WarehouseLocation::getCode, WarehouseLocation::getId, (left, right) -> left));
-            }
+            actualLocationIds = warehouseLocationRepo.findAllByCompanyIdAndCodeIn(
+                            context.getCompanyId(), actualLocationCodes)
+                    .stream()
+                    .collect(Collectors.toMap(
+                            WarehouseLocation::getCode,
+                            WarehouseLocation::getId,
+                            (left, right) -> left
+                    ));
         }
         Set<String> actualLotCodes = safeExecutions.stream()
                 .map(WmsTaskExecutionDTO::getActualLotCode)
@@ -1912,16 +1914,15 @@ public class WmsTaskService {
         if (actualLotCodes.isEmpty()) {
             actualLotIds = Map.of();
         } else {
-            try (Stream<LotMaster> stream = lotMasterRepo.findByCompanyIdAndCodeIn(
-                    context.getCompanyId(),
-                    actualLotCodes
-            )) {
-                actualLotIds = stream.collect(Collectors.toMap(
-                        LotMaster::getCode,
-                        LotMaster::getId,
-                        (first, ignored) -> first
-                ));
-            }
+            actualLotIds = lotMasterRepo.findAllByCompanyIdAndCodeIn(
+                            context.getCompanyId(),
+                            actualLotCodes
+                    ).stream()
+                    .collect(Collectors.toMap(
+                            LotMaster::getCode,
+                            LotMaster::getId,
+                            (first, ignored) -> first
+                    ));
         }
         Set<String> lockKeys = new LinkedHashSet<>();
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsTask(context.getCompanyId(), id));
@@ -2011,16 +2012,14 @@ public class WmsTaskService {
                 .map(WmsTaskLine::getRefId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        Set<Long> sourceHeaderIds;
-        try (Stream<InvTransaction> stream = executedTransactionIds.isEmpty()
-                ? Stream.empty()
-                : invTransactionRepo.streamAllByCompanyIdAndIdIn(
-                        context.getCompanyId(), executedTransactionIds)) {
-            sourceHeaderIds = stream
+        Set<Long> sourceHeaderIds = executedTransactionIds.isEmpty()
+                ? Set.of()
+                : invTransactionRepo.findAllByCompanyIdAndIdIn(
+                            context.getCompanyId(), executedTransactionIds)
+                    .stream()
                     .map(InvTransaction::getInvHeaderId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
-        }
         Set<Long> transferSourceIds = safeExecutions.stream()
                 .map(WmsTaskExecutionDTO::getTaskLineId)
                 .map(lockLineById::get)
@@ -3295,6 +3294,7 @@ public class WmsTaskService {
         }
     }
 
+    @Transactional(readOnly = true)
     public void validatePickingCompletedForGi(
             RequestContext context,
             String giCode
@@ -3310,6 +3310,7 @@ public class WmsTaskService {
      * Kiểm tra theo execution ledger của riêng GI, không phụ thuộc trạng thái header
      * của một Picking task vì một task có thể chứa dòng của nhiều GI khác nhau.
      */
+    @Transactional(readOnly = true)
     public boolean isPickingCompletedForGi(
             RequestContext context,
             String giCode
@@ -3407,6 +3408,7 @@ public class WmsTaskService {
     }
 
     /** Kiểm tra toàn bộ SOURCE LotTransaction của TRN đã được Mobile thực hiện đủ. */
+    @Transactional(readOnly = true)
     public boolean isTransferCompletedForTrn(
             RequestContext context,
             String trnCode
@@ -3698,6 +3700,7 @@ public class WmsTaskService {
         pickingLocationMovementService.dispatch(context, invHeaderId, giCode);
     }
 
+    @Transactional
     public void cancelPickingForGi(
             RequestContext context,
             Long invHeaderId,
