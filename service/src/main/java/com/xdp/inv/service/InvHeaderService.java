@@ -921,10 +921,39 @@ public class InvHeaderService {
             RequestContext context,
             Long headerId
     ) {
-        try (Stream<LotTransaction> stream = lotTransactionRepo
-                .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
-            return stream.toList();
-        }
+        return transactionTemplate.execute(transactionStatus -> {
+            try (Stream<LotTransaction> stream = lotTransactionRepo
+                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+                return stream.toList();
+            }
+        });
+    }
+
+    private List<InvTransaction> findInvTransactions(
+            RequestContext context,
+            Long headerId
+    ) {
+        return transactionTemplate.execute(transactionStatus -> {
+            try (Stream<InvTransaction> stream = invTransactionRepo
+                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+                return stream.toList();
+            }
+        });
+    }
+
+    private List<WmsTaskLine> findWmsTaskLinesByRefHeaderCode(
+            RequestContext context,
+            String refHeaderCode
+    ) {
+        return transactionTemplate.execute(transactionStatus -> {
+            try (Stream<WmsTaskLine> stream = wmsTaskLineRepo
+                    .streamAllByCompanyIdAndRefHeaderCode(
+                            context.getCompanyId(),
+                            refHeaderCode
+                    )) {
+                return stream.toList();
+            }
+        });
     }
 
     /**
@@ -1142,9 +1171,7 @@ public class InvHeaderService {
                 rootId
         ));
 
-        List<InvTransaction> transactions = invTransactionRepo
-                .findByCompanyIdAndInvHeaderId(context.getCompanyId(), rootId)
-                .toList();
+        List<InvTransaction> transactions = findInvTransactions(context, rootId);
 
         if (transfer) {
             List<LotTransaction> transferTransactions = findTransferTransactions(
@@ -1205,40 +1232,37 @@ public class InvHeaderService {
         }
 
         if (localWmsGoodsIssue) {
-            try (Stream<WmsTaskLine> stream = wmsTaskLineRepo
-                    .streamAllByCompanyIdAndRefHeaderCode(
+            List<WmsTaskLine> taskLines = findWmsTaskLinesByRefHeaderCode(
+                    context,
+                    snapshot.getCode()
+            );
+
+            taskLines.stream()
+                    .map(WmsTaskLine::getTaskId)
+                    .filter(Objects::nonNull)
+                    .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
                             context.getCompanyId(),
-                            snapshot.getCode()
-                    )) {
-                List<WmsTaskLine> taskLines = stream.toList();
+                            taskId
+                    ))
+                    .forEach(lockKeys::add);
 
-                taskLines.stream()
-                        .map(WmsTaskLine::getTaskId)
-                        .filter(Objects::nonNull)
-                        .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
-                                context.getCompanyId(),
-                                taskId
-                        ))
-                        .forEach(lockKeys::add);
-
-                taskLines.stream()
-                        .filter(line -> line.getSiteId() != null
-                                && line.getWarehouseId() != null
-                                && line.getItemId() != null)
-                        .flatMap(line -> Stream.of(
-                                        line.getFromLocationId(),
-                                        line.getToLocationId()
-                                ).filter(Objects::nonNull)
-                                .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
-                                        context.getCompanyId(),
-                                        line.getSiteId(),
-                                        line.getWarehouseId(),
-                                        locationId,
-                                        line.getItemId(),
-                                        line.getLotId()
-                                )))
-                        .forEach(lockKeys::add);
-            }
+            taskLines.stream()
+                    .filter(line -> line.getSiteId() != null
+                            && line.getWarehouseId() != null
+                            && line.getItemId() != null)
+                    .flatMap(line -> Stream.of(
+                                    line.getFromLocationId(),
+                                    line.getToLocationId()
+                            ).filter(Objects::nonNull)
+                            .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
+                                    context.getCompanyId(),
+                                    line.getSiteId(),
+                                    line.getWarehouseId(),
+                                    locationId,
+                                    line.getItemId(),
+                                    line.getLotId()
+                            )))
+                    .forEach(lockKeys::add);
         }
 
         return redisLockService.executeMultiLock(
