@@ -75,9 +75,9 @@ public interface ItemLocationHistoryRepo extends JpaRepository<ItemLocationHisto
               AND ('#' IN :transTypes OR h.transType IN :transTypes)
               AND ('#' IN :commands OR h.command IN :commands)
               AND ('#' IN :actions OR h.action IN :actions)
-              AND (:transDateFrom IS NULL OR h.transDate >= :transDateFrom)
-              AND (:transDateTo IS NULL OR h.transDate <= :transDateTo)
-              AND (:cancelled IS NULL OR COALESCE(h.cancelled, FALSE) = :cancelled)
+              AND (:filterTransDateFrom = FALSE OR h.transDate >= :transDateFrom)
+              AND (:filterTransDateTo = FALSE OR h.transDate <= :transDateTo)
+              AND (:filterCancelled = FALSE OR COALESCE(h.cancelled, FALSE) = :cancelled)
               AND (-1 IN :statuses OR h.status IN :statuses)
             ORDER BY h.transDate DESC, h.id DESC
             """)
@@ -101,8 +101,11 @@ public interface ItemLocationHistoryRepo extends JpaRepository<ItemLocationHisto
             @Param("transTypes") Set<String> transTypes,
             @Param("commands") Set<String> commands,
             @Param("actions") Set<String> actions,
+            @Param("filterTransDateFrom") Boolean filterTransDateFrom,
             @Param("transDateFrom") Instant transDateFrom,
+            @Param("filterTransDateTo") Boolean filterTransDateTo,
             @Param("transDateTo") Instant transDateTo,
+            @Param("filterCancelled") Boolean filterCancelled,
             @Param("cancelled") Boolean cancelled,
             @Param("statuses") Set<Integer> statuses,
             Pageable pageable
