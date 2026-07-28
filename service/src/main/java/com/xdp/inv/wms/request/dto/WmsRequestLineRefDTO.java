@@ -34,6 +34,8 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
                 .executedQuantity(valueOrZero(source.getExecutedQuantity()))
                 .availableQuantity(availableQuantity)
                 .unit(source.getUnit())
+                .unitPrice(nullableValue(source.getUnitPrice()))
+                .amount(nullableValue(source.getAmount()))
                 .siteId(source.getSiteId())
                 .siteCode(source.getSiteCode())
                 .warehouseId(source.getWarehouseId())
@@ -73,6 +75,8 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
                 .executedQuantity(valueOrZero(source.getExecutedQuantity()))
                 .availableQuantity(availableQuantity)
                 .unit(source.getUnit())
+                .unitPrice(nullableValue(source.getUnitPrice()))
+                .amount(nullableValue(source.getAmount()))
                 .warehouseCode(sourceWarehouse != null ? sourceWarehouse.getCode() : null)
                 .locationCode(sourceLocation != null ? sourceLocation.getCode() : null)
                 .lotCode(sourceLot != null ? sourceLot.getCode() : null)
@@ -135,6 +139,8 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
                 .executedQuantity(valueOrZero(line.getExecutedQuantity()))
                 .availableQuantity(availableQuantity)
                 .unit(line.getUnit())
+                .unitPrice(nullableValue(line.getUnitPrice()))
+                .amount(nullableValue(line.getAmount()))
                 .siteId(line.getSiteId())
                 .siteCode(sourceSiteCode)
                 .warehouseId(line.getWarehouseId())
@@ -154,6 +160,10 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
     private static double valueOrZero(java.math.BigDecimal value) {
         return value != null ? value.doubleValue() : 0D;
+    }
+
+    private static Double nullableValue(java.math.BigDecimal value) {
+        return value != null ? value.doubleValue() : null;
     }
 
     @Schema(description = "Source planning line ID", example = "10023000492")
@@ -206,6 +216,12 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
     @Schema(description = "Unit of measure", example = "KG")
     String unit;
+
+    @Schema(description = "Đơn giá theo đơn vị của dòng yêu cầu; GR dùng để kế thừa giá khi chọn REQ-GR", example = "25000.50")
+    Double unitPrice;
+
+    @Schema(description = "Thành tiền của toàn bộ số lượng yêu cầu trên dòng", example = "2500050.00")
+    Double amount;
 
     @Schema(description = "ID site nguồn", example = "10001")
     Long siteId;

@@ -25,6 +25,8 @@ class WmsRequestLineRefDtoMappingTest {
                 .reqQuantity(BigDecimal.TEN)
                 .executedQuantity(BigDecimal.ONE)
                 .unit("EA")
+                .unitPrice(new BigDecimal("25000.50"))
+                .amount(new BigDecimal("250005.00"))
                 .build();
 
         WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.fromSource(
@@ -47,6 +49,8 @@ class WmsRequestLineRefDtoMappingTest {
         assertEquals("A-01", dto.getLocationCode());
         assertEquals(50L, dto.getLotId());
         assertEquals("LOT-001", dto.getLotCode());
+        assertEquals(25000.50D, dto.getUnitPrice());
+        assertEquals(250005.00D, dto.getAmount());
     }
 
     @Test
