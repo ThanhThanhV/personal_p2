@@ -1,5 +1,22 @@
 # Luồng và dữ liệu mẫu WMS Outbound
 
+> **Lưu ý:** phần ví dụ lịch sử phía dưới chỉ dùng để đối chiếu dữ liệu cũ, không dùng làm hướng dẫn gọi API.
+> Trình tự, API và mô hình dữ liệu có hiệu lực duy nhất xem
+> [Luồng thực thi WMS Outbound chuẩn](wms_outbound_execution_model.md).
+
+API tham chiếu chuẩn hiện tại:
+
+```http
+POST /wms/request/available-picking/search
+GET  /wms/request/available-picking/{requestId}/lines
+POST /wms/task/generate-picking/request/{requestCode}
+
+POST /wms/request/available-outbound/search
+GET  /wms/request/available-outbound/{requestId}/lines
+```
+
+Các endpoint cũ (`/wms/task/available-picking/**` và `/wms/task/generate-picking/{giCode}`) đã được rào code trong controller.
+
 > Tài liệu này giải thích REQ-GI, reservation, GI, fulfillment, picking và issue biến đổi dữ liệu ra sao.  
 > Danh sách API theo từng màn hình xem [WMS Outbound API Guide](../api/wms_outbound_api_guide.md).
 
@@ -17,8 +34,8 @@ available   = 100
 Nghiệp vụ:
 
 - REQ-GI yêu cầu 50;
-- GI đợt 1 dự kiến xuất 30;
 - picking lấy 30 về staging;
+- GI đợt 1 xuất 30 từ lượng đã lấy;
 - approve GI xuất thực tế 30;
 - REQ-GI còn 20.
 
@@ -26,10 +43,10 @@ Nghiệp vụ:
 flowchart LR
     R["REQ-GI<br/>50"] --> S["Gửi duyệt<br/>reserve 50"]
     S --> A["Approve REQ-GI"]
-    A --> G["Tạo GI nháp<br/>30"]
-    G --> C["Gửi duyệt GI<br/>claim 30"]
-    C --> P["PICKING<br/>30"]
-    P --> I["Approve GI<br/>issue 30"]
+    A --> P["PICKING từ REQ-GI<br/>30"]
+    P --> G["Tạo GI nháp<br/>30"]
+    G --> C["Gửi duyệt GI<br/>claim picked 30"]
+    C --> I["Approve GI<br/>issue 30"]
     I --> X["REQ-GI còn 20"]
 ```
 
@@ -121,7 +138,8 @@ Không trừ on-hand tại bước reserve.
 Approve request:
 
 ```http
-POST /wms/request/17001/approve
+POST /wms/request/finish-request?status=1
+Body: {"requestedBy":"manager.01","rootId":17001,"state":"APPROVED"}
 ```
 
 ```text
@@ -279,7 +297,25 @@ Claim không cộng `allocatedGi` lần hai.
 Nếu thủ công:
 
 ```http
-POST /wms/task/generate-picking/GI-20260725-001
+POST /wms/task/generate-picking/request/REQ-GI-20260725-001
+```
+
+`pickingCreationMode=MANUAL_CREATE` nghĩa là người dùng chủ động bấm sinh task,
+không đồng nghĩa bắt buộc phải tự chọn vị trí. Khi gọi endpoint:
+
+- không body: backend tự phân bổ lượng còn lại theo `item_location`;
+- có `lines`: người dùng chọn vị trí/lô/số lượng từ `locationOptions`.
+
+Ví dụ một dòng REQ-GI được cất tại ba vị trí:
+
+```json
+{
+  "lines": [
+    { "requestLineId": 18101, "fromLocationId": 40001, "lotId": 50001, "quantity": 10 },
+    { "requestLineId": 18101, "fromLocationId": 40002, "lotId": 50001, "quantity": 12 },
+    { "requestLineId": 18101, "fromLocationId": 40003, "lotId": 50001, "quantity": 8 }
+  ]
+}
 ```
 
 Dữ liệu task:
@@ -291,13 +327,13 @@ wms_task
   state     = NEW
 
 wms_task_line
-  id                = 19101
-  task_id           = 19001
-  ref_id            = 18101
-  quantity          = 30
-  executed_quantity = 0
-  from_location_id  = 40001
-  to_location_id    = 40002
+  19101: ref_id=18101, from_location_id=40001, lot_id=50001, quantity=10
+  19102: ref_id=18101, from_location_id=40002, lot_id=50001, quantity=12
+  19103: ref_id=18101, from_location_id=40003, lot_id=50001, quantity=8
+
+wms_request_fulfillment
+  3 dòng PICKING_PLANNED cùng request_line_id=18101
+  mỗi dòng liên kết đúng task_line và request_allocation do backend ánh xạ
 ```
 
 Execute:
@@ -315,8 +351,24 @@ POST /wms/task/19001/execute
     "actualLocationCode": "A-01-02-03",
     "actualLotCode": "LOT-20260725-01",
     "toLocationCode": "STAGING-OUT-01",
-    "actualQuantity": 30,
-    "idempotencyKey": "PDA-PICK-20260725-001"
+    "actualQuantity": 10,
+    "idempotencyKey": "PDA-PICK-20260725-001-A"
+  },
+  {
+    "taskLineId": 19102,
+    "actualLocationCode": "A-01-02-04",
+    "actualLotCode": "LOT-20260725-01",
+    "toLocationCode": "STAGING-OUT-01",
+    "actualQuantity": 12,
+    "idempotencyKey": "PDA-PICK-20260725-001-B"
+  },
+  {
+    "taskLineId": 19103,
+    "actualLocationCode": "A-01-02-05",
+    "actualLotCode": "LOT-20260725-01",
+    "toLocationCode": "STAGING-OUT-01",
+    "actualQuantity": 8,
+    "idempotencyKey": "PDA-PICK-20260725-001-C"
   }
 ]
 ```
@@ -325,10 +377,10 @@ Sau execute:
 
 | Bảng/vùng dữ liệu | Kết quả |
 |---|---|
-| `wms_task_line` | executed 30, COMPLETED |
+| `wms_task_line` | Ba dòng executed 10/12/8, tổng 30, COMPLETED |
 | `wms_task` | COMPLETED |
-| `wms_picking_execution` | Delta 30 và idempotency key |
-| `wms_request_fulfillment` | picked 30, state PICKED |
+| `wms_picking_execution` | Ba delta 10/12/8 với ba idempotency key |
+| `wms_request_fulfillment` | Ba fulfillment picked, tổng 30, state PICKED |
 | `item_location` nguồn | 100 → 70 nếu MOVE_TO_STAGING |
 | `item_location` staging | 0 → 30 nếu MOVE_TO_STAGING |
 | `item_location_history` | DECREASE nguồn, INCREASE staging |

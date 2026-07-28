@@ -2,6 +2,7 @@ package com.xdp.inv.wms.request.dto;
 
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
+import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
@@ -18,6 +19,37 @@ import java.util.List;
 @Schema(description = "Thông tin dòng yêu cầu WMS dùng cho màn hình chọn nguồn nhập/xuất kho")
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
+
+    /** Tạo DTO trực tiếp từ projection đã join đầy đủ mã master-data. */
+    public static WmsRequestLineRefDTO fromProjection(
+            WmsRequestLineRefProjection source,
+            double availableQuantity
+    ) {
+        return WmsRequestLineRefDTO.builder()
+                .id(source.getId())
+                .itemId(source.getItemId())
+                .itemCode(source.getItemCode())
+                .itemName(source.getItemName())
+                .reqQuantity(valueOrZero(source.getReqQuantity()))
+                .executedQuantity(valueOrZero(source.getExecutedQuantity()))
+                .availableQuantity(availableQuantity)
+                .unit(source.getUnit())
+                .siteId(source.getSiteId())
+                .siteCode(source.getSiteCode())
+                .warehouseId(source.getWarehouseId())
+                .warehouseCode(source.getWarehouseCode())
+                .locationId(source.getLocationId())
+                .locationCode(source.getLocationCode())
+                .lotId(source.getLotId())
+                .lotCode(source.getLotCode())
+                .toSiteId(source.getToSiteId())
+                .toSiteCode(source.getToSiteCode())
+                .toWarehouseId(source.getToWarehouseId())
+                .toWarehouseCode(source.getToWarehouseCode())
+                .toLocationId(source.getToLocationId())
+                .toLocationCode(source.getToLocationCode())
+                .build();
+    }
 
     /** Tạo dòng tham chiếu nguồn; target chỉ truyền khi yêu cầu là điều chuyển. */
     public static WmsRequestLineRefDTO from(
@@ -81,6 +113,45 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
         return dto;
     }
 
+    /** Tạo một dòng tham chiếu REQ-TRN chứa đủ cặp nguồn và đích trên cùng bản ghi. */
+    public static WmsRequestLineRefDTO fromTransfer(
+            WmsRequestLine line,
+            ItemDTO item,
+            String sourceSiteCode,
+            WarehouseDTO sourceWarehouse,
+            WarehouseLocationDTO sourceLocation,
+            LotMaster sourceLot,
+            String targetSiteCode,
+            WarehouseDTO targetWarehouse,
+            WarehouseLocationDTO targetLocation,
+            double availableQuantity
+    ) {
+        return WmsRequestLineRefDTO.builder()
+                .id(line.getId())
+                .itemId(line.getItemId())
+                .itemCode(item != null ? item.getCode() : null)
+                .itemName(item != null ? item.getName() : null)
+                .reqQuantity(valueOrZero(line.getReqQuantity()))
+                .executedQuantity(valueOrZero(line.getExecutedQuantity()))
+                .availableQuantity(availableQuantity)
+                .unit(line.getUnit())
+                .siteId(line.getSiteId())
+                .siteCode(sourceSiteCode)
+                .warehouseId(line.getWarehouseId())
+                .warehouseCode(sourceWarehouse != null ? sourceWarehouse.getCode() : null)
+                .locationId(line.getLocationId())
+                .locationCode(sourceLocation != null ? sourceLocation.getCode() : null)
+                .lotId(line.getLotId())
+                .lotCode(sourceLot != null ? sourceLot.getCode() : null)
+                .toSiteId(line.getToSiteId())
+                .toSiteCode(targetSiteCode)
+                .toWarehouseId(line.getToWarehouseId())
+                .toWarehouseCode(targetWarehouse != null ? targetWarehouse.getCode() : null)
+                .toLocationId(line.getToLocationId())
+                .toLocationCode(targetLocation != null ? targetLocation.getCode() : null)
+                .build();
+    }
+
     private static double valueOrZero(java.math.BigDecimal value) {
         return value != null ? value.doubleValue() : 0D;
     }
@@ -112,14 +183,26 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "Số lượng của dòng đã được các phiếu GI claim", example = "60.0")
     Double claimedQuantity;
 
+    @Schema(description = "Số lượng đã Picking thực tế của dòng yêu cầu", example = "70.0")
+    Double pickedQuantity;
+
+    @Schema(description = "Số lượng đã được kéo vào các Picking task còn hiệu lực", example = "70.0")
+    Double plannedQuantity;
+
     @Schema(description = "Số lượng của dòng đã thực xuất thành công", example = "40.0")
     Double issuedQuantity;
 
-    @Schema(description = "Số lượng còn lại trên allocation REQ-GI và có thể claim", example = "40.0")
+    @Schema(description = "Số lượng đã lấy, chưa bị GI claim và còn reservation", example = "10.0")
     Double remainingToClaim;
+
+    @Schema(description = "Số lượng còn được phép kéo vào Picking mới", example = "30.0")
+    Double remainingToPlan;
 
     @Schema(description = "Danh sách ID allocation REQ-GI còn hiệu lực của dòng", example = "[1001001, 1001002]")
     List<Long> allocationIds;
+
+    @Schema(description = "Các vị trí vật lý gợi ý cho Picking; chỉ trả tại API available-picking")
+    List<WmsPickingLocationOptionDTO> locationOptions;
 
     @Schema(description = "Unit of measure", example = "KG")
     String unit;
@@ -148,8 +231,20 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "Source lot code", example = "LOT2026-PP-01")
     String lotCode;
 
+    @Schema(description = "ID site đích của yêu cầu điều chuyển", example = "10002")
+    Long toSiteId;
+
+    @Schema(description = "Mã site đích của yêu cầu điều chuyển", example = "SITE-HN")
+    String toSiteCode;
+
+    @Schema(description = "ID kho đích của yêu cầu điều chuyển", example = "20002")
+    Long toWarehouseId;
+
     @Schema(description = "Target warehouse code (only populated for Transfer - REQ-TRN)", example = "WH-FINISHED-GOODS")
     String toWarehouseCode;
+
+    @Schema(description = "ID vị trí đích của yêu cầu điều chuyển", example = "50002")
+    Long toLocationId;
 
     @Schema(description = "Target warehouse location/bin code (only populated for Transfer - REQ-TRN)", example = "LOC-ZONE-B-RACK-02")
     String toLocationCode;

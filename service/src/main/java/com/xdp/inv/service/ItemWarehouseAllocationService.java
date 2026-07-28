@@ -13,6 +13,10 @@ import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
+import com.xdp.inv.wms.operation.model.WmsPickingExecution;
+import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
+import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -44,6 +48,12 @@ import java.util.stream.Stream;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemWarehouseAllocationService {
 
+    private record PickingClaim(
+            WmsPickingExecution execution,
+            BigDecimal quantity
+    ) {
+    }
+
     final ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     final ItemWarehouseRepo itemWarehouseRepo;
     final LotTransactionRepo lotTransactionRepo;
@@ -58,6 +68,8 @@ public class ItemWarehouseAllocationService {
     final WmsRequestFulfillmentRepo fulfillmentRepo;
     final WmsRequestLineRepo requestLineRepo;
     final WmsRequestHeaderRepo requestHeaderRepo;
+    final WmsPickingExecutionRepo pickingExecutionRepo;
+    final WmsPickingIssueLinkRepo pickingIssueLinkRepo;
 
     private boolean isZero(BigDecimal val) {
         return val == null || val.abs().compareTo(ApplicationConstants.EPSILON) < 0;
@@ -285,6 +297,48 @@ public class ItemWarehouseAllocationService {
                         Collectors.toList()
                 ));
 
+        List<WmsPickingExecution> pickedExecutions;
+        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
+                .streamAllByCompanyIdAndRequestLineIdInAndStateIn(
+                        context.getCompanyId(),
+                        requestLineIds,
+                        Set.of(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                )) {
+            pickedExecutions = stream
+                    .sorted(Comparator.comparing(WmsPickingExecution::getId))
+                    .toList();
+        }
+        Map<Long, List<WmsPickingExecution>> pickedByRequestLine = pickedExecutions.stream()
+                .collect(Collectors.groupingBy(
+                        WmsPickingExecution::getRequestLineId,
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+        Set<Long> pickingExecutionIds = pickedExecutions.stream()
+                .map(WmsPickingExecution::getId)
+                .collect(Collectors.toSet());
+        Map<Long, BigDecimal> linkedByExecution;
+        try (Stream<WmsPickingIssueLink> stream = pickingExecutionIds.isEmpty()
+                ? Stream.empty()
+                : pickingIssueLinkRepo.streamAllByCompanyIdAndPickingExecutionIdIn(
+                        context.getCompanyId(),
+                        pickingExecutionIds
+                )) {
+            linkedByExecution = stream
+                    .filter(link -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE,
+                            link.getStatus()
+                    ))
+                    .collect(Collectors.groupingBy(
+                            WmsPickingIssueLink::getPickingExecutionId,
+                            Collectors.reducing(
+                                    BigDecimal.ZERO,
+                                    link -> MapUtils.safe(link.getQuantity()),
+                                    BigDecimal::add
+                            )
+                    ));
+        }
+
         Set<Long> alreadyClaimedTransactionIds;
 
         try (Stream<WmsRequestFulfillment> stream = fulfillmentRepo
@@ -296,6 +350,7 @@ public class ItemWarehouseAllocationService {
         }
 
         List<WmsRequestFulfillment> links = new ArrayList<>();
+        List<WmsPickingIssueLink> pickingLinks = new ArrayList<>();
         List<ItemWarehouseAllocation> parents = new ArrayList<>();
         List<ItemWarehouseAllocation> children = new ArrayList<>();
 
@@ -313,34 +368,77 @@ public class ItemWarehouseAllocationService {
             List<ItemWarehouseAllocation> parentAllocations = parentAllocationsByLine
                     .getOrDefault(requestLine.getId(), List.of());
 
+            Map<Long, ItemWarehouseAllocation> parentById = parentAllocations.stream()
+                    .collect(Collectors.toMap(
+                            ItemWarehouseAllocation::getId,
+                            Function.identity()
+                    ));
+
             BigDecimal remainingClaim = MapUtils.safe(tran.getQuantity());
 
             if (remainingClaim.compareTo(ApplicationConstants.EPSILON) < 0) {
                 throw new BusinessException(ValidationCode.invalid_request);
             }
 
-            BigDecimal availableToClaim = parentAllocations.stream()
-                    .map(ItemWarehouseAllocation::getRemainingQuantity)
-                    .map(MapUtils::safe)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-            if (remainingClaim.compareTo(availableToClaim.add(ApplicationConstants.EPSILON)) > 0) {
-                throw new BusinessException(ValidationCode.wms_fulfillment_validate_exceed_remaining);
-            }
-
-            // Một request line có thể giữ tồn trên nhiều dòng ItemWarehouse.
-            // Claim phải tách theo từng allocation cha, không tăng allocatedGi lần nữa.
-            for (ItemWarehouseAllocation parent : parentAllocations) {
-                if (remainingClaim.compareTo(ApplicationConstants.EPSILON) < 0) {
-                    break;
+            List<PickingClaim> selectedPicks = new ArrayList<>();
+            for (WmsPickingExecution execution : pickedByRequestLine.getOrDefault(
+                    requestLine.getId(),
+                    List.of()
+            )) {
+                ItemWarehouseAllocation parent = parentById.get(
+                        execution.getRequestAllocationId()
+                );
+                boolean sameOfficialBucket = parent != null
+                        && Objects.equals(execution.getInventoryStockId(), parent.getItemWarehouseId())
+                        && Objects.equals(execution.getItemId(), tran.getItemId())
+                        && Objects.equals(execution.getSiteId(), tran.getSiteId())
+                        && Objects.equals(execution.getWarehouseId(), tran.getWarehouseId())
+                        && Objects.equals(execution.getInventoryLocationId(), tran.getLocationId())
+                        && Objects.equals(execution.getLotId(), tran.getLotId())
+                        && Objects.equals(execution.getUnit(), tran.getUnit());
+                if (!sameOfficialBucket) {
+                    continue;
                 }
 
-                BigDecimal claimedQuantity = remainingClaim.min(
-                        MapUtils.safe(parent.getRemainingQuantity())
-                );
-
-                if (claimedQuantity.compareTo(ApplicationConstants.EPSILON) < 0) {
+                BigDecimal pickedAvailable = MapUtils.safe(execution.getQuantity())
+                        .subtract(linkedByExecution.getOrDefault(
+                                execution.getId(),
+                                BigDecimal.ZERO
+                        )).max(BigDecimal.ZERO);
+                BigDecimal selected = remainingClaim.min(pickedAvailable);
+                if (selected.compareTo(ApplicationConstants.EPSILON) <= 0) {
                     continue;
+                }
+
+                selectedPicks.add(new PickingClaim(execution, selected));
+                remainingClaim = remainingClaim.subtract(selected);
+                if (remainingClaim.compareTo(ApplicationConstants.EPSILON) <= 0) {
+                    break;
+                }
+            }
+
+            if (remainingClaim.compareTo(ApplicationConstants.EPSILON) > 0) {
+                throw new BusinessException(
+                        ValidationCode.wms_fulfillment_validate_exceed_remaining
+                );
+            }
+
+            Map<Long, List<PickingClaim>> picksByAllocation = selectedPicks.stream()
+                    .collect(Collectors.groupingBy(claim ->
+                            claim.execution().getRequestAllocationId()));
+
+            for (Map.Entry<Long, List<PickingClaim>> entry : picksByAllocation.entrySet()) {
+                ItemWarehouseAllocation parent = parentById.get(entry.getKey());
+                BigDecimal claimedQuantity = entry.getValue().stream()
+                        .map(PickingClaim::quantity)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                if (parent == null || claimedQuantity.compareTo(
+                        MapUtils.safe(parent.getRemainingQuantity())
+                                .add(ApplicationConstants.EPSILON)
+                ) > 0) {
+                    throw new BusinessException(
+                            ValidationCode.wms_fulfillment_validate_exceed_remaining
+                    );
                 }
 
                 claimParentAllocation(parent, claimedQuantity);
@@ -351,7 +449,6 @@ public class ItemWarehouseAllocationService {
                         tran,
                         claimedQuantity
                 );
-
                 child.setRefId(parent.getId());
 
                 parents.add(parent);
@@ -366,14 +463,22 @@ public class ItemWarehouseAllocationService {
                         child,
                         claimedQuantity
                 ));
-
-                remainingClaim = remainingClaim.subtract(claimedQuantity);
+                entry.getValue().forEach(claim -> pickingLinks.add(
+                        WmsPickingIssueLink.of(
+                                context,
+                                claim.execution().getId(),
+                                header.getId(),
+                                tran.getId(),
+                                claim.quantity()
+                        )
+                ));
             }
         }
 
         itemWarehouseAllocationRepo.saveAll(parents);
         itemWarehouseAllocationRepo.saveAll(children);
         fulfillmentRepo.saveAll(links);
+        pickingIssueLinkRepo.saveAll(pickingLinks);
     }
 
     @Transactional
@@ -392,7 +497,7 @@ public class ItemWarehouseAllocationService {
                 .collect(Collectors.toSet());
 
         Set<Long> childIds = links.stream()
-                .map(WmsRequestFulfillment::getGiAllocationId)
+                .map(WmsRequestFulfillment::getDocumentAllocationId)
                 .collect(Collectors.toSet());
 
         Map<Long, ItemWarehouseAllocation> parents = itemWarehouseAllocationRepo
@@ -409,7 +514,7 @@ public class ItemWarehouseAllocationService {
             }
 
             ItemWarehouseAllocation parent = parents.get(link.getRequestAllocationId());
-            ItemWarehouseAllocation child = children.get(link.getGiAllocationId());
+            ItemWarehouseAllocation child = children.get(link.getDocumentAllocationId());
             BigDecimal returnQuantity = MapUtils.safe(link.getClaimedQuantity())
                     .subtract(MapUtils.safe(link.getIssuedQuantity()));
 
@@ -437,6 +542,22 @@ public class ItemWarehouseAllocationService {
         itemWarehouseAllocationRepo.saveAll(parents.values());
         itemWarehouseAllocationRepo.saveAll(children.values());
         fulfillmentRepo.saveAll(links);
+
+        List<WmsPickingIssueLink> pickingLinks;
+        try (Stream<WmsPickingIssueLink> stream = pickingIssueLinkRepo
+                .streamAllByCompanyIdAndInvHeaderId(
+                        context.getCompanyId(),
+                        headerId
+                )) {
+            pickingLinks = stream
+                    .filter(link -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE,
+                            link.getStatus()
+                    ))
+                    .toList();
+        }
+        pickingLinks.forEach(link -> link.cancel(context));
+        pickingIssueLinkRepo.saveAll(pickingLinks);
     }
 
     @Transactional
@@ -451,7 +572,7 @@ public class ItemWarehouseAllocationService {
         }
 
         Set<Long> childAllocationIds = currentLinks.stream()
-                .map(WmsRequestFulfillment::getGiAllocationId)
+                .map(WmsRequestFulfillment::getDocumentAllocationId)
                 .collect(Collectors.toSet());
 
         Map<Long, ItemWarehouseAllocation> childAllocationMap = itemWarehouseAllocationRepo
@@ -471,7 +592,7 @@ public class ItemWarehouseAllocationService {
                 continue;
             }
 
-            ItemWarehouseAllocation child = childAllocationMap.get(link.getGiAllocationId());
+            ItemWarehouseAllocation child = childAllocationMap.get(link.getDocumentAllocationId());
 
             if (child == null) {
                 throw new BusinessException(
@@ -554,6 +675,8 @@ public class ItemWarehouseAllocationService {
             issuedByLine = stream
                     .filter(link -> ApplicationConstants.WmsFulfillmentState.ISSUED.name()
                             .equals(link.getState()))
+                    .filter(link -> ApplicationConstants.TransactionType.GI.getValue()
+                            .equals(link.getDocumentType()))
                     .collect(Collectors.groupingBy(
                             WmsRequestFulfillment::getRequestLineId,
                             Collectors.reducing(
@@ -608,6 +731,115 @@ public class ItemWarehouseAllocationService {
         ));
 
         requestHeaderRepo.saveAll(headers.values());
+        completePickingIssueLinks(context, headerId);
+    }
+
+    private void completePickingIssueLinks(
+            RequestContext context,
+            Long headerId
+    ) {
+        List<WmsPickingIssueLink> issueLinks;
+        try (Stream<WmsPickingIssueLink> stream = pickingIssueLinkRepo
+                .streamAllByCompanyIdAndInvHeaderId(
+                        context.getCompanyId(),
+                        headerId
+                )) {
+            issueLinks = stream
+                    .filter(link -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE,
+                            link.getStatus()
+                    ))
+                    .toList();
+        }
+        Set<Long> executionIds = issueLinks.stream()
+                .map(WmsPickingIssueLink::getPickingExecutionId)
+                .collect(Collectors.toSet());
+        if (executionIds.isEmpty()) {
+            return;
+        }
+
+        Map<Long, WmsPickingExecution> executionById;
+        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
+                .streamAllByCompanyIdAndIdIn(context.getCompanyId(), executionIds)) {
+            executionById = stream.collect(Collectors.toMap(
+                    WmsPickingExecution::getId,
+                    Function.identity()
+            ));
+        }
+        issueLinks.forEach(link -> {
+            WmsPickingExecution execution = executionById.get(link.getPickingExecutionId());
+            if (execution == null) {
+                throw new BusinessException(
+                        ValidationCode.wms_fulfillment_validate_invalid_state
+                );
+            }
+            BigDecimal issued = MapUtils.safe(execution.getIssuedQuantity())
+                    .add(MapUtils.safe(link.getQuantity()));
+            if (issued.compareTo(
+                    MapUtils.safe(execution.getQuantity())
+                            .add(ApplicationConstants.EPSILON)
+            ) > 0) {
+                throw new BusinessException(
+                        ValidationCode.wms_fulfillment_validate_exceed_remaining
+                );
+            }
+            execution.setIssuedQuantity(issued);
+            execution.setState(issued.compareTo(
+                    MapUtils.safe(execution.getQuantity())
+                            .subtract(ApplicationConstants.EPSILON)
+            ) >= 0
+                    ? ApplicationConstants.WmsFulfillmentState.ISSUED.name()
+                    : ApplicationConstants.WmsFulfillmentState.PICKED.name());
+            execution.setUpdateBy(context.getRequester());
+            execution.setModifiedDate(context.getRequestTime());
+        });
+        pickingExecutionRepo.saveAll(executionById.values());
+
+        Set<Long> taskLineIds = executionById.values().stream()
+                .map(WmsPickingExecution::getTaskLineId)
+                .collect(Collectors.toSet());
+        List<WmsRequestFulfillment> pickingFulfillments;
+        try (Stream<WmsRequestFulfillment> stream = fulfillmentRepo
+                .streamAllByCompanyIdAndTaskLineIdIn(
+                        context.getCompanyId(),
+                        taskLineIds
+                )) {
+            pickingFulfillments = stream
+                    .filter(fulfillment -> ApplicationConstants.WmsTaskType.PICKING.getCode()
+                            .equals(fulfillment.getDocumentType()))
+                    .toList();
+        }
+        List<WmsPickingExecution> taskLineExecutions;
+        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
+                .streamAllByCompanyIdAndTaskLineIdIn(
+                        context.getCompanyId(),
+                        taskLineIds
+                )) {
+            taskLineExecutions = stream.toList();
+        }
+        Map<Long, BigDecimal> issuedByTaskLine = taskLineExecutions.stream()
+                .collect(Collectors.groupingBy(
+                        WmsPickingExecution::getTaskLineId,
+                        Collectors.reducing(
+                                BigDecimal.ZERO,
+                                execution -> MapUtils.safe(execution.getIssuedQuantity()),
+                                BigDecimal::add
+                        )
+                ));
+        pickingFulfillments.forEach(fulfillment -> {
+            BigDecimal issued = issuedByTaskLine.getOrDefault(
+                    fulfillment.getTaskLineId(),
+                    BigDecimal.ZERO
+            );
+            fulfillment.setIssuedQuantity(issued);
+            fulfillment.setState(issued.compareTo(
+                    MapUtils.safe(fulfillment.getClaimedQuantity())
+                            .subtract(ApplicationConstants.EPSILON)
+            ) >= 0
+                    ? ApplicationConstants.WmsFulfillmentState.ISSUED.name()
+                    : ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name());
+        });
+        fulfillmentRepo.saveAll(pickingFulfillments);
     }
 
     private WmsRequestLine validateOutboundReference(
@@ -645,7 +877,9 @@ public class ItemWarehouseAllocationService {
                 && Objects.equals(transaction.getSiteId(), requestLine.getSiteId())
                 && Objects.equals(transaction.getWarehouseId(), requestLine.getWarehouseId())
                 && (requestLine.getLocationId() == null
-                || Objects.equals(transaction.getLocationId(), requestLine.getLocationId()));
+                || Objects.equals(transaction.getLocationId(), requestLine.getLocationId()))
+                && (requestLine.getLotId() == null
+                || Objects.equals(transaction.getLotId(), requestLine.getLotId()));
 
         if (!validDimension) {
             throw new BusinessException(ValidationCode.item_warehouse_allocation_validate_invalid_parent);
@@ -1355,6 +1589,7 @@ public class ItemWarehouseAllocationService {
     ) {
         BigDecimal so = MapUtils.safe(w.getAllocatedSo());
         BigDecimal gi = MapUtils.safe(w.getAllocatedGi());
+        BigDecimal transfer = MapUtils.safe(w.getAllocatedTransfer());
         BigDecimal onHand = MapUtils.safe(w.getOnHand());
 
         switch (type) {
@@ -1368,7 +1603,7 @@ public class ItemWarehouseAllocationService {
         w.setAllocatedSo(so);
         w.setAllocatedGi(gi);
 
-        BigDecimal allocated = so.add(gi);
+        BigDecimal allocated = so.add(gi).add(transfer);
 
         w.setAllocated(allocated);
         w.setAvailable(onHand.subtract(allocated));
@@ -1381,6 +1616,7 @@ public class ItemWarehouseAllocationService {
     ) {
         BigDecimal so = MapUtils.safe(w.getAllocatedSo());
         BigDecimal gi = MapUtils.safe(w.getAllocatedGi());
+        BigDecimal transfer = MapUtils.safe(w.getAllocatedTransfer());
         BigDecimal onHand = MapUtils.safe(w.getOnHand());
 
         switch (type) {
@@ -1394,7 +1630,7 @@ public class ItemWarehouseAllocationService {
         w.setAllocatedSo(so);
         w.setAllocatedGi(gi);
 
-        BigDecimal allocated = so.add(gi);
+        BigDecimal allocated = so.add(gi).add(transfer);
 
         w.setAllocated(allocated);
         w.setAvailable(onHand.subtract(allocated));

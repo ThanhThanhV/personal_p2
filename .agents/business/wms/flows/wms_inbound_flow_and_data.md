@@ -92,7 +92,8 @@ Số đã nhận của request = 0
 
 ```http
 PUT  /wms/request/start-request/7001
-POST /wms/request/7001/approve
+POST /wms/request/finish-request?status=1
+Body: {"requestedBy":"manager.01","rootId":7001,"state":"APPROVED"}
 ```
 
 Sau `start-request`:

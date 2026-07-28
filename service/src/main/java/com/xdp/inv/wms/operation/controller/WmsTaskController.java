@@ -5,10 +5,13 @@ import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskSearch;
+import com.xdp.inv.wms.operation.dto.WmsPickingPlanRequest;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,7 +33,10 @@ public class WmsTaskController {
     private final WmsTaskService wmsTaskService;
 
     @PostMapping
-    @Operation(summary = "Create WMS logistics task manually")
+    @Operation(
+            summary = "Tạo task WMS thủ công",
+            description = "PICKING tạo tại đây chỉ nhận giao dịch GI trực tiếp. Picking từ REQ-GI bắt buộc dùng /generate-picking/request/{requestCode} để giữ đủ allocation và fulfillment."
+    )
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -96,17 +102,56 @@ public class WmsTaskController {
         }
     }
 
-    @PostMapping("/generate-picking/{giCode}")
-    @Operation(summary = "Generate WMS Picking task for Goods Issue")
+    @PostMapping("/generate-picking/request/{requestCode}")
+    @Operation(
+            summary = "Tạo Picking từ REQ-GI: tự phân bổ hoặc chọn vị trí",
+            description = "Không truyền body để backend tự phân bổ toàn bộ lượng còn lại. Truyền lines để chọn thủ công vị trí/lô/số lượng. Đây là API duy nhất tạo Picking từ REQ-GI nhằm bảo toàn allocation, fulfillment và giới hạn số lượng."
+    )
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> generatePicking(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Goods Issue code") @PathVariable("giCode") String giCode
+    public ResponseEntity<?> generatePickingFromRequest(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Mã yêu cầu xuất kho REQ-GI")
+            @PathVariable("requestCode") String requestCode,
+            @RequestBody(required = false) WmsPickingPlanRequest payload
     ) {
         try {
-            WmsTaskDTO task = wmsTaskService.generatePickingTask(RequestContext.of(cid, uid), giCode);
+            WmsTaskDTO task = wmsTaskService.generatePickingTaskFromRequest(
+                    RequestContext.of(cid, uid),
+                    requestCode,
+                    payload
+            );
             return ResponseUtils.handlerSuccess(task);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/generate-transfer/{trnCode}")
+    @Operation(
+            summary = "Tạo TRANSFER task từ chứng từ TRN đã release",
+            description = """
+                    Backend ghép từng cặp LotTransaction SOURCE/TARGET theo refCode,
+                    giữ đầy đủ site/kho/vị trí/lô nguồn và đích. Hai vị trí phải là
+                    location lá và lô đích phải tồn tại trước khi sinh task. Gọi lặp
+                    lại cùng trnCode trả về task đã có, không tạo trùng.
+                    """
+    )
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> generateTransfer(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("trnCode") String trnCode
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    wmsTaskService.generateTransferTask(
+                            RequestContext.of(cid, uid),
+                            trnCode
+                    )
+            );
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -201,13 +246,14 @@ public class WmsTaskController {
     @PutMapping("/start-request/{id}")
     @Operation(summary = "Start workflow request for WMS logistics execution task")
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> startTask(
+    public ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
             @Parameter(description = "Id of Task record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsTaskService.startRequest(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsTaskService.startRequest(RequestContext.of(cid, uid, locale), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -215,12 +261,12 @@ public class WmsTaskController {
 
     @PutMapping("/cancel-request")
     @Operation(summary = "Cancel workflow request for WMS logistics execution task")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
+    @ActionMapping(action = {Permission.CANCEL, Permission.ADMIN})
     public ResponseEntity<?> cancelRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Workflow status transition code") @RequestParam(value = "status", required = false) Integer status,
-            @Parameter(description = "Workflow status transition parameters") @RequestBody com.xdp.scm_inv.sdk.dto.request.WorkflowRequest request
+            @Parameter(description = "Workflow status transition parameters") @RequestBody WorkflowRequest request
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsTaskService.cancelRequest(RequestContext.of(cid, uid), status, request));
@@ -236,11 +282,11 @@ public class WmsTaskController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Workflow status transition code") @RequestParam(value = "status") Integer status,
-            @Parameter(description = "Workflow status transition parameters") @RequestBody com.xdp.scm_inv.sdk.dto.request.WorkflowRequest request
+            @Parameter(description = "Workflow status transition parameters") @RequestBody WorkflowRequest request
     ) {
         try {
             wmsTaskService.finishRequest(RequestContext.of(cid, uid), status, request);
-            return ResponseUtils.handlerSuccess("Workflow finished successfully");
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -310,37 +356,27 @@ public class WmsTaskController {
         }
     }
 
-    @PostMapping("/available-picking/search")
-    @Operation(summary = "Search released Goods Issues that still have quantity available for Picking")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> searchAvailablePickingSources(
+    @PostMapping("/reconcile-transfer/{trnCode}")
+    @Operation(
+            summary = "Retry đồng bộ TRANSFER task với posting TRN",
+            description = """
+                    Dùng khi Mobile đã thực hiện đủ nhưng callback ghi sổ TRN lỗi tạm thời.
+                    API idempotent: TRN đã POSTED chỉ đồng bộ lại trạng thái ledger.
+                    """
+    )
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> reconcileTransfer(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestBody(required = false) WmsTaskSearch search,
-            Pageable pageable
+            @PathVariable("trnCode") String trnCode
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsTaskService.searchAvailablePickingSources(
-                    RequestContext.of(cid, uid),
-                    search != null ? search : new WmsTaskSearch(),
-                    pageable
-            ));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @GetMapping("/available-picking/{headerId}/lines")
-    @Operation(summary = "Get remaining Goods Issue transactions available for Picking")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getAvailablePickingSourceLines(
-            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @PathVariable("headerId") Long headerId
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(wmsTaskService.getAvailablePickingSourceLines(
-                    RequestContext.of(cid, uid), headerId));
+            return ResponseUtils.handlerSuccess(
+                    wmsTaskService.reconcileTransfer(
+                            RequestContext.of(cid, uid),
+                            trnCode
+                    )
+            );
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

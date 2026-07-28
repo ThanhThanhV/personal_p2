@@ -1,0 +1,185 @@
+# Luồng thực thi WMS Outbound chuẩn
+
+> Luồng chuẩn từ 2026-07-27: `REQ-GI → giữ tồn chính thức → PICKING → GI → ghi sổ`.
+
+## 1. Hai lớp tồn
+
+| Dữ liệu | Bảng | Vai trò |
+|---|---|---|
+| Tồn chính thức | `item_warehouse` | Inventory Core kiểm tra, giữ và ghi sổ |
+| Reservation | `item_warehouse_allocation` | Giữ bucket chính thức cho REQ-GI/GI |
+| Tồn vật lý | `item_location` | Hàng đang nằm ở vị trí nào |
+| Lần lấy thực tế | `wms_picking_execution` | Ledger vị trí, lot, số lượng, serial/HU |
+| Picking dùng cho GI | `wms_picking_issue_link` | Lượng execution được một dòng GI claim |
+| Tiến độ yêu cầu | `wms_request_fulfillment` | Planned, picked và issued của REQ-GI |
+
+`inventoryStockId/inventoryLocationId` là bucket tồn chính thức. `fromLocationId/sourceLocationId` là vị trí lấy vật lý. Hai nhóm field có thể khác nhau.
+
+```text
+Nhập kho chính thức: WH-FG / A / 100
+Put-away vật lý:     B=20, C=30, D=50
+Picking lấy:         B/C/D
+GI ghi sổ:           bucket chính thức A
+```
+
+Put-away không chuyển `item_warehouse` từ A sang B/C/D; nó chỉ thay đổi `item_location`.
+
+## 2. Trình tự chuẩn
+
+```mermaid
+sequenceDiagram
+    actor Planner as Kế hoạch
+    actor Picker as Nhân viên lấy hàng
+    actor Issuer as Nhân viên xuất kho
+    participant WMS as WMS
+    participant INV as Inventory Core
+
+    Planner->>WMS: Tạo, gửi duyệt và approve REQ-GI
+    WMS->>INV: Giữ item_warehouse bằng REQ_GI allocation
+    Picker->>WMS: Tạo PICKING từ REQ-GI
+    WMS->>WMS: Phân bổ item_location và snapshot bucket chính thức
+    Picker->>WMS: Execute vị trí/lot thực tế
+    Issuer->>INV: Tạo GI theo lượng đã lấy
+    Issuer->>INV: Gửi duyệt GI
+    INV->>WMS: Claim picked-not-issued
+    Issuer->>INV: Approve GI
+    INV->>INV: Trừ item_warehouse bucket gốc
+    INV->>WMS: Trừ vị trí nguồn/staging và cập nhật issued
+```
+
+## 3. API theo màn hình
+
+REQ-GI:
+
+```http
+POST /wms/request
+PUT  /wms/request/start-request/{requestId}
+POST /wms/request/finish-request?status=1
+```
+
+Picking:
+
+```http
+POST /wms/request/available-picking/search
+GET  /wms/request/available-picking/{requestId}/lines
+POST /wms/task/generate-picking/request/{requestCode}
+GET  /wms/task/{taskId}
+POST /wms/task/{taskId}/execute
+```
+
+Endpoint sinh Picking hỗ trợ hai chế độ trên cùng URL:
+
+```text
+AUTO   : không body -> backend tự chia lượng còn lại theo item_location
+MANUAL : body.lines -> chọn requestLineId + vị trí + lô + số lượng
+```
+
+Một dòng REQ-GI có thể tạo nhiều `wms_task_line` theo A/B/C. Các dòng task cùng
+trỏ về một request line nhưng giữ riêng vị trí/lô/số lượng để Mobile quét. Backend
+tự tìm allocation và bucket tồn chính thức; client không được truyền các khóa đó.
+
+Task line mẫu:
+
+```json
+{
+  "refType": "REQ-GI",
+  "requestHeaderId": 17001,
+  "refId": 17101,
+  "requestAllocationId": 17501,
+  "inventoryStockId": 50101,
+  "inventoryLocationId": 30101,
+  "inventoryLocationCode": "A",
+  "inventoryLocationName": "Vị trí tồn chính thức A",
+  "fromLocationId": 30202,
+  "fromLocationCode": "B",
+  "fromLocationName": "Kệ B - ô 02",
+  "lotId": 40101,
+  "lotCode": "LOT-01",
+  "quantity": 20,
+  "issuedQuantity": 5,
+  "availableToIssue": 15
+}
+```
+
+API `available-picking/{requestId}/lines` còn trả `locationOptions` từ
+`item_location`, gồm `fromLocationId/code/name`, lot, `physicalAvailable` và
+`suggestedQuantity`. Dòng REQ-GI có thể mang location tồn chính thức A
+nhưng các lựa chọn vật lý lại là B/C/D.
+
+GI cuối luồng:
+
+```http
+POST /wms/request/available-outbound/search
+GET  /wms/request/available-outbound/{requestId}/lines
+POST /inv-header/create
+PUT  /inv-header/start-request/{giId}
+POST /inv-header/finish-request?status=1
+```
+
+GI line tham chiếu dòng REQ-GI, phải dùng `inventoryLocationCode` chính thức và tách dòng theo `lotCode` của Picking; không dùng `fromLocationCode` vật lý làm location của GI.
+
+API nguồn trả đồng thời ID/code bằng query join master-data. Quy tắc số lượng:
+
+```text
+remainingToPlan  = reservation remaining - Picking chưa được GI claim
+remainingToClaim = min(reservation remaining, picked - GI đã claim)
+```
+
+Các phép tính được kiểm tra lại bên trong Redis lock khi sinh Picking hoặc gửi duyệt GI; FE không thể kéo vượt bằng cách dùng response cũ.
+
+## 4. Case partial
+
+REQ-GI giữ 100, Picking lấy 50, GI xuất 40:
+
+```text
+wms_picking_execution.quantity        = 50
+wms_picking_execution.issued_quantity = 40
+picked-not-issued                      = 10
+REQ-GI còn phải xuất                   = 60
+```
+
+GI sau xuất 60 có thể dùng 10 đã lấy và 50 lấy tiếp. Không được claim cùng một phần execution cho hai GI.
+
+## 5. Hủy và cạnh tranh
+
+| Case | Kết quả |
+|---|---|
+| Hủy GI PENDING | Trả GI claim về REQ-GI và vô hiệu issue-link |
+| Hủy GI sau Picking | Không xóa Picking; lượng chưa xuất dùng được cho GI sau |
+| GI khác khi REQ-GI đã giữ đủ 100 | Bị chặn vì `item_warehouse.available=0` |
+| Hai GI cùng claim | Redis source-line lock và issue-link chặn vượt |
+| Hai yêu cầu cùng lập kế hoạch | Picking-pool Redis lock và open-plan deduction chặn trùng |
+| Retry scan | `idempotencyKey` chặn execution trùng |
+| `DOCUMENT-CANCEL` | Core reversal, không sinh Picking hậu kỳ |
+| `syncAuto=true` | Nguồn đã thực thi, không sinh request/Picking hậu kỳ |
+
+Không dùng `PESSIMISTIC_WRITE`.
+
+## 6. GI không có REQ-GI
+
+- GI trực tiếp `LOCAL_WMS` giữ nhánh tương thích `GI → PICKING → post`, vì không có yêu cầu đứng trước.
+- GI từ REQ-GI bắt buộc dùng `REQ-GI → PICKING → GI`.
+- `/wms/task/generate-picking/{giCode}` và `/wms/task/available-picking/**` đã được rào code (commented out / không còn trong controller).
+- PO/SO/POS mặc định `DIRECT` để không phá luồng tích hợp cũ.
+- Nguồn ngoài muốn kho nội bộ thực thi truyền `data.wmsExecutionMode=LOCAL_WMS`.
+
+## 7. Quan hệ ID
+
+```text
+wms_request_header.id
+  └─ wms_request_line.header_id
+      ├─ item_warehouse_allocation.transaction_id (REQ_GI)
+      ├─ wms_task_line.ref_id
+      │   └─ wms_picking_execution.task_line_id
+      │       └─ wms_picking_issue_link.picking_execution_id
+      │           └─ inv_transaction.id
+      └─ inv_transaction.ref_id
+```
+
+## 8. Đối soát
+
+- `item_warehouse.onHand = đầu kỳ + nhập - GI đã post`.
+- `item_warehouse.available = onHand - allocation đang giữ`.
+- `picked-not-issued = Σ execution.quantity - Σ execution.issuedQuantity`.
+- Tổng active issue-link không vượt lượng chưa xuất tại lúc claim.
+- `item_location` phản ánh Put-away, Picking và dispatch thực tế.

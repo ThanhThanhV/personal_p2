@@ -126,6 +126,11 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
 
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
     public static Item of(RequestContext context, ItemSyncRequest request) {
         return Item.builder()
                 .id(request.getId())
@@ -135,7 +140,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
-                .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus()).build();
+                .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
+                .isNew(true)
+                .build();
     }
 
     public static Item of(RequestContext context, ItemRequest dto) {
@@ -176,6 +183,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
+                .isNew(true)
                 .build();
     }
 

@@ -3,12 +3,12 @@ package com.xdp.inv.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.model.LogSyncData;
-import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.LogSyncDataStatus;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -25,8 +25,8 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public class LogSyncDataService {
 
-    private final LogSyncDataRepo logSyncDataRepo;
     private final ObjectMapper objectMapper;
+    private final EntityManager entityManager;
 
     protected LogSyncDataService getLogSyncDataService() {
         return StaticContextAccessor.getBean(LogSyncDataService.class);
@@ -34,13 +34,19 @@ public class LogSyncDataService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveLog(LogSyncData log) {
-        logSyncDataRepo.save(log);
+        // Flush ngay trong transaction độc lập. Vì vậy log ERROR không bị mất
+        // khi transaction nghiệp vụ bên ngoài rollback sau khi ném lại lỗi.
+        // Transaction độc lập phải nhận cả log mới có Snowflake ID và log detached.
+        // merge tránh lỗi "detached entity passed to persist" khi transaction ngoài bị suspend.
+        entityManager.merge(log);
+        entityManager.flush();
     }
 
     @Async
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void saveLogAsync(LogSyncData log) {
-        logSyncDataRepo.save(log);
+        entityManager.merge(log);
+        entityManager.flush();
     }
 
     public void logProcess(RequestContext context,
@@ -137,7 +143,8 @@ public class LogSyncDataService {
                 logSyncData.setState(LogSyncDataStatus.SUCCESS.name());
             }
 
-            saveLog(logSyncData);
+            // Đi qua Spring proxy để REQUIRES_NEW thực sự được áp dụng.
+            getLogSyncDataService().saveLog(logSyncData);
         }
 
         return new LogSyncDataRecord<>(result, logSyncData);

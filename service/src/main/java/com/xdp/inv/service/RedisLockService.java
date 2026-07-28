@@ -32,6 +32,10 @@ public class RedisLockService {
                     cid, itemCode, siteCode);
         }
 
+        public static String itemSite(Long cid, Long itemId, Long siteId) {
+            return String.format("lock:company_id:%d:item_site:%d:%d", cid, itemId, siteId);
+        }
+
         public static String itemWarehouse(Long cid, String itemCode, String siteCode, String warehouseCode) {
             return String.format("lock:company_id:%d:item_code:%s:site_code:%s:warehouse_code:%s",
                     cid, itemCode, siteCode, warehouseCode);
@@ -52,6 +56,10 @@ public class RedisLockService {
             return String.format("lock:company_id:%d:lot_code:%s", cid, lotCode);
         }
 
+        public static String lot(Long cid, Long lotId) {
+            return String.format("lock:company_id:%d:lot_id:%d", cid, lotId);
+        }
+
         public static String wmsTask(Long cid, Long taskId) {
             return String.format("lock:company_id:%d:wms_task:%d", cid, taskId);
         }
@@ -66,6 +74,21 @@ public class RedisLockService {
 
         public static String wmsSourceLine(Long cid, String refType, Long refId) {
             return String.format("lock:company_id:%d:wms_source:%s:%d", cid, refType, refId);
+        }
+
+        public static String wmsPickingPool(
+                Long cid,
+                Long siteId,
+                Long warehouseId,
+                Long itemId
+        ) {
+            return String.format(
+                    "lock:company_id:%d:wms_picking_pool:%d:%d:%d",
+                    cid,
+                    siteId,
+                    warehouseId,
+                    itemId
+            );
         }
 
         public static String itemLocation(Long cid, Long siteId, Long warehouseId, Long locationId, Long itemId, Long lotId) {

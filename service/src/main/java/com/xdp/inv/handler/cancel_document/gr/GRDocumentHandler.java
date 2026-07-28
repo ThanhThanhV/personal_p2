@@ -147,25 +147,6 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         }
     }
 
-    protected void validateTransactionInvoice(
-            int count,
-            InvTransactionDTO invTransactionDTO,
-            BasicInfoResponse resp
-    ) {
-        String refKey = StringUtils.buildMultiKey(
-                invTransactionDTO.getRefHeaderCode(),
-                invTransactionDTO.getRefId()
-        );
-
-        ApInvoiceTransactionDTO apInvoiceTransactionDTO = resp.getApInvoiceTransactionMap().get(refKey);
-        if (ObjectUtils.isNotEmpty(apInvoiceTransactionDTO)) {
-            throw new BusinessException(
-                    ValidationCode.inv_transaction_validate_not_found_check_row_has_invoice_ap,
-                    count, refKey
-            );
-        }
-    }
-
     @Override
     @Transactional
     public void approved(RequestContext context, List<InvHeaderDTO> headers) {
@@ -223,26 +204,12 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
             List<InvTransactionDTO> transactions = response.getTransactionGroupMap()
                     .getOrDefault(cancelHeader.getId(), List.of());
-            validateCancellationLocations(transactions);
             itemLocationCalculationProcessor.processLocationStock(
                     context,
                     cancelHeader,
                     transactions,
                     ApplicationConstants.Command.DECREASE.name()
             );
-        }
-    }
-
-    private void validateCancellationLocations(List<InvTransactionDTO> transactions) {
-        for (InvTransactionDTO transaction : transactions) {
-            if (transaction != null
-                    && transaction.getItemId() != null
-                    && transaction.getWarehouseId() != null
-                    && transaction.getLocationId() == null) {
-                throw new BusinessException(
-                        ValidationCode.wms_task_line_validate_not_blank_from_location_id,
-                        transaction.getId());
-            }
         }
     }
 

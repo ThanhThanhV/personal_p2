@@ -24,6 +24,8 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import com.xdp.scm_inv.sdk.utils.StringUtils;
+
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -227,6 +229,13 @@ public class GICalculationHandler
             Optional.ofNullable(tranDTO.getLocationId()).ifPresent(locationIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
+
+            if (tranDTO.getUnit() != null) {
+                tranDTO.setUnit(tranDTO.getUnit().trim());
+            }
+            if (tranDTO.getUnitBase() != null) {
+                tranDTO.setUnitBase(tranDTO.getUnitBase().trim());
+            }
 
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 BigDecimal baseQty = itemExchangeService.convertQuantity(
@@ -491,6 +500,62 @@ public class GICalculationHandler
         });
     }
 
+    private boolean isGiRet(InvHeaderDTO header) {
+        return ApplicationConstants.TransactionType.GI_RET.getValue().equals(header.getTransType());
+    }
+
+    private String buildItemSiteKey(boolean isCompany, ItemSiteDTO dto) {
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
+    private void recalculateAvgCostForReturn(
+            InvHeaderDTO header,
+            boolean isCompany,
+            List<ItemSiteDTO> itemSites,
+            Map<String, BigDecimal> priorAvgCostByKey,
+            Map<String, BigDecimal> returnQtyByKey,
+            Map<String, BigDecimal> returnValueByKey
+    ) {
+        log.info("---> GICalculationHandler.recalculateAvgCostForReturn() ---> GI_RET headerCode={}, itemSites={}",
+                header.getCode(), itemSites.size());
+
+        for (ItemSiteDTO itemSiteDTO : itemSites) {
+            String key = buildItemSiteKey(isCompany, itemSiteDTO);
+
+            BigDecimal priorAvgCost = priorAvgCostByKey.getOrDefault(key, BigDecimal.ZERO);
+            BigDecimal returnQty   = returnQtyByKey.getOrDefault(key, BigDecimal.ZERO);
+            BigDecimal returnValue = returnValueByKey.getOrDefault(key, BigDecimal.ZERO);
+
+            if (returnQty.compareTo(BigDecimal.ZERO) == 0) {
+                log.debug("---> GICalculationHandler.recalculateAvgCostForReturn() ---> skip key={} (returnQty=0)", key);
+                continue;
+            }
+
+            BigDecimal newAvailable   = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
+            BigDecimal priorAvailable = newAvailable.add(returnQty);
+            BigDecimal priorTotal     = priorAvailable.multiply(priorAvgCost);
+            BigDecimal newTotal       = priorTotal.subtract(returnValue);
+
+            BigDecimal newAvgCost = BigDecimal.ZERO;
+            if (newAvailable.compareTo(BigDecimal.ZERO) > 0) {
+                newAvgCost = newTotal.divide(newAvailable, MathContext.DECIMAL128);
+            }
+
+            if (newAvgCost.compareTo(BigDecimal.ZERO) < 0) {
+                log.warn("---> GICalculationHandler.recalculateAvgCostForReturn() ---> NEGATIVE avgCost={} for key={}, set to 0", newAvgCost, key);
+                newAvgCost = BigDecimal.ZERO;
+            }
+
+            log.info("---> GICalculationHandler.recalculateAvgCostForReturn() ---> key={} | priorAvg={} priorAvailable={} returnQty={} returnValue={} newAvailable={} => newAvgCost={}",
+                    key, priorAvgCost, priorAvailable, returnQty, returnValue, newAvailable, newAvgCost);
+
+            itemSiteDTO.setAverageCost(newAvgCost);
+            itemSiteDTO.setStandardCost(newAvgCost);
+        }
+    }
+
     private void processCalculation(
             RequestContext context,
             InvHeaderDTO header,
@@ -516,6 +581,8 @@ public class GICalculationHandler
             return;
         }
 
+        boolean isGiRet = isGiRet(header);
+
         Map<Long, InvTransactionDTO> invTransactionMap = buildTransactionMap(invTransactions);
 
         boolean isCompany = configService.isCompany(context);
@@ -524,6 +591,11 @@ public class GICalculationHandler
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
+
+        // GI_RET: maps to accumulate per-itemSite return data for avg recalculation
+        Map<String, BigDecimal> priorAvgCostByItemSiteKey = new HashMap<>();
+        Map<String, BigDecimal> returnQtyByItemSiteKey    = new HashMap<>();
+        Map<String, BigDecimal> returnValueByItemSiteKey  = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
@@ -575,6 +647,18 @@ public class GICalculationHandler
             );
             result.setValidate(validate);
             return;
+        }
+
+        // GI_RET: snapshot avgCost BEFORE processItemSiteAverageCost modifies available
+        if (isGiRet) {
+            itemSiteDTOByMap.forEach((key, site) ->
+                    priorAvgCostByItemSiteKey.put(
+                            key,
+                            Optional.ofNullable(site.getAverageCost()).orElse(BigDecimal.ZERO)
+                    )
+            );
+            log.info("---> GICalculationHandler.processCalculation() ---> GI_RET: snapshot priorAvgCost for {} itemSites: {}",
+                    priorAvgCostByItemSiteKey.size(), priorAvgCostByItemSiteKey);
         }
 
         processItemSites = processItemSiteAverageCost(
@@ -632,18 +716,30 @@ public class GICalculationHandler
                 String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
 
                 if (ApplicationConstants.PricingMethod.AVERAGE.name().equals(pricingMethod)) {
-                    BigDecimal avgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
-                    dto.setUnitCost(avgCost);
+                    BigDecimal unitCostToUse;
+                    String itemSiteKeyForAccum = CalculationBusiness.buildKeyItemSite(isCompany, dto);
 
-                    BigDecimal totalAmount = avgCost.multiply(qty);
+                    if (isGiRet) {
+                        // GI_RET: dùng giá gốc của lô (unitCost từ lot_master khi nhập hàng)
+                        // để tính lại giá trung bình site sau khi trả hàng
+                        unitCostToUse = Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
+                        log.debug("---> GICalculationHandler: GI_RET AVG | lotCode={} lotUnitCost={} qty={}",
+                                dto.getLotCode(), unitCostToUse, qty);
+                    } else {
+                        // GI thông thường: xuất theo giá TB hiện tại -> avg không đổi
+                        unitCostToUse = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
+                        dto.setUnitCost(unitCostToUse);
+                    }
 
+                    BigDecimal totalAmount = unitCostToUse.multiply(qty);
                     dto.setTotalAmount(totalAmount);
 
-                    invTransactionTotalAmountMap.merge(
-                            tranId,
-                            totalAmount,
-                            BigDecimal::add
-                    );
+                    invTransactionTotalAmountMap.merge(tranId, totalAmount, BigDecimal::add);
+
+                    if (isGiRet) {
+                        returnValueByItemSiteKey.merge(itemSiteKeyForAccum, totalAmount, BigDecimal::add);
+                        returnQtyByItemSiteKey.merge(itemSiteKeyForAccum, qty, BigDecimal::add);
+                    }
                 }
 
                 CalculationBusiness.processTransactionDTO(
@@ -695,6 +791,26 @@ public class GICalculationHandler
         if ("error".equals(validate.get("status"))) {
             result.setValidate(validate);
             return;
+        }
+
+        // GI_RET: tính lại averageCost cho từng itemSite sau khi xử lý lot
+        if (isGiRet && !priorAvgCostByItemSiteKey.isEmpty()) {
+            recalculateAvgCostForReturn(
+                    header, isCompany, processItemSites,
+                    priorAvgCostByItemSiteKey,
+                    returnQtyByItemSiteKey,
+                    returnValueByItemSiteKey
+            );
+        }
+
+        // GI_RET: collect refHeaderCodes (mã GR gốc) để sync lại PO sau khi commit
+        if (isGiRet) {
+            Set<String> refHeaderCodes = invTransactions.stream()
+                    .map(InvTransactionDTO::getRefHeaderCode)
+                    .filter(ObjectUtils::isNotEmpty)
+                    .collect(Collectors.toSet());
+            result.setRefHeaderCodes(refHeaderCodes);
+            log.info("---> GICalculationHandler.processCalculation() ---> GI_RET: refHeaderCodes={}", refHeaderCodes);
         }
 
         List<ItemWarehouseAllocationDTO> itemWarehouseAllocations = new ArrayList<>();
@@ -788,7 +904,14 @@ public class GICalculationHandler
                 Optional.ofNullable(itemWarehouseDTO.getAllocatedGi()).orElse(BigDecimal.ZERO)
         );
 
-        BigDecimal allocated = normalizeQuantity(allocatedSo.add(allocatedGi));
+        BigDecimal allocatedTransfer = normalizeQuantity(
+                Optional.ofNullable(itemWarehouseDTO.getAllocatedTransfer())
+                        .orElse(BigDecimal.ZERO)
+        );
+
+        BigDecimal allocated = normalizeQuantity(
+                allocatedSo.add(allocatedGi).add(allocatedTransfer)
+        );
         BigDecimal available = onHand.subtract(allocated);
 
         if (available.signum() < 0) {
@@ -798,6 +921,7 @@ public class GICalculationHandler
         itemWarehouseDTO.setOnHand(onHand);
         itemWarehouseDTO.setAllocatedSo(allocatedSo);
         itemWarehouseDTO.setAllocatedGi(allocatedGi);
+        itemWarehouseDTO.setAllocatedTransfer(allocatedTransfer);
         itemWarehouseDTO.setAllocated(allocated);
         itemWarehouseDTO.setAvailable(normalizeQuantity(available));
     }
@@ -836,12 +960,15 @@ public class GICalculationHandler
     ) {
         if (isSourceOther) {
             // Luu du lieu Giao dich
+            log.info("---> [GI][SAVE-OPT][6a] inv_transaction: save {} records", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 
             // Luu du lieu Giao dich Lot
+            log.info("---> [GI][SAVE-OPT][6b] lot_transaction: save {} records", rs.getLotTransactions() != null ? rs.getLotTransactions().size() : 0);
             lotTransactionCustomRepo.processSaveAll(connection, context, rs.getLotTransactions());
 
             // Luu du lieu Tai khoan
+            log.info("---> [GI][SAVE-OPT][6c] inv_accounting: save {} records", rs.getInvAccountings() != null ? rs.getInvAccountings().size() : 0);
             invAccountingCustomRepo.processSaveAll(connection, context, rs.getInvAccountings());
 
             // Tong tien
@@ -851,20 +978,26 @@ public class GICalculationHandler
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             header.setTotalAmount(totalAmount);
 
+            log.info("---> [GI][SAVE-OPT][6d] inv_header: INSERT | id={} code={} status={} totalAmount={}",
+                    header.getId(), header.getCode(), header.getStatus(), totalAmount);
             invHeaderCustomRepo.processSave(connection, context, header);
         } else {
+            log.info("---> [GI][SAVE-OPT][6a] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
         // Cap nhap du lieu Ton kho
+        log.info("---> [GI][SAVE-OPT][6e] item_warehouse: save {} records", rs.getItemWarehouses() != null ? rs.getItemWarehouses().size() : 0);
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
         if (ObjectUtils.isNotEmpty(rs.getItemWarehouseAllocations())) {
+            log.info("---> [GI][SAVE-OPT][6f] item_warehouse_allocation: save {} records", rs.getItemWarehouseAllocations().size());
             // Cap nhap du lieu dat hang truoc
             itemWarehouseAllocationCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseAllocations());
         }
 
-        // Luu du lieu ghi nhan So luong
+        // Luu du lieu ghi nhan So luong (sync ref_usage sang SO)
+        log.info("---> [GI][SAVE-OPT][6g] processQuantityGIDO() → sync ref_usage sang SO | {} transactions", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
         processQuantityGIDO(context, header, rs.getInvTransactions());
     }
 

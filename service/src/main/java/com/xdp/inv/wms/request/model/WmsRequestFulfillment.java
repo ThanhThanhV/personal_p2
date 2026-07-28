@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.ItemWarehouseAllocation;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -27,11 +28,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Bảng liên kết vòng đời thực hiện một dòng yêu cầu xuất kho.
+ * Bảng liên kết vòng đời thực hiện một dòng yêu cầu kho.
  *
- * <p>Mỗi bản ghi cho biết một phần số lượng của REQ-GI đã được phiếu GI nào nhận,
- * đã lấy hàng bao nhiêu và cuối cùng đã xuất kho bao nhiêu. Bảng này phục vụ đối
- * soát requested/claimed/picked/issued; không phải bảng giữ tồn kho.</p>
+ * <p>Mỗi bản ghi cho biết một phần số lượng của REQ-GI/REQ-TRN đã được chứng từ
+ * thực tế nào claim và hoàn thành. Bảng này phục vụ đối soát tiến độ; tồn giữ
+ * thực tế vẫn nằm tại {@link ItemWarehouseAllocation}.</p>
  */
 @Entity
 @Getter
@@ -62,14 +63,24 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long requestAllocationId;
 
-    @Column(nullable = false)
     Long invHeaderId;
 
-    @Column(nullable = false)
+    /** Dòng InvTransaction của GI; để trống đối với TRN. */
     Long invTransactionId;
 
-    @Column(nullable = false)
-    Long giAllocationId;
+    /** Vế nguồn LotTransaction của TRN; để trống đối với GI. */
+    Long lotTransactionId;
+
+    /** Allocation con thuộc chứng từ GI hoặc TRN. */
+    Long documentAllocationId;
+
+    /** Task/line Picking được tạo trước GI trong outbound flow chuẩn. */
+    Long taskId;
+
+    Long taskLineId;
+
+    @Column(nullable = false, length = 10)
+    String documentType;
 
     @Column(nullable = false)
     BigDecimal claimedQuantity;
@@ -81,6 +92,10 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
     @Column(nullable = false)
     @Builder.Default
     BigDecimal issuedQuantity = BigDecimal.ZERO;
+
+    @Column(nullable = false)
+    @Builder.Default
+    BigDecimal transferredQuantity = BigDecimal.ZERO;
 
     @Column(nullable = false)
     @Builder.Default
@@ -117,10 +132,80 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
                 .requestAllocationId(parent.getId())
                 .invHeaderId(giHeader.getId())
                 .invTransactionId(transaction.getId())
-                .giAllocationId(child.getId())
+                .documentAllocationId(child.getId())
+                .documentType(ApplicationConstants.TransactionType.GI.getValue())
                 .claimedQuantity(quantity)
                 .pickedQuantity(BigDecimal.ZERO)
                 .issuedQuantity(BigDecimal.ZERO)
+                .transferredQuantity(BigDecimal.ZERO)
+                .varianceQuantity(BigDecimal.ZERO)
+                .state(ApplicationConstants.WmsFulfillmentState.CLAIMED.name())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .build();
+    }
+
+    /** Tạo liên kết giữ chỗ cho Picking từ REQ-GI trước khi có chứng từ GI. */
+    public static WmsRequestFulfillment pickingPlanned(
+            RequestContext context,
+            Long requestHeaderId,
+            Long requestLineId,
+            ItemWarehouseAllocation requestAllocation,
+            Long taskId,
+            Long taskLineId,
+            BigDecimal quantity
+    ) {
+        return WmsRequestFulfillment.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .requestHeaderId(requestHeaderId)
+                .requestLineId(requestLineId)
+                .requestAllocationId(requestAllocation.getId())
+                .taskId(taskId)
+                .taskLineId(taskLineId)
+                .documentType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                .claimedQuantity(quantity)
+                .pickedQuantity(BigDecimal.ZERO)
+                .issuedQuantity(BigDecimal.ZERO)
+                .transferredQuantity(BigDecimal.ZERO)
+                .varianceQuantity(BigDecimal.ZERO)
+                .state(ApplicationConstants.WmsFulfillmentState.PICKING_PLANNED.name())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .build();
+    }
+
+    /** Tạo liên kết claim giữa REQ-TRN và vế nguồn của chứng từ TRN. */
+    public static WmsRequestFulfillment claimedTransfer(
+            RequestContext context,
+            Long requestHeaderId,
+            Long requestLineId,
+            ItemWarehouseAllocation parent,
+            InvHeader transferHeader,
+            LotTransaction source,
+            ItemWarehouseAllocation child,
+            BigDecimal quantity
+    ) {
+        return WmsRequestFulfillment.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .requestHeaderId(requestHeaderId)
+                .requestLineId(requestLineId)
+                .requestAllocationId(parent.getId())
+                .invHeaderId(transferHeader.getId())
+                .lotTransactionId(source.getId())
+                .documentAllocationId(child.getId())
+                .documentType(ApplicationConstants.TransactionType.TRN.getValue())
+                .claimedQuantity(quantity)
+                .pickedQuantity(BigDecimal.ZERO)
+                .issuedQuantity(BigDecimal.ZERO)
+                .transferredQuantity(BigDecimal.ZERO)
                 .varianceQuantity(BigDecimal.ZERO)
                 .state(ApplicationConstants.WmsFulfillmentState.CLAIMED.name())
                 .status(ApplicationConstants.STATUS_ACTIVE)

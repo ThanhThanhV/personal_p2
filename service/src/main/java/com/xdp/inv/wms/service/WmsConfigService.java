@@ -147,6 +147,17 @@ public class WmsConfigService {
                     ApplicationConstants.ValidationCode.wms_config_validate_invalid_put_away_creation_mode,
                     dto.getPickingCreationMode());
         }
+        ApplicationConstants.PutAwayCreationMode transferCreationMode =
+                ApplicationConstants.PutAwayCreationMode.fromCode(
+                        dto.getTransferCreationMode()
+                );
+        if (transferCreationMode == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode
+                            .wms_config_validate_invalid_put_away_creation_mode,
+                    dto.getTransferCreationMode()
+            );
+        }
         ApplicationConstants.PickingLocationMode pickingLocationMode =
                 ApplicationConstants.PickingLocationMode.fromCode(dto.getPickingLocationMode());
         if (pickingLocationMode == null) {
@@ -183,6 +194,7 @@ public class WmsConfigService {
                 .enableWarehouseLogistics(dto.isEnableWarehouseLogistics())
                 .putAwayCreationMode(putAwayCreationMode.getCode())
                 .pickingCreationMode(pickingCreationMode.getCode())
+                .transferCreationMode(transferCreationMode.getCode())
                 .pickingLocationMode(pickingLocationMode.getCode())
                 .allowPartialIssue(dto.isAllowPartialIssue())
                 .allowPartialRequestClose(dto.isAllowPartialRequestClose())
@@ -266,6 +278,16 @@ public class WmsConfigService {
         if (pickingCreationMode == null) {
             pickingCreationMode = ApplicationConstants.PutAwayCreationMode.AUTO_CREATE;
         }
+        ApplicationConstants.PutAwayCreationMode transferCreationMode =
+                ApplicationConstants.PutAwayCreationMode.fromCode(
+                        configMap.get("transferCreationMode") != null
+                                ? configMap.get("transferCreationMode").toString()
+                                : null
+                );
+        if (transferCreationMode == null) {
+            transferCreationMode =
+                    ApplicationConstants.PutAwayCreationMode.AUTO_CREATE;
+        }
         ApplicationConstants.PickingLocationMode pickingLocationMode =
                 ApplicationConstants.PickingLocationMode.fromCode(
                         configMap.get("pickingLocationMode") != null
@@ -297,6 +319,7 @@ public class WmsConfigService {
                 .enableWarehouseLogistics(enableWarehouseLogistics)
                 .putAwayCreationMode(putAwayCreationMode.getCode())
                 .pickingCreationMode(pickingCreationMode.getCode())
+                .transferCreationMode(transferCreationMode.getCode())
                 .pickingLocationMode(pickingLocationMode.getCode())
                 .allowPartialIssue(allowPartialIssue)
                 .allowPartialRequestClose(allowPartialRequestClose)
@@ -391,6 +414,7 @@ public class WmsConfigService {
         configMap.put("enableWarehouseLogistics", dto.isEnableWarehouseLogistics());
         configMap.put("putAwayCreationMode", dto.getPutAwayCreationMode());
         configMap.put("pickingCreationMode", dto.getPickingCreationMode());
+        configMap.put("transferCreationMode", dto.getTransferCreationMode());
         configMap.put("pickingLocationMode", dto.getPickingLocationMode());
         configMap.put("allowPartialIssue", dto.isAllowPartialIssue());
         configMap.put("allowPartialRequestClose", dto.isAllowPartialRequestClose());
@@ -467,6 +491,7 @@ public class WmsConfigService {
                 .enableWarehouseLogistics(false)
                 .putAwayCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
                 .pickingCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
+                .transferCreationMode(ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode())
                 .pickingLocationMode(ApplicationConstants.PickingLocationMode.CONFIRM_ONLY.getCode())
                 .allowPartialIssue(true)
                 .allowPartialRequestClose(true)

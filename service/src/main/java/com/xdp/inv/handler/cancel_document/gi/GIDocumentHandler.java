@@ -12,6 +12,9 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +23,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Component
 public class GIDocumentHandler extends AbstractDocumentHandler {
 
@@ -33,14 +37,56 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
         buildLotTransactions(context, transaction, cancelHeader, newInvTransaction, result);
     }
 
+    /**
+     * Load thêm dữ liệu AP Invoice cho GI_RET để validate không được hủy nếu đã có credit note.
+     * refHeaderCodes ở đây là mã phiếu GR gốc (GI_RET tham chiếu tới GR).
+     */
     @Override
     protected void buildBasicInfoResponse(RequestContext context, BasicInfoResponse resp) {
+        Set<String> refHeaderCodes = resp.getRefHeaderCodes();
+        if (ObjectUtils.isEmpty(refHeaderCodes)) {
+            return;
+        }
 
+        boolean hasGiRet = resp.getHeaderMap().values().stream()
+                .anyMatch(h -> ApplicationConstants.TransactionType.GI_RET.getValue().equals(h.getTransType()));
+
+        if (!hasGiRet) {
+            return;
+        }
+
+        log.info("---> GIDocumentHandler.buildBasicInfoResponse() ---> load AP invoice for GI_RET, refHeaderCodes={}", refHeaderCodes);
+
+        Map<String, ApInvoiceTransactionDTO> apInvoiceMap =
+                Optional.ofNullable(sharedInvoiceAPI.getApInvoiceTransactionByGR(context, refHeaderCodes))
+                        .orElse(Collections.emptyList())
+                        .stream()
+                        .collect(Collectors.toMap(
+                                m -> StringUtils.buildMultiKey(m.getGrHeaderCode(), m.getRefTransactionId()),
+                                m -> m,
+                                (a, b) -> a
+                        ));
+
+        resp.setApInvoiceTransactionMap(apInvoiceMap);
+        log.info("---> GIDocumentHandler.buildBasicInfoResponse() ---> loaded {} AP invoice entries", apInvoiceMap.size());
     }
 
+    /**
+     * Khi hủy phiếu GI_RET (xuất trả NCC):
+     * - Sync lại po_receiving_balance để PO service biết hàng trả đã bị hủy
+     */
     @Override
     public void saveBatchOtherAll(RequestContext context, Set<Long> headerIds, List<InvHeaderDTO> headers, DocumentResult result) {
+        Set<String> grHeaderCodes = headers.stream()
+                .filter(h -> ApplicationConstants.TransactionType.GI_RET.getValue().equals(h.getTransType()))
+                .map(InvHeaderDTO::getRefCode)
+                .filter(ObjectUtils::isNotEmpty)
+                .collect(Collectors.toSet());
 
+        if (ObjectUtils.isNotEmpty(grHeaderCodes)) {
+            log.info("---> GIDocumentHandler.saveBatchOtherAll() ---> GI_RET cancel: syncFromGrHeaderCodes={}", grHeaderCodes);
+            poReceivingBalanceService.syncFromGrHeaderCodes(context, grHeaderCodes);
+        }
     }
 
     @Override
@@ -58,6 +104,13 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
             BasicInfoResponse resp
     ) {
         validateTransaction(count, header, transaction, resp);
+
+        // GI_RET: không được hủy nếu giao dịch GR gốc đã có hóa đơn AP (credit note)
+        if (ApplicationConstants.TransactionType.GI_RET.getValue().equals(header.getTransType())) {
+            log.debug("---> GIDocumentHandler.validateRow() ---> GI_RET: check AP invoice | refHeaderCode={} refId={}",
+                    transaction.getRefHeaderCode(), transaction.getRefId());
+            validateTransactionInvoice(count, transaction, resp);
+        }
     }
 
     private void validateTransaction(int count, InvHeaderDTO header, InvTransactionDTO transaction, BasicInfoResponse resp) {
@@ -103,6 +156,8 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     @Override
     @Transactional
     public void approved(RequestContext context, List<InvHeaderDTO> headers) {
+        log.info("---> GIDocumentHandler.approved() ---> headers={}", headers.stream().map(InvHeaderDTO::getCode).toList());
+
         // Validate
         validateHeaders(headers);
 
@@ -111,6 +166,10 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
 
         // Xu ly phe duyet
         DocumentResult result = processApproved(context, resp);
+
+        log.info("---> GIDocumentHandler.approved() ---> result: lots={} itemWarehouses={} itemSites={} lotHistories={}",
+                result.getLotMasters().size(), result.getItemWarehouses().size(),
+                result.getItemSites().size(), result.getLotHistories().size());
 
         // Xu ly luu
         saveBatchAll(context, resp.getHeaderIds(), headers, result);

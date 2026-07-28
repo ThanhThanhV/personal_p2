@@ -14,6 +14,19 @@ public interface WmsTaskProcessSaveHandler {
 
     boolean supports(WmsTask task);
 
+    /**
+     * Chuẩn hóa payload trước validate. Handler có thể loại các execution đã ghi
+     * nhận theo idempotency key để retry trả về an toàn, không cộng tồn lần hai.
+     */
+    default List<WmsTaskExecutionDTO> normalizeExecutions(
+            RequestContext context,
+            WmsTask task,
+            List<WmsTaskLine> details,
+            List<WmsTaskExecutionDTO> executions
+    ) {
+        return executions;
+    }
+
     void validate(RequestContext context, WmsTask task, List<WmsTaskLine> details, List<WmsTaskExecutionDTO> executions);
 
     void preProcess(RequestContext context, WmsTask task, List<WmsTaskLine> details, List<WmsTaskExecutionDTO> executions);

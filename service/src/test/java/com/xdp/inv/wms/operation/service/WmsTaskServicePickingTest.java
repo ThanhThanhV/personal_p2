@@ -10,6 +10,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
 import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.SiteRepo;
@@ -24,10 +25,15 @@ import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
+import com.xdp.inv.wms.operation.model.WmsTransferExecution;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
+import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
+import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
+import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
+import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -71,7 +77,12 @@ class WmsTaskServicePickingTest {
     @Mock private WmsTaskRepo taskRepo;
     @Mock private WmsTaskLineRepo taskLineRepo;
     @Mock private WmsPickingExecutionRepo pickingExecutionRepo;
+    @Mock private WmsPickingIssueLinkRepo pickingIssueLinkRepo;
+    @Mock private WmsTransferExecutionRepo transferExecutionRepo;
     @Mock private WmsRequestHeaderRepo requestHeaderRepo;
+    @Mock private WmsRequestLineRepo requestLineRepo;
+    @Mock private WmsRequestFulfillmentRepo requestFulfillmentRepo;
+    @Mock private ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     @Mock private InvHeaderRepo invHeaderRepo;
     @Mock private InvTransactionRepo invTransactionRepo;
     @Mock private LotTransactionRepo lotTransactionRepo;
@@ -91,6 +102,7 @@ class WmsTaskServicePickingTest {
     @Mock private RedisLockService redisLockService;
     @Mock private TransactionTemplate transactionTemplate;
     @Mock private PickingLocationMovementService locationMovementService;
+    @Mock private TransferLocationMovementService transferLocationMovementService;
 
     private WmsTaskService service;
     private RequestContext context;
@@ -101,7 +113,12 @@ class WmsTaskServicePickingTest {
                 taskRepo,
                 taskLineRepo,
                 pickingExecutionRepo,
+                pickingIssueLinkRepo,
+                transferExecutionRepo,
                 requestHeaderRepo,
+                requestLineRepo,
+                requestFulfillmentRepo,
+                itemWarehouseAllocationRepo,
                 invHeaderRepo,
                 invTransactionRepo,
                 lotTransactionRepo,
@@ -121,7 +138,8 @@ class WmsTaskServicePickingTest {
                 List.<WmsTaskProcessSaveHandler>of(),
                 redisLockService,
                 transactionTemplate,
-                locationMovementService
+                locationMovementService,
+                transferLocationMovementService
         );
         context = RequestContext.of(1L, "tester");
         lenient().when(wmsConfigService.getWmsConfig(any()))
@@ -135,6 +153,102 @@ class WmsTaskServicePickingTest {
         lenient().when(siteClient.getMapByID(any(), any())).thenReturn(Map.of());
         lenient().when(warehouseClient.getMapByID(any(), any())).thenReturn(Map.of());
         lenient().when(warehouseLocationClient.getMapByID(any(), any())).thenReturn(Map.of());
+        lenient().when(requestFulfillmentRepo.streamAllByCompanyIdAndTaskLineIdIn(
+                        any(),
+                        any()
+                ))
+                .thenAnswer(ignored -> Stream.empty());
+    }
+
+    @Test
+    void markTransferPostedMovesCompletedLedgerToPosted() {
+        WmsTransferExecution completed = WmsTransferExecution.builder()
+                .id(901L)
+                .companyId(1L)
+                .invHeaderId(10L)
+                .state(ApplicationConstants
+                        .WmsTransferExecutionState.COMPLETED.name())
+                .build();
+        WmsTransferExecution alreadyPosted = WmsTransferExecution.builder()
+                .id(902L)
+                .companyId(1L)
+                .invHeaderId(10L)
+                .state(ApplicationConstants
+                        .WmsTransferExecutionState.POSTED.name())
+                .build();
+        when(transferExecutionRepo
+                .streamAllByCompanyIdAndInvHeaderId(1L, 10L))
+                .thenReturn(Stream.of(completed, alreadyPosted));
+
+        service.markTransferPosted(context, 10L);
+
+        assertEquals(
+                ApplicationConstants.WmsTransferExecutionState.POSTED.name(),
+                completed.getState()
+        );
+        verify(transferExecutionRepo).saveAll(List.of(completed));
+    }
+
+    @Test
+    void cancelReleasedTransferPutsBackMovementAndClosesTask() {
+        InvHeader header = InvHeader.builder()
+                .id(10L)
+                .companyId(1L)
+                .code("TRN-001")
+                .transaction(ApplicationConstants.TransactionType.TRN.getValue())
+                .data(Map.of(
+                        InvHeader.WMS_TRANSFER_EXECUTION_STATE_KEY,
+                        InvHeader.WMS_TRANSFER_RELEASED
+                ))
+                .build();
+        WmsTransferExecution execution = WmsTransferExecution.builder()
+                .id(901L)
+                .companyId(1L)
+                .invHeaderId(10L)
+                .state(ApplicationConstants
+                        .WmsTransferExecutionState.COMPLETED.name())
+                .build();
+        WmsTaskLine line = WmsTaskLine.builder()
+                .id(801L)
+                .taskId(800L)
+                .companyId(1L)
+                .refHeaderCode("TRN-001")
+                .build();
+        WmsTask task = WmsTask.builder()
+                .id(800L)
+                .companyId(1L)
+                .code("TSK-TRN-001")
+                .build();
+
+        when(invHeaderRepo.findByCompanyIdAndId(1L, 10L))
+                .thenReturn(Optional.of(header));
+        when(transferExecutionRepo
+                .streamAllByCompanyIdAndInvHeaderId(1L, 10L))
+                .thenReturn(Stream.of(execution));
+        when(taskLineRepo.findByCompanyIdAndRefHeaderCode(1L, "TRN-001"))
+                .thenReturn(List.of(line));
+        when(taskRepo.findAllByCompanyIdAndIdIn(1L, Set.of(800L)))
+                .thenReturn(List.of(task));
+
+        service.cancelTransferForTrn(context, 10L, "TRN-001");
+
+        verify(transferLocationMovementService).putBack(
+                eq(context),
+                any(WmsTask.class),
+                eq(List.of(execution))
+        );
+        assertEquals(
+                ApplicationConstants.WmsTransferExecutionState.CANCELLED.name(),
+                execution.getState()
+        );
+        assertEquals(
+                ApplicationConstants.WmsTaskState.CANCELLED.getCode(),
+                task.getState()
+        );
+        assertEquals(
+                ApplicationConstants.WmsTaskState.CANCELLED.getCode(),
+                line.getState()
+        );
     }
 
     @Test
@@ -169,6 +283,20 @@ class WmsTaskServicePickingTest {
                 .thenReturn(Optional.of(goodsIssue(
                         ApplicationConstants.InventoryRequestSource.DIRECT.getCode(),
                         ApplicationConstants.STATUS_NEW
+                )));
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.generatePickingTask(context, "GI-001")
+        );
+    }
+
+    @Test
+    void rejectsLegacyPickingEndpointForGiCreatedFromWmsRequest() {
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GI-001"))
+                .thenReturn(Optional.of(goodsIssue(
+                        ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode(),
+                        ApplicationConstants.STATUS_APPROVED
                 )));
 
         assertThrows(
@@ -287,6 +415,39 @@ class WmsTaskServicePickingTest {
         assertEquals(Set.of("GI-001", "GI-002"), linesCaptor.getValue().stream()
                 .map(WmsTaskLine::getRefHeaderCode)
                 .collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
+    void rejectsGenericTaskCreateForPickingFromWmsRequest() {
+        InvHeader requestGi = goodsIssue(
+                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode(),
+                ApplicationConstants.STATUS_APPROVED
+        );
+        InvTransaction transaction = pickingTransactionEntity(
+                101L,
+                10L,
+                new BigDecimal("5")
+        );
+
+        when(invTransactionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(Stream.of(transaction));
+        when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L)))
+                .thenReturn(Stream.of(requestGi));
+
+        WmsTaskRequest request = WmsTaskRequest.builder()
+                .header(WmsTaskDTO.builder()
+                        .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                        .build())
+                .lines(List.of(WmsTaskLineDTO.builder()
+                        .refId(101L)
+                        .quantity(new BigDecimal("5"))
+                        .build()))
+                .build();
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.createTask(context, request)
+        );
     }
 
     @Test

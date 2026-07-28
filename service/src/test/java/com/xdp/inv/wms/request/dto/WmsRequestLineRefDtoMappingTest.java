@@ -48,4 +48,44 @@ class WmsRequestLineRefDtoMappingTest {
         assertEquals(50L, dto.getLotId());
         assertEquals("LOT-001", dto.getLotCode());
     }
+
+    @Test
+    void mapsTransferSourceAndTargetFromOneRequestLine() {
+        WmsRequestLine line = WmsRequestLine.builder()
+                .id(1L)
+                .itemId(10L)
+                .siteId(20L)
+                .warehouseId(30L)
+                .locationId(40L)
+                .lotId(50L)
+                .toSiteId(60L)
+                .toWarehouseId(70L)
+                .toLocationId(80L)
+                .reqQuantity(BigDecimal.TEN)
+                .executedQuantity(BigDecimal.ONE)
+                .unit("EA")
+                .build();
+
+        WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.fromTransfer(
+                line,
+                ItemDTO.builder().id(10L).code("ITEM-001").build(),
+                "SITE-HCM",
+                WarehouseDTO.builder().id(30L).code("WH-HCM").build(),
+                WarehouseLocationDTO.builder().id(40L).code("A-01").build(),
+                LotMaster.builder().id(50L).code("LOT-001").build(),
+                "SITE-HN",
+                WarehouseDTO.builder().id(70L).code("WH-HN").build(),
+                WarehouseLocationDTO.builder().id(80L).code("B-01").build(),
+                9D
+        );
+
+        assertEquals(1L, dto.getId());
+        assertEquals(60L, dto.getToSiteId());
+        assertEquals("SITE-HN", dto.getToSiteCode());
+        assertEquals(70L, dto.getToWarehouseId());
+        assertEquals("WH-HN", dto.getToWarehouseCode());
+        assertEquals(80L, dto.getToLocationId());
+        assertEquals("B-01", dto.getToLocationCode());
+        assertEquals(9D, dto.getAvailableQuantity());
+    }
 }

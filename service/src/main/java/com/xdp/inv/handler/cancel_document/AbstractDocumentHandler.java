@@ -808,4 +808,28 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         );
     }
 
+    /**
+     * Validate giao dịch không được có hóa đơn AP đã liên kết.
+     * Dùng chung cho GRDocumentHandler (hủy phiếu nhập) và GIDocumentHandler (hủy phiếu GI_RET).
+     * Key tra cứu: refHeaderCode + refId (ID giao dịch gốc bên GR).
+     */
+    protected void validateTransactionInvoice(
+            int count,
+            InvTransactionDTO invTransactionDTO,
+            BasicInfoResponse resp
+    ) {
+        String refKey = StringUtils.buildMultiKey(
+                invTransactionDTO.getRefHeaderCode(),
+                invTransactionDTO.getRefId()
+        );
+
+        ApInvoiceTransactionDTO apInvoice = resp.getApInvoiceTransactionMap().get(refKey);
+        if (ObjectUtils.isNotEmpty(apInvoice)) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_validate_not_found_check_row_has_invoice_ap,
+                    count, refKey
+            );
+        }
+    }
+
 }

@@ -30,4 +30,26 @@ public interface WmsPickingExecutionRepo extends BaseRepo<WmsPickingExecution, L
             Collection<Long> lotIds,
             Set<String> states
     );
+
+    Stream<WmsPickingExecution> streamAllByCompanyIdAndRequestLineIdInAndStateIn(
+            Long companyId,
+            Collection<Long> requestLineIds,
+            Set<String> states
+    );
+
+    Stream<WmsPickingExecution> streamAllByCompanyIdAndIdIn(
+            Long companyId,
+            Collection<Long> ids
+    );
+
+    Stream<WmsPickingExecution> streamAllByCompanyIdAndItemIdInAndStateIn(
+            Long companyId,
+            Collection<Long> itemIds,
+            Set<String> states
+    );
+
+    Stream<WmsPickingExecution> streamAllByCompanyIdAndTaskLineIdIn(
+            Long companyId,
+            Collection<Long> taskLineIds
+    );
 }

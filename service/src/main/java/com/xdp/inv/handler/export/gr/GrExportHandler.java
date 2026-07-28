@@ -143,13 +143,21 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         data.put("accountCreditName", creditDTO != null ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName()) : null);
 
         // Tham chieu
-        GrTransactionDTO grTransactionDTO = safeGet(response.getGrTransactionDTOMap(), transaction.getRefId(), GrTransactionDTO::new);
-        data.put("refQuantity", grTransactionDTO.getQuantity());
+        GrTransactionDTO grTransactionDTO = safeGet(
+                response.getGrTransactionDTOMap(),
+                transaction.getRefId(),
+                () -> null
+        );
+        data.put("refQuantity", grTransactionDTO != null ? grTransactionDTO.getQuantity() : null);
 
         String locationCode = transaction.getLocationCode();
         data.put("locationCode", locationCode);
 
-        WarehouseResponse warehouseResponse = response.getWarehousePathMap().get(locationCode);
+        WarehouseResponse warehouseResponse = safeGet(
+                response.getWarehousePathMap(),
+                locationCode,
+                () -> null
+        );
         data.put("locationPathCode", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathCode() : StringUtils.EMPTY);
         data.put("locationPathName", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathName() : StringUtils.EMPTY);
 

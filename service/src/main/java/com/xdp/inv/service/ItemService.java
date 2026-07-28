@@ -532,7 +532,7 @@ public class ItemService {
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         entityReferenceResolver.resolve(context, search);
-        return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getLocationId(), search.getIds(), search.getKeyword(), pageable);
+        return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getLocationId(), search.getItemIds(), search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)

@@ -20,6 +20,8 @@ import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.inv.wms.operation.service.PickingLocationMovementService;
 import com.xdp.inv.wms.operation.service.PickingLotTransactionService;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
+import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -45,6 +47,7 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     private final InvHeaderRepo invHeaderRepo;
     private final InvTransactionRepo invTransactionRepo;
     private final WmsRequestFulfillmentRepo fulfillmentRepo;
+    private final WmsRequestHeaderRepo requestHeaderRepo;
     private final LotMasterRepo lotMasterRepo;
     private final ItemLocationRepo itemLocationRepo;
     private final WmsPickingExecutionRepo pickingExecutionRepo;
@@ -68,7 +71,11 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             WmsTaskExecutionDTO execution,
             Map<String, com.xdp.inv.model.WarehouseLocation> locationMap
     ) {
-        if (!ApplicationConstants.WmsRefType.GI.getCode().equals(detail.getRefType())) {
+        boolean supportedSource = ApplicationConstants.WmsRefType.GI.getCode()
+                .equals(detail.getRefType())
+                || ApplicationConstants.WmsRefType.REQ_GI.getCode()
+                .equals(detail.getRefType());
+        if (!supportedSource) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_ref_type,
                     detail.getId()
@@ -134,6 +141,24 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     });
         }
 
+        validateIdempotency(context, executions);
+        validateUniqueExecutionCodes(context, executions);
+        validateActualLots(context, executions, lineMap);
+
+        Set<String> sourceTypes = executionLines.stream()
+                .map(WmsTaskLine::getRefType)
+                .collect(Collectors.toSet());
+        if (sourceTypes.size() != 1) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_ref_type,
+                    task.getId()
+            );
+        }
+        if (sourceTypes.contains(ApplicationConstants.WmsRefType.REQ_GI.getCode())) {
+            validateRequestPickingBatch(context, executionLines, executions, lineMap);
+            return;
+        }
+
         Set<Long> transactionIds = executionLines.stream()
                 .map(WmsTaskLine::getRefId)
                 .filter(Objects::nonNull)
@@ -194,11 +219,6 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                         )
                 ));
 
-        validateIdempotency(context, executions);
-        validateUniqueExecutionCodes(context, executions);
-
-        validateActualLots(context, executions, lineMap);
-
         Map<Long, BigDecimal> remainingPickByTransaction = loadRemainingPickByTransaction(
                 context,
                 transactionMap,
@@ -212,6 +232,88 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             );
 
             if (incoming.compareTo(remainingPick.add(ApplicationConstants.EPSILON)) > 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_fulfillment_validate_exceed_remaining
+                );
+            }
+        });
+    }
+
+    private void validateRequestPickingBatch(
+            RequestContext context,
+            List<WmsTaskLine> executionLines,
+            List<WmsTaskExecutionDTO> executions,
+            Map<Long, WmsTaskLine> lineMap
+    ) {
+        Set<Long> requestHeaderIds = executionLines.stream()
+                .map(WmsTaskLine::getRequestHeaderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, WmsRequestHeader> headerById;
+        try (Stream<WmsRequestHeader> stream = requestHeaderRepo
+                .streamAllByCompanyIdAndIdIn(context.getCompanyId(), requestHeaderIds)) {
+            headerById = stream.collect(Collectors.toMap(
+                    WmsRequestHeader::getId,
+                    Function.identity()
+            ));
+        }
+
+        for (WmsTaskLine line : executionLines) {
+            WmsRequestHeader header = headerById.get(line.getRequestHeaderId());
+            boolean valid = header != null
+                    && ApplicationConstants.WmsRequestType.REQ_GI.getCode()
+                    .equalsIgnoreCase(header.getType())
+                    && Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
+                    && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
+                    .equals(header.getState())
+                    && line.getRequestAllocationId() != null
+                    && line.getInventoryStockId() != null;
+            if (!valid) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
+                        line.getRefHeaderCode(),
+                        header != null ? header.getStatus() : null
+                );
+            }
+        }
+
+        Set<Long> taskLineIds = executionLines.stream()
+                .map(WmsTaskLine::getId)
+                .collect(Collectors.toSet());
+        Map<Long, BigDecimal> remainingByTaskLine;
+        try (Stream<WmsRequestFulfillment> stream = fulfillmentRepo
+                .streamAllByCompanyIdAndTaskLineIdIn(
+                        context.getCompanyId(),
+                        taskLineIds
+                )) {
+            remainingByTaskLine = stream
+                    .filter(this::isRequestPickingFulfillment)
+                    .collect(Collectors.groupingBy(
+                            WmsRequestFulfillment::getTaskLineId,
+                            Collectors.reducing(
+                                    BigDecimal.ZERO,
+                                    fulfillment -> safe(fulfillment.getClaimedQuantity())
+                                            .subtract(safe(fulfillment.getPickedQuantity()))
+                                            .max(BigDecimal.ZERO),
+                                    BigDecimal::add
+                            )
+                    ));
+        }
+
+        Map<Long, BigDecimal> incomingByTaskLine = executions.stream()
+                .collect(Collectors.groupingBy(
+                        WmsTaskExecutionDTO::getTaskLineId,
+                        Collectors.reducing(
+                                BigDecimal.ZERO,
+                                WmsTaskExecutionDTO::getActualQuantity,
+                                BigDecimal::add
+                        )
+                ));
+        incomingByTaskLine.forEach((taskLineId, incoming) -> {
+            if (incoming.compareTo(remainingByTaskLine.getOrDefault(
+                    taskLineId,
+                    BigDecimal.ZERO
+            ).add(ApplicationConstants.EPSILON)) > 0) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.wms_fulfillment_validate_exceed_remaining
                 );
@@ -271,6 +373,8 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
         }
 
         Set<Long> transactionIds = executionLines.stream()
+                .filter(line -> ApplicationConstants.WmsRefType.GI.getCode()
+                        .equals(line.getRefType()))
                 .map(WmsTaskLine::getRefId)
                 .collect(Collectors.toSet());
         Map<Long, InvTransaction> transactionMap;
@@ -297,9 +401,27 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             WarehouseLocation target = execution.getToLocationCode() != null
                     ? locationMap.get(execution.getToLocationCode())
                     : null;
-            InvTransaction transaction = transactionMap.get(line.getRefId());
+            boolean requestBased = ApplicationConstants.WmsRefType.REQ_GI.getCode()
+                    .equals(line.getRefType());
+            InvTransaction transaction = requestBased
+                    ? null
+                    : transactionMap.get(line.getRefId());
 
-            WmsPickingExecution ledgerEntry = WmsPickingExecution.picked(
+            WmsPickingExecution ledgerEntry = requestBased
+                    ? WmsPickingExecution.pickedFromRequest(
+                    context,
+                    task,
+                    line,
+                    lot.getId(),
+                    source.getId(),
+                    target != null ? target.getId() : null,
+                    execution.getActualQuantity(),
+                    mode.getCode(),
+                    execution.getIdempotencyKey().trim(),
+                    execution.getSerialNumbers(),
+                    execution.getHandlingUnitCodes()
+            )
+                    : WmsPickingExecution.picked(
                     context,
                     task,
                     line,
@@ -341,6 +463,13 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
             WmsTask task,
             List<WmsTaskLine> executedDeltas
     ) {
+        boolean requestBased = executedDeltas.stream().allMatch(line ->
+                ApplicationConstants.WmsRefType.REQ_GI.getCode().equals(line.getRefType()));
+        if (requestBased) {
+            updateRequestPickingProgress(context, executedDeltas);
+            return;
+        }
+
         Set<Long> transactionIds = executedDeltas.stream()
                 .map(WmsTaskLine::getRefId)
                 .collect(Collectors.toSet());
@@ -402,6 +531,54 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
 
         fulfillmentRepo.saveAll(updates);
         pickingLotTransactionService.synchronize(context, transactionIds);
+    }
+
+    private void updateRequestPickingProgress(
+            RequestContext context,
+            List<WmsTaskLine> executedDeltas
+    ) {
+        Set<Long> taskLineIds = executedDeltas.stream()
+                .map(WmsTaskLine::getId)
+                .collect(Collectors.toSet());
+        Map<Long, List<WmsRequestFulfillment>> fulfillmentByTaskLine;
+        try (Stream<WmsRequestFulfillment> stream = fulfillmentRepo
+                .streamAllByCompanyIdAndTaskLineIdIn(
+                        context.getCompanyId(),
+                        taskLineIds
+                )) {
+            fulfillmentByTaskLine = stream
+                    .filter(this::isRequestPickingFulfillment)
+                    .collect(Collectors.groupingBy(WmsRequestFulfillment::getTaskLineId));
+        }
+
+        List<WmsRequestFulfillment> updates = new ArrayList<>();
+        for (WmsTaskLine delta : executedDeltas) {
+            BigDecimal remaining = safe(delta.getExecutedQuantity());
+            for (WmsRequestFulfillment fulfillment : fulfillmentByTaskLine.getOrDefault(
+                    delta.getId(),
+                    List.of()
+            )) {
+                BigDecimal available = safe(fulfillment.getClaimedQuantity())
+                        .subtract(safe(fulfillment.getPickedQuantity()))
+                        .max(BigDecimal.ZERO);
+                BigDecimal picked = remaining.min(available);
+                if (picked.compareTo(ApplicationConstants.EPSILON) <= 0) {
+                    continue;
+                }
+
+                BigDecimal totalPicked = safe(fulfillment.getPickedQuantity()).add(picked);
+                fulfillment.setPickedQuantity(totalPicked);
+                fulfillment.setState(totalPicked.compareTo(
+                        safe(fulfillment.getClaimedQuantity())
+                                .subtract(ApplicationConstants.EPSILON)
+                ) >= 0
+                        ? ApplicationConstants.WmsFulfillmentState.PICKED.name()
+                        : ApplicationConstants.WmsFulfillmentState.PICKING.name());
+                updates.add(fulfillment);
+                remaining = remaining.subtract(picked);
+            }
+        }
+        fulfillmentRepo.saveAll(updates);
     }
 
     private Map<Long, BigDecimal> loadRemainingPickByTransaction(
@@ -536,6 +713,28 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     ? locationMap.get(execution.getToLocationCode())
                     : null;
 
+            if (line != null
+                    && line.getFromLocationId() != null
+                    && location != null
+                    && !Objects.equals(location.getId(), line.getFromLocationId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode
+                                .wms_task_line_validate_not_equals_from_location_id,
+                        line.getId()
+                );
+            }
+
+            if (line != null
+                    && line.getLotId() != null
+                    && lot != null
+                    && !Objects.equals(lot.getId(), line.getLotId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode
+                                .wms_task_line_validate_not_equals_lot_id,
+                        line.getId()
+                );
+            }
+
             boolean validLot = line != null
                     && lot != null
                     && location != null
@@ -653,8 +852,11 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                         execution.getItemId(),
                         execution.getLotId()
                 );
-                pickedByStock.merge(key, execution.getQuantity(), BigDecimal::add);
-                pickedByLot.merge(execution.getLotId(), execution.getQuantity(), BigDecimal::add);
+                BigDecimal unissued = safe(execution.getQuantity())
+                        .subtract(safe(execution.getIssuedQuantity()))
+                        .max(BigDecimal.ZERO);
+                pickedByStock.merge(key, unissued, BigDecimal::add);
+                pickedByLot.merge(execution.getLotId(), unissued, BigDecimal::add);
             });
         }
 
@@ -888,6 +1090,17 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                 ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
                 ApplicationConstants.WmsFulfillmentState.PICKING.name(),
                 ApplicationConstants.WmsFulfillmentState.PICKED.name()
+        ).contains(fulfillment.getState());
+    }
+
+    private boolean isRequestPickingFulfillment(WmsRequestFulfillment fulfillment) {
+        return ApplicationConstants.WmsTaskType.PICKING.getCode()
+                .equals(fulfillment.getDocumentType())
+                && Set.of(
+                ApplicationConstants.WmsFulfillmentState.PICKING_PLANNED.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKING.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
         ).contains(fulfillment.getState());
     }
 

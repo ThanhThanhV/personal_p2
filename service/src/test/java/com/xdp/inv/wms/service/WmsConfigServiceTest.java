@@ -44,7 +44,7 @@ class WmsConfigServiceTest {
                 "WMS-2026",
                 "2026-01-01T00:00:00Z",
                 "2027-01-01T00:00:00Z",
-                "MANUAL"
+                "MANUAL_CREATE"
         );
         Config config2027 = profile(
                 11L,
@@ -67,7 +67,7 @@ class WmsConfigServiceTest {
         );
 
         assertEquals("WMS-2026", resolved2026.getVersion());
-        assertEquals("MANUAL", resolved2026.getPickingCreationMode());
+        assertEquals("MANUAL_CREATE", resolved2026.getPickingCreationMode());
         assertEquals("WMS-2027", resolved2027.getVersion());
         assertEquals("AUTO_CREATE", resolved2027.getPickingCreationMode());
     }
@@ -79,7 +79,7 @@ class WmsConfigServiceTest {
                 "WMS-2026",
                 "2026-01-01T00:00:00Z",
                 "2027-01-01T00:00:00Z",
-                "MANUAL"
+                "MANUAL_CREATE"
         );
         Config config2027 = profile(
                 11L,
@@ -104,7 +104,7 @@ class WmsConfigServiceTest {
         );
 
         assertEquals("WMS-2026", resumedIn2027.getVersion());
-        assertEquals("MANUAL", resumedIn2027.getPickingCreationMode());
+        assertEquals("MANUAL_CREATE", resumedIn2027.getPickingCreationMode());
     }
 
     @Test
@@ -116,7 +116,7 @@ class WmsConfigServiceTest {
                 "WMS-2026",
                 "2026-01-01T00:00:00Z",
                 "2027-01-01T00:00:00Z",
-                "MANUAL"
+                "MANUAL_CREATE"
         )));
         TenantWmsConfig overlap = enabledConfig(
                 "WMS-H2-2026",

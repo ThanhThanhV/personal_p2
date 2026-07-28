@@ -31,6 +31,8 @@ public class WmsRequestHeaderRefDTO {
             WmsRequestHeader header,
             int availableLineCount,
             double requestedQuantity,
+            double plannedQuantity,
+            double pickedQuantity,
             double claimedQuantity,
             double issuedQuantity,
             double remainingToClaim
@@ -39,9 +41,44 @@ public class WmsRequestHeaderRefDTO {
                 .availableLineCount(availableLineCount)
                 .availableQuantity(remainingToClaim)
                 .requestedQuantity(requestedQuantity)
+                .plannedQuantity(plannedQuantity)
+                .pickedQuantity(pickedQuantity)
                 .claimedQuantity(claimedQuantity)
                 .issuedQuantity(issuedQuantity)
                 .remainingToClaim(remainingToClaim)
+                .build();
+    }
+
+    /** Tạo header REQ-GI làm nguồn cho màn hình Picking. */
+    public static WmsRequestHeaderRefDTO picking(
+            WmsRequestHeader header,
+            int availableLineCount,
+            double requestedQuantity,
+            double plannedQuantity,
+            double pickedQuantity,
+            double remainingToPlan
+    ) {
+        return base(header)
+                .availableLineCount(availableLineCount)
+                .availableQuantity(remainingToPlan)
+                .requestedQuantity(requestedQuantity)
+                .plannedQuantity(plannedQuantity)
+                .pickedQuantity(pickedQuantity)
+                .remainingToPlan(remainingToPlan)
+                .build();
+    }
+
+    /** Tạo header REQ-TRN còn số lượng chưa được điều chuyển thực tế. */
+    public static WmsRequestHeaderRefDTO transfer(
+            WmsRequestHeader header,
+            int availableLineCount,
+            double requestedQuantity,
+            double availableQuantity
+    ) {
+        return base(header)
+                .availableLineCount(availableLineCount)
+                .requestedQuantity(requestedQuantity)
+                .availableQuantity(availableQuantity)
                 .build();
     }
 
@@ -92,9 +129,18 @@ public class WmsRequestHeaderRefDTO {
     @Schema(description = "Tổng số lượng đã được các phiếu GI claim, không tính claim đã hủy", example = "60.0")
     Double claimedQuantity;
 
+    @Schema(description = "Tổng số lượng đã được kéo vào Picking task còn hiệu lực", example = "60.0")
+    Double plannedQuantity;
+
+    @Schema(description = "Tổng số lượng đã xác nhận lấy hàng thực tế", example = "40.0")
+    Double pickedQuantity;
+
     @Schema(description = "Tổng số lượng đã thực xuất bởi các phiếu GI đã duyệt", example = "40.0")
     Double issuedQuantity;
 
     @Schema(description = "Tổng số lượng còn có thể claim để tạo hoặc gửi duyệt GI", example = "40.0")
     Double remainingToClaim;
+
+    @Schema(description = "Tổng số lượng còn được phép kéo vào Picking mới", example = "40.0")
+    Double remainingToPlan;
 }

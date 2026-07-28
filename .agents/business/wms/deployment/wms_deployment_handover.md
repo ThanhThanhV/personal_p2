@@ -5,7 +5,7 @@
 Đã có luồng:
 
 - REQ-GR → GR → PUT_AWAY;
-- REQ-GI Phase 1–4 → reservation → GI → PICKING → issue;
+- REQ-GI Phase 1–4 → reservation → PICKING → GI → issue;
 - amendment, variance, đóng thiếu và outbound summary;
 - API tham chiếu có phân trang và chỉ trả nguồn còn khả dụng;
 - Swagger cho DTO WMS và dữ liệu task phục vụ Web/Mobile.
@@ -58,6 +58,14 @@ Sau khi người dùng quen vận hành:
 - cân nhắc `AUTO_CREATE`;
 - bật `MOVE_TO_STAGING` khi đã chuẩn hóa staging;
 - chỉ bật partial/over issue sau khi phân quyền người duyệt.
+
+`pickingCreationMode` chỉ quyết định thời điểm/hình thức kích hoạt sinh task:
+
+- `MANUAL_CREATE`: người dùng chủ động gọi API sinh Picking;
+- `AUTO_CREATE`: hệ thống tự kích hoạt theo lifecycle đã cấu hình.
+
+Nó không quyết định cách chia vị trí. Khi gọi API sinh Picking, không body vẫn tự
+phân bổ vị trí; body `lines[]` mới là phương án người dùng chọn vị trí/lô/số lượng.
 
 Việc bật `enableWarehouseLogistics` không tự ép mọi GI tích hợp đi qua PICKING. Đây là
 chủ ý tương thích ngược; cần cấu hình payload tại đúng producer nếu muốn chuyển một luồng
@@ -125,6 +133,7 @@ Tắt cờ tính năng không tự hoàn tác giao dịch đã ghi sổ.
 - Task response đủ ID/code/reference/description.
 - Tester đối soát được một chuỗi Inbound và Outbound đến bảng dữ liệu.
 - Dev Web/Mobile dùng đúng endpoint `available-*`.
+- Không dùng các endpoint Picking từ GI cũ đã bị rào code cho phát triển mới.
 - DevOps có phương án giám sát Redis, database và log.
 - Luồng hồi quy PO return (`GI-RET`), SO/POS, `syncAuto` và `DOCUMENT-CANCEL` đã pass.
 

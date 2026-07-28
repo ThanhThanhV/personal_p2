@@ -2,7 +2,7 @@
 
 > Vị trí tài liệu: nhóm `api`, dùng để tra cứu đầy đủ endpoint.
 
-> Tài liệu tra cứu nhanh. Thứ tự gọi và payload đầu cuối xem trong playbook [Inbound](wms_inbound_api_guide.md) và [Outbound](wms_outbound_api_guide.md).
+> Tài liệu tra cứu nhanh. Thứ tự gọi và payload đầu cuối xem trong playbook [Inbound](wms_inbound_api_guide.md), [Outbound](wms_outbound_api_guide.md) và [chuẩn API phê duyệt](wms_workflow_api_standard.md).
 
 Phạm vi catalog được đối chiếu trực tiếp với ba controller trong package `com.xdp.inv.wms`:
 
@@ -20,11 +20,13 @@ Các API Inventory Core như `/inv-header` là API liên quan được playbook 
 ```http
 cid: 10001
 uid: user.login
+Accept-Language: vi
 Content-Type: application/json
 ```
 
 - `cid` xác định company/tenant và là biên bảo mật dữ liệu.
 - `uid` phục vụ phân quyền, workflow và audit.
+- `Accept-Language` được dùng tại `start-request`; mặc định là `vi`.
 - Không truyền company của màn hình này để truy cập ID thuộc company khác.
 
 ### 1.2. Phân trang
@@ -71,7 +73,8 @@ Danh sách tham chiếu không phải cam kết giữ chỗ. Mọi create/execut
 |---|---|
 | GET, search, count, export | VIEW |
 | Tạo | CREATE |
-| Cập nhật, workflow, execute, generate | UPDATE |
+| Cập nhật, gửi duyệt, hoàn thành phê duyệt, execute, generate | UPDATE |
+| Hủy yêu cầu duyệt (`cancel-request`) | CANCEL hoặc ADMIN |
 | DELETE vật lý | DELETE |
 | Quyết định amendment/variance | APPROVE |
 
@@ -82,12 +85,16 @@ Ngoài permission tại controller, service còn kiểm tra company, trạng th�
 | Hành động | Có xóa bản ghi? | Dùng khi | Có giữ audit? |
 |---|---:|---|---:|
 | `DELETE /wms/request/{id}` | Có | Request còn NEW | Không còn header/lines |
-| `POST /wms/request/{id}/reject` | Không | Từ chối request NEW/PENDING | Có |
-| `POST /wms/request/{id}/close` | Không | Hủy/đóng request NEW/PENDING | Có |
+| `PUT /wms/request/cancel-request?status=4` | Không | Hủy yêu cầu duyệt theo workflow | Có |
+| `POST /wms/request/finish-request?status=3` | Không | Workflow từ chối request PENDING | Có |
+| `POST /wms/request/{id}/reject` | Không | API trực tiếp tương thích cho request NEW/PENDING | Có |
+| `POST /wms/request/{id}/close` | Không | API trực tiếp tương thích để hủy/đóng request | Có |
 | `POST /wms/request/{id}/close-partial` | Không | REQ-GI approved đã thực hiện một phần | Có |
 | `DELETE /wms/task/{id}` | Có | Task còn NEW | Không còn task/lines |
-| `POST /wms/task/{id}/reject` | Không | Từ chối task chưa COMPLETED | Có |
-| `POST /wms/task/{id}/close` | Không | Kết thúc theo handler loại task | Có |
+| `PUT /wms/task/cancel-request?status=4` | Không | Hủy yêu cầu duyệt task theo workflow | Có |
+| `POST /wms/task/finish-request?status=3` | Không | Workflow từ chối task hợp lệ | Có |
+| `POST /wms/task/{id}/reject` | Không | API trực tiếp tương thích cho task chưa COMPLETED | Có |
+| `POST /wms/task/{id}/close` | Không | API trực tiếp tương thích; kết thúc theo handler | Có |
 
 Quy tắc giao diện: nút Xóa chỉ xuất hiện ở bản nháp. Các trạng thái đã tham gia workflow phải dùng hành động nghiệp vụ tương ứng.
 
@@ -442,7 +449,7 @@ Tác động theo loại:
 
 Nếu workflow khởi động lỗi, nghiệp vụ pre-process phải được rollback/compensate. Không bấm gửi duyệt nhiều lần.
 
-### 4.1.10. Duyệt/từ chối/đóng trực tiếp
+### 4.1.10. Duyệt/từ chối/đóng trực tiếp (API tương thích)
 
 | Endpoint | Trạng thái đầu vào | Trạng thái sau | Nghiệp vụ kèm theo |
 |---|---|---|---|
@@ -451,6 +458,9 @@ Nếu workflow khởi động lỗi, nghiệp vụ pre-process phải được r
 | `POST /wms/request/{id}/close` | NEW/PENDING | CANCELLED | Giải allocation/ref usage |
 
 Request đã APPROVED bị chặn ở `reject` và `close`. Với REQ-GI approved cần đóng phần còn lại, dùng `close-partial`, không dùng `close`.
+
+Không dùng ba endpoint trực tiếp này trong cấu hình workflow mới. Workflow phải
+dùng `finish-request?status=1|3` và truyền ID trong `WorkflowRequest.rootId`.
 
 ### 4.1.11. Callback workflow
 
@@ -475,8 +485,11 @@ Request đã APPROVED bị chặn ở `reject` và `close`. Với REQ-GI approve
 ```
 
 - `rootId` là ID WMS request.
-- `finish-request` với `status=1` chạy approve; giá trị khác chạy reject.
+- `finish-request` với `status=1` chạy approve; `status=3` chạy reject.
 - Đây là callback cho workflow engine. FE nghiệp vụ thông thường không gọi callback rồi gọi tiếp endpoint approve/reject trực tiếp.
+- Response thành công của `finish-request` không có `data`, thống nhất với
+  `InvHeaderController`.
+- Hợp đồng đầy đủ: [Chuẩn API phê duyệt WMS](wms_workflow_api_standard.md).
 
 ### 4.2. API nguồn tham chiếu
 
@@ -484,10 +497,12 @@ Request đã APPROVED bị chặn ở `reject` và `close`. Với REQ-GI approve
 |---|---|---|---|
 | POST | `/wms/request/available-inbound/search` | `WmsRequestSearch` → page header ref | GR chọn REQ-GR còn nhận |
 | GET | `/wms/request/available-inbound/{id}/lines` | Không → line ref còn nhận | GR chọn dòng còn nhận |
-| POST | `/wms/request/available-outbound/search` | `WmsRequestSearch` → page header ref | GI chọn REQ-GI còn claim |
-| GET | `/wms/request/available-outbound/{id}/lines` | Không → line ref còn claim | GI chọn dòng còn claim |
+| POST | `/wms/request/available-picking/search` | `WmsRequestSearch` → page header ref | Picking chọn REQ-GI còn `remainingToPlan` |
+| GET | `/wms/request/available-picking/{id}/lines` | Không → line ref + `locationOptions` | Picking chọn dòng; có planned/picked/remainingToPlan và vị trí vật lý ID/code/name |
+| POST | `/wms/request/available-outbound/search` | `WmsRequestSearch` → page header ref | GI chọn REQ-GI đã Picking còn `remainingToClaim` |
+| GET | `/wms/request/available-outbound/{id}/lines` | Không → line ref | GI chọn dòng; có planned/picked/claimed/issued |
 
-Hai cặp này thay thế `reference-headers/reference-lines` trong luồng WMS vì chúng có kiểm tra remaining theo đúng nghiệp vụ.
+Các cặp này thay thế `reference-headers/reference-lines` trong luồng WMS vì chúng có kiểm tra remaining theo đúng nghiệp vụ và join trực tiếp master-data để trả đủ ID/code.
 
 Các API này chỉ đọc và không giữ nguồn. Create GR/GI vẫn kiểm tra lại trong transaction.
 
@@ -551,11 +566,11 @@ Close partial:
 
 | Method | Endpoint | Hành động | Body |
 |---|---|---|---|
-| POST | `/wms/task` | Tạo task thủ công | `WmsTaskRequest` |
+| POST | `/wms/task` | Tạo task thủ công; PICKING chỉ hỗ trợ GI trực tiếp cũ | `WmsTaskRequest` |
 | PUT | `/wms/task/{id}` | Sửa task | `WmsTaskRequest` |
 | DELETE | `/wms/task/{id}` | Xóa vật lý task nháp | Không |
 | POST | `/wms/task/generate-putaway/{grCode}` | Sinh PUT_AWAY từ GR | Không |
-| POST | `/wms/task/generate-picking/{giCode}` | Sinh PICKING từ GI | Không |
+| POST | `/wms/task/generate-picking/request/{requestCode}` | Sinh PICKING từ REQ-GI đã duyệt | Tùy chọn `WmsPickingPlanRequest`; không body = tự phân bổ |
 | PUT | `/wms/task/{id}/assign?operatorId=...` | Giao nhân viên | Không |
 | POST/PUT | `/wms/task/{id}/execute` | Xác nhận thao tác vật lý | `WmsTaskExecutionDTO[]` |
 | POST | `/wms/task/{id}/approve` | Duyệt task đã hoàn thành | Không |
@@ -644,9 +659,27 @@ FE phải:
 | Endpoint | Nguồn | Kết quả |
 |---|---|---|
 | `POST /wms/task/generate-putaway/{grCode}` | GR đã approved, chưa bị cancel, còn quantity | PUT_AWAY với line nguồn từ giao dịch GR |
-| `POST /wms/task/generate-picking/{giCode}` | GI WMS hợp lệ còn cần lấy | PICKING với line nguồn từ GI/fulfillment |
+| `POST /wms/task/generate-picking/request/{requestCode}` | REQ-GI approved còn reservation và tồn vị trí | PICKING mang cả bucket tồn chính thức và vị trí vật lý |
 
-Hai API không có body. Backend kiểm tra phần nguồn đã được task khác dùng để tránh planned trùng.
+API Put-away không có body. API Picking nhận body tùy chọn:
+
+```json
+{
+  "lines": [
+    {
+      "requestLineId": 17101,
+      "fromLocationId": 401,
+      "lotId": 501,
+      "quantity": 40
+    }
+  ]
+}
+```
+
+Không truyền body thì backend tự phân bổ toàn bộ lượng còn lại. Truyền `lines` thì
+backend lập kế hoạch đúng các vị trí đã chọn và cho phép Picking một phần. Backend
+khóa theo request/picking-pool, tự ánh xạ allocation/bucket tồn chính thức và kiểm
+tra lại phần nguồn đã được task hoặc GI khác dùng để tránh planned trùng/vượt.
 
 ### 5.5. Giao việc — `PUT /wms/task/{id}/assign`
 
@@ -695,6 +728,10 @@ Tác động:
 
 `close` không phải DELETE. Tester phải kiểm tra handler của loại task mới nếu sau này thêm TRANSFER/AUDIT.
 
+Ba API approve/reject/close là API trực tiếp được giữ để tương thích. Cấu hình
+workflow mới dùng bộ `start-request`, `cancel-request`, `finish-request` tại mục
+5.8.
+
 ### 5.8. Callback workflow task
 
 `PUT /wms/task/cancel-request?status=4`
@@ -710,8 +747,10 @@ Tác động:
 `POST /wms/task/finish-request?status=1` dùng cùng body.
 
 - `rootId` là task ID.
-- `finish-request status=1` approve; giá trị khác reject.
+- `finish-request status=1` approve; `status=3` reject.
 - Không gọi callback và endpoint trực tiếp cho cùng một quyết định.
+- Response thành công của `finish-request` không có `data`, thống nhất với
+  `InvHeaderController`.
 
 ### 5.9. Danh sách, đếm và export
 

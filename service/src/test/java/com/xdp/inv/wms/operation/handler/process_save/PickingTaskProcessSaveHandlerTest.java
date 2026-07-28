@@ -22,6 +22,7 @@ import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.service.PickingLocationMovementService;
 import com.xdp.inv.wms.operation.service.PickingLotTransactionService;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
+import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
@@ -57,6 +58,7 @@ class PickingTaskProcessSaveHandlerTest {
     @Mock private InvHeaderRepo invHeaderRepo;
     @Mock private InvTransactionRepo invTransactionRepo;
     @Mock private WmsRequestFulfillmentRepo fulfillmentRepo;
+    @Mock private WmsRequestHeaderRepo requestHeaderRepo;
     @Mock private LotMasterRepo lotMasterRepo;
     @Mock private ItemLocationRepo itemLocationRepo;
     @Mock private WmsPickingExecutionRepo pickingExecutionRepo;
@@ -77,6 +79,7 @@ class PickingTaskProcessSaveHandlerTest {
                 invHeaderRepo,
                 invTransactionRepo,
                 fulfillmentRepo,
+                requestHeaderRepo,
                 lotMasterRepo,
                 itemLocationRepo,
                 pickingExecutionRepo,
@@ -105,6 +108,8 @@ class PickingTaskProcessSaveHandlerTest {
                 .itemId(1L)
                 .siteId(2L)
                 .warehouseId(3L)
+                .fromLocationId(4L)
+                .lotId(5L)
                 .refId(101L)
                 .refType(ApplicationConstants.WmsRefType.GI.getCode())
                 .refHeaderCode("GI-001")
@@ -301,6 +306,50 @@ class PickingTaskProcessSaveHandlerTest {
     }
 
     @Test
+    void rejectsPickingWhenMobileScansAnotherLocationThanPlanned() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("2"),
+                new BigDecimal("5"),
+                1L,
+                3L
+        );
+        data.line().setFromLocationId(999L);
+        stubDirectPicking(data, false);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
+    void rejectsPickingWhenMobileScansAnotherLotThanPlanned() {
+        PickingValidationData data = directPicking(
+                new BigDecimal("2"),
+                new BigDecimal("5"),
+                1L,
+                3L
+        );
+        data.line().setLotId(999L);
+        stubDirectPicking(data, false);
+
+        assertThrows(
+                BusinessException.class,
+                () -> handler.validate(
+                        context,
+                        data.task(),
+                        List.of(data.line()),
+                        List.of(data.execution())
+                )
+        );
+    }
+
+    @Test
     void rejectsPickingAboveRemainingGoodsIssueQuantity() {
         PickingValidationData data = directPicking(
                 new BigDecimal("3"),
@@ -442,6 +491,8 @@ class PickingTaskProcessSaveHandlerTest {
                 .itemId(1L)
                 .siteId(2L)
                 .warehouseId(3L)
+                .fromLocationId(4L)
+                .lotId(5L)
                 .refId(101L)
                 .refType(ApplicationConstants.WmsRefType.GI.getCode())
                 .refHeaderCode("GI-001")

@@ -84,8 +84,10 @@ public class WmsRequestAllocationService {
     public void release(RequestContext context, WmsRequestHeader header) {
         Set<String> activeStates = Set.of(
                 ApplicationConstants.WmsFulfillmentState.CLAIMED.name(),
+                ApplicationConstants.WmsFulfillmentState.PICKING_PLANNED.name(),
                 ApplicationConstants.WmsFulfillmentState.PICKING.name(),
-                ApplicationConstants.WmsFulfillmentState.PICKED.name()
+                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
         );
 
         boolean hasActiveClaim = fulfillmentRepo.existsByCompanyIdAndRequestHeaderIdAndStateIn(
@@ -294,7 +296,7 @@ public class WmsRequestAllocationService {
     ) {
         Set<Long> allocationIds = Set.of(
                 fulfillment.getRequestAllocationId(),
-                fulfillment.getGiAllocationId()
+                fulfillment.getDocumentAllocationId()
         );
 
         Map<Long, ItemWarehouseAllocation> allocationById;
@@ -310,7 +312,7 @@ public class WmsRequestAllocationService {
                 fulfillment.getRequestAllocationId()
         );
         ItemWarehouseAllocation child = allocationById.get(
-                fulfillment.getGiAllocationId()
+                fulfillment.getDocumentAllocationId()
         );
 
         if (parent == null || child == null) {
@@ -564,7 +566,9 @@ public class WmsRequestAllocationService {
     }
 
     private void recompute(ItemWarehouse stock) {
-        BigDecimal allocated = safe(stock.getAllocatedSo()).add(safe(stock.getAllocatedGi()));
+        BigDecimal allocated = safe(stock.getAllocatedSo())
+                .add(safe(stock.getAllocatedGi()))
+                .add(safe(stock.getAllocatedTransfer()));
         stock.setAllocated(allocated);
         stock.setAvailable(safe(stock.getOnHand()).subtract(allocated));
     }

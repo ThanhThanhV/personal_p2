@@ -1,8 +1,8 @@
 # Bộ tài liệu vận hành kho WMS
 
-> Phiên bản tài liệu: 2026-07-24  
+> Phiên bản tài liệu: 2026-07-27
 > Phạm vi hiện tại: nhập kho, cất hàng, yêu cầu xuất kho, giữ hàng, lấy hàng và xuất kho.  
-> Chưa thuộc phạm vi: kiểm kê và điều chuyển kho.
+> Điều chuyển đang ở giai đoạn phân tích/thiết kế; kiểm kê chưa thuộc phạm vi triển khai.
 
 ## 1. Bắt đầu từ đâu?
 
@@ -10,10 +10,12 @@
 |---|---|---|
 | BA, Tech Lead | [Tổng quan WMS](overview/wms_master_specification.md) | Hiểu kiến trúc, thuật ngữ, trạng thái và ranh giới nghiệp vụ |
 | Dev Web/Mobile | [Inbound API](api/wms_inbound_api_guide.md), [Outbound API](api/wms_outbound_api_guide.md) | Tra API theo từng màn hình: list, create, update, delete, detail, workflow, tham chiếu |
-| Dev/Tester cần hiểu dữ liệu | [Luồng dữ liệu Inbound](flows/wms_inbound_flow_and_data.md), [Luồng dữ liệu Outbound](flows/wms_outbound_flow_and_data.md) | Theo một ví dụ xuyên suốt và xem bản ghi thay đổi tại từng bảng |
+| Dev/Tester cần hiểu dữ liệu | [Luồng dữ liệu Inbound](flows/wms_inbound_flow_and_data.md), [Luồng thực thi Outbound](flows/wms_outbound_execution_model.md) | Theo một ví dụ xuyên suốt và xem bản ghi thay đổi tại từng bảng |
 | Tester | [Kịch bản kiểm thử](testing/wms_test_scenarios.md) | Kiểm tra luồng đúng, luồng lỗi, số lượng và xử lý đồng thời |
-| Dev tích hợp | [Danh mục API](api/wms_api_catalog.md) | Tra đủ 52 endpoint WMS, CRUD, payload, trạng thái và tác động dữ liệu |
+| Dev tích hợp | [Danh mục API](api/wms_api_catalog.md) | Tra toàn bộ endpoint WMS, CRUD, payload, trạng thái và tác động dữ liệu |
+| Dev cấu hình workflow | [Chuẩn API phê duyệt WMS](api/wms_workflow_api_standard.md) | Cấu hình gửi duyệt, hủy yêu cầu duyệt và callback hoàn thành giống InvHeader |
 | DevOps/Release | [Bàn giao triển khai](deployment/wms_deployment_handover.md) | Cấu hình Layer 2, migration, Redis và smoke test |
+| BA/Dev nghiên cứu điều chuyển | [TRN hiện tại và phương án WMS](flows/wms_transfer_current_and_proposed.md) | Hiểu flow TRN, lô/giá/tồn, khoảng trống hiện tại và bốn phase đề xuất |
 
 ### Cấu trúc thư mục
 
@@ -24,11 +26,14 @@ wms/
 │   └── wms_master_specification.md
 ├── api/
 │   ├── wms_api_catalog.md
+│   ├── wms_workflow_api_standard.md
 │   ├── wms_inbound_api_guide.md
 │   └── wms_outbound_api_guide.md
 ├── flows/
 │   ├── wms_inbound_flow_and_data.md
-│   └── wms_outbound_flow_and_data.md
+│   ├── wms_outbound_execution_model.md
+│   ├── wms_outbound_flow_and_data.md (ví dụ lịch sử đang chuyển đổi)
+│   └── wms_transfer_current_and_proposed.md
 ├── testing/
 │   └── wms_test_scenarios.md
 └── deployment/
@@ -55,10 +60,10 @@ flowchart LR
     subgraph OUT["Outbound"]
         RGI["Yêu cầu xuất kho<br/>REQ-GI"]
         RSV["Giữ hàng<br/>Reservation"]
-        GI["Phiếu xuất kho<br/>GI"]
         PK["Lấy hàng<br/>PICKING"]
+        GI["Phiếu xuất kho<br/>GI"]
         POST["Ghi sổ xuất kho"]
-        RGI --> RSV --> GI --> PK --> POST
+        RGI --> RSV --> PK --> GI --> POST
     end
 
     PA -. "Tồn theo vị trí, lot" .-> RSV
@@ -67,8 +72,8 @@ flowchart LR
 Điểm cần nhớ:
 
 - GR ghi tăng tồn kho; cất hàng chỉ xác nhận hoặc di chuyển hàng đến vị trí lưu trữ, không nhập kho lần hai.
-- REQ-GI giữ hàng khi gọi `start-request` để gửi duyệt; bước approve chỉ chốt trạng thái.
-  GI tham chiếu REQ-GI để nhận phần giữ hàng, không giữ trùng lần hai.
+- REQ-GI giữ hàng khi gọi `start-request`; sau approve, PICKING lấy theo `item_location`.
+  GI được tạo sau và claim đúng lượng Picking chưa xuất, không giữ trùng lần hai.
 - Lấy hàng diễn ra trước khi ghi sổ GI. Màn hình lấy hàng là nơi nhân viên quét vị trí, lot và số lượng thực tế.
 - Không phải mọi GI đều phải lấy hàng. GI từ `REQ-GI` và GI trực tiếp của Inventory dùng
   `LOCAL_WMS`; GI tích hợp PO/SO/POS mặc định giữ luồng `DIRECT`, trừ khi nguồn gửi
@@ -78,6 +83,9 @@ flowchart LR
 - `item_warehouse` là tồn chính thức được GR/GI/TRN thay đổi; `item_location` là tồn vật lý
   do PUT_AWAY/PICKING thay đổi. PUT_AWAY không được sinh TRN để đổi tồn chính thức.
 - API danh sách tham chiếu chỉ trả chứng từ còn số lượng khả dụng. Khi lưu, backend luôn kiểm tra lại để chống dữ liệu màn hình đã cũ.
+- Màn Picking dùng `available-picking/**`; màn GI dùng `available-outbound/**`. Các API nguồn trả cả lượng đã kéo/đã lấy/đã claim/còn lại và join trực tiếp ID/code từ master-data.
+- Một dòng REQ-GI trả `locationOptions` từ `item_location`. Khi sinh Picking, không body nghĩa là backend tự chia vị trí; body `lines[]` cho phép Web/Mobile chọn vị trí/lô/số lượng và tạo nhiều task line từ cùng một request line.
+- Các endpoint Picking từ GI cũ (`/wms/task/generate-picking/{giCode}` và `/wms/task/available-picking/**`) đã được rào code (commented out / bỏ khỏi controller).
 
 ## 3. Nguồn sự thật
 
@@ -94,8 +102,9 @@ Không sao chép tài liệu này sang thư mục khác. Hãy liên kết về �
 | Phần nghiệp vụ | Hợp đồng API theo màn hình | Luồng và dữ liệu mẫu |
 |---|---|---|
 | REQ-GR → GR → PUT_AWAY | [WMS Inbound API Guide](api/wms_inbound_api_guide.md) | [WMS Inbound Flow and Data](flows/wms_inbound_flow_and_data.md) |
-| REQ-GI → reservation → GI → PICKING → issue | [WMS Outbound API Guide](api/wms_outbound_api_guide.md) | [WMS Outbound Flow and Data](flows/wms_outbound_flow_and_data.md) |
+| REQ-GI → reservation → PICKING → GI → issue | [WMS Outbound API Guide](api/wms_outbound_api_guide.md) | [WMS Outbound Execution Model](flows/wms_outbound_execution_model.md) |
+| REQ-TRN → TRN → TRANSFER | [WMS Transfer API Guide](api/wms_transfer_api_guide.md) | [WMS Transfer Flow and Data](flows/wms_transfer_flow_and_data.md) |
 
-Hai file API Guide trả lời câu hỏi “màn hình phải gọi API nào, truyền gì và
-nhận gì”. Hai file Flow and Data trả lời câu hỏi “sau mỗi thao tác, nghiệp vụ đi
+Ba file API Guide trả lời câu hỏi “màn hình phải gọi API nào, truyền gì và
+nhận gì”. Ba file Flow and Data trả lời câu hỏi “sau mỗi thao tác, nghiệp vụ đi
 tiếp ra sao và bảng nào có bản ghi gì”.
