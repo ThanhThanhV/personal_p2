@@ -98,27 +98,6 @@ public class WmsTaskController {
         }
     }
 
-    /*@PostMapping("/generate-picking/{giCode}")
-    @Deprecated(since = "2026.07", forRemoval = false)
-    @Operation(
-            summary = "[Deprecated] Generate Picking from a direct GI",
-            description = "Chỉ giữ tương thích cho GI trực tiếp không tham chiếu REQ-GI. Luồng chuẩn dùng /generate-picking/request/{requestCode}.",
-            deprecated = true
-    )
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> generatePicking(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Goods Issue code") @PathVariable("giCode") String giCode
-    ) {
-        try {
-            WmsTaskDTO task = wmsTaskService.generatePickingTask(RequestContext.of(cid, uid), giCode);
-            return ResponseUtils.handlerSuccess(task);
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }*/
-
     @PostMapping("/generate-picking/request/{requestCode}")
     @Operation(
             summary = "Tạo phiếu lấy hàng từ REQ-GI đã duyệt",

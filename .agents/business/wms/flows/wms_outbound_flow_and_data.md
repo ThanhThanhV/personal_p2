@@ -11,11 +11,11 @@ POST /wms/request/available-picking/search
 GET  /wms/request/available-picking/{requestId}/lines
 POST /wms/task/generate-picking/request/{requestCode}
 
-POST /wms/request/goods-issue-sources/search
-GET  /wms/request/goods-issue-sources/{requestId}/lines
+POST /wms/request/available-outbound/search
+GET  /wms/request/available-outbound/{requestId}/lines
 ```
 
-`available-outbound/**`, `available-picking/**` và `generate-picking/{giCode}` là API tương thích cũ đã deprecated; không dùng cho phát triển mới.
+Các endpoint cũ (`/wms/task/available-picking/**` và `/wms/task/generate-picking/{giCode}`) đã được rào code trong controller.
 
 > Tài liệu này giải thích REQ-GI, reservation, GI, fulfillment, picking và issue biến đổi dữ liệu ra sao.  
 > Danh sách API theo từng màn hình xem [WMS Outbound API Guide](../api/wms_outbound_api_guide.md).
@@ -153,8 +153,8 @@ Approve không reserve lần hai.
 ## 4. Bước 3 — Màn hình GI chọn REQ-GI
 
 ```http
-POST /wms/request/goods-issue-sources/search?page=0&size=20
-GET  /wms/request/goods-issue-sources/17001/lines
+POST /wms/request/available-outbound/search?page=0&size=20
+GET  /wms/request/available-outbound/17001/lines
 ```
 
 Response:
@@ -400,7 +400,7 @@ REQ-GI vẫn `IN_PROGRESS` vì còn 20.
 Lặp:
 
 ```text
-goods-issue-sources → tạo GI 20 → gửi duyệt claim 20
+available-outbound → tạo GI 20 → gửi duyệt claim 20
 → picking 20 → approve GI
 ```
 

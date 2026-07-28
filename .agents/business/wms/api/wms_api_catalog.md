@@ -499,10 +499,8 @@ dùng `finish-request?status=1|3` và truyền ID trong `WorkflowRequest.rootId`
 | GET | `/wms/request/available-inbound/{id}/lines` | Không → line ref còn nhận | GR chọn dòng còn nhận |
 | POST | `/wms/request/available-picking/search` | `WmsRequestSearch` → page header ref | Picking chọn REQ-GI còn `remainingToPlan` |
 | GET | `/wms/request/available-picking/{id}/lines` | Không → line ref | Picking chọn dòng; có planned/picked/remainingToPlan |
-| POST | `/wms/request/goods-issue-sources/search` | `WmsRequestSearch` → page header ref | GI chọn REQ-GI đã Picking còn `remainingToClaim` |
-| GET | `/wms/request/goods-issue-sources/{id}/lines` | Không → line ref | GI chọn dòng; có planned/picked/claimed/issued |
-| POST | `/wms/request/available-outbound/search` | Deprecated alias | Dùng `/goods-issue-sources/search` |
-| GET | `/wms/request/available-outbound/{id}/lines` | Deprecated alias | Dùng `/goods-issue-sources/{id}/lines` |
+| POST | `/wms/request/available-outbound/search` | `WmsRequestSearch` → page header ref | GI chọn REQ-GI đã Picking còn `remainingToClaim` |
+| GET | `/wms/request/available-outbound/{id}/lines` | Không → line ref | GI chọn dòng; có planned/picked/claimed/issued |
 
 Các cặp này thay thế `reference-headers/reference-lines` trong luồng WMS vì chúng có kiểm tra remaining theo đúng nghiệp vụ và join trực tiếp master-data để trả đủ ID/code.
 
@@ -573,7 +571,6 @@ Close partial:
 | DELETE | `/wms/task/{id}` | Xóa vật lý task nháp | Không |
 | POST | `/wms/task/generate-putaway/{grCode}` | Sinh PUT_AWAY từ GR | Không |
 | POST | `/wms/task/generate-picking/request/{requestCode}` | Sinh PICKING từ REQ-GI đã duyệt | Không |
-| POST | `/wms/task/generate-picking/{giCode}` | Deprecated; sinh PICKING từ GI trực tiếp | Không |
 | PUT | `/wms/task/{id}/assign?operatorId=...` | Giao nhân viên | Không |
 | POST/PUT | `/wms/task/{id}/execute` | Xác nhận thao tác vật lý | `WmsTaskExecutionDTO[]` |
 | POST | `/wms/task/{id}/approve` | Duyệt task đã hoàn thành | Không |
@@ -590,8 +587,6 @@ Close partial:
 | GET | `/wms/task/{id}/lines` | Chỉ lines | Không |
 | POST | `/wms/task/available-put-away/search` | GR còn có thể cất | `WmsTaskSearch` |
 | GET | `/wms/task/available-put-away/{headerId}/lines` | Dòng GR còn có thể cất | Không |
-| POST | `/wms/task/available-picking/search` | nguồn GI trực tiếp cũ | `WmsTaskSearch` |
-| GET | `/wms/task/available-picking/{headerId}/lines` | dòng GI trực tiếp cũ | Không |
 
 ### 5.1. Tạo task — `POST /wms/task`
 
@@ -665,7 +660,6 @@ FE phải:
 |---|---|---|
 | `POST /wms/task/generate-putaway/{grCode}` | GR đã approved, chưa bị cancel, còn quantity | PUT_AWAY với line nguồn từ giao dịch GR |
 | `POST /wms/task/generate-picking/request/{requestCode}` | REQ-GI approved còn reservation và tồn vị trí | PICKING mang cả bucket tồn chính thức và vị trí vật lý |
-| `POST /wms/task/generate-picking/{giCode}` | Deprecated; GI trực tiếp WMS hợp lệ còn cần lấy | PICKING tương thích luồng cũ; chặn `WMS_REQUEST` |
 
 Các API không có body. Backend khóa theo request/picking-pool và kiểm tra lại phần nguồn đã được task hoặc GI khác dùng để tránh planned trùng/vượt.
 

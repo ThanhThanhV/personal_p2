@@ -83,8 +83,8 @@ flowchart LR
 - `item_warehouse` là tồn chính thức được GR/GI/TRN thay đổi; `item_location` là tồn vật lý
   do PUT_AWAY/PICKING thay đổi. PUT_AWAY không được sinh TRN để đổi tồn chính thức.
 - API danh sách tham chiếu chỉ trả chứng từ còn số lượng khả dụng. Khi lưu, backend luôn kiểm tra lại để chống dữ liệu màn hình đã cũ.
-- Màn Picking dùng `available-picking/**`; màn GI dùng `goods-issue-sources/**`. Các API nguồn trả cả lượng đã kéo/đã lấy/đã claim/còn lại và join trực tiếp ID/code từ master-data.
-- Các endpoint Picking từ GI cũ được giữ tương thích có đánh deprecated và không nhận GI nguồn `WMS_REQUEST`.
+- Màn Picking dùng `available-picking/**`; màn GI dùng `available-outbound/**`. Các API nguồn trả cả lượng đã kéo/đã lấy/đã claim/còn lại và join trực tiếp ID/code từ master-data.
+- Các endpoint Picking từ GI cũ (`/wms/task/generate-picking/{giCode}` và `/wms/task/available-picking/**`) đã được rào code (commented out / bỏ khỏi controller).
 
 ## 3. Nguồn sự thật
 

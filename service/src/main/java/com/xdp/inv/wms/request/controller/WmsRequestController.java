@@ -252,13 +252,13 @@ public class WmsRequestController {
         }
     }
 
-    @PostMapping("/goods-issue-sources/search")
+    @PostMapping("/available-outbound/search")
     @Operation(
             summary = "Tìm REQ-GI đã Picking còn số lượng để lập GI",
             description = "Chỉ trả lượng đã lấy nhưng chưa bị GI claim; availableQuantity bằng remainingToClaim."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> searchGoodsIssueSources(
+    public ResponseEntity<?> searchAvailableOutbound(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestBody(required = false) WmsRequestSearch search,
@@ -277,13 +277,13 @@ public class WmsRequestController {
         }
     }
 
-    @GetMapping("/goods-issue-sources/{id}/lines")
+    @GetMapping("/available-outbound/{id}/lines")
     @Operation(
             summary = "Lấy dòng REQ-GI đã Picking còn số lượng để lập GI",
             description = "Trả planned/picked/claimed/issued và remainingToClaim để FE kiểm tra trước khi tạo GI."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getGoodsIssueSourceLines(
+    public ResponseEntity<?> getAvailableOutboundLines(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @PathVariable("id") Long id
