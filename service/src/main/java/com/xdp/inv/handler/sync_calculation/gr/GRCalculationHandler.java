@@ -8,6 +8,7 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
@@ -59,6 +60,9 @@ public class GRCalculationHandler
 
     @Autowired
     private WmsInboundRequestExecutionService inboundRequestExecutionService;
+
+    @Autowired
+    private WmsSerialService wmsSerialService;
 
     @Override
     public String getType() {
@@ -258,6 +262,8 @@ public class GRCalculationHandler
 
             String lotCode = generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
             LotMasterDTO lotMasterDTO = LotMasterDTO.build(header, tranDTO, lotCode);
+
+            wmsSerialService.confirmReceipt(context, tranDTO.getId());
 
             // Thong tin hang hoa
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());

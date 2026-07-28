@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -44,6 +45,45 @@ public class WmsSerialService {
             WmsSerial serial = createSerial(context, transaction, serialCode);
             WmsInvTransactionSerial transactionSerial = createTransactionSerial(transaction, serial);
             createSerialInventory(context, transaction, serial);
+        }
+    }
+
+    @Transactional
+    public void confirmIssue(
+            RequestContext context,
+            Long transactionId
+    ) {
+        InvTransaction transaction = transactionRepository.findById(transactionId)
+                .orElseThrow(() -> new BusinessException(
+                        "Không tìm thấy giao dịch"
+                ));
+
+        int quantity = transaction.getQuantity().intValueExact();
+
+        List<WmsSerialInventory> inventories = serialInventoryRepository
+                               .findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndState(
+                                context.getCompanyId(),
+                                transaction.getItemId(),
+                                transaction.getLotId(),
+                                transaction.getSiteId(),
+                                transaction.getWarehouseId(),
+                                       "AVAILABLE");
+
+        if (inventories.size() < quantity) {
+            throw new BusinessException("Không đủ serial tồn kho để xuất");
+        }
+
+        for (int i = 0; i < quantity; i++) {
+
+            WmsSerialInventory inventory = inventories.get(i);
+            WmsSerial serial = serialRepository.findById(inventory.getSerialId())
+                    .orElseThrow(() -> new BusinessException("Không tìm thấy serial"));
+
+            // Tạo mới quan hệ serial với transaction xuất
+            createTransactionSerial(transaction, serial);
+
+            // Serial không còn tồn kho
+            serialInventoryRepository.delete(inventory);
         }
     }
 
