@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -36,7 +37,15 @@ public class EntityReferenceResolver {
         if (hasCode(search.getItemCode())) {
             ItemDTO item = itemClient.getMapByCodes(context, Set.of(search.getItemCode()))
                     .get(search.getItemCode());
-            search.setItemId(item == null ? null : item.getId());
+            Long itemId = item == null ? null : item.getId();
+            search.setItemId(itemId);
+
+            if (itemId != null) {
+                if (search.getItemIds() == null) {
+                    search.setItemIds(new HashSet<>());
+                }
+                search.getItemIds().add(itemId);
+            }
         }
         if (hasCode(search.getSiteCode())) {
             SiteDTO site = siteClient.getMapByCodes(context, Set.of(search.getSiteCode()))

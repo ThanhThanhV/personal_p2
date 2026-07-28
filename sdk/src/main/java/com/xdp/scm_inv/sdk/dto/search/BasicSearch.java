@@ -155,6 +155,10 @@ public class BasicSearch {
     Set<String> refCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "IDs các vật tư/hàng hóa lọc")
+    Set<Long> itemIds = DEFAULT_LONG_SET;
+
+    @Builder.Default
     @Schema(description = "Is permission")
     Boolean isPermission = false;
 
@@ -280,6 +284,14 @@ public class BasicSearch {
 
     public void setIgnoreItemTypes(Set<String> ignoreItemTypes) {
         this.ignoreItemTypes = ObjectUtils.isEmpty(ignoreItemTypes) ? DEFAULT_STRING_SET : ignoreItemTypes;
+    }
+
+    public Set<Long> getItemIds() {
+        return ObjectUtils.isEmpty(itemIds) ? DEFAULT_LONG_SET : itemIds;
+    }
+
+    public void setItemIds(Set<Long> itemIds) {
+        this.itemIds = ObjectUtils.isEmpty(itemIds) ? DEFAULT_LONG_SET : itemIds;
     }
 
 }
