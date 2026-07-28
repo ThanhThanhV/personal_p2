@@ -147,10 +147,10 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         data.put("refQuantity", doTransactionDTO != null ? doTransactionDTO.getQuantity() : null);
 
         // Don gia
-        data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
+        data.put("unitCost", transaction.getUnitCost());
 
         // Thanh tien
-        data.put("totalAmount", MoneyUtils.format(transaction.getTotalAmount()));
+        data.put("totalAmount", transaction.getTotalAmount());
 
         // Mo ta
         data.put("description", transaction.getDescription());
