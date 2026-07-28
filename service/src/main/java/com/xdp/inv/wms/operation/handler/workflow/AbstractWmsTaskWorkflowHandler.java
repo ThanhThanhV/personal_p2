@@ -38,7 +38,7 @@ public abstract class AbstractWmsTaskWorkflowHandler implements WmsTaskWorkflowH
     @Override
     public String getWorkflowRootType(WmsTask task) {
         if (task != null && task.getTaskType() != null) {
-            return "TSK_" + task.getTaskType();
+            return task.getTaskType();
         }
         return "WMS_TASK";
     }
