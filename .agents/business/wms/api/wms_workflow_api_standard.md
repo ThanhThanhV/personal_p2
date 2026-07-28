@@ -122,5 +122,19 @@ Body dùng payload tại mục 3 và `rootId` phải thuộc đúng company từ
 | `cancel-request` | `handlerSuccess(data)` |
 | `finish-request` | `handlerSuccess()` |
 
+## Nhật ký callback `finish-request`
+
+Mỗi lần gọi callback kết thúc workflow đều ghi một dòng độc lập vào
+`log_sync_data`, kể cả khi transaction nghiệp vụ rollback:
+
+| Endpoint | `type` | `code` | Kết quả |
+|---|---|---|---|
+| `/wms/request/finish-request` | `WMS_REQUEST` | `WorkflowRequest.rootId` | `SUCCESS` hoặc `ERROR` |
+| `/wms/task/finish-request` | `WMS_TASK` | `WorkflowRequest.rootId` | `SUCCESS` hoặc `ERROR` |
+
+`method` lưu tên service và status callback. Khi lỗi, `message_error` và
+`stack_trace` giữ nguyên nguyên nhân; việc ghi log chạy bằng transaction
+`REQUIRES_NEW` nên không bị mất theo rollback của Request/Task.
+
 Lỗi nghiệp vụ và lỗi validate đều đi qua `ResponseUtils.handlerException(e)`
 như nhóm API `InvHeader`.

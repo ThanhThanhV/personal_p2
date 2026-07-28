@@ -14,6 +14,7 @@ import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.wms.request.dto.*;
@@ -27,6 +28,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.tenant.TenantNotFoundException;
 import com.xdp.scm_inv.sdk.client.*;
@@ -903,7 +905,24 @@ public class WmsRequestService {
 
     @Transactional
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+        Long rootId = Optional.ofNullable(request)
+                .map(WorkflowRequest::getRootId)
+                .orElse(0L);
+        getLogSyncDataService().logProcessVoid(
+                context,
+                String.valueOf(rootId),
+                "WmsRequestService.finishRequest() ---> Status: " + status,
+                "WMS_REQUEST",
+                () -> finishRequestLogged(context, status, rootId),
+                true
+        );
+    }
+
+    private void finishRequestLogged(
+            RequestContext context,
+            Integer status,
+            Long rootId
+    ) {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, rootId));
 
@@ -921,6 +940,10 @@ public class WmsRequestService {
             header.setModifiedDate(Instant.now());
             requestHeaderRepo.save(header);
         }
+    }
+
+    private LogSyncDataService getLogSyncDataService() {
+        return StaticContextAccessor.getBean(LogSyncDataService.class);
     }
 
     @Transactional(readOnly = true)
