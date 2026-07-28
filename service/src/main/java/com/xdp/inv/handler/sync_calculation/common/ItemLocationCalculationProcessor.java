@@ -2,6 +2,8 @@ package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.wms.operation.model.WmsTask;
+import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
@@ -116,7 +118,6 @@ public class ItemLocationCalculationProcessor {
             touchedStockKeys.add(stockKey);
 
             ItemLocationHistory history = ItemLocationHistory.builder()
-                    .id(SnowflakeId.getInstance().nextId())
                     .itemLocationId(itemLoc.getId())
                     .companyId(companyId)
                     .siteId(siteId)
@@ -153,7 +154,7 @@ public class ItemLocationCalculationProcessor {
     }
 
     @Transactional
-    public void processTaskLocationStock(RequestContext context, com.xdp.inv.wms.operation.model.WmsTask task, List<com.xdp.inv.wms.operation.model.WmsTaskLine> details) {
+    public void processTaskLocationStock(RequestContext context, WmsTask task, List<WmsTaskLine> details) {
         if (ObjectUtils.isEmpty(details) || task == null) {
             return;
         }
@@ -167,11 +168,11 @@ public class ItemLocationCalculationProcessor {
         Set<Long> locationIds = details.stream()
                 .flatMap(line -> java.util.stream.Stream.of(line.getFromLocationId(), line.getToLocationId()))
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> warehouseIds = details.stream().map(com.xdp.inv.wms.operation.model.WmsTaskLine::getWarehouseId)
+        Set<Long> warehouseIds = details.stream().map(WmsTaskLine::getWarehouseId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> siteIds = details.stream().map(com.xdp.inv.wms.operation.model.WmsTaskLine::getSiteId)
+        Set<Long> siteIds = details.stream().map(WmsTaskLine::getSiteId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> itemIds = details.stream().map(com.xdp.inv.wms.operation.model.WmsTaskLine::getItemId)
+        Set<Long> itemIds = details.stream().map(WmsTaskLine::getItemId)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
 
         Map<Long, Warehouse> warehouseMap;
@@ -230,7 +231,7 @@ public class ItemLocationCalculationProcessor {
         Set<String> touchedStockKeys = new LinkedHashSet<>();
         Set<String> createdInPlaceStockKeys = new HashSet<>();
 
-        for (com.xdp.inv.wms.operation.model.WmsTaskLine dtl : details) {
+        for (WmsTaskLine dtl : details) {
             Long sourceLocId = dtl.getFromLocationId();
             Long targetLocId = dtl.getToLocationId();
             Long warehouseId = dtl.getWarehouseId();
@@ -295,7 +296,6 @@ public class ItemLocationCalculationProcessor {
                 applyQuantity(inPlaceStock, qty);
                 touchedStockKeys.add(sourceKey);
                 historiesToSave.add(ItemLocationHistory.builder()
-                        .id(SnowflakeId.getInstance().nextId())
                         .itemLocationId(inPlaceStock.getId())
                         .companyId(companyId)
                         .siteId(stockSiteId)
@@ -330,7 +330,6 @@ public class ItemLocationCalculationProcessor {
             touchedStockKeys.add(sourceKey);
 
             ItemLocationHistory history = ItemLocationHistory.builder()
-                    .id(SnowflakeId.getInstance().nextId())
                     .itemLocationId(sourceStock.getId())
                     .companyId(companyId)
                     .siteId(stockSiteId)
@@ -374,7 +373,6 @@ public class ItemLocationCalculationProcessor {
             touchedStockKeys.add(targetKey);
 
             ItemLocationHistory targetHistory = ItemLocationHistory.builder()
-                    .id(SnowflakeId.getInstance().nextId())
                     .itemLocationId(targetStock.getId())
                     .companyId(companyId)
                     .siteId(stockSiteId)
@@ -414,8 +412,8 @@ public class ItemLocationCalculationProcessor {
     @Transactional
     public void decreaseTaskLocationStock(
             RequestContext context,
-            com.xdp.inv.wms.operation.model.WmsTask task,
-            List<com.xdp.inv.wms.operation.model.WmsTaskLine> details
+            WmsTask task,
+            List<WmsTaskLine> details
     ) {
         if (ObjectUtils.isEmpty(details) || task == null) {
             return;
@@ -425,19 +423,22 @@ public class ItemLocationCalculationProcessor {
         Instant transDate = Instant.now();
 
         Set<Long> siteIds = details.stream()
-                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getSiteId)
+                .map(WmsTaskLine::getSiteId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+
         Set<Long> warehouseIds = details.stream()
-                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getWarehouseId)
+                .map(WmsTaskLine::getWarehouseId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+
         Set<Long> locationIds = details.stream()
-                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getFromLocationId)
+                .map(WmsTaskLine::getFromLocationId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+
         Set<Long> itemIds = details.stream()
-                .map(com.xdp.inv.wms.operation.model.WmsTaskLine::getItemId)
+                .map(WmsTaskLine::getItemId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
@@ -466,7 +467,7 @@ public class ItemLocationCalculationProcessor {
         Set<String> touchedKeys = new LinkedHashSet<>();
         List<ItemLocationHistory> histories = new ArrayList<>();
 
-        for (com.xdp.inv.wms.operation.model.WmsTaskLine line : details) {
+        for (WmsTaskLine line : details) {
             BigDecimal quantity = Optional.ofNullable(line.getExecutedQuantity())
                     .orElse(BigDecimal.ZERO);
             String key = itemLocationKey(
@@ -495,7 +496,6 @@ public class ItemLocationCalculationProcessor {
             touchedKeys.add(key);
 
             histories.add(ItemLocationHistory.builder()
-                    .id(SnowflakeId.getInstance().nextId())
                     .itemLocationId(stock.getId())
                     .companyId(companyId)
                     .siteId(line.getSiteId())

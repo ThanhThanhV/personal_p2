@@ -264,7 +264,6 @@ public class TransferLocationMovementService {
             boolean cancelled
     ) {
         return ItemLocationHistory.builder()
-                .id(SnowflakeId.getInstance().nextId())
                 .itemLocationId(stock.getId())
                 .companyId(context.getCompanyId())
                 .siteId(stock.getSiteId())
@@ -285,6 +284,7 @@ public class TransferLocationMovementService {
                 .refId(execution.getSourceLotTransactionId())
                 .cancelled(cancelled)
                 .status(ApplicationConstants.STATUS_ACTIVE)
+                .isNew(true)
                 .build();
     }
 
