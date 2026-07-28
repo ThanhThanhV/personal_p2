@@ -164,7 +164,7 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
                 stock.getId(),
                 line.getItemId(),
                 line.getWarehouseId(),
-                line.getLocationId(),
+                stock.getLocationId(),
                 stock.getLocationType(),
                 line.getSiteId(),
                 ApplicationConstants.AllocationType.REQ_GI.getValue(),
