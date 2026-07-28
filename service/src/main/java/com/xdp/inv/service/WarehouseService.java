@@ -4,7 +4,6 @@ import com.xdp.inv.dto.response.WarehouseFlatNode;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.WarehouseSearch;
-import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
@@ -35,6 +34,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -101,7 +102,7 @@ public class WarehouseService {
     }
 
     private void validateConfigSite(WarehouseDTO dto, Site site) {
-        if (!Boolean.TRUE.equals(site.getIsLocation())) {
+        if (Boolean.FALSE.equals(site.getIsLocation())) {
             if (StringUtils.isNotEmpty(dto.getMaxLocationType())) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse
@@ -386,28 +387,98 @@ public class WarehouseService {
         }
     }
 
+    @Transactional
+    public void syncFromMasterData(RequestContext context, WarehouseDTO dto) {
+        Optional<Warehouse> existingWarehouse = Optional.empty();
+        if (StringUtils.isNotBlank(dto.getCode())) {
+            existingWarehouse = repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode());
+        }
+        if (existingWarehouse.isEmpty() && dto.getId() != null) {
+            existingWarehouse = repo.findByCompanyIdAndId(context.getCompanyId(), dto.getId());
+        }
+
+        Warehouse warehouse;
+        if (existingWarehouse.isPresent()) {
+            warehouse = existingWarehouse.get();
+            Long siteId = warehouse.getSiteId();
+
+            if (dto.getSiteId() != null || StringUtils.isNotBlank(dto.getSiteCode())) {
+                Site site = StringUtils.isNotBlank(dto.getSiteCode())
+                        ? siteService.findByCode(context, dto.getSiteCode())
+                        : siteService.findById(context, dto.getSiteId());
+                siteId = site.getId();
+                dto.setSiteId(site.getId());
+                dto.setSiteCode(site.getCode());
+
+                if (dto.getMaxLocationType() == null) {
+                    dto.setMaxLocationType(warehouse.getMaxLocationType());
+                }
+                validateConfigSite(dto, site);
+            }
+
+            if (!warehouse.updateSyncMD(context, dto, siteId)) {
+                return;
+            }
+        } else {
+            // Khong co entity cu de merge: khong cho tao kho moi tu payload partial.
+            if (StringUtils.isNotBlank(dto.getSiteCode())) {
+                Site site = siteService.findByCode(context, dto.getSiteCode());
+                dto.setSiteId(site.getId());
+            }
+            Site site = valid(context, dto);
+            warehouse = Warehouse.syncFromMD(context, dto, site.getId());
+        }
+
+        repo.save(warehouse);
+        WarehouseDTO warehouseDTO = MapperUtils.copy(warehouse, new WarehouseDTO());
+        warehouseClient.putCache(context, List.of(warehouseDTO));
+    }
+
     private void sendWareHouseEvent(RequestContext context, Warehouse warehouse, String action) {
+        EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+        Map<String, Object> payload = new HashMap<>();
+
+        Map<String, Object> warehouseInfo = MapUtils.toMap(warehouse);
+        payload.put("warehouse", warehouseInfo);
+        payload.put("action", action);
+        payload.put("entity", "warehouse");
+        payload.put("uid", warehouse.getCreateBy() != null ? warehouse.getCreateBy() : "system");
+
+        eventRequest.setPayload(payload);
+        eventRequest.setCompanyId(context.getCompanyId());
+        eventRequest.setEvent("sync-entity");
+
+        afterCommit(() -> publishWarehouseEvent(context, warehouse.getId(), action, eventRequest));
+    }
+
+    private void publishWarehouseEvent(
+            RequestContext context,
+            Long warehouseId,
+            String action,
+            EventRequest<Map<String, Object>> eventRequest
+    ) {
         try {
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            Map<String, Object> payload = new HashMap<>();
-
-            Map<String, Object> siteInfo = MapUtils.toMap(warehouse);
-            payload.put("warehouse", siteInfo);
-            payload.put("action", action);
-            payload.put("entity", "warehouse");
-            payload.put("uid", warehouse.getCreateBy() != null ? warehouse.getCreateBy() : "system");
-
-            eventRequest.setPayload(payload);
-            eventRequest.setCompanyId(context.getCompanyId());
-            eventRequest.setEvent("sync-entity");
-
             StaticContextAccessor.getBean(EventPublish.class)
                     .publish("md-service", context.getCompanyId(), eventRequest);
 
-            log.debug("Published warehouse event: {} for warehouse: {}", action, warehouse.getId());
+            log.debug("Published warehouse event: {} for warehouse: {}", action, warehouseId);
         } catch (Exception e) {
-            log.error("Failed to send warehouse event for warehouse: {}", warehouse.getId(), e);
+            log.error("Failed to send warehouse event for warehouse: {}", warehouseId, e);
         }
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     @Transactional(readOnly = true)
