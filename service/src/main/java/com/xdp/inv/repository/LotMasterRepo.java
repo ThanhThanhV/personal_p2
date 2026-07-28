@@ -129,6 +129,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     Stream<LotMaster> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
+    Stream<LotMaster> findByCompanyIdAndIdIn(Long companyId, Set<Long> codes);
+
     List<LotMaster> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
     @Modifying
