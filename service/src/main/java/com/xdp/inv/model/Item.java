@@ -113,6 +113,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     Long vendorId;
 
+    String vendorItemCode;
+
     Long orgId;
 
     /*@Convert(converter = HashMapConverter.class)
@@ -221,6 +223,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setNetWeight(request.getNetWeight());
         this.setOldMaterialNumber(request.getOldMaterialNumber());
         this.setVendorId(request.getVendorId());
+        this.setVendorItemCode(request.getVendorItemCode());
         this.setOrgId(request.getOrgId());
         // Info Audit
         this.setUpdateBy(context.getRequester());
@@ -269,6 +272,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .netWeight(getNetWeight())
                 .oldMaterialNumber(getOldMaterialNumber())
                 .vendorId(getVendorId())
+                .vendorItemCode(getVendorItemCode())
                 .orgId(getOrgId())
                 // Info Audit
                 .companyId(getCompanyId())

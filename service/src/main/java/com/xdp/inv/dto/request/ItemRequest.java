@@ -126,6 +126,9 @@ public class ItemRequest implements Serializable {
     @Schema(name = "vendorId", description = "ID nha cung cap")
     Long vendorId;
 
+    @Schema(name = "vendorItemCode", description = "Mã hàng NCC quản lý")
+    String vendorItemCode;
+
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
