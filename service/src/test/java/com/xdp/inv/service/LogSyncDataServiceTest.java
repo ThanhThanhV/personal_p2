@@ -2,7 +2,7 @@ package com.xdp.inv.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.model.LogSyncData;
-import com.xdp.inv.repository.LogSyncDataRepo;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -20,10 +20,10 @@ import static org.mockito.Mockito.verify;
 class LogSyncDataServiceTest {
 
     @Mock
-    private LogSyncDataRepo logSyncDataRepo;
+    private ObjectMapper objectMapper;
 
     @Mock
-    private ObjectMapper objectMapper;
+    private EntityManager entityManager;
 
     @InjectMocks
     private LogSyncDataService service;
@@ -34,7 +34,8 @@ class LogSyncDataServiceTest {
 
         service.saveLog(log);
 
-        verify(logSyncDataRepo).saveAndFlush(log);
+        verify(entityManager).merge(log);
+        verify(entityManager).flush();
 
         Method method = LogSyncDataService.class.getMethod("saveLog", LogSyncData.class);
         Transactional transactional = method.getAnnotation(Transactional.class);

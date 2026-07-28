@@ -708,13 +708,19 @@ Sau lần đầu cất 20/40:
 - Retry cùng idempotency key không ghi lần hai.
 - PUT_AWAY chỉ đổi vị trí/trace, không tăng tổng tồn.
 
-## 10. Backlog — GR không có vị trí và phân bổ cất hàng tự động
+## 10. GR không có vị trí và backlog phân bổ cất hàng tự động
 
-> Trạng thái: ghi nhận yêu cầu mở rộng, chưa phải hành vi của API hiện tại.
+Hành vi hiện tại hỗ trợ cả hai loại dòng GR:
 
-Hiện tại Layer 2 yêu cầu dòng GR có `locationId/locationCode`. Đây là vị trí nhận
-hàng và là nguồn để trừ tồn khi execute PUT_AWAY. Vì vậy hệ thống không được tự
-cất một GR có vị trí nguồn hoàn toàn không xác định.
+- Có `locationId/locationCode`: tăng tồn chính thức và tăng `item_location` tại vị trí nhận.
+- Không có location: tăng tồn chính thức cấp kho; không tạo `item_location` giả và không chặn duyệt GR.
+
+Nếu `putAwayCreationMode=AUTO_CREATE` nhưng GR có dòng không location, backend
+không tự sinh task vì chưa có vị trí nguồn. Người dùng vẫn có thể vào màn cất hàng
+để phân bổ sau. Hủy GR cấp kho cũng không yêu cầu location và không tác động
+`item_location`.
+
+Phần backlog còn lại là tự xác định vị trí nhận/đích cho GR không location:
 
 Khi khách hàng phát sinh yêu cầu, triển khai theo hai mức:
 
