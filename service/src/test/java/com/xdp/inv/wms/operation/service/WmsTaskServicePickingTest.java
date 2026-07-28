@@ -418,6 +418,39 @@ class WmsTaskServicePickingTest {
     }
 
     @Test
+    void rejectsGenericTaskCreateForPickingFromWmsRequest() {
+        InvHeader requestGi = goodsIssue(
+                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode(),
+                ApplicationConstants.STATUS_APPROVED
+        );
+        InvTransaction transaction = pickingTransactionEntity(
+                101L,
+                10L,
+                new BigDecimal("5")
+        );
+
+        when(invTransactionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(Stream.of(transaction));
+        when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L)))
+                .thenReturn(Stream.of(requestGi));
+
+        WmsTaskRequest request = WmsTaskRequest.builder()
+                .header(WmsTaskDTO.builder()
+                        .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                        .build())
+                .lines(List.of(WmsTaskLineDTO.builder()
+                        .refId(101L)
+                        .quantity(new BigDecimal("5"))
+                        .build()))
+                .build();
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.createTask(context, request)
+        );
+    }
+
+    @Test
     void rejectsPickingCreationWhenPhysicalStockIsNotAvailable() {
         when(invHeaderRepo.findByCompanyIdAndCode(1L, "GI-001"))
                 .thenReturn(Optional.of(goodsIssue(

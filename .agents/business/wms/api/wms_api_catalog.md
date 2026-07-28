@@ -570,7 +570,7 @@ Close partial:
 | PUT | `/wms/task/{id}` | Sửa task | `WmsTaskRequest` |
 | DELETE | `/wms/task/{id}` | Xóa vật lý task nháp | Không |
 | POST | `/wms/task/generate-putaway/{grCode}` | Sinh PUT_AWAY từ GR | Không |
-| POST | `/wms/task/generate-picking/request/{requestCode}` | Sinh PICKING từ REQ-GI đã duyệt | Không |
+| POST | `/wms/task/generate-picking/request/{requestCode}` | Sinh PICKING từ REQ-GI đã duyệt | Tùy chọn `WmsPickingPlanRequest`; không body = tự phân bổ |
 | PUT | `/wms/task/{id}/assign?operatorId=...` | Giao nhân viên | Không |
 | POST/PUT | `/wms/task/{id}/execute` | Xác nhận thao tác vật lý | `WmsTaskExecutionDTO[]` |
 | POST | `/wms/task/{id}/approve` | Duyệt task đã hoàn thành | Không |
@@ -661,7 +661,25 @@ FE phải:
 | `POST /wms/task/generate-putaway/{grCode}` | GR đã approved, chưa bị cancel, còn quantity | PUT_AWAY với line nguồn từ giao dịch GR |
 | `POST /wms/task/generate-picking/request/{requestCode}` | REQ-GI approved còn reservation và tồn vị trí | PICKING mang cả bucket tồn chính thức và vị trí vật lý |
 
-Các API không có body. Backend khóa theo request/picking-pool và kiểm tra lại phần nguồn đã được task hoặc GI khác dùng để tránh planned trùng/vượt.
+API Put-away không có body. API Picking nhận body tùy chọn:
+
+```json
+{
+  "lines": [
+    {
+      "requestLineId": 17101,
+      "fromLocationId": 401,
+      "lotId": 501,
+      "quantity": 40
+    }
+  ]
+}
+```
+
+Không truyền body thì backend tự phân bổ toàn bộ lượng còn lại. Truyền `lines` thì
+backend lập kế hoạch đúng các vị trí đã chọn và cho phép Picking một phần. Backend
+khóa theo request/picking-pool, tự ánh xạ allocation/bucket tồn chính thức và kiểm
+tra lại phần nguồn đã được task hoặc GI khác dùng để tránh planned trùng/vượt.
 
 ### 5.5. Giao việc — `PUT /wms/task/{id}/assign`
 

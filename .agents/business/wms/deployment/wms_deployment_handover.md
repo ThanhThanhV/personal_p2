@@ -59,6 +59,14 @@ Sau khi người dùng quen vận hành:
 - bật `MOVE_TO_STAGING` khi đã chuẩn hóa staging;
 - chỉ bật partial/over issue sau khi phân quyền người duyệt.
 
+`pickingCreationMode` chỉ quyết định thời điểm/hình thức kích hoạt sinh task:
+
+- `MANUAL_CREATE`: người dùng chủ động gọi API sinh Picking;
+- `AUTO_CREATE`: hệ thống tự kích hoạt theo lifecycle đã cấu hình.
+
+Nó không quyết định cách chia vị trí. Khi gọi API sinh Picking, không body vẫn tự
+phân bổ vị trí; body `lines[]` mới là phương án người dùng chọn vị trí/lô/số lượng.
+
 Việc bật `enableWarehouseLogistics` không tự ép mọi GI tích hợp đi qua PICKING. Đây là
 chủ ý tương thích ngược; cần cấu hình payload tại đúng producer nếu muốn chuyển một luồng
 PO/SO sang WMS nội bộ.

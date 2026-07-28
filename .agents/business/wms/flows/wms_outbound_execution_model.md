@@ -67,6 +67,17 @@ GET  /wms/task/{taskId}
 POST /wms/task/{taskId}/execute
 ```
 
+Endpoint sinh Picking hỗ trợ hai chế độ trên cùng URL:
+
+```text
+AUTO   : không body -> backend tự chia lượng còn lại theo item_location
+MANUAL : body.lines -> chọn requestLineId + vị trí + lô + số lượng
+```
+
+Một dòng REQ-GI có thể tạo nhiều `wms_task_line` theo A/B/C. Các dòng task cùng
+trỏ về một request line nhưng giữ riêng vị trí/lô/số lượng để Mobile quét. Backend
+tự tìm allocation và bucket tồn chính thức; client không được truyền các khóa đó.
+
 Task line mẫu:
 
 ```json

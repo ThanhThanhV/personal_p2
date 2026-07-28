@@ -90,6 +90,11 @@ TOTAL delta = 0
 | OUT-22 | Picking 50, GI PENDING claim 40 | Không trừ kép; unclaimed plan=10 và remainingToPlan=50 nếu request ban đầu 100 |
 | OUT-23 | Gọi legacy `generate-picking/{giCode}` với GI nguồn WMS_REQUEST | Bị từ chối; không sinh task ngược luồng |
 | OUT-24 | API line tham chiếu | Trả đủ item/site/warehouse/location/lot theo cặp ID/code từ query join |
+| OUT-25 | Sinh Picking không body với vật lý A/B/C | Backend tự tách ba task line, tổng không vượt reservation |
+| OUT-26 | Sinh Picking body chọn A=40, B=35, C=25 cho cùng requestLineId | Một task, ba task line đúng vị trí/lô/số lượng |
+| OUT-27 | FE chọn vị trí/lô không thuộc pool của dòng | Từ chối, không lưu task/fulfillment dở dang |
+| OUT-28 | FE chọn vượt physicalAvailable hoặc reservation còn lại | Từ chối trong lock, không kéo vượt |
+| OUT-29 | Mobile quét vị trí/lô khác task line đã chọn | Từ chối execution, không thay đổi item_location |
 
 Sau OUT-07:
 
