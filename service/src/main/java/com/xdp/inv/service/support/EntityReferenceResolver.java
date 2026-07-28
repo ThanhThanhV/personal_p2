@@ -32,6 +32,7 @@ public class EntityReferenceResolver {
     private final SiteClient siteClient;
     private final WarehouseClient warehouseClient;
     private final WarehouseLocationClient warehouseLocationClient;
+    private static final Long DEFAULT_LONG = -1L;
 
     public void resolve(RequestContext context, BasicSearch search) {
         if (hasCode(search.getItemCode())) {
@@ -41,10 +42,14 @@ public class EntityReferenceResolver {
             search.setItemId(itemId);
 
             if (itemId != null) {
-                if (search.getItemIds() == null) {
-                    search.setItemIds(new HashSet<>());
-                }
-                search.getItemIds().add(itemId);
+                Set<Long> itemIds = search.getItemIds() == null
+                        ? new HashSet<>()
+                        : new HashSet<>(search.getItemIds());
+
+                itemIds.remove(DEFAULT_LONG);
+                itemIds.add(itemId);
+
+                search.setItemIds(itemIds);
             }
         }
         if (hasCode(search.getSiteCode())) {
