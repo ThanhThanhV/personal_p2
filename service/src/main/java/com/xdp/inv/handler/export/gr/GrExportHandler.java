@@ -128,6 +128,20 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
 
         // Mo ta
         data.put("description", header.getDescription());
+
+        // Location path name cho Header tu dong dau tien
+        List<InvTransactionDTO> transactions = getTransactions(header);
+        if (ObjectUtils.isNotEmpty(transactions)) {
+            InvTransactionDTO firstTrans = transactions.get(0);
+            if (ObjectUtils.isNotEmpty(firstTrans.getLocationCode())) {
+                WarehouseResponse warehouseResponse = safeGet(response.getWarehousePathMap(), firstTrans.getLocationCode(), () -> null);
+                if (warehouseResponse != null && ObjectUtils.isNotEmpty(warehouseResponse.getPathName())) {
+                    data.put("siteAddress", warehouseResponse.getPathName());
+                    data.put("location", warehouseResponse.getPathName());
+                    data.put("locationPathName", warehouseResponse.getPathName());
+                }
+            }
+        }
     }
 
     @Override
@@ -162,10 +176,10 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         data.put("locationPathName", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathName() : StringUtils.EMPTY);
 
         // Don gia
-        data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
+        data.put("unitCost", transaction.getUnitCost());
 
         // Thanh tien
-        data.put("totalAmount", MoneyUtils.format(transaction.getTotalAmount()));
+        data.put("totalAmount", transaction.getTotalAmount());
 
         // Mo ta
         data.put("description", transaction.getDescription());
