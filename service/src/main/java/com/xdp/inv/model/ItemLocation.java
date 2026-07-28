@@ -75,4 +75,10 @@ public class ItemLocation extends PersistableEntity<Long> {
 
     @Builder.Default
     BigDecimal allocatedGi = BigDecimal.ZERO;
+
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
 }

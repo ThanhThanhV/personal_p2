@@ -38,7 +38,7 @@ public abstract class AbstractWmsTaskWorkflowHandler implements WmsTaskWorkflowH
     @Override
     public String getWorkflowRootType(WmsTask task) {
         if (task != null && task.getTaskType() != null) {
-            return "TSK_" + task.getTaskType();
+            return task.getTaskType();
         }
         return "WMS_TASK";
     }
@@ -47,8 +47,18 @@ public abstract class AbstractWmsTaskWorkflowHandler implements WmsTaskWorkflowH
         if (task == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_blank_header);
         }
-        if (!ApplicationConstants.WmsTaskState.COMPLETED.getCode().equals(task.getState())) {
-            log.error("Failed to approve Task {}: invalid state {}", task.getCode(), task.getState());
+
+        boolean waitingForApproval = ApplicationConstants.STATUS_PENDING.equals(task.getStatus());
+        boolean readyForExecution = ApplicationConstants.WmsTaskState.NEW.getCode().equals(task.getState())
+                || ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode().equals(task.getState());
+
+        if (!waitingForApproval || !readyForExecution) {
+            log.error(
+                    "Failed to approve Task {}: invalid status/state {}/{}",
+                    task.getCode(),
+                    task.getStatus(),
+                    task.getState()
+            );
             throw new BusinessException(ApplicationConstants.ValidationCode.field_status);
         }
     }

@@ -23,6 +23,9 @@ GI ghi sổ:           bucket chính thức A
 ```
 
 Put-away không chuyển `item_warehouse` từ A sang B/C/D; nó chỉ thay đổi `item_location`.
+Vì vậy khi REQ-GI mang một vị trí vật lý nhưng tồn chính thức
+chỉ có bucket cấp kho, reservation phải giữ bucket cấp kho. Picking sau đó
+mới phân bổ A/B/C từ `item_location`.
 
 ## 2. Trình tự chuẩn
 

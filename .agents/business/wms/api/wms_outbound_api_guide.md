@@ -348,6 +348,14 @@ Ví dụ yêu cầu 50:
 
 Nếu không đủ tồn, transaction gửi duyệt phải rollback toàn bộ; không để dòng giữ một phần ngoài ý muốn.
 
+REQ-GI giữ theo bucket tồn chính thức trong `item_warehouse`, không giữ theo
+vị trí vật lý A/B/C trong `item_location`. Nếu line mang `locationId` vật lý
+nhưng không tồn tại bucket `item_warehouse` tương ứng, backend fallback về bucket
+cấp kho có `locationId=null`. Nếu bucket chính thức tại location đó thực sự
+tồn tại thì phải dùng chính bucket đó; không cộng trộn với tồn cấp kho.
+`item_warehouse_allocation.location_id` luôn lưu location của bucket tồn đã
+giữ, không sao chép nhầm vị trí vật lý từ request line.
+
 ### 3.4. API đầy đủ cho màn hình quản lý REQ-GI
 
 | Chức năng màn hình | API | Lưu ý |

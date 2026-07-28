@@ -130,10 +130,12 @@ class TransferLocationMovementServiceTest {
                 .noneMatch(history -> Boolean.TRUE.equals(
                         history.getCancelled()
                 )));
+        assertTrue(batches.get(0).stream().allMatch(ItemLocationHistory::isNew));
         assertTrue(batches.get(1).stream()
                 .allMatch(history -> Boolean.TRUE.equals(
                         history.getCancelled()
                 )));
+        assertTrue(batches.get(1).stream().allMatch(ItemLocationHistory::isNew));
     }
 
     @Test

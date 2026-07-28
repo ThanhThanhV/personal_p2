@@ -188,6 +188,134 @@ class ItemLocationCalculationProcessorPickingTest {
         verify(historyRepo, never()).saveAll(anyList());
     }
 
+    @Test
+    void inPlacePutAwayCreatesAndAccumulatesMissingPhysicalStock() {
+        RequestContext context = RequestContext.of(1L, "put-away-user");
+        Warehouse warehouse = Warehouse.builder()
+                .id(3L)
+                .companyId(1L)
+                .siteId(2L)
+                .build();
+        Site site = Site.builder()
+                .id(2L)
+                .companyId(1L)
+                .isLocation(true)
+                .build();
+        WarehouseLocation location = WarehouseLocation.builder()
+                .id(4L)
+                .companyId(1L)
+                .warehouseId(3L)
+                .isLeaf(true)
+                .build();
+        WmsTask task = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .code("TSK-PUT-GR-001")
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .build();
+        WmsTaskLine firstAllocation = inPlacePutAwayLine(30L, "20", 101L);
+        WmsTaskLine secondAllocation = inPlacePutAwayLine(31L, "30", 102L);
+
+        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse));
+        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
+                .thenReturn(Stream.of(site));
+        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L)))
+                .thenReturn(Stream.of(location));
+        when(itemLocationRepo
+                .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                        1L,
+                        Set.of(2L),
+                        Set.of(3L),
+                        Set.of(4L),
+                        Set.of(6L)
+                ))
+                .thenReturn(Stream.empty());
+
+        processor.processTaskLocationStock(
+                context,
+                task,
+                List.of(firstAllocation, secondAllocation)
+        );
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ItemLocation>> stockCaptor = ArgumentCaptor.forClass(List.class);
+        verify(itemLocationRepo).saveAll(stockCaptor.capture());
+
+        assertEquals(1, stockCaptor.getValue().size());
+        assertEquals(new BigDecimal("50"), stockCaptor.getValue().get(0).getOnHand());
+        assertEquals(new BigDecimal("50"), stockCaptor.getValue().get(0).getAvailable());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ItemLocationHistory>> historyCaptor = ArgumentCaptor.forClass(List.class);
+        verify(historyRepo).saveAll(historyCaptor.capture());
+
+        assertEquals(2, historyCaptor.getValue().size());
+        assertEquals(new BigDecimal("20"), historyCaptor.getValue().get(0).getOnHand());
+        assertEquals(new BigDecimal("50"), historyCaptor.getValue().get(1).getOnHand());
+        assertEquals(
+                Set.of(ApplicationConstants.Command.INCREASE.name()),
+                historyCaptor.getValue().stream()
+                        .map(ItemLocationHistory::getCommand)
+                        .collect(java.util.stream.Collectors.toSet())
+        );
+    }
+
+    @Test
+    void inPlacePutAwayDoesNotDoubleExistingPhysicalStock() {
+        RequestContext context = RequestContext.of(1L, "put-away-user");
+        Warehouse warehouse = Warehouse.builder()
+                .id(3L)
+                .companyId(1L)
+                .siteId(2L)
+                .build();
+        Site site = Site.builder()
+                .id(2L)
+                .companyId(1L)
+                .isLocation(true)
+                .build();
+        WarehouseLocation location = WarehouseLocation.builder()
+                .id(4L)
+                .companyId(1L)
+                .warehouseId(3L)
+                .isLeaf(true)
+                .build();
+        ItemLocation existingStock = stock(10L, 4L, "100", "0");
+        WmsTask task = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .code("TSK-PUT-GR-001")
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .build();
+
+        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse));
+        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
+                .thenReturn(Stream.of(site));
+        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L)))
+                .thenReturn(Stream.of(location));
+        when(itemLocationRepo
+                .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                        1L,
+                        Set.of(2L),
+                        Set.of(3L),
+                        Set.of(4L),
+                        Set.of(6L)
+                ))
+                .thenReturn(Stream.of(existingStock));
+
+        processor.processTaskLocationStock(
+                context,
+                task,
+                List.of(inPlacePutAwayLine(30L, "20", 101L))
+        );
+
+        assertEquals(new BigDecimal("100"), existingStock.getOnHand());
+        assertEquals(new BigDecimal("100"), existingStock.getAvailable());
+        verify(itemLocationRepo, never()).saveAll(anyList());
+        verify(historyRepo, never()).saveAll(anyList());
+    }
+
     private ItemLocation stock(
             Long id,
             Long locationId,
@@ -209,6 +337,29 @@ class ItemLocationCalculationProcessorPickingTest {
                 .onHand(onHandQuantity)
                 .allocated(allocatedQuantity)
                 .available(onHandQuantity.subtract(allocatedQuantity))
+                .build();
+    }
+
+    private WmsTaskLine inPlacePutAwayLine(
+            Long id,
+            String executedQuantity,
+            Long refId
+    ) {
+        return WmsTaskLine.builder()
+                .id(id)
+                .companyId(1L)
+                .taskId(20L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .itemId(6L)
+                .lotId(7L)
+                .fromLocationId(4L)
+                .toLocationId(4L)
+                .unit("EA")
+                .executedQuantity(new BigDecimal(executedQuantity))
+                .refType("GR")
+                .refHeaderCode("GR-001")
+                .refId(refId)
                 .build();
     }
 }

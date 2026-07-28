@@ -193,12 +193,28 @@ PUT /inv-transaction/process-save/8001
 | Lấy dòng GR tham chiếu | `GET /wms/task/available-put-away/{headerId}/lines` | Giao dịch GR còn quantity |
 | Giao nhân viên | `PUT /wms/task/{id}/assign?operatorId=...` | Chỉ gán người thực hiện |
 | Bắt đầu | `PUT /wms/task/start-request/{id}` | Pre-process, tạo workflow, chuyển `status=PENDING`, `state=IN_PROGRESS` |
-| Execute | `POST /wms/task/{id}/execute` | Mobile/Web xác nhận số thực tế |
+| Duyệt workflow | `POST /wms/task/finish-request?status=1` | Chuyển sang APPROVED; PUT_AWAY đủ vị trí đích sẽ tự execute phần còn lại |
+| Execute | `POST /wms/task/{id}/execute` | Mobile/Web xác nhận thực tế sau duyệt khi task còn dòng chưa có vị trí đích |
 | Execute tương thích | `PUT /wms/task/{id}/execute` | Cùng xử lý như POST |
-| Duyệt workflow | `POST /wms/task/finish-request?status=1` | Body `WorkflowRequest`; task phải COMPLETED |
 | Từ chối workflow | `POST /wms/task/finish-request?status=3` | Body `WorkflowRequest`; chặn task đã COMPLETED |
 | Hủy yêu cầu duyệt | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest`; hủy task hợp lệ |
 | Export dataset | `POST /wms/task/export` | Body `WmsTaskSearch` |
+
+PUT_AWAY cho phép `fromLocationId = toLocationId`. Nếu `item_location` tại vị trí
+đó đã tồn tại thì task hoàn thành theo cơ chế no-op để không cộng tồn hai lần.
+Nếu chưa có `item_location`, backend tạo mới tồn vật lý và ghi lịch sử `INCREASE`.
+Nhiều dòng phân bổ trùng vị trí trong cùng lần duyệt được cộng dồn vào một bản
+ghi `item_location`; mỗi dòng vẫn có lịch sử riêng để truy vết. Quy tắc này chỉ
+áp dụng cho PUT_AWAY, không áp dụng cho PICKING hoặc TRANSFER.
+
+Một giao dịch GR có thể được tách thành nhiều dòng PUT_AWAY, ví dụ
+20 và 30 cùng một vị trí, 40 ở vị trí khác. Backend không giới hạn
+số dòng hay cấm trùng vị trí; chỉ chặn khi tổng số lượng của các task
+đang hoạt động và lần thực hiện hiện tại vượt số lượng GR gốc.
+
+Với PUT_AWAY, backend luôn lưu `wms_task_line.ref_type=GR`; FE không bắt buộc
+truyền `refType`. API dòng GR tham chiếu cũng trả `refType=GR`. Dữ liệu cũ
+có `ref_type=null` được tự chuẩn hóa trước `validateSourceLine` khi duyệt.
 
 #### Thứ tự gọi API Inbound theo màn hình
 
@@ -221,7 +237,12 @@ sequenceDiagram
     P->>P: GET /wms/task/available-put-away/{id}/lines
     P->>P: POST /wms/task
     P->>P: PUT /wms/task/start-request/{id}
-    P->>P: POST /wms/task/{id}/execute
+    P->>P: POST /wms/task/finish-request?status=1
+    alt "Kế hoạch đã có đủ vị trí đích"
+        P->>P: Backend tự execute và ghi item_location/history
+    else "Cần Mobile quét vị trí đích"
+        P->>P: POST /wms/task/{id}/execute
+    end
 ```
 
 #### API danh mục dùng chung trên các form inbound
@@ -618,9 +639,9 @@ Mã vị trí được resolve thành ID khi lưu; response trả lại cả ID/
 | Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` |
 | Xóa vật lý | `DELETE /wms/task/{id}` | Chỉ task nháp chưa thực hiện |
 | Giao người làm | `PUT /wms/task/{id}/assign` | Query `operatorId` |
-| Bắt đầu | `PUT /wms/task/start-request/{id}` | Chạy pre-process nguồn, tạo workflow và chuyển sang đang thực hiện |
-| Execute | `POST /wms/task/{id}/execute` | Mảng execution |
-| Duyệt/từ chối workflow | `POST /wms/task/finish-request?status=1|3` | Body `WorkflowRequest`, theo state |
+| Bắt đầu | `PUT /wms/task/start-request/{id}` | Chạy pre-process nguồn, tạo workflow và chuyển sang chờ duyệt |
+| Duyệt/từ chối workflow | `POST /wms/task/finish-request?status=1|3` | Body `WorkflowRequest`; duyệt PUT_AWAY đủ vị trí sẽ tự ghi nhận di chuyển |
+| Execute | `POST /wms/task/{id}/execute` | Mảng execution sau duyệt, dùng khi Mobile/Web phải xác nhận vị trí hoặc số lượng thực tế |
 | Đếm/export | `GET /wms/task/count-task`, `POST /wms/task/export` | Phục vụ tab và xuất |
 
 Khi cập nhật task, line chỉ bị xóa nếu ID nằm trong `deleteIds`. `DELETE /wms/task/{id}` không dùng để hoàn tác hàng đã cất; task đã thực hiện phải đi luồng reject/cancel/điều chỉnh được thiết kế.
