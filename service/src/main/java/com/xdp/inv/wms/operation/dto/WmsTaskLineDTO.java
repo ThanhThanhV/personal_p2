@@ -74,11 +74,17 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã vị trí nguồn cần lấy/di chuyển hàng", example = "LOC-RECEIVING")
     String fromLocationCode;
 
+    @Schema(description = "Tên vị trí nguồn cần lấy/di chuyển hàng", example = "Kệ nhận hàng")
+    String fromLocationName;
+
     @Schema(description = "ID vị trí đích", example = "50002")
     Long toLocationId;
 
     @Schema(description = "Mã vị trí đích cần cất/chuyển hàng", example = "LOC-ZONE-A-RACK-01")
     String toLocationCode;
+
+    @Schema(description = "Tên vị trí đích cần cất/chuyển hàng", example = "Kệ A - tầng 01")
+    String toLocationName;
 
     @Schema(description = "ID header REQ-GI nguồn của dòng lấy hàng", example = "40001")
     Long requestHeaderId;
@@ -94,6 +100,9 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
 
     @Schema(description = "Mã vị trí tồn chính thức; có thể null ở tồn cấp kho", example = "LOC-RECEIVING")
     String inventoryLocationCode;
+
+    @Schema(description = "Tên vị trí tồn chính thức; có thể null ở tồn cấp kho", example = "Vị trí nhận hàng")
+    String inventoryLocationName;
 
     @Schema(description = "Số lượng kế hoạch phải thực hiện", example = "100.00")
     BigDecimal quantity;

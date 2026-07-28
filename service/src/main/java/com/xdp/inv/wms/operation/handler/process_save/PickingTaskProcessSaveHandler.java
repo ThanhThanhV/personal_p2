@@ -713,6 +713,28 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     ? locationMap.get(execution.getToLocationCode())
                     : null;
 
+            if (line != null
+                    && line.getFromLocationId() != null
+                    && location != null
+                    && !Objects.equals(location.getId(), line.getFromLocationId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode
+                                .wms_task_line_validate_not_equals_from_location_id,
+                        line.getId()
+                );
+            }
+
+            if (line != null
+                    && line.getLotId() != null
+                    && lot != null
+                    && !Objects.equals(lot.getId(), line.getLotId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode
+                                .wms_task_line_validate_not_equals_lot_id,
+                        line.getId()
+                );
+            }
+
             boolean validLot = line != null
                     && lot != null
                     && location != null

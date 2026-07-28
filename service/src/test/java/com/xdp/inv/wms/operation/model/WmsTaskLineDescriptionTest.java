@@ -55,8 +55,16 @@ class WmsTaskLineDescriptionTest {
                 SiteDTO.builder().id(10L).code("SITE-HCM").build(),
                 WarehouseDTO.builder().id(20L).code("WH-HCM").build(),
                 lot,
-                WarehouseLocationDTO.builder().id(70L).code("A-01").build(),
-                WarehouseLocationDTO.builder().id(80L).code("STAGING-01").build()
+                WarehouseLocationDTO.builder()
+                        .id(70L)
+                        .code("A-01")
+                        .name("Kệ A - ô 01")
+                        .build(),
+                WarehouseLocationDTO.builder()
+                        .id(80L)
+                        .code("STAGING-01")
+                        .name("Khu chờ xuất")
+                        .build()
         );
 
         assertEquals(30L, response.getRefLineId());
@@ -66,7 +74,9 @@ class WmsTaskLineDescriptionTest {
         assertEquals("WH-HCM", response.getWarehouseCode());
         assertEquals(60L, response.getLotId());
         assertEquals(70L, response.getFromLocationId());
+        assertEquals("Kệ A - ô 01", response.getFromLocationName());
         assertEquals(80L, response.getToLocationId());
+        assertEquals("Khu chờ xuất", response.getToLocationName());
         assertEquals(
                 "Lấy đúng handling unit đã chỉ định",
                 response.getDescription()

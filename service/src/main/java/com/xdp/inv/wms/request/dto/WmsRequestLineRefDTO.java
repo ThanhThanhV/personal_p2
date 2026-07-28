@@ -201,6 +201,9 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "Danh sách ID allocation REQ-GI còn hiệu lực của dòng", example = "[1001001, 1001002]")
     List<Long> allocationIds;
 
+    @Schema(description = "Các vị trí vật lý gợi ý cho Picking; chỉ trả tại API available-picking")
+    List<WmsPickingLocationOptionDTO> locationOptions;
+
     @Schema(description = "Unit of measure", example = "KG")
     String unit;
 

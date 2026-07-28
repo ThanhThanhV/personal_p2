@@ -78,8 +78,10 @@ Task line mẫu:
   "inventoryStockId": 50101,
   "inventoryLocationId": 30101,
   "inventoryLocationCode": "A",
+  "inventoryLocationName": "Vị trí tồn chính thức A",
   "fromLocationId": 30202,
   "fromLocationCode": "B",
+  "fromLocationName": "Kệ B - ô 02",
   "lotId": 40101,
   "lotCode": "LOT-01",
   "quantity": 20,
@@ -87,6 +89,11 @@ Task line mẫu:
   "availableToIssue": 15
 }
 ```
+
+API `available-picking/{requestId}/lines` còn trả `locationOptions` từ
+`item_location`, gồm `fromLocationId/code/name`, lot, `physicalAvailable` và
+`suggestedQuantity`. Dòng REQ-GI có thể mang location tồn chính thức A
+nhưng các lựa chọn vật lý lại là B/C/D.
 
 GI cuối luồng:
 

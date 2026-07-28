@@ -2497,6 +2497,9 @@ public class WmsTaskService {
             dto.setInventoryLocationCode(
                     inventoryLocation != null ? inventoryLocation.getCode() : null
             );
+            dto.setInventoryLocationName(
+                    inventoryLocation != null ? inventoryLocation.getName() : null
+            );
             return dto;
         }).collect(Collectors.toList());
 

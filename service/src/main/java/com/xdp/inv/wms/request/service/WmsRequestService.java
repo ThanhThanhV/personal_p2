@@ -5,6 +5,7 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.model.ItemWarehouseAllocation;
+import com.xdp.inv.wms.operation.service.WmsPickingAvailabilityService;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.custom.WmsRequestLineCustomRepo;
@@ -75,6 +76,7 @@ public class WmsRequestService {
     private final WmsTaskRepo taskRepo;
     private final WmsTaskLineRepo taskLineRepo;
     private final InvTransactionRepo invTransactionRepo;
+    private final WmsPickingAvailabilityService pickingAvailabilityService;
 
     private final TenantManager tenantManager;
     private final WmsRequestTransitionService wmsRequestTransitionService;
@@ -1173,7 +1175,7 @@ public class WmsRequestService {
                 Function.identity()
         ));
 
-        return lines.stream()
+        List<WmsRequestLineRefDTO> result = lines.stream()
                 .map(line -> applyPickingAvailability(
                         dtoByLine.get(line.getId()),
                         quantityByLine.getOrDefault(line.getId(), OutboundLineQuantity.empty())
@@ -1182,6 +1184,9 @@ public class WmsRequestService {
                 .filter(dto -> dto.getRemainingToPlan()
                         > ApplicationConstants.EPSILON.doubleValue())
                 .toList();
+
+        pickingAvailabilityService.applyLocationOptions(context, result);
+        return result;
     }
 
     @Transactional(readOnly = true)

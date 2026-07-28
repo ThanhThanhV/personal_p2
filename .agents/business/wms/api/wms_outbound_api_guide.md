@@ -571,9 +571,27 @@ Response line minh họa:
   "issuedQuantity": 0,
   "remainingToPlan": 50,
   "availableQuantity": 50,
-  "allocationIds": [17501]
+  "allocationIds": [17501],
+  "locationOptions": [
+    {
+      "fromLocationId": 401,
+      "fromLocationCode": "A-01-02-03",
+      "fromLocationName": "Kệ A - tầng 01 - ô 02-03",
+      "locationType": "STORAGE",
+      "lotId": 501,
+      "lotCode": "LOT-20260725-01",
+      "onHand": 40,
+      "physicalAvailable": 35,
+      "suggestedQuantity": 35
+    }
+  ]
 }
 ```
+
+`locationOptions` lấy từ `item_location` hiện hành, không truy ngược phiếu
+cất hàng. `physicalAvailable` đã trừ kế hoạch Picking đang mở và lượng
+đã lấy chưa xuất. `fromLocationName` được backend trả kèm code để
+Web/Mobile không phải query master-data thêm.
 
 Không dùng `reqQuantity - plannedQuantity` ở FE. Khi GI đang claim một phần, reservation đã giảm tương ứng nên backend phải loại phần GI open-claim khỏi lượng Picking chưa claim để tránh trừ kép.
 
@@ -604,7 +622,8 @@ Task sinh ra có:
 - `orgId`, `operatorId`, `description`;
 - dòng nguồn theo REQ-GI/allocation;
 - item, warehouse, lot, vị trí nguồn/đích bằng cả ID và code;
-- `inventoryStockId`, `inventoryLocationId/code` là bucket tồn chính thức; `fromLocationId/code` là vị trí lấy vật lý;
+- `inventoryStockId`, `inventoryLocationId/code/name` là bucket tồn chính thức;
+- `fromLocationId/code/name` là vị trí lấy vật lý, `toLocationId/code/name` là vị trí đích;
 - `refLineId`, `refId`, `description`.
 
 ### 5.2. Dữ liệu task
