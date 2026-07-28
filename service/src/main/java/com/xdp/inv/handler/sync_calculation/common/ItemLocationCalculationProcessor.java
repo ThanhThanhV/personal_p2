@@ -94,6 +94,7 @@ public class ItemLocationCalculationProcessor {
                         .onHand(BigDecimal.ZERO)
                         .allocated(BigDecimal.ZERO)
                         .available(BigDecimal.ZERO)
+                        .isNew(true)
                         .build();
             }
 
@@ -136,6 +137,7 @@ public class ItemLocationCalculationProcessor {
                     .refHeaderCode(tx.getRefHeaderCode())
                     .refId(tx.getRefId())
                     .cancelled(false)
+                    .isNew(true)
                     .build();
 
             historiesToSave.add(history);
@@ -211,13 +213,13 @@ public class ItemLocationCalculationProcessor {
                              || locationIds.isEmpty() || itemIds.isEmpty()
                              ? Stream.empty()
                              : itemLocationRepo
-                                     .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
-                                             companyId,
-                                             siteIds,
-                                             warehouseIds,
-                                             locationIds,
-                                             itemIds
-                                     )) {
+                             .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                                     companyId,
+                                     siteIds,
+                                     warehouseIds,
+                                     locationIds,
+                                     itemIds
+                             )) {
             stockByKey = stream.collect(Collectors.toMap(
                     this::itemLocationKey,
                     Function.identity(),
@@ -284,6 +286,7 @@ public class ItemLocationCalculationProcessor {
                             .onHand(BigDecimal.ZERO)
                             .allocated(BigDecimal.ZERO)
                             .available(BigDecimal.ZERO)
+                            .isNew(true)
                             .build();
                     stockByKey.put(sourceKey, inPlaceStock);
                     createdInPlaceStockKeys.add(sourceKey);
@@ -311,6 +314,7 @@ public class ItemLocationCalculationProcessor {
                         .refHeaderCode(dtl.getRefHeaderCode())
                         .refId(dtl.getRefId())
                         .cancelled(false)
+                        .isNew(true)
                         .build());
                 continue;
             }
@@ -345,6 +349,7 @@ public class ItemLocationCalculationProcessor {
                     .refHeaderCode(dtl.getRefHeaderCode())
                     .refId(dtl.getRefId())
                     .cancelled(false)
+                    .isNew(true)
                     .build();
 
             historiesToSave.add(history);
@@ -363,6 +368,7 @@ public class ItemLocationCalculationProcessor {
                     .onHand(BigDecimal.ZERO)
                     .allocated(BigDecimal.ZERO)
                     .available(BigDecimal.ZERO)
+                    .isNew(true)
                     .build());
             applyQuantity(targetStock, qty);
             touchedStockKeys.add(targetKey);
@@ -387,6 +393,7 @@ public class ItemLocationCalculationProcessor {
                     .refHeaderCode(dtl.getRefHeaderCode())
                     .refId(dtl.getRefId())
                     .cancelled(false)
+                    .isNew(true)
                     .build();
             historiesToSave.add(targetHistory);
         }
@@ -508,6 +515,7 @@ public class ItemLocationCalculationProcessor {
                     .refHeaderCode(line.getRefHeaderCode())
                     .refId(line.getRefId())
                     .cancelled(false)
+                    .isNew(true)
                     .build());
         }
 
