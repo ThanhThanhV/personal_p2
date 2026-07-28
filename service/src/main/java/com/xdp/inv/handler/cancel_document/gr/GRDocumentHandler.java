@@ -204,26 +204,12 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
             List<InvTransactionDTO> transactions = response.getTransactionGroupMap()
                     .getOrDefault(cancelHeader.getId(), List.of());
-            validateCancellationLocations(transactions);
             itemLocationCalculationProcessor.processLocationStock(
                     context,
                     cancelHeader,
                     transactions,
                     ApplicationConstants.Command.DECREASE.name()
             );
-        }
-    }
-
-    private void validateCancellationLocations(List<InvTransactionDTO> transactions) {
-        for (InvTransactionDTO transaction : transactions) {
-            if (transaction != null
-                    && transaction.getItemId() != null
-                    && transaction.getWarehouseId() != null
-                    && transaction.getLocationId() == null) {
-                throw new BusinessException(
-                        ValidationCode.wms_task_line_validate_not_blank_from_location_id,
-                        transaction.getId());
-            }
         }
     }
 

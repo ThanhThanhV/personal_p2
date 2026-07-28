@@ -274,17 +274,19 @@ Payload chuẩn:
 
 Không chỉ bật một cờ rồi giả định toàn bộ WMS hoạt động. Cần cấu hình đúng cả ba lớp theo nghiệp vụ doanh nghiệp và chạy checklist triển khai.
 
-### 8.1. Mở rộng tương lai — GR không truyền vị trí nhận
+### 8.1. GR không truyền vị trí nhận
 
-Chức năng này **chưa được triển khai trong phiên bản hiện tại**. Hiện tại, khi
-`enableWarehouseLogistics=true`, mỗi dòng GR phải có vị trí nhận để hệ thống ghi
-nhận `item_location` và xác định nguồn của PUT_AWAY.
+Phiên bản hiện tại cho phép GR có hoặc không có location:
 
-Nếu khách hàng yêu cầu tạo GR không cần chọn vị trí, hướng triển khai chuẩn là:
+- Có location: cập nhật cả tồn chính thức và `item_location`.
+- Không location: cập nhật tồn chính thức cấp kho, không tạo dữ liệu vị trí giả.
+- Auto Put-away được bỏ qua nếu có dòng chưa xác định vị trí nguồn; GR vẫn duyệt bình thường.
+- Khi hủy GR, chỉ các dòng ban đầu có location mới đảo tồn `item_location`.
+
+Hướng mở rộng tự phân bổ vị trí cho GR cấp kho trong tương lai:
 
 1. Bổ sung `receivingLocationId` hoặc `receivingLocationCode` mặc định theo kho.
-2. Khi duyệt GR không có vị trí, backend tự gán vị trí nhận mặc định; nếu kho chưa
-   cấu hình thì từ chối duyệt.
+2. Khi duyệt GR không có vị trí, backend có thể tự gán vị trí nhận mặc định nếu kho đã cấu hình.
 3. Với `putAwayCreationMode=AUTO_CREATE`, backend tự tạo PUT_AWAY có
    `fromLocation` là vị trí nhận mặc định và để trống `toLocation`.
 4. Màn hình cất hàng vẫn lấy danh sách GR còn số lượng chưa cất; người vận hành

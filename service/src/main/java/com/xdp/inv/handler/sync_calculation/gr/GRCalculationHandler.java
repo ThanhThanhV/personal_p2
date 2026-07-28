@@ -81,8 +81,6 @@ public class GRCalculationHandler
                 .invTransactions(transactions)
                 .build();
 
-        validateWarehouseLogisticsInput(context, header, transactions);
-
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, false, isThrow);
 
@@ -118,8 +116,6 @@ public class GRCalculationHandler
                 .invTransactions(invTransactions)
                 .invAccountings(invAccountings)
                 .build();
-
-        validateWarehouseLogisticsInput(context, header, invTransactions);
 
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, true, isThrow);
@@ -159,37 +155,25 @@ public class GRCalculationHandler
         ApplicationConstants.PutAwayCreationMode creationMode =
                 ApplicationConstants.PutAwayCreationMode.fromCode(config.getPutAwayCreationMode());
         if (creationMode == ApplicationConstants.PutAwayCreationMode.AUTO_CREATE) {
+            boolean missingReceivingLocation = transactions.stream()
+                    .filter(Objects::nonNull)
+                    .filter(transaction -> transaction.getItemId() != null
+                            && transaction.getWarehouseId() != null)
+                    .anyMatch(transaction -> transaction.getLocationId() == null);
+            if (missingReceivingLocation) {
+                // GR cấp kho vẫn tăng tồn chính thức. Chưa có vị trí nguồn nên chưa thể
+                // tự sinh Put-away; người dùng sẽ phân bổ sau trên màn cất hàng.
+                log.info(
+                        "Skipped auto-generating Put Away Task for warehouse-level GR code {} because receiving location is not specified",
+                        header.getCode()
+                );
+                return;
+            }
             wmsTaskService.generatePutAwayTaskAfterApproval(context, header.getCode());
             log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
         } else {
             log.info("Skipped auto-generating Put Away Task for GR code {} because mode is MANUAL",
                     header.getCode());
-        }
-    }
-
-    /**
-     * Layer 2 không được phép duyệt GR thiếu vị trí nhận hàng. Nếu bỏ qua, tồn tổng
-     * vẫn tăng nhưng item_location và task cất hàng sẽ không có nguồn để thực hiện.
-     */
-    private void validateWarehouseLogisticsInput(
-            RequestContext context,
-            InvHeaderDTO header,
-            List<InvTransactionDTO> transactions
-    ) {
-        TenantWmsConfig config = resolveWmsConfig(context, header);
-        if (config == null || !config.isEnableWarehouseLogistics() || ObjectUtils.isEmpty(transactions)) {
-            return;
-        }
-
-        for (InvTransactionDTO transaction : transactions) {
-            if (transaction != null
-                    && transaction.getItemId() != null
-                    && transaction.getWarehouseId() != null
-                    && transaction.getLocationId() == null) {
-                throw new BusinessException(
-                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id,
-                        transaction.getId());
-            }
         }
     }
 

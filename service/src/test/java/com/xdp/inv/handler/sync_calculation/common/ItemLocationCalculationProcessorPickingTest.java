@@ -13,6 +13,8 @@ import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -154,6 +157,35 @@ class ItemLocationCalculationProcessorPickingTest {
                         .collect(java.util.stream.Collectors.toSet())
         );
         verify(itemLocationRepo).saveAll(anyList());
+    }
+
+    @Test
+    void warehouseLevelReceiptDoesNotCreatePhysicalLocationStock() {
+        RequestContext context = RequestContext.of(1L, "receiver");
+        InvHeaderDTO header = InvHeaderDTO.builder()
+                .id(20L)
+                .code("GR-001")
+                .build();
+        InvTransactionDTO warehouseLevelLine = InvTransactionDTO.builder()
+                .id(101L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .locationId(null)
+                .itemId(6L)
+                .lotId(7L)
+                .quantity(new BigDecimal("100"))
+                .unit("EA")
+                .build();
+
+        processor.processLocationStock(
+                context,
+                header,
+                List.of(warehouseLevelLine),
+                ApplicationConstants.Command.INCREASE.name()
+        );
+
+        verify(itemLocationRepo, never()).saveAll(anyList());
+        verify(historyRepo, never()).saveAll(anyList());
     }
 
     private ItemLocation stock(
