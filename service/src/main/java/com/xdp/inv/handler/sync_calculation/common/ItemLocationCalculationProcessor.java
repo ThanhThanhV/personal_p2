@@ -226,6 +226,7 @@ public class ItemLocationCalculationProcessor {
             ));
         }
         Set<String> touchedStockKeys = new LinkedHashSet<>();
+        Set<String> createdInPlaceStockKeys = new HashSet<>();
 
         for (com.xdp.inv.wms.operation.model.WmsTaskLine dtl : details) {
             Long sourceLocId = dtl.getFromLocationId();
@@ -243,25 +244,80 @@ public class ItemLocationCalculationProcessor {
 
             WarehouseLocation sourceLoc = validateTaskLocation(locationMap.get(sourceLocId), warehouseId, taskWarehouse);
             WarehouseLocation targetLoc = validateTaskLocation(locationMap.get(targetLocId), warehouseId, taskWarehouse);
-            if (Objects.equals(sourceLocId, targetLocId)) {
-                continue;
-            }
-
             Long stockWarehouseId = warehouseId != null ? warehouseId : 0L;
             Long itemId = dtl.getItemId();
             Long lotId = dtl.getLotId();
             BigDecimal qty = dtl.getExecutedQuantity();
-
             Long stockSiteId = siteId != null ? siteId : 0L;
             String sourceKey = itemLocationKey(stockSiteId, stockWarehouseId, sourceLocId, itemId, lotId);
-            ItemLocation sourceStock = stockByKey.get(sourceKey);
-            BigDecimal sourceOnHand = sourceStock != null && sourceStock.getOnHand() != null
-                    ? sourceStock.getOnHand() : BigDecimal.ZERO;
+
             if (qty == null || qty.signum() <= 0) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_line_validate_invalid_executed_quantity,
                         dtl.getId());
             }
+
+            if (Objects.equals(sourceLocId, targetLocId)) {
+                if (!ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())) {
+                    continue;
+                }
+
+                ItemLocation inPlaceStock = stockByKey.get(sourceKey);
+
+                // Nếu GR đã ghi nhận tồn vật lý tại đúng vị trí này thì cất tại chỗ là no-op.
+                // Nếu chưa có, PUT_AWAY phải khởi tạo tồn. Các dòng trùng vị trí trong cùng
+                // lần duyệt tiếp tục cộng dồn vào bản ghi vừa tạo.
+                if (inPlaceStock != null && !createdInPlaceStockKeys.contains(sourceKey)) {
+                    continue;
+                }
+                if (inPlaceStock == null) {
+                    inPlaceStock = ItemLocation.builder()
+                            .id(SnowflakeId.getInstance().nextId())
+                            .companyId(companyId)
+                            .siteId(stockSiteId)
+                            .warehouseId(stockWarehouseId)
+                            .locationId(targetLocId)
+                            .itemId(itemId)
+                            .lotId(lotId)
+                            .locationType(targetLoc.getType())
+                            .unit(dtl.getUnit())
+                            .onHand(BigDecimal.ZERO)
+                            .allocated(BigDecimal.ZERO)
+                            .available(BigDecimal.ZERO)
+                            .build();
+                    stockByKey.put(sourceKey, inPlaceStock);
+                    createdInPlaceStockKeys.add(sourceKey);
+                }
+
+                applyQuantity(inPlaceStock, qty);
+                touchedStockKeys.add(sourceKey);
+                historiesToSave.add(ItemLocationHistory.builder()
+                        .id(SnowflakeId.getInstance().nextId())
+                        .itemLocationId(inPlaceStock.getId())
+                        .companyId(companyId)
+                        .siteId(stockSiteId)
+                        .warehouseId(stockWarehouseId)
+                        .locationId(targetLocId)
+                        .itemId(itemId)
+                        .lotId(lotId)
+                        .transType(task.getTaskType())
+                        .unit(dtl.getUnit())
+                        .transDate(transDate)
+                        .quantity(qty)
+                        .onHand(inPlaceStock.getOnHand())
+                        .allocated(inPlaceStock.getAllocated())
+                        .available(inPlaceStock.getAvailable())
+                        .command(ApplicationConstants.Command.INCREASE.name())
+                        .refHeaderCode(dtl.getRefHeaderCode())
+                        .refId(dtl.getRefId())
+                        .cancelled(false)
+                        .build());
+                continue;
+            }
+
+            ItemLocation sourceStock = stockByKey.get(sourceKey);
+            BigDecimal sourceOnHand = sourceStock != null && sourceStock.getOnHand() != null
+                    ? sourceStock.getOnHand() : BigDecimal.ZERO;
             if (sourceStock == null || sourceOnHand.compareTo(qty) < 0) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_location_validate_not_enough_on_hand);
             }

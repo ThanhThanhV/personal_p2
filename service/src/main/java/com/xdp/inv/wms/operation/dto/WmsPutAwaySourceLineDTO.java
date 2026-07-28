@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.operation.dto;
 
 import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -45,6 +46,7 @@ public class WmsPutAwaySourceLineDTO {
                 .locationCode(line.getLocationCode())
                 .lotId(line.getLotId())
                 .lotCode(line.getLotCode())
+                .refType(ApplicationConstants.WmsRefType.GR.getCode())
                 .receivedQuantity(receivedQuantity)
                 .allocatedQuantity(allocated)
                 .availableQuantity(receivedQuantity.subtract(allocated).max(BigDecimal.ZERO))
@@ -93,6 +95,9 @@ public class WmsPutAwaySourceLineDTO {
 
     @Schema(description = "Mã lô", example = "LOT-20260724-01")
     private String lotCode;
+
+    @Schema(description = "Loại tham chiếu cố định của nguồn cất hàng", example = "GR")
+    private String refType;
 
     @Schema(description = "Số lượng trên giao dịch nhập kho", example = "100.000")
     private BigDecimal receivedQuantity;
