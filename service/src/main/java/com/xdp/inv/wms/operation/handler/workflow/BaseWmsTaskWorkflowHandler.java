@@ -24,7 +24,8 @@ public class BaseWmsTaskWorkflowHandler extends AbstractWmsTaskWorkflowHandler {
     @Override
     public void onApprove(RequestContext context, WmsTask task) {
         validateStatusForApprove(task);
-        task.setState(ApplicationConstants.WmsTaskState.COMPLETED.getCode());
+        // Approval mở quyền thực thi; trạng thái hoàn thành phụ thuộc execution thực tế.
+        task.setState(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
         task.setStatus(ApplicationConstants.STATUS_APPROVED);
     }
 

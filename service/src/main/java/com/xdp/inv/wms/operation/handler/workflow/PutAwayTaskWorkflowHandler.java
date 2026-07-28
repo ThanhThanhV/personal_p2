@@ -30,7 +30,9 @@ public class PutAwayTaskWorkflowHandler extends AbstractWmsTaskWorkflowHandler {
     public void onApprove(RequestContext context, WmsTask task) {
         log.info("Approving Put Away Task workflow for task: {}", task.getCode());
         validateStatusForApprove(task);
-        task.setState(ApplicationConstants.WmsTaskState.COMPLETED.getCode());
+        // Duyệt workflow chỉ cho phép nhân viên bắt đầu cất hàng.
+        // COMPLETED được executeTask xác lập khi toàn bộ dòng đã thực hiện đủ số lượng.
+        task.setState(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
         task.setStatus(ApplicationConstants.STATUS_APPROVED);
     }
 

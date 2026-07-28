@@ -381,7 +381,7 @@ public class WmsTaskService {
         redisLockService.executeMultiLock(lockKeys,
                 () -> transactionTemplate.execute(transactionStatus -> {
                     if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
-                        wmsTaskTransitionService.approve(context, rootId);
+                        approveAndAutoExecutePutAway(context, rootId);
                     } else {
                         validatePickingCanBeCancelledDirectly(context, rootId);
                         wmsTaskTransitionService.reject(context, rootId);
@@ -406,10 +406,61 @@ public class WmsTaskService {
         return redisLockService.executeMultiLock(
                 lockKeys,
                 () -> transactionTemplate.execute(status ->
-                        wmsTaskTransitionService.approve(context, id)),
+                        approveAndAutoExecutePutAway(context, id)),
                 0,
                 0
         );
+    }
+
+    /**
+     * Duyệt task và tự ghi nhận cất hàng khi kế hoạch đã có đủ vị trí đích.
+     *
+     * <p>PUT_AWAY được lập trước trên Web có thể mang đầy đủ vị trí nguồn - đích.
+     * Khi đó callback duyệt phải thực hiện phần số lượng còn lại để ghi
+     * {@code item_location} và {@code item_location_history}. Nếu còn dòng chưa có
+     * vị trí đích, task chỉ chuyển sang APPROVED/IN_PROGRESS để Mobile quét và
+     * gọi API execute; không tự thực hiện một phần kế hoạch.</p>
+     */
+    private WmsTask approveAndAutoExecutePutAway(RequestContext context, Long id) {
+        WmsTask approvedTask = wmsTaskTransitionService.approve(context, id);
+        if (!ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()
+                .equals(approvedTask.getTaskType())) {
+            return approvedTask;
+        }
+
+        List<WmsTaskLine> lines = taskLineRepo.findByCompanyIdAndTaskId(
+                context.getCompanyId(),
+                approvedTask.getId()
+        );
+        List<WmsTaskLine> remainingLines = lines.stream()
+                .filter(line -> !ApplicationConstants.WmsTaskState.CANCELLED.getCode()
+                        .equals(line.getState()))
+                .filter(line -> remainingQuantity(line).compareTo(ApplicationConstants.EPSILON) >= 0)
+                .toList();
+
+        if (remainingLines.isEmpty()
+                || remainingLines.stream().anyMatch(line -> line.getToLocationId() == null)) {
+            return approvedTask;
+        }
+
+        List<WmsTaskExecutionDTO> executions = remainingLines.stream()
+                .map(line -> WmsTaskExecutionDTO.builder()
+                        .taskLineId(line.getId())
+                        .actualQuantity(remainingQuantity(line))
+                        .build())
+                .toList();
+
+        executeTaskLocked(context, approvedTask.getId(), executions);
+        return taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), approvedTask.getId())
+                .orElse(approvedTask);
+    }
+
+    private BigDecimal remainingQuantity(WmsTaskLine line) {
+        BigDecimal planned = Optional.ofNullable(line.getQuantity())
+                .orElse(BigDecimal.ZERO);
+        BigDecimal executed = Optional.ofNullable(line.getExecutedQuantity())
+                .orElse(BigDecimal.ZERO);
+        return planned.subtract(executed).max(BigDecimal.ZERO);
     }
 
     public WmsTask rejectTask(RequestContext context, Long id) {
