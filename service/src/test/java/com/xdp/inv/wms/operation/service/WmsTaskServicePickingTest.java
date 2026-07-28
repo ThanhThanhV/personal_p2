@@ -675,14 +675,14 @@ class WmsTaskServicePickingTest {
 
         when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L))
                 .thenReturn(List.of(line));
-        when(warehouseLocationRepo.findByCompanyIdAndCodeIn(
+        when(warehouseLocationRepo.findAllByCompanyIdAndCodeIn(
                 1L,
                 Set.of("SRC-01", "STAGING-01")
-        )).thenReturn(Stream.of(source, staging));
-        when(lotMasterRepo.findByCompanyIdAndCodeIn(1L, Set.of("LOT-01")))
-                .thenReturn(Stream.of(lot));
-        when(invTransactionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(101L)))
-                .thenReturn(Stream.empty());
+        )).thenReturn(List.of(source, staging));
+        when(lotMasterRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("LOT-01")))
+                .thenReturn(List.of(lot));
+        when(invTransactionRepo.findAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(List.of());
         when(redisLockService.executeMultiLock(
                 anyList(),
                 any(),
