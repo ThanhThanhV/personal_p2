@@ -592,6 +592,53 @@ public class WmsTaskService {
         return generatePutAwayTask(context, grCode, false);
     }
 
+    @Transactional
+    public WmsTaskDTO autoCompletePutAwayAfterGrApproval(
+            RequestContext context,
+            String grCode
+    ) {
+        WmsTaskDTO generated = generatePutAwayTask(context, grCode, true);
+        WmsTask task = taskRepo.findByCompanyIdAndCode(
+                        context.getCompanyId(),
+                        ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + grCode
+                )
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_not_found_source,
+                        ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
+                        grCode
+                ));
+        List<WmsTaskLine> lines = taskLineRepo.findByCompanyIdAndTaskId(
+                context.getCompanyId(), task.getId());
+        if (ApplicationConstants.WmsTaskState.COMPLETED.getCode().equals(task.getState())) {
+            return mapToDTO(context, task, lines);
+        }
+
+        // AUTO_CREATE dùng vị trí trên GR làm vị trí đích mặc định và tự hoàn tất cất hàng.
+        // Nếu GR không có vị trí thì không được đoán đích; giữ task NEW để người dùng phân bổ thủ công.
+        if (lines.stream().anyMatch(line -> line.getFromLocationId() == null)) {
+            log.warn("Cannot auto-complete Put Away Task {} because a GR line has no location", task.getCode());
+            return generated;
+        }
+        lines.forEach(line -> line.setToLocationId(line.getFromLocationId()));
+        taskLineRepo.saveAll(lines);
+
+        if (ApplicationConstants.STATUS_NEW.equals(task.getStatus())) {
+            task.setStatus(ApplicationConstants.STATUS_PENDING);
+            task.setState(ApplicationConstants.WmsTaskState.NEW.getCode());
+            task.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
+            task.setModifiedDate(context.getRequestTime() != null
+                    ? context.getRequestTime() : Instant.now());
+            taskRepo.save(task);
+        }
+
+        WmsTask completed = approveAndAutoExecutePutAway(context, task.getId());
+        return mapToDTO(
+                context,
+                completed,
+                taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), task.getId())
+        );
+    }
+
     /**
      * Chuẩn bị hủy GR ở Layer 2: chỉ cho hủy khi hàng chưa được cất và đóng task
      * PUT_AWAY chưa thực hiện để không còn workflow/task mồ côi.

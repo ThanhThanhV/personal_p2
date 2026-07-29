@@ -308,7 +308,7 @@ class ItemLocationCalculationProcessorPickingTest {
     }
 
     @Test
-    void inPlacePutAwayDoesNotDoubleExistingPhysicalStock() {
+    void inPlacePutAwayAddsReceiptQuantityToExistingPhysicalStock() {
         RequestContext context = RequestContext.of(1L, "put-away-user");
         Warehouse warehouse = Warehouse.builder()
                 .id(3L)
@@ -356,14 +356,14 @@ class ItemLocationCalculationProcessorPickingTest {
                 List.of(inPlacePutAwayLine(30L, "20", 101L))
         );
 
-        assertEquals(new BigDecimal("100"), existingStock.getOnHand());
-        assertEquals(new BigDecimal("100"), existingStock.getAvailable());
-        verify(itemLocationRepo, never()).saveAll(anyList());
-        verify(historyRepo, never()).saveAll(anyList());
+        assertEquals(new BigDecimal("120"), existingStock.getOnHand());
+        assertEquals(new BigDecimal("120"), existingStock.getAvailable());
+        verify(itemLocationRepo).saveAll(List.of(existingStock));
+        verify(historyRepo).saveAll(anyList());
     }
 
     @Test
-    void inboundPutAwayWithoutSourceAddsStockToTargetLocation() {
+    void putAwayWithAndWithoutSourceAddsStockToTargetLocation() {
         RequestContext context = RequestContext.of(1L, "put-away-user");
         Warehouse warehouse = Warehouse.builder()
                 .id(3L).companyId(1L).siteId(2L).build();
@@ -380,22 +380,28 @@ class ItemLocationCalculationProcessorPickingTest {
                 .build();
         WmsTaskLine line = inPlacePutAwayLine(30L, "20", 101L);
         line.setFromLocationId(null);
+        WmsTaskLine lineWithDifferentSource = inPlacePutAwayLine(31L, "30", 102L);
+        lineWithDifferentSource.setFromLocationId(5L);
 
         when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
                 .thenReturn(Stream.of(warehouse));
         when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
                 .thenReturn(Stream.of(site));
-        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L)))
+        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L, 5L)))
                 .thenReturn(Stream.of(target));
         when(itemLocationRepo
                 .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
-                        1L, Set.of(2L), Set.of(3L), Set.of(4L), Set.of(6L)))
+                        1L, Set.of(2L), Set.of(3L), Set.of(4L, 5L), Set.of(6L)))
                 .thenReturn(Stream.of(existingStock));
 
-        processor.processTaskLocationStock(context, task, List.of(line));
+        processor.processTaskLocationStock(
+                context,
+                task,
+                List.of(line, lineWithDifferentSource)
+        );
 
-        assertEquals(new BigDecimal("120"), existingStock.getOnHand());
-        assertEquals(new BigDecimal("120"), existingStock.getAvailable());
+        assertEquals(new BigDecimal("150"), existingStock.getOnHand());
+        assertEquals(new BigDecimal("150"), existingStock.getAvailable());
         verify(itemLocationRepo).saveAll(List.of(existingStock));
         verify(historyRepo).saveAll(anyList());
     }
