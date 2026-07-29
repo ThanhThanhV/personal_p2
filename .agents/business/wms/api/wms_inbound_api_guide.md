@@ -653,10 +653,10 @@ Sau khi xóa task `NEW`, task lines không còn giữ quantity của GR. Sau khi
 còn số lượng phải xuất hiện lại tại `available-put-away` để người dùng kéo tiếp.
 Task `COMPLETED` không được trả quantity về nguồn.
 
-Lưu ý triển khai hiện tại: danh sách nguồn và tạo task thủ công đã trả lại quantity đúng,
-nhưng endpoint `generate-putaway/{grCode}` còn có thể trả task terminal cũ do mã task
-cố định. Cần bổ sung cơ chế task retry mới cho GR đã có task `CANCELLED/REJECTED` trước
-khi coi luồng tái sinh tự động là hoàn chỉnh.
+Endpoint `generate-putaway/{grCode}` tìm task theo tham chiếu GR. Nếu còn task hiệu lực
+thì trả task đó để giữ idempotency; nếu task cũ đã `CANCELLED/REJECTED` thì tính lại
+quantity còn khả dụng và sinh task mã retry `...-R...`. Generate được khóa theo
+company + GR xuyên suốt transaction để không tạo task trùng.
 
 ## 6. Mobile giao việc và thực thi
 

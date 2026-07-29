@@ -1328,7 +1328,11 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
             if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
-                if (getWmsGiExecutionPolicyService().requiresLocalPicking(context, entity)) {
+                // GI trực tiếp sở hữu Picking của chính nó nên khi hủy phải hoàn tác vị trí/task.
+                // GI từ REQ-GI chỉ claim lượng đã picked; hủy GI phải trả claim để Picking
+                // còn dùng được cho GI khác của cùng request, không put-back/cancel Picking.
+                if (!isWmsRequestGI(entity)
+                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, entity)) {
                     getWmsTaskService().cancelPickingForGi(
                             context,
                             entity.getId(),

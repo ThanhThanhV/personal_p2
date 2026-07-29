@@ -125,6 +125,9 @@ Backlog test khi triển khai Put-away Strategy:
 | OUT-27 | FE chọn vị trí/lô không thuộc pool của dòng | Từ chối, không lưu task/fulfillment dở dang |
 | OUT-28 | FE chọn vượt physicalAvailable hoặc reservation còn lại | Từ chối trong lock, không kéo vượt |
 | OUT-29 | Mobile quét vị trí/lô khác task line đã chọn | Từ chối execution, không thay đổi item_location |
+| OUT-30 | Hủy GI PENDING tham chiếu REQ-GI | Hoàn claim/issue-link đúng một lần; giữ Picking request và staging để GI khác dùng tiếp |
+| OUT-31 | Request Planning + Allocation bật, Logistics tắt | REQ-GI giữ tồn; GI claim trực tiếp allocation cha và không yêu cầu Picking |
+| OUT-32 | Gửi duyệt REQ-GI khi Allocation tắt | Bị từ chối trước khi reserve; không tạo dữ liệu dở dang |
 
 Sau OUT-07:
 
@@ -156,9 +159,11 @@ available = 50
 | PICK-13 | DELETE PICKING NEW chưa execute | Task/lines bị xóa |
 | PICK-14 | DELETE PICKING đã đi workflow/execute | Bị từ chối |
 | PICK-15 | Reject/close task đã execute một phần | Bị chặn; phải hủy từ GI để chạy put-back |
-| PICK-16 | Hủy GI sau MOVE_TO_STAGING | Staging giảm, vị trí nguồn tăng lại, task/fulfillment bị hủy |
+| PICK-16 | Hủy GI trực tiếp sau MOVE_TO_STAGING | Staging giảm, vị trí nguồn tăng lại, task/fulfillment do GI sở hữu bị hủy |
 | PICK-17 | Tạo lại picking sau task cũ đã hủy | Sinh task retry `...-R...`; gate GI nhận đúng task mới |
 | PICK-18 | Một task line quét nhiều cặp vị trí/lot trong cùng payload | Khóa và xử lý đủ từng execution, không mất cặp do map trùng lineId |
+| PICK-19 | Hủy GI trực tiếp ở chế độ CONFIRM_ONLY | Hủy task/execution liên quan nhưng không ghi chuyển động put-back vị trí |
+| PICK-20 | Hủy GI từ REQ-GI sau MOVE_TO_STAGING | Không hủy task request, không put-back; chỉ hoàn claim để GI khác dùng lượng đã picking |
 
 ## 5. Outbound Phase 4
 

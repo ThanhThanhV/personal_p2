@@ -438,8 +438,8 @@ REQ-GI vẫn `IN_PROGRESS` vì còn 20.
 Lặp:
 
 ```text
-available-outbound → tạo GI 20 → gửi duyệt claim 20
-→ picking 20 → approve GI
+available-picking → sinh và execute Picking 20
+→ available-outbound → tạo GI 20 → gửi duyệt claim 20 → approve GI
 ```
 
 Kết quả REQ-GI `COMPLETED`, issued 50.
@@ -515,15 +515,20 @@ wms_request_header.id = 17001
 | REQ-GI NEW | DELETE | Xóa request/lines |
 | REQ-GI PENDING | Reject/close | Giải reservation |
 | GI NEW chưa claim | Disable/cancel workflow | Không có fulfillment để hoàn |
-| GI PENDING đã claim | Cancel workflow | Hủy picking hợp lệ, trả claim về request |
+| GI PENDING từ REQ-GI đã claim | Cancel workflow | Trả claim/issue-link về request; giữ Picking và staging để GI khác dùng tiếp |
+| GI PENDING trực tiếp `LOCAL_WMS` | Cancel workflow | Hủy Picking do GI sở hữu; put-back nếu đã chuyển staging |
 | GI APPROVED | Cancel document theo Inventory Core | Đảo tồn bằng chứng từ, không DELETE |
 | PICKING NEW | DELETE task | Xóa task/lines |
 | PICKING đã execute | Không DELETE | Cần put-back/reversal nghiệp vụ |
 
 Quy tắc chi tiết:
 
-- Hủy GI đang `PENDING` thuộc `LOCAL_WMS`: hệ thống put-back lượng đã chuyển staging,
-  hủy fulfillment/task còn hoạt động và trả claim về REQ-GI trong cùng luồng nghiệp vụ.
+- Hủy GI đang `PENDING` tham chiếu REQ-GI chỉ hủy fulfillment claim/issue-link của GI và
+  trả lượng đó về request. Picking sinh từ REQ-GI cùng tồn staging phải được giữ nguyên để
+  GI khác có thể claim phần picked-not-issued.
+- Hủy GI trực tiếp `LOCAL_WMS` mới hủy Picking do chính GI sở hữu. Với
+  `MOVE_TO_STAGING` hệ thống chuyển hàng từ staging về đúng nguồn; với `CONFIRM_ONLY`
+  không có chuyển động tồn vị trí để đảo.
 - Không reject/close trực tiếp task PICKING đã có `executedQuantity > 0`; phải hủy từ GI
   để không để hàng treo ở staging.
 - Task PICKING đã hủy nhưng GI được khôi phục để xử lý lại sẽ sinh mã retry
@@ -537,8 +542,8 @@ Quy tắc chi tiết:
 
 | Thao tác | `item_warehouse` | `item_location` |
 |---|---|---|
-| GR ghi sổ | Tăng tồn chính thức | Chỉ tăng tại vị trí nhận nếu GR có vị trí |
-| PUT_AWAY | Không đổi | Chuyển/phân bổ giữa vị trí nhận và vị trí cất |
+| GR ghi sổ | Tăng tồn chính thức | Không đổi; location trên GR chỉ là tham chiếu |
+| PUT_AWAY | Không đổi | Tạo/cộng tồn tại vị trí đích và ghi history `INCREASE`; không trừ nguồn GR |
 | PICKING | Không đổi | Xác nhận hoặc chuyển từ kệ sang staging |
 | GI ghi sổ | Giảm tồn chính thức | Dispatch lượng PICKED khỏi vị trí/staging |
 

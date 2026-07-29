@@ -19,8 +19,6 @@ Danh sách các năng lực cần tiếp tục hoàn thiện để WMS vận hà
 - Tự phân bổ vị trí sau GR theo zone, loại location, capacity, item/lot, điều kiện bảo
   quản và FIFO/FEFO. Thành công mới tự duyệt/execute PUT_AWAY và ghi
   `item_location/history`; không đủ vị trí thì giữ task `NEW` để làm tay, không rollback GR.
-- Hoàn thiện retry Put-away: task `CANCELLED/REJECTED` phải trả quantity về nguồn và
-  lần generate tiếp theo phải sinh task retry mới/idempotent, không trả task terminal cũ.
 - Outbound: wave/batch picking, packing, carton/HU, staging, loading, shipment và giao hàng thất bại.
 - Transfer: liên kho, cross-company, in-transit stock, nhận thiếu/hỏng và đối soát.
 - Inventory control: cycle count, physical count, blind count, recount, freeze location, variance approval và adjustment reason.

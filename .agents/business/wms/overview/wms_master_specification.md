@@ -277,6 +277,18 @@ Payload chuẩn:
 | `allowPartialRequestClose` | Cho phép đóng phần yêu cầu còn lại |
 | `overIssuePolicy` | Cấm xuất vượt hoặc bắt buộc variance được duyệt |
 
+Ma trận cấu hình outbound:
+
+| Request Planning | Allocation | Warehouse Logistics | Kết quả |
+|---:|---:|---:|---|
+| Tắt | Tắt | Tắt | Chỉ dùng GI `DIRECT` của Inventory Core |
+| Bật | Tắt | Bất kỳ | REQ-GR vẫn có thể dùng; REQ-GI/REQ-TRN bị chặn khi gửi duyệt |
+| Bật | Bật | Tắt | REQ-GI giữ tồn; GI claim trực tiếp reservation, không sinh/đòi Picking |
+| Bật | Bật | Bật | REQ-GI giữ tồn; Picking theo vị trí chạy trước GI |
+
+Các cờ là capability dùng chung nhiều luồng nên không áp một luật phụ thuộc toàn cục.
+Điều kiện được kiểm tra tại điểm vào của từng nghiệp vụ.
+
 `REQ-GI` và `REQ-TRN` chỉ được gửi duyệt khi `enableAllocation=true`, vì cả hai
 luồng đều phải giữ tồn nguồn trước khi thực thi. Khi bật Request Planning và
 Allocation nhưng tắt Warehouse Logistics, GI tham chiếu REQ-GI vẫn hợp lệ:
@@ -343,6 +355,11 @@ Hướng mở rộng tự phân bổ vị trí cho GR cấp kho trong tương la
 `pickingCreationMode=AUTO_CREATE` được kích hoạt sau khi duyệt `REQ-GI` và transaction
 commit thành công. Không sinh Picking khi gửi duyệt/duyệt/post GI; GI về sau chỉ tham
 chiếu và claim lượng Picking đã có từ `REQ-GI`.
+
+Khi hủy GI tham chiếu REQ-GI, chỉ hoàn claim/issue-link của GI; không hủy Picking của
+request và không put-back staging vì lượng đã lấy còn dùng được cho GI tiếp theo. Chỉ
+GI trực tiếp `LOCAL_WMS` mới sở hữu Picking riêng để hủy/put-back theo
+`pickingLocationMode`.
 
 Ba creation mode nhận `AUTO_CREATE` hoặc `MANUAL_CREATE`. API lưu nguyên profile chứ
 không phải PATCH; khi thay đổi phải gửi đủ boolean, policy, `version`, `effectiveFrom`,
