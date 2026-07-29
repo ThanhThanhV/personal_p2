@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.request.service;
+package com.xdp.inv.wms.request.service.transfer;
 
 import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
 

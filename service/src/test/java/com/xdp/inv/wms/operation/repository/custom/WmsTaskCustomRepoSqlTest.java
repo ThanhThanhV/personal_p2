@@ -1,26 +1,12 @@
-package com.xdp.inv.wms.repository.custom;
+package com.xdp.inv.wms.operation.repository.custom;
 
 import com.xdp.inv.repository.custom.AbstractSqlProvider;
-import com.xdp.inv.wms.operation.repository.custom.WmsTaskCustomRepo;
-import com.xdp.inv.wms.operation.repository.custom.WmsTaskLineCustomRepo;
-import com.xdp.inv.wms.request.repository.custom.WmsRequestHeaderCustomRepo;
-import com.xdp.inv.wms.request.repository.custom.WmsRequestLineCustomRepo;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class WmsCustomRepoSqlTest {
-
-    @Test
-    void requestHeaderSqlMustMatchAllEntityColumns() {
-        assertSql(new WmsRequestHeaderCustomRepo(), 17, 15);
-    }
-
-    @Test
-    void requestLineSqlMustMatchAllEntityColumns() {
-        assertSql(new WmsRequestLineCustomRepo(), 30, 28);
-    }
+class WmsTaskCustomRepoSqlTest {
 
     @Test
     void taskSqlMustMatchAllEntityColumns() {
