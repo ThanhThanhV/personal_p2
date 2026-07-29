@@ -17,9 +17,11 @@ import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
+import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionCodeRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
+import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -75,6 +77,7 @@ public class ItemWarehouseAllocationService {
     final WmsPickingExecutionRepo pickingExecutionRepo;
     final WmsPickingExecutionCodeRepo pickingExecutionCodeRepo;
     final WmsPickingIssueLinkRepo pickingIssueLinkRepo;
+    final WmsTaskRepo taskRepo;
 
     private boolean isZero(BigDecimal val) {
         return val == null || val.abs().compareTo(ApplicationConstants.EPSILON) < 0;
@@ -115,6 +118,8 @@ public class ItemWarehouseAllocationService {
         if (transactions == null || transactions.isEmpty()) {
             return;
         }
+
+        resolvePickingExecutionReferences(context, transactions);
 
         Set<Long> executionIds = transactions.stream()
                 .map(BaseTransactionDTO::getPickingExecutionId)
@@ -164,6 +169,77 @@ public class ItemWarehouseAllocationService {
             transaction.setLocationCode(null);
             transaction.setLocationName(null);
         });
+    }
+
+    private void resolvePickingExecutionReferences(
+            RequestContext context,
+            Collection<? extends BaseTransactionDTO> transactions
+    ) {
+        transactions.stream()
+                .filter(transaction -> transaction.getPickingExecutionId() == null)
+                .filter(transaction -> transaction.getRefId() != null)
+                .filter(transaction -> transaction.getRefHeaderCode() != null
+                        && !transaction.getRefHeaderCode().isBlank())
+                .forEach(transaction -> taskRepo.findByCompanyIdAndCode(
+                                context.getCompanyId(), transaction.getRefHeaderCode())
+                        .filter(task -> ApplicationConstants.WmsTaskType.PICKING.getCode()
+                                .equals(task.getTaskType()))
+                        .flatMap(task -> findPickingExecution(context, task, transaction))
+                        .ifPresent(execution -> {
+                            transaction.setPickingExecutionId(execution.getId());
+                            transaction.setItemId(execution.getItemId());
+                            transaction.setSiteId(execution.getSiteId());
+                            transaction.setWarehouseId(execution.getWarehouseId());
+                            transaction.setLocationId(execution.getInventoryLocationId());
+                            transaction.setLotId(execution.getLotId());
+                        }));
+    }
+
+    private Optional<WmsPickingExecution> findPickingExecution(
+            RequestContext context,
+            WmsTask task,
+            BaseTransactionDTO transaction
+    ) {
+        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
+                .streamAllByCompanyIdAndTaskIdInAndStateIn(
+                        context.getCompanyId(),
+                        Set.of(task.getId()),
+                        Set.of(
+                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
+                        ))) {
+            List<WmsPickingExecution> candidates = stream
+                    .filter(execution -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE, execution.getStatus()))
+                    .filter(execution -> Objects.equals(
+                            execution.getRequestLineId(), transaction.getRefId()))
+                    .filter(execution -> transaction.getItemId() == null
+                            || Objects.equals(execution.getItemId(), transaction.getItemId()))
+                    .filter(execution -> transaction.getSiteId() == null
+                            || Objects.equals(execution.getSiteId(), transaction.getSiteId()))
+                    .filter(execution -> transaction.getWarehouseId() == null
+                            || Objects.equals(execution.getWarehouseId(), transaction.getWarehouseId()))
+                    .filter(execution -> transaction.getLotId() == null
+                            || Objects.equals(execution.getLotId(), transaction.getLotId()))
+                    .filter(execution -> transaction.getUnit() == null
+                            || transaction.getUnit().equalsIgnoreCase(execution.getUnit()))
+                    .toList();
+            if (candidates.size() == 1) {
+                return Optional.of(candidates.getFirst());
+            }
+
+            List<WmsPickingExecution> locationMatches = candidates.stream()
+                    .filter(execution -> Objects.equals(
+                            transaction.getLocationId(), execution.getSourceLocationId())
+                            || Objects.equals(
+                            transaction.getLocationId(), execution.getTargetLocationId())
+                            || Objects.equals(
+                            transaction.getLocationId(), execution.getInventoryLocationId()))
+                    .toList();
+            return locationMatches.size() == 1
+                    ? Optional.of(locationMatches.getFirst())
+                    : Optional.empty();
+        }
     }
 
     /** Chuẩn hóa cả phiếu GI nháp cũ trước khi validate/gửi duyệt. */
@@ -275,14 +351,7 @@ public class ItemWarehouseAllocationService {
     ) {
         boolean validRequest = requestHeader != null
                 && ApplicationConstants.WmsRequestType.REQ_GI.getCode()
-                .equalsIgnoreCase(requestHeader.getType())
-                && Objects.equals(requestHeader.getStatus(), ApplicationConstants.STATUS_APPROVED)
-                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
-                .equals(requestHeader.getState())
-                && Objects.equals(
-                transaction.getRefHeaderCode(),
-                requestHeader.getCode()
-        );
+                .equalsIgnoreCase(requestHeader.getType());
         if (!validRequest) {
             throw new BusinessException(ValidationCode.wms_fulfillment_validate_invalid_state);
         }
