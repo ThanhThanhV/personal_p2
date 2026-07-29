@@ -44,6 +44,53 @@ public interface WmsTaskRepo extends BaseRepo<WmsTask, Long> {
 
     Stream<WmsTask> streamAllByCompanyIdAndIdIn(Long companyId, Collection<Long> ids);
 
+    @Query("""
+            SELECT task
+            FROM WmsTask task
+            WHERE task.companyId = :companyId
+              AND task.taskType = :taskType
+              AND task.status NOT IN :excludedStatuses
+              AND task.state <> :cancelledState
+              AND (
+                  :keyword = '#'
+                  OR LOWER(task.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  OR EXISTS (
+                      SELECT execution.id
+                      FROM WmsPickingExecution execution, WmsRequestHeader request
+                      WHERE execution.companyId = :companyId
+                        AND execution.taskId = task.id
+                        AND request.companyId = :companyId
+                        AND request.id = execution.requestHeaderId
+                        AND LOWER(request.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  )
+              )
+              AND EXISTS (
+                  SELECT execution.id
+                  FROM WmsPickingExecution execution
+                  WHERE execution.companyId = :companyId
+                    AND execution.taskId = task.id
+                    AND execution.status = 1
+                    AND execution.state IN :executionStates
+                    AND execution.quantity > COALESCE((
+                        SELECT SUM(link.quantity)
+                        FROM WmsPickingIssueLink link
+                        WHERE link.companyId = :companyId
+                          AND link.pickingExecutionId = execution.id
+                          AND link.status = 1
+                    ), 0)
+              )
+            ORDER BY task.createDate DESC
+            """)
+    Page<WmsTask> searchAvailableOutboundPickingTasks(
+            @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("taskType") String taskType,
+            @Param("excludedStatuses") Collection<Integer> excludedStatuses,
+            @Param("cancelledState") String cancelledState,
+            @Param("executionStates") Collection<String> executionStates,
+            Pageable pageable
+    );
+
     @Query(value = """
             SELECT
                 t.id AS id,

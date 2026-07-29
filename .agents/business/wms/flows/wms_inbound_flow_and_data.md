@@ -207,7 +207,7 @@ Khi approve thành công:
 | `lot_master` | Tạo/cập nhật lot và quantity |
 | `lot_transaction` | Ghi giao dịch lot của GR |
 | `lot_history` | Ghi lịch sử tăng |
-| `item_location` | Ghi/đặt tồn tại vị trí receiving theo cấu hình Layer 2 |
+| `item_location` | Chưa thay đổi; chỉ PUT_AWAY hoàn tất mới sinh tồn vật lý theo vị trí |
 
 Ảnh chụp số lượng:
 
@@ -216,9 +216,9 @@ REQ-GR requested = 100
 REQ-GR executed  = 60
 REQ-GR remaining = 40
 
-WH-RAW onHand    = +60
-WH-RAW available = +60
-RECEIVING-01     = 60
+WH-RAW onHand       = +60
+WH-RAW available    = +60
+item_location delta = 0
 ```
 
 REQ-GR vẫn `IN_PROGRESS`. API available inbound trả remaining 40.
@@ -263,7 +263,6 @@ POST /wms/task
       "itemCode": "ITEM-001",
       "warehouseCode": "WH-RAW",
       "lotCode": "LOT-20260725-01",
-      "fromLocationCode": "RECEIVING-01",
       "toLocationCode": "A-01-02-03",
       "quantity": 40,
       "unit": "EA",
@@ -275,6 +274,10 @@ POST /wms/task
   ]
 }
 ```
+
+FE không cần và không nên quyết định `fromLocationId/fromLocationCode`. Backend luôn
+đọc transaction GR qua `refId=8101`, lấy `InvTransaction.locationId` để lưu
+`from_location_id`; giá trị này có thể null nếu GR chỉ tham chiếu cấp kho.
 
 Dữ liệu tạo:
 
@@ -321,7 +324,6 @@ bước tạo workflow và chuyển task từ `NEW/NEW` sang `PENDING/IN_PROGRES
 [
   {
     "taskLineId": 9101,
-    "actualLocationCode": "RECEIVING-01",
     "actualLotCode": "LOT-20260725-01",
     "toLocationCode": "A-01-02-03",
     "actualQuantity": 40,
@@ -332,21 +334,25 @@ bước tạo workflow và chuyển task từ `NEW/NEW` sang `PENDING/IN_PROGRES
 
 Dữ liệu sau execute:
 
+- không kiểm tra hoặc trừ tồn vật lý tại `from_location_id`;
+- tạo/cộng dồn `item_location` tại `to_location_id`;
+- ghi một `item_location_history` có command `INCREASE` cho mỗi dòng thực hiện.
+
 | Bảng/vùng dữ liệu | Thay đổi |
 |---|---|
 | `wms_task_line` | `executed_quantity: 0 → 40`, state COMPLETED |
 | `wms_task` | state COMPLETED |
-| `item_location` receiving | `60 → 20` |
+| `item_location` tại location GR | Không đổi; location GR chỉ là tham chiếu |
 | `item_location` storage | `0 → 40` |
-| `item_location_history` | Một vế giảm nguồn, một vế tăng đích |
+| `item_location_history` | Một dòng `INCREASE` tại đích |
 | Tổng `item_warehouse` | Không đổi, vẫn 60 |
 
 Tạo task thứ hai và cất nốt 20 cho kết quả:
 
 ```text
-RECEIVING-01 = 0
-A-01-02-03   = 60
-WH-RAW total = 60
+GR reference location = RECEIVING-01 (không phải tồn nguồn)
+A-01-02-03          = 60
+WH-RAW total        = 60
 ```
 
 ## 9. Quan hệ ID xuyên suốt
@@ -375,36 +381,18 @@ Không nối dữ liệu bằng mô tả hoặc mã item khi đã có ID tham ch
 
 Khi duyệt phiếu hủy GR và Layer 2 đang bật:
 
-- nếu PUT_AWAY chưa execute, backend đóng toàn bộ task tham chiếu GR và giảm tồn tại vị trí nhận;
+- nếu PUT_AWAY chưa execute, backend đóng toàn bộ task tham chiếu GR; không đảo `item_location` vì GR chưa tạo tồn vị trí;
 - nếu bất kỳ PUT_AWAY nào đã execute một phần hoặc toàn bộ, backend chặn hủy GR để tránh đảo tồn sai vị trí;
 - phiếu hủy bị REJECTED/CANCELLED không làm GR biến mất khỏi danh sách tham chiếu cất hàng.
 
-## 11. Luồng dự kiến khi khách hàng yêu cầu GR không chọn vị trí
+## 11. GR không chọn vị trí và hướng mở rộng Put-away Strategy
 
-Phần này là backlog, chưa được code trong phiên bản hiện tại.
+Luồng hiện tại không yêu cầu vị trí nhận mặc định: GR không location vẫn được duyệt và
+`AUTO_CREATE` vẫn sinh task `NEW`; người dùng chọn `toLocation` rồi hoàn tất cất hàng.
 
-```mermaid
-flowchart LR
-    GR["Duyệt GR không truyền vị trí"]
-    CFG{"Kho có vị trí nhận mặc định?"}
-    ERR["Từ chối duyệt và yêu cầu cấu hình"]
-    REC["Gán RECEIVING mặc định<br/>Ghi tăng item_location"]
-    TASK["Tạo PUT_AWAY<br/>from=RECEIVING, to=null"]
-    MODE{"Chế độ phân bổ đích"}
-    UI["Người dùng chọn vị trí đích"]
-    RULE["Put-away Strategy đề xuất vị trí"]
-    EXE["Xác nhận vật lý và execute"]
-
-    GR --> CFG
-    CFG -- Không --> ERR
-    CFG -- Có --> REC
-    REC --> TASK
-    TASK --> MODE
-    MODE -- Thủ công --> UI
-    MODE -- Tự động --> RULE
-    UI --> EXE
-    RULE --> EXE
-```
+Backlog còn lại chỉ là chiến lược đề xuất vị trí đích tự động theo zone, loại hàng, sức
+chứa, vị trí đang chứa cùng item/lô và FIFO/FEFO. Chiến lược này không được làm GR tạo
+`item_location` sớm và không biến location tham chiếu thành nguồn vật lý để trừ.
 
 Nguyên tắc bắt buộc:
 

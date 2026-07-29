@@ -49,11 +49,6 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                                       WmsTaskExecutionDTO execution, Map<String, WarehouseLocation> locMap) {
         log.info("Validating Put Away custom rules for task detail line: {}", detail.getId());
 
-        if (detail.getFromLocationId() == null) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id,
-                    detail.getId());
-        }
         WarehouseLocation actualTarget = execution.getActualLocationCode() != null
                 ? locMap.get(execution.getActualLocationCode()) : null;
         if (detail.getToLocationId() == null && actualTarget == null) {

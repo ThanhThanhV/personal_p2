@@ -1,6 +1,7 @@
 # Luồng thực thi WMS Outbound chuẩn
 
-> Luồng chuẩn từ 2026-07-27: `REQ-GI → giữ tồn chính thức → PICKING → GI → ghi sổ`.
+> Luồng đầy đủ từ 2026-07-27: `REQ-GI → giữ tồn chính thức → PICKING → GI → ghi sổ`.
+> Nếu tắt Warehouse Logistics: `REQ-GI → giữ tồn chính thức → GI → ghi sổ`.
 
 ## 1. Hai lớp tồn
 
@@ -23,11 +24,22 @@ GI ghi sổ:           bucket chính thức A
 ```
 
 Put-away không chuyển `item_warehouse` từ A sang B/C/D; nó chỉ thay đổi `item_location`.
-Vì vậy khi REQ-GI mang một vị trí vật lý nhưng tồn chính thức
-chỉ có bucket cấp kho, reservation phải giữ bucket cấp kho. Picking sau đó
-mới phân bổ A/B/C từ `item_location`.
+REQ-GI vì vậy chỉ được mang vị trí tồn chính thức: tồn cấp kho để `locationId=null`,
+tồn cấp vị trí truyền đúng location của bucket `item_warehouse`. Không truyền vị trí
+cất B/C/D vào REQ-GI và backend không fallback giữa cấp vị trí với cấp kho. Picking
+sau đó mới phân bổ hoặc quét B/C/D từ `item_location`.
+
+```text
+REQ-GI giữ ở đâu  -> item_warehouse
+PICKING lấy ở đâu -> item_location
+GI trừ ở đâu      -> item_warehouse đã được REQ-GI giữ
+```
 
 ## 2. Trình tự chuẩn
+
+Điều kiện bắt buộc: `enableAllocation=true`. Hệ thống từ chối gửi duyệt
+`REQ-GI`/`REQ-TRN` nếu không bật lớp này, tránh tạo yêu cầu outbound không có
+reservation tương ứng.
 
 ```mermaid
 sequenceDiagram
@@ -109,6 +121,11 @@ API `available-picking/{requestId}/lines` còn trả `locationOptions` từ
 `suggestedQuantity`. Dòng REQ-GI có thể mang location tồn chính thức A
 nhưng các lựa chọn vật lý lại là B/C/D.
 
+Row tham chiếu trả riêng `fromLocationId/code/name` và `toLocationId/code/name`.
+Vị trí đích không bị thay đổi khi người dùng chọn một nguồn khác trong
+`locationOptions`; task Picking giữ đồng thời nguồn vật lý đã chọn và đích staging
+của row. `physicalAvailable` không bị giảm chỉ vì API vừa tạo một phương án gợi ý.
+
 GI cuối luồng:
 
 ```http
@@ -119,7 +136,7 @@ PUT  /inv-header/start-request/{giId}
 POST /inv-header/finish-request?status=1
 ```
 
-GI line tham chiếu dòng REQ-GI, phải dùng `inventoryLocationCode` chính thức và tách dòng theo `lotCode` của Picking; không dùng `fromLocationCode` vật lý làm location của GI.
+GI line tham chiếu dòng REQ-GI, phải dùng `inventoryLocationCode` chính thức và tách dòng theo `lotCode` của Picking; không dùng `fromLocationCode` vật lý làm location của GI. API `available-outbound` trả thêm `inventoryLevel` và `inventoryLocationRequired`: cấp kho thì FE để trống location, cấp vị trí thì map `inventoryLocationId/code`. Backend luôn chuẩn hóa lại bucket này theo REQ-GI khi lưu và khi gửi duyệt.
 
 API nguồn trả đồng thời ID/code bằng query join master-data. Quy tắc số lượng:
 
@@ -161,7 +178,10 @@ Không dùng `PESSIMISTIC_WRITE`.
 ## 6. GI không có REQ-GI
 
 - GI trực tiếp `LOCAL_WMS` giữ nhánh tương thích `GI → PICKING → post`, vì không có yêu cầu đứng trước.
-- GI từ REQ-GI bắt buộc dùng `REQ-GI → PICKING → GI`.
+- GI từ REQ-GI dùng `REQ-GI → PICKING → GI` khi bật Warehouse Logistics.
+- Khi tắt Warehouse Logistics, GI claim trực tiếp phần `remaining_quantity` của
+  allocation REQ-GI; vẫn tạo allocation GI con và `wms_request_fulfillment`,
+  nhưng không tạo `wms_picking_execution`/`wms_picking_issue_link`.
 - `/wms/task/generate-picking/{giCode}` và `/wms/task/available-picking/**` đã được rào code (commented out / không còn trong controller).
 - PO/SO/POS mặc định `DIRECT` để không phá luồng tích hợp cũ.
 - Nguồn ngoài muốn kho nội bộ thực thi truyền `data.wmsExecutionMode=LOCAL_WMS`.

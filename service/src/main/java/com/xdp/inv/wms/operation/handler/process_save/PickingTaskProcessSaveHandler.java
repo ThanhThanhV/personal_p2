@@ -753,7 +753,9 @@ public class PickingTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                 boolean validTarget = target != null
                         && Objects.equals(target.getWarehouseId(), line.getWarehouseId())
                         && Boolean.TRUE.equals(target.getIsLeaf())
-                        && !Objects.equals(target.getId(), location.getId());
+                        && !Objects.equals(target.getId(), location.getId())
+                        && (line.getToLocationId() == null
+                            || Objects.equals(line.getToLocationId(), target.getId()));
 
                 if (!validTarget) {
                     throw new BusinessException(

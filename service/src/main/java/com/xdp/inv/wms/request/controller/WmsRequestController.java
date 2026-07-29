@@ -238,14 +238,20 @@ public class WmsRequestController {
     public ResponseEntity<?> getAvailablePickingLines(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @PathVariable("id") Long id
+            @PathVariable("id") Long id,
+            @Parameter(
+                    description = "true: BE bung thành từng dòng vị trí/lô để Web/Mobile thao tác; false: contract cũ, mỗi dòng REQ-GI chứa locationOptions",
+                    example = "true"
+            )
+            @RequestParam(name = "expanded", defaultValue = "true") boolean expanded
     ) {
         try {
             return ResponseUtils.handlerSuccess(
-                    wmsRequestService.getAvailablePickingRequestLines(
-                            RequestContext.of(cid, uid),
-                            id
-                    )
+                    expanded
+                            ? wmsRequestService.getAvailablePickingLocationLines(
+                            RequestContext.of(cid, uid), id)
+                            : wmsRequestService.getAvailablePickingRequestLines(
+                            RequestContext.of(cid, uid), id)
             );
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -254,8 +260,8 @@ public class WmsRequestController {
 
     @PostMapping("/available-outbound/search")
     @Operation(
-            summary = "Tìm REQ-GI đã Picking còn số lượng để lập GI",
-            description = "Chỉ trả lượng đã lấy nhưng chưa bị GI claim; availableQuantity bằng remainingToClaim."
+            summary = "Tìm phiếu Picking còn số lượng để lập phiếu xuất kho thực tế",
+            description = "Mỗi bản ghi là một Picking task; ID trả về dùng cho API available-outbound/{pickingTaskId}/lines."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchAvailableOutbound(
@@ -279,8 +285,8 @@ public class WmsRequestController {
 
     @GetMapping("/available-outbound/{id}/lines")
     @Operation(
-            summary = "Lấy dòng REQ-GI đã Picking còn số lượng để lập GI",
-            description = "Trả planned/picked/claimed/issued và remainingToClaim để FE kiểm tra trước khi tạo GI."
+            summary = "Lấy các dòng execution của phiếu Picking để lập xuất kho thực tế",
+            description = "Path ID là Picking task ID; mỗi vị trí/lô đã lấy là một dòng và vẫn chứa tham chiếu REQ-GI/allocation gốc."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAvailableOutboundLines(

@@ -4,6 +4,7 @@ import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.service.WmsTransferRequestExecutionService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -25,6 +26,7 @@ public class TransferRequestWorkflowHandler extends AbstractWmsRequestWorkflowHa
     private final WmsRequestLineRepo requestLineRepo;
 
     private final WmsTransferRequestExecutionService transferExecutionService;
+    private final WmsConfigService wmsConfigService;
 
     @Override
     public boolean supports(WmsRequestHeader header) {
@@ -40,6 +42,11 @@ public class TransferRequestWorkflowHandler extends AbstractWmsRequestWorkflowHa
 
     @Override
     public void onStartRequest(RequestContext context, WmsRequestHeader header) {
+        if (!wmsConfigService.getWmsConfig(context).isEnableAllocation()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_allocation
+            );
+        }
         List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndHeaderId(
                 context.getCompanyId(),
                 header.getId()

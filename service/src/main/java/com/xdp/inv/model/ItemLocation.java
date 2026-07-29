@@ -51,6 +51,10 @@ public class ItemLocation extends PersistableEntity<Long> {
 
     Long lotId;
 
+    /** Mã quét vật lý của lô tại vị trí; lotId vẫn là lô tồn chính thức. */
+    @Column(length = 120)
+    String locationLotCode;
+
     String locationType;
 
     String unit;

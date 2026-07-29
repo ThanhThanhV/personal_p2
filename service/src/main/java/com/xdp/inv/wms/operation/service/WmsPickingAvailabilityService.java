@@ -75,16 +75,16 @@ public class WmsPickingAvailabilityService {
             return;
         }
 
-        List<ItemLocation> physicalStocks = loadPhysicalStocks(
+        List<PhysicalStockCandidate> physicalStocks = aggregatePhysicalStocks(loadPhysicalStocks(
                 context,
                 siteIds,
                 warehouseIds,
                 itemIds
-        );
+        ));
         Map<PickingLocationKey, BigDecimal> remainingPhysical = physicalStocks.stream()
                 .collect(Collectors.toMap(
-                        this::toKey,
-                        stock -> safe(stock.getAvailable()),
+                        PhysicalStockCandidate::key,
+                        PhysicalStockCandidate::available,
                         BigDecimal::add,
                         LinkedHashMap::new
                 ));
@@ -98,6 +98,11 @@ public class WmsPickingAvailabilityService {
         );
         subtractPickedNotIssued(context, itemIds, remainingPhysical);
 
+        // Ngân sách gợi ý được tách khỏi tồn khả dụng thực tế. Việc dựng response
+        // không được làm physicalAvailable của các dòng phía sau bị giảm giả.
+        Map<PickingLocationKey, BigDecimal> remainingSuggestion =
+                new LinkedHashMap<>(remainingPhysical);
+
         Map<Long, WarehouseLocation> locationById = loadLocations(
                 context,
                 physicalStocks
@@ -110,31 +115,43 @@ public class WmsPickingAvailabilityService {
             );
             List<WmsPickingLocationOptionDTO> options = new ArrayList<>();
 
-            for (ItemLocation stock : physicalStocks) {
+            for (PhysicalStockCandidate stock : physicalStocks) {
                 if (!matches(line, stock)) {
                     continue;
                 }
 
-                PickingLocationKey key = toKey(stock);
+                PickingLocationKey key = stock.key();
                 BigDecimal physicalAvailable = remainingPhysical.getOrDefault(
                         key,
                         BigDecimal.ZERO
                 );
-                if (physicalAvailable.compareTo(ApplicationConstants.EPSILON) <= 0
-                        || remainingToPlan.compareTo(ApplicationConstants.EPSILON) <= 0) {
+                if (physicalAvailable.compareTo(ApplicationConstants.EPSILON) <= 0) {
                     continue;
                 }
 
-                BigDecimal suggested = remainingToPlan.min(physicalAvailable);
+                BigDecimal suggestionAvailable = remainingSuggestion.getOrDefault(
+                        key,
+                        BigDecimal.ZERO
+                );
+                BigDecimal suggested = remainingToPlan
+                        .min(suggestionAvailable)
+                        .max(BigDecimal.ZERO);
                 options.add(WmsPickingLocationOptionDTO.from(
-                        stock,
-                        locationById.get(stock.getLocationId()),
-                        lotById.get(stock.getLotId()),
+                        stock.key().locationId(),
+                        stock.locationType(),
+                        stock.key().lotId(),
+                        stock.locationLotCode(),
+                        stock.onHand(),
+                        locationById.get(stock.key().locationId()),
+                        lotById.get(stock.key().lotId()),
                         physicalAvailable,
                         suggested
                 ));
 
-                remainingPhysical.put(key, physicalAvailable.subtract(suggested));
+                remainingSuggestion.put(
+                        key,
+                        suggestionAvailable.subtract(suggested).max(BigDecimal.ZERO)
+                );
                 remainingToPlan = remainingToPlan.subtract(suggested);
             }
 
@@ -164,6 +181,46 @@ public class WmsPickingAvailabilityService {
                             .thenComparing(ItemLocation::getLotId))
                     .toList();
         }
+    }
+
+    private List<PhysicalStockCandidate> aggregatePhysicalStocks(
+            List<ItemLocation> physicalStocks
+    ) {
+        Map<PickingLocationKey, PhysicalStockCandidate> result = new LinkedHashMap<>();
+
+        for (ItemLocation stock : physicalStocks) {
+            PickingLocationKey key = toKey(stock);
+            PhysicalStockCandidate current = result.get(key);
+            if (current == null) {
+                result.put(key, new PhysicalStockCandidate(
+                        key,
+                        stock.getLocationType(),
+                        stock.getLocationLotCode(),
+                        safe(stock.getOnHand()),
+                        safe(stock.getAvailable())
+                ));
+                continue;
+            }
+
+            result.put(key, new PhysicalStockCandidate(
+                    key,
+                    current.locationType() != null
+                            ? current.locationType()
+                            : stock.getLocationType(),
+                    current.locationLotCode() != null
+                            ? current.locationLotCode()
+                            : stock.getLocationLotCode(),
+                    current.onHand().add(safe(stock.getOnHand())),
+                    current.available().add(safe(stock.getAvailable()))
+            ));
+        }
+
+        return result.values().stream()
+                .sorted(Comparator.comparing(
+                                (PhysicalStockCandidate stock) -> stock.key().locationId()
+                        )
+                        .thenComparing(stock -> stock.key().lotId()))
+                .toList();
     }
 
     private void subtractOpenPlans(
@@ -210,7 +267,10 @@ public class WmsPickingAvailabilityService {
                 .streamAllByCompanyIdAndItemIdInAndStateIn(
                         context.getCompanyId(),
                         itemIds,
-                        Set.of(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                        Set.of(
+                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
+                        )
                 )) {
             stream.forEach(execution -> {
                 Long physicalLocationId = ApplicationConstants.PickingLocationMode
@@ -247,10 +307,10 @@ public class WmsPickingAvailabilityService {
 
     private Map<Long, WarehouseLocation> loadLocations(
             RequestContext context,
-            List<ItemLocation> physicalStocks
+            List<PhysicalStockCandidate> physicalStocks
     ) {
         Set<Long> ids = physicalStocks.stream()
-                .map(ItemLocation::getLocationId)
+                .map(stock -> stock.key().locationId())
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) {
             return Map.of();
@@ -268,10 +328,10 @@ public class WmsPickingAvailabilityService {
 
     private Map<Long, LotMaster> loadLots(
             RequestContext context,
-            List<ItemLocation> physicalStocks
+            List<PhysicalStockCandidate> physicalStocks
     ) {
         Set<Long> ids = physicalStocks.stream()
-                .map(ItemLocation::getLotId)
+                .map(stock -> stock.key().lotId())
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) {
             return Map.of();
@@ -289,12 +349,12 @@ public class WmsPickingAvailabilityService {
         }
     }
 
-    private boolean matches(WmsRequestLineRefDTO line, ItemLocation stock) {
-        return Objects.equals(stock.getSiteId(), line.getSiteId())
-                && Objects.equals(stock.getWarehouseId(), line.getWarehouseId())
-                && Objects.equals(stock.getItemId(), line.getItemId())
+    private boolean matches(WmsRequestLineRefDTO line, PhysicalStockCandidate stock) {
+        return Objects.equals(stock.key().siteId(), line.getSiteId())
+                && Objects.equals(stock.key().warehouseId(), line.getWarehouseId())
+                && Objects.equals(stock.key().itemId(), line.getItemId())
                 && (line.getLotId() == null
-                || Objects.equals(stock.getLotId(), line.getLotId()));
+                || Objects.equals(stock.key().lotId(), line.getLotId()));
     }
 
     private PickingLocationKey toKey(ItemLocation stock) {
@@ -317,6 +377,15 @@ public class WmsPickingAvailabilityService {
             Long locationId,
             Long itemId,
             Long lotId
+    ) {
+    }
+
+    private record PhysicalStockCandidate(
+            PickingLocationKey key,
+            String locationType,
+            String locationLotCode,
+            BigDecimal onHand,
+            BigDecimal available
     ) {
     }
 }

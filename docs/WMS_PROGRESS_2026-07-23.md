@@ -1,5 +1,7 @@
 # WMS – Tổng hợp công việc ngày 23/07/2026
 
+> Tài liệu này là snapshot lịch sử. Trạng thái luồng tồn kho, picking và outbound sau đợt rà soát mới nhất được mô tả tại [WMS_INVENTORY_FLOW_2026-07-28.md](WMS_INVENTORY_FLOW_2026-07-28.md).
+
 ## 1. Phần đã triển khai
 
 ### WMS Request

@@ -30,17 +30,21 @@ Mỗi case nên dùng mã chứng từ và `idempotencyKey` riêng.
 | IN-01E | DELETE REQ-GR PENDING/APPROVED | Bị từ chối |
 | IN-02 | Search nguồn khi REQ-GR chưa duyệt | Không xuất hiện |
 | IN-03 | Duyệt và search | Header/dòng xuất hiện, available=100 |
-| IN-04 | GR nhận 60 | Tồn +60; executed=60; remaining=40 |
+| IN-04 | GR nhận 60 | Tồn cấp kho +60; `item_location/history` chưa đổi; executed=60; remaining=40 |
 | IN-05 | GR nhận tiếp 40 | REQ-GR hoàn tất; không còn trong available |
 | IN-06 | Hai GR đồng thời cùng nhận 30 khi còn 40 | Chỉ tổng tối đa 40 thành công |
 | IN-07 | Tạo PUT_AWAY 20 từ GR 60 | GR source available giảm 20 |
 | IN-08 | Hai task cùng chiếm vượt phần GR còn lại | Request sau bị từ chối |
-| IN-09 | Execute put-away 10/20 | Task `IN_PROGRESS`; tổng tồn giữ nguyên |
-| IN-10 | Execute đủ | Task `COMPLETED`; vị trí đích tăng đúng |
+| IN-09 | Execute put-away 10/20 | Task `IN_PROGRESS`; vị trí đích +10 và history `INCREASE`; không trừ vị trí nguồn |
+| IN-10 | Execute đủ | Task `COMPLETED`; vị trí đích cộng dồn đúng, tổng tồn cấp kho không tăng lần hai |
 | IN-11 | Retry cùng idempotency key | Không tăng executed/lịch sử lần hai |
-| IN-12 | Quét sai lot hoặc vị trí nguồn | Từ chối, không đổi dữ liệu |
+| IN-12 | Task sai item/site/warehouse/lot/location tham chiếu so với GR | Từ chối, không đổi dữ liệu |
 | IN-13 | DELETE PUT_AWAY NEW | Task và lines bị xóa |
 | IN-14 | DELETE PUT_AWAY PENDING/đã execute | Bị từ chối |
+| IN-14A | DELETE PUT_AWAY NEW đang giữ một phần GR | Phần quantity được trả lại; GR/dòng GR xuất hiện lại trong `available-put-away` |
+| IN-14B | CANCEL/REJECT PUT_AWAY chưa execute | Task terminal bị loại khỏi allocated; phần chưa cất kéo lại được |
+| IN-14C | PUT_AWAY COMPLETED | Quantity tiếp tục được tính đã dùng; không xuất hiện lại trong nguồn |
+| IN-14D | Sinh lại PUT_AWAY sau task cũ CANCELLED/REJECTED | Tạo task retry mới, không trả task terminal cũ và không giữ quantity trùng |
 
 Đối soát IN-04:
 
@@ -54,10 +58,33 @@ inventory on-hand delta = +60
 Đối soát IN-09:
 
 ```text
-RECEIVING delta = -10
+RECEIVING delta = 0
 STORAGE delta = +10
-TOTAL delta = 0
+item_warehouse delta = 0
 ```
+
+PUT_AWAY là bước sinh tồn vật lý từ tồn cấp kho nên không coi location trên GR là
+tồn nguồn để trừ.
+
+Các case bổ sung cho nguồn GR và creation mode:
+
+| ID | Kịch bản | Kỳ vọng |
+|---|---|---|
+| IN-15 | Lưu PUT_AWAY khi FE không truyền from location | Backend tự lấy location từ transaction GR; cho phép null nếu GR không có location |
+| IN-16 | FE truyền from location khác GR | Backend bỏ giá trị FE và lưu lại location theo transaction GR |
+| IN-17 | `AUTO_CREATE`, mọi dòng GR có location | Sau commit duyệt GR, task tự sinh, dùng location GR làm đích và tự hoàn tất |
+| IN-18 | `AUTO_CREATE`, có dòng GR không location | Task vẫn sinh `NEW`, không tự execute; người dùng chọn đích sau |
+| IN-19 | `MANUAL_CREATE` | Duyệt GR không sinh task và không đổi `item_location`; người dùng tự tạo PUT_AWAY |
+
+Backlog test khi triển khai Put-away Strategy:
+
+| ID | Kịch bản | Kỳ vọng |
+|---|---|---|
+| IN-F01 | `AUTO_CREATE + AUTO_ALLOCATE`, strategy tìm đủ vị trí | Task tự sinh/tự hoàn tất; chỉ đích tăng và history `INCREASE` đúng một lần |
+| IN-F02 | Strategy phải tách một dòng GR sang nhiều vị trí | Tổng phân bổ bằng lượng GR; mỗi đích đúng capacity; không vượt lượng nguồn |
+| IN-F03 | Không tìm đủ vị trí/capacity | GR vẫn approved; task `NEW`, không ghi `item_location/history` dở dang |
+| IN-F04 | Retry callback sau khi đã tự phân bổ | Không tạo task trùng, không cộng tồn/history lần hai |
+| IN-F05 | Đổi strategy config sau khi GR bắt đầu luồng | Dùng snapshot version/effective date của chứng từ, không đổi kết quả giữa chừng |
 
 ## 3. Outbound Phase 1–2
 
@@ -68,7 +95,12 @@ TOTAL delta = 0
 | OUT-01B | DELETE REQ-GI NEW | Header/lines bị xóa |
 | OUT-01C | DELETE REQ-GI sau gửi duyệt | Bị từ chối, allocation không bị xóa nhầm |
 | OUT-02 | Gửi duyệt khi available=100 | allocatedGi +50; available còn 50; on-hand=100 |
+| OUT-02A | Tồn chính thức cấp kho, REQ-GI để location trống | Giữ đúng bucket `item_warehouse.location_id=null` |
+| OUT-02B | Tồn chính thức cấp kho nhưng REQ-GI truyền vị trí cất A | Từ chối; không fallback từ A về bucket cấp kho |
+| OUT-02C | Tồn chính thức tại Z, hàng vật lý cất A/B/C | REQ-GI giữ Z; Picking lấy A/B/C; GI vẫn trừ Z |
 | OUT-03 | Approve/callback sau khi đã giữ | Không giữ thêm lần hai |
+| OUT-03A | Approve REQ-GI với `pickingCreationMode=AUTO_CREATE` | Sau commit tự sinh Picking từ request/allocation; không cần GI tồn tại |
+| OUT-03B | Approve REQ-GI với `pickingCreationMode=MANUAL_CREATE` | Không tự sinh; người dùng gọi endpoint generate theo request |
 | OUT-04 | Gửi duyệt yêu cầu vượt available | Rollback toàn bộ |
 | OUT-05 | Search available outbound | Trả requested/reserved/remaining đúng |
 | OUT-06 | Sinh Picking 30 từ REQ-GI và execute đủ | Picking ledger=30; chưa giảm tồn chính thức |
@@ -89,12 +121,16 @@ TOTAL delta = 0
 | OUT-21 | Hai request sinh Picking đồng thời trên cùng pool | Redis lock tuần tự hóa; tổng planned không vượt reservation |
 | OUT-22 | Picking 50, GI PENDING claim 40 | Không trừ kép; unclaimed plan=10 và remainingToPlan=50 nếu request ban đầu 100 |
 | OUT-23 | Gọi legacy `generate-picking/{giCode}` với GI nguồn WMS_REQUEST | Bị từ chối; không sinh task ngược luồng |
+| OUT-23A | Gửi duyệt/duyệt/post GI khi cấu hình AUTO_CREATE | Không sinh Picking mới; chỉ claim/issue Picking có sẵn từ REQ-GI |
 | OUT-24 | API line tham chiếu | Trả đủ item/site/warehouse/location/lot theo cặp ID/code từ query join |
 | OUT-25 | Sinh Picking không body với vật lý A/B/C | Backend tự tách ba task line, tổng không vượt reservation |
 | OUT-26 | Sinh Picking body chọn A=40, B=35, C=25 cho cùng requestLineId | Một task, ba task line đúng vị trí/lô/số lượng |
 | OUT-27 | FE chọn vị trí/lô không thuộc pool của dòng | Từ chối, không lưu task/fulfillment dở dang |
 | OUT-28 | FE chọn vượt physicalAvailable hoặc reservation còn lại | Từ chối trong lock, không kéo vượt |
 | OUT-29 | Mobile quét vị trí/lô khác task line đã chọn | Từ chối execution, không thay đổi item_location |
+| OUT-30 | Hủy GI PENDING tham chiếu REQ-GI | Hoàn claim/issue-link đúng một lần; giữ Picking request và staging để GI khác dùng tiếp |
+| OUT-31 | Request Planning + Allocation bật, Logistics tắt | REQ-GI giữ tồn; GI claim trực tiếp allocation cha và không yêu cầu Picking |
+| OUT-32 | Gửi duyệt REQ-GI khi Allocation tắt | Bị từ chối trước khi reserve; không tạo dữ liệu dở dang |
 
 Sau OUT-07:
 
@@ -126,9 +162,11 @@ available = 50
 | PICK-13 | DELETE PICKING NEW chưa execute | Task/lines bị xóa |
 | PICK-14 | DELETE PICKING đã đi workflow/execute | Bị từ chối |
 | PICK-15 | Reject/close task đã execute một phần | Bị chặn; phải hủy từ GI để chạy put-back |
-| PICK-16 | Hủy GI sau MOVE_TO_STAGING | Staging giảm, vị trí nguồn tăng lại, task/fulfillment bị hủy |
+| PICK-16 | Hủy GI trực tiếp sau MOVE_TO_STAGING | Staging giảm, vị trí nguồn tăng lại, task/fulfillment do GI sở hữu bị hủy |
 | PICK-17 | Tạo lại picking sau task cũ đã hủy | Sinh task retry `...-R...`; gate GI nhận đúng task mới |
 | PICK-18 | Một task line quét nhiều cặp vị trí/lot trong cùng payload | Khóa và xử lý đủ từng execution, không mất cặp do map trùng lineId |
+| PICK-19 | Hủy GI trực tiếp ở chế độ CONFIRM_ONLY | Hủy task/execution liên quan nhưng không ghi chuyển động put-back vị trí |
+| PICK-20 | Hủy GI từ REQ-GI sau MOVE_TO_STAGING | Không hủy task request, không put-back; chỉ hoàn claim để GI khác dùng lượng đã picking |
 
 ## 5. Outbound Phase 4
 
@@ -217,3 +255,8 @@ Kỳ vọng chung:
 7. Kiểm tra log không có lỗi migration/Redis/constraint.
 8. Chạy một GI tích hợp DIRECT và một GI tích hợp LOCAL_WMS để xác nhận policy không làm đổi luồng ngoài ý muốn.
 9. Hủy GI pending đã chuyển staging và đối soát put-back cùng allocation/fulfillment.
+
+### Bổ sung theo cấu hình mới
+
+- OUT-20: REQ-GI giữ 100, tắt Warehouse Logistics, GI claim 40; không sinh Picking, allocation cha còn 60.
+- OUT-21: Tắt Allocation rồi gửi duyệt REQ-GI/REQ-TRN; bị từ chối trước khi reserve.

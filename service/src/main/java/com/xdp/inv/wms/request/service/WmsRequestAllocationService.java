@@ -65,7 +65,7 @@ public class WmsRequestAllocationService {
 
         List<ItemWarehouse> stocks;
         try (Stream<ItemWarehouse> stream = itemWarehouseRepo
-                .streamForOutboundReservationCandidates(
+                .streamForOutboundReservation(
                         context.getCompanyId(),
                         header.getId()
                 )) {
@@ -171,7 +171,7 @@ public class WmsRequestAllocationService {
 
         List<ItemWarehouse> stocks;
         try (Stream<ItemWarehouse> stream = itemWarehouseRepo
-                .streamForOutboundReservationCandidates(
+                .streamForOutboundReservation(
                         context.getCompanyId(),
                         header.getId()
                 )) {
@@ -576,28 +576,20 @@ public class WmsRequestAllocationService {
     }
 
     /**
-     * Chọn bucket tồn chính thức cho REQ-GI.
+     * Chọn đúng bucket tồn chính thức cho REQ-GI.
      *
-     * <p>{@code WmsRequestLine.locationId} có thể là vị trí vật lý do FE chọn
-     * từ kế hoạch cất hàng, trong khi tồn chính thức vẫn nằm ở bucket cấp kho
-     * ({@code ItemWarehouse.locationId = null}). Luôn ưu tiên bucket khớp chính xác;
-     * chỉ fallback về cấp kho khi hoàn toàn không có bucket tồn chính thức
-     * tại vị trí request. Như vậy không trộn tồn cấp vị trí với tồn cấp kho.</p>
+     * <p>{@code WmsRequestLine.locationId} luôn mang nghĩa vị trí của
+     * {@code item_warehouse}, không phải vị trí vật lý trong {@code item_location}.
+     * Vì vậy yêu cầu cấp kho phải để locationId = null; yêu cầu cấp vị trí phải
+     * truyền đúng locationId của bucket tồn. Không fallback giữa hai cấp vì cùng
+     * một payload không được phép đổi nghĩa theo dữ liệu tồn tại tại thời điểm duyệt.</p>
      */
     private List<ItemWarehouse> reservationCandidates(
             WmsRequestLine line,
             Map<StockDimension, List<ItemWarehouse>> stocksByDimension
     ) {
-        List<ItemWarehouse> exact = stocksByDimension.getOrDefault(
-                StockDimension.of(line),
-                List.of()
-        );
-        if (!exact.isEmpty() || line.getLocationId() == null) {
-            return exact;
-        }
-
         return stocksByDimension.getOrDefault(
-                StockDimension.warehouseLevelOf(line),
+                StockDimension.of(line),
                 List.of()
         );
     }
@@ -609,10 +601,6 @@ public class WmsRequestAllocationService {
 
         private static StockDimension of(WmsRequestLine line) {
             return new StockDimension(line.getItemId(), line.getSiteId(), line.getWarehouseId(), line.getLocationId());
-        }
-
-        private static StockDimension warehouseLevelOf(WmsRequestLine line) {
-            return new StockDimension(line.getItemId(), line.getSiteId(), line.getWarehouseId(), null);
         }
     }
 }

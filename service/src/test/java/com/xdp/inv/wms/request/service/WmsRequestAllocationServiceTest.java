@@ -63,8 +63,8 @@ class WmsRequestAllocationServiceTest {
     }
 
     @Test
-    void reservesWarehouseLevelStockWhenRequestPhysicalLocationHasNoInventoryBucket() {
-        WmsRequestLine line = requestLine(500L, new BigDecimal("60"));
+    void reservesWarehouseLevelStockWhenRequestHasNoOfficialLocation() {
+        WmsRequestLine line = requestLine(500L, null, new BigDecimal("60"));
         ItemWarehouse warehouseStock = stock(600L, null, new BigDecimal("100"));
 
         mockReservationData(line, Stream.of(warehouseStock));
@@ -87,8 +87,39 @@ class WmsRequestAllocationServiceTest {
     }
 
     @Test
+    void rejectsPhysicalLocationWhenOnlyWarehouseLevelInventoryExists() {
+        WmsRequestLine line = requestLine(500L, 900L, new BigDecimal("60"));
+        ItemWarehouse warehouseStock = stock(600L, null, new BigDecimal("100"));
+
+        mockReservationData(line, Stream.of(warehouseStock));
+
+        assertThrows(BusinessException.class, () -> service.reserve(context, header));
+    }
+
+    @Test
+    void reservesExactOfficialLocationWithoutUsingPhysicalPutAwayLocation() {
+        WmsRequestLine line = requestLine(500L, 900L, new BigDecimal("60"));
+        ItemWarehouse officialStock = stock(601L, 900L, new BigDecimal("100"));
+
+        mockReservationData(line, Stream.of(officialStock));
+
+        service.reserve(context, header);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Iterable<ItemWarehouseAllocation>> allocationCaptor =
+                ArgumentCaptor.forClass(Iterable.class);
+        verify(allocationRepo).saveAll(allocationCaptor.capture());
+
+        ItemWarehouseAllocation allocation = allocationCaptor.getValue()
+                .iterator()
+                .next();
+        assertEquals(officialStock.getId(), allocation.getItemWarehouseId());
+        assertEquals(900L, allocation.getLocationId());
+    }
+
+    @Test
     void doesNotMixWarehouseLevelStockWhenExactInventoryBucketExists() {
-        WmsRequestLine line = requestLine(500L, new BigDecimal("60"));
+        WmsRequestLine line = requestLine(500L, 900L, new BigDecimal("60"));
         ItemWarehouse exactStock = stock(601L, 900L, new BigDecimal("20"));
         ItemWarehouse warehouseStock = stock(600L, null, new BigDecimal("100"));
 
@@ -106,11 +137,15 @@ class WmsRequestAllocationServiceTest {
                 100L,
                 ApplicationConstants.STATUS_ACTIVE
         )).thenReturn(Stream.empty());
-        when(itemWarehouseRepo.streamForOutboundReservationCandidates(1L, 100L))
+        when(itemWarehouseRepo.streamForOutboundReservation(1L, 100L))
                 .thenReturn(stocks);
     }
 
-    private WmsRequestLine requestLine(Long id, BigDecimal quantity) {
+    private WmsRequestLine requestLine(
+            Long id,
+            Long officialLocationId,
+            BigDecimal quantity
+    ) {
         return WmsRequestLine.builder()
                 .id(id)
                 .companyId(1L)
@@ -118,7 +153,7 @@ class WmsRequestAllocationServiceTest {
                 .itemId(10L)
                 .siteId(20L)
                 .warehouseId(30L)
-                .locationId(900L)
+                .locationId(officialLocationId)
                 .reqQuantity(quantity)
                 .unit("EA")
                 .build();
