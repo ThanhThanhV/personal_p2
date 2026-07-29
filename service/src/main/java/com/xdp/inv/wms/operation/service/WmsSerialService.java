@@ -1,10 +1,14 @@
 package com.xdp.inv.wms.operation.service;
 
+import com.xdp.inv.mobile.dto.filter.InvAuditMobileFilter;
+import com.xdp.inv.mobile.dto.response.InvAuditMobileResponse;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.service.support.SequenceService;
+import com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse;
+import com.xdp.inv.wms.operation.dto.WmsSerialFilter;
 import com.xdp.inv.wms.operation.model.WmsInvTransactionSerial;
 import com.xdp.inv.wms.operation.model.WmsSerial;
 import com.xdp.inv.wms.operation.model.WmsSerialInventory;
@@ -16,6 +20,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -38,8 +43,14 @@ public class WmsSerialService {
     private static final String serialPrefix = "serial_";
     private final ItemRepo itemRepo;
 
+    @Transactional(readOnly = true)
+    public Page<WmsSerialDetailResponse> search(RequestContext context, WmsSerialFilter filter, Pageable pageable) {
+        return serialRepository.search(context.getCompanyId(), filter.getKeyword(), filter.getTransactionId(), pageable);
+    }
+
     @Transactional
     public void processConfirmReceipt(RequestContext requestContext, Long headerId) {
+        log.info("process Confirm Receipt");
         List<InvTransaction> transactions = transactionRepository
                 .findByCompanyIdAndInvHeaderId(requestContext.getCompanyId(), headerId).toList();
         if (!transactions.isEmpty()) {
@@ -51,6 +62,7 @@ public class WmsSerialService {
 
     @Transactional
     public void processConfirmIssue(RequestContext requestContext, Long headerId) {
+        log.info("process Confirm Issue");
         List<InvTransaction> transactions = transactionRepository
                 .findByCompanyIdAndInvHeaderId(requestContext.getCompanyId(), headerId).toList();
         if (!transactions.isEmpty()) {
@@ -68,7 +80,7 @@ public class WmsSerialService {
         if (transaction.getItemId() == null){
             throw new BusinessException("Không tìm thấy itemId");
         }
-        Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), transaction.getId()).orElse(null);
+        Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), transaction.getItemId()).orElse(null);
         if (item == null){
             throw new BusinessException("Không tìm thấy item");
         }
@@ -95,7 +107,7 @@ public class WmsSerialService {
         if (!wmsTransactionSerials.isEmpty()){
             transactionSerialRepository.saveAll(wmsTransactionSerials);
         }
-        // save serial inventory
+        // save serial inventory`
         if (!wmsSerialInventorysInventorys.isEmpty()){
             serialInventoryRepository.saveAll(wmsSerialInventorysInventorys);
         }
@@ -143,6 +155,9 @@ public class WmsSerialService {
         WmsInvTransactionSerial transactionSerial = new WmsInvTransactionSerial();
         transactionSerial.setId(SnowflakeId.getInstance().nextId());
         transactionSerial.setTransactionId(transactionId);
+        transactionSerial.setSiteId(inventory.getSiteId());
+        transactionSerial.setWarehouseId(inventory.getWarehouseId());
+        transactionSerial.setLocationId(inventory.getLocationId());
         transactionSerial.setSerialId(inventory.getSerialId());
         transactionSerial.setQuantity(BigDecimal.ONE);
         return transactionSerial;
@@ -154,6 +169,10 @@ public class WmsSerialService {
         transactionSerial.setTransactionId(transaction.getId());
         transactionSerial.setSerialId(serial.getId());
         transactionSerial.setQuantity(BigDecimal.ONE);
+        transactionSerial.setSiteId(transaction.getSiteId());
+        transactionSerial.setWarehouseId(transaction.getWarehouseId());
+        transactionSerial.setLocationId(transaction.getLocationId());
+        transactionSerial.setCompanyId(serial.getCompanyId());
         return transactionSerial;
     }
 
