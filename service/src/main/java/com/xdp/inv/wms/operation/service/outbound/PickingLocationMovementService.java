@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.operation.service;
+package com.xdp.inv.wms.operation.service.outbound;
 
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;

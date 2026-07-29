@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.request.service;
+package com.xdp.inv.wms.request.service.inbound;
 
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;

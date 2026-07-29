@@ -1,5 +1,7 @@
 package com.xdp.inv.wms.operation.service;
 
+import com.xdp.inv.wms.operation.service.outbound.WmsPickingAvailabilityService;
+
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.WarehouseLocation;

@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.operation.service;
+package com.xdp.inv.wms.operation.service.workflow;
 
 import com.xdp.inv.wms.operation.handler.workflow.WmsTaskWorkflowHandler;
 import com.xdp.inv.wms.operation.model.WmsTask;

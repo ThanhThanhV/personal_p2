@@ -1,5 +1,7 @@
 package com.xdp.inv.wms.request.service;
 
+import com.xdp.inv.wms.request.service.allocation.WmsRequestAllocationService;
+
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;

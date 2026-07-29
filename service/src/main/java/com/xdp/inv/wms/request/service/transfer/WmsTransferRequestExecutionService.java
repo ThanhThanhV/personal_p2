@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.request.service;
+package com.xdp.inv.wms.request.service.transfer;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemWarehouse;

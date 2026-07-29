@@ -1,5 +1,8 @@
 package com.xdp.inv.wms.request.service;
 
+import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
+import com.xdp.inv.wms.request.service.workflow.WmsRequestTransitionService;
+
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;

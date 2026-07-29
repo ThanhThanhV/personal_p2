@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.operation.service;
+package com.xdp.inv.wms.operation.service.query;
 
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;

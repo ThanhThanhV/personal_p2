@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.operation.service;
+package com.xdp.inv.wms.operation.service.outbound;
 
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;

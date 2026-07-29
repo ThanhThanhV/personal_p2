@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.operation.service;
+package com.xdp.inv.wms.operation.service.outbound;
 
 import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
@@ -542,7 +542,7 @@ public class WmsRequestPickingPlanningService {
         }
     }
 
-    void resolvePickingSelectionLocation(
+    public void resolvePickingSelectionLocation(
             WmsPickingPlanLineRequest selection,
             WmsRequestLine requestLine,
             Map<String, WarehouseLocation> locationByCode

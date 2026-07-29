@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.operation.service;
+package com.xdp.inv.wms.operation.service.inbound;
 
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotMaster;
