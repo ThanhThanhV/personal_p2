@@ -9,6 +9,7 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -55,6 +56,9 @@ public class GICalculationHandler
 
     @Autowired
     private ItemWarehouseAllocationCustomRepo itemWarehouseAllocationCustomRepo;
+
+    @Autowired
+    private WmsSerialService wmsSerialService;
 
     @Override
     public String getType() {
@@ -136,6 +140,9 @@ public class GICalculationHandler
 
         // Save
         super.saveBatchAll(context, header, result, false);
+
+        // Xu ly serial
+        wmsSerialService.processConfirmIssue(context, header.getId());
 
         return validate;
     }
