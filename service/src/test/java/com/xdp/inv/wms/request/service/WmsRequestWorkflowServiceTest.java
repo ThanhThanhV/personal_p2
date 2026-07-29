@@ -1,7 +1,7 @@
 package com.xdp.inv.wms.request.service;
 
 import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
-import com.xdp.inv.wms.request.service.workflow.WmsRequestTransitionService;
+import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
 
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
@@ -29,7 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class WmsRequestTransitionServiceTest {
+class WmsRequestWorkflowServiceTest {
 
     @Mock
     private WmsRequestWorkflowHandler handler;
@@ -44,12 +44,12 @@ class WmsRequestTransitionServiceTest {
     @Mock
     private WmsAutomaticPickingService automaticPickingService;
 
-    private WmsRequestTransitionService service;
+    private WmsRequestWorkflowService service;
     private RequestContext context;
 
     @BeforeEach
     void setUp() {
-        service = new WmsRequestTransitionService(
+        service = new WmsRequestWorkflowService(
                 List.of(handler),
                 headerRepo,
                 lineRepo,

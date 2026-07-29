@@ -1,6 +1,6 @@
 # Bộ tài liệu vận hành kho WMS
 
-> Phiên bản tài liệu: 2026-07-27
+> Phiên bản tài liệu: 2026-07-29
 > Phạm vi hiện tại: nhập kho, cất hàng, yêu cầu xuất kho, giữ hàng, lấy hàng và xuất kho.  
 > Điều chuyển đang ở giai đoạn phân tích/thiết kế; kiểm kê chưa thuộc phạm vi triển khai.
 
@@ -9,6 +9,7 @@
 | Người đọc | Tài liệu nên đọc trước | Mục đích |
 |---|---|---|
 | BA, Tech Lead | [Tổng quan WMS](overview/wms_master_specification.md) | Hiểu kiến trúc, thuật ngữ, trạng thái và ranh giới nghiệp vụ |
+| Dev backend | [Kiến trúc service WMS](overview/wms_service_architecture.md) | Biết facade, command, workflow, query, execution và package nghiệp vụ cần sửa |
 | Dev Web/Mobile | [Inbound API](api/wms_inbound_api_guide.md), [Outbound API](api/wms_outbound_api_guide.md) | Tra API theo từng màn hình: list, create, update, delete, detail, workflow, tham chiếu |
 | Dev/Tester cần hiểu dữ liệu | [Luồng dữ liệu Inbound](flows/wms_inbound_flow_and_data.md), [Luồng thực thi Outbound](flows/wms_outbound_execution_model.md) | Theo một ví dụ xuyên suốt và xem bản ghi thay đổi tại từng bảng |
 | Tester | [Kịch bản kiểm thử](testing/wms_test_scenarios.md) | Kiểm tra luồng đúng, luồng lỗi, số lượng và xử lý đồng thời |
@@ -24,6 +25,7 @@ wms/
 ├── README.md
 ├── overview/
 │   └── wms_master_specification.md
+│   └── wms_service_architecture.md
 ├── api/
 │   ├── wms_api_catalog.md
 │   ├── wms_workflow_api_standard.md

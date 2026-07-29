@@ -38,15 +38,16 @@ import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
 import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
-import com.xdp.inv.wms.operation.service.inbound.WmsPutAwayLotService;
+import com.xdp.inv.wms.operation.service.command.WmsTaskCommandService;
+import com.xdp.inv.wms.operation.service.inbound.WmsPutAwayTaskService;
 import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingFulfillmentService;
-import com.xdp.inv.wms.operation.service.outbound.WmsRequestPickingPlanningService;
+import com.xdp.inv.wms.operation.service.outbound.WmsPickingTaskService;
 import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
 import com.xdp.inv.wms.operation.service.transfer.TransferLocationMovementService;
-import com.xdp.inv.wms.operation.service.transfer.WmsTransferLifecycleService;
+import com.xdp.inv.wms.operation.service.transfer.WmsTransferTaskService;
 import com.xdp.inv.wms.operation.service.transfer.WmsTransferReferenceValidator;
-import com.xdp.inv.wms.operation.service.workflow.WmsTaskTransitionService;
+import com.xdp.inv.wms.operation.service.workflow.WmsTaskWorkflowService;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
@@ -121,18 +122,19 @@ class WmsTaskServicePickingTest {
     @Mock private WarehouseLocationClient warehouseLocationClient;
     @Mock private WmsConfigService wmsConfigService;
     @Mock private WmsGiExecutionPolicyService giExecutionPolicyService;
-    @Mock private WmsTaskTransitionService transitionService;
+    @Mock private WmsTaskWorkflowService transitionService;
     @Mock private RedisLockService redisLockService;
     @Mock private TransactionTemplate transactionTemplate;
     @Mock private PickingLocationMovementService locationMovementService;
     @Mock private TransferLocationMovementService transferLocationMovementService;
     @Mock private WmsPickingFulfillmentService pickingFulfillmentService;
-    @Mock private WmsPutAwayLotService putAwayLotService;
+    @Mock private WmsPutAwayTaskService putAwayLotService;
     @Mock private WmsTaskExecutionService taskExecutionService;
+    @Mock private WmsTaskCommandService taskCommandService;
 
     private WmsTaskService service;
-    private WmsTransferLifecycleService transferLifecycleService;
-    private WmsRequestPickingPlanningService requestPickingPlanningService;
+    private WmsTransferTaskService transferLifecycleService;
+    private WmsPickingTaskService requestPickingPlanningService;
     private WmsTaskQueryService taskQueryService;
     private WmsTransferReferenceValidator transferReferenceValidator;
     private RequestContext context;
@@ -167,7 +169,7 @@ class WmsTaskServicePickingTest {
 
     @BeforeEach
     void setUp() {
-        transferLifecycleService = new WmsTransferLifecycleService(
+        transferLifecycleService = new WmsTransferTaskService(
                 invHeaderRepo,
                 lotTransactionRepo,
                 transferExecutionRepo,
@@ -176,7 +178,7 @@ class WmsTaskServicePickingTest {
                 transferLocationMovementService,
                 wmsConfigService
         );
-        requestPickingPlanningService = new WmsRequestPickingPlanningService(
+        requestPickingPlanningService = new WmsPickingTaskService(
                 taskRepo,
                 taskLineRepo,
                 pickingExecutionRepo,
@@ -250,6 +252,7 @@ class WmsTaskServicePickingTest {
                 requestPickingPlanningService,
                 taskQueryService,
                 taskExecutionService,
+                taskCommandService,
                 transferReferenceValidator
         );
         context = RequestContext.of(1L, "tester");

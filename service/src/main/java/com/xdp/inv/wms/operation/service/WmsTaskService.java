@@ -24,15 +24,16 @@ import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
-import com.xdp.inv.wms.operation.service.inbound.WmsPutAwayLotService;
+import com.xdp.inv.wms.operation.service.command.WmsTaskCommandService;
+import com.xdp.inv.wms.operation.service.inbound.WmsPutAwayTaskService;
 import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
 import com.xdp.inv.wms.operation.service.outbound.WmsPickingFulfillmentService;
-import com.xdp.inv.wms.operation.service.outbound.WmsRequestPickingPlanningService;
+import com.xdp.inv.wms.operation.service.outbound.WmsPickingTaskService;
 import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
 import com.xdp.inv.wms.operation.service.transfer.TransferLocationMovementService;
-import com.xdp.inv.wms.operation.service.transfer.WmsTransferLifecycleService;
+import com.xdp.inv.wms.operation.service.transfer.WmsTransferTaskService;
 import com.xdp.inv.wms.operation.service.transfer.WmsTransferReferenceValidator;
-import com.xdp.inv.wms.operation.service.workflow.WmsTaskTransitionService;
+import com.xdp.inv.wms.operation.service.workflow.WmsTaskWorkflowService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
@@ -101,18 +102,19 @@ public class WmsTaskService {
     private final WarehouseLocationClient warehouseLocationClient;
     private final WmsConfigService wmsConfigService;
     private final WmsGiExecutionPolicyService giExecutionPolicyService;
-    private final WmsTaskTransitionService wmsTaskTransitionService;
+    private final WmsTaskWorkflowService wmsTaskTransitionService;
     private final List<WmsTaskProcessSaveHandler> taskSaveHandlers;
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
     private final PickingLocationMovementService pickingLocationMovementService;
     private final TransferLocationMovementService transferLocationMovementService;
     private final WmsPickingFulfillmentService pickingFulfillmentService;
-    private final WmsPutAwayLotService putAwayLotService;
-    private final WmsTransferLifecycleService transferLifecycleService;
-    private final WmsRequestPickingPlanningService requestPickingPlanningService;
+    private final WmsPutAwayTaskService putAwayLotService;
+    private final WmsTransferTaskService transferLifecycleService;
+    private final WmsPickingTaskService requestPickingPlanningService;
     private final WmsTaskQueryService taskQueryService;
     private final WmsTaskExecutionService taskExecutionService;
+    private final WmsTaskCommandService taskCommandService;
     private final WmsTransferReferenceValidator transferReferenceValidator;
 
     @Transactional
@@ -1348,31 +1350,7 @@ public class WmsTaskService {
     }
 
     public WmsTaskDTO assignTask(RequestContext context, Long id, String operatorId) {
-        String taskLockKey = RedisLockService.LockKeyBuilder.wmsTask(context.getCompanyId(), id);
-        return redisLockService.execute(taskLockKey,
-                () -> transactionTemplate.execute(status -> assignTaskLocked(context, id, operatorId)));
-    }
-
-    private WmsTaskDTO assignTaskLocked(RequestContext context, Long id, String operatorId) {
-        validateWmsLogisticsEnabled(context);
-
-        WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
-
-        boolean assignableState = ApplicationConstants.WmsTaskState.NEW.getCode().equals(task.getState())
-                || ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode().equals(task.getState());
-        if (!assignableState) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_invalid_state, task.getState());
-        }
-
-        // Gán người thực hiện không đồng nghĩa với bắt đầu task/workflow.
-        task.setOperatorId(operatorId);
-        task.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
-        task.setModifiedDate(Instant.now());
-        WmsTask saved = taskRepo.save(task);
-
-        List<WmsTaskLine> details = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), saved.getId());
-        return mapToDTO(context, saved, details);
+        return taskCommandService.assign(context, id, operatorId);
     }
 
     public WmsTaskDTO executeTask(RequestContext context, Long id, List<WmsTaskExecutionDTO> executions) {
@@ -1625,364 +1603,45 @@ public class WmsTaskService {
         return taskExecutionService.execute(context, id, executions);
     }
 
-    private WmsTaskProcessSaveHandler resolveExecutionHandler(WmsTask task) {
-        return taskSaveHandlers.stream()
-                .filter(h -> h.supports(task))
-                .findFirst()
-                .orElseThrow(() -> new BusinessException(
-                        ApplicationConstants.ValidationCode.wms_task_validate_not_found_handler,
-                        task.getId(), task.getTaskType()));
-    }
-
-    private void validateExecutableTask(WmsTask task) {
-        if (!ApplicationConstants.STATUS_APPROVED.equals(task.getStatus())
-                || !ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode()
-                .equals(task.getState())) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode
-                            .wms_task_validate_invalid_state,
-                    task.getState()
-            );
-        }
-    }
-
-    private Map<String, WarehouseLocation> loadExecutionLocations(
-            RequestContext context,
-            List<WmsTaskExecutionDTO> executions
-    ) {
-        Set<String> locCodes = executions.stream()
-                .flatMap(execution -> Stream.of(
-                        execution.getActualLocationCode(),
-                        execution.getToLocationCode()
-                ))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        if (locCodes.isEmpty()) {
-            return Map.of();
-        }
-        try (Stream<WarehouseLocation> stream = warehouseLocationRepo
-                .findByCompanyIdAndCodeIn(context.getCompanyId(), locCodes)) {
-            return stream.collect(Collectors.toMap(
-                    WarehouseLocation::getCode, Function.identity(), (a, b) -> a));
-        }
-    }
-
-    private Map<String, LotMaster> loadExecutionLots(
-            RequestContext context,
-            List<WmsTaskExecutionDTO> executions
-    ) {
-        Set<String> lotCodes = executions.stream()
-                .map(WmsTaskExecutionDTO::getActualLotCode)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        if (lotCodes.isEmpty()) {
-            return Map.of();
-        }
-        try (Stream<LotMaster> stream = lotMasterRepo.findByCompanyIdAndCodeIn(
-                context.getCompanyId(), lotCodes)) {
-            return stream.collect(Collectors.toMap(
-                        LotMaster::getCode,
-                        Function.identity(),
-                        (first, ignored) -> first
-                ));
-        }
-    }
-
-    private void applyExecutionReferences(
-            RequestContext context, WmsTask task, WmsTaskProcessSaveHandler handler,
-            WmsTaskLine dtl, WmsTaskExecutionDTO exec,
-            Map<String, WarehouseLocation> actualLocMap,
-            Map<String, LotMaster> actualLotMap
-    ) {
-            Long actualLocationId = null;
-            if (exec.getActualLocationCode() != null) {
-                if (handler == null) {
-                    validateLocationIsLeaf(context, exec.getActualLocationCode());
-                }
-                WarehouseLocation loc = actualLocMap.get(exec.getActualLocationCode());
-                if (loc != null) actualLocationId = loc.getId();
-            }
-
-            if (actualLocationId != null) {
-                if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())) {
-                    dtl.setToLocationId(actualLocationId);
-                } else if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())) {
-                    dtl.setFromLocationId(actualLocationId);
-                } else if (ApplicationConstants.WmsTaskType.TRANSFER.getCode().equals(task.getTaskType())) {
-                    dtl.setFromLocationId(actualLocationId);
-                }
-            }
-
-            if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())
-                    && exec.getActualLotCode() != null) {
-                LotMaster actualLot = actualLotMap.get(exec.getActualLotCode());
-
-                if (actualLot == null) {
-                    throw new BusinessException(
-                            ApplicationConstants.ValidationCode.lot_master_validate_not_found
-                    );
-                }
-
-                dtl.setLotId(actualLot.getId());
-            }
-
-            if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())
-                    && exec.getToLocationCode() != null) {
-                WarehouseLocation targetLocation = actualLocMap.get(exec.getToLocationCode());
-
-                if (targetLocation == null) {
-                    throw new BusinessException(
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_not_found
-                    );
-                }
-                dtl.setToLocationId(targetLocation.getId());
-            }
-            if (ApplicationConstants.WmsTaskType.TRANSFER.getCode()
-                    .equals(task.getTaskType())
-                    && exec.getToLocationCode() != null) {
-                WarehouseLocation targetLocation =
-                        actualLocMap.get(exec.getToLocationCode());
-                if (targetLocation == null) {
-                    throw new BusinessException(
-                            ApplicationConstants.ValidationCode
-                                    .warehouse_location_validate_not_found
-                    );
-                }
-                dtl.setToLocationId(targetLocation.getId());
-            }
-
-    }
-
-    private void applyExecutedQuantity(WmsTaskLine dtl, WmsTaskExecutionDTO exec,
-                                       String updater, Instant now) {
-            BigDecimal previousExecuted = dtl.getExecutedQuantity() != null
-                    ? dtl.getExecutedQuantity() : BigDecimal.ZERO;
-            BigDecimal cumulativeExecuted = previousExecuted.add(exec.getActualQuantity());
-            dtl.setExecutedQuantity(cumulativeExecuted);
-            boolean lineCompleted = cumulativeExecuted.compareTo(dtl.getQuantity()) >= 0;
-            dtl.setState(lineCompleted
-                    ? ApplicationConstants.WmsTaskState.COMPLETED.getCode()
-                    : ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
-            dtl.setUpdateBy(updater);
-            dtl.setModifiedDate(now);
-    }
-
-    private WmsTask saveExecutionState(WmsTask task, List<WmsTaskLine> details,
-                                       String updater, Instant now) {
-        boolean taskCompleted = details.stream().allMatch(line ->
-                ApplicationConstants.WmsTaskState.COMPLETED.getCode().equals(line.getState())
-                        || ApplicationConstants.WmsTaskState.CANCELLED.getCode().equals(line.getState()));
-        task.setState(taskCompleted
-                ? ApplicationConstants.WmsTaskState.COMPLETED.getCode()
-                : ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode());
-        task.setUpdateBy(updater);
-        task.setModifiedDate(now);
-        return taskRepo.save(task);
-    }
-
     @Transactional(readOnly = true)
     public Page<WmsTaskDTO> searchTasks(RequestContext context, WmsTaskSearch search,
                                         Pageable pageable) {
         return taskQueryService.searchTasks(context, search, pageable);
     }
 
-    @Transactional(readOnly = true)
     public Page<WmsPutAwaySourceHeaderDTO> searchAvailablePutAwaySources(
             RequestContext context, WmsTaskSearch search, Pageable pageable) {
         return taskQueryService.searchAvailablePutAwaySources(context, search, pageable);
     }
 
-    @Transactional(readOnly = true)
     public List<WmsPutAwaySourceLineDTO> getAvailablePutAwaySourceLines(
             RequestContext context, Long headerId) {
         return taskQueryService.getAvailablePutAwaySourceLines(context, headerId);
     }
 
-    @Transactional(readOnly = true)
     public TaskCountResponse countTaskSummary(RequestContext context, String taskType) {
         return taskQueryService.countTaskSummary(context, taskType);
     }
 
-    @Transactional(readOnly = true)
     public List<WmsTaskDTO> exportTasks(RequestContext context, WmsTaskSearch search) {
         return taskQueryService.exportTasks(context, search);
     }
 
-    @Transactional(readOnly = true)
     public WmsTaskDTO getTaskDetails(RequestContext context, Long id) {
         return taskQueryService.getTaskDetails(context, id);
     }
 
-    @Transactional(readOnly = true)
     public WmsTaskDTO getTaskHeader(RequestContext context, Long id) {
         return taskQueryService.getTaskHeader(context, id);
     }
 
-    @Transactional(readOnly = true)
     public List<WmsTaskLineDTO> getTaskLines(RequestContext context, Long id) {
         return taskQueryService.getTaskLines(context, id);
     }
 
-    private WmsTaskDTO mapToDTO(RequestContext context, WmsTask task, List<WmsTaskLine> details) {
-        WmsTaskDTO dto = mapToDTO(task, details, loadTaskReadReferences(context, details));
-        enrichRequestPickingIssueQuantity(context, details, dto);
-        return dto;
-    }
-
-    private void enrichRequestPickingIssueQuantity(
-            RequestContext context,
-            List<WmsTaskLine> details,
-            WmsTaskDTO dto
-    ) {
-        Set<Long> requestPickingLineIds = details.stream()
-                .filter(line -> ApplicationConstants.WmsRefType.REQ_GI.getCode()
-                        .equals(line.getRefType()))
-                .map(WmsTaskLine::getId)
-                .collect(Collectors.toSet());
-        if (requestPickingLineIds.isEmpty() || dto.getLines() == null) {
-            return;
-        }
-
-        Map<Long, WmsRequestFulfillment> fulfillmentByTaskLine;
-        try (Stream<WmsRequestFulfillment> stream = requestFulfillmentRepo
-                .streamAllByCompanyIdAndTaskLineIdIn(
-                        context.getCompanyId(),
-                        requestPickingLineIds
-                )) {
-            fulfillmentByTaskLine = stream
-                    .filter(fulfillment -> ApplicationConstants.WmsTaskType.PICKING.getCode()
-                            .equals(fulfillment.getDocumentType()))
-                    .filter(fulfillment -> !ApplicationConstants.WmsFulfillmentState.CANCELLED.name()
-                            .equals(fulfillment.getState()))
-                    .collect(Collectors.toMap(
-                            WmsRequestFulfillment::getTaskLineId,
-                            Function.identity(),
-                            (first, ignored) -> first
-                    ));
-        }
-        dto.getLines().forEach(line -> {
-            WmsRequestFulfillment fulfillment = fulfillmentByTaskLine.get(line.getId());
-            BigDecimal picked = fulfillment != null
-                    ? safe(fulfillment.getPickedQuantity())
-                    : BigDecimal.ZERO;
-            BigDecimal issued = fulfillment != null
-                    ? safe(fulfillment.getIssuedQuantity())
-                    : BigDecimal.ZERO;
-            line.setIssuedQuantity(issued);
-            line.setAvailableToIssue(picked.subtract(issued).max(BigDecimal.ZERO));
-        });
-    }
-
-    private TaskReadReferences loadTaskReadReferences(RequestContext context, List<WmsTaskLine> details) {
-        Set<Long> itemIds = details.stream().map(WmsTaskLine::getItemId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Long> siteIds = details.stream()
-                .flatMap(line -> Stream.of(line.getSiteId(), line.getToSiteId()))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Set<Long> warehouseIds = details.stream()
-                .flatMap(line -> Stream.of(
-                        line.getWarehouseId(),
-                        line.getToWarehouseId()
-                ))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Set<Long> locationIds = details.stream()
-                .flatMap(line -> Stream.of(
-                        line.getFromLocationId(),
-                        line.getToLocationId(),
-                        line.getInventoryLocationId()
-                ))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Set<Long> lotIds = details.stream()
-                .flatMap(line -> Stream.of(line.getLotId(), line.getToLotId()))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Map<Long, ItemDTO> items = itemIds.isEmpty() ? Map.of() : itemClient.getMapByID(context, itemIds);
-        Map<Long, SiteDTO> sites = siteIds.isEmpty() ? Map.of() : siteClient.getMapByID(context, siteIds);
-        Map<Long, WarehouseDTO> warehouses = warehouseIds.isEmpty()
-                ? Map.of()
-                : warehouseClient.getMapByID(context, warehouseIds);
-        Map<Long, WarehouseLocationDTO> locations = locationIds.isEmpty()
-                ? Map.of()
-                : warehouseLocationClient.getMapByID(context, locationIds);
-        Map<Long, LotMaster> lots;
-        try (Stream<LotMaster> stream = lotIds.isEmpty()
-                ? Stream.empty()
-                : lotMasterRepo.streamAllByCompanyIdAndIdIn(context.getCompanyId(), lotIds)) {
-            lots = stream.collect(Collectors.toMap(
-                    LotMaster::getId,
-                    Function.identity(),
-                    (left, right) -> left
-            ));
-        }
-
-        return new TaskReadReferences(items, sites, warehouses, locations, lots);
-    }
-
-    private WmsTaskDTO mapToDTO(WmsTask task, List<WmsTaskLine> details, TaskReadReferences references) {
-        List<WmsTaskLineDTO> detailDTOs = details.stream().map(d -> {
-            ItemDTO item = getReadReference(references.items(), d.getItemId());
-            SiteDTO site = getReadReference(references.sites(), d.getSiteId());
-            SiteDTO toSite = getReadReference(references.sites(), d.getToSiteId());
-            WarehouseDTO warehouse = getReadReference(references.warehouses(), d.getWarehouseId());
-            WarehouseDTO toWarehouse = getReadReference(
-                    references.warehouses(),
-                    d.getToWarehouseId()
-            );
-            LotMaster lot = getReadReference(references.lots(), d.getLotId());
-            LotMaster toLot = getReadReference(references.lots(), d.getToLotId());
-            WarehouseLocationDTO fromLocation = getReadReference(references.locations(), d.getFromLocationId());
-            WarehouseLocationDTO toLocation = getReadReference(references.locations(), d.getToLocationId());
-
-            WmsTaskLineDTO dto = d.toDTO(
-                    item,
-                    site,
-                    warehouse,
-                    lot,
-                    fromLocation,
-                    toLocation,
-                    toSite,
-                    toWarehouse,
-                    toLot
-            );
-            WarehouseLocationDTO inventoryLocation = getReadReference(
-                    references.locations(),
-                    d.getInventoryLocationId()
-            );
-            dto.setInventoryLocationCode(
-                    inventoryLocation != null ? inventoryLocation.getCode() : null
-            );
-            dto.setInventoryLocationName(
-                    inventoryLocation != null ? inventoryLocation.getName() : null
-            );
-            return dto;
-        }).collect(Collectors.toList());
-
-        return task.toDTO(detailDTOs);
-    }
-
-    private record TaskReadReferences(
-            Map<Long, ItemDTO> items,
-            Map<Long, SiteDTO> sites,
-            Map<Long, WarehouseDTO> warehouses,
-            Map<Long, WarehouseLocationDTO> locations,
-            Map<Long, LotMaster> lots
-    ) {
-        private static TaskReadReferences empty() {
-            return new TaskReadReferences(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
-        }
-    }
-
-    private static <T> T getReadReference(Map<Long, T> references, Long id) {
-        return id != null ? references.get(id) : null;
-    }
-
-    private record TaskLineReferences(Map<String, Item> items, Map<String, LotMaster> lots,
-                                      Map<String, Warehouse> warehouses, Map<String, WarehouseLocation> locations) {
+    private WmsTaskDTO mapToDTO(
+            RequestContext context, WmsTask task, List<WmsTaskLine> details) {
+        return taskQueryService.mapToDTO(context, task, details);
     }
 
     private Map<Long, InvTransaction> synchronizePutAwaySourceLocations(
@@ -2094,6 +1753,14 @@ public class WmsTaskService {
         if (!Objects.equals(taskValue, sourceValue)) {
             throw new BusinessException(validationCode, taskLineId);
         }
+    }
+
+    private record TaskLineReferences(
+            Map<String, Item> items,
+            Map<String, LotMaster> lots,
+            Map<String, Warehouse> warehouses,
+            Map<String, WarehouseLocation> locations
+    ) {
     }
 
     private TaskLineReferences loadTaskLineReferences(RequestContext context, List<WmsTaskLineDTO> lines) {

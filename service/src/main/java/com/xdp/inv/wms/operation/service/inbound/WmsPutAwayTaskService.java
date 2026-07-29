@@ -30,7 +30,7 @@ import java.util.stream.Stream;
 /** Chuẩn hóa lô GR và sinh mã lô vật lý theo vị trí cho Put-away. */
 @Service
 @RequiredArgsConstructor
-public class WmsPutAwayLotService {
+public class WmsPutAwayTaskService {
 
     private final InvTransactionRepo transactionRepo;
     private final LotMasterRepo lotRepo;

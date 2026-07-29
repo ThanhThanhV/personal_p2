@@ -37,7 +37,7 @@ import java.util.stream.Stream;
 /** Quản lý trạng thái thực thi, hoàn tác và posting của Transfer task. */
 @Service
 @RequiredArgsConstructor
-public class WmsTransferLifecycleService {
+public class WmsTransferTaskService {
 
     private final InvHeaderRepo invHeaderRepo;
     private final LotTransactionRepo lotTransactionRepo;

@@ -361,7 +361,7 @@ public class WmsTaskQueryService {
         return mapToDTO(context, task, details).getLines();
     }
 
-    private WmsTaskDTO mapToDTO(RequestContext context, WmsTask task, List<WmsTaskLine> details) {
+    public WmsTaskDTO mapToDTO(RequestContext context, WmsTask task, List<WmsTaskLine> details) {
         WmsTaskDTO dto = mapToDTO(task, details, loadTaskReadReferences(context, details));
         enrichRequestPickingIssueQuantity(context, details, dto);
         return dto;

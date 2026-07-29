@@ -11,10 +11,18 @@
 | Reservation | `item_warehouse_allocation` | Giữ bucket chính thức cho REQ-GI/GI |
 | Tồn vật lý | `item_location` | Hàng đang nằm ở vị trí nào |
 | Lần lấy thực tế | `wms_picking_execution` | Ledger vị trí, lot, số lượng, serial/HU |
+| Serial/HU đã quét | `wms_picking_execution_code` | Chỉ sinh khi payload execute có serial/HU; hàng không quản lý code thì bảng này không có row là đúng |
 | Picking dùng cho GI | `wms_picking_issue_link` | Lượng execution được một dòng GI claim |
 | Tiến độ yêu cầu | `wms_request_fulfillment` | Planned, picked và issued của REQ-GI |
 
 `inventoryStockId/inventoryLocationId` là bucket tồn chính thức. `fromLocationId/sourceLocationId` là vị trí lấy vật lý. Hai nhóm field có thể khác nhau.
+
+Ba bảng execution không cùng thời điểm sinh:
+
+- `wms_picking_execution` sinh khi task Picking được thực thi, không sinh chỉ vì gửi duyệt/phê duyệt task.
+- `wms_picking_execution_code` là bảng con tùy chọn; chỉ có dữ liệu nếu lần execute thực sự gửi serial/HU/code.
+- `wms_picking_issue_link` chỉ sinh khi GI claim lượng Picking ở bước gửi duyệt GI. Có bảng này trước khi có GI claim hợp lệ, hoặc link vượt quá `execution.quantity - issued_quantity`, là dữ liệu lỗi.
+- Khi phê duyệt GI, calculation handler post tồn và cập nhật `issued_quantity`/fulfillment trên claim đã có; không tạo Picking execution mới.
 
 ```text
 Nhập kho chính thức: WH-FG / A / 100

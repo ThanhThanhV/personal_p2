@@ -1,6 +1,6 @@
 package com.xdp.inv.wms.operation.service;
 
-import com.xdp.inv.wms.operation.service.workflow.WmsTaskTransitionService;
+import com.xdp.inv.wms.operation.service.workflow.WmsTaskWorkflowService;
 
 import com.xdp.inv.wms.operation.handler.workflow.WmsTaskWorkflowHandler;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -25,7 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class WmsTaskTransitionServiceTest {
+class WmsTaskWorkflowServiceTest {
 
     @Mock
     private WmsTaskWorkflowHandler handler;
@@ -33,12 +33,12 @@ class WmsTaskTransitionServiceTest {
     @Mock
     private WmsTaskRepo taskRepo;
 
-    private WmsTaskTransitionService service;
+    private WmsTaskWorkflowService service;
     private RequestContext context;
 
     @BeforeEach
     void setUp() {
-        service = new WmsTaskTransitionService(List.of(handler), taskRepo);
+        service = new WmsTaskWorkflowService(List.of(handler), taskRepo);
         context = RequestContext.of(1L, "tester");
     }
 

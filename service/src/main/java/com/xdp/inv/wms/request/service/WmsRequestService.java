@@ -28,8 +28,10 @@ import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
 import com.xdp.inv.wms.request.handler.process_save.WmsRequestProcessSaveHandler;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.service.outbound.query.WmsPickingSourceQueryService;
+import com.xdp.inv.wms.request.service.command.WmsRequestCommandService;
+import com.xdp.inv.wms.request.service.query.WmsRequestQueryService;
 import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
-import com.xdp.inv.wms.request.service.workflow.WmsRequestTransitionService;
+import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -89,9 +91,11 @@ public class WmsRequestService {
     private final WmsPickingExecutionRepo pickingExecutionRepo;
     private final WmsPickingIssueLinkRepo pickingIssueLinkRepo;
     private final WmsPickingSourceQueryService pickingSourceQueryService;
+    private final WmsRequestQueryService requestQueryService;
+    private final WmsRequestCommandService requestCommandService;
 
     private final TenantManager tenantManager;
-    private final WmsRequestTransitionService wmsRequestTransitionService;
+    private final WmsRequestWorkflowService wmsRequestTransitionService;
     private final LotMasterRepo lotMasterRepo;
     private final ItemWarehouseAllocationRepo allocationRepo;
     private final WmsRequestFulfillmentRepo fulfillmentRepo;
@@ -503,29 +507,7 @@ public class WmsRequestService {
     }
 
     public void deleteRequest(RequestContext context, Long id) {
-        String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);
-        redisLockService.execute(lockKey, () -> {
-            transactionTemplate.executeWithoutResult(status -> deleteRequestLocked(context, id));
-            return null;
-        });
-    }
-
-    private void deleteRequestLocked(RequestContext context, Long id) {
-        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
-
-        // Draft documents only (workflow status 5).
-        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
-        }
-
-        List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndRequestCode(context.getCompanyId(), header.getCode());
-        if (!CollectionUtils.isEmpty(lines)) {
-            requestLineRepo.deleteAll(lines);
-        }
-
-        requestHeaderRepo.delete(header);
-        log.info("Deleted WMS Planning Request: {}", header.getCode());
+        requestCommandService.delete(context, id);
     }
 
     @Transactional(readOnly = true)
@@ -575,57 +557,17 @@ public class WmsRequestService {
 
     @Transactional(readOnly = true)
     public Page<WmsRequestHeaderDTO> searchRequests(RequestContext context, WmsRequestSearch search, Pageable pageable) {
-        WmsRequestSearch reqSearch = search != null ? search : new WmsRequestSearch();
-        Integer statusWork = reqSearch.getSafeStatusWork();
-
-        Page<WmsRequestHeaderProjection> page;
-        if (statusWork == -1) {
-            page = requestHeaderRepo.searchAll(
-                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
-                    reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses(),
-                    pageable
-            );
-        } else {
-            page = requestHeaderRepo.searchWithTask(
-                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
-                    reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses(),
-                    statusWork, pageable
-            );
-        }
-
-        return page.map(WmsRequestHeaderProjection::toDTO);
+        return requestQueryService.search(context, search, pageable);
     }
 
     @Transactional(readOnly = true)
     public TaskCountResponse countTaskSummary(RequestContext context, String type) {
-        Set<String> types = StringUtils.isNotEmpty(type) ? Set.of(type.trim()) : Set.of("#");
-        return requestHeaderRepo.countTaskSummary(context.getCompanyId(), context.getRequester(), types);
+        return requestQueryService.count(context, type);
     }
 
     @Transactional(readOnly = true)
     public List<WmsRequestHeaderDTO> exportRequests(RequestContext context, WmsRequestSearch search) {
-        WmsRequestSearch reqSearch = search != null ? search : new WmsRequestSearch();
-        Integer statusWork = reqSearch.getSafeStatusWork();
-
-        List<WmsRequestHeaderProjection> projections;
-        if (statusWork == -1) {
-            projections = requestHeaderRepo.searchAll(
-                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
-                    reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses()
-            );
-        } else {
-            projections = requestHeaderRepo.searchWithTask(
-                    context.getCompanyId(), context.getRequester(), reqSearch.getSafeKeyword(),
-                    reqSearch.getTypes(), reqSearch.getResolvedModesSet(), reqSearch.getStatuses(),
-                    statusWork
-            );
-        }
-
-        if (CollectionUtils.isEmpty(projections)) {
-            return Collections.emptyList();
-        }
-
-        return projections.stream().map(WmsRequestHeaderProjection::toDTO).collect(Collectors.toList());
+        return requestQueryService.export(context, search);
     }
 
     // --- MAPPING HELPERS ---
@@ -787,183 +729,16 @@ public class WmsRequestService {
 
     // --- WORKFLOW INTEGRATIONS ---
     public WmsRequestHeader startRequest(RequestContext context, Long id) {
-        WmsRequestHeader snapshot = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
-        List<String> lockKeys = new ArrayList<>();
-        lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
-        boolean reservesStock = ApplicationConstants.WmsRequestType.REQ_GI.getCode()
-                .equalsIgnoreCase(snapshot.getType())
-                || ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
-                .equalsIgnoreCase(snapshot.getType());
-        if (reservesStock) {
-            TransactionTemplate readOnlyTransaction = new TransactionTemplate(
-                    Objects.requireNonNull(transactionTemplate.getTransactionManager())
-            );
-            readOnlyTransaction.setReadOnly(true);
-
-            // Transaction đọc chỉ tồn tại trong lúc consume JPA Stream. Connection được
-            // đóng trước khi chờ Redis lock, còn dữ liệu không phải materialize thành List.
-            readOnlyTransaction.executeWithoutResult(status -> {
-                try (Stream<WmsRequestLine> stream = requestLineRepo
-                        .streamAllByCompanyIdAndHeaderId(context.getCompanyId(), id)) {
-                    stream.forEach(line -> {
-                        lockKeys.add(RedisLockService.LockKeyBuilder.itemWarehouse(
-                                context.getCompanyId(),
-                                line.getItemId(),
-                                line.getSiteId(),
-                                line.getWarehouseId(),
-                                line.getLocationId()
-                        ));
-
-                        if (ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
-                                .equalsIgnoreCase(snapshot.getType())) {
-                            lockKeys.add(RedisLockService.LockKeyBuilder.wmsSourceLine(
-                                    context.getCompanyId(),
-                                    ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
-                                    line.getId()
-                            ));
-
-                            if (line.getLotId() != null) {
-                                lockKeys.add(RedisLockService.LockKeyBuilder.lot(
-                                        context.getCompanyId(),
-                                        line.getLotId()
-                                ));
-                            }
-                        }
-                    });
-                }
-            });
-        }
-        return redisLockService.executeMultiLock(lockKeys,
-                () -> transactionTemplate.execute(status -> startRequestLocked(context, id)), 2, 100L);
+        return wmsRequestTransitionService.start(context, id);
     }
 
-    private WmsRequestHeader startRequestLocked(RequestContext context, Long id) {
-        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
-
-        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
-        }
-
-        // 1. Invoke strategy handler for startRequest lifecycle (e.g. reserve PO ref_usage / allocations)
-        WmsRequestWorkflowHandler workflowHandler = getWorkflowHandler(header);
-        if (workflowHandler != null) {
-            workflowHandler.onStartRequest(context, header);
-        }
-
-        // 2. Start the workflow engine process via the workflow handler
-        boolean workflowStarted = false;
-        try {
-            if (workflowHandler != null) {
-                workflowHandler.startWorkflow(context, header);
-                workflowStarted = true;
-            }
-
-            header.setStatus(ApplicationConstants.STATUS_PENDING);
-            header.setModifiedDate(Instant.now());
-            return requestHeaderRepo.save(header);
-        } catch (Exception e) {
-            log.error("Failed to start request process for WMS Request: {}. Triggering resource rollback.", header.getCode(), e);
-
-            // ROLLBACK: cancel workflow in engine if started
-            if (workflowStarted) {
-                try {
-                    workflowHandler.cancelWorkflow(context, header);
-                } catch (Exception ex) {
-                    log.error("Failed to cancel workflow engine process during rollback for request {}: {}", header.getCode(), ex.getMessage(), ex);
-                }
-            }
-
-            // ROLLBACK: release/cancel the reserved resources (e.g. release PO ref_usage / allocations)
-            if (workflowHandler != null) {
-                try {
-                    workflowHandler.onReject(context, header);
-                } catch (Exception ex) {
-                    log.error("Failed to release resources during workflow rollback for request {}: {}", header.getCode(), ex.getMessage(), ex);
-                }
-            }
-            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_workflow_start, e.getMessage());
-        }
+    public WmsRequestHeader cancelRequest(
+            RequestContext context, Integer status, WorkflowRequest request) {
+        return wmsRequestTransitionService.cancel(context, status, request);
     }
 
-    @Transactional
-    public WmsRequestHeader cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
-        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), rootId)
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, rootId));
-
-        Integer processStatus = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
-        Integer originalStatus = header.getStatus();
-
-        // Run transition reject/cancel logic
-        wmsRequestTransitionService.reject(context, header.getId());
-
-        // Notify Workflow Service via the workflow handler to cancel active workflow if not in draft (NEW) state
-        if (!Objects.equals(originalStatus, ApplicationConstants.STATUS_NEW)) {
-            WmsRequestWorkflowHandler workflowHandler = getWorkflowHandler(header);
-            if (workflowHandler != null) {
-                workflowHandler.cancelWorkflow(context, header);
-            }
-        }
-
-        header.setStatus(processStatus);
-        header.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
-        header.setModifiedDate(Instant.now());
-        return requestHeaderRepo.save(header);
-    }
-
-    @Transactional
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
-        Long rootId = Optional.ofNullable(request)
-                .map(WorkflowRequest::getRootId)
-                .orElse(0L);
-        getLogSyncDataService().logProcessVoid(
-                context,
-                String.valueOf(rootId),
-                "WmsRequestService.finishRequest() ---> Status: " + status,
-                "WMS_REQUEST",
-                () -> finishRequestLogged(context, status, rootId),
-                true
-        );
-    }
-
-    private void finishRequestLogged(
-            RequestContext context,
-            Integer status,
-            Long rootId
-    ) {
-        WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), rootId)
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, rootId));
-
-        // Workflow callbacks can be delivered again after the request transaction committed.
-        // Re-run the idempotent transition so a failed automatic Picking creation is repaired.
-        if (status.equals(ApplicationConstants.STATUS_APPROVED)
-                && ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())
-                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
-                .equals(header.getState())) {
-            wmsRequestTransitionService.approve(context, header.getId());
-            return;
-        }
-
-        if (!ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
-        }
-
-        if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            wmsRequestTransitionService.approve(context, header.getId());
-        } else if (status.equals(ApplicationConstants.STATUS_REJECTED)) {
-            wmsRequestTransitionService.reject(context, header.getId());
-        } else {
-            header.setStatus(status);
-            header.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
-            header.setModifiedDate(Instant.now());
-            requestHeaderRepo.save(header);
-        }
-    }
-
-    private LogSyncDataService getLogSyncDataService() {
-        return StaticContextAccessor.getBean(LogSyncDataService.class);
+        wmsRequestTransitionService.finish(context, status, request);
     }
 
     @Transactional(readOnly = true)

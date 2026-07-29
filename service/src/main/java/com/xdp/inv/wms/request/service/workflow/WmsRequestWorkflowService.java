@@ -3,6 +3,7 @@ package com.xdp.inv.wms.request.service.workflow;
 import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
 
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
@@ -10,6 +11,8 @@ import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,7 +28,7 @@ import java.util.stream.Stream;
 @Service
 @Slf4j
 @RequiredArgsConstructor
-public class WmsRequestTransitionService {
+public class WmsRequestWorkflowService {
 
     private final List<WmsRequestWorkflowHandler> handlers;
     private final WmsRequestHeaderRepo requestHeaderRepo;
@@ -33,6 +36,109 @@ public class WmsRequestTransitionService {
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
     private final WmsAutomaticPickingService automaticPickingService;
+
+    public WmsRequestHeader start(RequestContext context, Long id) {
+        WmsRequestHeader snapshot = requireHeader(context, id);
+        List<String> lockKeys = buildMutationLockKeys(context, id);
+        return redisLockService.executeMultiLock(
+                lockKeys,
+                () -> transactionTemplate.execute(status -> startLocked(context, snapshot)),
+                2,
+                100L
+        );
+    }
+
+    private WmsRequestHeader startLocked(RequestContext context, WmsRequestHeader header) {
+        if (!ApplicationConstants.STATUS_NEW.equals(header.getStatus())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_invalid_status,
+                    header.getStatus());
+        }
+        WmsRequestWorkflowHandler handler = getHandler(header);
+        handler.onStartRequest(context, header);
+        boolean workflowStarted = false;
+        try {
+            handler.startWorkflow(context, header);
+            workflowStarted = true;
+            header.setStatus(ApplicationConstants.STATUS_PENDING);
+            header.setModifiedDate(Instant.now());
+            return requestHeaderRepo.save(header);
+        } catch (RuntimeException exception) {
+            if (workflowStarted) {
+                try {
+                    handler.cancelWorkflow(context, header);
+                } catch (RuntimeException cancelException) {
+                    exception.addSuppressed(cancelException);
+                }
+            }
+            try {
+                handler.onReject(context, header);
+            } catch (RuntimeException rollbackException) {
+                exception.addSuppressed(rollbackException);
+            }
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_invalid_workflow_start,
+                    exception.getMessage());
+        }
+    }
+
+    public WmsRequestHeader cancel(
+            RequestContext context, Integer status, WorkflowRequest request) {
+        Long id = request != null && request.getRootId() != null ? request.getRootId() : 0L;
+        WmsRequestHeader before = requireHeader(context, id);
+        Integer originalStatus = before.getStatus();
+        WmsRequestHeader rejected = reject(context, id);
+        if (!ApplicationConstants.STATUS_NEW.equals(originalStatus)) {
+            getHandler(before).cancelWorkflow(context, before);
+        }
+        rejected.setStatus(status != null ? status : ApplicationConstants.STATUS_CANCELLED);
+        rejected.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
+        rejected.setModifiedDate(Instant.now());
+        return requestHeaderRepo.save(rejected);
+    }
+
+    public void finish(RequestContext context, Integer status, WorkflowRequest request) {
+        Long id = request != null && request.getRootId() != null ? request.getRootId() : 0L;
+        StaticContextAccessor.getBean(LogSyncDataService.class).logProcessVoid(
+                context,
+                String.valueOf(id),
+                "WmsRequestWorkflowService.finish() ---> Status: " + status,
+                "WMS_REQUEST",
+                () -> finishLogged(context, status, id),
+                true
+        );
+    }
+
+    private void finishLogged(RequestContext context, Integer status, Long id) {
+        WmsRequestHeader header = requireHeader(context, id);
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)
+                && ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())
+                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode().equals(header.getState())) {
+            approve(context, id);
+            return;
+        }
+        if (!ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_request_validate_invalid_status,
+                    header.getStatus());
+        }
+        if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
+            approve(context, id);
+        } else if (ApplicationConstants.STATUS_REJECTED.equals(status)) {
+            reject(context, id);
+        } else {
+            header.setStatus(status);
+            header.setUpdateBy(context.getRequester() != null ? context.getRequester() : "system");
+            header.setModifiedDate(Instant.now());
+            requestHeaderRepo.save(header);
+        }
+    }
+
+    private WmsRequestHeader requireHeader(RequestContext context, Long id) {
+        return requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
+    }
 
     public WmsRequestHeader approve(RequestContext context, Long id) {
         String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);

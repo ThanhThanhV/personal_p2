@@ -17,7 +17,7 @@ import java.util.List;
 @Service
 @Slf4j
 @RequiredArgsConstructor
-public class WmsTaskTransitionService {
+public class WmsTaskWorkflowService {
 
     private final List<WmsTaskWorkflowHandler> handlers;
     private final WmsTaskRepo taskRepo;

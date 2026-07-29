@@ -62,7 +62,7 @@ import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
-public class WmsRequestPickingPlanningService {
+public class WmsPickingTaskService {
 
     private final WmsTaskRepo taskRepo;
     private final WmsTaskLineRepo taskLineRepo;
