@@ -1938,30 +1938,37 @@ public class WmsTaskService {
             WmsTaskLineDTO dto,
             Map<Long, InvTransaction> sources
     ) {
-        InvTransaction source = sources.get(dto.getRefId());
-        if (source != null) {
-            line.setFromLocationId(source.getLocationId());
-            validatePutAwaySourceValue(
-                    line.getItemId(), source.getItemId(),
-                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_item_id,
-                    line.getId()
-            );
-            validatePutAwaySourceValue(
-                    line.getSiteId(), source.getSiteId(),
-                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_site_id,
-                    line.getId()
-            );
-            validatePutAwaySourceValue(
-                    line.getWarehouseId(), source.getWarehouseId(),
-                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_warehouse_id,
-                    line.getId()
-            );
-            validatePutAwaySourceValue(
-                    line.getLotId(), source.getLotId(),
-                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id,
+        if (sources.isEmpty()) {
+            return;
+        }
+        InvTransaction source = dto.getRefId() != null ? sources.get(dto.getRefId()) : null;
+        if (source == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_source,
                     line.getId()
             );
         }
+        line.setFromLocationId(source.getLocationId());
+        validatePutAwaySourceValue(
+                line.getItemId(), source.getItemId(),
+                ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_item_id,
+                line.getId()
+        );
+        validatePutAwaySourceValue(
+                line.getSiteId(), source.getSiteId(),
+                ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_site_id,
+                line.getId()
+        );
+        validatePutAwaySourceValue(
+                line.getWarehouseId(), source.getWarehouseId(),
+                ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_warehouse_id,
+                line.getId()
+        );
+        validatePutAwaySourceValue(
+                line.getLotId(), source.getLotId(),
+                ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id,
+                line.getId()
+        );
     }
 
     private void validatePutAwaySourceValue(
