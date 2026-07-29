@@ -62,6 +62,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -124,6 +125,34 @@ class WmsTaskServicePickingTest {
     private WmsTaskQueryService taskQueryService;
     private WmsTransferReferenceValidator transferReferenceValidator;
     private RequestContext context;
+
+    @Test
+    void skipsPutAwaySourceValidationWhenReferenceIsMissingAndNoSourcesWereLoaded() {
+        WmsTaskLine line = WmsTaskLine.builder().build();
+        WmsTaskLineDTO dto = WmsTaskLineDTO.builder().build();
+
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validateAndApplyPutAwaySource",
+                line,
+                dto,
+                Map.of()
+        ));
+    }
+
+    @Test
+    void rejectsMissingPutAwaySourceReferenceWhenSourcesWereLoaded() {
+        WmsTaskLine line = WmsTaskLine.builder().id(11L).build();
+        WmsTaskLineDTO dto = WmsTaskLineDTO.builder().build();
+
+        assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validateAndApplyPutAwaySource",
+                line,
+                dto,
+                Map.of(101L, InvTransaction.builder().id(101L).build())
+        ));
+    }
 
     @BeforeEach
     void setUp() {
