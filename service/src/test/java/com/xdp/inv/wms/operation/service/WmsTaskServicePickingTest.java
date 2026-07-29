@@ -115,12 +115,64 @@ class WmsTaskServicePickingTest {
     @Mock private TransactionTemplate transactionTemplate;
     @Mock private PickingLocationMovementService locationMovementService;
     @Mock private TransferLocationMovementService transferLocationMovementService;
+    @Mock private WmsPickingFulfillmentService pickingFulfillmentService;
+    @Mock private WmsPutAwayLotService putAwayLotService;
 
     private WmsTaskService service;
+    private WmsTransferLifecycleService transferLifecycleService;
+    private WmsRequestPickingPlanningService requestPickingPlanningService;
+    private WmsTaskQueryService taskQueryService;
+    private WmsTransferReferenceValidator transferReferenceValidator;
     private RequestContext context;
 
     @BeforeEach
     void setUp() {
+        transferLifecycleService = new WmsTransferLifecycleService(
+                invHeaderRepo,
+                lotTransactionRepo,
+                transferExecutionRepo,
+                taskRepo,
+                taskLineRepo,
+                transferLocationMovementService,
+                wmsConfigService
+        );
+        requestPickingPlanningService = new WmsRequestPickingPlanningService(
+                taskRepo,
+                taskLineRepo,
+                pickingExecutionRepo,
+                requestHeaderRepo,
+                requestLineRepo,
+                requestFulfillmentRepo,
+                itemWarehouseAllocationRepo,
+                lotMasterRepo,
+                itemLocationRepo,
+                warehouseLocationRepo,
+                itemClient,
+                siteClient,
+                warehouseClient,
+                warehouseLocationClient,
+                wmsConfigService,
+                redisLockService,
+                transactionTemplate
+        );
+        taskQueryService = new WmsTaskQueryService(
+                taskRepo,
+                taskLineRepo,
+                pickingExecutionRepo,
+                requestFulfillmentRepo,
+                invHeaderRepo,
+                invTransactionRepo,
+                lotMasterRepo,
+                itemClient,
+                siteClient,
+                warehouseClient,
+                warehouseLocationClient,
+                wmsConfigService
+        );
+        transferReferenceValidator = new WmsTransferReferenceValidator(
+                lotMasterRepo,
+                warehouseLocationRepo
+        );
         service = new WmsTaskService(
                 taskRepo,
                 taskLineRepo,
@@ -151,7 +203,13 @@ class WmsTaskServicePickingTest {
                 redisLockService,
                 transactionTemplate,
                 locationMovementService,
-                transferLocationMovementService
+                transferLocationMovementService,
+                pickingFulfillmentService,
+                putAwayLotService,
+                transferLifecycleService,
+                requestPickingPlanningService,
+                taskQueryService,
+                transferReferenceValidator
         );
         context = RequestContext.of(1L, "tester");
         lenient().when(wmsConfigService.getWmsConfig(any()))
@@ -219,7 +277,7 @@ class WmsTaskServicePickingTest {
                 .warehouseId(2L)
                 .build();
 
-        service.resolvePickingSelectionLocation(
+        requestPickingPlanningService.resolvePickingSelectionLocation(
                 selection,
                 requestLine,
                 Map.of("BIN-A-01", location)
@@ -244,7 +302,7 @@ class WmsTaskServicePickingTest {
 
         assertThrows(
                 BusinessException.class,
-                () -> service.resolvePickingSelectionLocation(
+                () -> requestPickingPlanningService.resolvePickingSelectionLocation(
                         selection,
                         requestLine,
                         Map.of("BIN-A-01", location)
