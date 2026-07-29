@@ -515,6 +515,11 @@ GET /wms/request/available-outbound/{requestId}/lines
     "warehouseCode": "WH-FG",
     "locationId": 401,
     "locationCode": "A-01-02-03",
+    "inventoryLevel": "LOCATION",
+    "inventoryLocationRequired": true,
+    "inventoryLocationId": 401,
+    "inventoryLocationCode": "A-01-02-03",
+    "inventoryLocationName": "Kệ A - ô 02-03",
     "lotId": 501,
     "lotCode": "LOT-20260725-01"
   }
@@ -523,6 +528,12 @@ GET /wms/request/available-outbound/{requestId}/lines
 
 FE giữ `id=17101` làm `refId` và không cho nhập mặc định vượt `remainingToClaim`. Backend vẫn kiểm tra lại khi lưu.
 Các master nguồn luôn đi theo cặp ID/code để FE vừa hiển thị mã vừa kiểm tra và truyền đúng ID.
+
+Quy tắc map location khi chọn tham chiếu:
+
+- `inventoryLocationRequired=false`, `inventoryLevel=WAREHOUSE`: FE phải để trống `locationId/locationCode` của GI; vị trí A/B/C của Picking chỉ là vị trí vật lý.
+- `inventoryLocationRequired=true`, `inventoryLevel=LOCATION`: FE dùng `inventoryLocationId/code`, không dùng `fromLocationId/code` của Picking.
+- Backend không tin location FE gửi lên. Khi lưu GI nguồn `WMS_REQUEST`, backend tự gán lại location theo dòng REQ-GI: cấp kho thì xóa location, cấp vị trí thì gán vị trí tồn chính thức. Quy tắc này được chạy lại khi gửi duyệt để sửa an toàn các phiếu nháp cũ.
 
 ### 4.3. Tạo GI tham chiếu
 

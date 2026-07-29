@@ -92,6 +92,80 @@ public class ItemWarehouseAllocationService {
     ) {
     }
 
+    /**
+     * Chuẩn hóa vị trí tồn chính thức của giao dịch GI theo dòng REQ-GI tham chiếu.
+     * Vị trí quét khi Picking là dữ liệu vật lý riêng, không được ghi đè vào bucket tồn.
+     */
+    @Transactional(readOnly = true)
+    public void normalizeRequestGiStorage(
+            RequestContext context,
+            Collection<? extends BaseTransactionDTO> transactions
+    ) {
+        if (transactions == null || transactions.isEmpty()) {
+            return;
+        }
+
+        Map<Long, WmsRequestLine> requestLines = loadRequestGiLines(context, transactions.stream()
+                .map(BaseTransactionDTO::getRefId)
+                .collect(Collectors.toSet()));
+
+        transactions.forEach(transaction -> {
+            WmsRequestLine requestLine = requireRequestGiLine(
+                    transaction.getRefId(),
+                    requestLines
+            );
+
+            transaction.setLocationId(requestLine.getLocationId());
+            transaction.setLocationCode(null);
+            transaction.setLocationName(null);
+        });
+    }
+
+    /** Chuẩn hóa cả phiếu GI nháp cũ trước khi validate/gửi duyệt. */
+    @Transactional(readOnly = true)
+    public void normalizeRequestGiStorageEntities(
+            RequestContext context,
+            Collection<InvTransaction> transactions
+    ) {
+        if (transactions == null || transactions.isEmpty()) {
+            return;
+        }
+
+        Map<Long, WmsRequestLine> requestLines = loadRequestGiLines(context, transactions.stream()
+                .map(InvTransaction::getRefId)
+                .collect(Collectors.toSet()));
+
+        transactions.forEach(transaction -> transaction.setLocationId(
+                requireRequestGiLine(transaction.getRefId(), requestLines).getLocationId()
+        ));
+    }
+
+    private Map<Long, WmsRequestLine> loadRequestGiLines(
+            RequestContext context,
+            Set<Long> requestLineIds
+    ) {
+        if (requestLineIds.contains(null)) {
+            throw new BusinessException(ValidationCode.inv_header_validate_request_claim_not_found);
+        }
+
+        try (Stream<WmsRequestLine> stream = requestLineRepo.streamAllByCompanyIdAndIdIn(
+                context.getCompanyId(),
+                requestLineIds
+        )) {
+            return stream.collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
+        }
+    }
+
+    private WmsRequestLine requireRequestGiLine(
+            Long requestLineId,
+            Map<Long, WmsRequestLine> requestLines
+    ) {
+        return Optional.ofNullable(requestLines.get(requestLineId))
+                .orElseThrow(() -> new BusinessException(
+                        ValidationCode.inv_header_validate_request_claim_not_found
+                ));
+    }
+
     private AllocationData initContext(RequestContext context, InvHeader header) {
         Long cid = context.getCompanyId();
         boolean isCompany = configService.isCompany(context);

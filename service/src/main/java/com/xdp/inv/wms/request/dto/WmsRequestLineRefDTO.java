@@ -43,6 +43,11 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
                 .locationId(source.getLocationId())
                 .locationCode(source.getLocationCode())
                 .locationName(source.getLocationName())
+                .inventoryLevel(resolveInventoryLevel(source.getLocationId()))
+                .inventoryLocationRequired(source.getLocationId() != null)
+                .inventoryLocationId(source.getLocationId())
+                .inventoryLocationCode(source.getLocationCode())
+                .inventoryLocationName(source.getLocationName())
                 .fromLocationId(source.getLocationId())
                 .fromLocationCode(source.getLocationCode())
                 .fromLocationName(source.getLocationName())
@@ -124,6 +129,11 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
         dto.setWarehouseId(source.getWarehouseId());
         dto.setLocationId(source.getLocationId());
         dto.setFromLocationId(source.getLocationId());
+        dto.setInventoryLevel(resolveInventoryLevel(source.getLocationId()));
+        dto.setInventoryLocationRequired(source.getLocationId() != null);
+        dto.setInventoryLocationId(source.getLocationId());
+        dto.setInventoryLocationCode(sourceLocation != null ? sourceLocation.getCode() : null);
+        dto.setInventoryLocationName(sourceLocation != null ? sourceLocation.getName() : null);
         dto.setLotId(source.getLotId());
         return dto;
     }
@@ -159,6 +169,11 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
                 .locationId(line.getLocationId())
                 .locationCode(sourceLocation != null ? sourceLocation.getCode() : null)
                 .locationName(sourceLocation != null ? sourceLocation.getName() : null)
+                .inventoryLevel(resolveInventoryLevel(line.getLocationId()))
+                .inventoryLocationRequired(line.getLocationId() != null)
+                .inventoryLocationId(line.getLocationId())
+                .inventoryLocationCode(sourceLocation != null ? sourceLocation.getCode() : null)
+                .inventoryLocationName(sourceLocation != null ? sourceLocation.getName() : null)
                 .fromLocationId(line.getLocationId())
                 .fromLocationCode(sourceLocation != null ? sourceLocation.getCode() : null)
                 .fromLocationName(sourceLocation != null ? sourceLocation.getName() : null)
@@ -176,6 +191,10 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
     private static double valueOrZero(java.math.BigDecimal value) {
         return value != null ? value.doubleValue() : 0D;
+    }
+
+    private static String resolveInventoryLevel(Long locationId) {
+        return locationId == null ? "WAREHOUSE" : "LOCATION";
     }
 
     private static Double nullableValue(java.math.BigDecimal value) {
@@ -259,6 +278,25 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
     @Schema(description = "Tên vị trí tham chiếu trên dòng yêu cầu", example = "Kệ A - ô 01")
     String locationName;
+
+    @Schema(
+            description = "Cấp tồn chính thức mà GI phải ghi nhận; không phải vị trí vật lý Picking",
+            allowableValues = {"WAREHOUSE", "LOCATION"},
+            example = "WAREHOUSE"
+    )
+    String inventoryLevel;
+
+    @Schema(description = "FE chỉ gán location cho giao dịch GI khi giá trị này bằng true", example = "false")
+    Boolean inventoryLocationRequired;
+
+    @Schema(description = "ID vị trí của bucket tồn chính thức; null khi inventoryLevel=WAREHOUSE", example = "50001")
+    Long inventoryLocationId;
+
+    @Schema(description = "Mã vị trí của bucket tồn chính thức", example = "LOC-ZONE-A-RACK-01")
+    String inventoryLocationCode;
+
+    @Schema(description = "Tên vị trí của bucket tồn chính thức", example = "Kệ A - ô 01")
+    String inventoryLocationName;
 
     @Schema(description = "ID vị trí nguồn trên dòng yêu cầu; locationOptions có thể gợi ý vị trí vật lý khác", example = "50001")
     Long fromLocationId;

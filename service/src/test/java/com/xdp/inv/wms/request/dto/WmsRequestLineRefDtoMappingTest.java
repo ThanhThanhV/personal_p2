@@ -10,6 +10,9 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WmsRequestLineRefDtoMappingTest {
 
@@ -55,10 +58,43 @@ class WmsRequestLineRefDtoMappingTest {
         assertEquals(40L, dto.getFromLocationId());
         assertEquals("A-01", dto.getFromLocationCode());
         assertEquals("Kệ A - ô 01", dto.getFromLocationName());
+        assertEquals("LOCATION", dto.getInventoryLevel());
+        assertTrue(dto.getInventoryLocationRequired());
+        assertEquals(40L, dto.getInventoryLocationId());
+        assertEquals("A-01", dto.getInventoryLocationCode());
         assertEquals(50L, dto.getLotId());
         assertEquals("LOT-001", dto.getLotCode());
         assertEquals(25000.50D, dto.getUnitPrice());
         assertEquals(250005.00D, dto.getAmount());
+    }
+
+    @Test
+    void marksWarehouseLevelReferenceSoGiDoesNotMapPhysicalPickingLocation() {
+        WmsRequestLine line = WmsRequestLine.builder()
+                .id(1L)
+                .itemId(10L)
+                .siteId(20L)
+                .warehouseId(30L)
+                .locationId(null)
+                .reqQuantity(BigDecimal.TEN)
+                .executedQuantity(BigDecimal.ZERO)
+                .unit("EA")
+                .build();
+
+        WmsRequestLineRefDTO dto = WmsRequestLineRefDTO.fromSource(
+                line,
+                ItemDTO.builder().id(10L).code("ITEM-001").build(),
+                "SITE-HCM",
+                WarehouseDTO.builder().id(30L).code("WH-HCM").build(),
+                null,
+                null,
+                10D
+        );
+
+        assertEquals("WAREHOUSE", dto.getInventoryLevel());
+        assertFalse(dto.getInventoryLocationRequired());
+        assertNull(dto.getInventoryLocationId());
+        assertNull(dto.getInventoryLocationCode());
     }
 
     @Test

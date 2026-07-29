@@ -21,6 +21,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,6 +31,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.util.Set;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -62,6 +64,52 @@ class ItemWarehouseAllocationServicePickingTest {
 
     @InjectMocks
     ItemWarehouseAllocationService service;
+
+    @Test
+    void clearsPhysicalLocationWhenReferencedInventoryIsWarehouseLevel() {
+        RequestContext context = RequestContext.of(1L, "tester");
+        InvTransactionDTO transaction = InvTransactionDTO.builder()
+                .refId(11L)
+                .locationId(99L)
+                .locationCode("PHYSICAL-A")
+                .locationName("Kệ vật lý A")
+                .build();
+        WmsRequestLine requestLine = WmsRequestLine.builder()
+                .id(11L)
+                .locationId(null)
+                .build();
+
+        when(requestLineRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(11L)))
+                .thenReturn(Stream.of(requestLine));
+
+        service.normalizeRequestGiStorage(context, List.of(transaction));
+
+        assertEquals(null, transaction.getLocationId());
+        assertEquals(null, transaction.getLocationCode());
+        assertEquals(null, transaction.getLocationName());
+    }
+
+    @Test
+    void assignsOfficialLocationInsteadOfPhysicalPickingLocation() {
+        RequestContext context = RequestContext.of(1L, "tester");
+        InvTransactionDTO transaction = InvTransactionDTO.builder()
+                .refId(11L)
+                .locationId(99L)
+                .locationCode("PHYSICAL-A")
+                .build();
+        WmsRequestLine requestLine = WmsRequestLine.builder()
+                .id(11L)
+                .locationId(40L)
+                .build();
+
+        when(requestLineRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(11L)))
+                .thenReturn(Stream.of(requestLine));
+
+        service.normalizeRequestGiStorage(context, List.of(transaction));
+
+        assertEquals(40L, transaction.getLocationId());
+        assertEquals(null, transaction.getLocationCode());
+    }
 
     @Test
     void claimsRequestAllocationDirectlyWhenPickingIsNotRequired() {

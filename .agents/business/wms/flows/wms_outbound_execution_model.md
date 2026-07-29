@@ -136,7 +136,7 @@ PUT  /inv-header/start-request/{giId}
 POST /inv-header/finish-request?status=1
 ```
 
-GI line tham chiếu dòng REQ-GI, phải dùng `inventoryLocationCode` chính thức và tách dòng theo `lotCode` của Picking; không dùng `fromLocationCode` vật lý làm location của GI.
+GI line tham chiếu dòng REQ-GI, phải dùng `inventoryLocationCode` chính thức và tách dòng theo `lotCode` của Picking; không dùng `fromLocationCode` vật lý làm location của GI. API `available-outbound` trả thêm `inventoryLevel` và `inventoryLocationRequired`: cấp kho thì FE để trống location, cấp vị trí thì map `inventoryLocationId/code`. Backend luôn chuẩn hóa lại bucket này theo REQ-GI khi lưu và khi gửi duyệt.
 
 API nguồn trả đồng thời ID/code bằng query join master-data. Quy tắc số lượng:
 
