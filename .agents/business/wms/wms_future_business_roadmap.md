@@ -13,6 +13,12 @@ Danh sách các năng lực cần tiếp tục hoàn thiện để WMS vận hà
 ## P1 — nghiệp vụ kho cốt lõi
 
 - Inbound: ASN, receiving theo PO/không PO, over/short/damage, QC hold, quarantine, put-away rule và reversal.
+- Inbound Put-away Strategy: tách `putAwayCreationMode` khỏi cấu hình chọn vị trí đích;
+  bổ sung `putAwayAllocationMode` (`MANUAL_SELECT`/`AUTO_ALLOCATE`) và
+  `putAwayStrategyCode` có version/effective date theo company/kho.
+- Tự phân bổ vị trí sau GR theo zone, loại location, capacity, item/lot, điều kiện bảo
+  quản và FIFO/FEFO. Thành công mới tự duyệt/execute PUT_AWAY và ghi
+  `item_location/history`; không đủ vị trí thì giữ task `NEW` để làm tay, không rollback GR.
 - Outbound: wave/batch picking, packing, carton/HU, staging, loading, shipment và giao hàng thất bại.
 - Transfer: liên kho, cross-company, in-transit stock, nhận thiếu/hỏng và đối soát.
 - Inventory control: cycle count, physical count, blind count, recount, freeze location, variance approval và adjustment reason.

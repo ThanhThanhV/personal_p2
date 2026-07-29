@@ -145,12 +145,13 @@ public class TenantWmsConfig {
     @Schema(
             title = "Cách tạo Picking",
             description = """
-                    Quyết định ai tạo task lấy hàng khi GI đã được workflow phê duyệt và release cho Picking.
-                    AUTO_CREATE: backend tạo task cho GI sau khi transaction phê duyệt commit thành công.
-                    MANUAL: GI còn số lượng chưa xử lý xuất hiện trong available-picking; người dùng có
-                    thể chọn một phần dòng hoặc gom dòng của nhiều GI vào cùng task.
-                    Dù chọn MANUAL, GI thuộc chính sách bắt buộc Picking không được ghi sổ hoàn tất nếu
-                    chưa có/hoàn thành lượng Picking cần thiết.
+                    Quyết định ai tạo task lấy hàng từ yêu cầu xuất kho REQ-GI đã duyệt.
+                    AUTO_CREATE: sau khi transaction duyệt REQ-GI commit thành công, backend tự sinh
+                    Picking từ allocation của request và item_location; không chờ GI tồn tại.
+                    MANUAL_CREATE: người dùng chủ động gọi API sinh Picking từ REQ-GI. Không body nghĩa
+                    backend tự chia vị trí; lines[] nghĩa người dùng chọn vị trí/lô/số lượng.
+                    GI được tạo sau Picking và chỉ claim lượng picked-not-issued; gửi duyệt, duyệt hoặc
+                    post GI không tự sinh Picking ngược lại.
                     """,
             allowableValues = {"AUTO_CREATE", "MANUAL_CREATE"},
             defaultValue = "AUTO_CREATE",

@@ -42,9 +42,25 @@ flowchart LR
 - `pickingLocationMode=CONFIRM_ONLY` hoặc `MOVE_TO_STAGING`.
 - Header: `cid`, `uid`, `Content-Type: application/json`.
 
+Ma trận kích hoạt outbound:
+
+| Request Planning | Allocation | Warehouse Logistics | Luồng áp dụng |
+|---:|---:|---:|---|
+| Tắt | Tắt | Tắt | GI `DIRECT` của Inventory Core; không REQ-GI, reservation hay Picking |
+| Bật | Tắt | Bất kỳ | Có thể dùng REQ-GR inbound, nhưng REQ-GI không được gửi duyệt vì không thể giữ tồn |
+| Bật | Bật | Tắt | `REQ-GI → reservation → GI → issue`; GI claim trực tiếp allocation cha, không Picking |
+| Bật | Bật | Bật | `REQ-GI → reservation → Picking → GI → issue`; GI chỉ claim lượng picked-not-issued |
+
+Ba cờ là capability dùng chung inbound/outbound, vì vậy backend không cấm toàn cục
+mọi tổ hợp. Riêng lúc gửi duyệt REQ-GI, `enableAllocation=true` là điều kiện bắt buộc.
+
 `pickingCreationMode=MANUAL_CREATE` chỉ có nghĩa người dùng chủ động kích hoạt sinh
 task. Nó không bắt buộc chọn vị trí thủ công: endpoint sinh task không body sẽ tự
 phân bổ, còn body `lines[]` mới dùng các vị trí người dùng chọn từ `locationOptions`.
+
+`pickingCreationMode=AUTO_CREATE` sinh task sau khi duyệt `REQ-GI` và transaction
+commit thành công. Không có nhánh tự sinh Picking sau khi gửi duyệt, duyệt hoặc post GI;
+GI chỉ tham chiếu/claim Picking và fulfillment đã sinh từ request.
 
 ### 2.1. Phân loại GI trước khi gọi API PICKING
 
@@ -53,7 +69,7 @@ Chỉ gọi API sinh/execute PICKING khi GI được phân loại `LOCAL_WMS`:
 | Trường hợp | Có PICKING? | Ghi chú |
 |---|---:|---|
 | GI tạo từ REQ-GI | Có, nhưng PICKING phải tạo từ REQ-GI trước | Claim lượng đã lấy khi gửi duyệt |
-| GI trực tiếp trên màn hình Inventory | Có, nếu bật Layer 2 | Có thể auto-create hoặc tạo tay |
+| GI trực tiếp trên màn hình Inventory | Có, nếu bật Logistics và được phân loại `LOCAL_WMS` | Dùng nhánh tạo Picking trực tiếp/legacy; `pickingCreationMode` không tự sinh task sau GI |
 | GI PO/SO/POS/hệ thống ngoài | Không mặc định | Không làm hỏng luồng tích hợp đang chạy |
 | GI tích hợp có `data.wmsExecutionMode=LOCAL_WMS` | Có | Bên gửi chủ động giao kho nội bộ thực hiện |
 | GI/GR có `refType=DOCUMENT-CANCEL` | Không sinh PICKING cho chứng từ đảo | Inventory Core xử lý đảo số liệu |
@@ -174,7 +190,7 @@ Màn hình này CRUD bằng Inventory Core và tham chiếu REQ-GI bằng WMS.
 | Dòng GI không phân trang | `POST /inv-transaction/inv-header/{headerId}/list` | Body `BasicSearch` |
 | Lưu lưới GI | `PUT /inv-transaction/process-save/{headerId}` | `TransactionRequest`, có `deleteIds` |
 | Gửi duyệt GI | `PUT /inv-header/start-request/{id}` | Claim REQ-GI và đúng lượng Picking chưa xuất |
-| Hủy workflow | `PUT /inv-header/cancel-request?status=4` | Hoàn claim/allocation và hủy picking hợp lệ |
+| Hủy workflow | `PUT /inv-header/cancel-request?status=4` | GI từ REQ-GI chỉ hoàn claim; GI trực tiếp mới hoàn tác Picking do chính GI sở hữu |
 | Hoàn tất workflow | `POST /inv-header/finish-request?status=1` | Approved mới trừ tồn thực tế |
 | Tạo chứng từ hủy | `POST /inv-header/create/cancel-document` | Body tập ID |
 | Import | `POST /inv-header/import-data` | Import GI |

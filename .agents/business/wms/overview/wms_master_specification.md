@@ -90,7 +90,7 @@ sequenceDiagram
     Receiver->>WMS: Tìm REQ-GR còn khả dụng
     WMS-->>Receiver: Header + dòng còn số lượng
     Receiver->>INV: Tạo GR tham chiếu REQ-GR
-    INV->>INV: Ghi tăng tồn tại vị trí nhận
+    INV->>INV: Ghi tăng tồn chính thức cấp kho, chưa sinh item_location
     Mobile->>WMS: Tìm GR còn cần cất
     WMS-->>Mobile: Header + giao dịch còn số lượng
     Mobile->>WMS: Tạo/nhận và thực thi PUT_AWAY
@@ -246,11 +246,15 @@ Payload chuẩn:
 ```json
 {
   "companyId": 10001,
+  "version": "WMS-2026-07",
+  "effectiveFrom": "2026-07-29T00:00:00Z",
+  "effectiveTo": null,
   "enableRequestPlanning": true,
   "enableAllocation": true,
   "enableWarehouseLogistics": true,
   "putAwayCreationMode": "MANUAL_CREATE",
   "pickingCreationMode": "MANUAL_CREATE",
+  "transferCreationMode": "MANUAL_CREATE",
   "pickingLocationMode": "MOVE_TO_STAGING",
   "allowPartialIssue": true,
   "allowPartialRequestClose": true,
@@ -267,10 +271,23 @@ Payload chuẩn:
 | `enableWarehouseLogistics` | Bật PUT_AWAY/PICKING theo vị trí |
 | `putAwayCreationMode` | Tự sinh hoặc người dùng chủ động sinh task cất hàng |
 | `pickingCreationMode` | Tự sinh hoặc người dùng chủ động sinh task lấy hàng |
+| `transferCreationMode` | Tự sinh hoặc người dùng chủ động sinh task điều chuyển |
 | `pickingLocationMode` | Chỉ xác nhận nguồn hoặc chuyển hàng đến staging |
 | `allowPartialIssue` | Cho phép đề nghị xuất thiếu |
 | `allowPartialRequestClose` | Cho phép đóng phần yêu cầu còn lại |
 | `overIssuePolicy` | Cấm xuất vượt hoặc bắt buộc variance được duyệt |
+
+Ma trận cấu hình outbound:
+
+| Request Planning | Allocation | Warehouse Logistics | Kết quả |
+|---:|---:|---:|---|
+| Tắt | Tắt | Tắt | Chỉ dùng GI `DIRECT` của Inventory Core |
+| Bật | Tắt | Bất kỳ | REQ-GR vẫn có thể dùng; REQ-GI/REQ-TRN bị chặn khi gửi duyệt |
+| Bật | Bật | Tắt | REQ-GI giữ tồn; GI claim trực tiếp reservation, không sinh/đòi Picking |
+| Bật | Bật | Bật | REQ-GI giữ tồn; Picking theo vị trí chạy trước GI |
+
+Các cờ là capability dùng chung nhiều luồng nên không áp một luật phụ thuộc toàn cục.
+Điều kiện được kiểm tra tại điểm vào của từng nghiệp vụ.
 
 `REQ-GI` và `REQ-TRN` chỉ được gửi duyệt khi `enableAllocation=true`, vì cả hai
 luồng đều phải giữ tồn nguồn trước khi thực thi. Khi bật Request Planning và
@@ -280,28 +297,74 @@ Warehouse Logistics, GI chỉ claim phần Picking đã hoàn tất nhưng chưa
 
 Không chỉ bật một cờ rồi giả định toàn bộ WMS hoạt động. Cần cấu hình đúng cả ba lớp theo nghiệp vụ doanh nghiệp và chạy checklist triển khai.
 
-### 8.1. GR không truyền vị trí nhận
+### 8.1. GR và tồn vật lý theo vị trí
 
-Phiên bản hiện tại cho phép GR có hoặc không có location:
+Phiên bản hiện tại cho phép GR có hoặc không có location, nhưng duyệt GR trong cả hai
+trường hợp chỉ cập nhật tồn chính thức cấp kho (`item_warehouse`, lot, `item_site`). GR
+không tạo, cộng hoặc đảo `item_location`; tồn vật lý chỉ phát sinh khi PUT_AWAY hoàn tất.
 
-- Có location: cập nhật cả tồn chính thức và `item_location`.
-- Không location: cập nhật tồn chính thức cấp kho, không tạo dữ liệu vị trí giả.
-- Auto Put-away được bỏ qua nếu có dòng chưa xác định vị trí nguồn; GR vẫn duyệt bình thường.
-- Khi hủy GR, chỉ các dòng ban đầu có location mới đảo tồn `item_location`.
+- Backend luôn lấy `fromLocationId` từ `InvTransaction.locationId` của GR tham chiếu,
+  không tin giá trị nguồn do FE gửi. Giá trị này có thể null và chỉ dùng để truy vết.
+- `toLocationId` là vị trí cất thực tế, có thể trùng hoặc khác location trên GR và phải
+  thuộc đúng kho.
+- PUT_AWAY luôn tạo/cộng dồn `item_location` tại đích và ghi history `INCREASE`; không
+  kiểm tra đủ tồn nguồn, không ghi `DECREASE` nguồn.
+- Khi lưu và execute, backend kiểm tra lại nguồn là GR đã duyệt, đúng header/dòng, item,
+  site, warehouse, lot, location tham chiếu và không vượt lượng GR còn được cất.
+- Không cho hủy GR nếu PUT_AWAY liên quan đã có số lượng thực hiện; task chưa thực hiện
+  được đóng cùng luồng hủy để không còn task mồ côi.
+- Xóa task `NEW` chưa thực hiện phải xóa task lines; hủy/từ chối task phải chuyển task
+  sang trạng thái terminal. Cả hai trường hợp phải giải phần quantity đang giữ để GR và
+  dòng GR xuất hiện lại trong `available-put-away` với đúng số lượng chưa cất.
+- Task `COMPLETED` tiếp tục tính là lượng đã dùng và không trả nguồn về danh sách.
+- Khi sinh lại từ một GR đã có task `CANCELLED/REJECTED`, backend phải tạo task retry
+  mới và không trả task terminal cũ. Đây là yêu cầu bắt buộc để luồng auto/manual có thể
+  tiếp tục sau khi người dùng hủy nháp.
+
+Ma trận nghiệp vụ đã chốt:
+
+| Bước | Tồn cấp kho | `item_location/history` | Ý nghĩa |
+|---|---|---|---|
+| Tạo/duyệt REQ-GR | Không đổi | Không đổi | Chỉ lập và duyệt nhu cầu nhận |
+| Tạo GR nháp | Không đổi | Không đổi | Ghi nhận chứng từ thực tế tham chiếu REQ-GR |
+| Duyệt GR | Tăng | Không đổi | Hàng đã thuộc kho nhưng chưa được phân bổ vị trí vật lý |
+| Hoàn tất PUT_AWAY | Không tăng lần hai | Tăng tại đích, history `INCREASE` | Phân bổ tồn cấp kho xuống vị trí vật lý |
+
+Hai chế độ hiện tại:
+
+- `MANUAL_CREATE`: GR duyệt xong không sinh task; người dùng tạo PUT_AWAY, chọn đích,
+  gửi duyệt và hoàn tất. Lúc đó mới sinh/cộng `item_location/history`.
+- `AUTO_CREATE`: sau commit duyệt GR, backend tự sinh task. Hành vi hiện tại chỉ tự
+  hoàn tất khi transaction GR có location để dùng làm đích mặc định; nếu thiếu location,
+  task giữ `NEW` và chuyển sang người dùng chọn đích. Đây là fallback hiện tại, chưa phải
+  thuật toán tự phân bổ vị trí.
 
 Hướng mở rộng tự phân bổ vị trí cho GR cấp kho trong tương lai:
 
-1. Bổ sung `receivingLocationId` hoặc `receivingLocationCode` mặc định theo kho.
-2. Khi duyệt GR không có vị trí, backend có thể tự gán vị trí nhận mặc định nếu kho đã cấu hình.
-3. Với `putAwayCreationMode=AUTO_CREATE`, backend tự tạo PUT_AWAY có
-   `fromLocation` là vị trí nhận mặc định và để trống `toLocation`.
-4. Màn hình cất hàng vẫn lấy danh sách GR còn số lượng chưa cất; người vận hành
-   chọn vị trí đích rồi execute như luồng hiện tại.
-5. Nếu khách hàng yêu cầu tự chọn vị trí đích, bổ sung Put-away Strategy theo
-   zone, loại hàng, sức chứa, vị trí đang chứa cùng hàng/lô và FIFO/FEFO.
+1. Tách creation mode khỏi allocation strategy: creation mode quyết định ai sinh task;
+   strategy quyết định `toLocationId` nào được chọn.
+2. Bổ sung cấu hình bật/tắt tự phân bổ và mã strategy theo company/kho, có version và
+   khoảng hiệu lực; chứng từ phải chụp snapshot cấu hình.
+3. Strategy chọn vị trí đích theo kho, zone, loại location, sức chứa, item/lot tương thích,
+   điều kiện bảo quản và FIFO/FEFO; không sửa location của GR và không tạo receiving giả.
+4. Nếu strategy chọn đủ đích: tự lưu task, duyệt/thực hiện và ghi `item_location/history`.
+   Nếu không tìm được đích: giữ task `NEW`, ghi rõ lỗi/đề xuất thiếu và cho phép làm tay.
+5. Việc phân bổ phải chạy trong lock/transaction, kiểm tra capacity và chống phân bổ trùng;
+   retry không được cộng tồn hoặc history lần hai.
 
-`AUTO_CREATE` chỉ có nghĩa là tự tạo task, không tự xác nhận hàng đã được di
-chuyển. Không tự execute PUT_AWAY ngay khi duyệt GR.
+`pickingCreationMode=AUTO_CREATE` được kích hoạt sau khi duyệt `REQ-GI` và transaction
+commit thành công. Không sinh Picking khi gửi duyệt/duyệt/post GI; GI về sau chỉ tham
+chiếu và claim lượng Picking đã có từ `REQ-GI`.
+
+Khi hủy GI tham chiếu REQ-GI, chỉ hoàn claim/issue-link của GI; không hủy Picking của
+request và không put-back staging vì lượng đã lấy còn dùng được cho GI tiếp theo. Chỉ
+GI trực tiếp `LOCAL_WMS` mới sở hữu Picking riêng để hủy/put-back theo
+`pickingLocationMode`.
+
+Ba creation mode nhận `AUTO_CREATE` hoặc `MANUAL_CREATE`. API lưu nguyên profile chứ
+không phải PATCH; khi thay đổi phải gửi đủ boolean, policy, `version`, `effectiveFrom`,
+`effectiveTo` và các creation mode. `version` và `effectiveFrom` phải đi cùng nhau;
+backend chọn profile theo thời điểm nghiệp vụ và dùng snapshot đã lưu trên chứng từ.
 
 ## 9. Quy ước tích hợp
 

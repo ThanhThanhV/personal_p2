@@ -57,6 +57,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionCallback;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -64,6 +65,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -163,6 +165,11 @@ class WmsTaskServicePickingTest {
                         any()
                 ))
                 .thenAnswer(ignored -> Stream.empty());
+        lenient().when(redisLockService.execute(any(), any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+        lenient().when(transactionTemplate.execute(any()))
+                .thenAnswer(invocation -> ((TransactionCallback<?>) invocation.getArgument(0))
+                        .doInTransaction(null));
     }
 
     @Test
@@ -540,6 +547,97 @@ class WmsTaskServicePickingTest {
         assertEquals("GR-001", linesCaptor.getValue().get(0).getRefHeaderCode());
         assertEquals(ApplicationConstants.WmsRefType.GR.getCode(),
                 linesCaptor.getValue().get(0).getRefType());
+    }
+
+    @Test
+    void generatePutAwayCreatesRetryAfterCancelledTask() {
+        InvHeader grHeader = InvHeader.builder()
+                .id(10L)
+                .companyId(1L)
+                .code("GR-001")
+                .transaction(ApplicationConstants.TransactionType.GR.getValue())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
+        WmsTask cancelled = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .code(ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + "GR-001")
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .status(ApplicationConstants.STATUS_CANCELLED)
+                .state(ApplicationConstants.WmsTaskState.CANCELLED.getCode())
+                .build();
+        InvTransactionDTO transaction = pickingTransaction(
+                101L,
+                new BigDecimal("5"),
+                null
+        );
+
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GR-001"))
+                .thenReturn(Optional.of(grHeader));
+        when(taskRepo.streamAllByReference(
+                1L,
+                ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
+                "GR-001"
+        )).thenReturn(Stream.of(cancelled));
+        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
+                .thenReturn(Stream.of(transaction));
+        when(taskLineRepo.sumAllocatedQuantityByReferenceIds(
+                eq(1L),
+                eq(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()),
+                any(),
+                eq(ApplicationConstants.WmsTaskState.CANCELLED.getCode()),
+                eq(Set.of(101L))
+        )).thenReturn(Stream.empty());
+        when(taskRepo.save(any(WmsTask.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(taskLineRepo.saveAll(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        WmsTaskDTO generated = service.generatePutAwayTask(context, "GR-001");
+
+        assertTrue(generated.getCode().startsWith(
+                ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + "GR-001-R"));
+        assertEquals(ApplicationConstants.WmsTaskState.NEW.getCode(), generated.getState());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<WmsTaskLine>> linesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(taskLineRepo).saveAll(linesCaptor.capture());
+        assertEquals(new BigDecimal("5"), linesCaptor.getValue().get(0).getQuantity());
+        assertEquals(101L, linesCaptor.getValue().get(0).getRefId());
+    }
+
+    @Test
+    void generatePutAwayReturnsExistingActiveTaskWithoutAllocatingAgain() {
+        InvHeader grHeader = InvHeader.builder()
+                .id(10L)
+                .companyId(1L)
+                .code("GR-001")
+                .transaction(ApplicationConstants.TransactionType.GR.getValue())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
+        WmsTask active = WmsTask.builder()
+                .id(21L)
+                .companyId(1L)
+                .code(ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + "GR-001-R1")
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .status(ApplicationConstants.STATUS_NEW)
+                .state(ApplicationConstants.WmsTaskState.NEW.getCode())
+                .build();
+
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GR-001"))
+                .thenReturn(Optional.of(grHeader));
+        when(taskRepo.streamAllByReference(
+                1L,
+                ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
+                "GR-001"
+        )).thenReturn(Stream.of(active));
+        when(taskLineRepo.findByCompanyIdAndTaskId(1L, 21L)).thenReturn(List.of());
+
+        WmsTaskDTO generated = service.generatePutAwayTask(context, "GR-001");
+
+        assertEquals(21L, generated.getId());
+        assertEquals(active.getCode(), generated.getCode());
+        verify(taskRepo, org.mockito.Mockito.never()).save(any(WmsTask.class));
     }
 
     @Test

@@ -56,6 +56,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -582,26 +583,39 @@ public class WmsTaskService {
         return new ArrayList<>(lockKeys);
     }
 
-    @Transactional
     public WmsTaskDTO generatePutAwayTask(RequestContext context, String grCode) {
-        return generatePutAwayTask(context, grCode, true);
+        return executePutAwayGenerationLocked(
+                context,
+                grCode,
+                () -> generatePutAwayTaskLocked(context, grCode, true)
+        );
     }
 
-    @Transactional
     public WmsTaskDTO generatePutAwayTaskAfterApproval(RequestContext context, String grCode) {
-        return generatePutAwayTask(context, grCode, false);
+        return executePutAwayGenerationLocked(
+                context,
+                grCode,
+                () -> generatePutAwayTaskLocked(context, grCode, false)
+        );
     }
 
-    @Transactional
     public WmsTaskDTO autoCompletePutAwayAfterGrApproval(
             RequestContext context,
             String grCode
     ) {
-        WmsTaskDTO generated = generatePutAwayTask(context, grCode, true);
-        WmsTask task = taskRepo.findByCompanyIdAndCode(
-                        context.getCompanyId(),
-                        ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + grCode
-                )
+        return executePutAwayGenerationLocked(
+                context,
+                grCode,
+                () -> autoCompletePutAwayAfterGrApprovalLocked(context, grCode)
+        );
+    }
+
+    private WmsTaskDTO autoCompletePutAwayAfterGrApprovalLocked(
+            RequestContext context,
+            String grCode
+    ) {
+        WmsTaskDTO generated = generatePutAwayTaskLocked(context, grCode, true);
+        WmsTask task = taskRepo.findByCompanyIdAndId(context.getCompanyId(), generated.getId())
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_validate_not_found_source,
                         ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
@@ -636,6 +650,22 @@ public class WmsTaskService {
                 context,
                 completed,
                 taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), task.getId())
+        );
+    }
+
+    private WmsTaskDTO executePutAwayGenerationLocked(
+            RequestContext context,
+            String grCode,
+            Supplier<WmsTaskDTO> action
+    ) {
+        String lockKey = RedisLockService.LockKeyBuilder.wmsSourceHeader(
+                context.getCompanyId(),
+                ApplicationConstants.WmsRefType.GR.getCode(),
+                grCode
+        );
+        return redisLockService.execute(
+                lockKey,
+                () -> transactionTemplate.execute(status -> action.get())
         );
     }
 
@@ -714,8 +744,8 @@ public class WmsTaskService {
         }), 2, 100);
     }
 
-    private WmsTaskDTO generatePutAwayTask(RequestContext context, String grCode,
-                                           boolean requirePersistedApprovedStatus) {
+    private WmsTaskDTO generatePutAwayTaskLocked(RequestContext context, String grCode,
+                                                 boolean requirePersistedApprovedStatus) {
         validateWmsLogisticsEnabled(context);
 
         InvHeader grHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), grCode)
@@ -733,10 +763,14 @@ public class WmsTaskService {
                     grCode, grHeader.getStatus());
         }
 
-        Optional<WmsTask> existing = taskRepo.findByCompanyIdAndCode(context.getCompanyId(),
-                ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + grCode);
-        if (existing.isPresent()) {
-            return mapToDTO(context, existing.get(), taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), existing.get().getId()));
+        List<WmsTask> relatedTasks = findPutAwayTasksForGr(context, grCode);
+        Optional<WmsTask> activeTask = relatedTasks.stream()
+                .filter(this::isActiveTask)
+                .findFirst();
+        if (activeTask.isPresent()) {
+            WmsTask existing = activeTask.get();
+            return mapToDTO(context, existing, taskLineRepo.findByCompanyIdAndTaskId(
+                    context.getCompanyId(), existing.getId()));
         }
 
         List<InvTransactionDTO> grTransactions;
@@ -748,7 +782,32 @@ public class WmsTaskService {
                     ApplicationConstants.ValidationCode.wms_task_validate_not_exists_source_lines, "GR", grCode);
         }
 
-        String taskCode = ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + grCode;
+        Map<Long, BigDecimal> allocatedByTransaction = loadAllocatedPutAwayQuantityByIds(
+                context,
+                grTransactions.stream()
+                        .map(InvTransactionDTO::getId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet())
+        );
+        List<InvTransactionDTO> remainingTransactions = grTransactions.stream()
+                .map(transaction -> {
+                    BigDecimal received = ObjectUtils.defaultIfNull(
+                            transaction.getQuantity(), BigDecimal.ZERO);
+                    BigDecimal allocated = allocatedByTransaction.getOrDefault(
+                            transaction.getId(), BigDecimal.ZERO);
+                    transaction.setQuantity(received.subtract(allocated).max(BigDecimal.ZERO));
+                    return transaction;
+                })
+                .filter(transaction -> transaction.getQuantity()
+                        .compareTo(ApplicationConstants.EPSILON) > 0)
+                .toList();
+        if (remainingTransactions.isEmpty()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_not_exists_source_lines,
+                    ApplicationConstants.WmsRefType.GR.getCode(), grCode);
+        }
+
+        String taskCode = buildPutAwayTaskCode(grCode, !relatedTasks.isEmpty());
         SourceTaskMetadata metadata = resolveSourceTaskMetadata(context, grHeader);
         WmsTask task = WmsTask.of(
                 context,
@@ -759,7 +818,7 @@ public class WmsTaskService {
         );
         WmsTask savedTask = taskRepo.save(task);
 
-        List<WmsTaskLine> details = grTransactions.stream()
+        List<WmsTaskLine> details = remainingTransactions.stream()
                 .map(transaction -> WmsTaskLine.of(context, savedTask.getId(), transaction,
                         ApplicationConstants.WmsRefType.GR, grCode))
                 .toList();
@@ -3279,6 +3338,14 @@ public class WmsTaskService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
+        return loadAllocatedPutAwayQuantityByIds(context, transactionIds);
+    }
+
+    private Map<Long, BigDecimal> loadAllocatedPutAwayQuantityByIds(
+            RequestContext context,
+            Set<Long> transactionIds
+    ) {
+
         if (transactionIds.isEmpty()) {
             return Map.of();
         }
@@ -4104,6 +4171,32 @@ public class WmsTaskService {
                 .orElseGet(List::of);
     }
 
+    /**
+     * Tìm mọi task Put-away của GR để giữ idempotency và cho phép sinh task retry
+     * sau khi task cũ đã bị hủy hoặc từ chối.
+     */
+    private List<WmsTask> findPutAwayTasksForGr(
+            RequestContext context,
+            String grCode
+    ) {
+        List<WmsTask> tasks;
+        try (Stream<WmsTask> stream = taskRepo.streamAllByReference(
+                context.getCompanyId(),
+                ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
+                grCode
+        )) {
+            tasks = stream.toList();
+        }
+        if (!CollectionUtils.isEmpty(tasks)) {
+            return tasks;
+        }
+
+        String originalCode = ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + grCode;
+        return taskRepo.findByCompanyIdAndCode(context.getCompanyId(), originalCode)
+                .map(List::of)
+                .orElseGet(List::of);
+    }
+
     private boolean isActiveTask(WmsTask task) {
         return task != null
                 && !ApplicationConstants.STATUS_REJECTED.equals(task.getStatus())
@@ -4123,6 +4216,17 @@ public class WmsTaskService {
     private String buildPickingTaskCode(String giCode, boolean retry) {
         String baseCode = ApplicationConstants.WmsTaskType.PICKING.getPrefix() + giCode;
 
+        if (!retry) {
+            return baseCode;
+        }
+
+        String suffix = "-R" + SnowflakeId.getInstance().nextId();
+        int maxBaseLength = Math.max(0, 50 - suffix.length());
+        return baseCode.substring(0, Math.min(baseCode.length(), maxBaseLength)) + suffix;
+    }
+
+    private String buildPutAwayTaskCode(String grCode, boolean retry) {
+        String baseCode = ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + grCode;
         if (!retry) {
             return baseCode;
         }
