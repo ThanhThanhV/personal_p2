@@ -29,10 +29,11 @@ public class WmsRequestQueryService {
         Page<WmsRequestHeaderProjection> page = criteria.getSafeStatusWork() == -1
                 ? requestHeaderRepo.searchAll(context.getCompanyId(), context.getRequester(),
                 criteria.getSafeKeyword(), criteria.getTypes(), criteria.getResolvedModesSet(),
-                criteria.getStatuses(), pageable)
+                criteria.getStatuses(), criteria.getFromDate(), criteria.getToDate(), pageable)
                 : requestHeaderRepo.searchWithTask(context.getCompanyId(), context.getRequester(),
                 criteria.getSafeKeyword(), criteria.getTypes(), criteria.getResolvedModesSet(),
-                criteria.getStatuses(), criteria.getSafeStatusWork(), pageable);
+                criteria.getStatuses(), criteria.getSafeStatusWork(),
+                criteria.getFromDate(), criteria.getToDate(), pageable);
         return page.map(WmsRequestHeaderProjection::toDTO);
     }
 
