@@ -35,7 +35,7 @@ dependencies {
     implementation "org.apache.httpcomponents.client5:httpclient5"
 
     // Hibernate Types
-    implementation "io.hypersistence:hypersistence-utils-hibernate-71"
+    implementation "io.hypersistence:hypersistence-utils-hibernate-73"
 
     implementation "org.hibernate.orm:hibernate-envers"
 
