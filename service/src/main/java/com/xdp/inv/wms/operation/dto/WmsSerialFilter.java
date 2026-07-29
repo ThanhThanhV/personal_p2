@@ -5,6 +5,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 @Getter
 @Setter
 @SuperBuilder
@@ -16,6 +20,8 @@ public class WmsSerialFilter {
     private String keyword;
 
     private Long transactionId;
+
+    private List<Long> transactionIds;
 
     public String getKeyword() {
         return StringUtils.isNotEmpty(keyword) ? keyword.trim() : "#";

@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -37,7 +38,7 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
         LEFT JOIN Site site ON site.id = transaction.siteId
         LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
         WHERE serial.companyId = :companyId
-          AND (:transactionId = -1 OR transaction.transactionId = :transactionId)
+          AND (-1 IN :transactionIds OR transaction.transactionId IN :transactionIds)
           AND (
                 :keyword = '#'
                 OR LOWER(serial.serialCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
@@ -50,7 +51,7 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
         """)
     Page<WmsSerialDetailResponse> search(@Param("companyId") Long companyId,
                                          @Param("keyword") String keyword,
-                                         @Param("transactionId") Long transactionId,
+                                         @Param("transactionIds") List<Long> transactionIds,
                                          Pageable pageable);
 
     Optional<WmsSerial> findByCompanyIdAndSerialCode(Long companyId, String serialCode);

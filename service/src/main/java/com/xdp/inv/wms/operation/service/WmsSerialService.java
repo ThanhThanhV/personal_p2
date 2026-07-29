@@ -45,7 +45,18 @@ public class WmsSerialService {
 
     @Transactional(readOnly = true)
     public Page<WmsSerialDetailResponse> search(RequestContext context, WmsSerialFilter filter, Pageable pageable) {
-        return serialRepository.search(context.getCompanyId(), filter.getKeyword(), filter.getTransactionId(), pageable);
+
+        if (filter.getTransactionId() == null){
+            filter.setTransactionIds(List.of(-1L));
+        }else {
+            List<Long> transactionIds = transactionRepository
+                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), filter.getTransactionId())
+                    .map(InvTransaction::getId)
+                    .toList();
+            filter.setTransactionIds(transactionIds);
+        }
+
+        return serialRepository.search(context.getCompanyId(), filter.getKeyword(), filter.getTransactionIds(), pageable);
     }
 
     @Transactional
