@@ -153,7 +153,6 @@ public class ItemWarehouseAllocationService {
             }
             if (invHeader != null) {
                 validateRequestGiDraftReference(
-                        invHeader,
                         transaction,
                         requestLine,
                         requestHeaders.get(requestLine.getHeaderId())
@@ -270,7 +269,6 @@ public class ItemWarehouseAllocationService {
     }
 
     private void validateRequestGiDraftReference(
-            InvHeader invHeader,
             BaseTransactionDTO transaction,
             WmsRequestLine requestLine,
             WmsRequestHeader requestHeader
@@ -281,8 +279,10 @@ public class ItemWarehouseAllocationService {
                 && Objects.equals(requestHeader.getStatus(), ApplicationConstants.STATUS_APPROVED)
                 && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
                 .equals(requestHeader.getState())
-                && (invHeader == null
-                || Objects.equals(invHeader.getRefCode(), requestHeader.getCode()));
+                && Objects.equals(
+                transaction.getRefHeaderCode(),
+                requestHeader.getCode()
+        );
         if (!validRequest) {
             throw new BusinessException(ValidationCode.wms_fulfillment_validate_invalid_state);
         }
