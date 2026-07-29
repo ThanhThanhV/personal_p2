@@ -76,6 +76,11 @@ public class RedisLockService {
             return String.format("lock:company_id:%d:wms_source:%s:%d", cid, refType, refId);
         }
 
+        public static String wmsSourceHeader(Long cid, String refType, String refCode) {
+            return String.format("lock:company_id:%d:wms_source_header:%s:%s",
+                    cid, refType, refCode);
+        }
+
         public static String wmsPickingPool(
                 Long cid,
                 Long siteId,

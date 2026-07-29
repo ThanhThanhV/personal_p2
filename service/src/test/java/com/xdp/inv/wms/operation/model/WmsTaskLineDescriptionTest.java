@@ -9,6 +9,7 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -16,6 +17,54 @@ import java.math.BigDecimal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class WmsTaskLineDescriptionTest {
+
+    @Test
+    void keepsLocationIdsWhenClientDoesNotSendLocationCodes() {
+        WmsTaskLineDTO request = WmsTaskLineDTO.builder()
+                .siteId(10L)
+                .warehouseId(20L)
+                .fromLocationId(70L)
+                .toLocationId(80L)
+                .quantity(BigDecimal.TEN)
+                .unit("EA")
+                .build();
+
+        WmsTaskLine line = WmsTaskLine.of(
+                RequestContext.of(1L, "tester"),
+                90L,
+                request,
+                Item.builder().id(50L).build(),
+                null,
+                null,
+                null
+        );
+
+        assertEquals(70L, line.getFromLocationId());
+        assertEquals(80L, line.getToLocationId());
+    }
+
+    @Test
+    void putAwayAlwaysPersistsGrReferenceType() {
+        WmsTaskLineDTO request = WmsTaskLineDTO.builder()
+                .siteId(10L)
+                .warehouseId(20L)
+                .quantity(BigDecimal.TEN)
+                .unit("EA")
+                .build();
+
+        WmsTaskLine line = WmsTaskLine.of(
+                RequestContext.of(1L, "tester"),
+                90L,
+                request,
+                Item.builder().id(50L).build(),
+                null,
+                null,
+                null
+        );
+        line.normalizeReferenceType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode());
+
+        assertEquals(ApplicationConstants.WmsRefType.GR.getCode(), line.getRefType());
+    }
 
     @Test
     void keepsDescriptionAndReferenceLineAcrossEntityAndDto() {

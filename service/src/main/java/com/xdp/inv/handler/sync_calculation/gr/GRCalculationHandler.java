@@ -6,7 +6,6 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
-import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
@@ -25,6 +24,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -48,9 +49,6 @@ public class GRCalculationHandler
 
     @Autowired
     private RefUsagePoProcessor refUsagePoProcessor;
-
-    @Autowired
-    private ItemLocationCalculationProcessor itemLocationCalculationProcessor;
 
     @Autowired
     private WmsTaskService wmsTaskService;
@@ -155,33 +153,35 @@ public class GRCalculationHandler
             return;
         }
 
-        // Vị trí trên dòng GR là khu nhận hàng, đồng thời là vị trí nguồn của task cất hàng.
-        itemLocationCalculationProcessor.processLocationStock(
-                context, header, transactions, ApplicationConstants.Command.INCREASE.name());
-
         ApplicationConstants.PutAwayCreationMode creationMode =
                 ApplicationConstants.PutAwayCreationMode.fromCode(config.getPutAwayCreationMode());
         if (creationMode == ApplicationConstants.PutAwayCreationMode.AUTO_CREATE) {
-            boolean missingReceivingLocation = transactions.stream()
-                    .filter(Objects::nonNull)
-                    .filter(transaction -> transaction.getItemId() != null
-                            && transaction.getWarehouseId() != null)
-                    .anyMatch(transaction -> transaction.getLocationId() == null);
-            if (missingReceivingLocation) {
-                // GR cấp kho vẫn tăng tồn chính thức. Chưa có vị trí nguồn nên chưa thể
-                // tự sinh Put-away; người dùng sẽ phân bổ sau trên màn cất hàng.
-                log.info(
-                        "Skipped auto-generating Put Away Task for warehouse-level GR code {} because receiving location is not specified",
-                        header.getCode()
-                );
-                return;
-            }
-            wmsTaskService.generatePutAwayTaskAfterApproval(context, header.getCode());
-            log.info("Auto-generated Put Away Task for GR code: {}", header.getCode());
+            autoCompletePutAwayAfterCommit(context, header.getCode());
         } else {
             log.info("Skipped auto-generating Put Away Task for GR code {} because mode is MANUAL",
                     header.getCode());
         }
+    }
+
+    private void autoCompletePutAwayAfterCommit(RequestContext context, String grCode) {
+        Runnable action = () -> {
+            try {
+                wmsTaskService.autoCompletePutAwayAfterGrApproval(context, grCode);
+                log.info("Auto-generated and completed Put Away Task for GR code: {}", grCode);
+            } catch (RuntimeException exception) {
+                log.error("Cannot auto-complete Put Away Task for approved GR code: {}", grCode, exception);
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     private TenantWmsConfig resolveWmsConfig(RequestContext context, InvHeaderDTO header) {

@@ -49,11 +49,6 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                                       WmsTaskExecutionDTO execution, Map<String, WarehouseLocation> locMap) {
         log.info("Validating Put Away custom rules for task detail line: {}", detail.getId());
 
-        if (detail.getFromLocationId() == null) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_from_location_id,
-                    detail.getId());
-        }
         WarehouseLocation actualTarget = execution.getActualLocationCode() != null
                 ? locMap.get(execution.getActualLocationCode()) : null;
         if (detail.getToLocationId() == null && actualTarget == null) {
@@ -61,19 +56,15 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_to_location_id,
                     detail.getId());
         }
-        Long targetLocationId = actualTarget != null
-                ? actualTarget.getId() : detail.getToLocationId();
         if (detail.getToLocationId() != null && actualTarget != null
                 && !Objects.equals(detail.getToLocationId(), actualTarget.getId())) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_location_id,
                     detail.getId());
         }
-        if (Objects.equals(detail.getFromLocationId(), targetLocationId)) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_location_id,
-                    detail.getId());
-        }
+
+        // Cất tại chỗ là nghiệp vụ hợp lệ: hàng đã nằm ở đúng ô đích.
+        // Processor hoàn thành task mà không trừ/cộng item_location hai lần.
     }
 
     @Autowired
@@ -82,6 +73,10 @@ public class PutAwayTaskProcessSaveHandler extends AbstractWmsTaskProcessSaveHan
     @Override
     public void preProcess(RequestContext context, WmsTask task, List<WmsTaskLine> lines,
                            List<WmsTaskExecutionDTO> executions) {
+        // Dữ liệu PUT_AWAY cũ có thể chưa lưu refType. Chuẩn hóa trước
+        // validateSourceLine để có thể duyệt lại và lưu GR khi execution thành công.
+        lines.forEach(line -> line.normalizeReferenceType(task.getTaskType()));
+
         Map<Long, WmsTaskLine> lineById = lines.stream()
                 .collect(java.util.stream.Collectors.toMap(WmsTaskLine::getId, line -> line));
         Map<Long, BigDecimal> incomingByRefId = new HashMap<>();

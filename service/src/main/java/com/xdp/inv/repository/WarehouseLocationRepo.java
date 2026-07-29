@@ -27,6 +27,8 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     Stream<WarehouseLocation> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
+    List<WarehouseLocation> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+
     List<WarehouseLocation> findByCompanyId(Long companyId);
 
     @Query("SELECT location FROM WarehouseLocation location JOIN Warehouse warehouse ON warehouse.id = location.warehouseId WHERE location.companyId = :cid AND warehouse.code = :warehouseCode")

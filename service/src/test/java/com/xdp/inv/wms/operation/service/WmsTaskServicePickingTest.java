@@ -2,10 +2,13 @@ package com.xdp.inv.wms.operation.service;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.model.Site;
 import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
@@ -20,6 +23,7 @@ import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.wms.operation.dto.WmsTaskDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.dto.WmsTaskLineDTO;
+import com.xdp.inv.wms.operation.dto.WmsPickingPlanLineRequest;
 import com.xdp.inv.wms.operation.dto.WmsTaskRequest;
 import com.xdp.inv.wms.operation.handler.process_save.WmsTaskProcessSaveHandler;
 import com.xdp.inv.wms.operation.model.WmsTask;
@@ -34,6 +38,7 @@ import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
+import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -52,6 +57,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionCallback;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -59,6 +65,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -158,6 +165,11 @@ class WmsTaskServicePickingTest {
                         any()
                 ))
                 .thenAnswer(ignored -> Stream.empty());
+        lenient().when(redisLockService.execute(any(), any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+        lenient().when(transactionTemplate.execute(any()))
+                .thenAnswer(invocation -> ((TransactionCallback<?>) invocation.getArgument(0))
+                        .doInTransaction(null));
     }
 
     @Test
@@ -187,6 +199,52 @@ class WmsTaskServicePickingTest {
                 completed.getState()
         );
         verify(transferExecutionRepo).saveAll(List.of(completed));
+    }
+
+    @Test
+    void resolvesRequestPickingSourceCodeToPersistedLocationId() {
+        WmsPickingPlanLineRequest selection = new WmsPickingPlanLineRequest();
+        selection.setFromLocationCode("BIN-A-01");
+        WmsRequestLine requestLine = WmsRequestLine.builder()
+                .warehouseId(2L)
+                .build();
+        WarehouseLocation location = WarehouseLocation.builder()
+                .id(4L)
+                .code("BIN-A-01")
+                .warehouseId(2L)
+                .build();
+
+        service.resolvePickingSelectionLocation(
+                selection,
+                requestLine,
+                Map.of("BIN-A-01", location)
+        );
+
+        assertEquals(4L, selection.getFromLocationId());
+    }
+
+    @Test
+    void rejectsRequestPickingWhenSourceCodeAndIdDoNotMatch() {
+        WmsPickingPlanLineRequest selection = new WmsPickingPlanLineRequest();
+        selection.setFromLocationCode("BIN-A-01");
+        selection.setFromLocationId(5L);
+        WmsRequestLine requestLine = WmsRequestLine.builder()
+                .warehouseId(2L)
+                .build();
+        WarehouseLocation location = WarehouseLocation.builder()
+                .id(4L)
+                .code("BIN-A-01")
+                .warehouseId(2L)
+                .build();
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.resolvePickingSelectionLocation(
+                        selection,
+                        requestLine,
+                        Map.of("BIN-A-01", location)
+                )
+        );
     }
 
     @Test
@@ -415,6 +473,171 @@ class WmsTaskServicePickingTest {
         assertEquals(Set.of("GI-001", "GI-002"), linesCaptor.getValue().stream()
                 .map(WmsTaskLine::getRefHeaderCode)
                 .collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
+    void manualPutAwayUsesGrTransactionLocationAsSource() {
+        Item item = Item.builder().id(6L).companyId(1L).code("ITEM-01").build();
+        Warehouse warehouse = Warehouse.builder()
+                .id(3L).companyId(1L).siteId(2L).code("WH-01").build();
+        Site site = Site.builder()
+                .id(2L).companyId(1L).isLocation(true).build();
+        WarehouseLocation sourceLocation = WarehouseLocation.builder()
+                .id(40L).companyId(1L).warehouseId(3L).code("SOURCE").isLeaf(true).build();
+        WarehouseLocation targetLocation = WarehouseLocation.builder()
+                .id(50L).companyId(1L).warehouseId(3L).code("TARGET").isLeaf(true).build();
+        InvTransaction grTransaction = InvTransaction.builder()
+                .id(101L)
+                .companyId(1L)
+                .invHeaderId(10L)
+                .itemId(6L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .locationId(40L)
+                .quantity(new BigDecimal("5"))
+                .build();
+        InvHeader grHeader = InvHeader.builder()
+                .id(10L)
+                .companyId(1L)
+                .code("GR-001")
+                .transaction(ApplicationConstants.TransactionType.GR.getValue())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
+
+        when(invTransactionRepo.findAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(List.of(grTransaction));
+        when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L)))
+                .thenReturn(Stream.of(grHeader));
+        when(itemRepo.streamAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-01")))
+                .thenReturn(Stream.of(item));
+        when(warehouseRepo.findByCompanyIdAndCodeIn(1L, Set.of("WH-01")))
+                .thenReturn(Stream.of(warehouse));
+        when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("TARGET")))
+                .thenReturn(Stream.of(targetLocation));
+        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse));
+        when(warehouseLocationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(40L, 50L)))
+                .thenReturn(Stream.of(sourceLocation, targetLocation));
+        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
+                .thenReturn(Stream.of(site));
+        when(taskRepo.save(any(WmsTask.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(taskLineRepo.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        WmsTaskRequest request = WmsTaskRequest.builder()
+                .header(WmsTaskDTO.builder()
+                        .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                        .build())
+                .lines(List.of(WmsTaskLineDTO.builder()
+                        .itemCode("ITEM-01")
+                        .warehouseCode("WH-01")
+                        .toLocationCode("TARGET")
+                        .refId(101L)
+                        .quantity(new BigDecimal("5"))
+                        .unit("EA")
+                        .build()))
+                .build();
+
+        service.createTask(context, request);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<WmsTaskLine>> linesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(taskLineRepo).saveAll(linesCaptor.capture());
+        assertEquals(40L, linesCaptor.getValue().get(0).getFromLocationId());
+        assertEquals(50L, linesCaptor.getValue().get(0).getToLocationId());
+        assertEquals("GR-001", linesCaptor.getValue().get(0).getRefHeaderCode());
+        assertEquals(ApplicationConstants.WmsRefType.GR.getCode(),
+                linesCaptor.getValue().get(0).getRefType());
+    }
+
+    @Test
+    void generatePutAwayCreatesRetryAfterCancelledTask() {
+        InvHeader grHeader = InvHeader.builder()
+                .id(10L)
+                .companyId(1L)
+                .code("GR-001")
+                .transaction(ApplicationConstants.TransactionType.GR.getValue())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
+        WmsTask cancelled = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .code(ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + "GR-001")
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .status(ApplicationConstants.STATUS_CANCELLED)
+                .state(ApplicationConstants.WmsTaskState.CANCELLED.getCode())
+                .build();
+        InvTransactionDTO transaction = pickingTransaction(
+                101L,
+                new BigDecimal("5"),
+                null
+        );
+
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GR-001"))
+                .thenReturn(Optional.of(grHeader));
+        when(taskRepo.streamAllByReference(
+                1L,
+                ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
+                "GR-001"
+        )).thenReturn(Stream.of(cancelled));
+        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
+                .thenReturn(Stream.of(transaction));
+        when(taskLineRepo.sumAllocatedQuantityByReferenceIds(
+                eq(1L),
+                eq(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()),
+                any(),
+                eq(ApplicationConstants.WmsTaskState.CANCELLED.getCode()),
+                eq(Set.of(101L))
+        )).thenReturn(Stream.empty());
+        when(taskRepo.save(any(WmsTask.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(taskLineRepo.saveAll(anyList()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        WmsTaskDTO generated = service.generatePutAwayTask(context, "GR-001");
+
+        assertTrue(generated.getCode().startsWith(
+                ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + "GR-001-R"));
+        assertEquals(ApplicationConstants.WmsTaskState.NEW.getCode(), generated.getState());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<WmsTaskLine>> linesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(taskLineRepo).saveAll(linesCaptor.capture());
+        assertEquals(new BigDecimal("5"), linesCaptor.getValue().get(0).getQuantity());
+        assertEquals(101L, linesCaptor.getValue().get(0).getRefId());
+    }
+
+    @Test
+    void generatePutAwayReturnsExistingActiveTaskWithoutAllocatingAgain() {
+        InvHeader grHeader = InvHeader.builder()
+                .id(10L)
+                .companyId(1L)
+                .code("GR-001")
+                .transaction(ApplicationConstants.TransactionType.GR.getValue())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
+        WmsTask active = WmsTask.builder()
+                .id(21L)
+                .companyId(1L)
+                .code(ApplicationConstants.WmsTaskType.PUT_AWAY.getPrefix() + "GR-001-R1")
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .status(ApplicationConstants.STATUS_NEW)
+                .state(ApplicationConstants.WmsTaskState.NEW.getCode())
+                .build();
+
+        when(invHeaderRepo.findByCompanyIdAndCode(1L, "GR-001"))
+                .thenReturn(Optional.of(grHeader));
+        when(taskRepo.streamAllByReference(
+                1L,
+                ApplicationConstants.WmsTaskType.PUT_AWAY.getCode(),
+                "GR-001"
+        )).thenReturn(Stream.of(active));
+        when(taskLineRepo.findByCompanyIdAndTaskId(1L, 21L)).thenReturn(List.of());
+
+        WmsTaskDTO generated = service.generatePutAwayTask(context, "GR-001");
+
+        assertEquals(21L, generated.getId());
+        assertEquals(active.getCode(), generated.getCode());
+        verify(taskRepo, org.mockito.Mockito.never()).save(any(WmsTask.class));
     }
 
     @Test
@@ -675,14 +898,14 @@ class WmsTaskServicePickingTest {
 
         when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L))
                 .thenReturn(List.of(line));
-        when(warehouseLocationRepo.findByCompanyIdAndCodeIn(
+        when(warehouseLocationRepo.findAllByCompanyIdAndCodeIn(
                 1L,
                 Set.of("SRC-01", "STAGING-01")
-        )).thenReturn(Stream.of(source, staging));
-        when(lotMasterRepo.findByCompanyIdAndCodeIn(1L, Set.of("LOT-01")))
-                .thenReturn(Stream.of(lot));
-        when(invTransactionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(101L)))
-                .thenReturn(Stream.empty());
+        )).thenReturn(List.of(source, staging));
+        when(lotMasterRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("LOT-01")))
+                .thenReturn(List.of(lot));
+        when(invTransactionRepo.findAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(List.of());
         when(redisLockService.executeMultiLock(
                 anyList(),
                 any(),

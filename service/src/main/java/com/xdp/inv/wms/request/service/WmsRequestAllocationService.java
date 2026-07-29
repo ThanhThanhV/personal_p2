@@ -14,6 +14,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class WmsRequestAllocationService {
 
     private final WmsRequestLineRepo requestLineRepo;
@@ -63,7 +65,7 @@ public class WmsRequestAllocationService {
 
         List<ItemWarehouse> stocks;
         try (Stream<ItemWarehouse> stream = itemWarehouseRepo
-                .streamForOutboundReservation(
+                .streamForOutboundReservationCandidates(
                         context.getCompanyId(),
                         header.getId()
                 )) {
@@ -169,7 +171,7 @@ public class WmsRequestAllocationService {
 
         List<ItemWarehouse> stocks;
         try (Stream<ItemWarehouse> stream = itemWarehouseRepo
-                .streamForOutboundReservation(
+                .streamForOutboundReservationCandidates(
                         context.getCompanyId(),
                         header.getId()
                 )) {
@@ -443,10 +445,7 @@ public class WmsRequestAllocationService {
         List<ItemWarehouseAllocation> lineAllocations = allocationsByLine
                 .computeIfAbsent(line.getId(), ignored -> new ArrayList<>());
 
-        for (ItemWarehouse stock : stocksByDimension.getOrDefault(
-                StockDimension.of(line),
-                List.of()
-        )) {
+        for (ItemWarehouse stock : reservationCandidates(line, stocksByDimension)) {
             BigDecimal reserved = safe(stock.getAvailable()).min(remaining);
             if (reserved.signum() <= 0) {
                 continue;
@@ -517,8 +516,7 @@ public class WmsRequestAllocationService {
                     ApplicationConstants.ValidationCode.invalid_request
             );
         }
-        List<ItemWarehouse> candidates = stocksByDimension.getOrDefault(
-                StockDimension.of(line), List.of());
+        List<ItemWarehouse> candidates = reservationCandidates(line, stocksByDimension);
 
         for (ItemWarehouse stock : candidates) {
             BigDecimal reserved = safe(stock.getAvailable()).min(remaining);
@@ -577,6 +575,33 @@ public class WmsRequestAllocationService {
         return value == null ? BigDecimal.ZERO : value;
     }
 
+    /**
+     * Chọn bucket tồn chính thức cho REQ-GI.
+     *
+     * <p>{@code WmsRequestLine.locationId} có thể là vị trí vật lý do FE chọn
+     * từ kế hoạch cất hàng, trong khi tồn chính thức vẫn nằm ở bucket cấp kho
+     * ({@code ItemWarehouse.locationId = null}). Luôn ưu tiên bucket khớp chính xác;
+     * chỉ fallback về cấp kho khi hoàn toàn không có bucket tồn chính thức
+     * tại vị trí request. Như vậy không trộn tồn cấp vị trí với tồn cấp kho.</p>
+     */
+    private List<ItemWarehouse> reservationCandidates(
+            WmsRequestLine line,
+            Map<StockDimension, List<ItemWarehouse>> stocksByDimension
+    ) {
+        List<ItemWarehouse> exact = stocksByDimension.getOrDefault(
+                StockDimension.of(line),
+                List.of()
+        );
+        if (!exact.isEmpty() || line.getLocationId() == null) {
+            return exact;
+        }
+
+        return stocksByDimension.getOrDefault(
+                StockDimension.warehouseLevelOf(line),
+                List.of()
+        );
+    }
+
     private record StockDimension(Long itemId, Long siteId, Long warehouseId, Long locationId) {
         private static StockDimension of(ItemWarehouse stock) {
             return new StockDimension(stock.getItemId(), stock.getSiteId(), stock.getWarehouseId(), stock.getLocationId());
@@ -584,6 +609,10 @@ public class WmsRequestAllocationService {
 
         private static StockDimension of(WmsRequestLine line) {
             return new StockDimension(line.getItemId(), line.getSiteId(), line.getWarehouseId(), line.getLocationId());
+        }
+
+        private static StockDimension warehouseLevelOf(WmsRequestLine line) {
+            return new StockDimension(line.getItemId(), line.getSiteId(), line.getWarehouseId(), null);
         }
     }
 }

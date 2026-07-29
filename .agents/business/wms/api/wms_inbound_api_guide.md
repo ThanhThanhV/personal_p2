@@ -193,12 +193,28 @@ PUT /inv-transaction/process-save/8001
 | Lấy dòng GR tham chiếu | `GET /wms/task/available-put-away/{headerId}/lines` | Giao dịch GR còn quantity |
 | Giao nhân viên | `PUT /wms/task/{id}/assign?operatorId=...` | Chỉ gán người thực hiện |
 | Bắt đầu | `PUT /wms/task/start-request/{id}` | Pre-process, tạo workflow, chuyển `status=PENDING`, `state=IN_PROGRESS` |
-| Execute | `POST /wms/task/{id}/execute` | Mobile/Web xác nhận số thực tế |
+| Duyệt workflow | `POST /wms/task/finish-request?status=1` | Chuyển sang APPROVED; PUT_AWAY đủ vị trí đích sẽ tự execute phần còn lại |
+| Execute | `POST /wms/task/{id}/execute` | Mobile/Web xác nhận thực tế sau duyệt khi task còn dòng chưa có vị trí đích |
 | Execute tương thích | `PUT /wms/task/{id}/execute` | Cùng xử lý như POST |
-| Duyệt workflow | `POST /wms/task/finish-request?status=1` | Body `WorkflowRequest`; task phải COMPLETED |
 | Từ chối workflow | `POST /wms/task/finish-request?status=3` | Body `WorkflowRequest`; chặn task đã COMPLETED |
 | Hủy yêu cầu duyệt | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest`; hủy task hợp lệ |
 | Export dataset | `POST /wms/task/export` | Body `WmsTaskSearch` |
+
+PUT_AWAY cho phép `fromLocationId = toLocationId`, nhưng không dùng nguồn này để trừ
+tồn vật lý. Khi hoàn tất, backend luôn tạo hoặc cộng dồn `item_location` tại vị trí
+đích và ghi lịch sử `INCREASE`; không có cơ chế no-op chỉ vì nguồn và đích trùng nhau.
+Nhiều dòng phân bổ trùng vị trí trong cùng lần duyệt được cộng dồn vào một bản
+ghi `item_location`; mỗi dòng vẫn có lịch sử riêng để truy vết. Quy tắc này chỉ
+áp dụng cho PUT_AWAY, không áp dụng cho PICKING hoặc TRANSFER.
+
+Một giao dịch GR có thể được tách thành nhiều dòng PUT_AWAY, ví dụ
+20 và 30 cùng một vị trí, 40 ở vị trí khác. Backend không giới hạn
+số dòng hay cấm trùng vị trí; chỉ chặn khi tổng số lượng của các task
+đang hoạt động và lần thực hiện hiện tại vượt số lượng GR gốc.
+
+Với PUT_AWAY, backend luôn lưu `wms_task_line.ref_type=GR`; FE không bắt buộc
+truyền `refType`. API dòng GR tham chiếu cũng trả `refType=GR`. Dữ liệu cũ
+có `ref_type=null` được tự chuẩn hóa trước `validateSourceLine` khi duyệt.
 
 #### Thứ tự gọi API Inbound theo màn hình
 
@@ -221,7 +237,12 @@ sequenceDiagram
     P->>P: GET /wms/task/available-put-away/{id}/lines
     P->>P: POST /wms/task
     P->>P: PUT /wms/task/start-request/{id}
-    P->>P: POST /wms/task/{id}/execute
+    P->>P: POST /wms/task/finish-request?status=1
+    alt "Kế hoạch đã có đủ vị trí đích"
+        P->>P: Backend tự execute và ghi item_location/history
+    else "Cần Mobile quét vị trí đích"
+        P->>P: POST /wms/task/{id}/execute
+    end
 ```
 
 #### API danh mục dùng chung trên các form inbound
@@ -363,9 +384,9 @@ Chỉ ID trong `deleteIds` bị xóa. Không gửi một line không có nghĩa 
 `DELETE /wms/request/{id}` xóa vật lý cả header và lines, vì vậy FE chỉ hiện nút Xóa ở phiếu nháp và cần hộp xác nhận mã phiếu. Phiếu PENDING dùng `cancel-request` hoặc `finish-request?status=3`; phiếu APPROVED không được xóa hoặc hủy bằng các API này.
 
 Với hủy chứng từ GR ở Layer 2, backend chỉ cho duyệt khi chưa có số lượng PUT_AWAY
-đã thực hiện. Task cất hàng chưa chạy sẽ được đóng và `item_location` tại khu nhận
-được giảm tương ứng. Nếu đã cất một phần, API trả lỗi trạng thái task; người dùng
-không được hủy GR trực tiếp vì hàng không còn nằm nguyên tại vị trí nhận.
+đã thực hiện. Task cất hàng chưa chạy sẽ được đóng; không giảm `item_location` vì GR
+không sinh tồn vị trí. Nếu đã cất một phần, API trả lỗi trạng thái task để không đảo
+tồn cấp kho khi tồn vật lý đã được phân bổ xuống vị trí.
 
 Chi tiết mọi endpoint và workflow callback xem [Danh mục API WMS](wms_api_catalog.md).
 
@@ -486,7 +507,7 @@ Giả sử ghi sổ 60/100:
 | `inv_header` | GR `id=8001`, tham chiếu `REQ-GR-...` |
 | `inv_transaction` | `id=8101`, `ref_id=7101`, `quantity=60` |
 | `wms_request_line` | `executed_quantity=60`, còn nhận `40` |
-| Sổ tồn lõi | Tăng `60 EA` tại `RECEIVING-01`, đúng lot |
+| Sổ tồn lõi | Tăng `60 EA` cấp kho, đúng lot; chưa tạo `item_location/history` |
 | `wms_request_header` | `IN_PROGRESS`; đủ 100 mới `COMPLETED` |
 
 GR nháp chưa được coi là đã nhập kho. Chỉ workflow/post hợp lệ của Inventory Core mới ghi tăng tồn và executed.
@@ -584,7 +605,6 @@ POST /wms/task
       "siteCode": "SITE-HCM",
       "warehouseCode": "WH-RAW",
       "lotCode": "LOT-20260725-01",
-      "fromLocationCode": "RECEIVING-01",
       "toLocationCode": "A-01-02-03",
       "quantity": 40,
       "unit": "EA",
@@ -598,7 +618,10 @@ POST /wms/task
 }
 ```
 
-Mã vị trí được resolve thành ID khi lưu; response trả lại cả ID/code. Tạo task chỉ dành phần nguồn cho công việc, chưa chuyển hàng.
+Mã vị trí đích được resolve thành ID khi lưu; response trả lại cả ID/code. Backend bỏ
+qua from location do FE gửi và tự lấy `InvTransaction.locationId` của GR qua `refId`.
+GR không location thì `from_location_id` được phép null. Tạo task chỉ dành phần nguồn
+cho công việc, chưa sinh tồn vật lý.
 
 ### 5.4. Dữ liệu tạo ra
 
@@ -618,12 +641,22 @@ Mã vị trí được resolve thành ID khi lưu; response trả lại cả ID/
 | Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` |
 | Xóa vật lý | `DELETE /wms/task/{id}` | Chỉ task nháp chưa thực hiện |
 | Giao người làm | `PUT /wms/task/{id}/assign` | Query `operatorId` |
-| Bắt đầu | `PUT /wms/task/start-request/{id}` | Chạy pre-process nguồn, tạo workflow và chuyển sang đang thực hiện |
-| Execute | `POST /wms/task/{id}/execute` | Mảng execution |
-| Duyệt/từ chối workflow | `POST /wms/task/finish-request?status=1|3` | Body `WorkflowRequest`, theo state |
+| Bắt đầu | `PUT /wms/task/start-request/{id}` | Chạy pre-process nguồn, tạo workflow và chuyển sang chờ duyệt |
+| Duyệt/từ chối workflow | `POST /wms/task/finish-request?status=1|3` | Body `WorkflowRequest`; duyệt PUT_AWAY đủ vị trí sẽ tự ghi nhận di chuyển |
+| Execute | `POST /wms/task/{id}/execute` | Mảng execution sau duyệt, dùng khi Mobile/Web phải xác nhận vị trí hoặc số lượng thực tế |
 | Đếm/export | `GET /wms/task/count-task`, `POST /wms/task/export` | Phục vụ tab và xuất |
 
 Khi cập nhật task, line chỉ bị xóa nếu ID nằm trong `deleteIds`. `DELETE /wms/task/{id}` không dùng để hoàn tác hàng đã cất; task đã thực hiện phải đi luồng reject/cancel/điều chỉnh được thiết kế.
+
+Sau khi xóa task `NEW`, task lines không còn giữ quantity của GR. Sau khi task bị
+`CANCELLED/REJECTED`, các phép tính nguồn cũng phải loại task đó. Vì vậy header/dòng GR
+còn số lượng phải xuất hiện lại tại `available-put-away` để người dùng kéo tiếp.
+Task `COMPLETED` không được trả quantity về nguồn.
+
+Endpoint `generate-putaway/{grCode}` tìm task theo tham chiếu GR. Nếu còn task hiệu lực
+thì trả task đó để giữ idempotency; nếu task cũ đã `CANCELLED/REJECTED` thì tính lại
+quantity còn khả dụng và sinh task mã retry `...-R...`. Generate được khóa theo
+company + GR xuyên suốt transaction để không tạo task trùng.
 
 ## 6. Mobile giao việc và thực thi
 
@@ -643,7 +676,6 @@ Payload execute:
 [
   {
     "taskLineId": 9101,
-    "actualLocationCode": "RECEIVING-01",
     "actualLotCode": "LOT-20260725-01",
     "toLocationCode": "A-01-02-03",
     "actualQuantity": 20,
@@ -664,7 +696,7 @@ Sau lần đầu cất 20/40:
 | `wms_task_line` | `executed_quantity=20` |
 | `wms_task` | `state=IN_PROGRESS` |
 | Execution ledger | Ghi một lần theo `idempotencyKey` |
-| Tồn vị trí | Giảm 20 ở `RECEIVING-01`, tăng 20 ở `A-01-02-03` khi có di chuyển |
+| Tồn vị trí | Không giảm nguồn; tạo/cộng 20 ở `A-01-02-03` |
 | Lot transaction | Lưu dấu vết lot/vị trí thực tế |
 | Tổng tồn kho | Vẫn là 60 |
 
@@ -712,28 +744,31 @@ Sau lần đầu cất 20/40:
 
 Hành vi hiện tại hỗ trợ cả hai loại dòng GR:
 
-- Có `locationId/locationCode`: tăng tồn chính thức và tăng `item_location` tại vị trí nhận.
-- Không có location: tăng tồn chính thức cấp kho; không tạo `item_location` giả và không chặn duyệt GR.
+- Có hoặc không có `locationId/locationCode`: GR chỉ tăng tồn chính thức cấp kho;
+  không tạo `item_location/history` và không chặn duyệt chỉ vì thiếu location.
 
-Nếu `putAwayCreationMode=AUTO_CREATE` nhưng GR có dòng không location, backend
-không tự sinh task vì chưa có vị trí nguồn. Người dùng vẫn có thể vào màn cất hàng
-để phân bổ sau. Hủy GR cấp kho cũng không yêu cầu location và không tác động
-`item_location`.
+Nếu `putAwayCreationMode=AUTO_CREATE`, backend luôn thử sinh task sau commit duyệt GR.
+Khi mọi dòng có location, location GR được dùng làm đích mặc định và task tự hoàn tất.
+Nếu có dòng không location, task vẫn được tạo ở trạng thái `NEW` để người dùng chọn
+đích; backend không đoán vị trí. Hủy GR không tác động `item_location` và bị chặn nếu
+PUT_AWAY liên quan đã có số lượng thực hiện.
 
-Phần backlog còn lại là tự xác định vị trí nhận/đích cho GR không location:
+Phần backlog còn lại không phải tự tạo vị trí nhận, mà là tự đề xuất vị trí đích.
+Luồng hiện tại đã cho phép GR không location và tạo task `NEW` để người dùng chọn đích.
 
-Khi khách hàng phát sinh yêu cầu, triển khai theo hai mức:
+Creation mode và allocation strategy là hai quyết định độc lập:
 
-### Mức 1 — Tự gán vị trí nhận, người dùng chọn vị trí đích
+- `putAwayCreationMode`: `AUTO_CREATE` hoặc `MANUAL_CREATE`, quyết định cách sinh task.
+- Cấu hình tương lai `putAwayAllocationMode` (tên dự kiến): `MANUAL_SELECT` hoặc
+  `AUTO_ALLOCATE`, quyết định người dùng chọn hay backend tự chọn `toLocationId`.
+- Cấu hình tương lai `putAwayStrategyCode`: chọn bộ luật phân bổ có version/effective date.
 
-- Cấu hình vị trí `RECEIVING/STAGING-IN` mặc định theo từng kho.
-- GR không truyền vị trí sẽ được backend gán vị trí nhận mặc định lúc duyệt.
-- Nếu chưa cấu hình vị trí mặc định, API trả lỗi và không ghi tăng tồn.
-- `AUTO_CREATE` sinh task với `fromLocation` mặc định, `toLocation=null`.
-- Màn hình cất hàng dùng các API `available-put-away` hiện có để chọn GR/dòng GR,
-  chọn vị trí đích và execute.
+Với `AUTO_CREATE + AUTO_ALLOCATE`, sau commit duyệt GR backend sẽ sinh task, chạy
+strategy, tự duyệt/thực hiện nếu phân bổ đủ, rồi mới tạo/cộng `item_location` và history
+`INCREASE`. Nếu không tìm đủ vị trí/capacity, task phải giữ `NEW` để xử lý tay; không
+rollback GR đã duyệt và không ghi tồn vị trí dở dang.
 
-### Mức 2 — Tự đề xuất vị trí đích
+### Hướng mở rộng — Tự đề xuất vị trí đích
 
 Bổ sung Put-away Strategy trả về vị trí đề xuất dựa trên:
 

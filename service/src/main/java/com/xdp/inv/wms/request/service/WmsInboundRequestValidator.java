@@ -13,6 +13,7 @@ import com.xdp.scm_inv.sdk.dto.TenantWmsConfig;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,6 +27,7 @@ import java.util.stream.Stream;
 /** Kiểm tra quan hệ tham chiếu và số lượng còn lại giữa REQ-GR với GR. */
 @Component
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class WmsInboundRequestValidator {
 
     private final WmsConfigService wmsConfigService;

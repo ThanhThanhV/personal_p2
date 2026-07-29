@@ -130,8 +130,8 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .warehouseId(dto.getWarehouseId())
                 .itemId(item != null ? item.getId() : null)
                 .lotId(lot != null ? lot.getId() : null)
-                .fromLocationId(fromLoc != null ? fromLoc.getId() : null)
-                .toLocationId(toLoc != null ? toLoc.getId() : null)
+                .fromLocationId(fromLoc != null ? fromLoc.getId() : dto.getFromLocationId())
+                .toLocationId(toLoc != null ? toLoc.getId() : dto.getToLocationId())
                 .requestHeaderId(dto.getRequestHeaderId())
                 .requestAllocationId(dto.getRequestAllocationId())
                 .inventoryStockId(dto.getInventoryStockId())
@@ -153,6 +153,17 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .isNew(true)
                 //.version(0L)
                 .build();
+    }
+
+    /**
+     * Chuẩn hóa loại tham chiếu theo nghiệp vụ của task.
+     * PUT_AWAY luôn tham chiếu giao dịch GR; FE không cần truyền refType.
+     */
+    public void normalizeReferenceType(String taskType) {
+        if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()
+                .equals(taskType)) {
+            this.refType = ApplicationConstants.WmsRefType.GR.getCode();
+        }
     }
 
     public static WmsTaskLine of(RequestContext context, Long taskId, InvTransactionDTO tx,
@@ -442,6 +453,8 @@ public class WmsTaskLine extends PersistableEntity<Long> {
         if (dto.getRequestAllocationId() != null) this.requestAllocationId = dto.getRequestAllocationId();
         if (dto.getInventoryStockId() != null) this.inventoryStockId = dto.getInventoryStockId();
         if (dto.getInventoryLocationId() != null) this.inventoryLocationId = dto.getInventoryLocationId();
+        if (dto.getFromLocationId() != null) this.fromLocationId = dto.getFromLocationId();
+        if (dto.getToLocationId() != null) this.toLocationId = dto.getToLocationId();
         if (dto.getState() != null) this.state = dto.getState();
         if (dto.getDescription() != null) this.description = dto.getDescription();
         this.setUpdateBy(updater);

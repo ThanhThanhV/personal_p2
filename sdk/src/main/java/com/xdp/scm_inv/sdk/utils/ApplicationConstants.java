@@ -1373,6 +1373,7 @@ public class ApplicationConstants extends Constants {
         wms_task_line_validate_not_blank_ref_id("11321", "wms_task_line.validate.not_blank.ref_id", "wms_task_line.validate.not_blank.ref_id"),
         wms_task_line_validate_not_found_source("11322", "wms_task_line.validate.not_found.source", "wms_task_line.validate.not_found.source"),
         wms_config_validate_not_equals_enable_request_planning("11323", "wms_config.validate.not_equals.enable_request_planning", "wms_config.validate.not_equals.enable_request_planning"),
+        wms_config_validate_not_equals_enable_allocation("11341", "wms_config.validate.not_equals.enable_allocation", "wms_config.validate.not_equals.enable_allocation"),
         wms_task_line_validate_not_equals_ref_header_code("11324", "wms_task_line.validate.not_equals.ref_header_code", "wms_task_line.validate.not_equals.ref_header_code"),
         wms_task_line_validate_not_equals_item_id("11325", "wms_task_line.validate.not_equals.item_id", "wms_task_line.validate.not_equals.item_id"),
         wms_task_line_validate_not_equals_site_id("11326", "wms_task_line.validate.not_equals.site_id", "wms_task_line.validate.not_equals.site_id"),
@@ -1779,13 +1780,13 @@ public class ApplicationConstants extends Constants {
     @Schema(
             name = "PutAwayCreationMode",
             description = """
-                    Chế độ tạo task vận hành kho. Enum này hiện được dùng chung cho hai field
-                    TenantWmsConfig.putAwayCreationMode và TenantWmsConfig.pickingCreationMode.
+                    Chế độ tạo task vận hành kho. Enum này hiện được dùng chung cho các field
+                    putAwayCreationMode, pickingCreationMode và transferCreationMode.
 
                     - AUTO_CREATE: backend tự sinh task khi chứng từ nguồn đã đủ điều kiện nghiệp vụ.
-                      Với Put-away, task được sinh từ GR; với Picking, task được sinh khi GI được release
-                      cho lấy hàng.
-                    - MANUAL: backend không tự sinh task. Người dùng vào màn hình Put-away/Picking,
+                      Với Put-away, task được sinh từ GR; với Picking, task được sinh sau khi REQ-GI
+                      được duyệt; với Transfer, task được sinh khi TRN được release.
+                    - MANUAL_CREATE (enum MANUAL): backend không tự sinh task. Người dùng vào màn hình Put-away/Picking,
                       chọn một hoặc nhiều nguồn còn số lượng khả dụng rồi tự tạo task.
 
                     Chế độ này chỉ quyết định cách tạo task, không quyết định cách tồn vị trí được

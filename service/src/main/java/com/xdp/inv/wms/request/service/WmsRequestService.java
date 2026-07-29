@@ -38,6 +38,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import com.xdp.inv.wms.operation.service.WmsTaskService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -48,6 +49,8 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
 
 import javax.sql.DataSource;
@@ -786,43 +789,43 @@ public class WmsRequestService {
                 || ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
                 .equalsIgnoreCase(snapshot.getType());
         if (reservesStock) {
-            try (Stream<WmsRequestLine> stream = requestLineRepo
-                    .streamAllByCompanyIdAndHeaderId(context.getCompanyId(), id)) {
-                List<WmsRequestLine> lines = stream.toList();
+            TransactionTemplate readOnlyTransaction = new TransactionTemplate(
+                    Objects.requireNonNull(transactionTemplate.getTransactionManager())
+            );
+            readOnlyTransaction.setReadOnly(true);
 
-                lines.stream()
-                        .map(line -> RedisLockService.LockKeyBuilder.itemWarehouse(
+            // Transaction đọc chỉ tồn tại trong lúc consume JPA Stream. Connection được
+            // đóng trước khi chờ Redis lock, còn dữ liệu không phải materialize thành List.
+            readOnlyTransaction.executeWithoutResult(status -> {
+                try (Stream<WmsRequestLine> stream = requestLineRepo
+                        .streamAllByCompanyIdAndHeaderId(context.getCompanyId(), id)) {
+                    stream.forEach(line -> {
+                        lockKeys.add(RedisLockService.LockKeyBuilder.itemWarehouse(
                                 context.getCompanyId(),
                                 line.getItemId(),
                                 line.getSiteId(),
                                 line.getWarehouseId(),
                                 line.getLocationId()
-                        ))
-                        .distinct()
-                        .forEach(lockKeys::add);
+                        ));
 
-                if (ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
-                        .equalsIgnoreCase(snapshot.getType())) {
-                    lines.stream()
-                            .map(WmsRequestLine::getId)
-                            .map(lineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                        if (ApplicationConstants.WmsRequestType.REQ_TRN.getCode()
+                                .equalsIgnoreCase(snapshot.getType())) {
+                            lockKeys.add(RedisLockService.LockKeyBuilder.wmsSourceLine(
                                     context.getCompanyId(),
                                     ApplicationConstants.WmsRequestType.REQ_TRN.getCode(),
-                                    lineId
-                            ))
-                            .forEach(lockKeys::add);
+                                    line.getId()
+                            ));
 
-                    lines.stream()
-                            .map(WmsRequestLine::getLotId)
-                            .filter(Objects::nonNull)
-                            .map(lotId -> RedisLockService.LockKeyBuilder.lot(
-                                    context.getCompanyId(),
-                                    lotId
-                            ))
-                            .distinct()
-                            .forEach(lockKeys::add);
+                            if (line.getLotId() != null) {
+                                lockKeys.add(RedisLockService.LockKeyBuilder.lot(
+                                        context.getCompanyId(),
+                                        line.getLotId()
+                                ));
+                            }
+                        }
+                    });
                 }
-            }
+            });
         }
         return redisLockService.executeMultiLock(lockKeys,
                 () -> transactionTemplate.execute(status -> startRequestLocked(context, id)), 2, 100L);
@@ -931,7 +934,9 @@ public class WmsRequestService {
         }
 
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            wmsRequestTransitionService.approve(context, header.getId());
+            WmsRequestHeader approved = wmsRequestTransitionService.approve(
+                    context, header.getId());
+            scheduleAutomaticPicking(context, approved);
         } else if (status.equals(ApplicationConstants.STATUS_REJECTED)) {
             wmsRequestTransitionService.reject(context, header.getId());
         } else {
@@ -940,6 +945,50 @@ public class WmsRequestService {
             header.setModifiedDate(Instant.now());
             requestHeaderRepo.save(header);
         }
+    }
+
+    private void scheduleAutomaticPicking(
+            RequestContext context,
+            WmsRequestHeader approved
+    ) {
+        if (!ApplicationConstants.WmsRequestType.REQ_GI.getCode()
+                .equalsIgnoreCase(approved.getType())) {
+            return;
+        }
+        TenantWmsConfig config = wmsConfigService.getWmsConfig(
+                context,
+                approved.getWmsConfigData(),
+                approved.getCreateDate()
+        );
+        boolean autoCreate = config != null
+                && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
+                .equals(config.getPickingCreationMode());
+        if (!autoCreate) {
+            return;
+        }
+
+        Runnable action = () -> {
+            try {
+                StaticContextAccessor.getBean(WmsTaskService.class)
+                        .generatePickingTaskFromRequest(context, approved.getCode());
+                log.info("Auto-created Picking task from approved REQ-GI {}", approved.getCode());
+            } catch (RuntimeException exception) {
+                log.error("Cannot auto-create Picking task from approved REQ-GI {}",
+                        approved.getCode(), exception);
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        action.run();
+                    }
+                }
+        );
     }
 
     private LogSyncDataService getLogSyncDataService() {

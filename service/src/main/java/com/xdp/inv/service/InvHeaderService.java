@@ -841,21 +841,16 @@ public class InvHeaderService {
         Set<String> lockKeys = new LinkedHashSet<>();
 
         if (wmsRequestGoodsIssue) {
-            try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
-                    context.getCompanyId(),
-                    id
-            )) {
-                lockKeys.addAll(stream
-                        .map(InvTransaction::getRefId)
-                        .filter(Objects::nonNull)
-                        .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
-                                context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
-                                requestLineId
-                        ))
-                        .distinct()
-                        .toList());
-            }
+            findInvTransactions(context, id).stream()
+                    .map(InvTransaction::getRefId)
+                    .filter(Objects::nonNull)
+                    .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                            context.getCompanyId(),
+                            ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                            requestLineId
+                    ))
+                    .distinct()
+                    .forEach(lockKeys::add);
         }
 
         if (transfer) {
@@ -921,10 +916,39 @@ public class InvHeaderService {
             RequestContext context,
             Long headerId
     ) {
-        return lotTransactionRepo.findAllByCompanyIdAndInvHeaderId(
-                context.getCompanyId(),
-                headerId
-        );
+        return transactionTemplate.execute(transactionStatus -> {
+            try (Stream<LotTransaction> stream = lotTransactionRepo
+                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+                return stream.toList();
+            }
+        });
+    }
+
+    private List<InvTransaction> findInvTransactions(
+            RequestContext context,
+            Long headerId
+    ) {
+        return transactionTemplate.execute(transactionStatus -> {
+            try (Stream<InvTransaction> stream = invTransactionRepo
+                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+                return stream.toList();
+            }
+        });
+    }
+
+    private List<WmsTaskLine> findWmsTaskLinesByRefHeaderCode(
+            RequestContext context,
+            String refHeaderCode
+    ) {
+        return transactionTemplate.execute(transactionStatus -> {
+            try (Stream<WmsTaskLine> stream = wmsTaskLineRepo
+                    .streamAllByCompanyIdAndRefHeaderCode(
+                            context.getCompanyId(),
+                            refHeaderCode
+                    )) {
+                return stream.toList();
+            }
+        });
     }
 
     /**
@@ -1068,7 +1092,11 @@ public class InvHeaderService {
         // Xu ly Giu so luong Ton kho, Cap nhap gia cho Giao dich GI
         if (Objects.equals(invHeader.getTransaction(), TransactionType.GI.getValue())) {
             if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(invHeader.getRequestSourceType())) {
-                getItemWarehouseAllocationService().claimRequestGI(context, invHeader);
+                getItemWarehouseAllocationService().claimRequestGI(
+                        context,
+                        invHeader,
+                        getWmsGiExecutionPolicyService().requiresLocalPicking(context, invHeader)
+                );
             } else {
                 getItemWarehouseAllocationService().processGI(context, invHeader);
             }
@@ -1142,9 +1170,7 @@ public class InvHeaderService {
                 rootId
         ));
 
-        List<InvTransaction> transactions = invTransactionRepo
-                .findByCompanyIdAndInvHeaderId(context.getCompanyId(), rootId)
-                .toList();
+        List<InvTransaction> transactions = findInvTransactions(context, rootId);
 
         if (transfer) {
             List<LotTransaction> transferTransactions = findTransferTransactions(
@@ -1205,40 +1231,37 @@ public class InvHeaderService {
         }
 
         if (localWmsGoodsIssue) {
-            try (Stream<WmsTaskLine> stream = wmsTaskLineRepo
-                    .streamAllByCompanyIdAndRefHeaderCode(
+            List<WmsTaskLine> taskLines = findWmsTaskLinesByRefHeaderCode(
+                    context,
+                    snapshot.getCode()
+            );
+
+            taskLines.stream()
+                    .map(WmsTaskLine::getTaskId)
+                    .filter(Objects::nonNull)
+                    .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
                             context.getCompanyId(),
-                            snapshot.getCode()
-                    )) {
-                List<WmsTaskLine> taskLines = stream.toList();
+                            taskId
+                    ))
+                    .forEach(lockKeys::add);
 
-                taskLines.stream()
-                        .map(WmsTaskLine::getTaskId)
-                        .filter(Objects::nonNull)
-                        .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
-                                context.getCompanyId(),
-                                taskId
-                        ))
-                        .forEach(lockKeys::add);
-
-                taskLines.stream()
-                        .filter(line -> line.getSiteId() != null
-                                && line.getWarehouseId() != null
-                                && line.getItemId() != null)
-                        .flatMap(line -> Stream.of(
-                                        line.getFromLocationId(),
-                                        line.getToLocationId()
-                                ).filter(Objects::nonNull)
-                                .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
-                                        context.getCompanyId(),
-                                        line.getSiteId(),
-                                        line.getWarehouseId(),
-                                        locationId,
-                                        line.getItemId(),
-                                        line.getLotId()
-                                )))
-                        .forEach(lockKeys::add);
-            }
+            taskLines.stream()
+                    .filter(line -> line.getSiteId() != null
+                            && line.getWarehouseId() != null
+                            && line.getItemId() != null)
+                    .flatMap(line -> Stream.of(
+                                    line.getFromLocationId(),
+                                    line.getToLocationId()
+                            ).filter(Objects::nonNull)
+                            .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
+                                    context.getCompanyId(),
+                                    line.getSiteId(),
+                                    line.getWarehouseId(),
+                                    locationId,
+                                    line.getItemId(),
+                                    line.getLotId()
+                            )))
+                    .forEach(lockKeys::add);
         }
 
         return redisLockService.executeMultiLock(
@@ -1305,7 +1328,11 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
             if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
-                if (getWmsGiExecutionPolicyService().requiresLocalPicking(context, entity)) {
+                // GI trực tiếp sở hữu Picking của chính nó nên khi hủy phải hoàn tác vị trí/task.
+                // GI từ REQ-GI chỉ claim lượng đã picked; hủy GI phải trả claim để Picking
+                // còn dùng được cho GI khác của cùng request, không put-back/cancel Picking.
+                if (!isWmsRequestGI(entity)
+                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, entity)) {
                     getWmsTaskService().cancelPickingForGi(
                             context,
                             entity.getId(),
@@ -1388,10 +1415,7 @@ public class InvHeaderService {
             return;
         }
 
-        List<InvTransaction> transactions = invTransactionRepo.findByCompanyIdAndInvHeaderIdIn(
-                context.getCompanyId(),
-                Set.of(id)
-        );
+        List<InvTransaction> transactions = findInvTransactions(context, id);
 
         Set<String> lockKeySet = new LinkedHashSet<>();
         if (isWmsRequestGR(snapshot)) {
@@ -1463,10 +1487,11 @@ public class InvHeaderService {
         }
 
         if (localWmsGoodsIssue) {
-            List<WmsTaskLine> pickingLines = wmsTaskLineRepo.findByCompanyIdAndRefHeaderCode(
-                    context.getCompanyId(),
+            List<WmsTaskLine> pickingLines = findWmsTaskLinesByRefHeaderCode(
+                    context,
                     snapshot.getCode()
             );
+
             pickingLines.stream()
                     .map(WmsTaskLine::getTaskId)
                     .filter(Objects::nonNull)
@@ -1498,10 +1523,8 @@ public class InvHeaderService {
         if (goodsReceipt
                 && ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(snapshot.getRefType())
                 && !StringUtils.isBlank(snapshot.getRefCode())) {
-            wmsTaskLineRepo.findByCompanyIdAndRefHeaderCode(
-                            context.getCompanyId(),
-                            snapshot.getRefCode()
-                    ).stream()
+            findWmsTaskLinesByRefHeaderCode(context, snapshot.getRefCode())
+                    .stream()
                     .map(WmsTaskLine::getTaskId)
                     .filter(Objects::nonNull)
                     .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
@@ -1823,51 +1846,6 @@ public class InvHeaderService {
                 ? context.getRequestTime() : Instant.now());
         InvHeader released = repo.save(header);
 
-        TenantWmsConfig config = getWmsConfigService().getWmsConfig(
-                context,
-                released.getData(),
-                released.getDocumentDate()
-        );
-        boolean autoCreatePicking = config != null
-                && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
-                .equals(config.getPickingCreationMode());
-        if (autoCreatePicking) {
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.registerSynchronization(
-                        new TransactionSynchronization() {
-                            @Override
-                            public void afterCommit() {
-                                createPickingAfterGiRelease(context, released.getId());
-                            }
-                        });
-            } else {
-                createPickingAfterGiRelease(context, released.getId());
-            }
-        }
-    }
-
-    private void createPickingAfterGiRelease(RequestContext context, Long headerId) {
-        InvHeader released = findByIdInternal(context, headerId);
-        try {
-            getWmsTaskService().generatePickingTask(context, released.getCode());
-            if (released.getData() != null
-                    && released.getData().containsKey("wmsPickingCreationError")) {
-                Map<String, Object> data = new LinkedHashMap<>(released.getData());
-                data.remove("wmsPickingCreationError");
-                released.setData(data);
-                repo.save(released);
-            }
-        } catch (RuntimeException exception) {
-            // Approval đã commit; lỗi tạo task chỉ được ghi nhận để retry, không trả lỗi về workflow lib.
-            Map<String, Object> data = released.getData() != null
-                    ? new LinkedHashMap<>(released.getData())
-                    : new LinkedHashMap<>();
-            data.put("wmsPickingCreationError", exception.getMessage());
-            released.setData(data);
-            repo.save(released);
-            log.error("Cannot auto-create Picking for released GI {}",
-                    released.getCode(), exception);
-        }
     }
 
     /**
@@ -1883,10 +1861,7 @@ public class InvHeaderService {
             return false;
         }
 
-        List<InvTransaction> transactions = invTransactionRepo.findByCompanyIdAndInvHeaderIdIn(
-                context.getCompanyId(),
-                Set.of(id)
-        );
+        List<InvTransaction> transactions = findInvTransactions(context, id);
 
         Set<String> lockKeys = new LinkedHashSet<>();
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
