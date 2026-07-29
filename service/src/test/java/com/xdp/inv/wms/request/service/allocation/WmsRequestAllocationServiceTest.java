@@ -1,4 +1,4 @@
-package com.xdp.inv.wms.request.service;
+package com.xdp.inv.wms.request.service.allocation;
 
 import com.xdp.inv.wms.request.service.allocation.WmsRequestAllocationService;
 
