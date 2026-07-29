@@ -1416,13 +1416,7 @@ public class InvHeaderService {
             return;
         }
 
-        List<InvTransaction> transactions;
-        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
-                context.getCompanyId(),
-                id
-        )) {
-            transactions = stream.toList();
-        }
+        List<InvTransaction> transactions = findInvTransactions(context, id);
 
         Set<String> lockKeySet = new LinkedHashSet<>();
         if (isWmsRequestGR(snapshot)) {
@@ -1494,52 +1488,50 @@ public class InvHeaderService {
         }
 
         if (localWmsGoodsIssue) {
-            try (Stream<WmsTaskLine> stream = wmsTaskLineRepo.streamAllByCompanyIdAndRefHeaderCode(
+            List<WmsTaskLine> pickingLines = wmsTaskLineRepo.findByCompanyIdAndRefHeaderCode(
                     context.getCompanyId(),
                     snapshot.getCode()
-            )) {
-                List<WmsTaskLine> pickingLines = stream.toList();
+            );
 
-                pickingLines.stream()
-                        .map(WmsTaskLine::getTaskId)
-                        .filter(Objects::nonNull)
-                        .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
-                                context.getCompanyId(),
-                                taskId
-                        ))
-                        .forEach(lockKeySet::add);
+            pickingLines.stream()
+                    .map(WmsTaskLine::getTaskId)
+                    .filter(Objects::nonNull)
+                    .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
+                            context.getCompanyId(),
+                            taskId
+                    ))
+                    .forEach(lockKeySet::add);
 
-                pickingLines.stream()
-                        .filter(line -> line.getSiteId() != null
-                                && line.getWarehouseId() != null
-                                && line.getItemId() != null)
-                        .flatMap(line -> Stream.of(
-                                        line.getFromLocationId(),
-                                        line.getToLocationId()
-                                ).filter(Objects::nonNull)
-                                .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
-                                        context.getCompanyId(),
-                                        line.getSiteId(),
-                                        line.getWarehouseId(),
-                                        locationId,
-                                        line.getItemId(),
-                                        line.getLotId()
-                                )))
-                        .forEach(lockKeySet::add);
-            }
+            pickingLines.stream()
+                    .filter(line -> line.getSiteId() != null
+                            && line.getWarehouseId() != null
+                            && line.getItemId() != null)
+                    .flatMap(line -> Stream.of(
+                                    line.getFromLocationId(),
+                                    line.getToLocationId()
+                            ).filter(Objects::nonNull)
+                            .map(locationId -> RedisLockService.LockKeyBuilder.itemLocation(
+                                    context.getCompanyId(),
+                                    line.getSiteId(),
+                                    line.getWarehouseId(),
+                                    locationId,
+                                    line.getItemId(),
+                                    line.getLotId()
+                            )))
+                    .forEach(lockKeySet::add);
         }
 
         if (goodsReceipt
                 && ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(snapshot.getRefType())
                 && !StringUtils.isBlank(snapshot.getRefCode())) {
-            try (Stream<WmsTaskLine> stream = wmsTaskLineRepo.streamAllByCompanyIdAndRefHeaderCode(
-                    context.getCompanyId(), snapshot.getRefCode())) {
-                stream.map(WmsTaskLine::getTaskId)
-                        .filter(Objects::nonNull)
-                        .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
-                                context.getCompanyId(), taskId))
-                        .forEach(lockKeySet::add);
-            }
+            wmsTaskLineRepo.findByCompanyIdAndRefHeaderCode(
+                            context.getCompanyId(), snapshot.getRefCode())
+                    .stream()
+                    .map(WmsTaskLine::getTaskId)
+                    .filter(Objects::nonNull)
+                    .map(taskId -> RedisLockService.LockKeyBuilder.wmsTask(
+                            context.getCompanyId(), taskId))
+                    .forEach(lockKeySet::add);
         }
 
         if (transfer) {
