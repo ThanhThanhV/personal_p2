@@ -1042,7 +1042,7 @@ public class WmsRequestService {
 
         Map<Long, WmsRequestLineRefDTO> dtoByLine = getJoinedReferenceLines(
                 context,
-                header.getCode(),
+                header.getId(),
                 false
         ).stream().collect(Collectors.toMap(
                 WmsRequestLineRefDTO::getId,
@@ -1264,7 +1264,7 @@ public class WmsRequestService {
         );
         Map<Long, WmsRequestLineRefDTO> dtoByLine = getJoinedReferenceLines(
                 context,
-                header.getCode(),
+                header.getId(),
                 false
         ).stream().collect(Collectors.toMap(
                 WmsRequestLineRefDTO::getId,
@@ -1357,7 +1357,7 @@ public class WmsRequestService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<Long, WmsRequestLineRefDTO> requestDtoByLine = getJoinedReferenceLines(
-                context, header.getCode(), false).stream()
+                context, header.getId(), false).stream()
                 .filter(dto -> requestLineIds.contains(dto.getId()))
                 .collect(Collectors.toMap(
                         WmsRequestLineRefDTO::getId,
@@ -1588,7 +1588,7 @@ public class WmsRequestService {
 
         List<WmsRequestLineRefDTO> referenceLines = getJoinedReferenceLines(
                 context,
-                header.getCode(),
+                header.getId(),
                 false
         );
         Set<Long> lineIds = referenceLines.stream()
@@ -1610,19 +1610,19 @@ public class WmsRequestService {
      */
     private List<WmsRequestLineRefDTO> getJoinedReferenceLines(
             RequestContext context,
-            String requestCode,
+            Long requestHeaderId,
             Boolean pendingOnly
     ) {
         WmsRequestHeader header = requestHeaderRepo
-                .findByCompanyIdAndCode(context.getCompanyId(), requestCode)
+                .findByCompanyIdAndId(context.getCompanyId(), requestHeaderId)
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.wms_request_validate_not_found_data,
-                        requestCode
+                        requestHeaderId
                 ));
 
         return requestLineRepo.findReferenceLines(
                         context.getCompanyId(),
-                        header.getCode()
+                        header.getId()
                 ).stream()
                 .filter(line -> !Boolean.TRUE.equals(pendingOnly)
                         || getAvailableQuantity(line)
@@ -1708,9 +1708,17 @@ public class WmsRequestService {
 
         for (WmsRequestLine line : lines) {
             List<ItemWarehouseAllocation> allocations = allocationsByLine.getOrDefault(
-                    line.getId(),
-                    List.of()
-            );
+                            line.getId(),
+                            List.of()
+                    ).stream()
+                    .filter(allocation -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE,
+                            allocation.getStatus()))
+                    .filter(allocation -> Set.of(
+                            ApplicationConstants.AllocationState.HOLD.name(),
+                            ApplicationConstants.AllocationState.CONFIRMED.name()
+                    ).contains(allocation.getState()))
+                    .toList();
 
             List<WmsRequestFulfillment> fulfillments = fulfillmentByLine.getOrDefault(
                     line.getId(),
@@ -1932,7 +1940,8 @@ public class WmsRequestService {
     }
 
     private boolean isNonCancelledFulfillment(WmsRequestFulfillment fulfillment) {
-        return !Set.of(
+        return Objects.equals(ApplicationConstants.STATUS_ACTIVE, fulfillment.getStatus())
+                && !Set.of(
                 ApplicationConstants.WmsFulfillmentState.CANCELLED.name(),
                 ApplicationConstants.WmsFulfillmentState.RELEASED.name()
         ).contains(fulfillment.getState());

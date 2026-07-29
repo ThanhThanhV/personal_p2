@@ -159,7 +159,8 @@ class ItemWarehouseAllocationServicePickingTest {
 
         service.normalizeRequestGiStorage(context, List.of(transaction));
 
-        assertEquals(30L, transaction.getRefId());
+        assertEquals(11L, transaction.getRefId());
+        assertEquals(30L, transaction.getPickingExecutionId());
         assertEquals(40L, transaction.getLocationId());
         assertEquals(50L, transaction.getLotId());
     }
@@ -307,6 +308,7 @@ class ItemWarehouseAllocationServicePickingTest {
                 .issuedQuantity(BigDecimal.ZERO)
                 .unit("EA")
                 .state(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
 
         when(configService.isCompany(context)).thenReturn(true);
