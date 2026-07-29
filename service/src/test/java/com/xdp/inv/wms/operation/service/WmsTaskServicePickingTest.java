@@ -85,6 +85,7 @@ import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -138,6 +139,66 @@ class WmsTaskServicePickingTest {
     private WmsTaskQueryService taskQueryService;
     private WmsTransferReferenceValidator transferReferenceValidator;
     private RequestContext context;
+
+    @Test
+    void approvalAutoExecutesPutAwayFromPersistedTargetWithoutRepeatingLocationCode() {
+        WmsTask current = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .status(ApplicationConstants.STATUS_PENDING)
+                .state(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode())
+                .build();
+        WmsTask approved = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .state(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode())
+                .build();
+        WmsTaskLine completed = WmsTaskLine.builder()
+                .id(30L)
+                .companyId(1L)
+                .taskId(20L)
+                .toLocationId(50L)
+                .quantity(new BigDecimal("5"))
+                .executedQuantity(new BigDecimal("5"))
+                .state(ApplicationConstants.WmsTaskState.COMPLETED.getCode())
+                .build();
+        WmsTaskLine remaining = WmsTaskLine.builder()
+                .id(31L)
+                .companyId(1L)
+                .taskId(20L)
+                .toLocationId(50L)
+                .quantity(new BigDecimal("5"))
+                .executedQuantity(new BigDecimal("2"))
+                .state(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode())
+                .build();
+        List<WmsTaskLine> lines = List.of(completed, remaining);
+
+        when(taskRepo.findFirstByCompanyIdAndId(1L, 20L))
+                .thenReturn(Optional.of(current), Optional.of(approved));
+        when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L)).thenReturn(lines);
+        when(transitionService.approve(context, 20L)).thenReturn(approved);
+
+        ReflectionTestUtils.invokeMethod(
+                service,
+                "approveAndAutoExecutePlannedTask",
+                context,
+                20L
+        );
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<WmsTaskExecutionDTO>> executionsCaptor =
+                ArgumentCaptor.forClass(List.class);
+        verify(taskExecutionService).execute(eq(context), eq(20L), executionsCaptor.capture());
+        List<WmsTaskExecutionDTO> executions = executionsCaptor.getValue();
+        assertEquals(1, executions.size());
+        assertEquals(31L, executions.get(0).getTaskLineId());
+        assertEquals(new BigDecimal("3"), executions.get(0).getActualQuantity());
+        assertNull(executions.get(0).getActualLocationCode());
+        assertNull(executions.get(0).getToLocationCode());
+    }
 
     @Test
     void skipsPutAwaySourceValidationWhenReferenceIsMissingAndNoSourcesWereLoaded() {
