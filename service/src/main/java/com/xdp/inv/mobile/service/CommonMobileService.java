@@ -2,6 +2,7 @@ package com.xdp.inv.mobile.service;
 
 import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
+import com.xdp.inv.mobile.dto.response.MobileItemLotResponse;
 import com.xdp.inv.mobile.dto.response.MobileScanResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
@@ -9,6 +10,7 @@ import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.service.*;
+import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
@@ -41,6 +43,25 @@ public class CommonMobileService {
     final WarehouseService warehouseService;
     final SiteService siteService;
     final ItemService itemService;
+    final WmsSerialService wmsSerialService;
+
+    public void serial(RequestContext context, Long invId){
+        wmsSerialService.processConfirmReceipt(context, invId);
+    }
+
+    public MobileItemLotResponse getItemLot(RequestContext context, String code, Pageable pageable) {
+
+        MobileItemLotResponse result = new MobileItemLotResponse();
+        Item item = itemRepo.findByCompanyIdAndCode(context.getCompanyId(), code).orElse(null);
+        if (item != null) {
+            result.setItem(item);
+            LotSearch search = new LotSearch();
+            search.setKeyword(code);
+            Page<LotMasterResponse> data = lotService.search(context, search, pageable);
+            result.setData(data);
+        }
+        return result;
+    }
 
     public MobileScanResponse scanQR(RequestContext context, String code, Pageable pageable) {
 
@@ -60,9 +81,8 @@ public class CommonMobileService {
         // return if search by lot code
         LotMaster lot = lotMasterRepo.findByCompanyIdAndCode(context.getCompanyId(), code).orElse(null);
         if (lot != null) {
-            LotMasterDTO data = lotService.findById(context, lot.getId());
             result.setType("lot");
-            result.setData(data);
+            result.setData(lot.getId());
             return result;
         }
 
