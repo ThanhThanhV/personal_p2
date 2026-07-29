@@ -71,6 +71,10 @@ public class WmsTaskLine extends PersistableEntity<Long> {
 
     Long lotId;
 
+    /** Mã quét lô vật lý tại vị trí, tách khỏi LotMaster tồn chính thức. */
+    @Column(length = 120)
+    String locationLotCode;
+
     Long toLotId;
 
     Long fromLocationId;
@@ -250,9 +254,13 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .inventoryLocationId(allocation.getLocationId())
                 .siteId(requestLine.getSiteId())
                 .warehouseId(requestLine.getWarehouseId())
+                .toSiteId(requestLine.getToSiteId())
+                .toWarehouseId(requestLine.getToWarehouseId())
                 .itemId(requestLine.getItemId())
                 .lotId(physicalStock.getLotId())
+                .locationLotCode(physicalStock.getLocationLotCode())
                 .fromLocationId(physicalStock.getLocationId())
+                .toLocationId(requestLine.getToLocationId())
                 .quantity(quantity)
                 .executedQuantity(BigDecimal.ZERO)
                 .unit(requestLine.getUnit())
@@ -491,6 +499,7 @@ public class WmsTaskLine extends PersistableEntity<Long> {
                 .itemName(item != null ? item.getName() : null)
                 .lotId(this.getLotId())
                 .lotCode(lot != null ? lot.getCode() : null)
+                .locationLotCode(this.getLocationLotCode())
                 .toLotId(this.getToLotId())
                 .toLotCode(toLot != null ? toLot.getCode() : null)
                 .fromLocationId(this.getFromLocationId())

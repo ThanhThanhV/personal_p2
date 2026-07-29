@@ -73,6 +73,15 @@ class WmsPickingAvailabilityServiceTest {
                 .lotId(40L)
                 .remainingToPlan(70D)
                 .build();
+        WmsRequestLineRefDTO secondLine = WmsRequestLineRefDTO.builder()
+                .id(502L)
+                .siteId(10L)
+                .warehouseId(20L)
+                .locationId(999L)
+                .itemId(30L)
+                .lotId(40L)
+                .remainingToPlan(20D)
+                .build();
 
         ItemLocation stockA = stock(101L, "40");
         ItemLocation stockB = stock(102L, "40");
@@ -135,7 +144,7 @@ class WmsPickingAvailabilityServiceTest {
                         .code("LOT-001")
                         .build()));
 
-        service.applyLocationOptions(context, List.of(line));
+        service.applyLocationOptions(context, List.of(line, secondLine));
 
         List<WmsPickingLocationOptionDTO> options = line.getLocationOptions();
         assertEquals(2, options.size());
@@ -148,6 +157,81 @@ class WmsPickingAvailabilityServiceTest {
         assertEquals(new BigDecimal("37"), options.get(1).getPhysicalAvailable());
         assertEquals(new BigDecimal("37"), options.get(1).getSuggestedQuantity());
         assertEquals(999L, line.getLocationId());
+
+        // Dòng sau vẫn nhìn thấy toàn bộ nguồn vật lý thực. Gợi ý của dòng trước
+        // không được làm physicalAvailable của API tham chiếu bị giảm giả.
+        assertEquals(2, secondLine.getLocationOptions().size());
+        assertEquals(
+                new BigDecimal("30"),
+                secondLine.getLocationOptions().get(0).getPhysicalAvailable()
+        );
+        assertEquals(
+                new BigDecimal("37"),
+                secondLine.getLocationOptions().get(1).getPhysicalAvailable()
+        );
+        assertEquals(
+                BigDecimal.ZERO,
+                secondLine.getLocationOptions().get(0).getSuggestedQuantity()
+        );
+    }
+
+    @Test
+    void aggregatesDuplicatePhysicalRowsIntoOneLocationOption() {
+        RequestContext context = RequestContext.of(1L, "tester");
+        WmsRequestLineRefDTO line = WmsRequestLineRefDTO.builder()
+                .id(501L)
+                .siteId(10L)
+                .warehouseId(20L)
+                .itemId(30L)
+                .lotId(40L)
+                .remainingToPlan(50D)
+                .build();
+
+        when(itemLocationRepo.streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(
+                1L,
+                Set.of(10L),
+                Set.of(20L),
+                Set.of(30L)
+        )).thenReturn(Stream.of(
+                stock(101L, "20"),
+                stock(101L, "30")
+        ));
+        when(taskLineRepo.streamActivePhysicalPlans(
+                eq(1L),
+                eq(ApplicationConstants.WmsTaskType.PICKING.getCode()),
+                any(),
+                eq(ApplicationConstants.WmsTaskState.CANCELLED.getCode()),
+                eq(Set.of(10L)),
+                eq(Set.of(20L)),
+                eq(Set.of(30L))
+        )).thenReturn(Stream.empty());
+        when(pickingExecutionRepo.streamAllByCompanyIdAndItemIdInAndStateIn(
+                1L,
+                Set.of(30L),
+                Set.of(
+                        ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                        ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
+                )
+        )).thenReturn(Stream.empty());
+        when(warehouseLocationRepo.findByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(Stream.of(location(101L, "A", "Ká»‡ A")));
+        when(lotMasterRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(40L)))
+                .thenReturn(Stream.of(LotMaster.builder()
+                        .id(40L)
+                        .code("LOT-001")
+                        .build()));
+
+        service.applyLocationOptions(context, List.of(line));
+
+        assertEquals(1, line.getLocationOptions().size());
+        assertEquals(
+                new BigDecimal("50"),
+                line.getLocationOptions().get(0).getOnHand()
+        );
+        assertEquals(
+                new BigDecimal("50"),
+                line.getLocationOptions().get(0).getPhysicalAvailable()
+        );
     }
 
     private ItemLocation stock(Long locationId, String available) {

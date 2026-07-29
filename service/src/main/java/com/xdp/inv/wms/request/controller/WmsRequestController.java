@@ -238,14 +238,20 @@ public class WmsRequestController {
     public ResponseEntity<?> getAvailablePickingLines(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @PathVariable("id") Long id
+            @PathVariable("id") Long id,
+            @Parameter(
+                    description = "true: BE bung thành từng dòng vị trí/lô để Web/Mobile thao tác; false: contract cũ, mỗi dòng REQ-GI chứa locationOptions",
+                    example = "true"
+            )
+            @RequestParam(name = "expanded", defaultValue = "true") boolean expanded
     ) {
         try {
             return ResponseUtils.handlerSuccess(
-                    wmsRequestService.getAvailablePickingRequestLines(
-                            RequestContext.of(cid, uid),
-                            id
-                    )
+                    expanded
+                            ? wmsRequestService.getAvailablePickingLocationLines(
+                            RequestContext.of(cid, uid), id)
+                            : wmsRequestService.getAvailablePickingRequestLines(
+                            RequestContext.of(cid, uid), id)
             );
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

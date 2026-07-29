@@ -38,6 +38,9 @@ public class WmsPickingLocationOptionDTO {
     @Schema(description = "Mã lô đang nằm tại vị trí", example = "LOT-2026-001")
     private String lotCode;
 
+    @Schema(description = "Mã quét lô vật lý tại vị trí", example = "PL-LOT_001-A")
+    private String locationLotCode;
+
     @Schema(description = "Tồn vật lý ghi nhận tại vị trí", example = "40.000")
     private BigDecimal onHand;
 
@@ -61,7 +64,33 @@ public class WmsPickingLocationOptionDTO {
                 .locationType(stock.getLocationType())
                 .lotId(stock.getLotId())
                 .lotCode(lot != null ? lot.getCode() : null)
+                .locationLotCode(stock.getLocationLotCode())
                 .onHand(stock.getOnHand() != null ? stock.getOnHand() : BigDecimal.ZERO)
+                .physicalAvailable(physicalAvailable)
+                .suggestedQuantity(suggestedQuantity)
+                .build();
+    }
+
+    public static WmsPickingLocationOptionDTO from(
+            Long locationId,
+            String locationType,
+            Long lotId,
+            String locationLotCode,
+            BigDecimal onHand,
+            WarehouseLocation location,
+            LotMaster lot,
+            BigDecimal physicalAvailable,
+            BigDecimal suggestedQuantity
+    ) {
+        return WmsPickingLocationOptionDTO.builder()
+                .fromLocationId(locationId)
+                .fromLocationCode(location != null ? location.getCode() : null)
+                .fromLocationName(location != null ? location.getName() : null)
+                .locationType(locationType)
+                .lotId(lotId)
+                .lotCode(lot != null ? lot.getCode() : null)
+                .locationLotCode(locationLotCode)
+                .onHand(onHand != null ? onHand : BigDecimal.ZERO)
                 .physicalAvailable(physicalAvailable)
                 .suggestedQuantity(suggestedQuantity)
                 .build();

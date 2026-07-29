@@ -69,7 +69,7 @@ Chỉ gọi API sinh/execute PICKING khi GI được phân loại `LOCAL_WMS`:
 | Trường hợp | Có PICKING? | Ghi chú |
 |---|---:|---|
 | GI tạo từ REQ-GI | Có, nhưng PICKING phải tạo từ REQ-GI trước | Claim lượng đã lấy khi gửi duyệt |
-| GI trực tiếp trên màn hình Inventory | Có, nếu bật Logistics và được phân loại `LOCAL_WMS` | Dùng nhánh tạo Picking trực tiếp/legacy; `pickingCreationMode` không tự sinh task sau GI |
+| GI trực tiếp trên màn hình Inventory | Không tạo Picking mới | Màn Lấy hàng chỉ tham chiếu REQ-GI; dữ liệu Picking legacy đã tồn tại chỉ được giữ để tương thích |
 | GI PO/SO/POS/hệ thống ngoài | Không mặc định | Không làm hỏng luồng tích hợp đang chạy |
 | GI tích hợp có `data.wmsExecutionMode=LOCAL_WMS` | Có | Bên gửi chủ động giao kho nội bộ thực hiện |
 | GI/GR có `refType=DOCUMENT-CANCEL` | Không sinh PICKING cho chứng từ đảo | Inventory Core xử lý đảo số liệu |
@@ -235,20 +235,40 @@ POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
 | Chọn REQ-GI lines | `GET /wms/request/available-picking/{requestId}/lines` | Trả `plannedQuantity`, `pickedQuantity`, `remainingToPlan` |
 | Đếm tab | `GET /wms/task/count-task?taskType=PICKING` | Badge workflow |
 | Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | Không body tự phân bổ; `lines[]` chọn vị trí thủ công trước GI |
-| Tạo thủ công | `POST /wms/task` | Với PICKING chỉ dành cho nguồn GI trực tiếp cũ; REQ-GI dùng endpoint generate theo request |
+| Tạo thủ công | `POST /wms/task` | Không áp dụng cho PICKING; màn Lấy hàng chỉ sinh task từ REQ-GI |
 | Detail đầy đủ | `GET /wms/task/{id}` | Header và lines cho Web/Mobile |
 | Header riêng | `GET /wms/task/{id}/header` | Header/workflow |
 | Lines riêng | `GET /wms/task/{id}/lines` | Lưới task lines |
 | Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW`; Picking nguồn REQ-GI không sửa tham chiếu bằng API legacy |
 | Xóa task nháp | `DELETE /wms/task/{id}` | Chỉ task `NEW/NEW` và chưa thực hiện |
 | Giao nhân viên | `PUT /wms/task/{id}/assign?operatorId=...` | Chỉ assign |
-| Bắt đầu | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `PENDING/IN_PROGRESS` |
+| Bắt đầu | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `status=PENDING`; `state` vẫn `NEW`, chưa được execute |
 | Execute | `POST /wms/task/{id}/execute` | Xác nhận quét/lấy |
 | Execute tương thích | `PUT /wms/task/{id}/execute` | Cùng handler với POST |
 | Duyệt workflow | `POST /wms/task/finish-request?status=1` | Body `WorkflowRequest`; task phải COMPLETED |
 | Từ chối workflow | `POST /wms/task/finish-request?status=3` | Body `WorkflowRequest`; task chưa COMPLETED |
 | Hủy yêu cầu duyệt | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest`; hủy task hợp lệ |
 | Export dataset | `POST /wms/task/export` | Body `WmsTaskSearch` |
+
+Quy tắc khóa tham chiếu Picking:
+
+- Picking sinh từ yêu cầu có `refType=REQ-GI`; `refId` là
+  `wms_request_line.id`, tuyệt đối không phải `inv_transaction.id`.
+- Picking tương thích luồng GI trực tiếp có `refType=GI`; chỉ trường hợp này
+  `refId` mới là `inv_transaction.id`.
+- `POST /wms/task` và `PUT /wms/task/{id}` không cho tạo hoặc lập lại dòng PICKING.
+  Picking chỉ tham chiếu `REQ-GI` và phải sinh bằng
+  `POST /wms/task/generate-picking/request/{requestCode}`;
+  muốn lập lại kế hoạch khi task còn nháp thì xóa task nháp và sinh lại.
+- Backend tự gán `refType=REQ-GI`; `refId` luôn là `wms_request_line.id`, không
+  suy luận hoặc tra sang `inv_transaction.id`.
+- Khi `start-request` và khi approve, backend kiểm tra lại toàn bộ chuỗi
+  `task line → request line → request header → allocation → fulfillment`.
+  Request phải còn `APPROVED/IN_PROGRESS`, allocation và fulfillment phải còn
+  active. Nhờ vậy request bị hủy/giải giữ trong lúc chờ duyệt không thể được
+  phê duyệt Picking tiếp.
+- Approve Picking chỉ mở task sang `IN_PROGRESS`; chưa di chuyển vị trí và chưa
+  giảm tồn chính thức. Việc lấy hàng chỉ phát sinh ở API `execute`.
 
 #### Thứ tự gọi API Outbound theo màn hình
 
@@ -365,12 +385,21 @@ Ví dụ yêu cầu 50:
 Nếu không đủ tồn, transaction gửi duyệt phải rollback toàn bộ; không để dòng giữ một phần ngoài ý muốn.
 
 REQ-GI giữ theo bucket tồn chính thức trong `item_warehouse`, không giữ theo
-vị trí vật lý A/B/C trong `item_location`. Nếu line mang `locationId` vật lý
-nhưng không tồn tại bucket `item_warehouse` tương ứng, backend fallback về bucket
-cấp kho có `locationId=null`. Nếu bucket chính thức tại location đó thực sự
-tồn tại thì phải dùng chính bucket đó; không cộng trộn với tồn cấp kho.
+vị trí vật lý A/B/C trong `item_location`. Tồn cấp kho phải gửi `locationId=null`;
+tồn cấp vị trí phải gửi đúng location của bucket `item_warehouse`. Backend yêu cầu
+khớp chính xác và không fallback giữa hai cấp. Vì vậy payload truyền nhầm vị trí cất
+vào `locationId` sẽ bị từ chối thay vì tự đoán một bucket tồn khác.
 `item_warehouse_allocation.location_id` luôn lưu location của bucket tồn đã
 giữ, không sao chép nhầm vị trí vật lý từ request line.
+
+Ví dụ tồn chính thức `WH01/Z=100`, nhưng Put-away vật lý `A=40, B=35, C=25`:
+
+- REQ-GI truyền `warehouseCode=WH01`, `locationCode=Z`, `quantity=100`;
+- Picking chọn/quét A/B/C và các task line vẫn giữ `inventoryLocationCode=Z`;
+- GI cuối cùng dùng location Z, không dùng A/B/C.
+
+Nếu tồn chính thức ở cấp kho `WH01/location=null`, REQ-GI chỉ truyền kho và để
+location trống; Picking vẫn tự tìm hoặc cho Mobile chọn A/B/C từ `locationOptions`.
 
 ### 3.4. API đầy đủ cho màn hình quản lý REQ-GI
 
@@ -489,6 +518,11 @@ GET /wms/request/available-outbound/{requestId}/lines
     "warehouseCode": "WH-FG",
     "locationId": 401,
     "locationCode": "A-01-02-03",
+    "inventoryLevel": "LOCATION",
+    "inventoryLocationRequired": true,
+    "inventoryLocationId": 401,
+    "inventoryLocationCode": "A-01-02-03",
+    "inventoryLocationName": "Kệ A - ô 02-03",
     "lotId": 501,
     "lotCode": "LOT-20260725-01"
   }
@@ -497,6 +531,12 @@ GET /wms/request/available-outbound/{requestId}/lines
 
 FE giữ `id=17101` làm `refId` và không cho nhập mặc định vượt `remainingToClaim`. Backend vẫn kiểm tra lại khi lưu.
 Các master nguồn luôn đi theo cặp ID/code để FE vừa hiển thị mã vừa kiểm tra và truyền đúng ID.
+
+Quy tắc map location khi chọn tham chiếu:
+
+- `inventoryLocationRequired=false`, `inventoryLevel=WAREHOUSE`: FE phải để trống `locationId/locationCode` của GI; vị trí A/B/C của Picking chỉ là vị trí vật lý.
+- `inventoryLocationRequired=true`, `inventoryLevel=LOCATION`: FE dùng `inventoryLocationId/code`, không dùng `fromLocationId/code` của Picking.
+- Backend không tin location FE gửi lên. Khi lưu GI nguồn `WMS_REQUEST`, backend tự gán lại location theo dòng REQ-GI: cấp kho thì xóa location, cấp vị trí thì gán vị trí tồn chính thức. Quy tắc này được chạy lại khi gửi duyệt để sửa an toàn các phiếu nháp cũ.
 
 ### 4.3. Tạo GI tham chiếu
 
@@ -591,6 +631,13 @@ Response line minh họa:
   "warehouseCode": "WH-FG",
   "locationId": 401,
   "locationCode": "A-01-02-03",
+  "locationName": "Kệ A - tầng 01 - ô 02-03",
+  "fromLocationId": 401,
+  "fromLocationCode": "A-01-02-03",
+  "fromLocationName": "Kệ A - tầng 01 - ô 02-03",
+  "toLocationId": 901,
+  "toLocationCode": "STAGING-OUT-01",
+  "toLocationName": "Khu chờ xuất 01",
   "lotId": 501,
   "lotCode": "LOT-20260725-01",
   "reqQuantity": 100,
@@ -611,15 +658,39 @@ Response line minh họa:
       "onHand": 40,
       "physicalAvailable": 35,
       "suggestedQuantity": 35
+    },
+    {
+      "fromLocationId": 402,
+      "fromLocationCode": "B-01-01-01",
+      "fromLocationName": "Kệ B - tầng 01 - ô 01-01",
+      "locationType": "STORAGE",
+      "lotId": 501,
+      "lotCode": "LOT-20260725-01",
+      "onHand": 20,
+      "physicalAvailable": 20,
+      "suggestedQuantity": 15
     }
   ]
 }
 ```
 
-`locationOptions` lấy từ `item_location` hiện hành, không truy ngược phiếu
-cất hàng. `physicalAvailable` đã trừ kế hoạch Picking đang mở và lượng
-đã lấy chưa xuất. `fromLocationName` được backend trả kèm code để
-Web/Mobile không phải query master-data thêm.
+`fromLocationId/code/name` trên row là vị trí nguồn tham chiếu của REQ-GI;
+`toLocationId/code/name` là vị trí đích riêng đã lưu trên row, ví dụ staging.
+`locationOptions` lấy từ `item_location` hiện hành và có thể chứa các vị trí vật lý
+khác trong cùng site/kho/item/lot. Backend không truy ngược phiếu cất hàng.
+
+Trên row REQ-GI, location nguồn là bucket tồn chính thức người lập yêu cầu đã chọn;
+nó không phải vị trí Mobile phải quét. Mobile chỉ chọn/quét các phần tử trong
+`locationOptions`. Sau khi sinh task, `inventoryLocationId/code/name` giữ bucket
+chính thức còn `fromLocationId/code/name` giữ vị trí vật lý đã chọn.
+
+`physicalAvailable` chỉ trừ kế hoạch Picking đã lưu và lượng đã lấy chưa xuất,
+bao gồm cả trạng thái `PICKED` và `PARTIALLY_ISSUED`. Việc dựng
+`suggestedQuantity` không làm giảm `physicalAvailable` của row khác. Các bản ghi
+`item_location` trùng khóa site/kho/vị trí/item/lot được gom thành một option.
+`fromLocationName` được trả kèm code để Web/Mobile không phải query master-data thêm.
+Nếu row đã có `toLocationId`, task Picking kế thừa vị trí đích này và chế độ
+`MOVE_TO_STAGING` chỉ chấp nhận mã đích Mobile quét khớp với vị trí đã lập kế hoạch.
 
 Không dùng `reqQuantity - plannedQuantity` ở FE. Khi GI đang claim một phần, reservation đã giảm tương ứng nên backend phải loại phần GI open-claim khỏi lượng Picking chưa claim để tránh trừ kép.
 
@@ -740,13 +811,13 @@ Sau khi lấy đủ:
 | Chọn header nguồn | `POST /wms/request/available-picking/search` | REQ-GI approved còn `remainingToPlan` |
 | Chọn line nguồn | `GET /wms/request/available-picking/{id}/lines` | Không trả line đã được kéo hết |
 | Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | REQ-GI approved còn reservation; body chọn vị trí là tùy chọn |
-| Tạo thủ công | `POST /wms/task` | Chỉ Picking nguồn GI trực tiếp tương thích cũ |
+| Tạo thủ công | `POST /wms/task` | Không áp dụng cho PICKING |
 | Detail | `GET /wms/task/{id}` | Header và lines |
 | Header/lines riêng | `GET /wms/task/{id}/header`, `GET /wms/task/{id}/lines` | Lazy-load |
 | Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` |
 | Xóa vật lý | `DELETE /wms/task/{id}` | Chỉ task nháp chưa thực hiện |
 | Assign | `PUT /wms/task/{id}/assign?operatorId=...` | Không execute |
-| Start | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `PENDING/IN_PROGRESS` |
+| Start | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `status=PENDING`; `state=NEW` cho tới khi approve |
 | Execute | `POST /wms/task/{id}/execute` hoặc `PUT /wms/task/{id}/execute` | Client mới nên dùng POST |
 | Duyệt/từ chối workflow | `POST /wms/task/finish-request?status=1|3` | Body `WorkflowRequest`, theo state |
 | Badge/export | `GET /wms/task/count-task`, `POST /wms/task/export` | Hỗ trợ danh sách |

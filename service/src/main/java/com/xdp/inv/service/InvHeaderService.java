@@ -1082,6 +1082,15 @@ public class InvHeaderService {
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, invHeader.getTransDate());
 
+        if (isWmsRequestGI(invHeader)) {
+            List<InvTransaction> transactions = findInvTransactions(context, invHeader.getId());
+            getItemWarehouseAllocationService().normalizeRequestGiStorageEntities(
+                    context,
+                    transactions
+            );
+            invTransactionRepo.saveAll(transactions);
+        }
+
         // Validate giao dich
         validateTransaction(context, invHeader);
         validateInboundRequestReference(context, invHeader);
