@@ -1336,26 +1336,7 @@ public class InvHeaderService {
         }
 
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
-            // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
-            if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
-                // GI trực tiếp sở hữu Picking của chính nó nên khi hủy phải hoàn tác vị trí/task.
-                // GI từ REQ-GI chỉ claim lượng đã picked; hủy GI phải trả claim để Picking
-                // còn dùng được cho GI khác của cùng request, không put-back/cancel Picking.
-                if (!isWmsRequestGI(entity)
-                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, entity)) {
-                    getWmsTaskService().cancelPickingForGi(
-                            context,
-                            entity.getId(),
-                            entity.getCode()
-                    );
-                }
-
-                if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(entity.getRequestSourceType())) {
-                    getItemWarehouseAllocationService().cancelRequestGI(context, entity.getId());
-                } else {
-                    getItemWarehouseAllocationService().cancelAllocation(context, entity.getId());
-                }
-            }
+            rollbackGoodsIssueReservation(context, entity);
         }
 
         if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
@@ -1394,6 +1375,42 @@ public class InvHeaderService {
         }
 
         return !isCancelDocument;
+    }
+
+    /**
+     * Hoàn trả phần giữ tồn của GI chưa ghi sổ. Dùng chung cho người dùng hủy
+     * và workflow callback từ chối để hai đường kết thúc có cùng hậu quả nghiệp vụ.
+     */
+    private void rollbackGoodsIssueReservation(
+            RequestContext context,
+            InvHeader entity
+    ) {
+        if (!Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
+            return;
+        }
+
+        // GI trực tiếp sở hữu Picking của chính nó. GI từ REQ-GI chỉ trả claim;
+        // Picking nguồn vẫn có thể được dùng cho GI khác của cùng request.
+        if (!isWmsRequestGI(entity)
+                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, entity)) {
+            getWmsTaskService().cancelPickingForGi(
+                    context,
+                    entity.getId(),
+                    entity.getCode()
+            );
+        }
+
+        if (isWmsRequestGI(entity)) {
+            getItemWarehouseAllocationService().cancelRequestGI(
+                    context,
+                    entity.getId()
+            );
+        } else {
+            getItemWarehouseAllocationService().cancelAllocation(
+                    context,
+                    entity.getId()
+            );
+        }
     }
 
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
@@ -1638,7 +1655,20 @@ public class InvHeaderService {
                         : Instant.now());
                 repo.save(posted);
             }
+            return;
         }
+
+        InvHeader rejected = findByIdInternal(context, id);
+        List<InvTransaction> transactions = findInvTransactions(context, id);
+        if (shouldProcessBusinessCancel(rejected, prevStatus, transactions)) {
+            rollbackGoodsIssueReservation(context, rejected);
+        }
+        rejected.setStatus(status);
+        rejected.setUpdateBy(context.getRequester());
+        rejected.setModifiedDate(context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now());
+        repo.save(rejected);
     }
 
     private boolean requiresTransferTask(
