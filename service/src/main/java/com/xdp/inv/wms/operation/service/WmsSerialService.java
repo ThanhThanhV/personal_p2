@@ -16,9 +16,13 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -35,6 +39,28 @@ public class WmsSerialService {
     private final ItemRepo itemRepo;
 
     @Transactional
+    public void processConfirmReceipt(RequestContext requestContext, Long headerId) {
+        List<InvTransaction> transactions = transactionRepository
+                .findByCompanyIdAndInvHeaderId(requestContext.getCompanyId(), headerId).toList();
+        if (!transactions.isEmpty()) {
+            for (InvTransaction transaction : transactions) {
+                confirmReceipt(requestContext, transaction.getId());
+            }
+        }
+    }
+
+    @Transactional
+    public void processConfirmIssue(RequestContext requestContext, Long headerId) {
+        List<InvTransaction> transactions = transactionRepository
+                .findByCompanyIdAndInvHeaderId(requestContext.getCompanyId(), headerId).toList();
+        if (!transactions.isEmpty()) {
+            for (InvTransaction transaction : transactions) {
+                confirmIssue(requestContext, transaction.getId());
+            }
+        }
+    }
+
+    @Transactional
     public void confirmReceipt(RequestContext context, Long transactionId) {
 
         InvTransaction transaction = transactionRepository.findById(transactionId)
@@ -48,63 +74,87 @@ public class WmsSerialService {
         }
 
         int quantity = transaction.getQuantity().intValueExact();
+        List<WmsSerial> wmsSerials = new ArrayList<>();
+        List<WmsInvTransactionSerial> wmsTransactionSerials = new ArrayList<>();
+        List<WmsSerialInventory> wmsSerialInventorysInventorys = new ArrayList<>();
 
         for (int i = 0; i < quantity; i++) {
             String serialCode = createSerialCode(context.getCompanyId(), item);
             WmsSerial serial = createSerial(context, transaction, serialCode);
             WmsInvTransactionSerial transactionSerial = createTransactionSerial(transaction, serial);
-            createSerialInventory(context, transaction, serial);
+            WmsSerialInventory wmsSerialInventory = createSerialInventory(context, transaction, serial);
+            wmsSerials.add(serial);
+            wmsTransactionSerials.add(transactionSerial);
+            wmsSerialInventorysInventorys.add(wmsSerialInventory);
+        }
+        // save serial
+        if (!wmsSerials.isEmpty()){
+            serialRepository.saveAll(wmsSerials);
+        }
+        // save serial - history
+        if (!wmsTransactionSerials.isEmpty()){
+            transactionSerialRepository.saveAll(wmsTransactionSerials);
+        }
+        // save serial inventory
+        if (!wmsSerialInventorysInventorys.isEmpty()){
+            serialInventoryRepository.saveAll(wmsSerialInventorysInventorys);
         }
     }
 
     @Transactional
     public void confirmIssue(RequestContext context, Long transactionId) {
+
         InvTransaction transaction = transactionRepository.findById(transactionId)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy giao dịch"));
 
         int quantity = transaction.getQuantity().intValueExact();
 
+        Pageable pageable = PageRequest.of(0, quantity, Sort.by(Sort.Direction.ASC, "id"));
+
         List<WmsSerialInventory> inventories = serialInventoryRepository
-                               .findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndState(
-                                context.getCompanyId(),
-                                transaction.getItemId(),
-                                transaction.getLotId(),
-                                transaction.getSiteId(),
-                                transaction.getWarehouseId(),
-                                       "AVAILABLE");
+                .findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
+                        context.getCompanyId(),
+                        transaction.getItemId(),
+                        transaction.getLotId(),
+                        transaction.getSiteId(),
+                        transaction.getWarehouseId(),
+                        "AVAILABLE",
+                        pageable);
 
         if (inventories.size() < quantity) {
             throw new BusinessException("Không đủ serial tồn kho để xuất");
         }
 
-        for (int i = 0; i < quantity; i++) {
+        List<WmsInvTransactionSerial> transactionSerials = new ArrayList<>(quantity);
 
-            WmsSerialInventory inventory = inventories.get(i);
-            WmsSerial serial = serialRepository.findById(inventory.getSerialId())
-                    .orElseThrow(() -> new BusinessException("Không tìm thấy serial"));
-
-            // Tạo mới quan hệ serial với transaction xuất
-            createTransactionSerial(transaction, serial);
-
-            // Serial không còn tồn kho
-            serialInventoryRepository.delete(inventory);
+        for (WmsSerialInventory inventory : inventories) {
+            transactionSerials.add(createIssueTransactionSerial(inventory, transactionId));
         }
+
+        transactionSerialRepository.saveAll(transactionSerials);
+        serialInventoryRepository.deleteAllInBatch(inventories);
     }
 
     private WmsSerial createSerial(RequestContext context, InvTransaction transaction, String serialCode) {
-        WmsSerial serial = WmsSerial.of(context, transaction, serialCode);
-        return serialRepository.save(serial);
+        return WmsSerial.of(context, transaction, serialCode);
+    }
+
+    private WmsInvTransactionSerial createIssueTransactionSerial(WmsSerialInventory inventory, Long transactionId) {
+        WmsInvTransactionSerial transactionSerial = new WmsInvTransactionSerial();
+        transactionSerial.setId(SnowflakeId.getInstance().nextId());
+        transactionSerial.setTransactionId(transactionId);
+        transactionSerial.setSerialId(inventory.getSerialId());
+        transactionSerial.setQuantity(BigDecimal.ONE);
+        return transactionSerial;
     }
 
     private WmsInvTransactionSerial createTransactionSerial(InvTransaction transaction, WmsSerial serial) {
-
         WmsInvTransactionSerial transactionSerial = new WmsInvTransactionSerial();
-
         transactionSerial.setId(SnowflakeId.getInstance().nextId());
         transactionSerial.setTransactionId(transaction.getId());
         transactionSerial.setSerialId(serial.getId());
         transactionSerial.setQuantity(BigDecimal.ONE);
-        return transactionSerialRepository.save(transactionSerial);
+        return transactionSerial;
     }
 
     private WmsSerialInventory createSerialInventory(
@@ -112,9 +162,7 @@ public class WmsSerialService {
             InvTransaction transaction,
             WmsSerial serial
     ) {
-
         WmsSerialInventory inventory = new WmsSerialInventory();
-
         inventory.setId(SnowflakeId.getInstance().nextId());
         inventory.setCompanyId(context.getCompanyId());
         inventory.setSerialId(serial.getId());
@@ -122,6 +170,7 @@ public class WmsSerialService {
         inventory.setSiteId(transaction.getSiteId());
         inventory.setWarehouseId(transaction.getWarehouseId());
         inventory.setLocationId(transaction.getLocationId());
+        inventory.setLotId(transaction.getLotId());
         inventory.setQuantity(BigDecimal.ONE);
         if("".equals(serial.getSerialCode())){
             inventory.setState("PENDING");
@@ -129,7 +178,7 @@ public class WmsSerialService {
             inventory.setState("AVAILABLE");
         }
 
-        return serialInventoryRepository.save(inventory);
+        return inventory;
     }
 
     private String createSerialCode(Long cid, Item item) {

@@ -1,10 +1,6 @@
 package com.xdp.inv.mobile.controller;
 
 import com.xdp.inv.mobile.service.CommonMobileService;
-import com.xdp.inv.service.ItemService;
-import com.xdp.inv.service.LotService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -32,10 +28,6 @@ import org.springframework.web.bind.annotation.*;
 @Tag(name = "WarehouseController", description = "Warehouse Controller")
 public class CommonMobileController {
 
-    final WarehouseService warehouseService;
-    final SiteService siteService;
-    final LotService lotService;
-    final ItemService itemService;
     final CommonMobileService commonMobileService;
 
     @GetMapping("/warehouse/all/warehouse")
@@ -46,7 +38,8 @@ public class CommonMobileController {
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getAllWarehouse(RequestContext.of(cid, uid)));
+            return ResponseUtils.handlerSuccess(
+                    commonMobileService.getAllWarehouse(RequestContext.of(cid, uid)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -63,7 +56,7 @@ public class CommonMobileController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(
-                    siteService.siteSearch(RequestContext.of(cid, uid), search, pageable));
+                    commonMobileService.siteSearch(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -77,7 +70,8 @@ public class CommonMobileController {
             @Parameter(description = "Payload Search") @Valid @RequestBody LotSearch search,
             @Parameter(description = "Pageable") Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(lotService.search(RequestContext.of(cid, uid), search, pageable));
+            return ResponseUtils.handlerSuccess(
+                    commonMobileService.search(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -91,7 +85,8 @@ public class CommonMobileController {
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseByUser(RequestContext.of(cid, uid)));
+            return ResponseUtils.handlerSuccess(
+                    commonMobileService.getWarehouseByUser(RequestContext.of(cid, uid)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -107,7 +102,8 @@ public class CommonMobileController {
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(cid, uid), search, pageable));
+            return ResponseUtils.handlerSuccess(
+                    commonMobileService.findSearch(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

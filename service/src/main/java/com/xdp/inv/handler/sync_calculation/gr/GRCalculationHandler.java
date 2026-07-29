@@ -7,6 +7,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
@@ -58,6 +59,9 @@ public class GRCalculationHandler
     @Autowired
     private WmsInboundRequestExecutionService inboundRequestExecutionService;
 
+    @Autowired
+    private WmsSerialService wmsSerialService;
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GR.name();
@@ -90,6 +94,9 @@ public class GRCalculationHandler
         inboundRequestExecutionService.validateAndUpdateProgress(context, header, transactions);
 
         super.saveBatchAll(context, header, result, false);
+
+        // Xu ly serial
+        wmsSerialService.processConfirmReceipt(context, header.getId());
 
         processWarehouseLogisticsAfterApproval(context, header, transactions);
 
