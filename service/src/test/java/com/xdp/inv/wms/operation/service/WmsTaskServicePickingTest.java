@@ -482,15 +482,25 @@ class WmsTaskServicePickingTest {
         InvTransaction grTransaction = InvTransaction.builder()
                 .id(101L)
                 .companyId(1L)
+                .invHeaderId(10L)
                 .itemId(6L)
                 .siteId(2L)
                 .warehouseId(3L)
                 .locationId(40L)
                 .quantity(new BigDecimal("5"))
                 .build();
+        InvHeader grHeader = InvHeader.builder()
+                .id(10L)
+                .companyId(1L)
+                .code("GR-001")
+                .transaction(ApplicationConstants.TransactionType.GR.getValue())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
 
         when(invTransactionRepo.findAllByCompanyIdAndIdIn(1L, Set.of(101L)))
                 .thenReturn(List.of(grTransaction));
+        when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L)))
+                .thenReturn(Stream.of(grHeader));
         when(itemRepo.streamAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-01")))
                 .thenReturn(Stream.of(item));
         when(warehouseRepo.findByCompanyIdAndCodeIn(1L, Set.of("WH-01")))
@@ -527,6 +537,9 @@ class WmsTaskServicePickingTest {
         verify(taskLineRepo).saveAll(linesCaptor.capture());
         assertEquals(40L, linesCaptor.getValue().get(0).getFromLocationId());
         assertEquals(50L, linesCaptor.getValue().get(0).getToLocationId());
+        assertEquals("GR-001", linesCaptor.getValue().get(0).getRefHeaderCode());
+        assertEquals(ApplicationConstants.WmsRefType.GR.getCode(),
+                linesCaptor.getValue().get(0).getRefType());
     }
 
     @Test
