@@ -1,5 +1,8 @@
 package com.xdp.inv.wms.request.service;
 
+import com.xdp.inv.wms.request.service.allocation.WmsRequestAllocationService;
+import com.xdp.inv.wms.request.service.outbound.WmsOutboundLifecycleService;
+
 import com.xdp.inv.model.ItemWarehouseAllocation;
 import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.service.RedisLockService;

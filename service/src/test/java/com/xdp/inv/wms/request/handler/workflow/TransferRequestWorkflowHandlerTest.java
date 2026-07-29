@@ -3,7 +3,7 @@ package com.xdp.inv.wms.request.handler.workflow;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
-import com.xdp.inv.wms.request.service.WmsTransferRequestExecutionService;
+import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;

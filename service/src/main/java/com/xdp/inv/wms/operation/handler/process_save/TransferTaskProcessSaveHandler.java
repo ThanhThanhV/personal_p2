@@ -12,7 +12,7 @@ import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.model.WmsTransferExecution;
 import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
-import com.xdp.inv.wms.operation.service.TransferLocationMovementService;
+import com.xdp.inv.wms.operation.service.transfer.TransferLocationMovementService;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.lib.dto.RequestContext;

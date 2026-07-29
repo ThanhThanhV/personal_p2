@@ -323,8 +323,13 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public List<ItemDTO> findByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyList();
+        }
         try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)) {
-            return stream.toList();
+            List<ItemDTO> items = stream.toList();
+            enrichItemDTOsByCodes(context, items, codes);
+            return items;
         }
     }
 
@@ -334,7 +339,13 @@ public class ItemService {
             return Collections.emptyMap();
         }
         try (Stream<ItemDTO> stream = itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)) {
-            return stream.collect(Collectors.toMap(ItemDTO::getCode, Function.identity(), (existing, replacement) -> existing));
+            Map<String, ItemDTO> items = stream.collect(Collectors.toMap(
+                    ItemDTO::getCode,
+                    Function.identity(),
+                    (existing, replacement) -> existing
+            ));
+            enrichItemDTOsByCodes(context, items.values(), codes);
+            return items;
         }
     }
 
@@ -344,7 +355,9 @@ public class ItemService {
             return Collections.emptyList();
         }
         try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
-            return stream.toList();
+            List<ItemDTO> items = stream.toList();
+            enrichItemDTOsByIds(context, items, ids);
+            return items;
         }
     }
 
@@ -354,7 +367,13 @@ public class ItemService {
             return Collections.emptyMap();
         }
         try (Stream<ItemDTO> stream = itemRepo.getItemDTOByIds(context.getCompanyId(), ids)) {
-            return stream.collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (existing, replacement) -> existing));
+            Map<Long, ItemDTO> items = stream.collect(Collectors.toMap(
+                    ItemDTO::getId,
+                    Function.identity(),
+                    (existing, replacement) -> existing
+            ));
+            enrichItemDTOsByIds(context, items.values(), ids);
+            return items;
         }
     }
 
@@ -454,6 +473,24 @@ public class ItemService {
                 dto.setCogsAccount(goodsGroup.getCogsAccount());
             }
         });
+    }
+
+    private void enrichItemDTOsByIds(RequestContext context, Collection<ItemDTO> items, Set<Long> itemIds) {
+        Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByIds(
+                context.getCompanyId(), itemIds)) {
+            exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+        }
+        enrichItemDTOs(context, items, exchangeByItemCode);
+    }
+
+    private void enrichItemDTOsByCodes(RequestContext context, Collection<ItemDTO> items, Set<String> itemCodes) {
+        Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+        try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(
+                context.getCompanyId(), itemCodes)) {
+            exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+        }
+        enrichItemDTOs(context, items, exchangeByItemCode);
     }
 
     @Transactional

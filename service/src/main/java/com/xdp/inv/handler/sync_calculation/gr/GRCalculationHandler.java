@@ -10,7 +10,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.service.WmsConfigService;
-import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
+import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;

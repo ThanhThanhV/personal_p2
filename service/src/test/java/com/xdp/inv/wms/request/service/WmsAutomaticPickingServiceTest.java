@@ -1,5 +1,7 @@
 package com.xdp.inv.wms.request.service;
 
+import com.xdp.inv.wms.request.service.outbound.WmsAutomaticPickingService;
+
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.service.WmsConfigService;

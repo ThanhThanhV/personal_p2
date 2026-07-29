@@ -1,5 +1,7 @@
 package com.xdp.inv.wms.operation.service;
 
+import com.xdp.inv.wms.operation.service.transfer.TransferLocationMovementService;
+
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.ItemLocationHistory;
 import com.xdp.inv.model.LotTransaction;

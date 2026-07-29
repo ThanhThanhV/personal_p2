@@ -1,5 +1,8 @@
 package com.xdp.inv.wms.request.service;
 
+import com.xdp.inv.wms.request.service.allocation.WmsRequestAllocationService;
+import com.xdp.inv.wms.request.service.outbound.WmsOutboundVarianceService;
+
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;

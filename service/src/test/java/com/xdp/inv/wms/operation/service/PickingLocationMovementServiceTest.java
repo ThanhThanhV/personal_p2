@@ -1,5 +1,7 @@
 package com.xdp.inv.wms.operation.service;
 
+import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
+
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingExecutionCode;
