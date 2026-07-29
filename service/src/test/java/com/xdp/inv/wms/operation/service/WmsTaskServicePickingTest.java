@@ -2,10 +2,13 @@ package com.xdp.inv.wms.operation.service;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemLocation;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.model.Site;
 import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemLocationRepo;
@@ -463,6 +466,67 @@ class WmsTaskServicePickingTest {
         assertEquals(Set.of("GI-001", "GI-002"), linesCaptor.getValue().stream()
                 .map(WmsTaskLine::getRefHeaderCode)
                 .collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
+    void manualPutAwayUsesGrTransactionLocationAsSource() {
+        Item item = Item.builder().id(6L).companyId(1L).code("ITEM-01").build();
+        Warehouse warehouse = Warehouse.builder()
+                .id(3L).companyId(1L).siteId(2L).code("WH-01").build();
+        Site site = Site.builder()
+                .id(2L).companyId(1L).isLocation(true).build();
+        WarehouseLocation sourceLocation = WarehouseLocation.builder()
+                .id(40L).companyId(1L).warehouseId(3L).code("SOURCE").isLeaf(true).build();
+        WarehouseLocation targetLocation = WarehouseLocation.builder()
+                .id(50L).companyId(1L).warehouseId(3L).code("TARGET").isLeaf(true).build();
+        InvTransaction grTransaction = InvTransaction.builder()
+                .id(101L)
+                .companyId(1L)
+                .itemId(6L)
+                .siteId(2L)
+                .warehouseId(3L)
+                .locationId(40L)
+                .quantity(new BigDecimal("5"))
+                .build();
+
+        when(invTransactionRepo.findAllByCompanyIdAndIdIn(1L, Set.of(101L)))
+                .thenReturn(List.of(grTransaction));
+        when(itemRepo.streamAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-01")))
+                .thenReturn(Stream.of(item));
+        when(warehouseRepo.findByCompanyIdAndCodeIn(1L, Set.of("WH-01")))
+                .thenReturn(Stream.of(warehouse));
+        when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("TARGET")))
+                .thenReturn(Stream.of(targetLocation));
+        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse));
+        when(warehouseLocationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(40L, 50L)))
+                .thenReturn(Stream.of(sourceLocation, targetLocation));
+        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
+                .thenReturn(Stream.of(site));
+        when(taskRepo.save(any(WmsTask.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(taskLineRepo.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        WmsTaskRequest request = WmsTaskRequest.builder()
+                .header(WmsTaskDTO.builder()
+                        .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                        .build())
+                .lines(List.of(WmsTaskLineDTO.builder()
+                        .itemCode("ITEM-01")
+                        .warehouseCode("WH-01")
+                        .toLocationCode("TARGET")
+                        .refId(101L)
+                        .quantity(new BigDecimal("5"))
+                        .unit("EA")
+                        .build()))
+                .build();
+
+        service.createTask(context, request);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<WmsTaskLine>> linesCaptor = ArgumentCaptor.forClass(List.class);
+        verify(taskLineRepo).saveAll(linesCaptor.capture());
+        assertEquals(40L, linesCaptor.getValue().get(0).getFromLocationId());
+        assertEquals(50L, linesCaptor.getValue().get(0).getToLocationId());
     }
 
     @Test

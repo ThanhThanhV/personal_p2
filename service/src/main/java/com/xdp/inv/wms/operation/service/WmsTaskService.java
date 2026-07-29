@@ -131,6 +131,11 @@ public class WmsTaskService {
 
         Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 
+        Map<Long, InvTransaction> putAwaySources = synchronizePutAwaySourceLocations(
+                context,
+                headerDTO.getTaskType(),
+                detailDTOs
+        );
         TaskLineReferences refs = loadTaskLineReferences(context, detailDTOs);
         validateTaskLineInputs(context, detailDTOs, refs, Map.of());
         WmsTask task = WmsTask.of(context, headerDTO);
@@ -157,6 +162,7 @@ public class WmsTaskService {
                     fromLoc,
                     toLoc
             );
+            applyPutAwaySourceLocation(detail, dto, putAwaySources);
             detail.normalizeReferenceType(savedTask.getTaskType());
             details.add(detail);
         }
@@ -243,6 +249,11 @@ public class WmsTaskService {
         }
 
         if (!CollectionUtils.isEmpty(detailDTOs)) {
+            Map<Long, InvTransaction> putAwaySources = synchronizePutAwaySourceLocations(
+                    context,
+                    task.getTaskType(),
+                    detailDTOs
+            );
             TaskLineReferences refs = loadTaskLineReferences(context, detailDTOs);
             List<WmsTaskLine> existingDetails = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), savedTask.getId());
             Map<Long, WmsTaskLine> existingMap = existingDetails.stream().collect(Collectors.toMap(WmsTaskLine::getId, f -> f, (a, b) -> a));
@@ -288,6 +299,7 @@ public class WmsTaskService {
                     dtl.setUpdateBy(updater);
                     dtl.setModifiedDate(now);
                 }
+                applyPutAwaySourceLocation(dtl, dto, putAwaySources);
                 dtl.normalizeReferenceType(savedTask.getTaskType());
                 toSave.add(dtl);
             }
@@ -2875,6 +2887,50 @@ public class WmsTaskService {
 
     private record TaskLineReferences(Map<String, Item> items, Map<String, LotMaster> lots,
                                       Map<String, Warehouse> warehouses, Map<String, WarehouseLocation> locations) {
+    }
+
+    private Map<Long, InvTransaction> synchronizePutAwaySourceLocations(
+            RequestContext context,
+            String taskType,
+            List<WmsTaskLineDTO> lines
+    ) {
+        if (!ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(taskType)) {
+            return Map.of();
+        }
+
+        Set<Long> sourceIds = lines.stream()
+                .map(WmsTaskLineDTO::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, InvTransaction> sources = invTransactionRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), sourceIds)
+                .stream()
+                .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
+
+        for (WmsTaskLineDTO line : lines) {
+            InvTransaction source = sources.get(line.getRefId());
+            if (source == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_source,
+                        line.getId()
+                );
+            }
+            // PUT_AWAY luôn lấy nguồn vật lý từ giao dịch GR, không tin giá trị from do client gửi.
+            line.setFromLocationCode(null);
+            line.setFromLocationId(source.getLocationId());
+        }
+        return sources;
+    }
+
+    private void applyPutAwaySourceLocation(
+            WmsTaskLine line,
+            WmsTaskLineDTO dto,
+            Map<Long, InvTransaction> sources
+    ) {
+        InvTransaction source = sources.get(dto.getRefId());
+        if (source != null) {
+            line.setFromLocationId(source.getLocationId());
+        }
     }
 
     private TaskLineReferences loadTaskLineReferences(RequestContext context, List<WmsTaskLineDTO> lines) {
