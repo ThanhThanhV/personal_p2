@@ -6,7 +6,6 @@ import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.utils.MapUtils;
-import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
@@ -38,9 +37,6 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
     @Autowired
     private WmsTaskService wmsTaskService;
-
-    @Autowired
-    private ItemLocationCalculationProcessor itemLocationCalculationProcessor;
 
     @Override
     public String getType() {
@@ -202,14 +198,6 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
             wmsTaskService.cancelUnexecutedPutAwayForGr(context, cancelHeader.getRefCode());
 
-            List<InvTransactionDTO> transactions = response.getTransactionGroupMap()
-                    .getOrDefault(cancelHeader.getId(), List.of());
-            itemLocationCalculationProcessor.processLocationStock(
-                    context,
-                    cancelHeader,
-                    transactions,
-                    ApplicationConstants.Command.DECREASE.name()
-            );
         }
     }
 

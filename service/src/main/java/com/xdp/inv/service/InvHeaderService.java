@@ -1842,51 +1842,6 @@ public class InvHeaderService {
                 ? context.getRequestTime() : Instant.now());
         InvHeader released = repo.save(header);
 
-        TenantWmsConfig config = getWmsConfigService().getWmsConfig(
-                context,
-                released.getData(),
-                released.getDocumentDate()
-        );
-        boolean autoCreatePicking = config != null
-                && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
-                .equals(config.getPickingCreationMode());
-        if (autoCreatePicking) {
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.registerSynchronization(
-                        new TransactionSynchronization() {
-                            @Override
-                            public void afterCommit() {
-                                createPickingAfterGiRelease(context, released.getId());
-                            }
-                        });
-            } else {
-                createPickingAfterGiRelease(context, released.getId());
-            }
-        }
-    }
-
-    private void createPickingAfterGiRelease(RequestContext context, Long headerId) {
-        InvHeader released = findByIdInternal(context, headerId);
-        try {
-            getWmsTaskService().generatePickingTask(context, released.getCode());
-            if (released.getData() != null
-                    && released.getData().containsKey("wmsPickingCreationError")) {
-                Map<String, Object> data = new LinkedHashMap<>(released.getData());
-                data.remove("wmsPickingCreationError");
-                released.setData(data);
-                repo.save(released);
-            }
-        } catch (RuntimeException exception) {
-            // Approval đã commit; lỗi tạo task chỉ được ghi nhận để retry, không trả lỗi về workflow lib.
-            Map<String, Object> data = released.getData() != null
-                    ? new LinkedHashMap<>(released.getData())
-                    : new LinkedHashMap<>();
-            data.put("wmsPickingCreationError", exception.getMessage());
-            released.setData(data);
-            repo.save(released);
-            log.error("Cannot auto-create Picking for released GI {}",
-                    released.getCode(), exception);
-        }
     }
 
     /**

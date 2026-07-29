@@ -242,7 +242,6 @@ public class ItemLocationCalculationProcessor {
             ));
         }
         Set<String> touchedStockKeys = new LinkedHashSet<>();
-        Set<String> createdInPlaceStockKeys = new HashSet<>();
         Map<Long, InvTransaction> transactionReferences = loadTransactionReferences(companyId, details);
         Map<Long, List<LotTransaction>> lotTransactionReferences = loadLotTransactionReferences(
                 companyId, transactionReferences.keySet()
@@ -252,13 +251,6 @@ public class ItemLocationCalculationProcessor {
             InvTransaction transactionReference = transactionReferences.get(dtl.getRefId());
             Long sourceLocId = dtl.getFromLocationId();
             Long targetLocId = dtl.getToLocationId();
-            boolean putAwayWithoutSource = sourceLocId == null
-                    && targetLocId != null
-                    && ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType());
-            if (putAwayWithoutSource) {
-                // Hàng nhập kho chưa nằm ở một vị trí vật lý: phân bổ trực tiếp vào vị trí đích.
-                sourceLocId = targetLocId;
-            }
             Long warehouseId = dtl.getWarehouseId();
             Long siteId = dtl.getSiteId();
             Warehouse taskWarehouse = warehouseId != null ? warehouseMap.get(warehouseId) : null;
@@ -266,18 +258,16 @@ public class ItemLocationCalculationProcessor {
             if (taskSite != null && !Boolean.TRUE.equals(taskSite.getIsLocation())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse);
             }
-            if (sourceLocId == null || targetLocId == null || dtl.getItemId() == null) {
+            if (targetLocId == null || dtl.getItemId() == null) {
                 continue;
             }
 
-            WarehouseLocation sourceLoc = validateTaskLocation(locationMap.get(sourceLocId), warehouseId, taskWarehouse);
             WarehouseLocation targetLoc = validateTaskLocation(locationMap.get(targetLocId), warehouseId, taskWarehouse);
             Long stockWarehouseId = warehouseId != null ? warehouseId : 0L;
             Long itemId = dtl.getItemId();
             Long lotId = dtl.getLotId();
             BigDecimal qty = dtl.getExecutedQuantity();
             Long stockSiteId = siteId != null ? siteId : 0L;
-            String sourceKey = itemLocationKey(stockSiteId, stockWarehouseId, sourceLocId, itemId, lotId);
 
             if (qty == null || qty.signum() <= 0) {
                 throw new BusinessException(
@@ -285,45 +275,29 @@ public class ItemLocationCalculationProcessor {
                         dtl.getId());
             }
 
-            if (Objects.equals(sourceLocId, targetLocId)) {
-                if (!ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())) {
-                    continue;
-                }
-
-                ItemLocation inPlaceStock = stockByKey.get(sourceKey);
-
-                // Nếu GR đã ghi nhận tồn vật lý tại đúng vị trí này thì cất tại chỗ là no-op.
-                // Nếu chưa có, PUT_AWAY phải khởi tạo tồn. Các dòng trùng vị trí trong cùng
-                // lần duyệt tiếp tục cộng dồn vào bản ghi vừa tạo.
-                if (inPlaceStock != null
-                        && !createdInPlaceStockKeys.contains(sourceKey)
-                        && !putAwayWithoutSource) {
-                    continue;
-                }
-                if (inPlaceStock == null) {
-                    inPlaceStock = ItemLocation.builder()
-                            .id(SnowflakeId.getInstance().nextId())
-                            .companyId(companyId)
-                            .siteId(stockSiteId)
-                            .warehouseId(stockWarehouseId)
-                            .locationId(targetLocId)
-                            .itemId(itemId)
-                            .lotId(lotId)
-                            .locationType(targetLoc.getType())
-                            .unit(dtl.getUnit())
-                            .onHand(BigDecimal.ZERO)
-                            .allocated(BigDecimal.ZERO)
-                            .available(BigDecimal.ZERO)
-                            .isNew(true)
-                            .build();
-                    stockByKey.put(sourceKey, inPlaceStock);
-                    createdInPlaceStockKeys.add(sourceKey);
-                }
-
-                applyQuantity(inPlaceStock, qty);
-                touchedStockKeys.add(sourceKey);
+            if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())) {
+                String targetKey = itemLocationKey(
+                        stockSiteId, stockWarehouseId, targetLocId, itemId, lotId);
+                ItemLocation targetStock = stockByKey.computeIfAbsent(targetKey, key ->
+                        ItemLocation.builder()
+                                .id(SnowflakeId.getInstance().nextId())
+                                .companyId(companyId)
+                                .siteId(stockSiteId)
+                                .warehouseId(stockWarehouseId)
+                                .locationId(targetLocId)
+                                .itemId(itemId)
+                                .lotId(lotId)
+                                .locationType(targetLoc.getType())
+                                .unit(dtl.getUnit())
+                                .onHand(BigDecimal.ZERO)
+                                .allocated(BigDecimal.ZERO)
+                                .available(BigDecimal.ZERO)
+                                .isNew(true)
+                                .build());
+                applyQuantity(targetStock, qty);
+                touchedStockKeys.add(targetKey);
                 historiesToSave.add(ItemLocationHistory.builder()
-                        .itemLocationId(inPlaceStock.getId())
+                        .itemLocationId(targetStock.getId())
                         .companyId(companyId)
                         .siteId(stockSiteId)
                         .warehouseId(stockWarehouseId)
@@ -342,15 +316,26 @@ public class ItemLocationCalculationProcessor {
                         .unit(dtl.getUnit())
                         .transDate(transDate)
                         .quantity(qty)
-                        .onHand(inPlaceStock.getOnHand())
-                        .allocated(inPlaceStock.getAllocated())
-                        .available(inPlaceStock.getAvailable())
+                        .onHand(targetStock.getOnHand())
+                        .allocated(targetStock.getAllocated())
+                        .available(targetStock.getAvailable())
                         .command(ApplicationConstants.Command.INCREASE.name())
                         .refHeaderCode(dtl.getRefHeaderCode())
                         .refId(dtl.getRefId())
                         .cancelled(false)
                         .isNew(true)
                         .build());
+                continue;
+            }
+
+            if (sourceLocId == null) {
+                continue;
+            }
+            validateTaskLocation(locationMap.get(sourceLocId), warehouseId, taskWarehouse);
+            String sourceKey = itemLocationKey(
+                    stockSiteId, stockWarehouseId, sourceLocId, itemId, lotId);
+
+            if (Objects.equals(sourceLocId, targetLocId)) {
                 continue;
             }
 
