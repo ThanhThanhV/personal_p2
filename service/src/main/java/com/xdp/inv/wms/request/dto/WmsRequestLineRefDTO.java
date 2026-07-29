@@ -204,6 +204,21 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
     @Schema(description = "Source planning line ID", example = "10023000492")
     Long id;
 
+    @Schema(description = "ID Picking task nguồn đã thực hiện", example = "80001")
+    Long pickingTaskId;
+
+    @Schema(description = "ID dòng Picking task nguồn", example = "80002")
+    Long pickingTaskLineId;
+
+    @Schema(description = "ID lần thực hiện Picking; dùng để phân biệt nhiều vị trí/lô", example = "80003")
+    Long pickingExecutionId;
+
+    @Schema(description = "ID allocation REQ-GI gắn với dòng Picking", example = "90001")
+    Long requestAllocationId;
+
+    @Schema(description = "Mã lô vật lý theo vị trí được ghi nhận khi cất hàng", example = "PL-LOT001-ROW2")
+    String locationLotCode;
+
     @Schema(description = "Target planning line ID (only populated for Transfer - REQ-TRN)", example = "10023000493")
     Long targetLineId;
 
