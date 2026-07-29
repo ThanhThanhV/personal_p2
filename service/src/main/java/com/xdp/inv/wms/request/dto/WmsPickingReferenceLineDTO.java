@@ -75,6 +75,9 @@ public class WmsPickingReferenceLineDTO {
     @Schema(description = "Mã lô cần lấy", example = "LOT_001")
     String lotCode;
 
+    @Schema(description = "Mã lô vật lý tại vị trí dùng cho Web/Mobile quét", example = "PL-LOT_001-A")
+    String locationLotCode;
+
     @Schema(description = "ID vị trí đích của Picking; có thể null khi CONFIRM_ONLY hoặc chưa chọn staging", example = "50099", nullable = true)
     Long toLocationId;
 

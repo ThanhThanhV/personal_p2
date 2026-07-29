@@ -1303,6 +1303,7 @@ public class WmsRequestService {
                                 .locationType(option.getLocationType())
                                 .lotId(option.getLotId())
                                 .lotCode(option.getLotCode())
+                                .locationLotCode(option.getLocationLotCode())
                                 .toLocationId(line.getToLocationId())
                                 .toLocationCode(line.getToLocationCode())
                                 .toLocationName(line.getToLocationName())

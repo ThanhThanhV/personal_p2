@@ -63,15 +63,20 @@ public class WmsRequestFulfillment extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long requestAllocationId;
 
+    /** Null với fulfillment PICKING được tạo trước chứng từ GI thực tế. */
+    @Column(nullable = true)
     Long invHeaderId;
 
     /** Dòng InvTransaction của GI; để trống đối với TRN. */
+    @Column(nullable = true)
     Long invTransactionId;
 
     /** Vế nguồn LotTransaction của TRN; để trống đối với GI. */
     Long lotTransactionId;
 
     /** Allocation con thuộc chứng từ GI hoặc TRN. */
+    /** Null với PICKING; chỉ có sau khi GI/TRN claim allocation thực tế. */
+    @Column(nullable = true)
     Long documentAllocationId;
 
     /** Task/line Picking được tạo trước GI trong outbound flow chuẩn. */

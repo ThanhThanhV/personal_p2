@@ -140,6 +140,7 @@ public class WmsPickingAvailabilityService {
                         stock.key().locationId(),
                         stock.locationType(),
                         stock.key().lotId(),
+                        stock.locationLotCode(),
                         stock.onHand(),
                         locationById.get(stock.key().locationId()),
                         lotById.get(stock.key().lotId()),
@@ -194,6 +195,7 @@ public class WmsPickingAvailabilityService {
                 result.put(key, new PhysicalStockCandidate(
                         key,
                         stock.getLocationType(),
+                        stock.getLocationLotCode(),
                         safe(stock.getOnHand()),
                         safe(stock.getAvailable())
                 ));
@@ -205,6 +207,9 @@ public class WmsPickingAvailabilityService {
                     current.locationType() != null
                             ? current.locationType()
                             : stock.getLocationType(),
+                    current.locationLotCode() != null
+                            ? current.locationLotCode()
+                            : stock.getLocationLotCode(),
                     current.onHand().add(safe(stock.getOnHand())),
                     current.available().add(safe(stock.getAvailable()))
             ));
@@ -378,6 +383,7 @@ public class WmsPickingAvailabilityService {
     private record PhysicalStockCandidate(
             PickingLocationKey key,
             String locationType,
+            String locationLotCode,
             BigDecimal onHand,
             BigDecimal available
     ) {

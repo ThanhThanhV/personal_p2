@@ -62,6 +62,9 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã lô", example = "LOT2026-PP-01")
     String lotCode;
 
+    @Schema(description = "Mã quét lô vật lý tại vị trí; không thay thế lô tồn chính thức", example = "PL-LOT_001-A")
+    String locationLotCode;
+
     @Schema(description = "ID lô đích của tác vụ điều chuyển", example = "40002")
     Long toLotId;
 

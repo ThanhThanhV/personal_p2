@@ -3632,6 +3632,35 @@ public class WmsTaskService {
             );
         }
 
+        Set<Long> lotIds = sourceById.values().stream()
+                .map(InvTransaction::getLotId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, LotMaster> lotById;
+        try (Stream<LotMaster> stream = lotIds.isEmpty()
+                ? Stream.empty()
+                : lotMasterRepo.streamAllByCompanyIdAndIdIn(
+                context.getCompanyId(), lotIds)) {
+            lotById = stream.collect(Collectors.toMap(
+                    LotMaster::getId,
+                    Function.identity()
+            ));
+        }
+        Set<Long> targetLocationIds = lines.stream()
+                .map(WmsTaskLine::getToLocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, WarehouseLocation> targetLocationById;
+        try (Stream<WarehouseLocation> stream = targetLocationIds.isEmpty()
+                ? Stream.empty()
+                : warehouseLocationRepo.streamAllByCompanyIdAndIdIn(
+                context.getCompanyId(), targetLocationIds)) {
+            targetLocationById = stream.collect(Collectors.toMap(
+                    WarehouseLocation::getId,
+                    Function.identity()
+            ));
+        }
+
         List<WmsTaskLine> changed = new ArrayList<>();
         for (WmsTaskLine line : lines) {
             InvTransaction source = sourceById.get(line.getRefId());
@@ -3656,10 +3685,47 @@ public class WmsTaskService {
                         line.getId()
                 );
             }
+            if (line.getToLocationId() != null && line.getLocationLotCode() == null) {
+                LotMaster officialLot = lotById.get(source.getLotId());
+                WarehouseLocation targetLocation = targetLocationById.get(
+                        line.getToLocationId());
+                if (officialLot == null || targetLocation == null) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
+                            "PUT_AWAY_LOCATION_LOT_SOURCE_NOT_FOUND"
+                    );
+                }
+                line.setLocationLotCode(buildLocationLotCode(
+                        officialLot,
+                        targetLocation
+                ));
+                line.setUpdateBy(context.getRequester() != null
+                        ? context.getRequester()
+                        : "system");
+                line.setModifiedDate(context.getRequestTime() != null
+                        ? context.getRequestTime()
+                        : Instant.now());
+                if (!changed.contains(line)) {
+                    changed.add(line);
+                }
+            }
         }
         if (!changed.isEmpty()) {
             taskLineRepo.saveAll(changed);
         }
+    }
+
+    private String buildLocationLotCode(
+            LotMaster officialLot,
+            WarehouseLocation location
+    ) {
+        String lotPart = Optional.ofNullable(officialLot.getCode())
+                .orElse(String.valueOf(officialLot.getId()));
+        String locationPart = Optional.ofNullable(location.getCode())
+                .orElse(String.valueOf(location.getId()));
+        String code = ("PL-" + lotPart + "-" + locationPart)
+                .replaceAll("[^A-Za-z0-9_-]", "_");
+        return code.length() <= 120 ? code : code.substring(0, 120);
     }
 
     /**
