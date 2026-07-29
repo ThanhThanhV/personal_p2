@@ -402,7 +402,7 @@ public class WmsTaskService {
         redisLockService.executeMultiLock(lockKeys,
                 () -> transactionTemplate.execute(transactionStatus -> {
                     if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
-                        approveAndAutoExecutePutAway(context, rootId);
+                        approveAndAutoExecutePlannedTask(context, rootId);
                     } else {
                         validatePickingCanBeCancelledDirectly(context, rootId);
                         wmsTaskTransitionService.reject(context, rootId);
@@ -427,22 +427,21 @@ public class WmsTaskService {
         return redisLockService.executeMultiLock(
                 lockKeys,
                 () -> transactionTemplate.execute(status ->
-                        approveAndAutoExecutePutAway(context, id)),
+                        approveAndAutoExecutePlannedTask(context, id)),
                 0,
                 0
         );
     }
 
     /**
-     * Duyệt task và tự ghi nhận cất hàng khi kế hoạch đã có đủ vị trí đích.
+     * Duyệt task và tự ghi nhận kế hoạch Web đã có đủ dữ liệu vật lý.
      *
-     * <p>PUT_AWAY được lập trước trên Web có thể mang đầy đủ vị trí nguồn - đích.
-     * Khi đó callback duyệt phải thực hiện phần số lượng còn lại để ghi
-     * {@code item_location} và {@code item_location_history}. Nếu còn dòng chưa có
-     * vị trí đích, task chỉ chuyển sang APPROVED/IN_PROGRESS để Mobile quét và
-     * gọi API execute; không tự thực hiện một phần kế hoạch.</p>
+     * <p>PUT_AWAY cần vị trí đích; PICKING cần lot và vị trí nguồn. Khi dữ liệu kế hoạch
+     * đã đầy đủ, callback workflow chính là xác nhận thực thi và đi qua cùng pipeline
+     * {@code executeTaskLocked}. Task dành cho Mobile/PDA còn thiếu dữ liệu quét chỉ chuyển
+     * sang APPROVED/IN_PROGRESS để chờ API execute; không tự thực hiện một phần kế hoạch.</p>
      */
-    private WmsTask approveAndAutoExecutePutAway(RequestContext context, Long id) {
+    private WmsTask approveAndAutoExecutePlannedTask(RequestContext context, Long id) {
         WmsTask currentTask = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(
                         ApplicationConstants.ValidationCode.wms_task_validate_not_found_id,
@@ -456,6 +455,10 @@ public class WmsTaskService {
         validatePersistedPickingSources(context, currentTask, currentLines);
 
         WmsTask approvedTask = wmsTaskTransitionService.approve(context, id);
+        if (ApplicationConstants.WmsTaskType.PICKING.getCode()
+                .equals(approvedTask.getTaskType())) {
+            return autoExecutePlannedPicking(context, approvedTask);
+        }
         if (!ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()
                 .equals(approvedTask.getTaskType())) {
             return approvedTask;
@@ -485,6 +488,94 @@ public class WmsTaskService {
 
         executeTaskLocked(context, approvedTask.getId(), executions);
         return taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), approvedTask.getId())
+                .orElse(approvedTask);
+    }
+
+    /**
+     * Web Picking is fully planned before workflow submission. The workflow callback is therefore
+     * the confirmation point and must write the execution ledger; the UI has no second execute call.
+     */
+    private WmsTask autoExecutePlannedPicking(
+            RequestContext context,
+            WmsTask approvedTask
+    ) {
+        List<WmsTaskLine> lines = taskLineRepo.findByCompanyIdAndTaskId(
+                context.getCompanyId(),
+                approvedTask.getId()
+        );
+        List<WmsTaskLine> remainingLines = lines.stream()
+                .filter(line -> !ApplicationConstants.WmsTaskState.CANCELLED.getCode()
+                        .equals(line.getState()))
+                .filter(line -> remainingQuantity(line)
+                        .compareTo(ApplicationConstants.EPSILON) > 0)
+                .toList();
+        if (remainingLines.isEmpty()) {
+            return approvedTask;
+        }
+        // A Mobile/PDA task may intentionally defer the physical lot/location scan until the
+        // explicit execute API. Web-planned tasks have both values persisted before submission.
+        if (remainingLines.stream().anyMatch(line ->
+                line.getFromLocationId() == null || line.getLotId() == null)) {
+            return approvedTask;
+        }
+
+        Set<Long> lotIds = remainingLines.stream()
+                .map(WmsTaskLine::getLotId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, LotMaster> lotById = lotMasterRepo.findAllByCompanyIdAndIdIn(
+                        context.getCompanyId(),
+                        lotIds
+                ).stream()
+                .collect(Collectors.toMap(LotMaster::getId, Function.identity()));
+
+        Set<Long> locationIds = remainingLines.stream()
+                .flatMap(line -> Stream.of(
+                        line.getFromLocationId(),
+                        line.getToLocationId()
+                ))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, WarehouseLocation> locationById = warehouseLocationRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), locationIds)
+                .stream()
+                .collect(Collectors.toMap(
+                        WarehouseLocation::getId,
+                        Function.identity()
+                ));
+
+        List<WmsTaskExecutionDTO> executions = remainingLines.stream()
+                .map(line -> WmsTaskExecutionDTO.builder()
+                        .taskLineId(line.getId())
+                        .actualLocationCode(Optional.ofNullable(
+                                        locationById.get(line.getFromLocationId()))
+                                .map(WarehouseLocation::getCode)
+                                .orElse(null))
+                        .actualLotCode(Optional.ofNullable(lotById.get(line.getLotId()))
+                                .map(LotMaster::getCode)
+                                .orElse(null))
+                        .toLocationCode(Optional.ofNullable(
+                                        locationById.get(line.getToLocationId()))
+                                .map(WarehouseLocation::getCode)
+                                .orElse(null))
+                        .actualQuantity(remainingQuantity(line))
+                        .idempotencyKey(String.format(
+                                "WORKFLOW-PICK-%d-%d-%s",
+                                approvedTask.getId(),
+                                line.getId(),
+                                Optional.ofNullable(line.getExecutedQuantity())
+                                        .orElse(BigDecimal.ZERO)
+                                        .stripTrailingZeros()
+                                        .toPlainString()
+                        ))
+                        .build())
+                .toList();
+
+        executeTaskLocked(context, approvedTask.getId(), executions);
+        return taskRepo.findFirstByCompanyIdAndId(
+                        context.getCompanyId(),
+                        approvedTask.getId()
+                )
                 .orElse(approvedTask);
     }
 
@@ -656,7 +747,7 @@ public class WmsTaskService {
             taskRepo.save(task);
         }
 
-        WmsTask completed = approveAndAutoExecutePutAway(context, task.getId());
+        WmsTask completed = approveAndAutoExecutePlannedTask(context, task.getId());
         return mapToDTO(
                 context,
                 completed,

@@ -5,18 +5,8 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import jakarta.persistence.*;
+import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
@@ -56,18 +46,28 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long taskLineId;
 
+    /**
+     * Nullable khi Picking được thực hiện trực tiếp từ REQ-GI trước khi phiếu GI tồn tại.
+     */
     Long invHeaderId;
 
+    /**
+     * Nullable khi Picking được thực hiện trực tiếp từ REQ-GI trước khi dòng GI tồn tại.
+     */
     Long invTransactionId;
 
-    /** Yêu cầu và allocation nguồn tồn tại trước GI trong outbound flow chuẩn. */
+    /**
+     * Yêu cầu và allocation nguồn tồn tại trước GI trong outbound flow chuẩn.
+     */
     Long requestHeaderId;
 
     Long requestLineId;
 
     Long requestAllocationId;
 
-    /** Bucket tồn chính thức được giữ; tách khỏi sourceLocationId vật lý. */
+    /**
+     * Bucket tồn chính thức được giữ; tách khỏi sourceLocationId vật lý.
+     */
     Long inventoryStockId;
 
     Long inventoryLocationId;
@@ -87,6 +87,9 @@ public class WmsPickingExecution extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long sourceLocationId;
 
+    /**
+     * Chỉ bắt buộc với MOVE_TO_STAGING; CONFIRM_ONLY không có vị trí đích.
+     */
     Long targetLocationId;
 
     @Column(nullable = false, precision = 38, scale = 12)
