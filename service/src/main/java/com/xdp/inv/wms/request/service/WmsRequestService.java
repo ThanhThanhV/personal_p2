@@ -45,7 +45,6 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
-import com.xdp.inv.wms.operation.service.WmsTaskService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -56,8 +55,6 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.CollectionUtils;
 
 import javax.sql.DataSource;
@@ -939,14 +936,22 @@ public class WmsRequestService {
         WmsRequestHeader header = requestHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, rootId));
 
+        // Workflow callbacks can be delivered again after the request transaction committed.
+        // Re-run the idempotent transition so a failed automatic Picking creation is repaired.
+        if (status.equals(ApplicationConstants.STATUS_APPROVED)
+                && ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())
+                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
+                .equals(header.getState())) {
+            wmsRequestTransitionService.approve(context, header.getId());
+            return;
+        }
+
         if (!ApplicationConstants.STATUS_PENDING.equals(header.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_invalid_status, header.getStatus());
         }
 
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            WmsRequestHeader approved = wmsRequestTransitionService.approve(
-                    context, header.getId());
-            scheduleAutomaticPicking(context, approved);
+            wmsRequestTransitionService.approve(context, header.getId());
         } else if (status.equals(ApplicationConstants.STATUS_REJECTED)) {
             wmsRequestTransitionService.reject(context, header.getId());
         } else {
@@ -955,50 +960,6 @@ public class WmsRequestService {
             header.setModifiedDate(Instant.now());
             requestHeaderRepo.save(header);
         }
-    }
-
-    private void scheduleAutomaticPicking(
-            RequestContext context,
-            WmsRequestHeader approved
-    ) {
-        if (!ApplicationConstants.WmsRequestType.REQ_GI.getCode()
-                .equalsIgnoreCase(approved.getType())) {
-            return;
-        }
-        TenantWmsConfig config = wmsConfigService.getWmsConfig(
-                context,
-                approved.getWmsConfigData(),
-                approved.getCreateDate()
-        );
-        boolean autoCreate = config != null
-                && ApplicationConstants.PutAwayCreationMode.AUTO_CREATE.getCode()
-                .equals(config.getPickingCreationMode());
-        if (!autoCreate) {
-            return;
-        }
-
-        Runnable action = () -> {
-            try {
-                StaticContextAccessor.getBean(WmsTaskService.class)
-                        .generatePickingTaskFromRequest(context, approved.getCode());
-                log.info("Auto-created Picking task from approved REQ-GI {}", approved.getCode());
-            } catch (RuntimeException exception) {
-                log.error("Cannot auto-create Picking task from approved REQ-GI {}",
-                        approved.getCode(), exception);
-            }
-        };
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            action.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        action.run();
-                    }
-                }
-        );
     }
 
     private LogSyncDataService getLogSyncDataService() {
