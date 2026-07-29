@@ -22,6 +22,7 @@ import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -38,6 +39,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -165,6 +167,67 @@ class ItemWarehouseAllocationServicePickingTest {
         assertEquals(50L, transaction.getLotId());
     }
 
+    @Test
+    void validatesAndNormalizesWmsRequestGiWhenSavingDraft() {
+        RequestContext context = RequestContext.of(1L, "tester");
+        InvHeader header = InvHeader.builder()
+                .refCode("REQ-GI-001")
+                .requestSourceType(ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode())
+                .build();
+        InvTransactionDTO transaction = InvTransactionDTO.builder()
+                .refId(11L)
+                .itemId(10L)
+                .siteId(20L)
+                .warehouseId(30L)
+                .locationId(999L)
+                .unit("EA")
+                .quantity(BigDecimal.ONE)
+                .build();
+        WmsRequestLine line = WmsRequestLine.builder()
+                .id(11L).headerId(12L).itemId(10L).siteId(20L)
+                .warehouseId(30L).locationId(40L).unit("EA").build();
+        WmsRequestHeader request = WmsRequestHeader.builder()
+                .id(12L).code("REQ-GI-001")
+                .type(ApplicationConstants.WmsRequestType.REQ_GI.getCode())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .state(ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode())
+                .build();
+
+        when(requestLineRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(11L)))
+                .thenReturn(Stream.of(line));
+        when(requestHeaderRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(12L)))
+                .thenReturn(Stream.of(request));
+
+        service.normalizeRequestGiStorage(context, header, List.of(transaction));
+
+        assertEquals(40L, transaction.getLocationId());
+    }
+
+    @Test
+    void rejectsWmsRequestGiDraftReferencingAnotherRequest() {
+        RequestContext context = RequestContext.of(1L, "tester");
+        InvHeader header = InvHeader.builder().refCode("REQ-GI-OTHER").build();
+        InvTransactionDTO transaction = InvTransactionDTO.builder()
+                .refId(11L).itemId(10L).siteId(20L).warehouseId(30L)
+                .unit("EA").quantity(BigDecimal.ONE).build();
+        WmsRequestLine line = WmsRequestLine.builder()
+                .id(11L).headerId(12L).itemId(10L).siteId(20L)
+                .warehouseId(30L).unit("EA").build();
+        WmsRequestHeader request = WmsRequestHeader.builder()
+                .id(12L).code("REQ-GI-001")
+                .type(ApplicationConstants.WmsRequestType.REQ_GI.getCode())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .state(ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode())
+                .build();
+
+        when(requestLineRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(11L)))
+                .thenReturn(Stream.of(line));
+        when(requestHeaderRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(12L)))
+                .thenReturn(Stream.of(request));
+
+        assertThrows(BusinessException.class, () ->
+                service.normalizeRequestGiStorage(context, header, List.of(transaction)));
+    }
     @Test
     void claimsRequestAllocationDirectlyWhenPickingIsNotRequired() {
         RequestContext context = RequestContext.of(1L, "tester");

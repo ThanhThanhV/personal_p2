@@ -103,6 +103,15 @@ public class ItemWarehouseAllocationService {
             RequestContext context,
             Collection<? extends BaseTransactionDTO> transactions
     ) {
+        normalizeRequestGiStorage(context, null, transactions);
+    }
+
+    @Transactional(readOnly = true)
+    public void normalizeRequestGiStorage(
+            RequestContext context,
+            InvHeader invHeader,
+            Collection<? extends BaseTransactionDTO> transactions
+    ) {
         if (transactions == null || transactions.isEmpty()) {
             return;
         }
@@ -118,6 +127,9 @@ public class ItemWarehouseAllocationService {
                 .map(BaseTransactionDTO::getRefId)
                 .collect(Collectors.toSet());
         Map<Long, WmsRequestLine> requestLines = loadRequestGiLines(context, requestLineIds);
+        Map<Long, WmsRequestHeader> requestHeaders = invHeader == null
+                ? Map.of()
+                : loadRequestGiHeaders(context, requestLines.values());
 
         transactions.forEach(transaction -> {
             WmsPickingExecution execution = transaction.getPickingExecutionId() != null
@@ -138,6 +150,16 @@ public class ItemWarehouseAllocationService {
                     : requestLine.getLocationId());
             if (execution != null) {
                 transaction.setLotId(execution.getLotId());
+            }
+            if (invHeader != null) {
+                validateRequestGiDraftReference(
+                        invHeader,
+                        transaction,
+                        requestLine,
+                        requestHeaders.get(requestLine.getHeaderId())
+                );
+            }
+            if (execution != null) {
                 validatePickingLocationStock(context, execution, transaction.getQuantity());
             }
             transaction.setLocationCode(null);
@@ -227,6 +249,59 @@ public class ItemWarehouseAllocationService {
         }
     }
 
+    private Map<Long, WmsRequestHeader> loadRequestGiHeaders(
+            RequestContext context,
+            Collection<WmsRequestLine> requestLines
+    ) {
+        Set<Long> headerIds = requestLines.stream()
+                .map(WmsRequestLine::getHeaderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (headerIds.isEmpty()) {
+            return Map.of();
+        }
+        try (Stream<WmsRequestHeader> stream = requestHeaderRepo
+                .streamAllByCompanyIdAndIdIn(context.getCompanyId(), headerIds)) {
+            return stream.collect(Collectors.toMap(
+                    WmsRequestHeader::getId,
+                    Function.identity()
+            ));
+        }
+    }
+
+    private void validateRequestGiDraftReference(
+            InvHeader invHeader,
+            BaseTransactionDTO transaction,
+            WmsRequestLine requestLine,
+            WmsRequestHeader requestHeader
+    ) {
+        boolean validRequest = requestHeader != null
+                && ApplicationConstants.WmsRequestType.REQ_GI.getCode()
+                .equalsIgnoreCase(requestHeader.getType())
+                && Objects.equals(requestHeader.getStatus(), ApplicationConstants.STATUS_APPROVED)
+                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
+                .equals(requestHeader.getState())
+                && (invHeader == null
+                || Objects.equals(invHeader.getRefCode(), requestHeader.getCode()));
+        if (!validRequest) {
+            throw new BusinessException(ValidationCode.wms_fulfillment_validate_invalid_state);
+        }
+
+        boolean validDimension = Objects.equals(transaction.getItemId(), requestLine.getItemId())
+                && Objects.equals(transaction.getSiteId(), requestLine.getSiteId())
+                && Objects.equals(transaction.getWarehouseId(), requestLine.getWarehouseId())
+                && (requestLine.getLocationId() == null
+                || Objects.equals(transaction.getLocationId(), requestLine.getLocationId()))
+                && (requestLine.getLotId() == null
+                || Objects.equals(transaction.getLotId(), requestLine.getLotId()))
+                && (requestLine.getUnit() == null
+                || requestLine.getUnit().equalsIgnoreCase(transaction.getUnit()));
+        if (!validDimension) {
+            throw new BusinessException(
+                    ValidationCode.item_warehouse_allocation_validate_invalid_parent
+            );
+        }
+    }
     private WmsRequestLine requireRequestGiLine(
             Long requestLineId,
             Map<Long, WmsRequestLine> requestLines
