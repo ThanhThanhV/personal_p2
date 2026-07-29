@@ -18,6 +18,8 @@ public interface WmsTaskLineRepo extends BaseRepo<WmsTaskLine, Long> {
 
     Optional<WmsTaskLine> findByCompanyIdAndId(Long cid, Long id);
 
+    List<WmsTaskLine> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
+
     List<WmsTaskLine> findByCompanyIdAndTaskId(Long cid, Long taskId);
 
     Stream<WmsTaskLine> streamAllByCompanyIdAndTaskId(Long cid, Long taskId);
