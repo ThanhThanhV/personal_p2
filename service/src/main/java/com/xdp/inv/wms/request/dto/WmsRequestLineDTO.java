@@ -179,10 +179,10 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
     @Schema(description = "Mã kho yêu cầu (Nguồn)")
     String warehouseCode;
 
-    @Schema(description = "ID vị trí ô kệ yêu cầu (Nguồn)")
+    @Schema(description = "ID vị trí nguồn; với REQ-GI đây là vị trí tồn chính thức trong item_warehouse, cấp kho phải để null và không truyền vị trí cất hàng")
     Long locationId;
 
-    @Schema(description = "Mã vị trí ô kệ yêu cầu (Nguồn)")
+    @Schema(description = "Mã vị trí nguồn; với REQ-GI là vị trí tồn chính thức, còn vị trí vật lý A/B/C được chọn ở Picking qua locationOptions")
     String locationCode;
 
     @Schema(description = "ID nhà máy đích")

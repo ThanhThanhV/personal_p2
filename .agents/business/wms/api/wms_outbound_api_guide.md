@@ -382,12 +382,21 @@ Ví dụ yêu cầu 50:
 Nếu không đủ tồn, transaction gửi duyệt phải rollback toàn bộ; không để dòng giữ một phần ngoài ý muốn.
 
 REQ-GI giữ theo bucket tồn chính thức trong `item_warehouse`, không giữ theo
-vị trí vật lý A/B/C trong `item_location`. Nếu line mang `locationId` vật lý
-nhưng không tồn tại bucket `item_warehouse` tương ứng, backend fallback về bucket
-cấp kho có `locationId=null`. Nếu bucket chính thức tại location đó thực sự
-tồn tại thì phải dùng chính bucket đó; không cộng trộn với tồn cấp kho.
+vị trí vật lý A/B/C trong `item_location`. Tồn cấp kho phải gửi `locationId=null`;
+tồn cấp vị trí phải gửi đúng location của bucket `item_warehouse`. Backend yêu cầu
+khớp chính xác và không fallback giữa hai cấp. Vì vậy payload truyền nhầm vị trí cất
+vào `locationId` sẽ bị từ chối thay vì tự đoán một bucket tồn khác.
 `item_warehouse_allocation.location_id` luôn lưu location của bucket tồn đã
 giữ, không sao chép nhầm vị trí vật lý từ request line.
+
+Ví dụ tồn chính thức `WH01/Z=100`, nhưng Put-away vật lý `A=40, B=35, C=25`:
+
+- REQ-GI truyền `warehouseCode=WH01`, `locationCode=Z`, `quantity=100`;
+- Picking chọn/quét A/B/C và các task line vẫn giữ `inventoryLocationCode=Z`;
+- GI cuối cùng dùng location Z, không dùng A/B/C.
+
+Nếu tồn chính thức ở cấp kho `WH01/location=null`, REQ-GI chỉ truyền kho và để
+location trống; Picking vẫn tự tìm hoặc cho Mobile chọn A/B/C từ `locationOptions`.
 
 ### 3.4. API đầy đủ cho màn hình quản lý REQ-GI
 
@@ -655,6 +664,11 @@ Response line minh họa:
 `toLocationId/code/name` là vị trí đích riêng đã lưu trên row, ví dụ staging.
 `locationOptions` lấy từ `item_location` hiện hành và có thể chứa các vị trí vật lý
 khác trong cùng site/kho/item/lot. Backend không truy ngược phiếu cất hàng.
+
+Trên row REQ-GI, location nguồn là bucket tồn chính thức người lập yêu cầu đã chọn;
+nó không phải vị trí Mobile phải quét. Mobile chỉ chọn/quét các phần tử trong
+`locationOptions`. Sau khi sinh task, `inventoryLocationId/code/name` giữ bucket
+chính thức còn `fromLocationId/code/name` giữ vị trí vật lý đã chọn.
 
 `physicalAvailable` chỉ trừ kế hoạch Picking đã lưu và lượng đã lấy chưa xuất,
 bao gồm cả trạng thái `PICKED` và `PARTIALLY_ISSUED`. Việc dựng

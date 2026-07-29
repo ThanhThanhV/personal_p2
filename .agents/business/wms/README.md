@@ -82,6 +82,9 @@ flowchart LR
   `DOCUMENT-CANCEL` là chứng từ đảo của Inventory Core và không sinh PICKING.
 - `item_warehouse` là tồn chính thức được GR/GI/TRN thay đổi; `item_location` là tồn vật lý
   do PUT_AWAY/PICKING thay đổi. PUT_AWAY không được sinh TRN để đổi tồn chính thức.
+- REQ-GI phải chọn đúng bucket `item_warehouse`: cấp kho để location trống, cấp vị trí
+  chọn đúng vị trí tồn chính thức. Vị trí cất hàng chỉ được chọn/quét tại PICKING qua
+  `locationOptions`; backend không fallback từ vị trí cất sang tồn cấp kho.
 - GR không trực tiếp tạo `item_location`; PUT_AWAY luôn cộng tồn vật lý tại đích và
   không trừ location tham chiếu trên GR. Backend tự lấy `fromLocationId` từ transaction GR.
 - `putAwayCreationMode=AUTO_CREATE` chạy sau commit duyệt GR; task tự hoàn tất khi GR
