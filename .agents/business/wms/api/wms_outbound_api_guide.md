@@ -591,6 +591,13 @@ Response line minh họa:
   "warehouseCode": "WH-FG",
   "locationId": 401,
   "locationCode": "A-01-02-03",
+  "locationName": "Kệ A - tầng 01 - ô 02-03",
+  "fromLocationId": 401,
+  "fromLocationCode": "A-01-02-03",
+  "fromLocationName": "Kệ A - tầng 01 - ô 02-03",
+  "toLocationId": 901,
+  "toLocationCode": "STAGING-OUT-01",
+  "toLocationName": "Khu chờ xuất 01",
   "lotId": 501,
   "lotCode": "LOT-20260725-01",
   "reqQuantity": 100,
@@ -611,15 +618,34 @@ Response line minh họa:
       "onHand": 40,
       "physicalAvailable": 35,
       "suggestedQuantity": 35
+    },
+    {
+      "fromLocationId": 402,
+      "fromLocationCode": "B-01-01-01",
+      "fromLocationName": "Kệ B - tầng 01 - ô 01-01",
+      "locationType": "STORAGE",
+      "lotId": 501,
+      "lotCode": "LOT-20260725-01",
+      "onHand": 20,
+      "physicalAvailable": 20,
+      "suggestedQuantity": 15
     }
   ]
 }
 ```
 
-`locationOptions` lấy từ `item_location` hiện hành, không truy ngược phiếu
-cất hàng. `physicalAvailable` đã trừ kế hoạch Picking đang mở và lượng
-đã lấy chưa xuất. `fromLocationName` được backend trả kèm code để
-Web/Mobile không phải query master-data thêm.
+`fromLocationId/code/name` trên row là vị trí nguồn tham chiếu của REQ-GI;
+`toLocationId/code/name` là vị trí đích riêng đã lưu trên row, ví dụ staging.
+`locationOptions` lấy từ `item_location` hiện hành và có thể chứa các vị trí vật lý
+khác trong cùng site/kho/item/lot. Backend không truy ngược phiếu cất hàng.
+
+`physicalAvailable` chỉ trừ kế hoạch Picking đã lưu và lượng đã lấy chưa xuất,
+bao gồm cả trạng thái `PICKED` và `PARTIALLY_ISSUED`. Việc dựng
+`suggestedQuantity` không làm giảm `physicalAvailable` của row khác. Các bản ghi
+`item_location` trùng khóa site/kho/vị trí/item/lot được gom thành một option.
+`fromLocationName` được trả kèm code để Web/Mobile không phải query master-data thêm.
+Nếu row đã có `toLocationId`, task Picking kế thừa vị trí đích này và chế độ
+`MOVE_TO_STAGING` chỉ chấp nhận mã đích Mobile quét khớp với vị trí đã lập kế hoạch.
 
 Không dùng `reqQuantity - plannedQuantity` ở FE. Khi GI đang claim một phần, reservation đã giảm tương ứng nên backend phải loại phần GI open-claim khỏi lượng Picking chưa claim để tránh trừ kép.
 

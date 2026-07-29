@@ -66,4 +66,27 @@ public class WmsPickingLocationOptionDTO {
                 .suggestedQuantity(suggestedQuantity)
                 .build();
     }
+
+    public static WmsPickingLocationOptionDTO from(
+            Long locationId,
+            String locationType,
+            Long lotId,
+            BigDecimal onHand,
+            WarehouseLocation location,
+            LotMaster lot,
+            BigDecimal physicalAvailable,
+            BigDecimal suggestedQuantity
+    ) {
+        return WmsPickingLocationOptionDTO.builder()
+                .fromLocationId(locationId)
+                .fromLocationCode(location != null ? location.getCode() : null)
+                .fromLocationName(location != null ? location.getName() : null)
+                .locationType(locationType)
+                .lotId(lotId)
+                .lotCode(lot != null ? lot.getCode() : null)
+                .onHand(onHand != null ? onHand : BigDecimal.ZERO)
+                .physicalAvailable(physicalAvailable)
+                .suggestedQuantity(suggestedQuantity)
+                .build();
+    }
 }

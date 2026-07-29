@@ -34,7 +34,11 @@ class WmsRequestLineRefDtoMappingTest {
                 ItemDTO.builder().id(10L).code("ITEM-001").build(),
                 "SITE-HCM",
                 WarehouseDTO.builder().id(30L).code("WH-HCM").build(),
-                WarehouseLocationDTO.builder().id(40L).code("A-01").build(),
+                WarehouseLocationDTO.builder()
+                        .id(40L)
+                        .code("A-01")
+                        .name("Kệ A - ô 01")
+                        .build(),
                 LotMaster.builder().id(50L).code("LOT-001").build(),
                 9D
         );
@@ -47,6 +51,10 @@ class WmsRequestLineRefDtoMappingTest {
         assertEquals("WH-HCM", dto.getWarehouseCode());
         assertEquals(40L, dto.getLocationId());
         assertEquals("A-01", dto.getLocationCode());
+        assertEquals("Kệ A - ô 01", dto.getLocationName());
+        assertEquals(40L, dto.getFromLocationId());
+        assertEquals("A-01", dto.getFromLocationCode());
+        assertEquals("Kệ A - ô 01", dto.getFromLocationName());
         assertEquals(50L, dto.getLotId());
         assertEquals("LOT-001", dto.getLotCode());
         assertEquals(25000.50D, dto.getUnitPrice());
@@ -79,7 +87,11 @@ class WmsRequestLineRefDtoMappingTest {
                 LotMaster.builder().id(50L).code("LOT-001").build(),
                 "SITE-HN",
                 WarehouseDTO.builder().id(70L).code("WH-HN").build(),
-                WarehouseLocationDTO.builder().id(80L).code("B-01").build(),
+                WarehouseLocationDTO.builder()
+                        .id(80L)
+                        .code("B-01")
+                        .name("Khu chờ xuất 01")
+                        .build(),
                 9D
         );
 
@@ -90,6 +102,7 @@ class WmsRequestLineRefDtoMappingTest {
         assertEquals("WH-HN", dto.getToWarehouseCode());
         assertEquals(80L, dto.getToLocationId());
         assertEquals("B-01", dto.getToLocationCode());
+        assertEquals("Khu chờ xuất 01", dto.getToLocationName());
         assertEquals(9D, dto.getAvailableQuantity());
     }
 }

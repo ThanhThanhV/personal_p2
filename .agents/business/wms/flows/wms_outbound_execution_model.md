@@ -114,6 +114,11 @@ API `available-picking/{requestId}/lines` còn trả `locationOptions` từ
 `suggestedQuantity`. Dòng REQ-GI có thể mang location tồn chính thức A
 nhưng các lựa chọn vật lý lại là B/C/D.
 
+Row tham chiếu trả riêng `fromLocationId/code/name` và `toLocationId/code/name`.
+Vị trí đích không bị thay đổi khi người dùng chọn một nguồn khác trong
+`locationOptions`; task Picking giữ đồng thời nguồn vật lý đã chọn và đích staging
+của row. `physicalAvailable` không bị giảm chỉ vì API vừa tạo một phương án gợi ý.
+
 GI cuối luồng:
 
 ```http

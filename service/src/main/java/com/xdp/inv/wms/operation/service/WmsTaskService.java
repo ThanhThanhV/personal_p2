@@ -1961,7 +1961,10 @@ public class WmsTaskService {
                 .streamAllByCompanyIdAndItemIdInAndStateIn(
                         context.getCompanyId(),
                         itemIds,
-                        Set.of(ApplicationConstants.WmsFulfillmentState.PICKED.name())
+                        Set.of(
+                                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
+                        )
                 )) {
             stream.forEach(execution -> {
                 Long physicalLocationId = ApplicationConstants.PickingLocationMode
