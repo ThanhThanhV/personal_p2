@@ -171,11 +171,11 @@ class ItemWarehouseAllocationServicePickingTest {
     void validatesAndNormalizesWmsRequestGiWhenSavingDraft() {
         RequestContext context = RequestContext.of(1L, "tester");
         InvHeader header = InvHeader.builder()
-                .refCode("REQ-GI-001")
                 .requestSourceType(ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode())
                 .build();
         InvTransactionDTO transaction = InvTransactionDTO.builder()
                 .refId(11L)
+                .refHeaderCode("REQ-GI-001")
                 .itemId(10L)
                 .siteId(20L)
                 .warehouseId(30L)
@@ -206,9 +206,10 @@ class ItemWarehouseAllocationServicePickingTest {
     @Test
     void rejectsWmsRequestGiDraftReferencingAnotherRequest() {
         RequestContext context = RequestContext.of(1L, "tester");
-        InvHeader header = InvHeader.builder().refCode("REQ-GI-OTHER").build();
+        InvHeader header = InvHeader.builder().build();
         InvTransactionDTO transaction = InvTransactionDTO.builder()
-                .refId(11L).itemId(10L).siteId(20L).warehouseId(30L)
+                .refId(11L).refHeaderCode("REQ-GI-OTHER")
+                .itemId(10L).siteId(20L).warehouseId(30L)
                 .unit("EA").quantity(BigDecimal.ONE).build();
         WmsRequestLine line = WmsRequestLine.builder()
                 .id(11L).headerId(12L).itemId(10L).siteId(20L)
