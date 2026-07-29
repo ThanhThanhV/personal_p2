@@ -69,7 +69,7 @@ Chỉ gọi API sinh/execute PICKING khi GI được phân loại `LOCAL_WMS`:
 | Trường hợp | Có PICKING? | Ghi chú |
 |---|---:|---|
 | GI tạo từ REQ-GI | Có, nhưng PICKING phải tạo từ REQ-GI trước | Claim lượng đã lấy khi gửi duyệt |
-| GI trực tiếp trên màn hình Inventory | Có, nếu bật Logistics và được phân loại `LOCAL_WMS` | Dùng nhánh tạo Picking trực tiếp/legacy; `pickingCreationMode` không tự sinh task sau GI |
+| GI trực tiếp trên màn hình Inventory | Không tạo Picking mới | Màn Lấy hàng chỉ tham chiếu REQ-GI; dữ liệu Picking legacy đã tồn tại chỉ được giữ để tương thích |
 | GI PO/SO/POS/hệ thống ngoài | Không mặc định | Không làm hỏng luồng tích hợp đang chạy |
 | GI tích hợp có `data.wmsExecutionMode=LOCAL_WMS` | Có | Bên gửi chủ động giao kho nội bộ thực hiện |
 | GI/GR có `refType=DOCUMENT-CANCEL` | Không sinh PICKING cho chứng từ đảo | Inventory Core xử lý đảo số liệu |
@@ -235,7 +235,7 @@ POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
 | Chọn REQ-GI lines | `GET /wms/request/available-picking/{requestId}/lines` | Trả `plannedQuantity`, `pickedQuantity`, `remainingToPlan` |
 | Đếm tab | `GET /wms/task/count-task?taskType=PICKING` | Badge workflow |
 | Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | Không body tự phân bổ; `lines[]` chọn vị trí thủ công trước GI |
-| Tạo thủ công | `POST /wms/task` | Với PICKING chỉ dành cho nguồn GI trực tiếp cũ; REQ-GI dùng endpoint generate theo request |
+| Tạo thủ công | `POST /wms/task` | Không áp dụng cho PICKING; màn Lấy hàng chỉ sinh task từ REQ-GI |
 | Detail đầy đủ | `GET /wms/task/{id}` | Header và lines cho Web/Mobile |
 | Header riêng | `GET /wms/task/{id}/header` | Header/workflow |
 | Lines riêng | `GET /wms/task/{id}/lines` | Lưới task lines |
@@ -256,9 +256,12 @@ Quy tắc khóa tham chiếu Picking:
   `wms_request_line.id`, tuyệt đối không phải `inv_transaction.id`.
 - Picking tương thích luồng GI trực tiếp có `refType=GI`; chỉ trường hợp này
   `refId` mới là `inv_transaction.id`.
-- `POST /wms/task` và nhánh cập nhật legacy chỉ nhận nguồn `GI`. Picking nguồn
-  `REQ-GI` phải sinh bằng `POST /wms/task/generate-picking/request/{requestCode}`;
+- `POST /wms/task` và `PUT /wms/task/{id}` không cho tạo hoặc lập lại dòng PICKING.
+  Picking chỉ tham chiếu `REQ-GI` và phải sinh bằng
+  `POST /wms/task/generate-picking/request/{requestCode}`;
   muốn lập lại kế hoạch khi task còn nháp thì xóa task nháp và sinh lại.
+- Backend tự gán `refType=REQ-GI`; `refId` luôn là `wms_request_line.id`, không
+  suy luận hoặc tra sang `inv_transaction.id`.
 - Khi `start-request` và khi approve, backend kiểm tra lại toàn bộ chuỗi
   `task line → request line → request header → allocation → fulfillment`.
   Request phải còn `APPROVED/IN_PROGRESS`, allocation và fulfillment phải còn
@@ -808,7 +811,7 @@ Sau khi lấy đủ:
 | Chọn header nguồn | `POST /wms/request/available-picking/search` | REQ-GI approved còn `remainingToPlan` |
 | Chọn line nguồn | `GET /wms/request/available-picking/{id}/lines` | Không trả line đã được kéo hết |
 | Sinh từ REQ-GI | `POST /wms/task/generate-picking/request/{requestCode}` | REQ-GI approved còn reservation; body chọn vị trí là tùy chọn |
-| Tạo thủ công | `POST /wms/task` | Chỉ Picking nguồn GI trực tiếp tương thích cũ |
+| Tạo thủ công | `POST /wms/task` | Không áp dụng cho PICKING |
 | Detail | `GET /wms/task/{id}` | Header và lines |
 | Header/lines riêng | `GET /wms/task/{id}/header`, `GET /wms/task/{id}/lines` | Lazy-load |
 | Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` |
