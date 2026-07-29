@@ -492,9 +492,14 @@ public class WmsTaskService {
             return approvedTask;
         }
 
+        Map<Long, WarehouseLocation> locationById = loadWorkflowLocations(
+                context, remainingLines);
         List<WmsTaskExecutionDTO> executions = remainingLines.stream()
                 .map(line -> WmsTaskExecutionDTO.builder()
                         .taskLineId(line.getId())
+                        // PUT_AWAY uses actualLocationCode as the physically confirmed target.
+                        .actualLocationCode(requireWorkflowLocationCode(
+                                locationById, line.getToLocationId()))
                         .actualQuantity(remainingQuantity(line))
                         .build())
                 .toList();
@@ -533,7 +538,7 @@ public class WmsTaskService {
         }
 
         Map<Long, LotMaster> lotById = loadPickingLots(context, remainingLines);
-        Map<Long, WarehouseLocation> locationById = loadPickingLocations(
+        Map<Long, WarehouseLocation> locationById = loadWorkflowLocations(
                 context, remainingLines);
         List<WmsTaskExecutionDTO> executions = remainingLines.stream()
                 .map(line -> buildWorkflowPickingExecution(
@@ -559,7 +564,7 @@ public class WmsTaskService {
                 .collect(Collectors.toMap(LotMaster::getId, Function.identity()));
     }
 
-    private Map<Long, WarehouseLocation> loadPickingLocations(
+    private Map<Long, WarehouseLocation> loadWorkflowLocations(
             RequestContext context,
             List<WmsTaskLine> lines
     ) {
@@ -578,6 +583,19 @@ public class WmsTaskService {
                         Function.identity()
                 ));
 
+    }
+
+    private String requireWorkflowLocationCode(
+            Map<Long, WarehouseLocation> locationById,
+            Long locationId
+    ) {
+        WarehouseLocation location = locationById.get(locationId);
+        if (location == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_not_found
+            );
+        }
+        return location.getCode();
     }
 
     private WmsTaskExecutionDTO buildWorkflowPickingExecution(
