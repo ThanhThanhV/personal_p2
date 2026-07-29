@@ -117,12 +117,6 @@ public class WmsTaskService {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_blank_lines);
         }
 
-        if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(headerDTO.getTaskType())) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
-                    "PICKING_REQUIRES_REQ_GI_REQUEST_ENDPOINT"
-            );
-        }
         if (ApplicationConstants.WmsTaskType.TRANSFER.getCode()
                 .equals(headerDTO.getTaskType())) {
             throw new BusinessException(
@@ -171,7 +165,8 @@ public class WmsTaskService {
             details.add(detail);
         }
 
-        taskLineRepo.saveAll(details);
+        List<WmsTaskLine> savedDetails = taskLineRepo.saveAll(details);
+        synchronizeRequestPickingFulfillments(context, savedTask, savedDetails);
         headerDTO.setId(savedTask.getId());
         return new WmsTaskResponse().buildInfoResponse(headerDTO, infoMessages);
     }
@@ -202,13 +197,6 @@ public class WmsTaskService {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_invalid_state, task.getState());
         }
 
-        if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
-                    "PICKING_REQUIRES_REQ_GI_REQUEST_ENDPOINT"
-            );
-        }
-
         Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 
         Instant now = Instant.now();
@@ -235,6 +223,7 @@ public class WmsTaskService {
                     .filter(d -> deleteIds.contains(d.getId()))
                     .collect(Collectors.toList());
             if (!toDelete.isEmpty()) {
+                cancelUnexecutedRequestPickingFulfillments(context, toDelete);
                 taskLineRepo.deleteAll(toDelete);
             }
         }
@@ -266,6 +255,7 @@ public class WmsTaskService {
                 if (dtl == null) {
                     dtl = WmsTaskLine.of(context, savedTask.getId(), dto, item, lot, fromLoc, toLoc);
                 } else {
+                    dtl.updateFromDTO(context, dto);
                     if (item != null) dtl.setItemId(item.getId());
                     if (dto.getSiteId() != null) dtl.setSiteId(dto.getSiteId());
                     if (dto.getWarehouseId() != null) dtl.setWarehouseId(dto.getWarehouseId());
@@ -294,7 +284,8 @@ public class WmsTaskService {
                 dtl.normalizeReferenceType(savedTask.getTaskType());
                 toSave.add(dtl);
             }
-            taskLineRepo.saveAll(toSave);
+            List<WmsTaskLine> savedLines = taskLineRepo.saveAll(toSave);
+            synchronizeRequestPickingFulfillments(context, savedTask, savedLines);
         }
 
         headerDTO.setId(savedTask.getId());
