@@ -140,7 +140,9 @@ public class WmsTaskExecutionService {
                                  WmsTaskExecutionDTO execution,
                                  Map<String, WarehouseLocation> locations,
                                  Map<String, LotMaster> lots) {
-        WarehouseLocation source = locations.get(execution.getActualLocationCode());
+        WarehouseLocation source = execution.getActualLocationCode() != null
+                ? locations.get(execution.getActualLocationCode())
+                : null;
         if (source != null) {
             if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())) {
                 line.setToLocationId(source.getId());
