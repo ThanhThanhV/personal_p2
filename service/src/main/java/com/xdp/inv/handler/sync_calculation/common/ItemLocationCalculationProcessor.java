@@ -252,6 +252,13 @@ public class ItemLocationCalculationProcessor {
             InvTransaction transactionReference = transactionReferences.get(dtl.getRefId());
             Long sourceLocId = dtl.getFromLocationId();
             Long targetLocId = dtl.getToLocationId();
+            boolean putAwayWithoutSource = sourceLocId == null
+                    && targetLocId != null
+                    && ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType());
+            if (putAwayWithoutSource) {
+                // Hàng nhập kho chưa nằm ở một vị trí vật lý: phân bổ trực tiếp vào vị trí đích.
+                sourceLocId = targetLocId;
+            }
             Long warehouseId = dtl.getWarehouseId();
             Long siteId = dtl.getSiteId();
             Warehouse taskWarehouse = warehouseId != null ? warehouseMap.get(warehouseId) : null;
@@ -288,7 +295,9 @@ public class ItemLocationCalculationProcessor {
                 // Nếu GR đã ghi nhận tồn vật lý tại đúng vị trí này thì cất tại chỗ là no-op.
                 // Nếu chưa có, PUT_AWAY phải khởi tạo tồn. Các dòng trùng vị trí trong cùng
                 // lần duyệt tiếp tục cộng dồn vào bản ghi vừa tạo.
-                if (inPlaceStock != null && !createdInPlaceStockKeys.contains(sourceKey)) {
+                if (inPlaceStock != null
+                        && !createdInPlaceStockKeys.contains(sourceKey)
+                        && !putAwayWithoutSource) {
                     continue;
                 }
                 if (inPlaceStock == null) {

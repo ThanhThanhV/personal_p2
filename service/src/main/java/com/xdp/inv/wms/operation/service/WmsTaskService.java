@@ -131,6 +131,11 @@ public class WmsTaskService {
 
         Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 
+        Map<Long, InvTransaction> putAwaySources = synchronizePutAwaySourceLocations(
+                context,
+                headerDTO.getTaskType(),
+                detailDTOs
+        );
         TaskLineReferences refs = loadTaskLineReferences(context, detailDTOs);
         validateTaskLineInputs(context, detailDTOs, refs, Map.of());
         WmsTask task = WmsTask.of(context, headerDTO);
@@ -157,6 +162,7 @@ public class WmsTaskService {
                     fromLoc,
                     toLoc
             );
+            validateAndApplyPutAwaySource(detail, dto, putAwaySources);
             detail.normalizeReferenceType(savedTask.getTaskType());
             details.add(detail);
         }
@@ -243,6 +249,11 @@ public class WmsTaskService {
         }
 
         if (!CollectionUtils.isEmpty(detailDTOs)) {
+            Map<Long, InvTransaction> putAwaySources = synchronizePutAwaySourceLocations(
+                    context,
+                    task.getTaskType(),
+                    detailDTOs
+            );
             TaskLineReferences refs = loadTaskLineReferences(context, detailDTOs);
             List<WmsTaskLine> existingDetails = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), savedTask.getId());
             Map<Long, WmsTaskLine> existingMap = existingDetails.stream().collect(Collectors.toMap(WmsTaskLine::getId, f -> f, (a, b) -> a));
@@ -288,6 +299,7 @@ public class WmsTaskService {
                     dtl.setUpdateBy(updater);
                     dtl.setModifiedDate(now);
                 }
+                validateAndApplyPutAwaySource(dtl, dto, putAwaySources);
                 dtl.normalizeReferenceType(savedTask.getTaskType());
                 toSave.add(dtl);
             }
@@ -2875,6 +2887,110 @@ public class WmsTaskService {
 
     private record TaskLineReferences(Map<String, Item> items, Map<String, LotMaster> lots,
                                       Map<String, Warehouse> warehouses, Map<String, WarehouseLocation> locations) {
+    }
+
+    private Map<Long, InvTransaction> synchronizePutAwaySourceLocations(
+            RequestContext context,
+            String taskType,
+            List<WmsTaskLineDTO> lines
+    ) {
+        if (!ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(taskType)) {
+            return Map.of();
+        }
+
+        Set<Long> sourceIds = lines.stream()
+                .map(WmsTaskLineDTO::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, InvTransaction> sources = invTransactionRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), sourceIds)
+                .stream()
+                .collect(Collectors.toMap(InvTransaction::getId, Function.identity()));
+        Set<Long> headerIds = sources.values().stream()
+                .map(InvTransaction::getInvHeaderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, InvHeader> headers;
+        try (Stream<InvHeader> stream = headerIds.isEmpty()
+                ? Stream.empty()
+                : invHeaderRepo.findByCompanyIdAndIdIn(context.getCompanyId(), headerIds)) {
+            headers = stream.collect(Collectors.toMap(InvHeader::getId, Function.identity()));
+        }
+
+        for (WmsTaskLineDTO line : lines) {
+            InvTransaction source = sources.get(line.getRefId());
+            if (source == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_source,
+                        line.getId()
+                );
+            }
+            InvHeader header = headers.get(source.getInvHeaderId());
+            if (header == null
+                    || !ApplicationConstants.TransactionType.GR.getValue()
+                    .equalsIgnoreCase(header.getTransaction())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
+                        line.getRefId()
+                );
+            }
+            if (!ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
+                        header.getCode(),
+                        header.getStatus()
+                );
+            }
+            // PUT_AWAY luôn lấy nguồn vật lý từ giao dịch GR, không tin giá trị from do client gửi.
+            line.setFromLocationCode(null);
+            line.setFromLocationId(source.getLocationId());
+            line.setRefType(ApplicationConstants.WmsRefType.GR.getCode());
+            line.setRefHeaderCode(header.getCode());
+            line.setRefLineId(source.getRefId());
+        }
+        return sources;
+    }
+
+    private void validateAndApplyPutAwaySource(
+            WmsTaskLine line,
+            WmsTaskLineDTO dto,
+            Map<Long, InvTransaction> sources
+    ) {
+        InvTransaction source = sources.get(dto.getRefId());
+        if (source != null) {
+            line.setFromLocationId(source.getLocationId());
+            validatePutAwaySourceValue(
+                    line.getItemId(), source.getItemId(),
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_item_id,
+                    line.getId()
+            );
+            validatePutAwaySourceValue(
+                    line.getSiteId(), source.getSiteId(),
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_site_id,
+                    line.getId()
+            );
+            validatePutAwaySourceValue(
+                    line.getWarehouseId(), source.getWarehouseId(),
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_warehouse_id,
+                    line.getId()
+            );
+            validatePutAwaySourceValue(
+                    line.getLotId(), source.getLotId(),
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id,
+                    line.getId()
+            );
+        }
+    }
+
+    private void validatePutAwaySourceValue(
+            Object taskValue,
+            Object sourceValue,
+            ApplicationConstants.ValidationCode validationCode,
+            Long taskLineId
+    ) {
+        if (!Objects.equals(taskValue, sourceValue)) {
+            throw new BusinessException(validationCode, taskLineId);
+        }
     }
 
     private TaskLineReferences loadTaskLineReferences(RequestContext context, List<WmsTaskLineDTO> lines) {

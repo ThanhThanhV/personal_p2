@@ -841,21 +841,16 @@ public class InvHeaderService {
         Set<String> lockKeys = new LinkedHashSet<>();
 
         if (wmsRequestGoodsIssue) {
-            try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
-                    context.getCompanyId(),
-                    id
-            )) {
-                lockKeys.addAll(stream
-                        .map(InvTransaction::getRefId)
-                        .filter(Objects::nonNull)
-                        .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
-                                context.getCompanyId(),
-                                ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
-                                requestLineId
-                        ))
-                        .distinct()
-                        .toList());
-            }
+            findInvTransactions(context, id).stream()
+                    .map(InvTransaction::getRefId)
+                    .filter(Objects::nonNull)
+                    .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(
+                            context.getCompanyId(),
+                            ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
+                            requestLineId
+                    ))
+                    .distinct()
+                    .forEach(lockKeys::add);
         }
 
         if (transfer) {
@@ -1488,8 +1483,8 @@ public class InvHeaderService {
         }
 
         if (localWmsGoodsIssue) {
-            List<WmsTaskLine> pickingLines = wmsTaskLineRepo.findByCompanyIdAndRefHeaderCode(
-                    context.getCompanyId(),
+            List<WmsTaskLine> pickingLines = findWmsTaskLinesByRefHeaderCode(
+                    context,
                     snapshot.getCode()
             );
 
@@ -1524,8 +1519,7 @@ public class InvHeaderService {
         if (goodsReceipt
                 && ApplicationConstants.RefType.DOCUMENT_CANCEL.getValue().equals(snapshot.getRefType())
                 && !StringUtils.isBlank(snapshot.getRefCode())) {
-            wmsTaskLineRepo.findByCompanyIdAndRefHeaderCode(
-                            context.getCompanyId(), snapshot.getRefCode())
+            findWmsTaskLinesByRefHeaderCode(context, snapshot.getRefCode())
                     .stream()
                     .map(WmsTaskLine::getTaskId)
                     .filter(Objects::nonNull)
@@ -1908,11 +1902,7 @@ public class InvHeaderService {
             return false;
         }
 
-        List<InvTransaction> transactions;
-        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(
-                context.getCompanyId(), id)) {
-            transactions = stream.toList();
-        }
+        List<InvTransaction> transactions = findInvTransactions(context, id);
 
         Set<String> lockKeys = new LinkedHashSet<>();
         lockKeys.add(RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id));
