@@ -22,6 +22,7 @@ import com.xdp.inv.wms.request.dto.projection.WmsRequestHeaderProjection;
 import com.xdp.inv.wms.request.dto.projection.WmsRequestLineRefProjection;
 import com.xdp.inv.wms.request.handler.process_save.WmsRequestProcessSaveHandler;
 import com.xdp.inv.wms.request.handler.workflow.WmsRequestWorkflowHandler;
+import com.xdp.inv.wms.request.mapper.WmsPickingReferenceMapper;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.model.WmsRequestLine;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -82,6 +83,7 @@ public class WmsRequestService {
     private final WmsTaskLineRepo taskLineRepo;
     private final InvTransactionRepo invTransactionRepo;
     private final WmsPickingAvailabilityService pickingAvailabilityService;
+    private final WmsPickingReferenceMapper pickingReferenceMapper;
 
     private final TenantManager tenantManager;
     private final WmsRequestTransitionService wmsRequestTransitionService;
@@ -1272,52 +1274,10 @@ public class WmsRequestService {
             Long requestId
     ) {
         WmsRequestHeader header = requireAvailableOutboundHeader(context, requestId);
-        return getAvailablePickingRequestLines(context, requestId).stream()
-                .flatMap(line -> Optional.ofNullable(line.getLocationOptions())
-                        .orElse(List.of())
-                        .stream()
-                        .filter(option -> option.getSuggestedQuantity() != null
-                                && option.getSuggestedQuantity()
-                                .compareTo(ApplicationConstants.EPSILON) > 0)
-                        .map(option -> WmsPickingReferenceLineDTO.builder()
-                                .rowKey(line.getId() + ":"
-                                        + option.getFromLocationId() + ":"
-                                        + option.getLotId())
-                                .requestHeaderId(header.getId())
-                                .requestHeaderCode(header.getCode())
-                                .requestLineId(line.getId())
-                                .refType(ApplicationConstants.WmsRefType.REQ_GI.getCode())
-                                .refId(line.getId())
-                                .requestAllocationIds(line.getAllocationIds())
-                                .itemId(line.getItemId())
-                                .itemCode(line.getItemCode())
-                                .itemName(line.getItemName())
-                                .siteId(line.getSiteId())
-                                .siteCode(line.getSiteCode())
-                                .warehouseId(line.getWarehouseId())
-                                .warehouseCode(line.getWarehouseCode())
-                                .unit(line.getUnit())
-                                .fromLocationId(option.getFromLocationId())
-                                .fromLocationCode(option.getFromLocationCode())
-                                .fromLocationName(option.getFromLocationName())
-                                .locationType(option.getLocationType())
-                                .lotId(option.getLotId())
-                                .lotCode(option.getLotCode())
-                                .locationLotCode(option.getLocationLotCode())
-                                .toLocationId(line.getToLocationId())
-                                .toLocationCode(line.getToLocationCode())
-                                .toLocationName(line.getToLocationName())
-                                .inventoryLocationId(line.getInventoryLocationId())
-                                .inventoryLocationCode(line.getInventoryLocationCode())
-                                .inventoryLocationName(line.getInventoryLocationName())
-                                .physicalAvailable(option.getPhysicalAvailable())
-                                .suggestedQuantity(option.getSuggestedQuantity())
-                                .requestedQuantity(line.getReqQuantity())
-                                .plannedQuantity(line.getPlannedQuantity())
-                                .pickedQuantity(line.getPickedQuantity())
-                                .remainingToPlan(line.getRemainingToPlan())
-                                .build()))
-                .toList();
+        return pickingReferenceMapper.expand(
+                header,
+                getAvailablePickingRequestLines(context, requestId)
+        );
     }
 
     @Transactional(readOnly = true)
