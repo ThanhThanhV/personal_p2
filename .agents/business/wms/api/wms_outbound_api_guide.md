@@ -46,6 +46,10 @@ flowchart LR
 task. Nó không bắt buộc chọn vị trí thủ công: endpoint sinh task không body sẽ tự
 phân bổ, còn body `lines[]` mới dùng các vị trí người dùng chọn từ `locationOptions`.
 
+`pickingCreationMode=AUTO_CREATE` sinh task sau khi duyệt `REQ-GI` và transaction
+commit thành công. Không có nhánh tự sinh Picking sau khi gửi duyệt, duyệt hoặc post GI;
+GI chỉ tham chiếu/claim Picking và fulfillment đã sinh từ request.
+
 ### 2.1. Phân loại GI trước khi gọi API PICKING
 
 Chỉ gọi API sinh/execute PICKING khi GI được phân loại `LOCAL_WMS`:

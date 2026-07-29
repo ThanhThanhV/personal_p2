@@ -82,6 +82,12 @@ flowchart LR
   `DOCUMENT-CANCEL` là chứng từ đảo của Inventory Core và không sinh PICKING.
 - `item_warehouse` là tồn chính thức được GR/GI/TRN thay đổi; `item_location` là tồn vật lý
   do PUT_AWAY/PICKING thay đổi. PUT_AWAY không được sinh TRN để đổi tồn chính thức.
+- GR không trực tiếp tạo `item_location`; PUT_AWAY luôn cộng tồn vật lý tại đích và
+  không trừ location tham chiếu trên GR. Backend tự lấy `fromLocationId` từ transaction GR.
+- `putAwayCreationMode=AUTO_CREATE` chạy sau commit duyệt GR; task tự hoàn tất khi GR
+  có đủ location làm đích mặc định, còn thiếu location thì giữ `NEW` để chọn đích.
+- `pickingCreationMode=AUTO_CREATE` chạy sau commit duyệt `REQ-GI`, không chạy sau GI.
+  GI chỉ claim/issue Picking đã sinh từ request.
 - API danh sách tham chiếu chỉ trả chứng từ còn số lượng khả dụng. Khi lưu, backend luôn kiểm tra lại để chống dữ liệu màn hình đã cũ.
 - Màn Picking dùng `available-picking/**`; màn GI dùng `available-outbound/**`. Các API nguồn trả cả lượng đã kéo/đã lấy/đã claim/còn lại và join trực tiếp ID/code từ master-data.
 - Một dòng REQ-GI trả `locationOptions` từ `item_location`. Khi sinh Picking, không body nghĩa là backend tự chia vị trí; body `lines[]` cho phép Web/Mobile chọn vị trí/lô/số lượng và tạo nhiều task line từ cùng một request line.

@@ -43,7 +43,7 @@ Nghiệp vụ:
 flowchart LR
     R["REQ-GI<br/>50"] --> S["Gửi duyệt<br/>reserve 50"]
     S --> A["Approve REQ-GI"]
-    A --> P["PICKING từ REQ-GI<br/>30"]
+    A --> P["AUTO_CREATE hoặc người dùng sinh<br/>PICKING từ REQ-GI 30"]
     P --> G["Tạo GI nháp<br/>30"]
     G --> C["Gửi duyệt GI<br/>claim picked 30"]
     C --> I["Approve GI<br/>issue 30"]
@@ -242,7 +242,7 @@ Backend:
 4. Tạo GI allocation con.
 5. Tạo fulfillment.
 6. Chuyển GI PENDING.
-7. Có thể tự sinh PICKING nếu cấu hình AUTO_CREATE.
+7. Không sinh PICKING tại bước GI; GI chỉ claim lượng Picking đã hoàn tất từ REQ-GI.
 
 Dữ liệu:
 
@@ -293,6 +293,10 @@ available        = 50
 Claim không cộng `allocatedGi` lần hai.
 
 ## 7. Bước 6 — Sinh và execute PICKING
+
+Nếu `pickingCreationMode=AUTO_CREATE`, backend sinh Picking ngay sau khi duyệt
+`REQ-GI` và transaction duyệt commit thành công. Việc tạo tự động dùng chính request,
+allocation và `item_location` làm nguồn; không chờ GI tồn tại.
 
 Nếu thủ công:
 
