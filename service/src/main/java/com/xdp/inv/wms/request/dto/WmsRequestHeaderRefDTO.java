@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.request.dto;
 
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
+import com.xdp.inv.wms.operation.model.WmsTask;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -46,6 +47,34 @@ public class WmsRequestHeaderRefDTO {
                 .claimedQuantity(claimedQuantity)
                 .issuedQuantity(issuedQuantity)
                 .remainingToClaim(remainingToClaim)
+                .build();
+    }
+
+    /** Tạo header nguồn cho GI từ chính Picking task, đồng thời giữ dấu vết REQ-GI. */
+    public static WmsRequestHeaderRefDTO outboundPicking(
+            WmsTask task,
+            WmsRequestHeader request,
+            int availableLineCount,
+            double pickedQuantity,
+            double claimedQuantity,
+            double availableQuantity
+    ) {
+        return WmsRequestHeaderRefDTO.builder()
+                .id(task.getId())
+                .code(task.getCode())
+                .type(task.getTaskType())
+                .name(task.getDescription())
+                .status(task.getStatus())
+                .state(task.getState())
+                .pickingTaskId(task.getId())
+                .pickingTaskCode(task.getCode())
+                .requestHeaderId(request != null ? request.getId() : null)
+                .requestHeaderCode(request != null ? request.getCode() : null)
+                .availableLineCount(availableLineCount)
+                .pickedQuantity(pickedQuantity)
+                .claimedQuantity(claimedQuantity)
+                .remainingToClaim(availableQuantity)
+                .availableQuantity(availableQuantity)
                 .build();
     }
 
@@ -101,6 +130,18 @@ public class WmsRequestHeaderRefDTO {
 
     @Schema(description = "Document type (e.g. REQ-GR, REQ-GI, REQ-TRN, REQ-ADJ, AUDIT)", example = "REQ-GR")
     String type;
+
+    @Schema(description = "ID Picking task được chọn làm nguồn xuất kho", example = "80001")
+    Long pickingTaskId;
+
+    @Schema(description = "Mã Picking task được chọn làm nguồn xuất kho", example = "TSK-PICK-001")
+    String pickingTaskCode;
+
+    @Schema(description = "ID REQ-GI gốc của Picking task", example = "70001")
+    Long requestHeaderId;
+
+    @Schema(description = "Mã REQ-GI gốc của Picking task", example = "REQ-GI-001")
+    String requestHeaderCode;
 
     @Schema(description = "Phương thức tạo yêu cầu kho", example = "DIRECT")
     String mode;

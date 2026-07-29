@@ -52,4 +52,10 @@ public interface WmsPickingExecutionRepo extends BaseRepo<WmsPickingExecution, L
             Long companyId,
             Collection<Long> taskLineIds
     );
+
+    Stream<WmsPickingExecution> streamAllByCompanyIdAndTaskIdInAndStateIn(
+            Long companyId,
+            Collection<Long> taskIds,
+            Set<String> states
+    );
 }

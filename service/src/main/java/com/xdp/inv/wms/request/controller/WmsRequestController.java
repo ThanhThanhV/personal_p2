@@ -260,8 +260,8 @@ public class WmsRequestController {
 
     @PostMapping("/available-outbound/search")
     @Operation(
-            summary = "Tìm REQ-GI đã Picking còn số lượng để lập GI",
-            description = "Chỉ trả lượng đã lấy nhưng chưa bị GI claim; availableQuantity bằng remainingToClaim."
+            summary = "Tìm phiếu Picking còn số lượng để lập phiếu xuất kho thực tế",
+            description = "Mỗi bản ghi là một Picking task; ID trả về dùng cho API available-outbound/{pickingTaskId}/lines."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchAvailableOutbound(
@@ -285,8 +285,8 @@ public class WmsRequestController {
 
     @GetMapping("/available-outbound/{id}/lines")
     @Operation(
-            summary = "Lấy dòng REQ-GI đã Picking còn số lượng để lập GI",
-            description = "Trả planned/picked/claimed/issued và remainingToClaim để FE kiểm tra trước khi tạo GI."
+            summary = "Lấy các dòng execution của phiếu Picking để lập xuất kho thực tế",
+            description = "Path ID là Picking task ID; mỗi vị trí/lô đã lấy là một dòng và vẫn chứa tham chiếu REQ-GI/allocation gốc."
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAvailableOutboundLines(

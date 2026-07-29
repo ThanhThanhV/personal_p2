@@ -9,6 +9,7 @@ import com.xdp.inv.wms.operation.service.WmsPickingAvailabilityService;
 import com.xdp.inv.wms.operation.model.WmsPickingExecution;
 import com.xdp.inv.wms.operation.model.WmsPickingIssueLink;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
+import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.inv.wms.request.model.WmsRequestFulfillment;
@@ -1114,62 +1115,115 @@ public class WmsRequestService {
             Pageable pageable
     ) {
         WmsRequestSearch criteria = search != null ? search : new WmsRequestSearch();
-
-        Set<String> activeAllocationStates = Set.of(
-                ApplicationConstants.AllocationState.HOLD.name(),
-                ApplicationConstants.AllocationState.CONFIRMED.name()
+        Set<String> executionStates = Set.of(
+                ApplicationConstants.WmsFulfillmentState.PICKED.name(),
+                ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
         );
-
-        Page<WmsRequestHeader> page = requestHeaderRepo.searchAvailableOutbound(
+        Page<WmsTask> page = taskRepo.searchAvailableOutboundPickingTasks(
                 context.getCompanyId(),
                 criteria.getSafeKeyword(),
-                ApplicationConstants.WmsRequestType.REQ_GI.getCode(),
-                ApplicationConstants.STATUS_APPROVED,
-                ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode(),
-                ApplicationConstants.AllocationType.REQ_GI.getValue(),
-                activeAllocationStates,
+                ApplicationConstants.WmsTaskType.PICKING.getCode(),
+                Set.of(ApplicationConstants.STATUS_REJECTED,
+                        ApplicationConstants.STATUS_CANCELLED),
+                ApplicationConstants.WmsTaskState.CANCELLED.getCode(),
+                executionStates,
                 pageable
         );
-
-        Set<Long> headerIds = page.getContent().stream()
-                .map(WmsRequestHeader::getId)
+        Set<Long> taskIds = page.getContent().stream()
+                .map(WmsTask::getId)
                 .collect(Collectors.toSet());
-
-        if (headerIds.isEmpty()) {
+        if (taskIds.isEmpty()) {
             return new PageImpl<>(List.of(), pageable, page.getTotalElements());
         }
 
-        List<WmsRequestLine> lines = requestLineRepo.findAllByCompanyIdAndHeaderIdIn(
-                context.getCompanyId(),
-                headerIds
-        );
+        List<WmsPickingExecution> executions;
+        try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
+                .streamAllByCompanyIdAndTaskIdInAndStateIn(
+                        context.getCompanyId(), taskIds, executionStates)) {
+            executions = stream
+                    .filter(execution -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE, execution.getStatus()))
+                    .toList();
+        }
+        Set<Long> executionIds = executions.stream()
+                .map(WmsPickingExecution::getId)
+                .collect(Collectors.toSet());
+        Map<Long, BigDecimal> issuedByExecution = loadIssuedByPickingExecution(
+                context, executionIds);
+        Map<Long, List<WmsPickingExecution>> executionsByTask = executions.stream()
+                .collect(Collectors.groupingBy(WmsPickingExecution::getTaskId));
 
-        Map<Long, OutboundQuantitySummary> summaryByHeader = buildOutboundSummaryByHeader(
-                context,
-                lines
-        );
+        Set<Long> requestHeaderIds = executions.stream()
+                .map(WmsPickingExecution::getRequestHeaderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, WmsRequestHeader> requestById = requestHeaderRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), requestHeaderIds)
+                .stream()
+                .collect(Collectors.toMap(WmsRequestHeader::getId, Function.identity()));
 
-        List<WmsRequestHeaderRefDTO> result = page.getContent().stream()
-                .map(header -> {
-                    OutboundQuantitySummary summary = summaryByHeader.getOrDefault(
-                            header.getId(),
-                            OutboundQuantitySummary.empty()
-                    );
-
-                    return WmsRequestHeaderRefDTO.outbound(
-                            header,
-                            summary.availableLineCount(),
-                            summary.requested().doubleValue(),
-                            summary.planned().doubleValue(),
-                            summary.picked().doubleValue(),
-                            summary.claimed().doubleValue(),
-                            summary.issued().doubleValue(),
-                            summary.remainingToClaim().doubleValue()
-                    );
+        List<WmsRequestHeaderRefDTO> content = page.getContent().stream()
+                .map(task -> {
+                    List<WmsPickingExecution> taskExecutions = executionsByTask
+                            .getOrDefault(task.getId(), List.of());
+                    BigDecimal picked = taskExecutions.stream()
+                            .map(WmsPickingExecution::getQuantity)
+                            .map(this::safeQuantity)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal claimed = taskExecutions.stream()
+                            .map(execution -> issuedByExecution.getOrDefault(
+                                    execution.getId(), BigDecimal.ZERO))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal available = taskExecutions.stream()
+                            .map(execution -> safeQuantity(execution.getQuantity())
+                                    .subtract(issuedByExecution.getOrDefault(
+                                            execution.getId(), BigDecimal.ZERO))
+                                    .max(BigDecimal.ZERO))
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    int availableLines = (int) taskExecutions.stream()
+                            .filter(execution -> safeQuantity(execution.getQuantity())
+                                    .subtract(issuedByExecution.getOrDefault(
+                                            execution.getId(), BigDecimal.ZERO))
+                                    .compareTo(ApplicationConstants.EPSILON) > 0)
+                            .count();
+                    WmsRequestHeader request = taskExecutions.stream()
+                            .map(WmsPickingExecution::getRequestHeaderId)
+                            .filter(Objects::nonNull)
+                            .map(requestById::get)
+                            .filter(Objects::nonNull)
+                            .findFirst()
+                            .orElse(null);
+                    return WmsRequestHeaderRefDTO.outboundPicking(
+                            task, request, availableLines,
+                            picked.doubleValue(), claimed.doubleValue(),
+                            available.doubleValue());
                 })
                 .toList();
+        return new PageImpl<>(content, pageable, page.getTotalElements());
+    }
 
-        return new PageImpl<>(result, pageable, page.getTotalElements());
+    private Map<Long, BigDecimal> loadIssuedByPickingExecution(
+            RequestContext context,
+            Set<Long> executionIds
+    ) {
+        if (executionIds.isEmpty()) {
+            return Map.of();
+        }
+        try (Stream<WmsPickingIssueLink> stream = pickingIssueLinkRepo
+                .streamAllByCompanyIdAndPickingExecutionIdIn(
+                        context.getCompanyId(), executionIds)) {
+            return stream
+                    .filter(link -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE, link.getStatus()))
+                    .collect(Collectors.groupingBy(
+                            WmsPickingIssueLink::getPickingExecutionId,
+                            Collectors.reducing(
+                                    BigDecimal.ZERO,
+                                    link -> safeQuantity(link.getQuantity()),
+                                    BigDecimal::add
+                            )
+                    ));
+        }
     }
 
     /**
@@ -1290,29 +1344,29 @@ public class WmsRequestService {
     @Transactional(readOnly = true)
     public List<WmsRequestLineRefDTO> getAvailableOutboundLines(
             RequestContext context,
-            Long requestId
+            Long pickingTaskId
     ) {
-        WmsRequestHeader header = requireAvailableOutboundHeader(context, requestId);
-        List<WmsRequestLine> requestLines = requestLineRepo.findByCompanyIdAndHeaderId(
-                context.getCompanyId(), requestId);
-        Set<Long> requestLineIds = requestLines.stream()
-                .map(WmsRequestLine::getId)
-                .collect(Collectors.toSet());
-        if (requestLineIds.isEmpty()) {
-            return List.of();
+        WmsTask task = taskRepo.findByCompanyIdAndId(
+                        context.getCompanyId(), pickingTaskId)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_not_found_id,
+                        pickingTaskId));
+        if (!ApplicationConstants.WmsTaskType.PICKING.getCode()
+                .equals(task.getTaskType())
+                || ApplicationConstants.WmsTaskState.CANCELLED.getCode()
+                .equals(task.getState())
+                || Set.of(ApplicationConstants.STATUS_REJECTED,
+                        ApplicationConstants.STATUS_CANCELLED).contains(task.getStatus())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
+                    task.getCode(), task.getStatus());
         }
-
-        Map<Long, WmsRequestLineRefDTO> requestDtoByLine = getJoinedReferenceLines(
-                context, header.getCode(), false).stream().collect(Collectors.toMap(
-                WmsRequestLineRefDTO::getId,
-                Function.identity()
-        ));
 
         List<WmsPickingExecution> executions;
         try (Stream<WmsPickingExecution> stream = pickingExecutionRepo
-                .streamAllByCompanyIdAndRequestLineIdInAndStateIn(
+                .streamAllByCompanyIdAndTaskIdInAndStateIn(
                         context.getCompanyId(),
-                        requestLineIds,
+                        Set.of(pickingTaskId),
                         Set.of(
                                 ApplicationConstants.WmsFulfillmentState.PICKED.name(),
                                 ApplicationConstants.WmsFulfillmentState.PARTIALLY_ISSUED.name()
@@ -1326,25 +1380,34 @@ public class WmsRequestService {
             return List.of();
         }
 
+        Set<Long> requestHeaderIds = executions.stream()
+                .map(WmsPickingExecution::getRequestHeaderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (requestHeaderIds.size() != 1) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
+                    "OUTBOUND_PICKING_REQUIRES_SINGLE_REQ_GI");
+        }
+        WmsRequestHeader header = requireAvailableOutboundHeader(
+                context, requestHeaderIds.iterator().next());
+        Set<Long> requestLineIds = executions.stream()
+                .map(WmsPickingExecution::getRequestLineId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, WmsRequestLineRefDTO> requestDtoByLine = getJoinedReferenceLines(
+                context, header.getCode(), false).stream()
+                .filter(dto -> requestLineIds.contains(dto.getId()))
+                .collect(Collectors.toMap(
+                        WmsRequestLineRefDTO::getId,
+                        Function.identity()
+                ));
+
         Set<Long> executionIds = executions.stream()
                 .map(WmsPickingExecution::getId)
                 .collect(Collectors.toSet());
-        Map<Long, BigDecimal> issuedByExecution;
-        try (Stream<WmsPickingIssueLink> stream = pickingIssueLinkRepo
-                .streamAllByCompanyIdAndPickingExecutionIdIn(
-                        context.getCompanyId(), executionIds)) {
-            issuedByExecution = stream
-                    .filter(link -> Objects.equals(
-                            ApplicationConstants.STATUS_ACTIVE, link.getStatus()))
-                    .collect(Collectors.groupingBy(
-                            WmsPickingIssueLink::getPickingExecutionId,
-                            Collectors.reducing(
-                                    BigDecimal.ZERO,
-                                    link -> safeQuantity(link.getQuantity()),
-                                    BigDecimal::add
-                            )
-                    ));
-        }
+        Map<Long, BigDecimal> issuedByExecution = loadIssuedByPickingExecution(
+                context, executionIds);
 
         Set<Long> taskLineIds = executions.stream()
                 .map(WmsPickingExecution::getTaskLineId)
