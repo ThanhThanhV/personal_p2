@@ -2,6 +2,8 @@
 
 Tài liệu này mô tả trạng thái đã được rà soát ngày 28/07/2026 cho tồn kho logic, tồn vật lý theo vị trí và lịch sử biến động.
 
+> Kiến trúc đích mới hơn về việc tách hoàn toàn tồn cấp kho và tồn vị trí được chốt tại [WMS_INVENTORY_SEPARATION_BACKLOG_2026-07-29.md](WMS_INVENTORY_SEPARATION_BACKLOG_2026-07-29.md). Nội dung bên dưới là snapshot hiện trạng cũ; không dùng quy tắc `item_warehouse` theo vị trí làm thiết kế đích.
+
 ## 1. Nguyên tắc dữ liệu
 
 - `item_warehouse` là tồn chính thức theo kho hoặc vị trí:

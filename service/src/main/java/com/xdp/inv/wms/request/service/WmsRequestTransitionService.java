@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Stream;
 
 @Service
@@ -29,16 +30,29 @@ public class WmsRequestTransitionService {
     private final WmsRequestLineRepo requestLineRepo;
     private final RedisLockService redisLockService;
     private final TransactionTemplate transactionTemplate;
+    private final WmsAutomaticPickingService automaticPickingService;
 
     public WmsRequestHeader approve(RequestContext context, Long id) {
         String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(context.getCompanyId(), id);
-        return redisLockService.execute(lockKey,
+        WmsRequestHeader approved = redisLockService.execute(lockKey,
                 () -> transactionTemplate.execute(status -> approveLocked(context, id)));
+        // Run outside the approval transaction and request lock: Picking generation acquires its
+        // own request/inventory locks. Propagate failures so callers never receive a false success.
+        automaticPickingService.ensureAfterApproval(context, approved);
+        return approved;
     }
 
     private WmsRequestHeader approveLocked(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_request_validate_not_found_data, id));
+
+        // Retrying approve is a supported recovery path when the request commit succeeded but
+        // automatic Picking creation failed afterwards.
+        if (Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
+                && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
+                .equals(header.getState())) {
+            return header;
+        }
 
         WmsRequestWorkflowHandler handler = getHandler(header);
         handler.onApprove(context, header);

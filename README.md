@@ -3,6 +3,7 @@
 ## Tài liệu nghiệp vụ WMS
 
 - [Luồng tồn kho WMS, picking và outbound](docs/WMS_INVENTORY_FLOW_2026-07-28.md)
+- [Decision log tách tồn kho gốc và tồn vị trí WMS](docs/WMS_INVENTORY_SEPARATION_BACKLOG_2026-07-29.md)
 - [Tổng hợp tiến độ WMS ngày 23/07/2026](docs/WMS_PROGRESS_2026-07-23.md)
 
 ## Getting started
