@@ -136,6 +136,26 @@ class PutAwayTaskProcessSaveHandlerTest {
     }
 
     @Test
+    void allowsInboundPutAwayWithoutSourceLocation() {
+        WmsTask task = putAwayTask();
+        WmsTaskLine line = taskLine(11L, 101L, 1L);
+        line.setFromLocationId(null);
+        line.setToLocationId(50L);
+        WmsTaskExecutionDTO execution = WmsTaskExecutionDTO.builder()
+                .taskLineId(line.getId())
+                .actualQuantity(line.getQuantity())
+                .build();
+
+        assertDoesNotThrow(() -> handler.validateLineCustom(
+                context,
+                task,
+                line,
+                execution,
+                java.util.Map.of()
+        ));
+    }
+
+    @Test
     void preProcessValidatesOnlyLinesParticipatingInPartialExecution() {
         WmsTask task = WmsTask.builder()
                 .id(10L)

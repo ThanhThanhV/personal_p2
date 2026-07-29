@@ -362,6 +362,44 @@ class ItemLocationCalculationProcessorPickingTest {
         verify(historyRepo, never()).saveAll(anyList());
     }
 
+    @Test
+    void inboundPutAwayWithoutSourceAddsStockToTargetLocation() {
+        RequestContext context = RequestContext.of(1L, "put-away-user");
+        Warehouse warehouse = Warehouse.builder()
+                .id(3L).companyId(1L).siteId(2L).build();
+        Site site = Site.builder()
+                .id(2L).companyId(1L).isLocation(true).build();
+        WarehouseLocation target = WarehouseLocation.builder()
+                .id(4L).companyId(1L).warehouseId(3L).isLeaf(true).build();
+        ItemLocation existingStock = stock(10L, 4L, "100", "0");
+        WmsTask task = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .code("TSK-PUT-GR-001")
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .build();
+        WmsTaskLine line = inPlacePutAwayLine(30L, "20", 101L);
+        line.setFromLocationId(null);
+
+        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(3L)))
+                .thenReturn(Stream.of(warehouse));
+        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(2L)))
+                .thenReturn(Stream.of(site));
+        when(locationRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(4L)))
+                .thenReturn(Stream.of(target));
+        when(itemLocationRepo
+                .streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndLocationIdInAndItemIdIn(
+                        1L, Set.of(2L), Set.of(3L), Set.of(4L), Set.of(6L)))
+                .thenReturn(Stream.of(existingStock));
+
+        processor.processTaskLocationStock(context, task, List.of(line));
+
+        assertEquals(new BigDecimal("120"), existingStock.getOnHand());
+        assertEquals(new BigDecimal("120"), existingStock.getAvailable());
+        verify(itemLocationRepo).saveAll(List.of(existingStock));
+        verify(historyRepo).saveAll(anyList());
+    }
+
     private ItemLocation stock(
             Long id,
             Long locationId,
