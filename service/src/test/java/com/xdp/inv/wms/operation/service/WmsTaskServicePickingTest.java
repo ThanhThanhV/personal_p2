@@ -37,6 +37,7 @@ import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
+import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
@@ -118,6 +119,7 @@ class WmsTaskServicePickingTest {
     @Mock private TransferLocationMovementService transferLocationMovementService;
     @Mock private WmsPickingFulfillmentService pickingFulfillmentService;
     @Mock private WmsPutAwayLotService putAwayLotService;
+    @Mock private WmsTaskExecutionService taskExecutionService;
 
     private WmsTaskService service;
     private WmsTransferLifecycleService transferLifecycleService;
@@ -238,6 +240,7 @@ class WmsTaskServicePickingTest {
                 transferLifecycleService,
                 requestPickingPlanningService,
                 taskQueryService,
+                taskExecutionService,
                 transferReferenceValidator
         );
         context = RequestContext.of(1L, "tester");
