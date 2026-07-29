@@ -287,6 +287,7 @@ public class ItemLocationCalculationProcessor {
                                 .locationId(targetLocId)
                                 .itemId(itemId)
                                 .lotId(lotId)
+                                .locationLotCode(dtl.getLocationLotCode())
                                 .locationType(targetLoc.getType())
                                 .unit(dtl.getUnit())
                                 .onHand(BigDecimal.ZERO)
@@ -294,6 +295,9 @@ public class ItemLocationCalculationProcessor {
                                 .available(BigDecimal.ZERO)
                                 .isNew(true)
                                 .build());
+                if (targetStock.getLocationLotCode() == null) {
+                    targetStock.setLocationLotCode(dtl.getLocationLotCode());
+                }
                 applyQuantity(targetStock, qty);
                 touchedStockKeys.add(targetKey);
                 historiesToSave.add(ItemLocationHistory.builder()
