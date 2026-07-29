@@ -95,6 +95,9 @@ Backlog test khi triển khai Put-away Strategy:
 | OUT-01B | DELETE REQ-GI NEW | Header/lines bị xóa |
 | OUT-01C | DELETE REQ-GI sau gửi duyệt | Bị từ chối, allocation không bị xóa nhầm |
 | OUT-02 | Gửi duyệt khi available=100 | allocatedGi +50; available còn 50; on-hand=100 |
+| OUT-02A | Tồn chính thức cấp kho, REQ-GI để location trống | Giữ đúng bucket `item_warehouse.location_id=null` |
+| OUT-02B | Tồn chính thức cấp kho nhưng REQ-GI truyền vị trí cất A | Từ chối; không fallback từ A về bucket cấp kho |
+| OUT-02C | Tồn chính thức tại Z, hàng vật lý cất A/B/C | REQ-GI giữ Z; Picking lấy A/B/C; GI vẫn trừ Z |
 | OUT-03 | Approve/callback sau khi đã giữ | Không giữ thêm lần hai |
 | OUT-03A | Approve REQ-GI với `pickingCreationMode=AUTO_CREATE` | Sau commit tự sinh Picking từ request/allocation; không cần GI tồn tại |
 | OUT-03B | Approve REQ-GI với `pickingCreationMode=MANUAL_CREATE` | Không tự sinh; người dùng gọi endpoint generate theo request |

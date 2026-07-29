@@ -41,6 +41,7 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
                    warehouse.code AS warehouseCode,
                    line.locationId AS locationId,
                    location.code AS locationCode,
+                   location.name AS locationName,
                    line.lotId AS lotId,
                    lot.code AS lotCode,
                    line.toSiteId AS toSiteId,
@@ -48,7 +49,8 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
                    line.toWarehouseId AS toWarehouseId,
                    targetWarehouse.code AS toWarehouseCode,
                    line.toLocationId AS toLocationId,
-                   targetLocation.code AS toLocationCode
+                   targetLocation.code AS toLocationCode,
+                   targetLocation.name AS toLocationName
             FROM WmsRequestLine line
             LEFT JOIN Item item
                    ON item.id = line.itemId

@@ -44,6 +44,8 @@ public interface WmsRequestLineRefProjection {
 
     String getLocationCode();
 
+    String getLocationName();
+
     Long getLotId();
 
     String getLotCode();
@@ -59,4 +61,6 @@ public interface WmsRequestLineRefProjection {
     Long getToLocationId();
 
     String getToLocationCode();
+
+    String getToLocationName();
 }
