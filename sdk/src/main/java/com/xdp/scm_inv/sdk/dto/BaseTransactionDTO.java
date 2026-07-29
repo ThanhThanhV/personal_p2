@@ -101,6 +101,9 @@ public class BaseTransactionDTO extends XDPBaseDTO {
     @Schema(description = "ID đối tượng tham chiếu")
     Long refId;
 
+    @Schema(description = "ID execution Picking được chọn khi GI tham chiếu kết quả lấy hàng")
+    Long pickingExecutionId;
+
     @Schema(description = "Loại đối tượng tham chiếu (SOURCE/TARGET...)")
     String refType;
 

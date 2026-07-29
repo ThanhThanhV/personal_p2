@@ -3,6 +3,10 @@ package com.xdp.inv.wms.request.controller;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.inv.wms.request.dto.*;
 import com.xdp.inv.wms.request.service.*;
+import com.xdp.inv.wms.request.service.outbound.WmsOutboundAmendmentService;
+import com.xdp.inv.wms.request.service.outbound.WmsOutboundLifecycleService;
+import com.xdp.inv.wms.request.service.outbound.WmsOutboundVarianceService;
+import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
@@ -27,7 +31,7 @@ import java.util.List;
 public class WmsRequestController {
 
     private final WmsRequestService wmsRequestService;
-    private final WmsRequestTransitionService wmsRequestTransitionService;
+    private final WmsRequestWorkflowService wmsRequestTransitionService;
     private final WmsOutboundAmendmentService outboundAmendmentService;
     private final WmsOutboundLifecycleService outboundLifecycleService;
     private final WmsOutboundVarianceService outboundVarianceService;

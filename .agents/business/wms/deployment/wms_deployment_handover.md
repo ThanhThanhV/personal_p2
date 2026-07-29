@@ -24,6 +24,7 @@ Chưa thuộc gói này:
 - Không cấu hình fallback làm mất khóa nghiệp vụ.
 - Không có repository dùng `PESSIMISTIC_WRITE`.
 - Build và toàn bộ test pass.
+- Kiểm tra controller chỉ đi qua facade; nghiệp vụ mới không được nhét lại vào `WmsRequestService`/`WmsTaskService`. Xem [kiến trúc service](../overview/wms_service_architecture.md).
 - Swagger deploy đúng version với service.
 - Quyền approve/reject/amendment/variance được gán đúng vai trò.
 - Các producer PO/SO/POS đã thống nhất `wmsExecutionMode`: không truyền là DIRECT;
@@ -102,6 +103,7 @@ Theo dõi:
 - lỗi Redis lock và thời gian giữ lock;
 - conflict do nguồn hết remaining;
 - execution retry/trùng key;
+- execution-code trống với item không serial/HU là hợp lệ; issue-link chỉ được có sau khi GI claim;
 - chênh lệch requested/reserved/claimed/picked/issued;
 - task tồn `IN_PROGRESS` quá lâu;
 - fulfillment không thể chuyển `ISSUED`;

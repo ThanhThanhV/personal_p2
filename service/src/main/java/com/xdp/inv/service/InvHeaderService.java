@@ -14,6 +14,7 @@ import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
+import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.model.*;
@@ -26,8 +27,8 @@ import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
-import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
-import com.xdp.inv.wms.request.service.WmsTransferRequestExecutionService;
+import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
+import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -1984,23 +1985,33 @@ public class InvHeaderService {
                         );
                     }
                 }
-                if (TransactionType.GI.getValue().equals(transaction)) {
-                    if (getWmsGiExecutionPolicyService().requiresLocalPicking(
-                            context,
-                            headerDTO
-                    )) {
-                        getWmsTaskService().validatePickingCompletedForGi(context, code);
-                    }
+                boolean requestPickingGoodsIssue = TransactionType.GI.getValue().equals(transaction)
+                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                        .equals(headerDTO.getRequestSourceType())
+                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO);
+                if (requestPickingGoodsIssue) {
+                    // GI này tham chiếu lượng đã Picking từ REQ-GI. Việc đủ hàng phải được
+                    // xác nhận bằng issue-link/execution, không tìm lại tồn tự do của GI cũ.
+                    getWmsTaskService().validatePickingCompletedForGi(context, code);
+                } else if (TransactionType.GI.getValue().equals(transaction)
+                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)) {
+                    getWmsTaskService().validatePickingCompletedForGi(context, code);
                 }
 
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-                getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
-                if (TransactionType.GI.getValue().equals(transaction)
-                        && getWmsGiExecutionPolicyService().requiresLocalPicking(
-                        context,
-                        headerDTO
-                )) {
+                String calculationType = requestPickingGoodsIssue
+                        ? PickingGICalculationHandler.TYPE
+                        : transaction;
+                getCalculationHandlerFactory().calculate(
+                        context, calculationType, prevStatus, headerDTO, true);
+
+                if (requestPickingGoodsIssue) {
+                    // Chỉ nhánh GI từ REQ-GI/Picking dispatch tồn vật lý đã được issue-link claim.
+                    getWmsTaskService().dispatchPickingForGi(context, id, code);
+                } else if (TransactionType.GI.getValue().equals(transaction)
+                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)) {
+                    // GI trực tiếp có Picking riêng vẫn giữ nguyên lifecycle cũ.
                     getWmsTaskService().dispatchPickingForGi(context, id, code);
                 }
 
