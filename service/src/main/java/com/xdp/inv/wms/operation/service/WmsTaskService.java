@@ -118,7 +118,10 @@ public class WmsTaskService {
         }
 
         if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(headerDTO.getTaskType())) {
-            return createManualPickingTask(context, headerDTO, detailDTOs);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
+                    "PICKING_REQUIRES_REQ_GI_REQUEST_ENDPOINT"
+            );
         }
         if (ApplicationConstants.WmsTaskType.TRANSFER.getCode()
                 .equals(headerDTO.getTaskType())) {
@@ -199,6 +202,13 @@ public class WmsTaskService {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_invalid_state, task.getState());
         }
 
+        if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
+                    "PICKING_REQUIRES_REQ_GI_REQUEST_ENDPOINT"
+            );
+        }
+
         Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 
         Instant now = Instant.now();
@@ -218,36 +228,6 @@ public class WmsTaskService {
         task.setUpdateBy(updater);
         task.setModifiedDate(now);
         WmsTask savedTask = taskRepo.save(task);
-
-        if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())
-                && !CollectionUtils.isEmpty(detailDTOs)) {
-            List<WmsTaskLine> existingDetails = taskLineRepo.findByCompanyIdAndTaskId(
-                    context.getCompanyId(),
-                    savedTask.getId()
-            );
-            if (existingDetails.stream().anyMatch(line ->
-                    ApplicationConstants.WmsRefType.REQ_GI.getCode()
-                            .equals(line.getRefType()))) {
-                throw new BusinessException(
-                        ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
-                        "REQ_GI_PICKING_REQUIRES_REQUEST_ENDPOINT"
-                );
-            }
-            PickingSourceReferences sources = validatePickingSourceReferences(
-                    context, task.getTaskType(), detailDTOs, task.getId());
-            if (!existingDetails.isEmpty()) {
-                taskLineRepo.deleteAll(existingDetails);
-            }
-            List<WmsTaskLine> rebuilt = buildPickingPlan(
-                    context,
-                    savedTask.getId(),
-                    loadSelectedPickingTransactions(context, detailDTOs, sources),
-                    loadPickingHeaderCodes(sources)
-            );
-            taskLineRepo.saveAll(rebuilt);
-            headerDTO.setId(savedTask.getId());
-            return new WmsTaskResponse().buildInfoResponse(headerDTO, infoMessages);
-        }
 
         if (!CollectionUtils.isEmpty(deleteIds)) {
             List<WmsTaskLine> existingDetails = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), savedTask.getId());
@@ -926,78 +906,6 @@ public class WmsTaskService {
 
         List<WmsTaskLine> savedDetails = taskLineRepo.saveAll(details);
         return mapToDTO(context, savedTask, savedDetails);
-    }
-
-    private WmsTaskResponse createManualPickingTask(
-            RequestContext context,
-            WmsTaskDTO headerDTO,
-            List<WmsTaskLineDTO> requestedLines
-    ) {
-        PickingSourceReferences sources = validatePickingSourceReferences(
-                context,
-                ApplicationConstants.WmsTaskType.PICKING.getCode(),
-                requestedLines,
-                null
-        );
-        WmsTask savedTask = taskRepo.save(WmsTask.of(context, headerDTO));
-        List<WmsTaskLine> details = buildPickingPlan(
-                context,
-                savedTask.getId(),
-                loadSelectedPickingTransactions(context, requestedLines, sources),
-                loadPickingHeaderCodes(sources)
-        );
-        taskLineRepo.saveAll(details);
-        headerDTO.setId(savedTask.getId());
-        return new WmsTaskResponse().buildInfoResponse(headerDTO, new HashMap<>());
-    }
-
-    private List<InvTransactionDTO> loadSelectedPickingTransactions(
-            RequestContext context,
-            List<WmsTaskLineDTO> requestedLines,
-            PickingSourceReferences sources
-    ) {
-        Map<Long, BigDecimal> requestedByTransaction = requestedLines.stream()
-                .collect(Collectors.groupingBy(
-                        WmsTaskLineDTO::getRefId,
-                        Collectors.reducing(
-                                BigDecimal.ZERO,
-                                line -> ObjectUtils.defaultIfNull(line.getQuantity(), BigDecimal.ZERO),
-                                BigDecimal::add
-                        )
-                ));
-        Set<Long> headerIds = sources.transactions().values().stream()
-                .map(InvTransaction::getInvHeaderId)
-                .collect(Collectors.toSet());
-        Map<Long, InvTransactionDTO> dtoById = new LinkedHashMap<>();
-        for (Long headerId : headerIds) {
-            try (Stream<InvTransactionDTO> stream = invTransactionRepo.getInvTransactionDTOsBy(
-                    context.getCompanyId(), headerId, true)) {
-                stream.filter(dto -> requestedByTransaction.containsKey(dto.getId()))
-                        .forEach(dto -> dtoById.put(dto.getId(), dto));
-            }
-        }
-        if (dtoById.size() != requestedByTransaction.size()) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.wms_task_validate_not_exists_source_lines,
-                    ApplicationConstants.WmsRefType.GI.getCode(), requestedByTransaction.keySet());
-        }
-        dtoById.forEach((transactionId, dto) ->
-                dto.setQuantity(requestedByTransaction.get(transactionId)));
-        return new ArrayList<>(dtoById.values());
-    }
-
-    private Map<Long, String> loadPickingHeaderCodes(PickingSourceReferences sources) {
-        return sources.transactions().values().stream()
-                .collect(Collectors.toMap(
-                        InvTransaction::getId,
-                        transaction -> Optional.ofNullable(sources.headers().get(transaction.getInvHeaderId()))
-                                .map(InvHeader::getCode)
-                                .orElseThrow(() -> new BusinessException(
-                                        ApplicationConstants.ValidationCode.wms_task_validate_not_found_source,
-                                        ApplicationConstants.WmsRefType.GI.getCode(),
-                                        transaction.getInvHeaderId())),
-                        (first, ignored) -> first
-                ));
     }
 
     /**
@@ -3483,7 +3391,11 @@ public class WmsTaskService {
         }
     }
 
-    private PickingSourceReferences validatePickingSourceReferences(
+    /**
+     * Kiểm tra nhánh tương thích cũ: tạo Picking trực tiếp từ giao dịch GI.
+     * Picking từ REQ-GI phải đi qua generate-picking/request để không lẫn namespace ID.
+     */
+    private PickingSourceReferences validateLegacyPersistedGiPickingSources(
             RequestContext context,
             String taskType,
             List<WmsTaskLineDTO> lines,
@@ -3493,18 +3405,22 @@ public class WmsTaskService {
             return PickingSourceReferences.empty();
         }
 
+        boolean missingSourceType = lines.stream()
+                .anyMatch(line -> line.getRefType() == null
+                        || line.getRefType().isBlank());
+
         Set<String> sourceTypes = lines.stream()
                 .map(WmsTaskLineDTO::getRefType)
                 .filter(type -> type != null && !type.isBlank())
                 .map(type -> type.toUpperCase(Locale.ROOT))
                 .collect(Collectors.toSet());
-        if (sourceTypes.size() > 1
-                || (!sourceTypes.isEmpty()
-                && !sourceTypes.contains(ApplicationConstants.WmsRefType.GI.getCode()))) {
+        if (missingSourceType
+                || sourceTypes.size() != 1
+                || !sourceTypes.contains(ApplicationConstants.WmsRefType.GI.getCode())) {
             // REQ-GI sử dụng wms_request_line.id, không được tra nhầm sang inv_transaction.id.
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
-                    "REQ_GI_PICKING_REQUIRES_REQUEST_ENDPOINT"
+                    "DIRECT_GI_PICKING_REQUIRES_EXPLICIT_GI_REFERENCE"
             );
         }
 
@@ -3677,7 +3593,7 @@ public class WmsTaskService {
                         return dto;
                     })
                     .toList();
-            validatePickingSourceReferences(
+            validateLegacyPersistedGiPickingSources(
                     context,
                     task.getTaskType(),
                     sourceLines,

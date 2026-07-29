@@ -525,46 +525,32 @@ class WmsTaskServicePickingTest {
     }
 
     @Test
-    void createsOneManualPickingFromTransactionsOfMultipleReleasedGis() {
-        InvHeader giOne = releasedGoodsIssue(10L, "GI-001");
-        InvHeader giTwo = releasedGoodsIssue(11L, "GI-002");
-        InvTransaction txOne = pickingTransactionEntity(101L, 10L, new BigDecimal("3"));
-        InvTransaction txTwo = pickingTransactionEntity(102L, 11L, new BigDecimal("2"));
-        InvTransactionDTO dtoOne = pickingTransaction(101L, new BigDecimal("3"), null);
-        InvTransactionDTO dtoTwo = pickingTransaction(102L, new BigDecimal("2"), null);
-
-        when(invTransactionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(101L, 102L)))
-                .thenReturn(Stream.of(txOne, txTwo));
-        when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L, 11L)))
-                .thenReturn(Stream.of(giOne, giTwo));
-        when(taskLineRepo.findByCompanyIdAndRefIdIn(1L, Set.of(101L, 102L)))
-                .thenReturn(List.of());
-        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 10L, true))
-                .thenReturn(Stream.of(dtoOne));
-        when(invTransactionRepo.getInvTransactionDTOsBy(1L, 11L, true))
-                .thenReturn(Stream.of(dtoTwo));
-        mockPhysicalStock(200L, new BigDecimal("5"));
-        when(taskRepo.save(any(WmsTask.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(taskLineRepo.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
-
+    void rejectsManualPickingFromDirectGiTransactions() {
         WmsTaskRequest request = WmsTaskRequest.builder()
                 .header(WmsTaskDTO.builder()
                         .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
                         .build())
                 .lines(List.of(
-                        WmsTaskLineDTO.builder().refId(101L).quantity(new BigDecimal("3")).build(),
-                        WmsTaskLineDTO.builder().refId(102L).quantity(new BigDecimal("2")).build()
+                        WmsTaskLineDTO.builder()
+                                .refType(ApplicationConstants.WmsRefType.GI.getCode())
+                                .refId(101L)
+                                .quantity(new BigDecimal("3"))
+                                .build(),
+                        WmsTaskLineDTO.builder()
+                                .refType(ApplicationConstants.WmsRefType.GI.getCode())
+                                .refId(102L)
+                                .quantity(new BigDecimal("2"))
+                                .build()
                 ))
                 .build();
 
-        service.createTask(context, request);
+        assertThrows(
+                BusinessException.class,
+                () -> service.createTask(context, request)
+        );
 
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<WmsTaskLine>> linesCaptor = ArgumentCaptor.forClass(List.class);
-        verify(taskLineRepo).saveAll(linesCaptor.capture());
-        assertEquals(Set.of("GI-001", "GI-002"), linesCaptor.getValue().stream()
-                .map(WmsTaskLine::getRefHeaderCode)
-                .collect(java.util.stream.Collectors.toSet()));
+        verify(invTransactionRepo, never())
+                .streamAllByCompanyIdAndIdIn(any(), any());
     }
 
     @Test
@@ -734,26 +720,12 @@ class WmsTaskServicePickingTest {
 
     @Test
     void rejectsGenericTaskCreateForPickingFromWmsRequest() {
-        InvHeader requestGi = goodsIssue(
-                ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode(),
-                ApplicationConstants.STATUS_APPROVED
-        );
-        InvTransaction transaction = pickingTransactionEntity(
-                101L,
-                10L,
-                new BigDecimal("5")
-        );
-
-        when(invTransactionRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(101L)))
-                .thenReturn(Stream.of(transaction));
-        when(invHeaderRepo.findByCompanyIdAndIdIn(1L, Set.of(10L)))
-                .thenReturn(Stream.of(requestGi));
-
         WmsTaskRequest request = WmsTaskRequest.builder()
                 .header(WmsTaskDTO.builder()
                         .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
                         .build())
                 .lines(List.of(WmsTaskLineDTO.builder()
+                        .refType(ApplicationConstants.WmsRefType.GI.getCode())
                         .refId(101L)
                         .quantity(new BigDecimal("5"))
                         .build()))
@@ -773,6 +745,27 @@ class WmsTaskServicePickingTest {
                         .build())
                 .lines(List.of(WmsTaskLineDTO.builder()
                         .refType(ApplicationConstants.WmsRefType.REQ_GI.getCode())
+                        .refId(101L)
+                        .quantity(new BigDecimal("5"))
+                        .build()))
+                .build();
+
+        assertThrows(
+                BusinessException.class,
+                () -> service.createTask(context, request)
+        );
+
+        verify(invTransactionRepo, never())
+                .streamAllByCompanyIdAndIdIn(any(), any());
+    }
+
+    @Test
+    void rejectsMissingReferenceTypeBeforeInferringReferenceIdNamespace() {
+        WmsTaskRequest request = WmsTaskRequest.builder()
+                .header(WmsTaskDTO.builder()
+                        .taskType(ApplicationConstants.WmsTaskType.PICKING.getCode())
+                        .build())
+                .lines(List.of(WmsTaskLineDTO.builder()
                         .refId(101L)
                         .quantity(new BigDecimal("5"))
                         .build()))

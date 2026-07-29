@@ -119,7 +119,10 @@ public class WmsTaskLineDTO extends XDPBaseDTO {
     @Schema(description = "Đơn vị tính", example = "KG")
     String unit;
 
-    @Schema(description = "Loại nguồn tham chiếu", example = "GI")
+    @Schema(
+            description = "Loại nguồn tham chiếu. Picking do endpoint generate-picking/request tự gán REQ-GI",
+            example = "REQ-GI"
+    )
     String refType;
 
     @Schema(description = "Mã header nguồn GR/GI", example = "GI-2026-0001")
