@@ -170,6 +170,7 @@ public class WmsSerialService {
         transactionSerial.setWarehouseId(inventory.getWarehouseId());
         transactionSerial.setLocationId(inventory.getLocationId());
         transactionSerial.setSerialId(inventory.getSerialId());
+        transactionSerial.setLotId(inventory.getLotId());
         transactionSerial.setQuantity(BigDecimal.ONE);
         return transactionSerial;
     }
@@ -183,6 +184,7 @@ public class WmsSerialService {
         transactionSerial.setSiteId(transaction.getSiteId());
         transactionSerial.setWarehouseId(transaction.getWarehouseId());
         transactionSerial.setLocationId(transaction.getLocationId());
+        transactionSerial.setLotId(transaction.getLotId());
         transactionSerial.setCompanyId(serial.getCompanyId());
         return transactionSerial;
     }
