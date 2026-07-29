@@ -140,14 +140,36 @@ public class WmsTaskExecutionService {
                                  WmsTaskExecutionDTO execution,
                                  Map<String, WarehouseLocation> locations,
                                  Map<String, LotMaster> lots) {
-        WarehouseLocation source = execution.getActualLocationCode() != null
-                ? locations.get(execution.getActualLocationCode())
-                : null;
-        if (source != null) {
-            if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())) {
-                line.setToLocationId(source.getId());
-            } else {
-                line.setFromLocationId(source.getId());
+        boolean putAway = ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()
+                .equals(task.getTaskType());
+        if (putAway) {
+            // A planned Web execution may omit the code because the target is already persisted.
+            // Mobile uses toLocationCode; actualLocationCode remains a legacy-compatible fallback.
+            String targetCode = execution.getToLocationCode() != null
+                    ? execution.getToLocationCode()
+                    : execution.getActualLocationCode();
+            if (targetCode != null) {
+                WarehouseLocation target = locations.get(targetCode);
+                if (target == null) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode
+                            .warehouse_location_validate_not_found);
+                }
+                line.setToLocationId(target.getId());
+            }
+        } else {
+            if (execution.getActualLocationCode() != null) {
+                WarehouseLocation source = locations.get(execution.getActualLocationCode());
+                if (source != null) {
+                    line.setFromLocationId(source.getId());
+                }
+            }
+            if (execution.getToLocationCode() != null) {
+                WarehouseLocation target = locations.get(execution.getToLocationCode());
+                if (target == null) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode
+                            .warehouse_location_validate_not_found);
+                }
+                line.setToLocationId(target.getId());
             }
         }
         if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())
@@ -158,14 +180,6 @@ public class WmsTaskExecutionService {
                         ApplicationConstants.ValidationCode.lot_master_validate_not_found);
             }
             line.setLotId(lot.getId());
-        }
-        if (execution.getToLocationCode() != null) {
-            WarehouseLocation target = locations.get(execution.getToLocationCode());
-            if (target == null) {
-                throw new BusinessException(ApplicationConstants.ValidationCode
-                        .warehouse_location_validate_not_found);
-            }
-            line.setToLocationId(target.getId());
         }
     }
 
