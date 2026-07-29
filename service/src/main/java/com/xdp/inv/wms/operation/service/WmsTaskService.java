@@ -221,10 +221,20 @@ public class WmsTaskService {
 
         if (ApplicationConstants.WmsTaskType.PICKING.getCode().equals(task.getTaskType())
                 && !CollectionUtils.isEmpty(detailDTOs)) {
+            List<WmsTaskLine> existingDetails = taskLineRepo.findByCompanyIdAndTaskId(
+                    context.getCompanyId(),
+                    savedTask.getId()
+            );
+            if (existingDetails.stream().anyMatch(line ->
+                    ApplicationConstants.WmsRefType.REQ_GI.getCode()
+                            .equals(line.getRefType()))) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
+                        "REQ_GI_PICKING_REQUIRES_REQUEST_ENDPOINT"
+                );
+            }
             PickingSourceReferences sources = validatePickingSourceReferences(
                     context, task.getTaskType(), detailDTOs, task.getId());
-            List<WmsTaskLine> existingDetails = taskLineRepo.findByCompanyIdAndTaskId(
-                    context.getCompanyId(), savedTask.getId());
             if (!existingDetails.isEmpty()) {
                 taskLineRepo.deleteAll(existingDetails);
             }
@@ -360,6 +370,7 @@ public class WmsTaskService {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
         List<WmsTaskLine> details = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), task.getId());
+        validatePersistedPickingSources(context, task, details);
         // Gửi workflow không được ghi nhận execution hay di chuyển tồn vật lý.
         // Tác nghiệp chỉ bắt đầu sau callback APPROVED của workflow lib.
         WmsTask startedTask = wmsTaskTransitionService.startTask(context, id);
@@ -454,6 +465,17 @@ public class WmsTaskService {
      * gọi API execute; không tự thực hiện một phần kế hoạch.</p>
      */
     private WmsTask approveAndAutoExecutePutAway(RequestContext context, Long id) {
+        WmsTask currentTask = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_not_found_id,
+                        id
+                ));
+        List<WmsTaskLine> currentLines = taskLineRepo.findByCompanyIdAndTaskId(
+                context.getCompanyId(),
+                id
+        );
+        validatePersistedPickingSources(context, currentTask, currentLines);
+
         WmsTask approvedTask = wmsTaskTransitionService.approve(context, id);
         if (!ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()
                 .equals(approvedTask.getTaskType())) {
@@ -579,6 +601,16 @@ public class WmsTaskService {
                 .filter(line -> line.getRefId() != null && line.getRefType() != null)
                 .map(line -> RedisLockService.LockKeyBuilder.wmsSourceLine(
                         context.getCompanyId(), line.getRefType(), line.getRefId()))
+                .forEach(lockKeys::add);
+        lines.stream()
+                .filter(line -> ApplicationConstants.WmsRefType.REQ_GI.getCode()
+                        .equalsIgnoreCase(line.getRefType()))
+                .map(WmsTaskLine::getRequestHeaderId)
+                .filter(Objects::nonNull)
+                .map(requestHeaderId -> RedisLockService.LockKeyBuilder.wmsRequest(
+                        context.getCompanyId(),
+                        requestHeaderId
+                ))
                 .forEach(lockKeys::add);
         return new ArrayList<>(lockKeys);
     }
@@ -3461,6 +3493,21 @@ public class WmsTaskService {
             return PickingSourceReferences.empty();
         }
 
+        Set<String> sourceTypes = lines.stream()
+                .map(WmsTaskLineDTO::getRefType)
+                .filter(type -> type != null && !type.isBlank())
+                .map(type -> type.toUpperCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        if (sourceTypes.size() > 1
+                || (!sourceTypes.isEmpty()
+                && !sourceTypes.contains(ApplicationConstants.WmsRefType.GI.getCode()))) {
+            // REQ-GI sử dụng wms_request_line.id, không được tra nhầm sang inv_transaction.id.
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
+                    "REQ_GI_PICKING_REQUIRES_REQUEST_ENDPOINT"
+            );
+        }
+
         Set<Long> transactionIds = lines.stream()
                 .map(WmsTaskLineDTO::getRefId)
                 .filter(Objects::nonNull)
@@ -3538,6 +3585,8 @@ public class WmsTaskService {
             taskById = stream.collect(Collectors.toMap(WmsTask::getId, Function.identity()));
         }
         Map<Long, BigDecimal> allocatedByTransaction = allocatedLines.stream()
+                .filter(line -> ApplicationConstants.WmsRefType.GI.getCode()
+                        .equals(line.getRefType()))
                 .filter(line -> !Objects.equals(line.getTaskId(), excludeTaskId))
                 .filter(line -> !ApplicationConstants.WmsTaskState.CANCELLED.getCode()
                         .equals(line.getState()))
@@ -3583,6 +3632,202 @@ public class WmsTaskService {
             line.setRefLineId(transaction.getRefId());
         });
         return new PickingSourceReferences(transactionById, headerById);
+    }
+
+    /**
+     * Kiểm tra lại nguồn Picking ngay trước khi gửi duyệt và phê duyệt.
+     * GI dùng inv_transaction.id; REQ-GI dùng wms_request_line.id.
+     */
+    private void validatePersistedPickingSources(
+            RequestContext context,
+            WmsTask task,
+            List<WmsTaskLine> lines
+    ) {
+        if (task == null || !ApplicationConstants.WmsTaskType.PICKING.getCode()
+                .equals(task.getTaskType())) {
+            return;
+        }
+        if (CollectionUtils.isEmpty(lines)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_validate_not_exists_source_lines,
+                    task.getCode()
+            );
+        }
+
+        Set<String> sourceTypes = lines.stream()
+                .map(WmsTaskLine::getRefType)
+                .filter(Objects::nonNull)
+                .map(type -> type.toUpperCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+        if (sourceTypes.size() != 1) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_ref_type,
+                    task.getId()
+            );
+        }
+
+        String sourceType = sourceTypes.iterator().next();
+        if (ApplicationConstants.WmsRefType.GI.getCode().equals(sourceType)) {
+            List<WmsTaskLineDTO> sourceLines = lines.stream()
+                    .map(line -> {
+                        WmsTaskLineDTO dto = new WmsTaskLineDTO();
+                        dto.setRefType(line.getRefType());
+                        dto.setRefId(line.getRefId());
+                        dto.setQuantity(line.getQuantity());
+                        return dto;
+                    })
+                    .toList();
+            validatePickingSourceReferences(
+                    context,
+                    task.getTaskType(),
+                    sourceLines,
+                    task.getId()
+            );
+            return;
+        }
+
+        if (ApplicationConstants.WmsRefType.REQ_GI.getCode().equals(sourceType)) {
+            validateRequestPickingSources(context, lines);
+            return;
+        }
+
+        throw new BusinessException(
+                ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
+                sourceType
+        );
+    }
+
+    private void validateRequestPickingSources(
+            RequestContext context,
+            List<WmsTaskLine> lines
+    ) {
+        if (lines.stream().anyMatch(line -> line.getRefId() == null)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_blank_ref_id
+            );
+        }
+
+        Set<Long> requestLineIds = lines.stream()
+                .map(WmsTaskLine::getRefId)
+                .collect(Collectors.toSet());
+        Map<Long, WmsRequestLine> requestLineById = requestLineRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), requestLineIds)
+                .stream()
+                .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
+
+        Set<Long> requestHeaderIds = lines.stream()
+                .map(WmsTaskLine::getRequestHeaderId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, WmsRequestHeader> requestHeaderById;
+        try (Stream<WmsRequestHeader> stream = requestHeaderIds.isEmpty()
+                ? Stream.empty()
+                : requestHeaderRepo.streamAllByCompanyIdAndIdIn(
+                        context.getCompanyId(),
+                        requestHeaderIds
+                )) {
+            requestHeaderById = stream.collect(Collectors.toMap(
+                    WmsRequestHeader::getId,
+                    Function.identity()
+            ));
+        }
+
+        Set<Long> allocationIds = lines.stream()
+                .map(WmsTaskLine::getRequestAllocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, ItemWarehouseAllocation> allocationById;
+        try (Stream<ItemWarehouseAllocation> stream = allocationIds.isEmpty()
+                ? Stream.empty()
+                : itemWarehouseAllocationRepo.findByCompanyIdAndIdIn(
+                        context.getCompanyId(),
+                        allocationIds
+                )) {
+            allocationById = stream.collect(Collectors.toMap(
+                    ItemWarehouseAllocation::getId,
+                    Function.identity()
+            ));
+        }
+
+        Set<Long> taskLineIds = lines.stream()
+                .map(WmsTaskLine::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, List<WmsRequestFulfillment>> fulfillmentsByTaskLineId;
+        try (Stream<WmsRequestFulfillment> stream = taskLineIds.isEmpty()
+                ? Stream.empty()
+                : requestFulfillmentRepo.streamAllByCompanyIdAndTaskLineIdIn(
+                        context.getCompanyId(),
+                        taskLineIds
+                )) {
+            fulfillmentsByTaskLineId = stream
+                    .filter(fulfillment -> Objects.equals(
+                            ApplicationConstants.STATUS_ACTIVE,
+                            fulfillment.getStatus()
+                    ))
+                    .filter(fulfillment -> ApplicationConstants.WmsTaskType.PICKING.getCode()
+                            .equals(fulfillment.getDocumentType()))
+                    .filter(fulfillment -> !Set.of(
+                            ApplicationConstants.WmsFulfillmentState.CANCELLED.name(),
+                            ApplicationConstants.WmsFulfillmentState.RELEASED.name()
+                    ).contains(fulfillment.getState()))
+                    .collect(Collectors.groupingBy(
+                            WmsRequestFulfillment::getTaskLineId
+                    ));
+        }
+
+        for (WmsTaskLine line : lines) {
+            WmsRequestLine requestLine = requestLineById.get(line.getRefId());
+            WmsRequestHeader header = requestHeaderById.get(line.getRequestHeaderId());
+            ItemWarehouseAllocation allocation = allocationById.get(
+                    line.getRequestAllocationId()
+            );
+            boolean validFulfillment = fulfillmentsByTaskLineId
+                    .getOrDefault(line.getId(), List.of())
+                    .stream()
+                    .anyMatch(fulfillment ->
+                            Objects.equals(fulfillment.getTaskId(), line.getTaskId())
+                                    && Objects.equals(
+                                            fulfillment.getRequestHeaderId(),
+                                            line.getRequestHeaderId()
+                                    )
+                                    && Objects.equals(
+                                            fulfillment.getRequestLineId(),
+                                            line.getRefId()
+                                    )
+                                    && Objects.equals(
+                                            fulfillment.getRequestAllocationId(),
+                                            line.getRequestAllocationId()
+                                    ));
+
+            boolean valid = requestLine != null
+                    && header != null
+                    && Objects.equals(requestLine.getHeaderId(), header.getId())
+                    && ApplicationConstants.WmsRequestType.REQ_GI.getCode()
+                    .equalsIgnoreCase(header.getType())
+                    && Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
+                    && ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
+                    .equals(header.getState())
+                    && allocation != null
+                    && Objects.equals(allocation.getTransactionId(), requestLine.getId())
+                    && Objects.equals(allocation.getHeaderId(), header.getId())
+                    && Objects.equals(allocation.getItemWarehouseId(), line.getInventoryStockId())
+                    && ApplicationConstants.AllocationType.REQ_GI.getValue()
+                    .equals(allocation.getType())
+                    && Objects.equals(allocation.getStatus(), ApplicationConstants.STATUS_ACTIVE)
+                    && !Set.of(
+                            ApplicationConstants.AllocationState.CANCELLED.name(),
+                            ApplicationConstants.AllocationState.RELEASED.name()
+                    ).contains(allocation.getState())
+                    && validFulfillment;
+            if (!valid) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
+                        line.getRefHeaderCode(),
+                        header != null ? header.getStatus() : null
+                );
+            }
+        }
     }
 
     private Map<Long, BigDecimal> loadAllocatedPickingQuantity(

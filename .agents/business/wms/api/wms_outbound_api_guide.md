@@ -242,13 +242,30 @@ POST /inv-header/list/search?page=0&size=20&sort=createDate,desc
 | Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW`; Picking nguồn REQ-GI không sửa tham chiếu bằng API legacy |
 | Xóa task nháp | `DELETE /wms/task/{id}` | Chỉ task `NEW/NEW` và chưa thực hiện |
 | Giao nhân viên | `PUT /wms/task/{id}/assign?operatorId=...` | Chỉ assign |
-| Bắt đầu | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `PENDING/IN_PROGRESS` |
+| Bắt đầu | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `status=PENDING`; `state` vẫn `NEW`, chưa được execute |
 | Execute | `POST /wms/task/{id}/execute` | Xác nhận quét/lấy |
 | Execute tương thích | `PUT /wms/task/{id}/execute` | Cùng handler với POST |
 | Duyệt workflow | `POST /wms/task/finish-request?status=1` | Body `WorkflowRequest`; task phải COMPLETED |
 | Từ chối workflow | `POST /wms/task/finish-request?status=3` | Body `WorkflowRequest`; task chưa COMPLETED |
 | Hủy yêu cầu duyệt | `PUT /wms/task/cancel-request?status=4` | Body `WorkflowRequest`; hủy task hợp lệ |
 | Export dataset | `POST /wms/task/export` | Body `WmsTaskSearch` |
+
+Quy tắc khóa tham chiếu Picking:
+
+- Picking sinh từ yêu cầu có `refType=REQ-GI`; `refId` là
+  `wms_request_line.id`, tuyệt đối không phải `inv_transaction.id`.
+- Picking tương thích luồng GI trực tiếp có `refType=GI`; chỉ trường hợp này
+  `refId` mới là `inv_transaction.id`.
+- `POST /wms/task` và nhánh cập nhật legacy chỉ nhận nguồn `GI`. Picking nguồn
+  `REQ-GI` phải sinh bằng `POST /wms/task/generate-picking/request/{requestCode}`;
+  muốn lập lại kế hoạch khi task còn nháp thì xóa task nháp và sinh lại.
+- Khi `start-request` và khi approve, backend kiểm tra lại toàn bộ chuỗi
+  `task line → request line → request header → allocation → fulfillment`.
+  Request phải còn `APPROVED/IN_PROGRESS`, allocation và fulfillment phải còn
+  active. Nhờ vậy request bị hủy/giải giữ trong lúc chờ duyệt không thể được
+  phê duyệt Picking tiếp.
+- Approve Picking chỉ mở task sang `IN_PROGRESS`; chưa di chuyển vị trí và chưa
+  giảm tồn chính thức. Việc lấy hàng chỉ phát sinh ở API `execute`.
 
 #### Thứ tự gọi API Outbound theo màn hình
 
@@ -772,7 +789,7 @@ Sau khi lấy đủ:
 | Cập nhật | `PUT /wms/task/{id}` | Chỉ `status=NEW`, `state=NEW` |
 | Xóa vật lý | `DELETE /wms/task/{id}` | Chỉ task nháp chưa thực hiện |
 | Assign | `PUT /wms/task/{id}/assign?operatorId=...` | Không execute |
-| Start | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `PENDING/IN_PROGRESS` |
+| Start | `PUT /wms/task/start-request/{id}` | Tạo workflow, chuyển `status=PENDING`; `state=NEW` cho tới khi approve |
 | Execute | `POST /wms/task/{id}/execute` hoặc `PUT /wms/task/{id}/execute` | Client mới nên dùng POST |
 | Duyệt/từ chối workflow | `POST /wms/task/finish-request?status=1|3` | Body `WorkflowRequest`, theo state |
 | Badge/export | `GET /wms/task/count-task`, `POST /wms/task/export` | Hỗ trợ danh sách |
