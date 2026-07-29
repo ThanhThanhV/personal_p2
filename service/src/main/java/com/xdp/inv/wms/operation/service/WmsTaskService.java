@@ -341,6 +341,7 @@ public class WmsTaskService {
         WmsTask task = taskRepo.findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.wms_task_validate_not_found_id, id));
         List<WmsTaskLine> details = taskLineRepo.findByCompanyIdAndTaskId(context.getCompanyId(), task.getId());
+        ensurePutAwayLotsFromSource(context, task, details);
         validatePersistedPickingSources(context, task, details);
         // Gửi workflow không được ghi nhận execution hay di chuyển tồn vật lý.
         // Tác nghiệp chỉ bắt đầu sau callback APPROVED của workflow lib.
@@ -445,6 +446,7 @@ public class WmsTaskService {
                 context.getCompanyId(),
                 id
         );
+        ensurePutAwayLotsFromSource(context, currentTask, currentLines);
         validatePersistedPickingSources(context, currentTask, currentLines);
 
         WmsTask approvedTask = wmsTaskTransitionService.approve(context, id);
@@ -1498,29 +1500,121 @@ public class WmsTaskService {
             return;
         }
 
-        boolean missingReference = requestLines.stream().anyMatch(line ->
-                line.getId() == null
-                        || line.getRefId() == null
-                        || line.getRequestHeaderId() == null
-                        || line.getRequestAllocationId() == null);
-        if (missingReference) {
+        if (requestLines.stream().anyMatch(line ->
+                line.getId() == null || line.getRefId() == null)) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_type,
-                    "REQ_GI_PICKING_REQUIRES_REQUEST_ALLOCATION_REFERENCE"
+                    "REQ_GI_PICKING_REQUIRES_REQUEST_LINE_REFERENCE"
             );
         }
 
-        Set<Long> allocationIds = requestLines.stream()
-                .map(WmsTaskLine::getRequestAllocationId)
+        Set<Long> requestLineIds = requestLines.stream()
+                .map(WmsTaskLine::getRefId)
                 .collect(Collectors.toSet());
-        Map<Long, ItemWarehouseAllocation> allocationById;
-        try (Stream<ItemWarehouseAllocation> stream = itemWarehouseAllocationRepo
-                .findByCompanyIdAndIdIn(context.getCompanyId(), allocationIds)) {
-            allocationById = stream.collect(Collectors.toMap(
-                    ItemWarehouseAllocation::getId,
-                    Function.identity()
-            ));
+        Map<Long, WmsRequestLine> requestLineById = requestLineRepo
+                .findAllByCompanyIdAndIdIn(context.getCompanyId(), requestLineIds)
+                .stream()
+                .collect(Collectors.toMap(WmsRequestLine::getId, Function.identity()));
+        if (requestLineById.size() != requestLineIds.size()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_source
+            );
         }
+
+        Set<Long> requestHeaderIds = requestLineById.values().stream()
+                .map(WmsRequestLine::getHeaderId)
+                .collect(Collectors.toSet());
+        List<ItemWarehouseAllocation> availableAllocations;
+        try (Stream<ItemWarehouseAllocation> stream = itemWarehouseAllocationRepo.findData(
+                context.getCompanyId(),
+                requestHeaderIds,
+                requestLineIds,
+                ApplicationConstants.AllocationType.REQ_GI.getValue(),
+                Set.of(
+                        ApplicationConstants.AllocationState.CANCELLED.name(),
+                        ApplicationConstants.AllocationState.RELEASED.name()
+                ))) {
+            availableAllocations = stream.toList();
+        }
+        Map<Long, ItemWarehouseAllocation> allocationById;
+        allocationById = availableAllocations.stream().collect(Collectors.toMap(
+                ItemWarehouseAllocation::getId,
+                Function.identity()
+        ));
+        Map<Long, List<ItemWarehouseAllocation>> allocationsByRequestLine =
+                availableAllocations.stream().collect(Collectors.groupingBy(
+                        ItemWarehouseAllocation::getTransactionId,
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+
+        List<WmsTaskLine> normalizedLines = new ArrayList<>();
+        for (WmsTaskLine line : requestLines) {
+            WmsRequestLine requestLine = requestLineById.get(line.getRefId());
+            ItemWarehouseAllocation allocation = line.getRequestAllocationId() != null
+                    ? allocationById.get(line.getRequestAllocationId())
+                    : allocationsByRequestLine.getOrDefault(line.getRefId(), List.of())
+                    .stream()
+                    .filter(candidate -> Objects.equals(candidate.getItemId(), line.getItemId()))
+                    .filter(candidate -> Objects.equals(candidate.getSiteId(), line.getSiteId()))
+                    .filter(candidate -> Objects.equals(candidate.getWarehouseId(), line.getWarehouseId()))
+                    .filter(candidate -> safe(candidate.getRemainingQuantity())
+                            .compareTo(safe(line.getQuantity())) >= 0)
+                    .findFirst()
+                    .orElse(null);
+            if (allocation == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_validate_invalid_source_status,
+                        line.getRefHeaderCode(),
+                        null
+                );
+            }
+            boolean changed = false;
+            if (line.getRequestHeaderId() == null) {
+                line.setRequestHeaderId(requestLine.getHeaderId());
+                changed = true;
+            }
+            if (line.getRequestAllocationId() == null) {
+                line.setRequestAllocationId(allocation.getId());
+                changed = true;
+            }
+            if (line.getInventoryStockId() == null) {
+                line.setInventoryStockId(allocation.getItemWarehouseId());
+                changed = true;
+            }
+            if (line.getInventoryLocationId() == null
+                    && allocation.getLocationId() != null) {
+                line.setInventoryLocationId(allocation.getLocationId());
+                changed = true;
+            }
+            if (changed) {
+                normalizedLines.add(line);
+            }
+        }
+        if (!normalizedLines.isEmpty()) {
+            taskLineRepo.saveAll(normalizedLines);
+        }
+
+        requestLines.stream()
+                .collect(Collectors.groupingBy(
+                        WmsTaskLine::getRequestAllocationId,
+                        Collectors.reducing(
+                                BigDecimal.ZERO,
+                                line -> safe(line.getQuantity()),
+                                BigDecimal::add
+                        )
+                ))
+                .forEach((allocationId, planned) -> {
+                    ItemWarehouseAllocation allocation = allocationById.get(allocationId);
+                    if (allocation == null || planned.compareTo(
+                            safe(allocation.getRemainingQuantity())
+                                    .add(ApplicationConstants.EPSILON)) > 0) {
+                        throw new BusinessException(
+                                ApplicationConstants.ValidationCode
+                                        .wms_fulfillment_validate_exceed_remaining
+                        );
+                    }
+                });
 
         Set<Long> taskLineIds = requestLines.stream()
                 .map(WmsTaskLine::getId)
@@ -3502,6 +3596,69 @@ public class WmsTaskService {
         TenantWmsConfig config = wmsConfigService.getWmsConfig(context);
         if (config == null || !config.isEnableWarehouseLogistics()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.wms_config_validate_not_equals_enable_warehouse_logistics);
+        }
+    }
+
+    /** Kế thừa đúng lô GR cho mọi dòng Put-away trước khi gửi/phê duyệt. */
+    private void ensurePutAwayLotsFromSource(
+            RequestContext context,
+            WmsTask task,
+            List<WmsTaskLine> lines
+    ) {
+        if (task == null
+                || !ApplicationConstants.WmsTaskType.PUT_AWAY.getCode()
+                .equals(task.getTaskType())
+                || CollectionUtils.isEmpty(lines)) {
+            return;
+        }
+
+        Set<Long> sourceIds = lines.stream()
+                .map(WmsTaskLine::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, InvTransaction> sourceById;
+        try (Stream<InvTransaction> stream = sourceIds.isEmpty()
+                ? Stream.empty()
+                : invTransactionRepo.streamAllByCompanyIdAndIdIn(
+                context.getCompanyId(), sourceIds)) {
+            sourceById = stream.collect(Collectors.toMap(
+                    InvTransaction::getId,
+                    Function.identity()
+            ));
+        }
+        if (sourceById.size() != sourceIds.size()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.wms_task_line_validate_not_found_source
+            );
+        }
+
+        List<WmsTaskLine> changed = new ArrayList<>();
+        for (WmsTaskLine line : lines) {
+            InvTransaction source = sourceById.get(line.getRefId());
+            if (source == null || source.getLotId() == null) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id,
+                        line.getId()
+                );
+            }
+            if (line.getLotId() == null) {
+                line.setLotId(source.getLotId());
+                line.setUpdateBy(context.getRequester() != null
+                        ? context.getRequester()
+                        : "system");
+                line.setModifiedDate(context.getRequestTime() != null
+                        ? context.getRequestTime()
+                        : Instant.now());
+                changed.add(line);
+            } else if (!Objects.equals(line.getLotId(), source.getLotId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.wms_task_line_validate_not_equals_lot_id,
+                        line.getId()
+                );
+            }
+        }
+        if (!changed.isEmpty()) {
+            taskLineRepo.saveAll(changed);
         }
     }
 
