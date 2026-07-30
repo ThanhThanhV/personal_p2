@@ -4,8 +4,10 @@ import com.xdp.inv.mobile.dto.filter.InvAuditMobileFilter;
 import com.xdp.inv.mobile.dto.response.InvAuditMobileResponse;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SequenceService;
 import com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse;
 import com.xdp.inv.wms.operation.dto.WmsSerialFilter;
@@ -29,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -42,6 +45,7 @@ public class WmsSerialService {
     private final SequenceService sequenceService;
     private static final String serialPrefix = "serial_";
     private final ItemRepo itemRepo;
+    private final LotTransactionRepo lotTransactionRepo;
 
     @Transactional(readOnly = true)
     public Page<WmsSerialDetailResponse> search(RequestContext context, WmsSerialFilter filter, Pageable pageable) {
@@ -127,35 +131,50 @@ public class WmsSerialService {
     @Transactional
     public void confirmIssue(RequestContext context, Long transactionId) {
 
+        List<WmsSerialInventory> inventoriesToDel = new ArrayList<>();
+
         InvTransaction transaction = transactionRepository.findById(transactionId)
                 .orElseThrow(() -> new BusinessException("Không tìm thấy giao dịch"));
 
+        List<LotTransaction> lotTransactions = lotTransactionRepo
+                .findAllByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), Set.of(transactionId));
+
+        if (lotTransactions.isEmpty()){
+            throw new BusinessException("Không tìm thay lot can xuat");
+        }
+
         int quantity = transaction.getQuantity().intValueExact();
+       // Pageable pageable = PageRequest.of(0, quantity, Sort.by(Sort.Direction.ASC, "id"));
 
-        Pageable pageable = PageRequest.of(0, quantity, Sort.by(Sort.Direction.ASC, "id"));
+        for (LotTransaction lotTransaction : lotTransactions) {
+            Pageable pageable = PageRequest.of(0, lotTransaction.getQuantity().intValueExact(), Sort.by(Sort.Direction.ASC, "id"));
+            List<WmsSerialInventory> inventoriesByLot = serialInventoryRepository
+                    .findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
+                            context.getCompanyId(),
+                            transaction.getItemId(),
+                            lotTransaction.getLotId(),
+                            transaction.getSiteId(),
+                            transaction.getWarehouseId(),
+                            "AVAILABLE",
+                            pageable);
+            if (!inventoriesByLot.isEmpty()){
+                inventoriesToDel.addAll(inventoriesByLot);
+            }
+        }
 
-        List<WmsSerialInventory> inventories = serialInventoryRepository
-                .findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
-                        context.getCompanyId(),
-                        transaction.getItemId(),
-                        transaction.getLotId(),
-                        transaction.getSiteId(),
-                        transaction.getWarehouseId(),
-                        "AVAILABLE",
-                        pageable);
 
-        if (inventories.size() < quantity) {
+        if (inventoriesToDel.size() < quantity) {
             throw new BusinessException("Không đủ serial tồn kho để xuất");
         }
 
         List<WmsInvTransactionSerial> transactionSerials = new ArrayList<>(quantity);
 
-        for (WmsSerialInventory inventory : inventories) {
+        for (WmsSerialInventory inventory : inventoriesToDel) {
             transactionSerials.add(createIssueTransactionSerial(inventory, transactionId));
         }
 
         transactionSerialRepository.saveAll(transactionSerials);
-        serialInventoryRepository.deleteAllInBatch(inventories);
+        serialInventoryRepository.deleteAllInBatch(inventoriesToDel);
     }
 
     private WmsSerial createSerial(RequestContext context, InvTransaction transaction, String serialCode) {
