@@ -174,7 +174,7 @@ public class WmsSerialService {
         }
 
         transactionSerialRepository.saveAll(transactionSerials);
-        serialInventoryRepository.deleteAllInBatch(inventoriesToDel);
+        // serialInventoryRepository.deleteAllInBatch(inventoriesToDel);
     }
 
     private WmsSerial createSerial(RequestContext context, InvTransaction transaction, String serialCode) {

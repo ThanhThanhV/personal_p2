@@ -1,9 +1,7 @@
 package com.xdp.inv.wms.operation.repository;
 
 import com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse;
-import com.xdp.inv.wms.operation.dto.projection.WmsTaskProjection;
 import com.xdp.inv.wms.operation.model.WmsSerial;
-import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
