@@ -110,6 +110,26 @@ public class ItemController {
         }
     }
 
+    @GetMapping("/by-goods-group-code/{goodsGroupCode}")
+    @Operation(summary = "Get all items by goods group code, goods type, pricing method, unit")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByGoodsGroupCode(
+            @Parameter(description = "Id of Company") @RequestHeader(value = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader("uid") String uid,
+            @Parameter(description = "Path Variable Goods Group Code") @PathVariable String goodsGroupCode,
+            @Parameter(description = "Id loại hàng hóa (goodsTypeId)") @RequestParam(defaultValue = "-1") Long goodsTypeId,
+            @Parameter(description = "Phương pháp tính giá (pricingMethod)") @RequestParam(defaultValue = "#") String pricingMethod,
+            @Parameter(description = "Đơn vị tính (unit)") @RequestParam(defaultValue = "#") String unit,
+            @Parameter(description = "Trạng thái") @RequestParam(defaultValue = "-1") Integer status,
+            @Parameter(description = "Pageable") Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findByGoodsGroupCode(
+                    RequestContext.of(cid, uid), goodsGroupCode, goodsTypeId, pricingMethod, unit, status, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
     @GetMapping("/by-code/{code}")
     @Operation(summary = "Get item by Code")
     @ActionMapping(action = ApplicationPermission.VIEW)

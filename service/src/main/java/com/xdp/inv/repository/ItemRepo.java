@@ -801,6 +801,22 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             "where i.companyId = :cid")
     List<ItemDTO> getListBaseItem(@Param("cid") Long cid);
 
+    @Query("SELECT i FROM Item i " +
+            "LEFT JOIN Category c ON i.goodsGroupId = c.id " +
+            "WHERE i.companyId = :cid " +
+            "  AND c.code = :goodsGroupCode " +
+            "  AND (-1 = :goodsTypeId OR i.goodsTypeId = :goodsTypeId) " +
+            "  AND ('#' = :pricingMethod OR i.pricingMethod = :pricingMethod) " +
+            "  AND ('#' = :unit OR i.unit = :unit) " +
+            "  AND (-1 = :status OR i.status = :status)")
+    Page<Item> findByCompanyIdAndGoodsGroupCode(@Param("cid") Long cid,
+                                                 @Param("goodsGroupCode") String goodsGroupCode,
+                                                 @Param("goodsTypeId") Long goodsTypeId,
+                                                 @Param("pricingMethod") String pricingMethod,
+                                                 @Param("unit") String unit,
+                                                 @Param("status") Integer status,
+                                                 Pageable pageable);
+
     @Transactional(readOnly = true)
     @QueryHints(value = @QueryHint(name = org.hibernate.jpa.QueryHints.HINT_FETCH_SIZE, value = "1000"))
     @Query(value = """
