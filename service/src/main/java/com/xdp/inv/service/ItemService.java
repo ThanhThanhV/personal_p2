@@ -1608,6 +1608,21 @@ public class ItemService {
         return itemRepo.getListBaseItem(context.getCompanyId());
     }
 
+    /**
+     * Lấy item theo mã nhóm hàng hóa (goodsGroupCode, join sang Category qua goodsGroupId),
+     * kèm lọc thêm theo loại hàng hóa (goodsTypeId), phương pháp tính giá (pricingMethod), đơn vị tính (unit).
+     * goodsTypeId = -1, pricingMethod/unit = "#": bỏ qua filter tương ứng.
+     * status = -1: lấy cả active + inactive.
+     */
+    @Transactional(readOnly = true)
+    public Page<ItemDTO> findByGoodsGroupCode(RequestContext context, String goodsGroupCode,
+                                               Long goodsTypeId, String pricingMethod, String unit,
+                                               Integer status, Pageable pageable) {
+        return itemRepo.findByCompanyIdAndGoodsGroupCode(context.getCompanyId(), goodsGroupCode,
+                        goodsTypeId, pricingMethod, unit, status, pageable)
+                .map(Item::toItemDto);
+    }
+
     @Transactional
     public long syncCouchDB(Long cid) {
         // return itemSyncCouchDB.streamSyncFromDatabase(() -> itemRepo.streamAllByCompanyIdForSyncCouchDB(cid), Item.class.getSimpleName(), 100);
