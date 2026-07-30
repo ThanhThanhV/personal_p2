@@ -82,7 +82,8 @@ public class WmsPickingSourceQueryService {
                 .filter(dto -> dto.getRemainingToPlan() != null
                         && dto.getRemainingToPlan() > ApplicationConstants.EPSILON.doubleValue())
                 .toList();
-        return new PageImpl<>(content, pageable, page.getTotalElements());
+        long totalElements = Math.max(0, page.getTotalElements() - (page.getContent().size() - content.size()));
+        return new PageImpl<>(content, pageable, totalElements);
     }
 
     @Transactional(readOnly = true)

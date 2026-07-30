@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,13 +44,9 @@ import java.util.stream.Stream;
 public class WmsPickingAvailabilityService {
 
     private final ItemLocationRepo itemLocationRepo;
-
     private final WarehouseLocationRepo warehouseLocationRepo;
-
     private final LotMasterRepo lotMasterRepo;
-
     private final WmsTaskLineRepo taskLineRepo;
-
     private final WmsPickingExecutionRepo pickingExecutionRepo;
 
     @Transactional(readOnly = true)
@@ -142,8 +139,8 @@ public class WmsPickingAvailabilityService {
                         stock.key().lotId(),
                         stock.locationLotCode(),
                         stock.onHand(),
-                        locationById.get(stock.key().locationId()),
-                        lotById.get(stock.key().lotId()),
+                        stock.key().locationId() != null ? locationById.get(stock.key().locationId()) : null,
+                        stock.key().lotId() != null ? lotById.get(stock.key().lotId()) : null,
                         physicalAvailable,
                         suggested
                 ));
@@ -174,11 +171,10 @@ public class WmsPickingAvailabilityService {
                 )) {
             return stream
                     .filter(stock -> stock.getLocationId() != null
-                            && stock.getLotId() != null
                             && safe(stock.getAvailable())
                             .compareTo(ApplicationConstants.EPSILON) > 0)
                     .sorted(Comparator.comparing(ItemLocation::getLocationId)
-                            .thenComparing(ItemLocation::getLotId))
+                            .thenComparing(ItemLocation::getLotId, Comparator.nullsFirst(Comparator.naturalOrder())))
                     .toList();
         }
     }
@@ -219,7 +215,7 @@ public class WmsPickingAvailabilityService {
                 .sorted(Comparator.comparing(
                                 (PhysicalStockCandidate stock) -> stock.key().locationId()
                         )
-                        .thenComparing(stock -> stock.key().lotId()))
+                        .thenComparing(stock -> stock.key().lotId(), Comparator.nullsFirst(Comparator.naturalOrder())))
                 .toList();
     }
 
@@ -313,7 +309,7 @@ public class WmsPickingAvailabilityService {
                 .map(stock -> stock.key().locationId())
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) {
-            return Map.of();
+            return new HashMap<>();
         }
 
         try (Stream<WarehouseLocation> stream = warehouseLocationRepo
@@ -332,9 +328,10 @@ public class WmsPickingAvailabilityService {
     ) {
         Set<Long> ids = physicalStocks.stream()
                 .map(stock -> stock.key().lotId())
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) {
-            return Map.of();
+            return new HashMap<>();
         }
 
         try (Stream<LotMaster> stream = lotMasterRepo.streamAllByCompanyIdAndIdIn(
@@ -350,11 +347,14 @@ public class WmsPickingAvailabilityService {
     }
 
     private boolean matches(WmsRequestLineRefDTO line, PhysicalStockCandidate stock) {
+        boolean lineHasNoLot = line.getLotId() == null || Objects.equals(0L, line.getLotId());
+        boolean stockHasNoLot = stock.key().lotId() == null || Objects.equals(0L, stock.key().lotId());
+        boolean lotMatches = lineHasNoLot || stockHasNoLot || Objects.equals(stock.key().lotId(), line.getLotId());
+
         return Objects.equals(stock.key().siteId(), line.getSiteId())
                 && Objects.equals(stock.key().warehouseId(), line.getWarehouseId())
                 && Objects.equals(stock.key().itemId(), line.getItemId())
-                && (line.getLotId() == null
-                || Objects.equals(stock.key().lotId(), line.getLotId()));
+                && lotMatches;
     }
 
     private PickingLocationKey toKey(ItemLocation stock) {
