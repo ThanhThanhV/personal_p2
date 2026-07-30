@@ -8,6 +8,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.time.Instant;
 import java.util.*;
 
 @Getter
@@ -40,6 +41,11 @@ public class WmsRequestSearch extends XDPBaseDTO {
     @Schema(description = "Lọc công việc theo quy trình workflow (-1: Tất cả, 0: Phiếu tôi tạo, 1: Việc cần tôi duyệt, 2: Việc tôi đã duyệt)", example = "-1")
     Integer statusWork;
 
+    // Filter by createdDate
+    Instant fromDate;
+
+    Instant toDate;
+
     public Set<Long> getSafeIdsSet() {
         if (ids == null || ids.isEmpty()) {
             return Collections.singleton(-1L);
@@ -63,6 +69,17 @@ public class WmsRequestSearch extends XDPBaseDTO {
 
     public Set<String> getResolvedModesSet() {
         List<String> list = getResolvedModes();
+
+        if (mode != null && !mode.isBlank()) {
+            if (list == null || list.isEmpty()) {
+                return Set.of(mode);
+            }
+
+            Set<String> result = new HashSet<>(list);
+            result.add(mode);
+            return result;
+        }
+
         if (list == null || list.isEmpty()) {
             return Collections.singleton("#");
         }

@@ -175,4 +175,13 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     List<Category> findAllByIdInAndCompanyIdAndTypeIn(Set<Long> ids, Long companyId, List<String> types);
 
     List<Category> findByCompanyId(Long companyId);
+
+    @Query("SELECT c FROM Category c" +
+            "    WHERE c.companyId = :companyId " +
+            "       AND (-1 = :status OR c.status = :status) " +
+            "    ORDER BY c.createDate DESC ")
+    List<Category> getList(
+            @Param("companyId") Long companyId,
+            @Param("status") Integer status
+    );
 }

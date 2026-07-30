@@ -4,7 +4,6 @@ import com.xdp.inv.dto.response.WarehouseFlatNode;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.WarehouseSearch;
-import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseLocation;
@@ -35,6 +34,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -101,7 +102,7 @@ public class WarehouseService {
     }
 
     private void validateConfigSite(WarehouseDTO dto, Site site) {
-        if (!Boolean.TRUE.equals(site.getIsLocation())) {
+        if (Boolean.FALSE.equals(site.getIsLocation())) {
             if (StringUtils.isNotEmpty(dto.getMaxLocationType())) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse
@@ -386,28 +387,98 @@ public class WarehouseService {
         }
     }
 
+    @Transactional
+    public void syncFromMasterData(RequestContext context, WarehouseDTO dto) {
+        Optional<Warehouse> existingWarehouse = Optional.empty();
+        if (StringUtils.isNotBlank(dto.getCode())) {
+            existingWarehouse = repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode());
+        }
+        if (existingWarehouse.isEmpty() && dto.getId() != null) {
+            existingWarehouse = repo.findByCompanyIdAndId(context.getCompanyId(), dto.getId());
+        }
+
+        Warehouse warehouse;
+        if (existingWarehouse.isPresent()) {
+            warehouse = existingWarehouse.get();
+            Long siteId = warehouse.getSiteId();
+
+            if (dto.getSiteId() != null || StringUtils.isNotBlank(dto.getSiteCode())) {
+                Site site = StringUtils.isNotBlank(dto.getSiteCode())
+                        ? siteService.findByCode(context, dto.getSiteCode())
+                        : siteService.findById(context, dto.getSiteId());
+                siteId = site.getId();
+                dto.setSiteId(site.getId());
+                dto.setSiteCode(site.getCode());
+
+                if (dto.getMaxLocationType() == null) {
+                    dto.setMaxLocationType(warehouse.getMaxLocationType());
+                }
+                validateConfigSite(dto, site);
+            }
+
+            if (!warehouse.updateSyncMD(context, dto, siteId)) {
+                return;
+            }
+        } else {
+            // Khong co entity cu de merge: khong cho tao kho moi tu payload partial.
+            if (StringUtils.isNotBlank(dto.getSiteCode())) {
+                Site site = siteService.findByCode(context, dto.getSiteCode());
+                dto.setSiteId(site.getId());
+            }
+            Site site = valid(context, dto);
+            warehouse = Warehouse.syncFromMD(context, dto, site.getId());
+        }
+
+        repo.save(warehouse);
+        WarehouseDTO warehouseDTO = MapperUtils.copy(warehouse, new WarehouseDTO());
+        warehouseClient.putCache(context, List.of(warehouseDTO));
+    }
+
     private void sendWareHouseEvent(RequestContext context, Warehouse warehouse, String action) {
+        EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+        Map<String, Object> payload = new HashMap<>();
+
+        Map<String, Object> warehouseInfo = MapUtils.toMap(warehouse);
+        payload.put("warehouse", warehouseInfo);
+        payload.put("action", action);
+        payload.put("entity", "warehouse");
+        payload.put("uid", warehouse.getCreateBy() != null ? warehouse.getCreateBy() : "system");
+
+        eventRequest.setPayload(payload);
+        eventRequest.setCompanyId(context.getCompanyId());
+        eventRequest.setEvent("sync-entity");
+
+        afterCommit(() -> publishWarehouseEvent(context, warehouse.getId(), action, eventRequest));
+    }
+
+    private void publishWarehouseEvent(
+            RequestContext context,
+            Long warehouseId,
+            String action,
+            EventRequest<Map<String, Object>> eventRequest
+    ) {
         try {
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            Map<String, Object> payload = new HashMap<>();
-
-            Map<String, Object> siteInfo = MapUtils.toMap(warehouse);
-            payload.put("warehouse", siteInfo);
-            payload.put("action", action);
-            payload.put("entity", "warehouse");
-            payload.put("uid", warehouse.getCreateBy() != null ? warehouse.getCreateBy() : "system");
-
-            eventRequest.setPayload(payload);
-            eventRequest.setCompanyId(context.getCompanyId());
-            eventRequest.setEvent("sync-entity");
-
             StaticContextAccessor.getBean(EventPublish.class)
                     .publish("md-service", context.getCompanyId(), eventRequest);
 
-            log.debug("Published warehouse event: {} for warehouse: {}", action, warehouse.getId());
+            log.debug("Published warehouse event: {} for warehouse: {}", action, warehouseId);
         } catch (Exception e) {
-            log.error("Failed to send warehouse event for warehouse: {}", warehouse.getId(), e);
+            log.error("Failed to send warehouse event for warehouse: {}", warehouseId, e);
         }
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     @Transactional(readOnly = true)
@@ -601,14 +672,19 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Warehouse> searchBySiteCodesWithRole(RequestContext context, WarehouseSearch search, Pageable pageable) {
+    public Page<WarehouseDTO> searchBySiteCodesWithRole(RequestContext context, WarehouseSearch search, Pageable pageable) {
         Set<String> siteCodes = search.resolveSiteCodes();
-        if (ObjectUtils.isEmpty(siteCodes)) {
-            siteCodes = Set.of("#"); // lấy tất cả site nếu không truyền
-        }
-        return repo.searchBySiteCodesWithRole(
+        Set<Long> siteIds = search.resolveSiteIds().stream()
+                .filter(Objects::nonNull)
+                .filter(id -> id != -1L)
+                .collect(Collectors.toSet());
+        if (siteIds.isEmpty()) siteIds = Set.of(-1L);
+        if (siteCodes.isEmpty()) siteCodes = Set.of("#");
+
+        return repo.searchBySiteReferencesWithRole(
                 context.getCompanyId(),
                 context.getRequester(),
+                siteIds,
                 siteCodes,
                 search.getKeyword(),
                 search.getStatus(),
@@ -618,101 +694,32 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getWarehouseByUser(RequestContext context) {
-        // Dùng "#" để match tất cả site, permission filter được xử lý bởi query
-        Page<Warehouse> page = repo.searchBySiteCodesWithRole(
+        return repo.searchBySiteReferencesWithRole(
                 context.getCompanyId(),
                 context.getRequester(),
+                Set.of(-1L),
                 Set.of("#"),
                 "#",
                 -1,
                 Pageable.unpaged()
-        );
-        Set<Long> siteIds = page.getContent().stream().map(Warehouse::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Long, SiteDTO> siteMap = siteService.findMapByIds(context, siteIds);
-        return page.getContent().stream()
-                .map(w -> {
-                    SiteDTO siteDTO = siteMap.get(w.getSiteId());
-                    WarehouseDTO warehouseDTO = MapperUtils.copy(w, new WarehouseDTO());
-                    if (siteDTO != null) {
-                        warehouseDTO.setSiteCode(siteDTO.getCode());
-                        warehouseDTO.setSiteName(siteDTO.getName());
-                    }
-                    return warehouseDTO;
-                })
-                .toList();
+        ).getContent();
     }
 
     @Transactional(readOnly = true)
-    public List<WarehouseDTO> getWarehouseBySiteCodesWithRole(RequestContext context, Set<String> siteCodes) {
-        if (ObjectUtils.isEmpty(siteCodes)) return Collections.emptyList();
+    public List<WarehouseDTO> getWarehouseBySiteCodesWithRole(RequestContext context, WarehouseSearch search) {
+        Set<String> siteCodes = search.resolveSiteCodes();
+        Set<Long> siteIds = search.resolveSiteIds().stream()
+                .filter(Objects::nonNull)
+                .filter(id -> id != -1L)
+                .collect(Collectors.toSet());
+        if (siteIds.isEmpty() && siteCodes.isEmpty()) return Collections.emptyList();
+        if (siteIds.isEmpty()) siteIds = Set.of(-1L);
+        if (siteCodes.isEmpty()) siteCodes = Set.of("#");
 
-        // Resolve codes → Site entities (cần permission field)
-        List<Site> sites;
-        try (Stream<Site> stream = siteService.findSiteByCodes(context, siteCodes)) {
-            sites = stream.toList();
-        }
-        if (sites.isEmpty()) return Collections.emptyList();
-
-        Map<Long, Site> siteById = sites.stream().collect(Collectors.toMap(Site::getId, Function.identity()));
-        Set<Long> allSiteIds = siteById.keySet();
-
-        // Lấy role của uid trên từng site
-        List<Involve> involves = involveService.findSiteRolesByUid(allSiteIds, context);
-        Map<Long, String> roleMap = new HashMap<>();
-        for (Involve inv : involves) {
-            roleMap.merge(inv.getEntityId(), inv.getRole(),
-                    (existing, incoming) -> "admin".equals(existing) ? existing : incoming);
-        }
-
-        // Phân loại site theo case
-        Set<Long> adminSiteIds = new HashSet<>();
-        Set<Long> memberReadGroupSiteIds = new HashSet<>();
-        Set<Long> memberReadOnlySiteIds = new HashSet<>();
-
-        roleMap.forEach((siteId, role) -> {
-            if ("admin".equals(role)) {
-                adminSiteIds.add(siteId);
-            } else {
-                Site site = siteById.get(siteId);
-                String permission = site != null ? site.getPermission() : null;
-                if ("READ_GROUP".equals(permission)) {
-                    memberReadGroupSiteIds.add(siteId);
-                } else {
-                    // READ_ONLY hoặc mặc định
-                    memberReadOnlySiteIds.add(siteId);
-                }
-            }
-        });
-
-        List<WarehouseDTO> result = new ArrayList<>();
-        Long cid = context.getCompanyId();
-        String uid = context.getRequester();
-
-        // Admin: lấy toàn bộ kho của site
-        if (!adminSiteIds.isEmpty()) {
-            try (Stream<WarehouseDTO> stream = repo.getBySiteIds(cid, adminSiteIds)) {
-                result.addAll(stream.toList());
-            }
-        }
-
-        // Member READ_GROUP: lấy kho của tất cả member trong nhóm site
-        if (!memberReadGroupSiteIds.isEmpty()) {
-            Set<String> memberUids = involveService.findMemberUidsBySiteIds(memberReadGroupSiteIds);
-            memberUids.add(uid); // uid bản thân luôn được tính
-            try (Stream<WarehouseDTO> stream = repo.getBySiteIdsAndCreateByIn(cid, memberReadGroupSiteIds, memberUids)) {
-                result.addAll(stream.toList());
-            }
-        }
-
-        // Member READ_ONLY: chỉ lấy kho do uid tạo
-        if (!memberReadOnlySiteIds.isEmpty()) {
-            try (Stream<WarehouseDTO> stream = repo.getBySiteIdsAndCreateByIn(cid, memberReadOnlySiteIds, Set.of(uid))) {
-                result.addAll(stream.toList());
-            }
-        }
-
-        fillSiteNames(context, result);
-        return result;
+        return repo.searchBySiteReferencesWithRole(
+                context.getCompanyId(), context.getRequester(), siteIds, siteCodes,
+                "#", -1, Pageable.unpaged()
+        ).getContent();
     }
 
     public void fillSiteNames(RequestContext context, List<WarehouseDTO> dtos) {

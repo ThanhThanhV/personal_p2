@@ -42,11 +42,17 @@ public class WmsRequestHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Tự động đẩy sang Layer 1 khi duyệt (Auto Push)")
     Boolean autoPush;
 
-    @Schema(description = "ID bộ phận yêu cầu")
+    @Schema(description = "ID bộ phận yêu cầu, bộ phận nhap TRN")
     Long orgId;
 
-    @Schema(description = "Mã bộ phận yêu cầu")
+    @Schema(description = "Mã bộ phận yêu cầu, bộ phận nhap TRN")
     String orgCode;
+
+    @Schema(description = "ID bộ phận xuất TRN")
+    Long fromOrgId;
+
+    @Schema(description = "Mã bộ phận xuất TRN")
+    String fromOrgCode;
 
     @Schema(description = "Nhà cung cấp")
     String supplier;
@@ -88,6 +94,13 @@ public class WmsRequestHeaderDTO extends XDPBaseDTO {
 
     @Schema(description = "Số lượng tác vụ vận hành liên quan")
     Integer taskCount;
+
+    // Người yeu cầu
+    Long requesterId;
+    // Ngày yêu cầu
+    Instant requestingDate;
+    // Loai nghiep vu
+    Long businessTypeId;
 
     public void buildConfigWorkflow() {
         if (workflowConfig == null) {

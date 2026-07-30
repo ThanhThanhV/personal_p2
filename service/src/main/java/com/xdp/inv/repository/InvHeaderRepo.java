@@ -4,6 +4,7 @@ import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
+import com.xdp.inv.mobile.dto.response.InvHeaderMobileResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -3581,5 +3582,16 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
               AND (:#{#filter.endDate == null} = true OR lh.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)
     List<InvHeaderResponse> loadTransferMergeByFilter(@Param("filter") InvHeaderFilter filter);
+
+    @Query("""
+        SELECT ih
+        FROM InvHeader ih
+        WHERE ih.companyId = :cid
+          AND ih.id = :id
+        """)
+    Optional<InvHeader> getByIdMobile(
+            @Param("cid") Long cid,
+            @Param("id") Long id
+    );
 
 }
