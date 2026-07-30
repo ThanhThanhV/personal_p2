@@ -248,8 +248,6 @@ public class InvHeaderService {
 
         if ("GI".equals(header.getTransaction())){
             wmsSerialService.processConfirmIssue(context, header.getId());
-        }else if ("GR".equals(header.getTransaction())){
-            wmsSerialService.processConfirmReceipt(context, header.getId());
         }
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
