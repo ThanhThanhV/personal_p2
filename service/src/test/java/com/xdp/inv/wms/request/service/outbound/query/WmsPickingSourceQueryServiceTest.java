@@ -203,4 +203,79 @@ class WmsPickingSourceQueryServiceTest {
         assertEquals("LOC-B", second.getFromLocationCode());
         assertEquals(0, new BigDecimal("60").compareTo(second.getSuggestedQuantity()));
     }
+
+    @Test
+    void getLocationLinesFallsBackToRequestLineWhenNoPhysicalLocationAvailable() {
+        Long headerId = 200L;
+        Long lineId = 201L;
+        Long itemId = 600L;
+        Long siteId = 10L;
+        Long warehouseId = 20L;
+
+        WmsRequestHeader header = WmsRequestHeader.builder()
+                .id(headerId)
+                .companyId(1L)
+                .code("REQ-GI-200")
+                .type(ApplicationConstants.WmsRequestType.REQ_GI.getCode())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .state(ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode())
+                .build();
+
+        WmsRequestLine line = WmsRequestLine.builder()
+                .id(lineId)
+                .companyId(1L)
+                .headerId(headerId)
+                .headerCode("REQ-GI-200")
+                .siteId(siteId)
+                .warehouseId(warehouseId)
+                .itemId(itemId)
+                .reqQuantity(new BigDecimal("50"))
+                .executedQuantity(BigDecimal.ZERO)
+                .build();
+
+        ItemWarehouseAllocation allocation = ItemWarehouseAllocation.builder()
+                .id(888L)
+                .companyId(1L)
+                .headerId(headerId)
+                .transactionId(lineId)
+                .remainingQuantity(new BigDecimal("50"))
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .state(ApplicationConstants.AllocationState.HOLD.name())
+                .type(ApplicationConstants.AllocationType.REQ_GI.getValue())
+                .build();
+
+        WmsRequestLineRefProjection projection = mock(WmsRequestLineRefProjection.class);
+        when(projection.getId()).thenReturn(lineId);
+        when(projection.getHeaderId()).thenReturn(headerId);
+        when(projection.getHeaderCode()).thenReturn("REQ-GI-200");
+        when(projection.getItemId()).thenReturn(itemId);
+        when(projection.getItemCode()).thenReturn("CAM");
+        when(projection.getItemName()).thenReturn("Cam Tươi");
+        when(projection.getReqQuantity()).thenReturn(new BigDecimal("50"));
+        when(projection.getExecutedQuantity()).thenReturn(BigDecimal.ZERO);
+        when(projection.getSiteId()).thenReturn(siteId);
+        when(projection.getWarehouseId()).thenReturn(warehouseId);
+
+        when(requestHeaderRepo.findByCompanyIdAndId(any(), any())).thenReturn(Optional.of(header));
+        when(requestLineRepo.findByCompanyIdAndHeaderId(any(), any())).thenReturn(List.of(line));
+        when(requestLineRepo.findReferenceLines(any(), any())).thenReturn(List.of(projection));
+        when(allocationRepo.findData(any(), any(), any(), any(), any()))
+                .thenAnswer(inv -> Stream.of(allocation));
+        when(fulfillmentRepo.streamAllByCompanyIdAndRequestLineIdIn(any(), any()))
+                .thenAnswer(inv -> Stream.empty());
+
+        // ItemLocation stream is empty (no physical location stock)
+        when(itemLocationRepo.streamAllByCompanyIdAndSiteIdInAndWarehouseIdInAndItemIdIn(
+                any(), any(), any(), any()))
+                .thenAnswer(inv -> Stream.empty());
+
+        List<WmsPickingReferenceLineDTO> result = queryService.getLocationLines(context, headerId);
+
+        assertNotNull(result);
+        assertEquals(1, result.size());
+        WmsPickingReferenceLineDTO dto = result.get(0);
+        assertEquals(lineId, dto.getRequestLineId());
+        assertEquals(0, new BigDecimal("50").compareTo(dto.getSuggestedQuantity()));
+        assertEquals(0, BigDecimal.ZERO.compareTo(dto.getPhysicalAvailable()));
+    }
 }
