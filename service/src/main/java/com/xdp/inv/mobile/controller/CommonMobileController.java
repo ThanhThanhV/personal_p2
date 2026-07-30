@@ -149,10 +149,11 @@ public class CommonMobileController {
     public ResponseEntity<?> serial(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "type") @RequestHeader(name = "type", defaultValue = "GR") String type,
             @Parameter(description = "Payload Filter") @RequestBody Long invId
     ) {
         try {
-            commonMobileService.serial(RequestContext.of(cid, uid), invId);
+            commonMobileService.serial(RequestContext.of(cid, uid), invId, type);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
