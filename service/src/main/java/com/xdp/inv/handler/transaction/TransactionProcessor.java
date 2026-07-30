@@ -40,6 +40,7 @@ public class TransactionProcessor {
                 .equals(invHeader.getRequestSourceType())) {
             itemWarehouseAllocationService.normalizeRequestGiStorage(
                     context,
+                    invHeader,
                     request.getTransactions()
             );
         }

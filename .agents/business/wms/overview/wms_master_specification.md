@@ -24,6 +24,8 @@ Không đưa kiểm kê hoặc điều chuyển vào các Phase 1–4. Hai nghi�
 
 ## 2. Kiến trúc nghiệp vụ
 
+Ranh giới class/package triển khai được mô tả tại [Kiến trúc service WMS](wms_service_architecture.md). Hai class `WmsRequestService` và `WmsTaskService` là facade API; code mới phải đi vào command/workflow/query/execution hoặc service inbound/outbound/transfer tương ứng.
+
 ```mermaid
 flowchart TB
     UI["Web / Mobile / hệ thống tích hợp"]

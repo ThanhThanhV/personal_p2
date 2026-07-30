@@ -24,7 +24,7 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
     List<WmsRequestLine> findByCompanyIdAndHeaderId(Long cid, Long headerId);
 
     @Query("""
-            SELECT line.id AS id,
+            SELECT DISTINCT line.id AS id,
                    line.headerId AS headerId,
                    line.headerCode AS headerCode,
                    line.itemId AS itemId,
@@ -77,12 +77,12 @@ public interface WmsRequestLineRepo extends BaseRepo<WmsRequestLine, Long> {
                    ON targetLocation.id = line.toLocationId
                   AND targetLocation.companyId = :companyId
             WHERE line.companyId = :companyId
-              AND line.headerCode = :requestCode
+              AND line.headerId = :requestHeaderId
             ORDER BY line.id
             """)
     List<WmsRequestLineRefProjection> findReferenceLines(
             @Param("companyId") Long companyId,
-            @Param("requestCode") String requestCode
+            @Param("requestHeaderId") Long requestHeaderId
     );
 
     Stream<WmsRequestLine> streamAllByCompanyIdAndHeaderId(

@@ -37,6 +37,17 @@ import com.xdp.inv.wms.operation.repository.WmsTaskRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingExecutionRepo;
 import com.xdp.inv.wms.operation.repository.WmsPickingIssueLinkRepo;
 import com.xdp.inv.wms.operation.repository.WmsTransferExecutionRepo;
+import com.xdp.inv.wms.operation.service.execution.WmsTaskExecutionService;
+import com.xdp.inv.wms.operation.service.command.WmsTaskCommandService;
+import com.xdp.inv.wms.operation.service.inbound.WmsPutAwayTaskService;
+import com.xdp.inv.wms.operation.service.outbound.PickingLocationMovementService;
+import com.xdp.inv.wms.operation.service.outbound.WmsPickingFulfillmentService;
+import com.xdp.inv.wms.operation.service.outbound.WmsPickingTaskService;
+import com.xdp.inv.wms.operation.service.query.WmsTaskQueryService;
+import com.xdp.inv.wms.operation.service.transfer.TransferLocationMovementService;
+import com.xdp.inv.wms.operation.service.transfer.WmsTransferTaskService;
+import com.xdp.inv.wms.operation.service.transfer.WmsTransferReferenceValidator;
+import com.xdp.inv.wms.operation.service.workflow.WmsTaskWorkflowService;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestLineRepo;
 import com.xdp.inv.wms.request.repository.WmsRequestFulfillmentRepo;
@@ -62,6 +73,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -73,6 +85,7 @@ import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -110,24 +123,114 @@ class WmsTaskServicePickingTest {
     @Mock private WarehouseLocationClient warehouseLocationClient;
     @Mock private WmsConfigService wmsConfigService;
     @Mock private WmsGiExecutionPolicyService giExecutionPolicyService;
-    @Mock private WmsTaskTransitionService transitionService;
+    @Mock private WmsTaskWorkflowService transitionService;
     @Mock private RedisLockService redisLockService;
     @Mock private TransactionTemplate transactionTemplate;
     @Mock private PickingLocationMovementService locationMovementService;
     @Mock private TransferLocationMovementService transferLocationMovementService;
     @Mock private WmsPickingFulfillmentService pickingFulfillmentService;
-    @Mock private WmsPutAwayLotService putAwayLotService;
+    @Mock private WmsPutAwayTaskService putAwayLotService;
+    @Mock private WmsTaskExecutionService taskExecutionService;
+    @Mock private WmsTaskCommandService taskCommandService;
 
     private WmsTaskService service;
-    private WmsTransferLifecycleService transferLifecycleService;
-    private WmsRequestPickingPlanningService requestPickingPlanningService;
+    private WmsTransferTaskService transferLifecycleService;
+    private WmsPickingTaskService requestPickingPlanningService;
     private WmsTaskQueryService taskQueryService;
     private WmsTransferReferenceValidator transferReferenceValidator;
     private RequestContext context;
 
+    @Test
+    void approvalAutoExecutesPutAwayFromPersistedTargetWithoutRepeatingLocationCode() {
+        WmsTask current = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .status(ApplicationConstants.STATUS_PENDING)
+                .state(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode())
+                .build();
+        WmsTask approved = WmsTask.builder()
+                .id(20L)
+                .companyId(1L)
+                .taskType(ApplicationConstants.WmsTaskType.PUT_AWAY.getCode())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .state(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode())
+                .build();
+        WmsTaskLine completed = WmsTaskLine.builder()
+                .id(30L)
+                .companyId(1L)
+                .taskId(20L)
+                .toLocationId(50L)
+                .quantity(new BigDecimal("5"))
+                .executedQuantity(new BigDecimal("5"))
+                .state(ApplicationConstants.WmsTaskState.COMPLETED.getCode())
+                .build();
+        WmsTaskLine remaining = WmsTaskLine.builder()
+                .id(31L)
+                .companyId(1L)
+                .taskId(20L)
+                .toLocationId(50L)
+                .quantity(new BigDecimal("5"))
+                .executedQuantity(new BigDecimal("2"))
+                .state(ApplicationConstants.WmsTaskState.IN_PROGRESS.getCode())
+                .build();
+        List<WmsTaskLine> lines = List.of(completed, remaining);
+
+        when(taskRepo.findFirstByCompanyIdAndId(1L, 20L))
+                .thenReturn(Optional.of(current), Optional.of(approved));
+        when(taskLineRepo.findByCompanyIdAndTaskId(1L, 20L)).thenReturn(lines);
+        when(transitionService.approve(context, 20L)).thenReturn(approved);
+
+        ReflectionTestUtils.invokeMethod(
+                service,
+                "approveAndAutoExecutePlannedTask",
+                context,
+                20L
+        );
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<WmsTaskExecutionDTO>> executionsCaptor =
+                ArgumentCaptor.forClass(List.class);
+        verify(taskExecutionService).execute(eq(context), eq(20L), executionsCaptor.capture());
+        List<WmsTaskExecutionDTO> executions = executionsCaptor.getValue();
+        assertEquals(1, executions.size());
+        assertEquals(31L, executions.get(0).getTaskLineId());
+        assertEquals(new BigDecimal("3"), executions.get(0).getActualQuantity());
+        assertNull(executions.get(0).getActualLocationCode());
+        assertNull(executions.get(0).getToLocationCode());
+    }
+
+    @Test
+    void skipsPutAwaySourceValidationWhenReferenceIsMissingAndNoSourcesWereLoaded() {
+        WmsTaskLine line = WmsTaskLine.builder().build();
+        WmsTaskLineDTO dto = WmsTaskLineDTO.builder().build();
+
+        assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validateAndApplyPutAwaySource",
+                line,
+                dto,
+                Map.of()
+        ));
+    }
+
+    @Test
+    void rejectsMissingPutAwaySourceReferenceWhenSourcesWereLoaded() {
+        WmsTaskLine line = WmsTaskLine.builder().id(11L).build();
+        WmsTaskLineDTO dto = WmsTaskLineDTO.builder().build();
+
+        assertThrows(BusinessException.class, () -> ReflectionTestUtils.invokeMethod(
+                service,
+                "validateAndApplyPutAwaySource",
+                line,
+                dto,
+                Map.of(101L, InvTransaction.builder().id(101L).build())
+        ));
+    }
+
     @BeforeEach
     void setUp() {
-        transferLifecycleService = new WmsTransferLifecycleService(
+        transferLifecycleService = new WmsTransferTaskService(
                 invHeaderRepo,
                 lotTransactionRepo,
                 transferExecutionRepo,
@@ -136,7 +239,7 @@ class WmsTaskServicePickingTest {
                 transferLocationMovementService,
                 wmsConfigService
         );
-        requestPickingPlanningService = new WmsRequestPickingPlanningService(
+        requestPickingPlanningService = new WmsPickingTaskService(
                 taskRepo,
                 taskLineRepo,
                 pickingExecutionRepo,
@@ -209,6 +312,8 @@ class WmsTaskServicePickingTest {
                 transferLifecycleService,
                 requestPickingPlanningService,
                 taskQueryService,
+                taskExecutionService,
+                taskCommandService,
                 transferReferenceValidator
         );
         context = RequestContext.of(1L, "tester");

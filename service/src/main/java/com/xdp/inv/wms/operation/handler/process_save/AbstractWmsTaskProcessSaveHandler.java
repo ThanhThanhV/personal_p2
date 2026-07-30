@@ -64,7 +64,7 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
 
         // Pass 2: Collect Location Codes & Batch Load into Map via Stream
         Set<String> locCodes = executions.stream()
-                .map(WmsTaskExecutionDTO::getActualLocationCode)
+                .map(execution -> validationLocationCode(task, execution))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
@@ -130,13 +130,14 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
                         dtl.getId());
             }
 
-            if (exec.getActualLocationCode() != null) {
+            String validationLocationCode = validationLocationCode(task, exec);
+            if (validationLocationCode != null) {
                 // 1. Kiểm tra Nhà máy (Site) có bật cấu hình vị trí kho (isLocation = true) hay chưa
                 if (taskSite != null && !Boolean.TRUE.equals(taskSite.getIsLocation())) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_site_use_warehouse);
                 }
 
-                WarehouseLocation loc = locMap.get(exec.getActualLocationCode());
+                WarehouseLocation loc = locMap.get(validationLocationCode);
                 if (loc == null) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
                 }
@@ -169,6 +170,14 @@ public abstract class AbstractWmsTaskProcessSaveHandler implements WmsTaskProces
             validateLineCustom(context, task, dtl, exec, locMap);
         }
         validateBatchCustom(context, task, details, executions, detailMap);
+    }
+
+    private String validationLocationCode(WmsTask task, WmsTaskExecutionDTO execution) {
+        if (ApplicationConstants.WmsTaskType.PUT_AWAY.getCode().equals(task.getTaskType())
+                && execution.getToLocationCode() != null) {
+            return execution.getToLocationCode();
+        }
+        return execution.getActualLocationCode();
     }
 
     protected void validateLineCustom(RequestContext context, WmsTask task, WmsTaskLine detail,

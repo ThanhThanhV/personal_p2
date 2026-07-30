@@ -3,8 +3,14 @@ package com.xdp.inv.wms.operation.handler.process_save;
 import com.xdp.inv.handler.sync_calculation.common.ItemLocationCalculationProcessor;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.Site;
+import com.xdp.inv.model.Warehouse;
+import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.SiteRepo;
+import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.wms.operation.dto.WmsTaskExecutionDTO;
 import com.xdp.inv.wms.operation.model.WmsTask;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
@@ -49,6 +55,15 @@ class PutAwayTaskProcessSaveHandlerTest {
     @Mock
     private ItemLocationCalculationProcessor itemLocationCalculationProcessor;
 
+    @Mock
+    private WarehouseLocationRepo warehouseLocationRepo;
+
+    @Mock
+    private WarehouseRepo warehouseRepo;
+
+    @Mock
+    private SiteRepo siteRepo;
+
     private PutAwayTaskProcessSaveHandler handler;
     private RequestContext context;
 
@@ -64,7 +79,54 @@ class PutAwayTaskProcessSaveHandlerTest {
                 "itemLocationCalculationProcessor",
                 itemLocationCalculationProcessor
         );
+        ReflectionTestUtils.setField(handler, "warehouseLocationRepo", warehouseLocationRepo);
+        ReflectionTestUtils.setField(handler, "warehouseRepo", warehouseRepo);
+        ReflectionTestUtils.setField(handler, "siteRepo", siteRepo);
         context = RequestContext.of(1L, "tester");
+    }
+
+    @Test
+    void acceptsPlannedTargetWhenAutoExecutionDoesNotRepeatLocationCode() {
+        WmsTask task = putAwayTask();
+        WmsTaskLine line = taskLine(11L, 101L, 1L);
+        line.setToLocationId(50L);
+        WmsTaskExecutionDTO execution = execution(line, line.getQuantity());
+        stubTaskLocationContext();
+
+        assertDoesNotThrow(() -> handler.validate(
+                context,
+                task,
+                List.of(line),
+                List.of(execution)
+        ));
+    }
+
+    @Test
+    void acceptsToLocationCodeAsPutAwayTargetForMobileExecution() {
+        WmsTask task = putAwayTask();
+        WmsTaskLine line = taskLine(11L, 101L, 1L);
+        WmsTaskExecutionDTO execution = WmsTaskExecutionDTO.builder()
+                .taskLineId(line.getId())
+                .toLocationCode("TARGET")
+                .actualQuantity(line.getQuantity())
+                .build();
+        WarehouseLocation target = WarehouseLocation.builder()
+                .id(50L)
+                .companyId(1L)
+                .warehouseId(30L)
+                .code("TARGET")
+                .isLeaf(true)
+                .build();
+        when(warehouseLocationRepo.findByCompanyIdAndCodeIn(1L, Set.of("TARGET")))
+                .thenReturn(Stream.of(target));
+        stubTaskLocationContext();
+
+        assertDoesNotThrow(() -> handler.validate(
+                context,
+                task,
+                List.of(line),
+                List.of(execution)
+        ));
     }
 
     @Test
@@ -251,6 +313,23 @@ class PutAwayTaskProcessSaveHandlerTest {
                 .taskLineId(line.getId())
                 .actualQuantity(quantity)
                 .build();
+    }
+
+    private void stubTaskLocationContext() {
+        Warehouse warehouse = Warehouse.builder()
+                .id(30L)
+                .companyId(1L)
+                .siteId(20L)
+                .build();
+        Site site = Site.builder()
+                .id(20L)
+                .companyId(1L)
+                .isLocation(true)
+                .build();
+        when(warehouseRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(30L)))
+                .thenReturn(Stream.of(warehouse));
+        when(siteRepo.streamAllByCompanyIdAndIdIn(1L, Set.of(20L)))
+                .thenReturn(Stream.of(site));
     }
 
     private void stubGrSource(BigDecimal sourceQuantity, List<WmsTaskLine> referencedLines) {

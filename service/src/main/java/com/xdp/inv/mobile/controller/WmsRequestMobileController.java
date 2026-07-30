@@ -1,12 +1,11 @@
 package com.xdp.inv.mobile.controller;
 
-import com.xdp.inv.mobile.service.WmsRequestMobileService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.inv.wms.request.dto.WmsRequest;
 import com.xdp.inv.wms.request.dto.WmsRequestLineDTO;
 import com.xdp.inv.wms.request.dto.WmsRequestSearch;
 import com.xdp.inv.wms.request.service.WmsRequestService;
-import com.xdp.inv.wms.request.service.WmsRequestTransitionService;
+import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
@@ -30,7 +29,7 @@ import java.util.List;
 public class WmsRequestMobileController {
 
     private final WmsRequestService wmsRequestService;
-    private final WmsRequestTransitionService wmsRequestTransitionService;
+    private final WmsRequestWorkflowService wmsRequestWorkflowService;
 
     @PostMapping
     @Operation(summary = "Create WMS planning request manually")
@@ -308,7 +307,7 @@ public class WmsRequestMobileController {
             @Parameter(description = "Id of Request record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsRequestTransitionService.approve(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsRequestWorkflowService.approve(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -323,7 +322,7 @@ public class WmsRequestMobileController {
             @Parameter(description = "Id of Request record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsRequestTransitionService.reject(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsRequestWorkflowService.reject(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -338,7 +337,7 @@ public class WmsRequestMobileController {
             @Parameter(description = "Id of Request record") @PathVariable("id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(wmsRequestTransitionService.close(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(wmsRequestWorkflowService.close(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

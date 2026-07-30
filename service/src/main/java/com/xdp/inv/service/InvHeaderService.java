@@ -14,6 +14,7 @@ import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
+import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.model.*;
@@ -26,8 +27,8 @@ import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
-import com.xdp.inv.wms.request.service.WmsInboundRequestExecutionService;
-import com.xdp.inv.wms.request.service.WmsTransferRequestExecutionService;
+import com.xdp.inv.wms.request.service.inbound.WmsInboundRequestExecutionService;
+import com.xdp.inv.wms.request.service.transfer.WmsTransferRequestExecutionService;
 import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.inv.wms.service.WmsGiExecutionPolicyService;
 import com.xdp.lib.dto.RequestContext;
@@ -1335,26 +1336,7 @@ public class InvHeaderService {
         }
 
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
-            // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
-            if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
-                // GI trực tiếp sở hữu Picking của chính nó nên khi hủy phải hoàn tác vị trí/task.
-                // GI từ REQ-GI chỉ claim lượng đã picked; hủy GI phải trả claim để Picking
-                // còn dùng được cho GI khác của cùng request, không put-back/cancel Picking.
-                if (!isWmsRequestGI(entity)
-                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, entity)) {
-                    getWmsTaskService().cancelPickingForGi(
-                            context,
-                            entity.getId(),
-                            entity.getCode()
-                    );
-                }
-
-                if (ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode().equals(entity.getRequestSourceType())) {
-                    getItemWarehouseAllocationService().cancelRequestGI(context, entity.getId());
-                } else {
-                    getItemWarehouseAllocationService().cancelAllocation(context, entity.getId());
-                }
-            }
+            rollbackGoodsIssueReservation(context, entity);
         }
 
         if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
@@ -1393,6 +1375,42 @@ public class InvHeaderService {
         }
 
         return !isCancelDocument;
+    }
+
+    /**
+     * Hoàn trả phần giữ tồn của GI chưa ghi sổ. Dùng chung cho người dùng hủy
+     * và workflow callback từ chối để hai đường kết thúc có cùng hậu quả nghiệp vụ.
+     */
+    private void rollbackGoodsIssueReservation(
+            RequestContext context,
+            InvHeader entity
+    ) {
+        if (!Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
+            return;
+        }
+
+        // GI trực tiếp sở hữu Picking của chính nó. GI từ REQ-GI chỉ trả claim;
+        // Picking nguồn vẫn có thể được dùng cho GI khác của cùng request.
+        if (!isWmsRequestGI(entity)
+                && getWmsGiExecutionPolicyService().requiresLocalPicking(context, entity)) {
+            getWmsTaskService().cancelPickingForGi(
+                    context,
+                    entity.getId(),
+                    entity.getCode()
+            );
+        }
+
+        if (isWmsRequestGI(entity)) {
+            getItemWarehouseAllocationService().cancelRequestGI(
+                    context,
+                    entity.getId()
+            );
+        } else {
+            getItemWarehouseAllocationService().cancelAllocation(
+                    context,
+                    entity.getId()
+            );
+        }
     }
 
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
@@ -1637,7 +1655,20 @@ public class InvHeaderService {
                         : Instant.now());
                 repo.save(posted);
             }
+            return;
         }
+
+        InvHeader rejected = findByIdInternal(context, id);
+        List<InvTransaction> transactions = findInvTransactions(context, id);
+        if (shouldProcessBusinessCancel(rejected, prevStatus, transactions)) {
+            rollbackGoodsIssueReservation(context, rejected);
+        }
+        rejected.setStatus(status);
+        rejected.setUpdateBy(context.getRequester());
+        rejected.setModifiedDate(context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now());
+        repo.save(rejected);
     }
 
     private boolean requiresTransferTask(
@@ -1984,23 +2015,33 @@ public class InvHeaderService {
                         );
                     }
                 }
-                if (TransactionType.GI.getValue().equals(transaction)) {
-                    if (getWmsGiExecutionPolicyService().requiresLocalPicking(
-                            context,
-                            headerDTO
-                    )) {
-                        getWmsTaskService().validatePickingCompletedForGi(context, code);
-                    }
+                boolean requestPickingGoodsIssue = TransactionType.GI.getValue().equals(transaction)
+                        && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                        .equals(headerDTO.getRequestSourceType())
+                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO);
+                if (requestPickingGoodsIssue) {
+                    // GI này tham chiếu lượng đã Picking từ REQ-GI. Việc đủ hàng phải được
+                    // xác nhận bằng issue-link/execution, không tìm lại tồn tự do của GI cũ.
+                    getWmsTaskService().validatePickingCompletedForGi(context, code);
+                } else if (TransactionType.GI.getValue().equals(transaction)
+                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)) {
+                    getWmsTaskService().validatePickingCompletedForGi(context, code);
                 }
 
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-                getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
-                if (TransactionType.GI.getValue().equals(transaction)
-                        && getWmsGiExecutionPolicyService().requiresLocalPicking(
-                        context,
-                        headerDTO
-                )) {
+                String calculationType = requestPickingGoodsIssue
+                        ? PickingGICalculationHandler.TYPE
+                        : transaction;
+                getCalculationHandlerFactory().calculate(
+                        context, calculationType, prevStatus, headerDTO, true);
+
+                if (requestPickingGoodsIssue) {
+                    // Chỉ nhánh GI từ REQ-GI/Picking dispatch tồn vật lý đã được issue-link claim.
+                    getWmsTaskService().dispatchPickingForGi(context, id, code);
+                } else if (TransactionType.GI.getValue().equals(transaction)
+                        && getWmsGiExecutionPolicyService().requiresLocalPicking(context, headerDTO)) {
+                    // GI trực tiếp có Picking riêng vẫn giữ nguyên lifecycle cũ.
                     getWmsTaskService().dispatchPickingForGi(context, id, code);
                 }
 
