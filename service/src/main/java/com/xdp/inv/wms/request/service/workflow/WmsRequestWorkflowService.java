@@ -224,6 +224,14 @@ public class WmsRequestWorkflowService {
     }
 
     private List<String> buildMutationLockKeys(RequestContext context, Long id) {
+        // Spring Data streaming queries must be opened and consumed while a transaction keeps
+        // the underlying connection alive. This method is private, so @Transactional here would
+        // not be applied through Spring's proxy; use the template explicitly instead.
+        return Objects.requireNonNull(transactionTemplate.execute(
+                status -> buildMutationLockKeysInTransaction(context, id)));
+    }
+
+    private List<String> buildMutationLockKeysInTransaction(RequestContext context, Long id) {
         WmsRequestHeader header = requestHeaderRepo
                 .findFirstByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new BusinessException(
