@@ -232,13 +232,6 @@ public class ItemMaterialService {
                 .materialItemUnit(material == null ? null : material.getUnit())
                 .quantity(line.getQuantity())
                 .ratio(line.getRatio())
-                .companyId(line.getCompanyId())
-                .createDate(line.getCreateDate())
-                .createBy(line.getCreateBy())
-                .modifiedDate(line.getModifiedDate())
-                .updateBy(line.getUpdateBy())
-                .version(line.getVersion())
-                .status(line.getStatus())
                 .build();
     }
 

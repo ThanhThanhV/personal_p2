@@ -1,10 +1,10 @@
 package com.xdp.inv.dto.response;
 
+import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 
 /**
  * 1 dòng nguyên vật liệu, đã enrich thông tin hàng hóa (Tên hàng, Đơn vị tính) theo Mã hàng.
@@ -31,13 +31,5 @@ public class ItemMaterialLineResponse {
     private BigDecimal quantity;
     @Schema(description = "Tỷ lệ (%)")
     private BigDecimal ratio;
-
-    private Long companyId;
-    private Instant createDate;
-    private String createBy;
-    private Instant modifiedDate;
-    private String updateBy;
-    private Long version;
-    private Integer status;
 
 }
