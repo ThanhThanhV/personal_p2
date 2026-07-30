@@ -1075,7 +1075,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     END AS transactionType,
                     ih.canceled,
                     ih.ref_code AS refCode,
-                    ih.ref_type AS refType
+                    ih.ref_type AS refType,
+                    it.unit AS unit
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.inv_transaction it
                     ON ih.id = it.inv_header_id
@@ -1896,7 +1897,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 'Xuất hàng' AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType
+                ih.ref_type AS refType,
+                it.unit AS unit
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
@@ -1955,7 +1957,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 'Xuất hàng' AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType
+                ih.ref_type AS refType,
+                it.unit AS unit
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
@@ -2012,7 +2015,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType
+                ih.ref_type AS refType,
+                it.unit AS unit
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
@@ -2047,7 +2051,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType
+                ih.ref_type AS refType,
+                NULL AS unit
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
             INNER JOIN scm_inv_service.lot_transaction lt
@@ -2087,7 +2092,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType
+                ih.ref_type AS refType,
+                NULL AS unit
             FROM scm_inv_service.inv_header ih
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
@@ -2126,7 +2132,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType
+                ih.ref_type AS refType,
+                NULL AS unit
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.lot_master lot
             ON ih.id = lot.inv_header_id AND lot.company_id = :companyId
@@ -2167,7 +2174,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType
+                ih.ref_type AS refType,
+                NULL AS unit
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.lot_master lot
             ON ih.id = lot.inv_header_id AND lot.company_id = :companyId
