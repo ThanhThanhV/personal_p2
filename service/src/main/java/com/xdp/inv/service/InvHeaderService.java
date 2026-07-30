@@ -24,6 +24,7 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.inv.wms.operation.model.WmsTaskLine;
 import com.xdp.inv.wms.operation.repository.WmsTaskLineRepo;
+import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.inv.wms.operation.service.WmsTaskService;
 import com.xdp.inv.wms.request.model.WmsRequestHeader;
 import com.xdp.inv.wms.request.repository.WmsRequestHeaderRepo;
@@ -99,6 +100,7 @@ public class InvHeaderService {
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
+    private final WmsSerialService wmsSerialService;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -243,6 +245,13 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
 
         dto.setId(header.getId());
+
+        if ("GI".equals(header.getTransaction())){
+            wmsSerialService.processConfirmIssue(context, header.getId());
+        }else if ("GR".equals(header.getTransaction())){
+            wmsSerialService.processConfirmReceipt(context, header.getId());
+        }
+
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
