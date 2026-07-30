@@ -45,8 +45,13 @@ public class CommonMobileService {
     final ItemService itemService;
     final WmsSerialService wmsSerialService;
 
-    public void serial(RequestContext context, Long invId){
-        wmsSerialService.processConfirmReceipt(context, invId);
+    public void serial(RequestContext context, Long invId, String type){
+        if ("GI".equals(type)){
+            wmsSerialService.processConfirmIssue(context, invId);
+        }else {
+            wmsSerialService.processConfirmReceipt(context, invId);
+        }
+
     }
 
     public MobileItemLotResponse getItemLot(RequestContext context, String code, Pageable pageable) {

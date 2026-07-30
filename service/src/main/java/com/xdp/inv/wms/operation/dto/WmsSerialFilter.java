@@ -27,7 +27,4 @@ public class WmsSerialFilter {
         return StringUtils.isNotEmpty(keyword) ? keyword.trim() : "#";
     }
 
-    public Long getTransactionId() {
-        return transactionId != null ? transactionId : -1L;
-    }
 }

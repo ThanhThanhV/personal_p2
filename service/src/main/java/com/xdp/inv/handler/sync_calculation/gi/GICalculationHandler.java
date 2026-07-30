@@ -112,6 +112,10 @@ public class GICalculationHandler
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+
+        // Xu ly serial
+        wmsSerialService.processConfirmIssue(context, header.getId());
+
         Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
@@ -140,9 +144,6 @@ public class GICalculationHandler
 
         // Save
         super.saveBatchAll(context, header, result, false);
-
-        // Xu ly serial
-        wmsSerialService.processConfirmIssue(context, header.getId());
 
         return validate;
     }
