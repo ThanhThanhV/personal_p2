@@ -219,7 +219,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                 FROM Warehouse wh
                 INNER JOIN Site s ON wh.siteId = s.id
                 WHERE wh.companyId = :cid
-                  AND (s.id IN :siteIds)
+                  AND wh.siteId IN :siteIds
                 ORDER BY wh.createDate ASC
             """)
     Stream<WarehouseDTO> getBySiteIds(
@@ -263,11 +263,19 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     );
 
     @Query("""
-                SELECT w FROM Warehouse w
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    w.id, w.code, w.name, w.type, w.siteId, s.code, s.name, w.maxLocationType, w.description,
+                    w.companyId, w.createDate, w.createBy, w.modifiedDate,
+                    w.updateBy, w.version, w.status
+                )
+                FROM Warehouse w
+                JOIN Site s ON s.id = w.siteId
                 WHERE w.companyId = :cid
-                  AND EXISTS (
-                      SELECT 1 FROM Site s WHERE s.id = w.siteId
-                        AND ('#' IN :siteCodes OR s.code IN :siteCodes)
+                  AND s.companyId = :cid
+                  AND (
+                      ('#' IN :siteCodes AND -1 IN :siteIds)
+                      OR w.siteId IN :siteIds
+                      OR s.code IN :siteCodes
                   )
                   AND (
                       EXISTS (
@@ -303,9 +311,10 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                   AND (-1 = :status OR w.status = :status)
                 ORDER BY w.createDate DESC
             """)
-    Page<Warehouse> searchBySiteCodesWithRole(
+    Page<WarehouseDTO> searchBySiteReferencesWithRole(
             @Param("cid") Long cid,
             @Param("uid") String uid,
+            @Param("siteIds") Set<Long> siteIds,
             @Param("siteCodes") Set<String> siteCodes,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
@@ -320,7 +329,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                 )
                 FROM Warehouse wh JOIN Site s ON s.id = wh.siteId
                 WHERE wh.companyId = :cid
-                  AND s.id IN :siteIds
+                  AND wh.siteId IN :siteIds
                   AND wh.createBy IN :createBys
                 ORDER BY wh.createDate ASC
             """)
@@ -333,6 +342,8 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     List<Warehouse> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
 
     List<Warehouse> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
+    Stream<Warehouse> streamAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
     List<Warehouse> findByCompanyId(Long companyId);
 
