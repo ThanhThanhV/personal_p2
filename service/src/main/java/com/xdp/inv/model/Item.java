@@ -16,11 +16,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 @Entity
 @Data
@@ -128,6 +124,11 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
 
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
     public static Item of(RequestContext context, ItemSyncRequest request) {
         return Item.builder()
                 .id(request.getId())
@@ -137,11 +138,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
-                .createBy(Optional.ofNullable(request.getCreateBy()).orElse(context.getRequester()))
-                .updateBy(Optional.ofNullable(request.getUpdateBy()).orElse(context.getRequester()))
-                .createDate(Optional.ofNullable(request.getCreateDate()).orElse(context.getRequestTime()))
-                .modifiedDate(Optional.ofNullable(request.getModifiedDate()).orElse(context.getRequestTime()))
-                .status(Optional.ofNullable(request.getStatus()).orElse(Constants.ENTITY_ACTIVE))
+                .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
+                .isNew(true)
                 .build();
     }
 
@@ -184,6 +182,21 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .status(Constants.ENTITY_ACTIVE)
                 .build();
     }
+
+    /*public void updateFrom(RequestContext context, ItemSyncRequest request) {
+        this.setName(request.getName());
+        this.setDescription(request.getDescription());
+        this.setStock(request.getStock());
+        this.setGoodsGroupId(request.getGoodsGroupId());
+        this.setGoodsTypeId(request.getGoodsTypeId());
+        this.setStatus(request.getStatus());
+        this.setUnit(request.getUnit());
+        this.setUpdateBy(request.getUpdateBy());
+        this.setModifiedDate(request.getModifiedDate());
+        // khong update code,sku
+        //this.setCode(request.getCode());
+        //this.setSku(request.getSku());
+    }*/
 
     public boolean updateFrom(
             RequestContext context,
