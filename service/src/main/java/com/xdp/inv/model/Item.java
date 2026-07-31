@@ -223,6 +223,33 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         return true;
     }
 
+    public boolean updateFrom(
+            RequestContext context,
+            ItemSyncRequest request,
+            Set<String> providedFields
+    ) {
+        Set<String> mdFields = new HashSet<>(providedFields);
+        mdFields.retainAll(MD_UPDATABLE_FIELDS);
+
+        String nextName = mdFields.contains("name") ? request.getName() : name;
+        String nextDescription = mdFields.contains("description")
+                ? request.getDescription() : description;
+        Integer nextStatus = mdFields.contains("status") ? request.getStatus() : getStatus();
+
+        if (Objects.equals(name, nextName)
+                && Objects.equals(description, nextDescription)
+                && Objects.equals(getStatus(), nextStatus)) {
+            return false;
+        }
+
+        this.setName(nextName);
+        this.setDescription(nextDescription);
+        this.setStatus(nextStatus);
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+        return true;
+    }
+
     public void update(RequestContext context, ItemRequest request) {
         // this.setCode(request.getCode());
         this.setName(request.getName());
