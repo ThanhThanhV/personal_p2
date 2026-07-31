@@ -48,5 +48,6 @@ public class WmsSerialInventory extends PersistableEntity<Long> {
     private String state;
 
     @Column(name = "quantity", nullable = false)
+    @Builder.Default
     private BigDecimal quantity = BigDecimal.ONE;
 }
