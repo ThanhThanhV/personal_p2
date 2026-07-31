@@ -448,6 +448,12 @@ public class CategoryService {
             CategoryRequest categoryRequest,
             Set<String> providedFields
     ) {
+        if (StringUtils.isNotBlank(categoryRequest.getCode())) {
+            String code = CodeValidator.validateAndNormalize(categoryRequest.getCode());
+            categoryRequest.setCode(TextSanitizer.clean(code));
+        }
+        acquireCategorySyncLocks(context, categoryRequest);
+
         Optional<Category> category = Optional.empty();
         if (StringUtils.isNotBlank(categoryRequest.getType())
                 && StringUtils.isNotBlank(categoryRequest.getCode())) {
@@ -491,11 +497,26 @@ public class CategoryService {
     ) {
         try {
             categoryClient.putCache(context, List.of(categoryDTO));
-            getItemService().updateStockByGoodsType(context, category);
-            getItemService().updateAccountByGoodsGroup(context, category);
+            getItemService().updateCategoryReferencesAfterCommit(context, category);
         } catch (Exception e) {
             log.error("Error updating references after category sync commit: {}", category.getId(), e);
         }
+    }
+
+    private void acquireCategorySyncLocks(RequestContext context, CategoryRequest request) {
+        List<String> lockKeys = new ArrayList<>();
+        if (request.getId() != null) {
+            lockKeys.add("category-sync:" + context.getCompanyId() + ":id:" + request.getId());
+        }
+        if (StringUtils.isNotBlank(request.getType()) && StringUtils.isNotBlank(request.getCode())) {
+            lockKeys.add("category-sync:" + context.getCompanyId()
+                    + ":natural:" + request.getType() + ":" + request.getCode());
+        }
+        if (lockKeys.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.category_code_required);
+        }
+
+        lockKeys.stream().sorted().forEach(categoryRepo::acquireSyncLock);
     }
 
     private static void afterCommit(Runnable action) {
