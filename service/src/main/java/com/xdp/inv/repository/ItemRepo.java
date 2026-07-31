@@ -30,6 +30,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     Optional<Item> findByCompanyIdAndCode(Long cid, String code);
 
+    @Query(value = "SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))", nativeQuery = true)
+    void acquireSyncLock(@Param("lockKey") String lockKey);
+
     @Query("SELECT i " +
             "  FROM Item i where i.companyId= :companyId and i.id = :id")
     Optional<Item> findByCompanyIdAndId(@Param("companyId") Long cid,

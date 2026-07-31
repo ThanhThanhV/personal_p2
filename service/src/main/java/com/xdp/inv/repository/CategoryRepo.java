@@ -19,6 +19,9 @@ import java.util.stream.Stream;
 @Repository
 public interface CategoryRepo extends BaseRepo<Category, Long> {
 
+    @Query(value = "SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))", nativeQuery = true)
+    void acquireSyncLock(@Param("lockKey") String lockKey);
+
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.CategoryDTO(
                 c.id, c.code, c.type, c.name, c.parentId, c.itemType, c.accountId,

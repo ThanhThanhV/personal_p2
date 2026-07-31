@@ -16,7 +16,11 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 @Entity
 @Data
@@ -41,6 +45,18 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Item extends PersistableEntity<Long> implements CouchDbEntity {
+
+    private static final Set<String> MD_UPDATABLE_FIELDS =
+            Set.of(
+                    "name",
+                    "description",
+                    "status",
+                    "stock",
+                    "goodsTypeId",
+                    "goodsGroupId",
+                    "unit",
+                    "netWeight"
+            );
 
     @Id
     // @IdSnowflake
@@ -202,6 +218,50 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         // khong update code,sku
         //this.setCode(request.getCode());
         //this.setSku(request.getSku());
+    }
+
+    public boolean updateFrom(
+            RequestContext context,
+            ItemSyncRequest request,
+            Set<String> providedFields
+    ) {
+        Set<String> mdFields = new HashSet<>(providedFields);
+        mdFields.retainAll(MD_UPDATABLE_FIELDS);
+
+        String nextName = mdFields.contains("name") ? request.getName() : name;
+        String nextDescription = mdFields.contains("description")
+                ? request.getDescription() : description;
+        Integer nextStatus = mdFields.contains("status") ? request.getStatus() : getStatus();
+        Boolean nextStock = mdFields.contains("stock") ? request.getStock() : stock;
+        Long nextGoodsTypeId = mdFields.contains("goodsTypeId")
+                ? request.getGoodsTypeId() : goodsTypeId;
+        Long nextGoodsGroupId = mdFields.contains("goodsGroupId")
+                ? request.getGoodsGroupId() : goodsGroupId;
+        String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
+        Double nextNetWeight = mdFields.contains("netWeight") ? request.getNetWeight() : netWeight;
+
+        if (Objects.equals(name, nextName)
+                && Objects.equals(description, nextDescription)
+                && Objects.equals(getStatus(), nextStatus)
+                && Objects.equals(stock, nextStock)
+                && Objects.equals(goodsTypeId, nextGoodsTypeId)
+                && Objects.equals(goodsGroupId, nextGoodsGroupId)
+                && Objects.equals(unit, nextUnit)
+                && Objects.equals(netWeight, nextNetWeight)) {
+            return false;
+        }
+
+        this.setName(nextName);
+        this.setDescription(nextDescription);
+        this.setStatus(nextStatus);
+        this.setStock(nextStock);
+        this.setGoodsTypeId(nextGoodsTypeId);
+        this.setGoodsGroupId(nextGoodsGroupId);
+        this.setUnit(nextUnit);
+        this.setNetWeight(nextNetWeight);
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+        return true;
     }
 
     public void update(RequestContext context, ItemRequest request) {
