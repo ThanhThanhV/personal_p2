@@ -1617,9 +1617,9 @@ public class ItemService {
     @Transactional(readOnly = true)
     public Page<ItemDTO> findByGoodsGroupCode(RequestContext context, String goodsGroupCode,
                                                Long goodsTypeId, String pricingMethod, String unit,
-                                               Integer status, Pageable pageable) {
+                                               Integer status, String keyword, Pageable pageable) {
         return itemRepo.findByCompanyIdAndGoodsGroupCode(context.getCompanyId(), goodsGroupCode,
-                        goodsTypeId, pricingMethod, unit, status, pageable)
+                        goodsTypeId, pricingMethod, unit, status, keyword, pageable)
                 .map(Item::toItemDto);
     }
 

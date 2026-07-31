@@ -808,14 +808,16 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             "  AND (-1 = :goodsTypeId OR i.goodsTypeId = :goodsTypeId) " +
             "  AND ('#' = :pricingMethod OR i.pricingMethod = :pricingMethod) " +
             "  AND ('#' = :unit OR i.unit = :unit) " +
-            "  AND (-1 = :status OR i.status = :status)")
+            "  AND (-1 = :status OR i.status = :status) " +
+            "  AND " + TRANSLATE_I)
     Page<Item> findByCompanyIdAndGoodsGroupCode(@Param("cid") Long cid,
-                                                 @Param("goodsGroupCode") String goodsGroupCode,
-                                                 @Param("goodsTypeId") Long goodsTypeId,
-                                                 @Param("pricingMethod") String pricingMethod,
-                                                 @Param("unit") String unit,
-                                                 @Param("status") Integer status,
-                                                 Pageable pageable);
+                                                @Param("goodsGroupCode") String goodsGroupCode,
+                                                @Param("goodsTypeId") Long goodsTypeId,
+                                                @Param("pricingMethod") String pricingMethod,
+                                                @Param("unit") String unit,
+                                                @Param("status") Integer status,
+                                                @Param("keyword") String keyword,
+                                                Pageable pageable);
 
     @Transactional(readOnly = true)
     @QueryHints(value = @QueryHint(name = org.hibernate.jpa.QueryHints.HINT_FETCH_SIZE, value = "1000"))
