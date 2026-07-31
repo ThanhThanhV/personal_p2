@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 @Entity
@@ -359,5 +360,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     public String getCouchId() {
         return id != null ? String.valueOf(id) : null;
     }
+
+    /*public Boolean getSupplierSerialRequired() {
+        return this.supplierSerialRequired != null ? supplierSerialRequired : false;
+    }*/
 
 }
