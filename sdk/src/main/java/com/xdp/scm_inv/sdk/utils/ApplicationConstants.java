@@ -1572,6 +1572,14 @@ public class ApplicationConstants extends Constants {
         account_type_not_found("4102", "account_type_not_found", "account_type_not_found"),
         code_exists("4103", "code_exists", "code_exists"),
 
+        // Item Material validation codes
+        item_material_id_required("4200", "item_material.validate.material_item_id_required", "item_material.validate.material_item_id_required"),
+        item_material_self_reference("4201", "item_material.validate.self_reference", "item_material.validate.self_reference"),
+        item_material_quantity_positive("4202", "item_material.validate.quantity_positive", "item_material.validate.quantity_positive"),
+        item_material_ratio_range("4203", "item_material.validate.ratio_range", "item_material.validate.ratio_range"),
+        item_material_not_found_or_inactive("4204", "item_material.validate.material_not_found_or_inactive", "item_material.validate.material_not_found_or_inactive"),
+
+
         // Item Packaging import validation codes
         item_packaging_import_id_required("12001", "item_packaging.import.id.required", "item_packaging.import.id.required"),
         item_packaging_import_id_duplicate("12002", "item_packaging.import.id.duplicate", "item_packaging.import.id.duplicate"),

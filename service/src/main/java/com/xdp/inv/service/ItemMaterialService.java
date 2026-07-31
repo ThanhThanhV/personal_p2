@@ -11,6 +11,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.Constants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -111,7 +112,7 @@ public class ItemMaterialService {
         for (Long materialId : requestedMaterialIds) {
             Item material = materialItemsById.get(materialId);
             if (material == null || !Objects.equals(material.getStatus(), Constants.ENTITY_ACTIVE)) {
-                throw new BusinessException("item_material.validate.material_not_found_or_inactive");
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_material_not_found_or_inactive);
             }
         }
 
@@ -188,17 +189,17 @@ public class ItemMaterialService {
 
     private void validateLine(Long itemId, ItemMaterialRequest req) {
         if (req.getMaterialItemId() == null) {
-            throw new BusinessException("item_material.validate.material_item_id_required");
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_material_id_required);
         }
         if (req.getMaterialItemId().equals(itemId)) {
-            throw new BusinessException("item_material.validate.self_reference");
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_material_self_reference);
         }
         if (req.getQuantity() == null || req.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new BusinessException("item_material.validate.quantity_positive");
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_material_quantity_positive);
         }
         if (req.getRatio() != null
                 && (req.getRatio().compareTo(BigDecimal.ZERO) < 0 || req.getRatio().compareTo(HUNDRED) > 0)) {
-            throw new BusinessException("item_material.validate.ratio_range");
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_material_ratio_range);
         }
     }
 
