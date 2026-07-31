@@ -361,8 +361,4 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         return id != null ? String.valueOf(id) : null;
     }
 
-    /*public Boolean getSupplierSerialRequired() {
-        return this.supplierSerialRequired != null ? supplierSerialRequired : false;
-    }*/
-
 }
