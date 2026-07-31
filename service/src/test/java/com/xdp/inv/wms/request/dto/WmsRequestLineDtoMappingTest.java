@@ -7,6 +7,8 @@ import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class WmsRequestLineDtoMappingTest {
@@ -25,6 +27,9 @@ class WmsRequestLineDtoMappingTest {
                 .toSiteId(60L)
                 .toWarehouseId(70L)
                 .toLocationId(80L)
+                .reqQuantity(BigDecimal.TEN)
+                .executedQuantity(new BigDecimal("8"))
+                .cancelledQuantity(BigDecimal.ONE)
                 .build();
 
         WmsRequestLineDTO dto = WmsRequestLineDTO.detailed(
@@ -56,5 +61,33 @@ class WmsRequestLineDtoMappingTest {
         assertEquals("WH-HN", dto.getToWarehouseCode());
         assertEquals(80L, dto.getToLocationId());
         assertEquals("B-01", dto.getToLocationCode());
+        assertEquals(8D, dto.getExecutedQuantity());
+        assertEquals(8D, dto.getUsedQuantity());
+        assertEquals(1D, dto.getCancelledQuantity());
+        assertEquals(1D, dto.getRemainingQuantity());
+    }
+
+    @Test
+    void detailDoesNotReturnNegativeRemainingQuantity() {
+        WmsRequestLine line = WmsRequestLine.builder()
+                .reqQuantity(BigDecimal.TEN)
+                .executedQuantity(new BigDecimal("8"))
+                .cancelledQuantity(new BigDecimal("3"))
+                .build();
+
+        WmsRequestLineDTO dto = WmsRequestLineDTO.detailed(
+                line,
+                1,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+
+        assertEquals(0D, dto.getRemainingQuantity());
     }
 }

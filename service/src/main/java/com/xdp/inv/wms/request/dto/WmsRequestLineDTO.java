@@ -12,6 +12,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Setter
@@ -41,7 +42,9 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
                 .itemCode(item != null ? item.getCode() : null)
                 .reqQuantity(toDouble(line.getReqQuantity()))
                 .executedQuantity(toDouble(line.getExecutedQuantity()))
+                .usedQuantity(toDouble(safe(line.getExecutedQuantity())))
                 .cancelledQuantity(toDouble(line.getCancelledQuantity()))
+                .remainingQuantity(toDouble(remainingQuantity(line)))
                 .unit(line.getUnit())
                 .warehouseCode(warehouse != null ? warehouse.getCode() : null)
                 .locationCode(location != null ? location.getCode() : null)
@@ -81,7 +84,9 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
                 .itemType(line.getItemType())
                 .reqQuantity(toDouble(line.getReqQuantity()))
                 .executedQuantity(toDouble(line.getExecutedQuantity()))
+                .usedQuantity(toDouble(safe(line.getExecutedQuantity())))
                 .cancelledQuantity(toDouble(line.getCancelledQuantity()))
+                .remainingQuantity(toDouble(remainingQuantity(line)))
                 .unit(line.getUnit())
                 .secondaryUnit(line.getSecondaryUnit())
                 .secondaryQuantity(toDouble(line.getSecondaryQuantity()))
@@ -116,6 +121,17 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
 
     private static Double toDouble(java.math.BigDecimal value) {
         return value != null ? value.doubleValue() : null;
+    }
+
+    private static BigDecimal remainingQuantity(WmsRequestLine line) {
+        return safe(line.getReqQuantity())
+                .subtract(safe(line.getExecutedQuantity()))
+                .subtract(safe(line.getCancelledQuantity()))
+                .max(BigDecimal.ZERO);
+    }
+
+    private static BigDecimal safe(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
     }
 
     @Schema(description = "ID header liên kết (Khóa ngoại bắt buộc)")
@@ -154,9 +170,23 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
     @Builder.Default
     Double executedQuantity = 0D;
 
+    @Schema(
+            description = "Số lượng yêu cầu đã được sử dụng bởi chứng từ nhập/xuất kho đã phê duyệt; alias chỉ đọc của executedQuantity",
+            accessMode = Schema.AccessMode.READ_ONLY
+    )
+    @Builder.Default
+    Double usedQuantity = 0D;
+
     @Schema(description = "Số lượng đã đóng/hủy và không còn được phép nhập hoặc xuất")
     @Builder.Default
     Double cancelledQuantity = 0D;
+
+    @Schema(
+            description = "Số lượng còn có thể sử dụng: max(reqQuantity - executedQuantity - cancelledQuantity, 0)",
+            accessMode = Schema.AccessMode.READ_ONLY
+    )
+    @Builder.Default
+    Double remainingQuantity = 0D;
 
     @Schema(description = "Đơn vị tính chính")
     String unit;
