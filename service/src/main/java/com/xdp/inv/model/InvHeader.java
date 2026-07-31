@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.mobile.dto.response.InvHeaderMobileResponse;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
@@ -16,6 +17,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -41,6 +43,16 @@ import java.util.Optional;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeader extends PersistableEntity<Long> {
+
+    public static final String WMS_GI_EXECUTION_STATE_KEY = "wmsGiExecutionState";
+    public static final String WMS_GI_RELEASED = "RELEASED_FOR_PICKING";
+    public static final String WMS_GI_POSTED = "POSTED";
+    public static final String WMS_TRANSFER_EXECUTION_STATE_KEY =
+            "wmsTransferExecutionState";
+    public static final String WMS_TRANSFER_RELEASED =
+            "RELEASED_FOR_TRANSFER";
+    public static final String WMS_TRANSFER_POSTED = "POSTED";
+    public static final String WMS_TRANSFER_CANCELLED = "CANCELLED";
 
     @Id
     // @IdSnowflake
@@ -68,6 +80,10 @@ public class InvHeader extends PersistableEntity<Long> {
 
     // Loai IN/OUT/TRANSFER
     String type;
+
+    @Column(name = "request_source_type", nullable = false, length = 20)
+    @Builder.Default
+    String requestSourceType = ApplicationConstants.InventoryRequestSource.DIRECT.getCode();
 
     // Ky hach toan
     String period;
@@ -129,6 +145,96 @@ public class InvHeader extends PersistableEntity<Long> {
     @Transient
     Boolean autoFindTargetLot;
 
+    /** Kiểm tra phiếu có phải GI đang chờ workflow xử lý hay không. */
+    public boolean isPendingGoodsIssue() {
+        return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
+                && ApplicationConstants.STATUS_PENDING.equals(getStatus());
+    }
+
+    /** GI đã được workflow phê duyệt và được phép làm nguồn cho Picking, nhưng chưa ghi sổ xuất kho. */
+    public boolean isReleasedGoodsIssue() {
+        return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
+                && ApplicationConstants.STATUS_APPROVED.equals(getStatus())
+                && WMS_GI_RELEASED.equals(getWmsGiExecutionState());
+    }
+
+    public boolean isPostedGoodsIssue() {
+        return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
+                && WMS_GI_POSTED.equals(getWmsGiExecutionState());
+    }
+
+    public String getWmsGiExecutionState() {
+        Object value = data != null ? data.get(WMS_GI_EXECUTION_STATE_KEY) : null;
+        return value != null ? value.toString() : null;
+    }
+
+    public void markWmsGiExecutionState(String state) {
+        Map<String, Object> mutableData = data != null
+                ? new LinkedHashMap<>(data)
+                : new LinkedHashMap<>();
+        mutableData.put(WMS_GI_EXECUTION_STATE_KEY, state);
+        data = mutableData;
+    }
+
+    public boolean isReleasedTransfer() {
+        return ApplicationConstants.TransactionType.TRN.getValue()
+                .equals(transaction)
+                && ApplicationConstants.STATUS_APPROVED.equals(getStatus())
+                && WMS_TRANSFER_RELEASED.equals(getWmsTransferExecutionState());
+    }
+
+    public boolean isPostedTransfer() {
+        return ApplicationConstants.TransactionType.TRN.getValue()
+                .equals(transaction)
+                && WMS_TRANSFER_POSTED.equals(getWmsTransferExecutionState());
+    }
+
+    public String getWmsTransferExecutionState() {
+        Object value = data != null
+                ? data.get(WMS_TRANSFER_EXECUTION_STATE_KEY)
+                : null;
+        return value != null ? value.toString() : null;
+    }
+
+    public void markWmsTransferExecutionState(String state) {
+        Map<String, Object> mutableData = data != null
+                ? new LinkedHashMap<>(data)
+                : new LinkedHashMap<>();
+        mutableData.put(WMS_TRANSFER_EXECUTION_STATE_KEY, state);
+        data = mutableData;
+    }
+
+    /** Kiểm tra GI có lấy nguồn từ yêu cầu xuất kho WMS hay không. */
+    public boolean isWmsRequestSource() {
+        return ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
+                .equals(requestSourceType);
+    }
+
+    /** Tạo phiếu điều chuyển vị trí phát sinh sau khi hoàn thành cất hàng. */
+    public static InvHeader locationTransfer(RequestContext context, String taskCode) {
+        Instant now = context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now();
+        String creator = context.getRequester() != null ? context.getRequester() : "system";
+        Long id = SnowflakeId.getInstance().nextId();
+        String transactionType = ApplicationConstants.TransactionType.TRN.name();
+
+        return InvHeader.builder()
+                .id(id)
+                .companyId(context.getCompanyId())
+                .code("TRN-" + taskCode + "-" + id)
+                .transaction(transactionType)
+                .transType(transactionType)
+                .documentDate(now)
+                .transDate(now)
+                .status(ApplicationConstants.STATUS_NEW)
+                .createBy(creator)
+                .updateBy(creator)
+                .createDate(now)
+                .modifiedDate(now)
+                .build();
+    }
+
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
         String transaction =
@@ -154,6 +260,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .transType(dto.getTransType())
                 .transaction(transaction)
                 .type(dto.getType())
+                .requestSourceType(normalizeRequestSourceType(dto.getRequestSourceType()))
                 .period(dto.getPeriod())
                 .transDate(dto.getTransDate())
                 .currency(dto.getCurrency())
@@ -250,6 +357,9 @@ public class InvHeader extends PersistableEntity<Long> {
         this.transType = dto.getTransType();
         this.transaction = transaction;
         this.type = dto.getType();
+        if (dto.getRequestSourceType() != null) {
+            this.requestSourceType = normalizeRequestSourceType(dto.getRequestSourceType());
+        }
         this.code = dto.getCode();
         this.period = dto.getPeriod();
         this.transDate = dto.getTransDate();
@@ -279,6 +389,14 @@ public class InvHeader extends PersistableEntity<Long> {
     public void resetRef() {
         this.refCode = null;
         this.refType = null;
+    }
+
+    private static String normalizeRequestSourceType(String requestSourceType) {
+        ApplicationConstants.InventoryRequestSource source =
+                ApplicationConstants.InventoryRequestSource.fromCode(requestSourceType);
+        return source != null
+                ? source.getCode()
+                : requestSourceType;
     }
 
 }

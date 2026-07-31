@@ -61,6 +61,8 @@ public interface ItemWarehouseResponse {
 
     BigDecimal getAllocatedGi();
 
+    BigDecimal getAllocatedTransfer();
+
     BigDecimal getQuantityPo();
 
     BigDecimal getQuantityPp();

@@ -107,4 +107,12 @@ public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
+    public WarehouseDTO(Long id, String code, String name, String type, Long siteId, String siteCode, String siteName,
+                        String maxLocationType, String description, Long companyId, Instant createDate, String createBy,
+                        Instant modifiedDate, String updateBy, Long version, Integer status) {
+        this(id, code, name, type, siteId, siteCode, maxLocationType, description,
+                companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.siteName = siteName;
+    }
+
 }

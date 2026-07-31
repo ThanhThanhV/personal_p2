@@ -2,7 +2,7 @@ package com.xdp.inv.service.pos;
 
 import com.esotericsoftware.minlog.Log;
 import com.xdp.erp.accounting.share.dto.*;
-import com.xdp.erp.accounting.share.dto.AccountForwardDTO;
+import com.xdp.md.sdk.dto.erp.AccountForwardDTO;
 import com.xdp.scm_inv.sdk.dto.pos.PageResult;
 import com.xdp.inv.dto.md.CurrencyDTO;
 import com.xdp.lib.dto.BaseResponse;

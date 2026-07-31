@@ -32,6 +32,7 @@ import java.util.List;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "inv_accounting_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
+        @Index(name = "inv_accounting_idx_lot_transaction_id", columnList = "companyId, lotTransactionId"),
         @Index(name = "inv_accounting_idx_type", columnList = "companyId, type"),
         @Index(name = "inv_accounting_idx_ref_type", columnList = "companyId, refType"),
         @Index(name = "inv_accounting_idx_accounting", columnList = "companyId, accounting"),
@@ -48,6 +49,8 @@ public class InvAccounting extends PersistableEntity<Long> {
     Long companyId;
 
     Long invTransactionId;
+
+    Long lotTransactionId;
 
     String accounting;
 
@@ -83,6 +86,7 @@ public class InvAccounting extends PersistableEntity<Long> {
         return InvAccounting.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .invTransactionId(dto.getInvTransactionId())
+                .lotTransactionId(dto.getLotTransactionId())
                 .accounting(dto.getAccounting())
                 .hash(createHash(context, dto))
                 .segmentId(dto.getSegmentId())
@@ -106,6 +110,7 @@ public class InvAccounting extends PersistableEntity<Long> {
         return InvAccounting.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .invTransactionId(accountResponse.getInvTransactionId())
+                .lotTransactionId(accountResponse.getLotTransactionId())
                 .accounting(accountResponse.getAccounting())
                 .hash(createHash(context, accountResponse))
                 .segmentId(accountResponse.getSegmentId())
@@ -133,6 +138,9 @@ public class InvAccounting extends PersistableEntity<Long> {
         if (dto.getInvTransactionId() != null) {
             this.invTransactionId = dto.getInvTransactionId();
         }
+        if (dto.getLotTransactionId() != null) {
+            this.lotTransactionId = dto.getLotTransactionId();
+        }
         if (dto.getAccounting() != null) {
             this.accounting = dto.getAccounting();
         }
@@ -152,14 +160,14 @@ public class InvAccounting extends PersistableEntity<Long> {
 
     private static String buildHash(
             Long companyId,
-            Long invTransactionId,
+            Long refTransactionId,
             String type,
             String accounting,
             String segmentId
     ) {
         return String.join("#",
                 String.valueOf(companyId),
-                String.valueOf(invTransactionId),
+                String.valueOf(refTransactionId),
                 String.valueOf(type),
                 String.valueOf(accounting),
                 segmentId
@@ -167,16 +175,18 @@ public class InvAccounting extends PersistableEntity<Long> {
     }
 
     public static String createHash(RequestContext context, InvAccountingDTO dto) {
+        Long refId = dto.getLotTransactionId() != null ? dto.getLotTransactionId() : dto.getInvTransactionId();
         return buildHash(context.getCompanyId(),
-                dto.getInvTransactionId(),
+                refId,
                 dto.getType(),
                 dto.getAccounting(),
                 dto.getSegmentId());
     }
 
     public static String createHash(RequestContext context, AccountResponse response) {
+        Long refId = response.getLotTransactionId() != null ? response.getLotTransactionId() : response.getInvTransactionId();
         return buildHash(context.getCompanyId(),
-                response.getInvTransactionId(),
+                refId,
                 response.getType(),
                 response.getAccounting(),
                 response.getSegmentId());

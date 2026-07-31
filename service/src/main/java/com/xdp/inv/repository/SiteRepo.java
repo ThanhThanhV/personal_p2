@@ -133,5 +133,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
 
     List<Site> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
+    Stream<Site> streamAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
     List<Site> findByCompanyId(Long companyId);
 }

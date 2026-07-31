@@ -12,6 +12,8 @@ public interface AccountResponse {
 
     Long getInvTransactionId();
 
+    Long getLotTransactionId();
+
     String getAccounting();
 
     Long getCoaId();
