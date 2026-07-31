@@ -356,6 +356,36 @@ public class ItemController {
         }
     }
 
+    @PostMapping("/site-suggest/by-codes")
+    @Operation(summary = "Get item site suggest by itemCodes, siteCodes, warehouseCodes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getItemSiteSuggestByCodes(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody ItemSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getItemSiteSuggestByCodes(RequestContext.of(companyId, requester), search));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/site-suggest/by-ids")
+    @Operation(summary = "Get item site suggest by itemIds, siteIds, warehouseIds")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getItemSiteSuggestByIds(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader(value = "uid", defaultValue = "system") String requester,
+            @RequestBody ItemSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getItemSiteSuggestByIds(RequestContext.of(companyId, requester), search));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
     @PostMapping("/by/warehouse/suggest")
     @Operation(summary = "Get all items with paging and status filter (New schema)")
     @ActionMapping(action = ApplicationPermission.VIEW)

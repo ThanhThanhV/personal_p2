@@ -192,6 +192,8 @@ public class GiSyncHandler extends BaseSyncHandler {
         log.info("---> [B3-GI] [B3e] → {} lotTransactions built | {} accounting entries built | {} itemWarehouses updated",
                 lotTransactionDTOByMap.size(), invAccountingDTOs.size(), itemWarehouseDTOByMap.size());
 
+        headerDTO.setTransactions(invTransactionDTOs);
+        headerDTO.setLotTransactions(lotTransactionDTOByMap.values().stream().toList());
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)

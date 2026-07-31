@@ -87,6 +87,8 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
 
     Optional<Category> findByCompanyIdAndTypeAndCode(Long cid, String type, String code);
 
+    List<Category> findByCompanyIdAndCode(Long cid, String code);
+
     @Query("select c.code from Category  c where c.companyId= :companyId and c.type= :type and c.code in :codes")
     List<String> getCode(@Param("companyId") Long companyId, @Param("type") String type, @Param("codes") Set<String> codes);
 
@@ -111,6 +113,8 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+
+    Stream<Category> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     List<Category> findByCompanyIdAndType(Long cid, String type);
 
@@ -154,7 +158,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
                        AND (i.parent_id IS NULL)
                        AND (i.status = 1)
                     UNION ALL
-                    
+            
                     SELECT child.id, child.company_id, child.type, child.parent_id, ih.level + 1
                     FROM {h-schema}category child
                     JOIN item_hierarchy ih ON child.parent_id = ih.id
@@ -171,4 +175,13 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     List<Category> findAllByIdInAndCompanyIdAndTypeIn(Set<Long> ids, Long companyId, List<String> types);
 
     List<Category> findByCompanyId(Long companyId);
+
+    @Query("SELECT c FROM Category c" +
+            "    WHERE c.companyId = :companyId " +
+            "       AND (-1 = :status OR c.status = :status) " +
+            "    ORDER BY c.createDate DESC ")
+    List<Category> getList(
+            @Param("companyId") Long companyId,
+            @Param("status") Integer status
+    );
 }
