@@ -102,9 +102,6 @@ public class Involve extends BaseEntity<Long> {
     public static List<Involve> of(RequestContext context, String entity, Long entityId, Map<String, Map<String, Map<String, Object>>> request) {
         List<Involve> involves = new ArrayList<>();
         request.forEach((role, users) -> {
-            if (users == null || users.isEmpty()) {
-                return;
-            }
             involves.addAll(of(context, entity, entityId, role, users));
         });
         return involves;

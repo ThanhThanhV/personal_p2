@@ -182,9 +182,6 @@ public class CategoryService {
     public List<CategoryDTO> getListByIds(RequestContext context, Set<Long> ids) {
         return new ArrayList<>(getMapByIds(context, ids).values());
     }
-    public List<Category> getList(RequestContext context, Integer status) {
-        return repo.getList(context.getCompanyId(), status);
-    }
 
     @Transactional(readOnly = true)
     public Map<Long, CategoryDTO> getMapByIds(RequestContext context, Set<Long> ids) {

@@ -5,16 +5,11 @@ import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
-import jakarta.transaction.Transactional;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
@@ -26,18 +21,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
-@Slf4j
 public class TransferTransactionHandler extends BaseTransactionHandler<LotTransactionDTO> {
 
     private final TransferTransactionBusiness business;
-    private final RedisLockService redisLockService;
 
-    public TransferTransactionHandler(
-            TransferTransactionBusiness business,
-            RedisLockService redisLockService
-    ) {
+    public TransferTransactionHandler(TransferTransactionBusiness business) {
         this.business = business;
-        this.redisLockService = redisLockService;
     }
 
     @Override
@@ -48,30 +37,6 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
     @Override
     protected BusinessHandler<LotTransactionDTO> getBusinessHandler() {
         return business;
-    }
-
-    /**
-     * Dùng chung khóa header với start/finish để không thể vừa sửa cặp điều chuyển
-     * vừa gửi duyệt. Phần lưu chi tiết vẫn chạy batch trong một transaction.
-     */
-    @Override
-    @Transactional
-    public Map<Long, List<InfoMessageDTO>> processSave(
-            RequestContext context,
-            InvHeader header,
-            TransactionRequest<LotTransactionDTO> request
-    ) {
-        String documentLock = RedisLockService.LockKeyBuilder.wmsRequest(
-                context.getCompanyId(),
-                header.getId()
-        );
-
-        return redisLockService.executeMultiLock(
-                List.of(documentLock),
-                () -> super.processSave(context, header, request),
-                2,
-                100
-        );
     }
 
     @Override
@@ -188,17 +153,6 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
             RequestContext context, InvHeader header,
             RefTransactionResponse response, Set<Long> deleteIds
     ) {
-        List<LotTransactionDTO> transactions = new ArrayList<>(
-                response.getLotTransactionDTOMap().values()
-        );
-        if (ObjectUtils.isNotEmpty(transactions)) {
-            ApplicationConstants.ValidationCode pairValidation =
-                    TransferPairValidator.validateDTOs(transactions);
-            if (pairValidation != null) {
-                throw new BusinessException(pairValidation);
-            }
-        }
-
         Set<String> refCodes = Collections.emptySet();
         if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L)) {
             refCodes = lotTransactionRepo
@@ -209,44 +163,22 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
 
         DataSource dataSource = null;
         Connection connection = null;
-        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
-
-            if (localTransaction) {
-                connection.setAutoCommit(false);
-            }
+            connection.setAutoCommit(false);
 
             if (ObjectUtils.isNotEmpty(refCodes)) {
                 lotTransactionCustomRepo.deleteByRefCodes(connection, context, refCodes);
             }
 
-            lotTransactionCustomRepo.processSaveAll(connection, context, transactions);
-
-            if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
-                invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
-            }
+            lotTransactionCustomRepo.processSaveAll(connection, context,
+                    new ArrayList<>(response.getLotTransactionDTOMap().values()));
 
             invHeaderCustomRepo.updateAmount(connection, context, header);
 
-            if (localTransaction) {
-                connection.commit();
-            }
+            connection.commit();
         } catch (Exception exception) {
-            if (localTransaction && connection != null) {
-                try {
-                    connection.rollback();
-                } catch (Exception rollbackException) {
-                    log.error(
-                            "Khong the rollback batch luu giao dich TRN: {}",
-                            rollbackException.getMessage(),
-                            rollbackException
-                    );
-                }
-            }
-
             throw new BusinessException("1997", exception.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);

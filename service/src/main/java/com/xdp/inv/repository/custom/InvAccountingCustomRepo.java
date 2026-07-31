@@ -28,10 +28,10 @@ public class InvAccountingCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(20, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(19, "?") + ")";
         sql.append("INSERT INTO {db_schema}.inv_accounting( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, inv_transaction_id, lot_transaction_id, accounting, segment_id, type, ref_type, amount, coa_id, sob_id, description, hash, secondary_cost_element_id) \n");
+        sql.append("id, inv_transaction_id, accounting, segment_id, type, ref_type, amount, coa_id, sob_id, description, hash, secondary_cost_element_id) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -42,7 +42,7 @@ public class InvAccountingCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.inv_accounting SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                inv_transaction_id = ?, lot_transaction_id = ?, accounting = ?, segment_id = ?, type = ?, ref_type = ?, amount = ?, coa_id = ?, sob_id = ?, description = ?, hash = ?, secondary_cost_element_id = ? \s
+                amount = ?, coa_id = ?, sob_id = ?, description = ?, hash = ?, secondary_cost_element_id = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -88,17 +88,16 @@ public class InvAccountingCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getInvTransactionId());
-        preparedStatement.setObject(10, dto.getLotTransactionId());
-        preparedStatement.setObject(11, dto.getAccounting());
-        preparedStatement.setObject(12, dto.getSegmentId());
-        preparedStatement.setObject(13, dto.getType());
-        preparedStatement.setObject(14, dto.getRefType());
-        preparedStatement.setObject(15, dto.getAmount());
-        preparedStatement.setObject(16, dto.getCoaId());
-        preparedStatement.setObject(17, dto.getSobId());
-        preparedStatement.setObject(18, dto.getDescription());
-        preparedStatement.setObject(19, dto.getHash());
-        preparedStatement.setObject(20, dto.getSecondaryCostElementId());
+        preparedStatement.setObject(10, dto.getAccounting());
+        preparedStatement.setObject(11, dto.getSegmentId());
+        preparedStatement.setObject(12, dto.getType());
+        preparedStatement.setObject(13, dto.getRefType());
+        preparedStatement.setObject(14, dto.getAmount());
+        preparedStatement.setObject(15, dto.getCoaId());
+        preparedStatement.setObject(16, dto.getSobId());
+        preparedStatement.setObject(17, dto.getDescription());
+        preparedStatement.setObject(18, dto.getHash());
+        preparedStatement.setObject(19, dto.getSecondaryCostElementId() );
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvAccountingDTO dto) throws SQLException {
@@ -109,19 +108,18 @@ public class InvAccountingCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getInvTransactionId());
-        preparedStatement.setObject(6, dto.getLotTransactionId());
-        preparedStatement.setObject(7, dto.getAccounting());
-        preparedStatement.setObject(8, dto.getSegmentId());
-        preparedStatement.setObject(9, dto.getType());
-        preparedStatement.setObject(10, dto.getRefType());
-        preparedStatement.setObject(11, dto.getAmount());
-        preparedStatement.setObject(12, dto.getCoaId());
-        preparedStatement.setObject(13, dto.getSobId());
-        preparedStatement.setObject(14, dto.getDescription());
-        preparedStatement.setObject(15, dto.getHash());
-        preparedStatement.setObject(16, dto.getSecondaryCostElementId());
-        preparedStatement.setObject(17, context.getCompanyId());
-        preparedStatement.setObject(18, dto.getId());
+        preparedStatement.setObject(6, dto.getAccounting());
+        preparedStatement.setObject(7, dto.getSegmentId());
+        preparedStatement.setObject(8, dto.getType());
+        preparedStatement.setObject(9, dto.getRefType());
+        preparedStatement.setObject(10, dto.getAmount());
+        preparedStatement.setObject(11, dto.getCoaId());
+        preparedStatement.setObject(12, dto.getSobId());
+        preparedStatement.setObject(13, dto.getDescription());
+        preparedStatement.setObject(14, dto.getHash());
+        preparedStatement.setObject(15, context.getCompanyId());
+        preparedStatement.setObject(16, dto.getId());
+        preparedStatement.setObject(17, dto.getSecondaryCostElementId());
     }
 
 }

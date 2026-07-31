@@ -327,7 +327,7 @@ public class WarehouseController {
     }
 
     @PostMapping("/search-by-role")
-    @Operation(summary = "Search warehouses by site codes or IDs with role-based permission filter (paging)")
+    @Operation(summary = "Search warehouses by site codes with role-based permission filter (paging)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchBySiteCodesWithRole(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -356,16 +356,16 @@ public class WarehouseController {
         }
     }
 
-    @PostMapping({"/by-site-codes-with-role", "/by-sites-with-role"})
-    @Operation(summary = "Get warehouses by site codes or IDs with permission filtering (admin/member + READ_GROUP/READ_ONLY)")
+    @PostMapping("/by-site-codes-with-role")
+    @Operation(summary = "Get warehouses by site codes with permission filtering (admin/member + READ_GROUP/READ_ONLY)")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouseBySiteCodesWithRole(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Site codes or IDs") @RequestBody WarehouseSearch search
+            @Parameter(description = "List of Site Codes") @RequestBody Set<String> siteCodes
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseBySiteCodesWithRole(RequestContext.of(cid, uid), search));
+            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseBySiteCodesWithRole(RequestContext.of(cid, uid), siteCodes));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

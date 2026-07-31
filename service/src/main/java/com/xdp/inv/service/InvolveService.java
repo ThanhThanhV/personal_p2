@@ -16,7 +16,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -31,27 +30,6 @@ public class InvolveService {
             List<Involve> involveList = Involve.of(context, entity, entityId, involves);
             involveRepo.saveAll(involveList);
         }
-    }
-
-    public Map<String, Map<String, Map<String, Object>>> createInvolveMobile(
-            RequestContext context,
-            String entity,
-            Long entityId,
-            Map<String, Map<String, Map<String, Object>>> involves) {
-        if (involves == null || involves.isEmpty()) {
-            return involves;
-        }
-
-        List<Involve> involveList = Involve.of(
-                context,
-                entity,
-                entityId,
-                involves
-        );
-
-        involveRepo.saveAll(involveList);
-
-        return involves;
     }
 
     @Transactional
@@ -76,34 +54,6 @@ public class InvolveService {
         }
     }
 
-    public Map<String, Map<String, Map<String, Object>>> updateInvolveMobile(
-            RequestContext context,
-            String entity,
-            Long entityId,
-            Map<String, Map<String, Map<String, Object>>> involves
-    ) {
-        if (involves != null && !involves.isEmpty()) {
-            Set<Involve> exitsInvolves = involveRepo.findByEntityAndEntityId(entity, entityId);
-
-            List<Involve> newInvolves = Involve.of(context, entity, entityId, involves);
-
-            Map<String, Involve> existInvolveMapper = exitsInvolves.stream()
-                            .collect(Collectors.toMap(
-                                    Involve::getHashKey,
-                                    involve -> involve
-                            ));
-
-            Map<String, Involve> newInvolveMapper = newInvolves.stream()
-                            .collect(Collectors.toMap(
-                                    Involve::getHashKey,
-                                    involve -> involve
-                            ));
-
-            compareInvolves(existInvolveMapper, newInvolveMapper);
-        }
-
-        return involves;
-    }
 
     @Transactional(readOnly = true)
     public Set<Involve> findById(RequestContext context, String entity, Long id) {

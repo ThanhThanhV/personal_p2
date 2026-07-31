@@ -61,12 +61,13 @@ public class TransferImportHandler extends AbstractImportHandler {
             ImportErrors errors
     ) {
         LotTransactionDTO lot = (LotTransactionDTO) record;
-        boolean hasLotInput = ObjectUtils.isNotEmpty(lot.getLotCode()) || lot.getLotId() != null;
-        boolean hasItemInput = ObjectUtils.isNotEmpty(lot.getItemCode()) || lot.getItemId() != null;
-
-        if (!hasItemInput && !hasLotInput) {
+        if (ObjectUtils.isEmpty(lot.getItemCode()) && lot.getItemId() == null) {
             errors.addTransaction(lot.getCheckId(), "item",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_item_code);
+        }
+        if (ObjectUtils.isEmpty(lot.getLotCode()) && lot.getLotId() == null) {
+            errors.addTransaction(lot.getCheckId(), "lot",
+                    ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
         if (lot.getQuantity() == null || lot.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
             errors.addTransaction(lot.getCheckId(), "quantity",
@@ -111,10 +112,7 @@ public class TransferImportHandler extends AbstractImportHandler {
             Connection connection, RequestContext context,
             RefTransactionResponse response
     ) {
-        if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
-            invAccountingCustomRepo.processSaveAll(
-                    connection, context, response.getInvAccountingDTOs());
-        }
+        // Transfer import persists only header and lot_transaction rows.
     }
 
     @Override
@@ -141,255 +139,89 @@ public class TransferImportHandler extends AbstractImportHandler {
 
         for (LotTransactionDTO request : sourceRows) {
             Long checkId = Optional.ofNullable(request.getCheckId()).orElse(request.getId());
-
-            boolean hasLotInput = ObjectUtils.isNotEmpty(request.getLotCode())
-                    || (request.getLotId() != null && request.getLotId() > 0);
-
-            LotMasterDTO lot = null;
-            ItemDTO item = null;
-            WarehouseDTO sourceWarehouse = null;
-            SiteDTO sourceSite = null;
-            WarehouseLocationDTO sourceLocation = null;
-
-            if (hasLotInput) {
-                // 1. Tim Lo Nguon (LotMaster) tu lotCode/lotId (Uu tien hang dau)
-                lot = resolve(request.getLotCode(), request.getLotId(),
-                        refs.getLotMasterDTOMap(), refs.getLotMasterDTOByIdMap());
-                if (lot == null) {
-                    errors.addTransaction(checkId, "lotCode",
-                            ApplicationConstants.ValidationCode.lot_master_validate_not_found);
-                    continue;
-                }
-
-                // 2. Lay va uu tien thong tin Item, Site, Warehouse, Location tu LotMaster
-                item = resolve(lot.getItemCode(), lot.getItemId(),
-                        refs.getItemDTOMap(), refs.getItemDTOByIdMap());
-                if (item == null && (ObjectUtils.isNotEmpty(request.getItemCode()) || request.getItemId() != null)) {
-                    item = resolve(request.getItemCode(), request.getItemId(),
-                            refs.getItemDTOMap(), refs.getItemDTOByIdMap());
-                }
-                if (item == null) {
-                    errors.addTransaction(checkId, "itemCode",
-                            ApplicationConstants.ValidationCode.item_validate_not_found);
-                    continue;
-                }
-
-                sourceWarehouse = resolve(lot.getWarehouseCode(), lot.getWarehouseId(),
-                        refs.getWarehouseDTOMap(), refs.getWarehouseDTOByIdMap());
-                sourceSite = resolve(lot.getSiteCode(), lot.getSiteId(),
-                        refs.getSiteDTOMap(), refs.getSiteDTOByIdMap());
-                if (ObjectUtils.isNotEmpty(lot.getLocationCode()) || lot.getLocationId() != null) {
-                    sourceLocation = resolve(lot.getLocationCode(), lot.getLocationId(),
-                            refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
-                }
-
-                // Ghi de va dong bo thong tin Nguon tu LotMaster
-                request.setLotCode(lot.getCode());
-                request.setLotId(lot.getId());
-                request.setItemCode(lot.getItemCode());
-                request.setItemId(lot.getItemId());
-                request.setSiteCode(lot.getSiteCode());
-                request.setSiteId(lot.getSiteId());
-                request.setWarehouseCode(lot.getWarehouseCode());
-                request.setWarehouseId(lot.getWarehouseId());
-                request.setLocationCode(lot.getLocationCode());
-                request.setLocationId(lot.getLocationId());
-            } else {
-                // 1. Neu khong truyen lot, tim Item tu itemCode/itemId
-                item = resolve(request.getItemCode(), request.getItemId(),
-                        refs.getItemDTOMap(), refs.getItemDTOByIdMap());
-                if (item == null) {
-                    errors.addTransaction(checkId, "itemCode",
-                            ApplicationConstants.ValidationCode.item_validate_not_found);
-                    continue;
-                }
-
-                // 2. Tim Kho nguon (Warehouse)
-                String whCode = ObjectUtils.isNotEmpty(request.getWarehouseCode())
-                        ? request.getWarehouseCode() : request.getLocationCode();
-                sourceWarehouse = resolve(whCode, request.getWarehouseId(),
-                        refs.getWarehouseDTOMap(), refs.getWarehouseDTOByIdMap());
-                if (sourceWarehouse == null) {
-                    errors.addTransaction(checkId, "warehouseCode",
-                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                    continue;
-                }
-
-                // 3. Tim Nha may nguon (Site)
-                String stCode = ObjectUtils.isNotEmpty(request.getSiteCode())
-                        ? request.getSiteCode() : sourceWarehouse.getSiteCode();
-                Long stId = request.getSiteId() != null ? request.getSiteId() : sourceWarehouse.getSiteId();
-                sourceSite = resolve(stCode, stId,
-                        refs.getSiteDTOMap(), refs.getSiteDTOByIdMap());
-                if (sourceSite == null) {
-                    errors.addTransaction(checkId, "siteCode",
-                            ApplicationConstants.ValidationCode.inv_header_validate_not_found_site);
-                    continue;
-                }
-
-                // 4. Tim Vi tri nguon (Location) neu co truyen chi tiet
-                String inputSourceLocCode = request.getLocationCode();
-                boolean hasExplicitSourceLoc = (ObjectUtils.isNotEmpty(inputSourceLocCode)
-                        && !Objects.equals(inputSourceLocCode, sourceWarehouse.getCode()))
-                        || request.getLocationId() != null;
-                if (hasExplicitSourceLoc) {
-                    sourceLocation = resolve(request.getLocationCode(), request.getLocationId(),
-                            refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
-                }
-
-                // 5. Tim Lo nguon phu hop tu (item, site, warehouse, location)
-                Long locId = sourceLocation != null ? sourceLocation.getId() : null;
-                lot = lotService.findTransferTargetLot(
-                        context, item.getId(), sourceSite.getId(), sourceWarehouse.getId(),
-                        locId, null, null);
-
-                if (lot == null) {
-                    errors.addTransaction(checkId, "lotCode",
-                            ApplicationConstants.ValidationCode.lot_master_validate_not_found);
-                    continue;
-                }
-
-                // Luu lo vao map cache
-                refs.getLotMasterDTOMap().put(lot.getCode(), lot);
-                refs.getLotMasterDTOByIdMap().put(lot.getId(), lot);
-
-                // Dong bo nguon
-                request.setLotCode(lot.getCode());
-                request.setLotId(lot.getId());
-                request.setItemCode(item.getCode());
-                request.setItemId(item.getId());
-                request.setSiteCode(sourceSite.getCode());
-                request.setSiteId(sourceSite.getId());
-                request.setWarehouseCode(sourceWarehouse.getCode());
-                request.setWarehouseId(sourceWarehouse.getId());
-                request.setLocationCode(sourceLocation != null ? sourceLocation.getCode() : sourceWarehouse.getCode());
-                request.setLocationId(sourceLocation != null ? sourceLocation.getId() : null);
+            ItemDTO item = resolve(request.getItemCode(), request.getItemId(),
+                    refs.getItemDTOMap(), refs.getItemDTOByIdMap());
+            LotMasterDTO lot = resolve(request.getLotCode(), request.getLotId(),
+                    refs.getLotMasterDTOMap(), refs.getLotMasterDTOByIdMap());
+            if (item == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found);
+            }
+            if (lot == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
             }
 
-            // 3. Lay va Validate Thong tin Dich (Target)
             LotTransactionTransferDTO transfer = request.getLotTransactionTransferDTO();
             if (transfer == null) {
-                errors.addTransaction(checkId, "toWarehouseCode",
-                        ApplicationConstants.ValidationCode.inv_header_validate_required_warehouse_code);
-                continue;
+                throw new BusinessException(ApplicationConstants.ValidationCode.data_not_found);
             }
-
-            ItemDTO targetItem = ObjectUtils.isNotEmpty(transfer.getItemCode()) || transfer.getItemId() != null
-                    ? resolve(transfer.getItemCode(), transfer.getItemId(), refs.getItemDTOMap(), refs.getItemDTOByIdMap())
+            ItemDTO targetItem = ObjectUtils.isNotEmpty(transfer.getItemCode())
+                    || transfer.getItemId() != null
+                    ? resolve(transfer.getItemCode(), transfer.getItemId(),
+                        refs.getItemDTOMap(), refs.getItemDTOByIdMap())
                     : item;
             if (targetItem == null) {
-                errors.addTransaction(checkId, "toItemCode",
-                        ApplicationConstants.ValidationCode.item_validate_not_found);
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found);
+            }
+
+            if (ObjectUtils.isEmpty(request.getLocationCode())
+                    && request.getLocationId() == null) {
+                request.setLocationCode(lot.getLocationCode());
+                request.setLocationId(lot.getLocationId());
+            }
+            Map<Long, List<InfoMessageDTO>> storageErrors = new HashMap<>();
+            InvTransactionDTO sourceStorage = storageOf(
+                    request.getSiteCode(), request.getSiteId(),
+                    request.getWarehouseCode(), request.getWarehouseId(),
+                    request.getLocationCode(), request.getLocationId());
+            ValidateUtils.resolveWarehouseOrLocation(
+                    context, sourceStorage, refs, true, storageErrors,
+                    checkId, "location", null);
+
+            InvTransactionDTO targetStorage = storageOf(
+                    transfer.getSiteCode(), transfer.getSiteId(),
+                    transfer.getWarehouseCode(), transfer.getWarehouseId(),
+                    transfer.getLocationCode(), transfer.getLocationId());
+            ValidateUtils.resolveWarehouseOrLocation(
+                    context, targetStorage, refs, true, storageErrors,
+                    checkId, "toLocation", null);
+            if (!storageErrors.isEmpty()) {
+                errors.addTransactionErrors(storageErrors);
+                continue;
+            }
+            applyStorage(request, sourceStorage);
+            applyStorage(transfer, targetStorage);
+
+            if (!matchesLotSource(request, item, lot)
+                    || sameStorage(request, transfer)) {
+                errors.addTransaction(
+                        checkId,
+                        sameStorage(request, transfer) ? "toLocation" : "location",
+                        ApplicationConstants.ValidationCode.invalid_request
+                );
                 continue;
             }
 
+            WarehouseLocationDTO sourceLocation = request.getLocationId() == null
+                    ? null
+                    : resolve(request.getLocationCode(), request.getLocationId(),
+                    refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
+            WarehouseLocationDTO targetLocation = transfer.getLocationId() == null
+                    ? null
+                    : resolve(transfer.getLocationCode(), transfer.getLocationId(),
+                    refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
+
+            String sourceWarehouseCode = ObjectUtils.isNotEmpty(request.getWarehouseCode())
+                    ? request.getWarehouseCode() : request.getLocationCode();
             String targetWarehouseCode = ObjectUtils.isNotEmpty(transfer.getWarehouseCode())
                     ? transfer.getWarehouseCode() : transfer.getLocationCode();
-            WarehouseDTO targetWarehouse = resolve(targetWarehouseCode, transfer.getWarehouseId(),
-                    refs.getWarehouseDTOMap(), refs.getWarehouseDTOByIdMap());
-            if (targetWarehouse == null) {
-                errors.addTransaction(checkId, "toWarehouseCode",
-                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                continue;
-            }
-            transfer.setWarehouseCode(targetWarehouse.getCode());
-            transfer.setWarehouseId(targetWarehouse.getId());
-
-            // Validate Site dich va kiem tra cap key (Site dich - Kho dich)
-            if (ObjectUtils.isNotEmpty(transfer.getSiteCode()) || transfer.getSiteId() != null) {
-                SiteDTO targetSite = resolve(transfer.getSiteCode(), transfer.getSiteId(),
-                        refs.getSiteDTOMap(), refs.getSiteDTOByIdMap());
-                if (targetSite == null) {
-                    errors.addTransaction(checkId, "toSiteCode",
-                            ApplicationConstants.ValidationCode.inv_header_validate_not_found_site);
-                    continue;
-                }
-                boolean siteMatchesWarehouse = sameReference(
-                        targetSite.getId(), targetWarehouse.getSiteId(),
-                        targetSite.getCode(), targetWarehouse.getSiteCode());
-                if (!siteMatchesWarehouse) {
-                    errors.addTransaction(checkId, "toWarehouseCode",
-                            ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
-                    continue;
-                }
-            } else {
-                transfer.setSiteCode(targetWarehouse.getSiteCode());
-                transfer.setSiteId(targetWarehouse.getSiteId());
-            }
-
-            // Validate Vi tri Dich va check Vi tri co thuoc Kho dich hay khong
-            WarehouseLocationDTO targetLocation = null;
-            String inputTargetLocationCode = transfer.getLocationCode();
-            boolean hasExplicitTargetLocation = (ObjectUtils.isNotEmpty(inputTargetLocationCode)
-                    && !Objects.equals(inputTargetLocationCode, targetWarehouse.getCode()))
-                    || transfer.getLocationId() != null;
-
-            if (hasExplicitTargetLocation) {
-                targetLocation = resolve(transfer.getLocationCode(), transfer.getLocationId(),
-                        refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
-                if (targetLocation == null) {
-                    errors.addTransaction(checkId, "toLocationCode",
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_not_found);
-                    continue;
-                }
-                boolean locationBelongsToWarehouse = sameReference(
-                        targetLocation.getWarehouseId(), targetWarehouse.getId(),
-                        targetLocation.getWarehouseCode(), targetWarehouse.getCode());
-                if (!locationBelongsToWarehouse) {
-                    errors.addTransaction(checkId, "toLocationCode",
-                            ApplicationConstants.ValidationCode.warehouse_location_validate_not_belong_warehouse);
-                    continue;
-                }
-                transfer.setLocationCode(targetLocation.getCode());
-                transfer.setLocationId(targetLocation.getId());
-                transfer.setLocationType(targetLocation.getType());
-            } else {
-                transfer.setLocationCode(targetWarehouse.getCode());
-                transfer.setLocationId(null);
-                transfer.setLocationType(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
-            }
-
-            // 4. Kiem tra cap key Nguon co khop LotMaster, kiem tra dong cap storage (Kho-Kho, Vi tri-Vi tri) va kiem tra trung storage
-            if (!matchesLotSource(request, item, lot)) {
-                errors.addTransaction(checkId, "locationCode",
-                        ApplicationConstants.ValidationCode.lot_master_validate_transfer_location_mismatch);
-                continue;
-            }
-
-            if (!matchesStorageLevel(request, transfer)) {
-                errors.addTransaction(checkId, "toLocationCode",
-                        ApplicationConstants.ValidationCode.lot_master_validate_transfer_location_mismatch);
-                continue;
-            }
-
-            if (sameStorage(request, transfer)) {
-                errors.addTransaction(checkId, "toLocationCode",
-                        ApplicationConstants.ValidationCode.lot_master_validate_transfer_same_storage);
-                continue;
-            }
-
-            if (sourceLocation == null) {
-                String inputSourceLocationCode = request.getLocationCode();
-                boolean hasExplicitSourceLocation = (ObjectUtils.isNotEmpty(inputSourceLocationCode)
-                        && !Objects.equals(inputSourceLocationCode, request.getWarehouseCode()))
-                        || request.getLocationId() != null;
-
-                if (hasExplicitSourceLocation) {
-                    sourceLocation = resolve(request.getLocationCode(), request.getLocationId(),
-                            refs.getWarehouseLocationDTOMap(), refs.getWarehouseLocationDTOByIdMap());
-                }
-            }
-
-            ResolvedPlace source = resolvePlace(request.getWarehouseCode(), request.getWarehouseId(),
+            ResolvedPlace source = resolvePlace(sourceWarehouseCode, request.getWarehouseId(),
                     request.getSiteCode(), request.getSiteId(), sourceLocation, refs);
-            ResolvedPlace target = resolvePlace(targetWarehouse.getCode(), targetWarehouse.getId(),
+            ResolvedPlace target = resolvePlace(targetWarehouseCode, transfer.getWarehouseId(),
                     transfer.getSiteCode(), transfer.getSiteId(), targetLocation, refs);
 
             if (source.warehouse == null || source.site == null
                     || target.warehouse == null || target.site == null) {
-                errors.addTransaction(checkId, "warehouseCode",
-                        ApplicationConstants.ValidationCode.warehouse_validate_not_found);
-                continue;
+                throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_validate_not_found);
             }
 
             String transferCode = ObjectUtils.isNotEmpty(request.getRefCode())
@@ -449,13 +281,6 @@ public class TransferImportHandler extends AbstractImportHandler {
                             ? ApplicationConstants.WarehouseType.WAREHOUSE.getValue() : target.location.getType())
                     .unit(targetRow.getUnit()).quantity(targetRow.getQuantity()).unitCost(targetRow.getUnitCost())
                     .build());
-
-            boolean ok = invAccountingService.processTransferAccounting(
-                    context, sourceRow, targetRow, item, targetItem, refs, errors
-            );
-            if (!ok) {
-                continue;
-            }
 
             result.add(sourceRow);
             result.add(targetRow);
@@ -679,66 +504,20 @@ public class TransferImportHandler extends AbstractImportHandler {
                 source.getWarehouseCode(), lot.getWarehouseCode())) {
             return false;
         }
-        boolean sourceHasLocation = source.getLocationId() != null
-                || (ObjectUtils.isNotEmpty(source.getLocationCode())
-                    && !Objects.equals(source.getLocationCode(), source.getWarehouseCode()));
-        boolean lotHasLocation = lot.getLocationId() != null
-                || (ObjectUtils.isNotEmpty(lot.getLocationCode())
-                    && !Objects.equals(lot.getLocationCode(), lot.getWarehouseCode()));
-
-        if (sourceHasLocation != lotHasLocation) {
-            return false;
-        }
-        if (sourceHasLocation) {
-            return sameReference(
-                    source.getLocationId(), lot.getLocationId(),
-                    source.getLocationCode(), lot.getLocationCode());
-        }
-        return true;
-    }
-
-    private boolean matchesStorageLevel(
-            LotTransactionDTO source,
-            LotTransactionTransferDTO target
-    ) {
-        boolean sourceHasLocation = source.getLocationId() != null
-                || (ObjectUtils.isNotEmpty(source.getLocationCode())
-                    && !Objects.equals(source.getLocationCode(), source.getWarehouseCode()));
-        boolean targetHasLocation = target.getLocationId() != null
-                || (ObjectUtils.isNotEmpty(target.getLocationCode())
-                    && !Objects.equals(target.getLocationCode(), target.getWarehouseCode()));
-
-        return sourceHasLocation == targetHasLocation;
+        return source.getLocationId() == null
+                || sameReference(
+                source.getLocationId(), lot.getLocationId(),
+                source.getLocationCode(), lot.getLocationCode());
     }
 
     private boolean sameStorage(
             LotTransactionDTO source,
             LotTransactionTransferDTO target
     ) {
-        boolean sameSite = sameReference(
-                source.getSiteId(), target.getSiteId(),
-                source.getSiteCode(), target.getSiteCode());
-        boolean sameWarehouse = sameReference(
+        return sameReference(
                 source.getWarehouseId(), target.getWarehouseId(),
-                source.getWarehouseCode(), target.getWarehouseCode());
-
-        boolean sourceHasLocation = source.getLocationId() != null
-                || (ObjectUtils.isNotEmpty(source.getLocationCode())
-                    && !Objects.equals(source.getLocationCode(), source.getWarehouseCode()));
-        boolean targetHasLocation = target.getLocationId() != null
-                || (ObjectUtils.isNotEmpty(target.getLocationCode())
-                    && !Objects.equals(target.getLocationCode(), target.getWarehouseCode()));
-
-        if (sourceHasLocation != targetHasLocation) {
-            return false;
-        }
-
-        boolean sameLocation = sourceHasLocation
-                ? sameReference(source.getLocationId(), target.getLocationId(),
-                                source.getLocationCode(), target.getLocationCode())
-                : true;
-
-        return sameSite && sameWarehouse && sameLocation;
+                source.getWarehouseCode(), target.getWarehouseCode())
+                && Objects.equals(source.getLocationId(), target.getLocationId());
     }
 
     private boolean sameReference(

@@ -51,12 +51,6 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Tên nhà máy / chi nhánh")
     String siteName;
 
-    @Schema(description = "Mã Header tham chiếu gốc (REQ-TRN / REQ-GR / PO Header Code)")
-    String refHeaderCode;
-
-    @Schema(description = "ID dòng tham chiếu gốc (REQ-TRN line / PO line ID)")
-    Long refId;
-
     @Schema(description = "Loại tham chiếu")
     String refType;
 
@@ -101,7 +95,8 @@ public class LotTransactionDTO extends BaseTransactionDTO {
 
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId,
                              Long lotId, Long itemId, Long siteId, Long warehouseId, Long locationId,
-                             String lotCode, String itemCode, String itemName, String pricingMethod, String unitBase,
+                             String lotCode,
+                             String itemCode, String itemName, String pricingMethod, String unitBase,
                              String siteCode, String warehouseCode, String locationCode, String locationType, String refCode, String refType, String unit,
                              BigDecimal quantity, BigDecimal standardCost, BigDecimal unitCost, BigDecimal unitCostAtTime, String transCode,
                              Instant expiredDate, String reason, String action,
@@ -246,8 +241,8 @@ public class LotTransactionDTO extends BaseTransactionDTO {
 
         BigDecimal unitCost = isAdjustTransaction
                 ? (invTransaction.getUnitCost() != null
-                   ? invTransaction.getUnitCost()
-                   : (lotMasterDTO.getUnitCost() != null ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO))
+                ? invTransaction.getUnitCost()
+                : (lotMasterDTO.getUnitCost() != null ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO))
                 : (lotMasterDTO.getUnitCost() != null ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO);
 
         Instant now = context.getRequestTime();

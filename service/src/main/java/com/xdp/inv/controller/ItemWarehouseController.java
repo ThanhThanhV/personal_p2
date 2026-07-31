@@ -168,34 +168,6 @@ public class ItemWarehouseController {
         }
     }
 
-    @PostMapping("/get-info-exchanges/by-codes")
-    @ActionMapping(action = Permission.VIEW)
-    ResponseEntity<?> getInfoExchangeDTOsByCodes(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Search Request") @RequestBody ItemWarehouseSearch search
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(service.getInfoExchangeDTOsBySearch(RequestContext.of(cid, uid), search));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @PostMapping("/get-info-exchanges/by-ids")
-    @ActionMapping(action = Permission.VIEW)
-    ResponseEntity<?> getInfoExchangeDTOsByIds(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Search Request") @RequestBody ItemWarehouseSearch search
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(service.getInfoExchangeDTOsBySearch(RequestContext.of(cid, uid), search));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
     @PutMapping("/process-inventory/so-transaction")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> processInventoryBySoTransaction(

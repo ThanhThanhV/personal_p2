@@ -589,7 +589,7 @@ public class CalculationBusiness {
             List<LotMasterDTO> lotMasterDTOs,
             InvHeaderDTO invHeaderDTO,
             String itemWarehouseKey,
-            boolean isSourceOther,
+            boolean isSync,
             List<LotHistoryDTO> processLotHistories,
             Map<Long, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
@@ -599,7 +599,7 @@ public class CalculationBusiness {
         String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
 
         List<LotMasterDTO> candidateLots = resolveCandidateLots(
-                dto, lotMasterDTOs, pricingMethod, isSourceOther
+                dto, lotMasterDTOs, pricingMethod, isSync
         );
 
         for (LotMasterDTO lotMasterDTO : candidateLots) {
@@ -666,7 +666,7 @@ public class CalculationBusiness {
             LotTransactionDTO dto,
             List<LotMasterDTO> lotMasterDTOs,
             String pricingMethod,
-            boolean isSourceOther
+            boolean isSync
     ) {
         List<LotMasterDTO> lots = Optional.ofNullable(lotMasterDTOs)
                 .orElse(Collections.emptyList());
@@ -679,7 +679,7 @@ public class CalculationBusiness {
         }
 
         // Luong sync chua co lotId duoc phep phan bo tren cac lot cung itemWarehouseKey.
-        if (isSourceOther) {
+        if (isSync) {
             return lots;
         }
 
@@ -741,8 +741,8 @@ public class CalculationBusiness {
     public static String buildKeyItemSite(boolean isCompany, InvTransactionDTO dto) {
         // Group by unit + itemId + siteId
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), 0L)
-                : StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {

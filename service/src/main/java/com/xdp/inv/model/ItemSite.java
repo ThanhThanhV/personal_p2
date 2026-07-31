@@ -63,11 +63,6 @@ public class ItemSite extends PersistableEntity<Long> {
 
     String description;
 
-    @PostPersist
-    void markPersisted() {
-        markNotNew();
-    }
-
     public static ItemSite of(RequestContext context, Long siteId, Long itemId, String unit) {
         return ItemSite.builder()
                 .companyId(context.getCompanyId())
@@ -80,7 +75,6 @@ public class ItemSite extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.STATUS_APPROVED)
-                .isNew(true)
                 .build();
     }
 

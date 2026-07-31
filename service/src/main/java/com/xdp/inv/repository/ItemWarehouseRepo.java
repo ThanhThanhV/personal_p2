@@ -10,7 +10,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -18,45 +17,6 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
-    @Query("""
-            SELECT DISTINCT iw
-            FROM ItemWarehouse iw
-            JOIN WmsRequestLine line
-              ON line.companyId = iw.companyId
-             AND line.itemId = iw.itemId
-             AND line.siteId = iw.siteId
-             AND line.warehouseId = iw.warehouseId
-             AND ((line.locationId IS NULL AND iw.locationId IS NULL)
-                  OR line.locationId = iw.locationId)
-            WHERE iw.companyId = :cid
-              AND line.headerId = :headerId
-              AND iw.status = 1
-            ORDER BY iw.id
-            """)
-    List<ItemWarehouse> findForOutboundReservation(
-            @Param("cid") Long cid,
-            @Param("headerId") Long headerId
-    );
-
-    @Query("""
-            SELECT DISTINCT iw
-            FROM ItemWarehouse iw
-            JOIN WmsRequestLine line
-              ON line.companyId = iw.companyId
-             AND line.itemId = iw.itemId
-             AND line.siteId = iw.siteId
-             AND line.warehouseId = iw.warehouseId
-             AND ((line.locationId IS NULL AND iw.locationId IS NULL)
-                  OR line.locationId = iw.locationId)
-            WHERE iw.companyId = :cid
-              AND line.headerId = :headerId
-              AND iw.status = 1
-            ORDER BY iw.id
-            """)
-    Stream<ItemWarehouse> streamForOutboundReservation(
-            @Param("cid") Long cid,
-            @Param("headerId") Long headerId
-    );
 
     @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :cid AND i.code IN :itemCodes AND w.code IN :warehouseCodes AND s.code IN :siteCodes")
     Stream<ItemWarehouse> findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(
@@ -112,7 +72,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated        AS allocated,
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
-                        iw.allocated_transfer AS allocatedTransfer,
                         iw.quantity_po      AS quantityPo,
                         iw.quantity_pp      AS quantityPp,
                     
@@ -244,7 +203,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated        AS allocated,
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
-                        iw.allocated_transfer AS allocatedTransfer,
                         iw.quantity_po      AS quantityPo,
                         iw.quantity_pp      AS quantityPp,
                     
@@ -347,7 +305,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated        AS allocated,
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
-                        iw.allocated_transfer AS allocatedTransfer,
                         iw.quantity_po      AS quantityPo,
                         iw.quantity_pp      AS quantityPp,
                     
@@ -491,7 +448,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 base.available,
                 base.allocated,
                 base.allocated_gi   AS allocatedGi,
-                base.allocated_transfer AS allocatedTransfer,
                 base.allocated_so   AS allocatedSo,
                 base.quantity_po    AS quantityPo,
                 base.quantity_pp    AS quantityPp,
@@ -628,7 +584,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     iwh.id, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId,
                     warehouse.code, location.code, iwh.locationType, site.code, item.code,
                     iwh.unit, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
-                    iwh.allocatedTransfer,
                     iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -657,7 +612,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     lc.code, lc.type, lc.name,
                     st.code, st.name, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
-                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi, iwh.allocatedTransfer,
+                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                     iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -683,7 +638,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     lc.code, lc.type, lc.name,
                     st.code, st.name, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
-                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi, iwh.allocatedTransfer,
+                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                     iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -737,7 +692,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 iw.allocated        AS allocated,
                 iw.allocated_so     AS allocatedSo,
                 iw.allocated_gi     AS allocatedGi,
-                iw.allocated_transfer AS allocatedTransfer,
                 iw.quantity_po      AS quantityPo,
                 iw.quantity_pp      AS quantityPp,
                 NULL                AS lastCost,

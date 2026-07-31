@@ -104,40 +104,6 @@ public class ItemExchangeService {
         }
     }
 
-    /**
-     * Tải batch hàng hóa kèm cấu hình quy đổi để các nghiệp vụ nhiều dòng không
-     * phải gọi master-data theo từng dòng.
-     */
-    @Transactional(readOnly = true)
-    public Map<Long, ItemDTO> getItemMapWithExchanges(
-            RequestContext context,
-            Set<Long> itemIds
-    ) {
-        if (ObjectUtils.isEmpty(itemIds)) {
-            return Collections.emptyMap();
-        }
-
-        Map<Long, ItemDTO> itemsById = itemClient.getMapByIds(context, itemIds)
-                .values()
-                .stream()
-                .filter(item -> item.getId() != null)
-                .collect(Collectors.toMap(
-                        ItemDTO::getId,
-                        java.util.function.Function.identity(),
-                        (first, ignored) -> first
-                ));
-
-        Map<Long, List<ItemExchangeDTO>> exchangesByItemId = findMapByItemIds(
-                context,
-                itemIds
-        );
-        itemsById.values().forEach(item -> item.setExchanges(
-                exchangesByItemId.getOrDefault(item.getId(), List.of())
-        ));
-
-        return itemsById;
-    }
-
     @Transactional(readOnly = true)
     public List<ItemExchangeDTO> findByItemCodes(RequestContext context, Set<String> itemCodes) {
         if (ObjectUtils.isEmpty(itemCodes)) {
@@ -299,16 +265,6 @@ public class ItemExchangeService {
         }
         ItemDTO itemDTO = getItemWithExchanges(context, itemId)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
-        return convertQuantityCore(itemId, fromUnit, toUnit, quantity, itemDTO);
-    }
-
-    public BigDecimal convertQuantity(
-            Long itemId,
-            String fromUnit,
-            String toUnit,
-            BigDecimal quantity,
-            ItemDTO itemDTO
-    ) {
         return convertQuantityCore(itemId, fromUnit, toUnit, quantity, itemDTO);
     }
 

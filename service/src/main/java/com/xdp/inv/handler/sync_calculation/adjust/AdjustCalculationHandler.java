@@ -105,7 +105,7 @@ public class AdjustCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSourceOther,
+            boolean isSync,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -330,12 +330,12 @@ public class AdjustCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSourceOther
+            boolean isSync
     ) {
         // Luu du lieu Ton kho
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-        if (isSourceOther) {
+        if (isSync) {
             // Luu du lieu Giao dich
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 

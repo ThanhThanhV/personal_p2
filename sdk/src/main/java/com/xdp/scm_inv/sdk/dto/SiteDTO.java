@@ -12,6 +12,7 @@ import lombok.experimental.SuperBuilder;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Setter
 @Getter
@@ -88,6 +89,15 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    @Deprecated
+    public String getConfigWarehouse() {
+        return Optional.ofNullable(config.get("warehouseConfig"))
+                .map(m -> (Map<?, ?>) m)
+                .map(m -> m.get("maxType"))
+                .map(Object::toString)
+                .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
     }
 
     public String getWarehouseOrLocation() {

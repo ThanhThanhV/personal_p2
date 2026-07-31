@@ -7,22 +7,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAllocation, Long> {
-
-    List<ItemWarehouseAllocation> findAllByCompanyIdAndTypeAndHeaderIdAndStatus(
-            Long companyId, String type, Long headerId, Integer status);
-
-    Stream<ItemWarehouseAllocation> streamAllByCompanyIdAndTypeAndHeaderIdAndStatus(
-            Long companyId,
-            String type,
-            Long headerId,
-            Integer status
-    );
 
     Stream<ItemWarehouseAllocation> findByCompanyIdAndHeaderIdAndState(Long cid, Long sourceHeaderId, String state);
 
@@ -44,23 +33,6 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
     );
 
     Stream<ItemWarehouseAllocation> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
-
-    @Query("""
-            SELECT allocation.lotId, COALESCE(SUM(allocation.remainingQuantity), 0)
-            FROM ItemWarehouseAllocation allocation
-            WHERE allocation.companyId = :companyId
-              AND allocation.lotId IN :lotIds
-              AND allocation.type = :type
-              AND allocation.status = 1
-              AND allocation.state IN :states
-            GROUP BY allocation.lotId
-            """)
-    List<Object[]> sumActiveRemainingByLot(
-            @Param("companyId") Long companyId,
-            @Param("lotIds") Set<Long> lotIds,
-            @Param("type") String type,
-            @Param("states") Set<String> states
-    );
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
