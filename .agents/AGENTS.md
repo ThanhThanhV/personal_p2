@@ -119,8 +119,6 @@ Mọi biến động kho đều được tính toán lại khi chứng từ đư
     *   Tự động phân tích và tải trước (resolve) thông tin của cả vị trí nguồn (`locationCode`) và vị trí đích (`toLocationCode` lấy từ trường `data` hoặc `lotTransactionTransferDTO`).
     *   Tự động nhân bản và sinh ra cặp giao dịch tương ứng: giao dịch nguồn (`srcTransaction` với `refType = SOURCE`) và giao dịch đích (`targetTransaction` với `refType = TARGET`) liên kết qua một `transferCode` (refCode) duy nhất.
     *   Xác thực số lượng lớn hơn 0 và kiểm tra số lô ở vị trí nguồn phải đủ lượng khả dụng trước khi tạo phiếu.
-    *   **Quy tắc xử lý nguồn (Source Resolution)**: Ưu tiên xử lý từ `lotCode`/`lotId` trước (từ `LotMaster` suy ra đủ `item`, `site`, `warehouse`, `location`). Trường hợp không truyền `lot`, hệ thống sẽ tự động tìm kiếm lô phù hợp dựa trên bộ tham số `item`, `site`, `warehouse`, `location`.
-    *   **Hạch toán Kế toán (Transfer Accounting)**: Tạo 2 dòng `inv_accounting` tương ứng: dòng Nợ (DEBIT - Nhập kho) mang `lot_transaction_id` của lô giao dịch Đích (`targetRow`), và dòng Có (CREDIT - Xuất kho) mang `lot_transaction_id` của lô giao dịch Nguồn (`sourceRow`).
 
 ### D. Kiểm kê & Điều chỉnh (Adjustment - `AdjustCalculationHandler`)
 *   Xử lý chênh lệch kiểm kê:
@@ -154,37 +152,6 @@ Hệ thống cung cấp cơ chế di chuyển/sửa lỗi dữ liệu cho các p
     *   Với phiếu đã duyệt (1): Cập nhật trực tiếp các dòng lịch sử (`lot_history`, `item_warehouse_history`, `item_site_history`), sau đó chạy lại **tuần tự lũy kế (Sequential Recalculation)** cho các master và lịch sử phía sau để đảm bảo tính đồng nhất số dư.
     *   Đồng bộ ngược lại `ref_usage` ở phân hệ PO và gọi đồng bộ số dư PO qua `syncFromGrHeaderCodes`.
 
-### G. Kiến trúc WMS 3 Layer động theo Cấu hình Doanh nghiệp (TenantWmsConfig)
-> [!NOTE]
-> **TÀI LIỆU QUY CHUẨN ĐẦY ĐỦ:** Toàn bộ đặc tả nghiệp vụ, ma trận bảng DB, quy tắc hiệu năng/khóa phân tán Redis và kế hoạch phát triển WMS được quy hoạch duy nhất tại **[.agents/business/wms/overview/wms_master_specification.md](file:///D:/SOURCE_CODE/sicix-v3/erp/scm/scm-inv-service/.agents/business/wms/overview/wms_master_specification.md)**.
-
-Hệ thống cho phép bật/tắt các tầng xử lý kho một cách linh hoạt theo từng doanh nghiệp/tenant (`TenantWmsConfig`):
-1. **Layer 3 - Yêu cầu (Request Planning Layer)**:
-   - Quản lý các phiếu yêu cầu: `REQ-GR` (Yêu cầu Nhập kho), `REQ-GI` (Yêu cầu Xuất kho), `REQ-TRN` (Yêu cầu Điều chuyển), `REQ-ADJ` (Yêu cầu Kiểm kê).
-   - `ValidateRequestStep` kiểm tra hạn mức và `UpdatePlanningStep` cập nhật lũy kế `executedQuantity`, chuyển `state = COMPLETED` khi hoàn tất.
-2. **Layer 2 - Vận hành & Giữ hàng (Logistics & Allocation Layer)**:
-   - **Giữ hàng (Allocation)**: Giữ trước số lượng tồn kho khả dụng (`item_warehouse_allocation`) cho đơn hàng/yêu cầu xuất hoặc điều chuyển.
-   - **Tác vụ vận hành (WmsTask)**: Sinh các lệnh vận hành cho thủ kho/PDA: Cất hàng `PUT_AWAY` (`TSK-PUT`), Lấy hàng `PICKING` (`TSK-PICK`), Điều chuyển nội bộ `TRANSFER` (`TSK-TRN`), Kiểm kê `AUDIT` (`TSK-ADJ`).
-   - **Tồn kho Vị trí Chi tiết (`ItemLocation` & `ItemLocationHistory`)**: Hạch toán rải tồn vị trí hai vế (từ `fromLocationId` đến `toLocationId` / `actualLocationCode`) và ghi vết lịch sử `DECREASE`/`INCREASE`. Không tác động ngược lại tồn kho tổng `ItemWarehouse`.
-3. **Layer 1 - Hạch toán Lõi (Physical Stock & Accounting Layer)**:
-   - Thực thi tính toán biến động tồn kho thực tế, số lô, giá vốn và bút toán kế toán via các Calculation Handlers (`GRCalculationHandler`, `GICalculationHandler`, `TransferCalculationHandler`, `AdjustCalculationHandler`).
-   - `InvHeader.requestSourceType`: Phân định nguồn nhập `DIRECT` (nhập trực tiếp) hoặc `WMS_REQUEST` (bắt buộc theo `REQ-GR`).
-4. **Cơ chế Pipeline Framework & Quy tắc Tham chiếu Line-Level (refType, refHeaderCode, refId)**:
-   - Bảng DB: `wms_request_header`, `wms_request_line`, `wms_task`, `wms_task_line` (thực thể Java: `WmsTaskLine`).
-   - Header chỉ lưu thông tin chung. Mọi thông tin mặt hàng, kho, nhà máy, vị trí, lô và bộ 3 tham chiếu N:N (`refType`, `refHeaderCode`, `refId`) nằm ở Line.
-   - Thống nhất dùng `refId` làm khóa tham chiếu kỹ thuật chuẩn; không dùng `refLineId` hay `refCode` trong WMS.gistics (`enableWarehouseLogistics = true`), hệ thống tự động sinh Tác vụ Cất hàng `WmsTask` (`TSK-PUT-[Mã GR]`).
-     - Khi thủ kho/PDA thực hiện xong Tác vụ Cất hàng (`PUT_AWAY`) và xác nhận vị trí thực tế (`toLocationId` / `actualLocationCode`), bộ xử lý `PutAwayTaskProcessSaveHandler` mới tiến hành rải và phân bổ số lượng tồn kho khả dụng/thực tế vào `ItemLocation` và ghi nhận lịch sử biến động vị trí trên `ItemLocationHistory` (`command = INCREASE`).
-
-5. **Đặc tả WMS Outbound authoritative**:
-   - Đọc `.agents/business/wms/README.md`, `.agents/business/wms/overview/wms_master_specification.md`,
-     `.agents/business/wms/api/wms_outbound_api_guide.md` và
-     `.agents/business/wms/flows/wms_outbound_flow_and_data.md` trước mọi thay đổi liên quan
-     `REQ-GI`, GI `WMS_REQUEST`, allocation, picking, lot, staging, partial, cancel hoặc reversal.
-   - `REQ-GI` giữ tồn ngay khi gửi duyệt; approve request chỉ đổi trạng thái.
-   - GI `WMS_REQUEST` claim/chuyển quyền giữ từ request và không tăng `allocatedGi` lần hai.
-   - Lưu GI vẫn dùng pipeline `com.xdp.inv.handler.transaction.gi` để sinh/split `LotTransaction`.
-   - Triển khai tuần tự đủ Phase 1 đến Phase 4 và giữ nguyên regression GI `DIRECT`.
-
 ---
 
 ## 5. Đồng bộ dữ liệu & Tích hợp (Kafka Integration)
@@ -192,8 +159,7 @@ Hệ thống cho phép bật/tắt các tầng xử lý kho một cách linh ho�
 Hệ thống liên kết chặt chẽ với các dịch vụ khác thông qua cơ chế Event-Driven sử dụng Kafka:
 *   **Đầu vào (Consumers)**: Lắng nghe các topics đồng bộ từ PO, SO, Invoice, GL (ví dụ topic: `scm-inv-service-sync-po-test`, `scm-inv-service-sync-so-test`...).
     *   Khi có sự kiện đồng bộ chứng từ kho mới, `SyncTransactionService` sẽ tìm `SyncHandler` tương ứng (như `GrSyncHandler`, `GiSyncHandler`) để lưu trữ phiếu kho tạm thời và thực hiện tự động duyệt/tính toán kho nếu cấu hình `syncAuto = true`.
-*   **Đầu ra (Publishers - IntegrationService)**: Sau khi phiếu kho hạch toán thành công, hệ thống đẩy thông tin hạch toán kế toán (`InvAccounting`) và đối tượng chiều phân tích (`CoElement`) sang General Ledger (GL - Sổ cái) thông qua Kafka để ghi nhận bút toán tự động.
-    *   *Ràng buộc Quản lý Giá (PRICE Site)*: Chỉ đẩy các bản ghi hạch toán thuộc các Nhà máy (Site) có cấu hình loại quản lý giá (`PRICE`). Đối với giao dịch Điều chuyển (`TRN`), hệ thống kiểm tra bắt buộc **CẢ 2 SITE (Site Nguồn & Site Đích)** của cặp giao dịch phải đều là loại quản lý giá thì mới đẩy cả cặp bút toán Nợ/Có sang GL; nếu 1 trong 2 site không quản lý giá thì toàn bộ cặp bút toán đó sẽ không được đẩy sang GL.
+*   **Đầu ra (Publishers)**: Sau khi phiếu kho hạch toán thành công, hệ thống đẩy thông tin hoạch toán kế toán (`InvAccounting`) và đối tượng chiều phân tích (`CoElement`) sang General Ledger (GL - Sổ cái) thông qua Kafka để ghi nhận bút toán tự động.
 *   **Vòng lặp quét mã vạch và xử lý sự kiện (Real-time Barcode Scan Event Loop)**:
     *   Sử dụng API `/scan-event` và WebSocket (`/topic/scan-events/*`) để tiếp nhận và phát trực tiếp các sự kiện quét mã vạch (như quét thêm dòng hàng hóa `ADD_ROW_ITEM`) từ máy quét PDA cầm tay của thủ kho.
     *   Tích hợp bộ nhớ đệm phân tán Redis (`RedissonClient`) để lưu tạm các sự kiện quét đang chờ xử lý (`NEW`) với TTL 30 phút, tối ưu hóa tốc độ phản hồi và giảm tải cho PostgreSQL.

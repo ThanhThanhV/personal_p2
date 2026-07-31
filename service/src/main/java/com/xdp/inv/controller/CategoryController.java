@@ -304,17 +304,5 @@ public class CategoryController {
         }
     }
 
-    @GetMapping("/list")
-    public ResponseEntity<?> getList(
-            @RequestHeader("cid") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestParam(name = "status", defaultValue = "-1") Integer status) {
-        try {
-            return ResponseUtils.handlerSuccess(categoryService.getList(RequestContext.of(companyId, requester), status));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
-
 
 }

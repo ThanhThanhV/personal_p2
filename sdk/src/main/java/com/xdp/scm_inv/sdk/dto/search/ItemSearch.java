@@ -85,30 +85,6 @@ public class ItemSearch extends BasicSearch {
     @Schema(description = "Vật tư/hàng hóa ids")
     Set<Long> itemIds = DEFAULT_LONG_SET;
 
-    @Builder.Default
-    @Schema(description = "Vật tư/hàng hóa codes")
-    Set<String> itemCodes = DEFAULT_STRING_SET;
-
-    @Builder.Default
-    @Schema(description = "Nhà máy codes")
-    Set<String> siteCodes = DEFAULT_STRING_SET;
-
-    @Builder.Default
-    @Schema(description = "Kho codes")
-    Set<String> warehouseCodes = DEFAULT_STRING_SET;
-
-    @Builder.Default
-    @Schema(description = "ID nhà máy")
-    Long siteId = DEFAULT_LONG;
-
-    @Builder.Default
-    @Schema(description = "ID kho")
-    Long warehouseId = DEFAULT_LONG;
-
-    @Builder.Default
-    @Schema(description = "ID location")
-    Long locationId = DEFAULT_LONG;
-
     @Schema(description = "Conditions")
     ConditionTreeDTO conditions;
 

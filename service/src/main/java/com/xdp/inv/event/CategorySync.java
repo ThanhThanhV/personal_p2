@@ -7,6 +7,8 @@ import io.vertx.core.json.JsonObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.Set;
+
 @Component
 public class CategorySync implements MDSync {
 
@@ -25,8 +27,15 @@ public class CategorySync implements MDSync {
             return;
         Long companyId = data.getLong("companyId");
         String updateBy = data.getString("updateBy");
+        Set<String> providedFields = data.fieldNames();
         CategoryRequest categoryRequest = data.mapTo(CategoryRequest.class);
+        // CategoryRequest defaults status to ACTIVE for normal API creation. For a
+        // partial MD sync, an omitted status must remain omitted instead of
+        // accidentally reactivating the local record.
+        if (!data.containsKey("status")) {
+            categoryRequest.setStatus(null);
+        }
         RequestContext context = RequestContext.of(companyId, updateBy);
-        categoryService.syncFromMasterData(context, categoryRequest);
+        categoryService.syncFromMasterData(context, categoryRequest, providedFields);
     }
 }

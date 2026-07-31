@@ -4,14 +4,17 @@ import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import io.vertx.core.json.JsonObject;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
-@RequiredArgsConstructor
 public class WarehouseSync implements MDSync {
 
-    private final WarehouseService warehouseService;
+    @Autowired
+    WarehouseService warehouseService;
 
     @Override
     public String getEntity() {
@@ -21,15 +24,19 @@ public class WarehouseSync implements MDSync {
     @Override
     public void process(JsonObject payload) {
         JsonObject data = payload.getJsonObject("data");
-        if (data == null || data.isEmpty()) {
+        if (ObjectUtils.isEmpty(data)) {
             return;
         }
 
+        Long cid = data.getLong("companyId");
+        String uid = data.getString("updateBy");
+        RequestContext context = RequestContext.of(cid, uid);
+
         WarehouseDTO warehouseDTO = data.mapTo(WarehouseDTO.class);
-        RequestContext context = RequestContext.of(
-                warehouseDTO.getCompanyId(),
-                warehouseDTO.getUpdateBy()
-        );
+
+        log.info("---> WarehouseSync.process() ---> With Warehouse ID: {}", warehouseDTO.getId());
+
         warehouseService.syncFromMasterData(context, warehouseDTO);
     }
+
 }

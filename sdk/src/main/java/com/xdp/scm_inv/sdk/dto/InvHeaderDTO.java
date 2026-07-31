@@ -67,20 +67,6 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
-    @Schema(
-            description = """
-                    Nguồn nghiệp vụ của phiếu Inventory.
-                    DIRECT: không claim dòng từ WMS Request; phiếu vẫn có thể phải Put-away/Picking
-                    nếu execution policy xác định LOCAL_WMS.
-                    WMS_REQUEST: phiếu tham chiếu REQ-GR/REQ-GI, backend kiểm tra refId, số lượng còn
-                    lại và cập nhật lifecycle requested/claimed/issued.
-                    """,
-            allowableValues = {"DIRECT", "WMS_REQUEST"},
-            defaultValue = "DIRECT",
-            example = "WMS_REQUEST"
-    )
-    String requestSourceType;
-
     // Ky hach toan
     @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     String period;
@@ -211,8 +197,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         String documentNo, Instant documentDate, BigDecimal totalAmount, Instant expiredDate, String description,
                         Map<String, Object> data,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
-                        String updateBy, Long version, Integer status, Boolean cancelable,
-                        String requestSourceType
+                        String updateBy, Long version, Integer status, Boolean cancelable
     ) {
         this.id = id;
         this.code = code;
@@ -237,9 +222,6 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.description = description;
         this.data = data;
         this.cancelable = cancelable;
-        this.requestSourceType = requestSourceType != null
-                ? requestSourceType
-                : ApplicationConstants.InventoryRequestSource.DIRECT.getCode();
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

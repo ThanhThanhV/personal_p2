@@ -27,6 +27,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -181,9 +183,6 @@ public class CategoryService {
     @Transactional(readOnly = true)
     public List<CategoryDTO> getListByIds(RequestContext context, Set<Long> ids) {
         return new ArrayList<>(getMapByIds(context, ids).values());
-    }
-    public List<Category> getList(RequestContext context, Integer status) {
-        return repo.getList(context.getCompanyId(), status);
     }
 
     @Transactional(readOnly = true)
@@ -415,45 +414,103 @@ public class CategoryService {
         }
     }
 
-    @Transactional(readOnly = true)
     protected void sendMd(RequestContext context, Category category, String action) {
+        EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+        Map<String, Object> payload = new HashMap<>();
+        Map<String, Object> itemInfo = MapUtils.toMap(category);
+        payload.put("scm-category", itemInfo);
+        payload.put("action", action);
+        payload.put("entity", "scm-category");
+        payload.put("uid", category.getCreateBy() != null ? category.getCreateBy() : "system");
+        eventRequest.setPayload(payload);
+        eventRequest.setCompanyId(context.getCompanyId());
+        eventRequest.setEvent("sync-entity");
+
+        afterCommit(() -> publishMdEvent(context, category.getId(), eventRequest));
+    }
+
+    private void publishMdEvent(
+            RequestContext context,
+            Long categoryId,
+            EventRequest<Map<String, Object>> eventRequest
+    ) {
         try {
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            Map<String, Object> payload = new HashMap<>();
-            Map<String, Object> itemInfo = MapUtils.toMap(category);
-            payload.put("scm-category", itemInfo);
-            payload.put("action", action);
-            payload.put("entity", "scm-category");
-            payload.put("uid", category.getCreateBy() != null ? category.getCreateBy() : "system");
-            eventRequest.setPayload(payload);
-            eventRequest.setCompanyId(context.getCompanyId());
-            eventRequest.setEvent("sync-entity");
             StaticContextAccessor.getBean(EventPublish.class).publish("md-service", context.getCompanyId(), eventRequest);
             log.info("--------> eventRequest: {}", eventRequest);
-        } catch (Exception ignored) {
-            log.error("Error sending MD event for item: {}", category.getId(), ignored);
+        } catch (Exception e) {
+            log.error("Error sending MD event for category: {}", categoryId, e);
         }
     }
 
     @Transactional
-    public void syncFromMasterData(RequestContext context, CategoryRequest categoryRequest) {
-        if (categoryRequest.getId() == null) {
-            categoryRequest.setId(SnowflakeId.getInstance().nextId());
+    public void syncFromMasterData(
+            RequestContext context,
+            CategoryRequest categoryRequest,
+            Set<String> providedFields
+    ) {
+        Optional<Category> category = Optional.empty();
+        if (StringUtils.isNotBlank(categoryRequest.getType())
+                && StringUtils.isNotBlank(categoryRequest.getCode())) {
+            category = repo.findByCompanyIdAndTypeAndCode(
+                    context.getCompanyId(),
+                    categoryRequest.getType(),
+                    categoryRequest.getCode()
+            );
         }
-        Optional<Category> category = repo.findByCompanyIdAndId(context.getCompanyId(), categoryRequest.getId());
-        if (category.isPresent()) {
-            category.get().updateSyncMD(context, categoryRequest);
-        } else {
-            category = Optional.of(Category.syncFromMD(context, categoryRequest));
+        if (category.isEmpty() && categoryRequest.getId() != null) {
+            category = repo.findByCompanyIdAndId(context.getCompanyId(), categoryRequest.getId());
         }
-        categoryRepo.save(category.get());
 
-        // Cap nhap hang hoa -> Stock
-        getItemService().updateStockByGoodsType(context, category.get());
-        // Cap nhap Tai khoan -> Account
-        getItemService().updateAccountByGoodsGroup(context, category.get());
+        boolean changed;
+        if (category.isPresent()) {
+            changed = category.get().updateSyncMD(context, categoryRequest, providedFields);
+        } else {
+            // Khong co entity cu de merge: payload tao moi phai co du du lieu bat buoc.
+            valid(categoryRequest);
+            if (categoryRequest.getId() == null) {
+                categoryRequest.setId(SnowflakeId.getInstance().nextId());
+            }
+            category = Optional.of(Category.syncFromMD(context, categoryRequest));
+            changed = true;
+        }
+        if (!changed) {
+            return;
+        }
+        Category savedCategory = categoryRepo.save(category.get());
+        CategoryDTO categoryDTO = savedCategory.toCategoryDTO();
+
+        // Category phai commit xong truoc khi cap nhat cache va cac Item tham chieu.
+        // Moi Item update se chay trong transaction rieng qua ItemService proxy.
+        afterCommit(() -> syncCategoryReferences(context, savedCategory, categoryDTO));
     }
 
+    private void syncCategoryReferences(
+            RequestContext context,
+            Category category,
+            CategoryDTO categoryDTO
+    ) {
+        try {
+            categoryClient.putCache(context, List.of(categoryDTO));
+            getItemService().updateStockByGoodsType(context, category);
+            getItemService().updateAccountByGoodsGroup(context, category);
+        } catch (Exception e) {
+            log.error("Error updating references after category sync commit: {}", category.getId(), e);
+        }
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
 
     /**
      * Clear category cache for company

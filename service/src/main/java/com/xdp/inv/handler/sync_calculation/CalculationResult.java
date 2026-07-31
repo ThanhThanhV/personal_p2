@@ -51,9 +51,6 @@ public class CalculationResult {
     Map<Long, ItemWarehouseAllocationDTO> giAllocationMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, List<ItemWarehouseAllocationDTO>> giAllocationGroupMap = new HashMap<>();
-
-    @Builder.Default
     Map<Long, ItemWarehouseAllocationDTO> doAllocationMap = new HashMap<>();
 
     @Builder.Default

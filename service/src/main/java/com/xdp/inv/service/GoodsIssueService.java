@@ -5,7 +5,6 @@ import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.ItemWarehouseAllocationRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.WarehouseRepo;
@@ -41,7 +40,6 @@ public class GoodsIssueService {
 
     private final ItemExchangeService itemExchangeService;
     private final ItemWarehouseRepo itemWarehouseRepo;
-    private final ItemWarehouseAllocationRepo itemWarehouseAllocationRepo;
     private final LotMasterRepo lotMasterRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final ItemSiteRepo itemSiteRepo;
@@ -545,12 +543,7 @@ public class GoodsIssueService {
         }
 
         // Tính toán allocation cho số lượng cần thêm
-        List<LotAllocationResult> additionalAllocations = performLotAllocation(
-                context,
-                availableLots,
-                new ArrayList<>(),
-                additionalQuantity
-        );
+        List<LotAllocationResult> additionalAllocations = performLotAllocation(availableLots, new ArrayList<>(), additionalQuantity);
 
         // Tạo LotTransaction mới cho số lượng thêm
         List<LotTransaction> newLotTransactions = new ArrayList<>();
@@ -694,12 +687,7 @@ public class GoodsIssueService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
         // Tính toán allocation
-        return performLotAllocation(
-                context,
-                availableLots,
-                existingReservations,
-                requiredQuantity
-        );
+        return performLotAllocation(availableLots, existingReservations, requiredQuantity);
     }
 
 
@@ -740,8 +728,7 @@ public class GoodsIssueService {
     /**
      * Thực hiện tính toán lot allocation
      */
-    private List<LotAllocationResult> performLotAllocation(RequestContext context,
-                                                           List<LotMaster> availableLots,
+    private List<LotAllocationResult> performLotAllocation(List<LotMaster> availableLots,
                                                            List<LotTransaction> existingReservations,
                                                            BigDecimal requiredQuantity) {
         List<LotAllocationResult> allocations = new ArrayList<>();
@@ -755,29 +742,6 @@ public class GoodsIssueService {
                                 Collectors.reducing(BigDecimal.ZERO, BigDecimal::add)
                         )
                 ));
-        Set<Long> lotIds = availableLots.stream()
-                .map(LotMaster::getId)
-                .collect(Collectors.toSet());
-        Map<Long, BigDecimal> transferReservedByLot = new HashMap<>();
-        for (ApplicationConstants.AllocationType type : List.of(
-                ApplicationConstants.AllocationType.REQ_TRN,
-                ApplicationConstants.AllocationType.TRN
-        )) {
-            itemWarehouseAllocationRepo.sumActiveRemainingByLot(
-                            context.getCompanyId(),
-                            lotIds,
-                            type.getValue(),
-                            Set.of(
-                                    ApplicationConstants.AllocationState.HOLD.name(),
-                                    ApplicationConstants.AllocationState.CONFIRMED.name()
-                            )
-                    )
-                    .forEach(row -> transferReservedByLot.merge(
-                            (Long) row[0],
-                            (BigDecimal) row[1],
-                            BigDecimal::add
-                    ));
-        }
 
         for (LotMaster lot : availableLots) {
             if (remainingQuantity.compareTo(BigDecimal.ZERO) <= 0) {
@@ -786,12 +750,7 @@ public class GoodsIssueService {
 
             // Tính số lượng khả dụng thực tế (available - reserved)
             BigDecimal reservedQuantity = reservedByLot.getOrDefault(lot.getId(), BigDecimal.ZERO);
-            BigDecimal actualAvailable = lot.getAvailable()
-                    .subtract(reservedQuantity)
-                    .subtract(transferReservedByLot.getOrDefault(
-                            lot.getId(),
-                            BigDecimal.ZERO
-                    ));
+            BigDecimal actualAvailable = lot.getAvailable().subtract(reservedQuantity);
 
             if (actualAvailable.compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
