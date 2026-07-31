@@ -9,6 +9,7 @@ import com.xdp.scm_inv.sdk.client.CategoryClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -60,14 +61,18 @@ class CategoryServiceTransactionTest {
                     Set.of("id", "code", "type", "name", "status")
             );
 
-            verify(repo).save(any(Category.class));
+            InOrder ordered = inOrder(repo);
+            ordered.verify(repo).acquireSyncLock("category-sync:10:id:100");
+            ordered.verify(repo).acquireSyncLock("category-sync:10:natural:goods-type:CAT-01");
+            ordered.verify(repo).findByCompanyIdAndTypeAndCode(10L, "goods-type", "CAT-01");
+            ordered.verify(repo).findByCompanyIdAndId(10L, 100L);
+            ordered.verify(repo).save(any(Category.class));
             verifyNoInteractions(categoryClient, itemService);
 
             commitRegisteredSynchronizations();
 
             verify(categoryClient).putCache(any(), any(List.class));
-            verify(itemService).updateStockByGoodsType(any(), any(Category.class));
-            verify(itemService).updateAccountByGoodsGroup(any(), any(Category.class));
+            verify(itemService).updateCategoryReferencesAfterCommit(any(), any(Category.class));
         }
     }
 
