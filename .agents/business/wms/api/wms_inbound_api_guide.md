@@ -546,6 +546,14 @@ REQ-GR để tra cứu nhưng bị loại khỏi `available-inbound`; backend c�
 mọi GR mới dùng snapshot cũ. Nếu REQ-GR tham chiếu PO, ref usage được đối soát
 về quantity đã thực nhận thay vì hủy toàn bộ lịch sử.
 
+Đóng thiếu và duyệt GR cùng khóa nguồn
+`lock:company_id:{cid}:wms_source:REQ-GR:{requestCode}`. Vì vậy nhiều node không
+thể vừa đóng phần còn lại vừa duyệt một GR của cùng REQ-GR. Việc lấy nhiều khóa
+được retry tối đa 2 lần sau lần đầu; business exception không bị chạy lại.
+Request đóng lặp sau khi phiếu đã `CLOSED_PARTIAL` trả lại trạng thái hiện có và
+không cập nhật quantity hoặc PO ref usage lần nữa. Redisson watchdog tự gia hạn
+khóa trong khi transaction còn chạy, thay cho lease cố định 30 giây.
+
 Hai trường hợp không dùng API này:
 
 - chưa nhận gì: dùng luồng hủy nghiệp vụ phù hợp;

@@ -1454,6 +1454,16 @@ public class InvHeaderService {
         Set<String> lockKeySet = new LinkedHashSet<>();
         if (isWmsRequestGR(snapshot)) {
             transactions.stream()
+                    .map(InvTransaction::getRefHeaderCode)
+                    .filter(refCode -> !StringUtils.isBlank(refCode))
+                    .map(requestCode -> RedisLockService.LockKeyBuilder.wmsSourceHeader(
+                            context.getCompanyId(),
+                            ApplicationConstants.WmsRequestType.REQ_GR.getCode(),
+                            requestCode
+                    ))
+                    .forEach(lockKeySet::add);
+
+            transactions.stream()
                     .map(InvTransaction::getRefId)
                     .filter(Objects::nonNull)
                     .map(requestLineId -> RedisLockService.LockKeyBuilder.wmsSourceLine(

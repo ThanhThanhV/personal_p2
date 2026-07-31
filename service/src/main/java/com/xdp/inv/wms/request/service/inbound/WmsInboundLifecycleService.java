@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -45,16 +46,39 @@ public class WmsInboundLifecycleService {
             WmsInboundCloseRequest request
     ) {
         validateReason(request);
-        String lockKey = RedisLockService.LockKeyBuilder.wmsRequest(
-                context.getCompanyId(),
-                requestId
-        );
-        return redisLockService.execute(
-                lockKey,
+        return redisLockService.executeMultiLock(
+                buildCloseLockKeys(context, requestId),
                 () -> transactionTemplate.execute(status ->
                         closePartialLocked(context, requestId, request)
-                )
+                ),
+                2,
+                100L
         );
+    }
+
+    private List<String> buildCloseLockKeys(
+            RequestContext context,
+            Long requestId
+    ) {
+        WmsRequestHeader header = requestHeaderRepo
+                .findByCompanyIdAndId(context.getCompanyId(), requestId)
+                .orElseThrow(() -> invalidRequest(requestId));
+        if (!ApplicationConstants.WmsRequestType.REQ_GR.getCode()
+                .equalsIgnoreCase(header.getType())) {
+            throw invalidRequest(requestId);
+        }
+
+        List<String> keys = new ArrayList<>();
+        keys.add(RedisLockService.LockKeyBuilder.wmsRequest(
+                context.getCompanyId(),
+                requestId
+        ));
+        keys.add(RedisLockService.LockKeyBuilder.wmsSourceHeader(
+                context.getCompanyId(),
+                ApplicationConstants.WmsRequestType.REQ_GR.getCode(),
+                header.getCode()
+        ));
+        return keys;
     }
 
     private WmsRequestHeaderDTO closePartialLocked(
@@ -65,6 +89,13 @@ public class WmsInboundLifecycleService {
         WmsRequestHeader header = requestHeaderRepo
                 .findByCompanyIdAndId(context.getCompanyId(), requestId)
                 .orElseThrow(() -> invalidRequest(requestId));
+        if (ApplicationConstants.WmsRequestType.REQ_GR.getCode()
+                .equalsIgnoreCase(header.getType())
+                && Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)
+                && ApplicationConstants.WmsRequestState.CLOSED_PARTIAL.getCode()
+                .equals(header.getState())) {
+            return header.toDTO();
+        }
         if (!ApplicationConstants.WmsRequestType.REQ_GR.getCode()
                 .equalsIgnoreCase(header.getType())
                 || !Objects.equals(header.getStatus(), ApplicationConstants.STATUS_APPROVED)

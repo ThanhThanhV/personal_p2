@@ -24,7 +24,6 @@ public class RedisLockService {
     private final RedissonClient redissonClient;
 
     private static final long WAIT_TIME = 5;   // seconds
-    private static final long LEASE_TIME = 30; // seconds
 
     public static class LockKeyBuilder {
         public static String itemSite(Long cid, String itemCode, String siteCode) {
@@ -121,7 +120,9 @@ public class RedisLockService {
                 for (String key : sortedKeys) {
                     RLock lock = redissonClient.getLock(key);
 
-                    boolean locked = lock.tryLock(WAIT_TIME, LEASE_TIME, TimeUnit.SECONDS);
+                    // Không truyền leaseTime để Redisson watchdog tự gia hạn khóa khi
+                    // transaction hợp lệ chạy lâu hơn ngưỡng mặc định.
+                    boolean locked = lock.tryLock(WAIT_TIME, TimeUnit.SECONDS);
 
                     if (!locked) {
                         throw new BusinessException(
@@ -182,7 +183,9 @@ public class RedisLockService {
 
         boolean locked = false;
         try {
-            locked = lock.tryLock(WAIT_TIME, LEASE_TIME, TimeUnit.SECONDS);
+            // Watchdog giữ khóa khi action còn chạy, tránh node khác đi vào critical
+            // section chỉ vì transaction vượt một lease time cố định.
+            locked = lock.tryLock(WAIT_TIME, TimeUnit.SECONDS);
 
             if (!locked) {
                 throw new BusinessException(
