@@ -15,6 +15,9 @@ import lombok.experimental.SuperBuilder;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 @Entity
 @Data
@@ -171,7 +174,7 @@ public class Category extends PersistableEntity<Long> {
                 .locale(dto.getLocale())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(Constants.ENTITY_ACTIVE)
+                .status(Optional.ofNullable(dto.getStatus()).orElse(Constants.ENTITY_ACTIVE))
                 .name(dto.getName())
                 .code(dto.getCode())
                 .type(dto.getType())
@@ -205,17 +208,59 @@ public class Category extends PersistableEntity<Long> {
         this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
     }
 
-    public void updateSyncMD(RequestContext context, CategoryRequest request) {
-        this.setName(request.getName());
-        this.setDescription(request.getDescription());
-        this.setPrefix(request.getPrefix());
-        this.setLocale(request.getLocale());
+    public boolean updateSyncMD(
+            RequestContext context,
+            CategoryRequest request,
+            Set<String> providedFields
+    ) {
+        String nextName = providedFields.contains("name") ? request.getName() : name;
+        String nextCode = providedFields.contains("code") ? request.getCode() : code;
+        String nextDescription = providedFields.contains("description") ? request.getDescription() : description;
+        String nextPrefix = providedFields.contains("prefix") ? request.getPrefix() : prefix;
+        Map<String, Object> nextLocale = providedFields.contains("locale") ? request.getLocale() : locale;
+        Long nextParentId = providedFields.contains("parentId") ? request.getParentId() : parentId;
+        String nextType = providedFields.contains("type") ? request.getType() : type;
+        String nextItemType = providedFields.contains("itemType") ? request.getItemType() : itemType;
+        String nextAccountId = providedFields.contains("accountId") ? request.getAccountId() : accountId;
+        String nextRevenueAccount = providedFields.contains("revenueAccount")
+                ? request.getRevenueAccount() : revenueAccount;
+        String nextCogsAccount = providedFields.contains("cogsAccount")
+                ? request.getCogsAccount() : cogsAccount;
+        Map<String, Object> nextProps = providedFields.contains("props") ? request.getProps() : props;
+        Integer nextStatus = providedFields.contains("status") ? request.getStatus() : getStatus();
+
+        if (Objects.equals(name, nextName)
+                && Objects.equals(code, nextCode)
+                && Objects.equals(description, nextDescription)
+                && Objects.equals(prefix, nextPrefix)
+                && Objects.equals(locale, nextLocale)
+                && Objects.equals(parentId, nextParentId)
+                && Objects.equals(type, nextType)
+                && Objects.equals(itemType, nextItemType)
+                && Objects.equals(accountId, nextAccountId)
+                && Objects.equals(revenueAccount, nextRevenueAccount)
+                && Objects.equals(cogsAccount, nextCogsAccount)
+                && Objects.equals(props, nextProps)
+                && Objects.equals(getStatus(), nextStatus)) {
+            return false;
+        }
+
+        this.setName(nextName);
+        this.setCode(nextCode);
+        this.setDescription(nextDescription);
+        this.setPrefix(nextPrefix);
+        this.setLocale(nextLocale);
+        this.setParentId(nextParentId);
+        this.setType(nextType);
+        this.setItemType(nextItemType);
+        this.setAccountId(nextAccountId);
+        this.setRevenueAccount(nextRevenueAccount);
+        this.setCogsAccount(nextCogsAccount);
+        this.setProps(nextProps);
+        this.setStatus(nextStatus);
         this.setUpdateBy(context.getRequester());
-        this.setParentId(request.getParentId());
-        this.setType(request.getType());
-        this.setLocale(request.getLocale());
         this.setModifiedDate(context.getRequestTime());
-        this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
+        return true;
     }
 
     /**
