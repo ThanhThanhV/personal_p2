@@ -367,9 +367,32 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                      AND iw.item_id = i.id
                      AND (
                          (-1 = :warehouseId AND -1 = :locationId)
-                         OR (:warehouseId <> -1 AND -1 = :locationId AND iw.warehouse_id = :warehouseId)
+                         OR (:warehouseId <> -1 AND -1 = :locationId
+                             AND iw.warehouse_id = :warehouseId
+                             AND iw.location_id IS NULL)
                          OR (-1 = :warehouseId AND :locationId <> -1 AND iw.location_id = :locationId)
-                         OR (:warehouseId <> -1 AND :locationId <> -1 AND (iw.warehouse_id = :warehouseId OR iw.location_id = :locationId))
+                         OR (:warehouseId <> -1 AND :locationId <> -1
+                             AND iw.warehouse_id = :warehouseId
+                             AND (
+                                 (iw.location_id = :locationId AND EXISTS (
+                                     SELECT 1
+                                     FROM {h-schema}item_warehouse selected_location
+                                     WHERE selected_location.company_id = iw.company_id
+                                       AND selected_location.item_id = iw.item_id
+                                       AND selected_location.warehouse_id = :warehouseId
+                                       AND selected_location.location_id = :locationId
+                                       AND selected_location.available > 0
+                                 ))
+                                 OR (iw.location_id IS NULL AND NOT EXISTS (
+                                     SELECT 1
+                                     FROM {h-schema}item_warehouse selected_location
+                                     WHERE selected_location.company_id = iw.company_id
+                                       AND selected_location.item_id = iw.item_id
+                                       AND selected_location.warehouse_id = :warehouseId
+                                       AND selected_location.location_id = :locationId
+                                       AND selected_location.available > 0
+                                 ))
+                             ))
                      )
                ) AS available
             FROM {h-schema}item i
@@ -411,6 +434,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                           AND iw.company_id = i.company_id
                           AND iw.available > 0
                           AND iw.warehouse_id IS NOT NULL
+                          AND iw.location_id IS NULL
                         GROUP BY w.id
                     ) t
                 ) AS warehouse ON TRUE
@@ -425,9 +449,24 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                       AND (-1 = :siteId OR wh.site_id = :siteId)
                       AND (
                           (-1 = :warehouseId AND -1 = :locationId)
-                          OR (:warehouseId <> -1 AND -1 = :locationId AND wh.warehouse_id = :warehouseId)
+                          OR (:warehouseId <> -1 AND -1 = :locationId
+                              AND wh.warehouse_id = :warehouseId
+                              AND wh.location_id IS NULL)
                           OR (-1 = :warehouseId AND :locationId <> -1 AND wh.location_id = :locationId)
-                          OR (:warehouseId <> -1 AND :locationId <> -1 AND (wh.warehouse_id = :warehouseId OR wh.location_id = :locationId))
+                          OR (:warehouseId <> -1 AND :locationId <> -1
+                              AND wh.warehouse_id = :warehouseId
+                              AND (
+                                  wh.location_id = :locationId
+                                  OR (wh.location_id IS NULL AND NOT EXISTS (
+                                      SELECT 1
+                                      FROM {h-schema}item_warehouse selected_location
+                                      WHERE selected_location.company_id = wh.company_id
+                                        AND selected_location.item_id = wh.item_id
+                                        AND selected_location.warehouse_id = :warehouseId
+                                        AND selected_location.location_id = :locationId
+                                        AND selected_location.available > 0
+                                  ))
+                              ))
                       )
                 )
                 AND """ + TRANSLATE_I + """
@@ -448,9 +487,24 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                               AND (-1 = :siteId OR wh.site_id = :siteId)
                               AND (
                                   (-1 = :warehouseId AND -1 = :locationId)
-                                  OR (:warehouseId <> -1 AND -1 = :locationId AND wh.warehouse_id = :warehouseId)
+                                  OR (:warehouseId <> -1 AND -1 = :locationId
+                                      AND wh.warehouse_id = :warehouseId
+                                      AND wh.location_id IS NULL)
                                   OR (-1 = :warehouseId AND :locationId <> -1 AND wh.location_id = :locationId)
-                                  OR (:warehouseId <> -1 AND :locationId <> -1 AND (wh.warehouse_id = :warehouseId OR wh.location_id = :locationId))
+                                  OR (:warehouseId <> -1 AND :locationId <> -1
+                                      AND wh.warehouse_id = :warehouseId
+                                      AND (
+                                          wh.location_id = :locationId
+                                          OR (wh.location_id IS NULL AND NOT EXISTS (
+                                              SELECT 1
+                                              FROM {h-schema}item_warehouse selected_location
+                                              WHERE selected_location.company_id = wh.company_id
+                                                AND selected_location.item_id = wh.item_id
+                                                AND selected_location.warehouse_id = :warehouseId
+                                                AND selected_location.location_id = :locationId
+                                                AND selected_location.available > 0
+                                          ))
+                                      ))
                               )
                         )
                         AND """ + TRANSLATE_I + """
@@ -529,6 +583,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                           AND iw.company_id = i.company_id
                           AND iw.available > 0
                           AND iw.warehouse_id IS NOT NULL
+                          AND iw.location_id IS NULL
                         GROUP BY w.id
                     ) t
                 ) AS warehouse ON TRUE

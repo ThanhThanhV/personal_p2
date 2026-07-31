@@ -18,8 +18,8 @@ import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
-import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.service.support.EntityReferenceResolver;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -528,7 +528,6 @@ public class ItemService {
         return getSuggestions(context, search, PageRequest.of(0, Integer.MAX_VALUE));
     }
 
-
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         entityReferenceResolver.resolve(context, search);
@@ -624,7 +623,7 @@ public class ItemService {
             // Create parameters for pattern replacement
             Map<String, Object> params = categoryInfo.createPatternParams();
             Category category = categoryService.findById(context, request.getGoodsGroupId());
-            if (category == null || StringUtils.isBlank(category.getPrefix()) ) {
+            if (category == null || StringUtils.isBlank(category.getPrefix())) {
                 throw new BusinessException("Cannot found prefix");
             }
             params.put("PREFIX", category.getPrefix());
@@ -830,7 +829,7 @@ public class ItemService {
                 for (ItemExchangeRequest exReq : req.getExchanges()) {
                     boolean alreadyExists = currentExchanges.stream().anyMatch(ex ->
                             Objects.equals(ex.getFromUnit(), exReq.getFromUnit()) &&
-                            Objects.equals(ex.getToUnit(), exReq.getToUnit()));
+                                    Objects.equals(ex.getToUnit(), exReq.getToUnit()));
                     if (!alreadyExists) {
                         Item tempItem = new Item();
                         tempItem.setCode(code);
