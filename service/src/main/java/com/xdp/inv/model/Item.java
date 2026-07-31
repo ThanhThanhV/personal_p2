@@ -16,7 +16,11 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 @Entity
 @Data
@@ -41,6 +45,9 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Item extends PersistableEntity<Long> implements CouchDbEntity {
+
+    private static final Set<String> MD_UPDATABLE_FIELDS =
+            Set.of("name", "description", "status");
 
     @Id
     // @IdSnowflake
@@ -189,19 +196,31 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .build();
     }
 
-    public void updateFrom(RequestContext context, ItemSyncRequest request) {
-        this.setName(request.getName());
-        this.setDescription(request.getDescription());
-        this.setStock(request.getStock());
-        this.setGoodsGroupId(request.getGoodsGroupId());
-        this.setGoodsTypeId(request.getGoodsTypeId());
-        this.setStatus(request.getStatus());
-        this.setUnit(request.getUnit());
-        this.setUpdateBy(request.getUpdateBy());
-        this.setModifiedDate(request.getModifiedDate());
-        // khong update code,sku
-        //this.setCode(request.getCode());
-        //this.setSku(request.getSku());
+    public boolean updateFrom(
+            RequestContext context,
+            ItemSyncRequest request,
+            Set<String> providedFields
+    ) {
+        Set<String> mdFields = new HashSet<>(providedFields);
+        mdFields.retainAll(MD_UPDATABLE_FIELDS);
+
+        String nextName = mdFields.contains("name") ? request.getName() : name;
+        String nextDescription = mdFields.contains("description")
+                ? request.getDescription() : description;
+        Integer nextStatus = mdFields.contains("status") ? request.getStatus() : getStatus();
+
+        if (Objects.equals(name, nextName)
+                && Objects.equals(description, nextDescription)
+                && Objects.equals(getStatus(), nextStatus)) {
+            return false;
+        }
+
+        this.setName(nextName);
+        this.setDescription(nextDescription);
+        this.setStatus(nextStatus);
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+        return true;
     }
 
     public void update(RequestContext context, ItemRequest request) {
