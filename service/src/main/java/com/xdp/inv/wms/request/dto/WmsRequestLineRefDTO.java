@@ -32,6 +32,7 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
                 .itemName(source.getItemName())
                 .reqQuantity(valueOrZero(source.getReqQuantity()))
                 .executedQuantity(valueOrZero(source.getExecutedQuantity()))
+                .cancelledQuantity(valueOrZero(source.getCancelledQuantity()))
                 .availableQuantity(availableQuantity)
                 .unit(source.getUnit())
                 .unitPrice(nullableValue(source.getUnitPrice()))
@@ -83,6 +84,7 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
                 .itemName(item != null ? item.getName() : null)
                 .reqQuantity(valueOrZero(source.getReqQuantity()))
                 .executedQuantity(valueOrZero(source.getExecutedQuantity()))
+                .cancelledQuantity(valueOrZero(source.getCancelledQuantity()))
                 .availableQuantity(availableQuantity)
                 .unit(source.getUnit())
                 .unitPrice(nullableValue(source.getUnitPrice()))
@@ -158,6 +160,7 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
                 .itemName(item != null ? item.getName() : null)
                 .reqQuantity(valueOrZero(line.getReqQuantity()))
                 .executedQuantity(valueOrZero(line.getExecutedQuantity()))
+                .cancelledQuantity(valueOrZero(line.getCancelledQuantity()))
                 .availableQuantity(availableQuantity)
                 .unit(line.getUnit())
                 .unitPrice(nullableValue(line.getUnitPrice()))
@@ -236,6 +239,9 @@ public class WmsRequestLineRefDTO implements WmsMasterDataLineDTO {
 
     @Schema(description = "Executed (already received/issued) quantity", example = "40.0")
     Double executedQuantity;
+
+    @Schema(description = "Quantity closed without receipt/issue", example = "2.0")
+    Double cancelledQuantity;
 
     @Schema(description = "Quantity still available to pull into the inventory document", example = "60.0")
     Double availableQuantity;

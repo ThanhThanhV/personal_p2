@@ -374,6 +374,7 @@ Không nối dữ liệu bằng mô tả hoặc mã item khi đã có ID tham ch
 |---|---|
 | REQ-GR NEW | Có thể DELETE vật lý |
 | REQ-GR PENDING | Reject/close để giải PO ref usage |
+| REQ-GR APPROVED, đã nhận một phần | Đóng phần còn lại bằng `close-inbound-partial`; giữ lượng đã nhận và chuyển `CLOSED_PARTIAL` |
 | GR NEW | Có thể disable hoặc hủy workflow theo màn hình |
 | GR APPROVED | Tạo cancel document; không DELETE vật lý |
 | PUT_AWAY NEW | Có thể DELETE task |

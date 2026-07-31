@@ -26,6 +26,8 @@ public interface WmsRequestLineRefProjection {
 
     BigDecimal getExecutedQuantity();
 
+    BigDecimal getCancelledQuantity();
+
     String getUnit();
 
     BigDecimal getUnitPrice();

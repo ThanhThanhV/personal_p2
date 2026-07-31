@@ -80,6 +80,7 @@ Phần này là checklist triển khai màn hình. Các phần phía sau giải 
 | Duyệt workflow | `POST /wms/request/finish-request?status=1` | Body `WorkflowRequest`; PENDING → APPROVED/IN_PROGRESS |
 | Từ chối workflow | `POST /wms/request/finish-request?status=3` | Body `WorkflowRequest`; PENDING → REJECTED/CANCELLED |
 | Hủy yêu cầu duyệt | `PUT /wms/request/cancel-request?status=4` | Body `WorkflowRequest`; NEW/PENDING → CANCELLED |
+| Đóng phần chưa nhận | `POST /wms/request/{id}/close-inbound-partial` | APPROVED/IN_PROGRESS đã nhập một phần → CLOSED_PARTIAL |
 | Export dataset | `POST /wms/request/export` | Body dùng cùng search DTO |
 
 Tham chiếu nguồn khi tạo REQ-GR:
@@ -511,6 +512,45 @@ Giả sử ghi sổ 60/100:
 | `wms_request_header` | `IN_PROGRESS`; đủ 100 mới `COMPLETED` |
 
 GR nháp chưa được coi là đã nhập kho. Chỉ workflow/post hợp lệ của Inventory Core mới ghi tăng tồn và executed.
+
+### 4.4. Đóng phần chưa nhận còn lại
+
+Khi REQ-GR yêu cầu 10, GR đã duyệt thực nhận 8 và doanh nghiệp xác nhận không
+nhận 2 còn lại:
+
+```http
+POST /wms/request/7001/close-inbound-partial
+```
+
+```json
+{
+  "reasonCode": "SUPPLIER_SHORT_DELIVERY",
+  "reason": "Nhà cung cấp xác nhận không giao 2 sản phẩm còn lại"
+}
+```
+
+Kết quả được giữ để audit:
+
+```text
+reqQuantity       = 10
+executedQuantity  = 8
+cancelledQuantity = 2
+remaining         = 10 - 8 - 2 = 0
+header.status     = APPROVED
+header.state      = CLOSED_PARTIAL
+```
+
+Chỉ được đóng khi đã nhập thực tế một phần, còn quantity và không có GR
+`NEW/PENDING` đang tham chiếu. Sau khi đóng, phiếu vẫn xuất hiện tại màn hình
+REQ-GR để tra cứu nhưng bị loại khỏi `available-inbound`; backend cũng từ chối
+mọi GR mới dùng snapshot cũ. Nếu REQ-GR tham chiếu PO, ref usage được đối soát
+về quantity đã thực nhận thay vì hủy toàn bộ lịch sử.
+
+Hai trường hợp không dùng API này:
+
+- chưa nhận gì: dùng luồng hủy nghiệp vụ phù hợp;
+- đã GR đủ rồi mới trả hàng: tạo chứng từ trả hàng/đảo tồn, không ghi
+  `cancelledQuantity` trên REQ-GR.
 
 ## 5. Màn hình cất hàng chọn GR
 
