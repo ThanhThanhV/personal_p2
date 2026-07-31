@@ -19,7 +19,6 @@ import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 @Entity
@@ -193,6 +192,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
+                .isNew(true)
                 .build();
     }
 
