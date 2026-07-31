@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ItemSyncTest {
 
     @Test
-    void mdUpdateCannotOverwriteInventoryOwnedFields() {
+    void updatesEverySupportedFieldButKeepsIdentityAndPricingMethod() {
         Item item = existingItem();
         ItemSyncRequest request = ItemSyncRequest.builder()
                 .code("MD-CHANGED-CODE")
@@ -39,12 +39,12 @@ class ItemSyncTest {
         assertThat(item.getSku()).isEqualTo("ITEM-01");
         assertThat(item.getName()).isEqualTo("New name");
         assertThat(item.getDescription()).isEqualTo("Local description");
-        assertThat(item.getUnit()).isEqualTo("EA");
-        assertThat(item.getGoodsTypeId()).isEqualTo(200L);
-        assertThat(item.getGoodsGroupId()).isEqualTo(300L);
-        assertThat(item.getStock()).isTrue();
+        assertThat(item.getUnit()).isNull();
+        assertThat(item.getGoodsTypeId()).isNull();
+        assertThat(item.getGoodsGroupId()).isNull();
+        assertThat(item.getStock()).isFalse();
         assertThat(item.getPricingMethod()).isEqualTo("FIFO");
-        assertThat(item.getNetWeight()).isEqualTo(10D);
+        assertThat(item.getNetWeight()).isEqualTo(99D);
         assertThat(item.getStatus()).isZero();
     }
 

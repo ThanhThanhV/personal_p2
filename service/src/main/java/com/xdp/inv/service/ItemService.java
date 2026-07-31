@@ -514,6 +514,12 @@ public class ItemService {
 
         boolean changed;
         if (item.isPresent()) {
+            if (syncFields.contains("goodsTypeId") || syncFields.contains("goodsGroupId")) {
+                validateCategories(context, itemSyncRequest);
+                if (syncFields.contains("goodsTypeId")) {
+                    syncFields.add("stock");
+                }
+            }
             changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
         } else {
             validateCategories(context, itemSyncRequest);
