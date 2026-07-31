@@ -75,6 +75,19 @@ class WmsInboundRequestProgressUpdaterTest {
         verify(headerRepo).flush();
     }
 
+    @Test
+    void doesNotCompleteRequestWhenRemainingQuantityWasNotReceived() {
+        WmsRequestLine line = line(11L, 101L, "10", "8");
+        line.setCancelledQuantity(BigDecimal.ZERO);
+        when(lineRepo.streamAllByCompanyIdAndHeaderIdIn(1L, Set.of(101L)))
+                .thenReturn(Stream.of(line));
+
+        service.update(context, List.of(), List.of(line));
+
+        assertThat(line.getExecutedQuantity()).isEqualByComparingTo("8");
+        verify(headerRepo, never()).saveAll(any());
+    }
+
     private WmsRequestLine line(Long id, Long headerId, String requested, String executed) {
         return WmsRequestLine.builder().id(id).headerId(headerId).companyId(1L)
                 .reqQuantity(new BigDecimal(requested)).executedQuantity(new BigDecimal(executed)).build();

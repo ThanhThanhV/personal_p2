@@ -41,6 +41,7 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
                 .itemCode(item != null ? item.getCode() : null)
                 .reqQuantity(toDouble(line.getReqQuantity()))
                 .executedQuantity(toDouble(line.getExecutedQuantity()))
+                .cancelledQuantity(toDouble(line.getCancelledQuantity()))
                 .unit(line.getUnit())
                 .warehouseCode(warehouse != null ? warehouse.getCode() : null)
                 .locationCode(location != null ? location.getCode() : null)
@@ -80,6 +81,7 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
                 .itemType(line.getItemType())
                 .reqQuantity(toDouble(line.getReqQuantity()))
                 .executedQuantity(toDouble(line.getExecutedQuantity()))
+                .cancelledQuantity(toDouble(line.getCancelledQuantity()))
                 .unit(line.getUnit())
                 .secondaryUnit(line.getSecondaryUnit())
                 .secondaryQuantity(toDouble(line.getSecondaryQuantity()))
@@ -151,6 +153,10 @@ public class WmsRequestLineDTO extends XDPBaseDTO {
     @Schema(description = "Số lượng đã thực xuất/nhập thực tế")
     @Builder.Default
     Double executedQuantity = 0D;
+
+    @Schema(description = "Số lượng đã đóng/hủy và không còn được phép nhập hoặc xuất")
+    @Builder.Default
+    Double cancelledQuantity = 0D;
 
     @Schema(description = "Đơn vị tính chính")
     String unit;

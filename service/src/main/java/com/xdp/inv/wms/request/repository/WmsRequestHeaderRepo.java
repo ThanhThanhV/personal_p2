@@ -395,6 +395,7 @@ public interface WmsRequestHeaderRepo extends BaseRepo<WmsRequestHeader, Long> {
                     AND l.headerId = r.id
                     AND COALESCE(l.reqQuantity, 0) - (
                         COALESCE(l.executedQuantity, 0)
+                        + COALESCE(l.cancelledQuantity, 0)
                         + COALESCE((
                             SELECT SUM(transaction.quantity)
                             FROM InvTransaction transaction

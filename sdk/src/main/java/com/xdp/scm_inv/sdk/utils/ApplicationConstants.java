@@ -1436,6 +1436,11 @@ public class ApplicationConstants extends Constants {
         wms_transfer_request_validate_required_target("11442", "wms_transfer_request.validate.required_target", "wms_transfer_request.validate.required_target"),
         wms_transfer_request_validate_source_lot_scope("11443", "wms_transfer_request.validate.source_lot_scope", "wms_transfer_request.validate.source_lot_scope"),
         wms_transfer_request_validate_executed_quantity("11444", "wms_transfer_request.validate.executed_quantity", "wms_transfer_request.validate.executed_quantity"),
+        wms_inbound_validate_invalid_request("11445", "wms_inbound.validate.invalid_request", "wms_inbound.validate.invalid_request"),
+        wms_inbound_validate_required_reason("11446", "wms_inbound.validate.required_reason", "wms_inbound.validate.required_reason"),
+        wms_inbound_validate_active_gr("11447", "wms_inbound.validate.active_gr", "wms_inbound.validate.active_gr"),
+        wms_inbound_validate_no_received_quantity("11448", "wms_inbound.validate.no_received_quantity", "wms_inbound.validate.no_received_quantity"),
+        wms_inbound_validate_no_remaining_quantity("11449", "wms_inbound.validate.no_remaining_quantity", "wms_inbound.validate.no_remaining_quantity"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

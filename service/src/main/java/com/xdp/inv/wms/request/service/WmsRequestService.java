@@ -801,8 +801,8 @@ public class WmsRequestService {
                     ApplicationConstants.ValidationCode.wms_request_validate_invalid_type, header.getType());
         }
         if (!ApplicationConstants.STATUS_APPROVED.equals(header.getStatus())
-                || ApplicationConstants.WmsRequestState.COMPLETED.getCode().equalsIgnoreCase(header.getState())
-                || ApplicationConstants.WmsRequestState.CANCELLED.getCode().equalsIgnoreCase(header.getState())) {
+                || !ApplicationConstants.WmsRequestState.IN_PROGRESS.getCode()
+                .equalsIgnoreCase(header.getState())) {
             return List.of();
         }
         List<WmsRequestLine> lines = requestLineRepo.findByCompanyIdAndHeaderId(
@@ -1635,6 +1635,7 @@ public class WmsRequestService {
     ) {
         return safeQuantity(line.getReqQuantity())
                 .subtract(safeQuantity(line.getExecutedQuantity()))
+                .subtract(safeQuantity(line.getCancelledQuantity()))
                 .subtract(activeGrQuantityByRequestLine.getOrDefault(
                         line.getId(),
                         BigDecimal.ZERO

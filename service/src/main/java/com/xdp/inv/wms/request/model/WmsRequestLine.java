@@ -67,6 +67,10 @@ public class WmsRequestLine extends PersistableEntity<Long> {
     @Builder.Default
     BigDecimal executedQuantity = BigDecimal.ZERO;
 
+    @Column(nullable = false)
+    @Builder.Default
+    BigDecimal cancelledQuantity = BigDecimal.ZERO;
+
     @Column(nullable = false, length = 20)
     String unit;
 
@@ -125,6 +129,7 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .headerCode(headerCode)
                 .reqQuantity(tx.getQuantity())
                 .executedQuantity(BigDecimal.ZERO)
+                .cancelledQuantity(BigDecimal.ZERO)
                 .unit(tx.getUnit())
                 .refType(tx.getRefType())
                 .refHeaderCode(tx.getRefHeaderCode())
@@ -173,6 +178,7 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .lotId(amendmentLine.getLotId())
                 .reqQuantity(amendmentLine.getNewQuantity())
                 .executedQuantity(BigDecimal.ZERO)
+                .cancelledQuantity(BigDecimal.ZERO)
                 .unit(amendmentLine.getUnit())
                 .description(amendmentLine.getDescription())
                 .status(ApplicationConstants.STATUS_ACTIVE)
@@ -210,6 +216,7 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .itemType(dto.getItemType())
                 .reqQuantity(dto.getReqQuantity() != null ? BigDecimal.valueOf(dto.getReqQuantity()) : BigDecimal.ZERO)
                 .executedQuantity(dto.getExecutedQuantity() != null ? BigDecimal.valueOf(dto.getExecutedQuantity()) : BigDecimal.ZERO)
+                .cancelledQuantity(dto.getCancelledQuantity() != null ? BigDecimal.valueOf(dto.getCancelledQuantity()) : BigDecimal.ZERO)
                 .unit(dto.getUnit())
                 .secondaryUnit(dto.getSecondaryUnit())
                 .secondaryQuantity(dto.getSecondaryQuantity() != null ? BigDecimal.valueOf(dto.getSecondaryQuantity()) : null)
@@ -244,6 +251,7 @@ public class WmsRequestLine extends PersistableEntity<Long> {
         if (dto.getItemType() != null) this.itemType = dto.getItemType();
         if (dto.getReqQuantity() != null) this.reqQuantity = BigDecimal.valueOf(dto.getReqQuantity());
         if (dto.getExecutedQuantity() != null) this.executedQuantity = BigDecimal.valueOf(dto.getExecutedQuantity());
+        if (dto.getCancelledQuantity() != null) this.cancelledQuantity = BigDecimal.valueOf(dto.getCancelledQuantity());
         if (dto.getUnit() != null) this.unit = dto.getUnit();
         if (dto.getSecondaryUnit() != null) this.secondaryUnit = dto.getSecondaryUnit();
         if (dto.getSecondaryQuantity() != null) this.secondaryQuantity = BigDecimal.valueOf(dto.getSecondaryQuantity());
@@ -286,6 +294,7 @@ public class WmsRequestLine extends PersistableEntity<Long> {
                 .itemType(this.getItemType())
                 .reqQuantity(this.getReqQuantity() != null ? this.getReqQuantity().doubleValue() : 0.0)
                 .executedQuantity(this.getExecutedQuantity() != null ? this.getExecutedQuantity().doubleValue() : 0.0)
+                .cancelledQuantity(this.getCancelledQuantity() != null ? this.getCancelledQuantity().doubleValue() : 0.0)
                 .unit(this.getUnit())
                 .secondaryUnit(this.getSecondaryUnit())
                 .secondaryQuantity(this.getSecondaryQuantity() != null ? this.getSecondaryQuantity().doubleValue() : null)

@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SCM-INV WMS Multi-Layer Architecture & Business Flow</title>
+  <style>
+    :root {
+      --bg-primary: #0f172a;
+      --bg-secondary: #1e293b;
+      --bg-tertiary: #334155;
+      --accent-blue: #38bdf8;
+      --accent-green: #4ade80;
+      --accent-purple: #c084fc;
+      --accent-amber: #fbbf24;
+      --accent-rose: #f43f5e;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: #475569;
+      --card-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+      --font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-main);
+      font-family: var(--font-family);
+      line-height: 1.6;
+      padding: 24px;
+      min-height: 100vh;
+    }
+
+    .header-banner {
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 32px;
+      margin-bottom: 24px;
+      box-shadow: var(--card-shadow);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .header-banner::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      right: -10%;
+      width: 400px;
+      height: 400px;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.15) 0%, rgba(0,0,0,0) 70%);
+      pointer-events: none;
+    }
+
+    .header-title {
+      font-size: 28px;
+      font-weight: 800;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .header-subtitle {
+      color: var(--text-muted);
+      font-size: 15px;
+      max-width: 900px;
+    }
+
+    .badge-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+
+    .badge {
+      background: rgba(56, 189, 248, 0.1);
+      color: var(--accent-blue);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    .badge.green { background: rgba(74, 222, 128, 0.1); color: var(--accent-green); border-color: rgba(74, 222, 128, 0.3); }
+    .badge.purple { background: rgba(192, 132, 252, 0.1); color: var(--accent-purple); border-color: rgba(192, 132, 252, 0.3); }
+    .badge.amber { background: rgba(251, 191, 36, 0.1); color: var(--accent-amber); border-color: rgba(251, 191, 36, 0.3); }
+
+    /* Nav Tabs */
+    .tab-navigation {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border-color);
+      margin-bottom: 24px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 12px 20px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 8px 8px 0 0;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .tab-btn.active {
+      color: var(--accent-blue);
+      background: var(--bg-secondary);
+      border-bottom: 3px solid var(--accent-blue);
+    }
+
+    .tab-content {
+      display: none;
+      animation: fadeIn 0.3s ease-in-out;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 3-Layer Visual Architecture */
+    .architecture-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .layer-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 20px;
+      position: relative;
+      transition: border-color 0.2s ease;
+    }
+
+    .layer-card:hover {
+      border-color: var(--accent-blue);
+    }
+
+    .layer-card.l3 { border-left: 5px solid var(--accent-purple); }
+    .layer-card.l2 { border-left: 5px solid var(--accent-blue); }
+    .layer-card.l1 { border-left: 5px solid var(--accent-green); }
+
+    .layer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .layer-title {
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .layer-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .l3 .layer-badge { background: rgba(192, 132, 252, 0.2); color: var(--accent-purple); }
+    .l2 .layer-badge { background: rgba(56, 189, 248, 0.2); color: var(--accent-blue); }
+    .l1 .layer-badge { background: rgba(74, 222, 128, 0.2); color: var(--accent-green); }
+
+    .layer-desc {
+      color: var(--text-muted);
+      font-size: 14px;
+      margin-bottom: 16px;
+    }
+
+    .entity-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      background: var(--bg-tertiary);
+      border: 1px solid rgba(255,255,255,0.08);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: var(--font-mono);
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chip span.type {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    /* Flow Interactive Stepper */
+    .flow-stepper {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .step-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 20px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+
+    .step-card:hover, .step-card.active {
+      border-color: var(--accent-blue);
+      background: #1e293b;
+      transform: translateY(-2px);
+      box-shadow: var(--card-shadow);
+    }
+
+    .step-number {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--bg-tertiary);
+      color: var(--accent-blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 12px;
+    }
+
+    .step-card.active .step-number {
+      background: var(--accent-blue);
+      color: #000000;
+    }
+
+    .step-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #ffffff;
+    }
+
+    .step-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .step-tags {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .step-tag {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 2px 8px;
+      border-radius: 4px;
+      color: #cbd5e1;
+    }
+
+    /* Detail Modal / Panel */
+    .detail-panel {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 24px;
+      margin-top: 24px;
+      box-shadow: var(--card-shadow);
+    }
+
+    .detail-header {
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .detail-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent-blue);
+    }
+
+    .code-box {
+      background: #090d16;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 16px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: #e2e8f0;
+      overflow-x: auto;
+      margin-top: 12px;
+    }
+
+    .code-box .kw { color: #f472b6; }
+    .code-box .str { color: #a5f3fc; }
+    .code-box .cls { color: #fde047; }
+    .code-box .cm { color: #64748b; font-style: italic; }
+
+    /* Comparison Table */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+      font-size: 14px;
+    }
+
+    .data-table th, .data-table td {
+      border: 1px solid var(--border-color);
+      padding: 12px 16px;
+      text-align: left;
+    }
+
+    .data-table th {
+      background: var(--bg-tertiary);
+      color: var(--accent-blue);
+      font-weight: 700;
+    }
+
+    .data-table tr:nth-child(even) {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    /* Diagram visual connector */
+    .flow-diagram-visual {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 24px 0;
+      overflow-x: auto;
+      padding: 16px 8px;
+    }
+
+    .diagram-node {
+      background: var(--bg-tertiary);
+      border: 2px solid var(--border-color);
+      border-radius: 10px;
+      padding: 16px;
+      min-width: 180px;
+      text-align: center;
+      position: relative;
+    }
+
+    .diagram-node.active-node {
+      border-color: var(--accent-green);
+      box-shadow: 0 0 15px rgba(74, 222, 128, 0.3);
+    }
+
+    .diagram-arrow {
+      color: var(--text-muted);
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-color);
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header Banner -->
+  <div class="header-banner">
+    <div class="header-title">
+      📦 SCM-INV WMS Architectural & Flow Specification
+    </div>
+    <div class="header-subtitle">
+      Trực quan hóa Kiến trúc WMS 3 Tầng (3-Layer WMS Architecture), quy trình xử lý Nhập kho (Inbound), Xuất kho (Outbound), Điều chuyển (Transfer) và ma trận ánh xạ dữ liệu chuẩn trong <code>scm-inv-service</code>.
+    </div>
+    <div class="badge-group">
+      <span class="badge green">Multi-Layer WMS</span>
+      <span class="badge">Line-Level Ref Pattern</span>
+      <span class="badge purple">Sequential Recalculation</span>
+      <span class="badge amber">TenantWmsConfig</span>
+    </div>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div class="tab-navigation">
+    <button class="tab-btn active" onclick="switchTab('architecture')">
+      🏛️ Kiến Trúc 3 Tầng WMS
+    </button>
+    <button class="tab-btn" onclick="switchTab('inbound')">
+      📥 Luồng Nhập Kho (Inbound & PutAway)
+    </button>
+    <button class="tab-btn" onclick="switchTab('outbound')">
+      📤 Luồng Xuất Kho (Outbound & Picking)
+    </button>
+    <button class="tab-btn" onclick="switchTab('transfer')">
+      🔄 Luồng Điều Chuyển (Transfer TRN)
+    </button>
+    <button class="tab-btn" onclick="switchTab('datamodel')">
+      📊 Matrix Bảng DB & Ref Linkage
+    </button>
+  </div>
+
+  <!-- TAB 1: ARCHITECTURE -->
+  <div id="architecture" class="tab-content active">
+    <div class="architecture-grid">
+
+      <!-- Layer 3 -->
+      <div class="layer-card l3">
+        <div class="layer-header">
+          <div class="layer-title">
+            <span>Layer 3: Yêu Cầu & Kế Hoạch Kho (Request Planning Layer)</span>
+          </div>
+          <span class="layer-badge">Planning</span>
+        </div>
+        <div class="layer-desc">
+          Quản lý lập kế hoạch nhu cầu luân chuyển kho từ các phân hệ ngoài (PO, SO, Production, Direct User Input). Kiểm soát hạn mức, cập nhật trạng thái lũy kế và theo dõi hoàn tất phiếu yêu cầu.
+        </div>
+        <div class="entity-chips">
+          <div class="chip"><span class="type">Header</span> wms_request_header</div>
+          <div class="chip"><span class="type">Line</span> wms_request_line</div>
+          <div class="chip"><span class="type">Code</span> REQ-GR / REQ-GI / REQ-TRN / REQ-ADJ</div>
+        </div>
+      </div>
+
+      <!-- Layer 2 -->
+      <div class="layer-card l2">
+        <div class="layer-header">
+          <div class="layer-title">
+            <span>Layer 2: Vận Hành Logistics & Giữ Hàng (Logistics & Allocation Layer)</span>
+          </div>
+          <span class="layer-badge">Logistics</span>
+        </div>
+        <div class="layer-desc">
+          Quản lý giữ trước tồn kho khả dụng (Reservation), sinh các tác vụ vận hành cho thủ kho/PDA (PutAway, Picking, Transfer, Audit) và hạch toán tồn kho theo vị trí ô kho vật lý (ItemLocation).
+        </div>
+        <div class="entity-chips">
+          <div class="chip"><span class="type">Task</span> wms_task</div>
+          <div class="chip"><span class="type">Task Line</span> wms_task_line</div>
+          <div class="chip"><span class="type">Allocation</span> item_warehouse_allocation</div>
+          <div class="chip"><span class="type">Detail Location</span> item_location</div>
+          <div class="chip"><span class="type">Loc History</span> item_location_history</div>
+        </div>
+      </div>
+
+      <!-- Layer 1 -->
+      <div class="layer-card l1">
+        <div class="layer-header">
+          <div class="layer-title">
+            <span>Layer 1: Hạch Toán Lõi & Giá Vốn Kho (Physical Stock & Accounting Layer)</span>
+          </div>
+          <span class="layer-badge">Core Accounting</span>
+        </div>
+        <div class="layer-desc">
+          Thực thi hạch toán tăng/giảm tồn kho thực tế toàn kho, quản lý chi tiết Số Lô (LotMaster/LotHistory), Số Serial, tính toán Đơn giá bình quân di động (Average Cost) và ghi nhận bút toán Kế toán kho.
+        </div>
+        <div class="entity-chips">
+          <div class="chip"><span class="type">Inv Header</span> inv_header</div>
+          <div class="chip"><span class="type">Inv Line</span> inv_transaction</div>
+          <div class="chip"><span class="type">Lot Transaction</span> lot_transaction</div>
+          <div class="chip"><span class="type">Total Stock</span> item_warehouse</div>
+          <div class="chip"><span class="type">Site Cost</span> item_site</div>
+          <div class="chip"><span class="type">Accounting</span> inv_accounting</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- TAB 2: INBOUND FLOW -->
+  <div id="inbound" class="tab-content">
+    <h3>📥 Quy Trình Xử Lý Nhập Kho (Inbound & PutAway Flow)</h3>
+    <p style="color: var(--text-muted); margin-bottom: 16px;">
+      Tùy thuộc cấu hình <code>requestSourceType</code> (DIRECT hoặc WMS_REQUEST), luồng sẽ tự động kích hoạt Tác vụ Cất hàng (PUT_AWAY).
+    </p>
+
+    <!-- Visual Flow Graph -->
+    <div class="flow-diagram-visual">
+      <div class="diagram-node">
+        <strong>1. Yêu Cầu Nhập</strong><br>
+        <small>REQ-GR / PO Sync</small>
+      </div>
+      <div class="diagram-arrow">➔</div>
+      <div class="diagram-node">
+        <strong>2. Duyệt Request</strong><br>
+        <small>Validate & Approve</small>
+      </div>
+      <div class="diagram-arrow">➔</div>
+      <div class="diagram-node active-node">
+        <strong>3. Sinh WmsTask</strong><br>
+        <small>TSK-PUT (Cất hàng)</small>
+      </div>
+      <div class="diagram-arrow">➔</div>
+      <div class="diagram-node">
+        <strong>4. Rải Vị Trí</strong><br>
+        <small>ItemLocation (+)</small>
+      </div>
+      <div class="diagram-arrow">➔</div>
+      <div class="diagram-node">
+        <strong>5. Hạch Toán Lõi</strong><br>
+        <small>GRCalculationHandler</small>
+      </div>
+    </div>
+
+    <!-- Stepper Interactive Details -->
+    <div class="flow-stepper">
+      <div class="step-card active" onclick="showStepDetail('inbound-step-1')">
+        <div class="step-number">1</div>
+        <div class="step-title">Khởi Tạo Yêu Cầu (REQ-GR)</div>
+        <div class="step-subtitle">Tạo phiếu request nhập từ PO hoặc trực tiếp</div>
+        <div class="step-tags">
+          <span class="step-tag">wms_request_header</span>
+          <span class="step-tag">WMS_REQUEST</span>
+        </div>
+      </div>
+
+      <div class="step-card" onclick="showStepDetail('inbound-step-2')">
+        <div class="step-number">2</div>
+        <div class="step-title">Tạo Tác Vụ Cất Hàng (TSK-PUT)</div>
+        <div class="step-subtitle">Sinh WmsTask loại PUT_AWAY cho thủ kho</div>
+        <div class="step-tags">
+          <span class="step-tag">wms_task</span>
+          <span class="step-tag">PUT_AWAY</span>
+        </div>
+      </div>
+
+      <div class="step-card" onclick="showStepDetail('inbound-step-3')">
+        <div class="step-number">3</div>
+        <div class="step-title">Cất Hàng Thực Tế (PDA/Web)</div>
+        <div class="step-subtitle">Xác nhận ô kho thực tế (toLocationId)</div>
+        <div class="step-tags">
+          <span class="step-tag">PutAwayTaskProcessSaveHandler</span>
+        </div>
+      </div>
+
+      <div class="step-card" onclick="showStepDetail('inbound-step-4')">
+        <div class="step-number">4</div>
+        <div class="step-title">Hạch Toán Kho Lõi & Giá Vốn</div>
+        <div class="step-subtitle">Cập nhật ItemWarehouse, LotMaster & ItemSite</div>
+        <div class="step-tags">
+          <span class="step-tag">GRCalculationHandler</span>
+          <span class="step-tag">Moving Average</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-panel" id="inbound-detail">
+      <div class="detail-header">
+        <div class="detail-title" id="inbound-detail-title">Chi Tiết Bước 1: Khởi Tạo Yêu Cầu Nhập (REQ-GR)</div>
+      </div>
+      <div id="inbound-detail-body">
+        <p>Hệ thống tiếp nhận thông tin nhập kho từ Đơn mua hàng (PO) hoặc Yêu cầu nhập kho trực tiếp. Phiếu yêu cầu được tạo tại Layer 3 với trạng thái <code>IN_PROGRESS</code>.</p>
+        <div class="code-box">
+<span class="kw">public class</span> <span class="cls">WmsRequestHeaderDTO</span> {
+    <span class="kw">private String</span> code; <span class="cm">// REQ-GR-202607-0001</span>
+    <span class="kw">private String</span> requestType; <span class="cm">// GR</span>
+    <span class="kw">private List</span>&lt;<span class="cls">WmsRequestLineDTO</span>&gt; lines;
+}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: OUTBOUND FLOW -->
+  <div id="outbound" class="tab-content">
+    <h3>📤 Quy Trình Xử Lý Xuất Kho (Outbound & Picking Flow)</h3>
+    <p style="color: var(--text-muted); margin-bottom: 16px;">
+      Giữ tồn kho ngay khi gửi duyệt Request (REQ-GI). Giữ nguyên quy tắc claim/chuyển quyền giữ sang InvHeader GI khi hạch toán thực xuất.
+    </p>
+
+    <div class="flow-diagram-visual">
+      <div class="diagram-node">
+        <strong>1. Yêu Cầu Xuất (REQ-GI)</strong><br>
+        <small>Giữ hàng ngay khi tạo</small>
+      </div>
+      <div class="diagram-arrow">➔</div>
+      <div class="diagram-node active-node">
+        <strong>2. Giữ Kho (Allocation)</strong><br>
+        <small>item_warehouse_allocation</small>
+      </div>
+      <div class="diagram-arrow">➔</div>
+      <div class="diagram-node">
+        <strong>3. Lấy Hàng (TSK-PICK)</strong><br>
+        <small>WmsTask PICKING</small>
+      </div>
+      <div class="diagram-arrow">➔</div>
+      <div class="diagram-node">
+        <strong>4. Thực Xuất GI</strong><br>
+        <small>GICalculationHandler</small>
+      </div>
+    </div>
+
+    <div class="flow-stepper">
+      <div class="step-card active" onclick="showOutboundDetail('outbound-step-1')">
+        <div class="step-number">1</div>
+        <div class="step-title">Gửi Duyệt REQ-GI & Giữ Hàng</div>
+        <div class="step-subtitle">Giữ ngay tồn kho khả dụng khi submit</div>
+        <div class="step-tags">
+          <span class="step-tag">allocatedGi</span>
+          <span class="step-tag">ItemWarehouseAllocation</span>
+        </div>
+      </div>
+
+      <div class="step-card" onclick="showOutboundDetail('outbound-step-2')">
+        <div class="step-number">2</div>
+        <div class="step-title">Sinh Tác Vụ Lấy Hàng (TSK-PICK)</div>
+        <div class="step-subtitle">Phân công thủ kho lấy đúng lô & vị trí</div>
+        <div class="step-tags">
+          <span class="step-tag">PICKING</span>
+          <span class="step-tag">wms_task_line</span>
+        </div>
+      </div>
+
+      <div class="step-card" onclick="showOutboundDetail('outbound-step-3')">
+        <div class="step-number">3</div>
+        <div class="step-title">Tạo Phiếu Xuất GI & Hạch Toán</div>
+        <div class="step-subtitle">Claim lại allocation, giảm tồn kho & LotMaster</div>
+        <div class="step-tags">
+          <span class="step-tag">GICalculationHandler</span>
+          <span class="step-tag">FIFO/FEFO</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-panel" id="outbound-detail">
+      <div class="detail-header">
+        <div class="detail-title" id="outbound-detail-title">Chi Tiết Bước 1: Gửi Duyệt REQ-GI & Giữ Hàng</div>
+      </div>
+      <div id="outbound-detail-body">
+        <p>Ngay khi REQ-GI được gửi duyệt, hệ thống gọi bộ phân bổ tồn kho để tạo bản ghi trong <code>item_warehouse_allocation</code> và tăng <code>allocatedGi</code> trên <code>ItemWarehouse</code> để ngăn các đơn hàng khác xuất trùng.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: TRANSFER FLOW -->
+  <div id="transfer" class="tab-content">
+    <h3>🔄 Luồng Điều Chuyển Kho (Transfer Flow - TRN)</h3>
+    <p style="color: var(--text-muted); margin-bottom: 16px;">
+      Giao dịch điều chuyển gồm cặp biến động: GIẢM tại kho Nguồn (Source) và TĂNG tại kho Đích (Target), kết nối qua <code>transferCode</code>.
+    </p>
+
+    <div class="flow-diagram-visual">
+      <div class="diagram-node">
+        <strong>Kho Nguồn (Source)</strong><br>
+        <small>Giảm Location & ItemWarehouse</small>
+      </div>
+      <div class="diagram-arrow">➔ <code>transferCode</code> ➔</div>
+      <div class="diagram-node active-node">
+        <strong>Kho Đích (Target)</strong><br>
+        <small>Tăng Location & ItemWarehouse</small>
+      </div>
+    </div>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tiêu chí</th>
+          <th>Cùng Nhà Máy (Intra-Site Transfer)</th>
+          <th>Khác Nhà Máy (Inter-Site Transfer)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Tồn Kho Ô Vị Trí</strong></td>
+          <td>Giảm <code>fromLocationId</code>, Tăng <code>toLocationId</code></td>
+          <td>Giảm <code>fromLocationId</code>, Tăng <code>toLocationId</code></td>
+        </tr>
+        <tr>
+          <td><strong>Lịch Sử Biến Động</strong></td>
+          <td>Tạo 2 dòng history (DECREASE / INCREASE)</td>
+          <td>Tạo 2 dòng history (DECREASE / INCREASE)</td>
+        </tr>
+        <tr>
+          <td><strong>Tính Giá Vốn (Average Cost)</strong></td>
+          <td>Khởi tạo/Cộng trừ số lượng khả dụng tại Site; <strong>không thay đổi đơn giá trung bình</strong> di động.</td>
+          <td>Gọi <code>processItemSiteWithCostRecalculation</code> để <strong>tính toán lại giá trung bình di động</strong> tại Site đích.</td>
+        </tr>
+        <tr>
+          <td><strong>Hạch Toán Kế Toán</strong></td>
+          <td>Bút toán Nợ/Có nội bộ kho</td>
+          <td>Tạo 2 dòng <code>inv_accounting</code>: Credit (Kho nguồn) & Debit (Kho đích).</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- TAB 5: DATA MODEL & REF LINKAGE -->
+  <div id="datamodel" class="tab-content">
+    <h3>📊 Data Model & Line-Level Linking Matrix</h3>
+    <p style="color: var(--text-muted); margin-bottom: 16px;">
+      Mọi liên kết 3 tầng WMS được quản lý chuẩn hóa ở cấp độ Dòng (Line Level) thông qua bộ 3 trường: <code>refId</code>, <code>refHeaderCode</code>, <code>refType</code>.
+    </p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Tầng (Layer)</th>
+          <th>Thực Thể (Entity / Table)</th>
+          <th>Khóa Chính (Technical Key)</th>
+          <th>Tham Chiếu Kỹ Thuật (Line-Level References)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Layer 3</strong></td>
+          <td><code>WmsRequestLine</code> (wms_request_line)</td>
+          <td><code>id</code> (String)</td>
+          <td><code>refId</code> = ID đơn hàng gốc (PO/SO line ID), <code>refHeaderCode</code> = Mã PO/SO Header.</td>
+        </tr>
+        <tr>
+          <td><strong>Layer 2</strong></td>
+          <td><code>WmsTaskLine</code> (wms_task_line)</td>
+          <td><code>id</code> (String)</td>
+          <td><code>refId</code> = <code>WmsRequestLine.id</code>, <code>refHeaderCode</code> = <code>WmsRequestHeader.code</code>.</td>
+        </tr>
+        <tr>
+          <td><strong>Layer 1</strong></td>
+          <td><code>InvTransaction</code> (inv_transaction)</td>
+          <td><code>id</code> (String)</td>
+          <td><code>refId</code> = <code>WmsTaskLine.id</code> hoặc <code>WmsRequestLine.id</code> tùy luồng DIRECT/WMS.</td>
+        </tr>
+        <tr>
+          <td><strong>Layer 1</strong></td>
+          <td><code>LotTransaction</code> (lot_transaction)</td>
+          <td><code>id</code> (String)</td>
+          <td><code>invTransactionId</code> = <code>InvTransaction.id</code>, <code>lotId</code> = <code>LotMaster.id</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    SCM Inventory Service (scm-inv-service) &bull; Built with Effective-HTML Skill &bull; Google DeepMind AI Pair Programming
+  </footer>
+
+  <script>
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+
+      event.currentTarget.classList.add('active');
+      document.getElementById(tabId).classList.add('active');
+    }
+
+    function showStepDetail(stepKey) {
+      const titleEl = document.getElementById('inbound-detail-title');
+      const bodyEl = document.getElementById('inbound-detail-body');
+
+      document.querySelectorAll('#inbound .step-card').forEach(c => c.classList.remove('active'));
+      event.currentTarget.classList.add('active');
+
+      if (stepKey === 'inbound-step-1') {
+        titleEl.innerText = 'Chi Tiết Bước 1: Khởi Tạo Yêu Cầu Nhập (REQ-GR)';
+        bodyEl.innerHTML = `<p>Hệ thống tiếp nhận thông tin nhập kho từ Đơn mua hàng (PO) hoặc Yêu cầu nhập kho trực tiếp. Phiếu yêu cầu được tạo tại Layer 3 với trạng thái <code>IN_PROGRESS</code>.</p>
+        <div class="code-box">
+<span class="kw">public class</span> <span class="cls">WmsRequestHeaderDTO</span> {
+    <span class="kw">private String</span> code; <span class="cm">// REQ-GR-202607-0001</span>
+    <span class="kw">private String</span> requestType; <span class="cm">// GR</span>
+    <span class="kw">private List</span>&lt;<span class="cls">WmsRequestLineDTO</span>&gt; lines;
+}</div>`;
+      } else if (stepKey === 'inbound-step-2') {
+        titleEl.innerText = 'Chi Tiết Bước 2: Tạo Tác Vụ Cất Hàng (TSK-PUT)';
+        bodyEl.innerHTML = `<p>Sau khi duyệt REQ-GR, hệ thống gọi <code>WmsTaskService</code> để tự động sinh WmsTask loại <code>PUT_AWAY</code>. Các dòng công việc (task lines) chứa vị trí kho gợi ý hoặc mặc định.</p>
+        <div class="code-box">
+<span class="cm">// Khởi tạo WmsTask cho Cất hàng</span>
+WmsTask task = <span class="kw">new</span> WmsTask();
+task.setCode(<span class="str">"TSK-PUT-"</span> + requestHeader.getCode());
+task.setTaskType(<span class="str">"PUT_AWAY"</span>);
+task.setStatus(<span class="str">"ASSIGNED"</span>);</div>`;
+      } else if (stepKey === 'inbound-step-3') {
+        titleEl.innerText = 'Chi Tiết Bước 3: Cất Hàng Thực Tế Trên PDA / Web';
+        bodyEl.innerHTML = `<p>Thủ kho thực hiện cất hàng tại kho và quét mã ô kho thực tế (toLocationId). <code>PutAwayTaskProcessSaveHandler</code> tiến hành rải tồn kho vào bảng <code>item_location</code> và ghi nhận <code>item_location_history</code> (Command: INCREASE).</p>`;
+      } else if (stepKey === 'inbound-step-4') {
+        titleEl.innerText = 'Chi Tiết Bước 4: Hạch Toán Kho Lõi & Tính Giá Vốn';
+        bodyEl.innerHTML = `<p>Tạo phiếu nhập kho gốc (InvHeader & InvTransaction). <code>GRCalculationHandler</code> tính toán lại đơn giá trung bình di động (Moving Average Cost) tại bảng <code>item_site</code> và tăng tổng tồn kho <code>item_warehouse</code>.</p>`;
+      }
+    }
+
+    function showOutboundDetail(stepKey) {
+      const titleEl = document.getElementById('outbound-detail-title');
+      const bodyEl = document.getElementById('outbound-detail-body');
+
+      document.querySelectorAll('#outbound .step-card').forEach(c => c.classList.remove('active'));
+      event.currentTarget.classList.add('active');
+
+      if (stepKey === 'outbound-step-1') {
+        titleEl.innerText = 'Chi Tiết Bước 1: Gửi Duyệt REQ-GI & Giữ Hàng (Allocation)';
+        bodyEl.innerHTML = `<p>Ngay khi REQ-GI được gửi duyệt, hệ thống gọi bộ phân bổ tồn kho để tạo bản ghi trong <code>item_warehouse_allocation</code> và tăng <code>allocatedGi</code> trên <code>ItemWarehouse</code> để ngăn các đơn hàng khác xuất trùng.</p>`;
+      } else if (stepKey === 'outbound-step-2') {
+        titleEl.innerText = 'Chi Tiết Bước 2: Sinh Tác Vụ Lấy Hàng (TSK-PICK)';
+        bodyEl.innerHTML = `<p>Hệ thống phân bổ các ô kho khả dụng theo thuật toán FIFO/FEFO và tạo WmsTask loại <code>PICKING</code> cho nhân viên vận hành lấy hàng từ các ô vị trí <code>fromLocationId</code>.</p>`;
+      } else if (stepKey === 'outbound-step-3') {
+        titleEl.innerText = 'Chi Tiết Bước 3: Tạo Phiếu Xuất GI & Hạch Toán Lõi';
+        bodyEl.innerHTML = `<p>Tạo phiếu xuất kho thực tế (InvHeader GI). <code>GICalculationHandler</code> tiến hành claim/chuyển quyền giữ từ Request, giảm tồn kho khả dụng và tồn kho thực tế trên <code>ItemWarehouse</code>, giảm <code>LotMaster</code> và xuất sổ cái kế toán <code>inv_accounting</code>.</p>`;
+      }
+    }
+  </script>
+</body>
+</html>
