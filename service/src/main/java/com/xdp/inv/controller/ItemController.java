@@ -121,10 +121,11 @@ public class ItemController {
             @Parameter(description = "Phương pháp tính giá (pricingMethod)") @RequestParam(defaultValue = "#") String pricingMethod,
             @Parameter(description = "Đơn vị tính (unit)") @RequestParam(defaultValue = "#") String unit,
             @Parameter(description = "Trạng thái") @RequestParam(defaultValue = "-1") Integer status,
+            @Parameter(description = "search theo tên hoặc mã") @RequestParam(defaultValue = "#") String keyword,
             @Parameter(description = "Pageable") Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(itemService.findByGoodsGroupCode(
-                    RequestContext.of(cid, uid), goodsGroupCode, goodsTypeId, pricingMethod, unit, status, pageable));
+                    RequestContext.of(cid, uid), goodsGroupCode, goodsTypeId, pricingMethod, unit, status, keyword, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
