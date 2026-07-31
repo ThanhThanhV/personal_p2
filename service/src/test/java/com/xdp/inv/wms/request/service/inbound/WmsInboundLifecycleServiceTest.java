@@ -28,8 +28,8 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -56,8 +56,9 @@ class WmsInboundLifecycleServiceTest {
                 transactionTemplate
         );
         context = RequestContext.of(1L, "receiver");
-        when(redisLockService.execute(anyString(), any())).thenAnswer(invocation ->
-                invocation.<Supplier<WmsRequestHeaderDTO>>getArgument(1).get());
+        when(redisLockService.executeMultiLock(any(), any(), any(Integer.class), any(Long.class)))
+                .thenAnswer(invocation ->
+                        invocation.<Supplier<WmsRequestHeaderDTO>>getArgument(1).get());
         when(transactionTemplate.execute(any())).thenAnswer(invocation ->
                 ((TransactionCallback<?>) invocation.getArgument(0))
                         .doInTransaction(null));
@@ -112,6 +113,50 @@ class WmsInboundLifecycleServiceTest {
                 .isEqualTo("Nhà cung cấp không giao phần còn lại");
         verify(lineRepo).saveAll(List.of(line));
         verify(lineRepo).flush();
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<String>> lockKeys =
+                org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(redisLockService).executeMultiLock(
+                lockKeys.capture(),
+                any(),
+                org.mockito.ArgumentMatchers.eq(2),
+                org.mockito.ArgumentMatchers.eq(100L)
+        );
+        assertThat(lockKeys.getValue()).contains(
+                RedisLockService.LockKeyBuilder.wmsRequest(1L, 10L),
+                RedisLockService.LockKeyBuilder.wmsSourceHeader(
+                        1L,
+                        ApplicationConstants.WmsRequestType.REQ_GR.getCode(),
+                        "REQ-GR-001"
+                )
+        );
+    }
+
+    @Test
+    void repeatedCloseReturnsExistingResultWithoutCancellingAgain() {
+        WmsRequestHeader header = inboundHeader();
+        header.setState(ApplicationConstants.WmsRequestState.CLOSED_PARTIAL.getCode());
+        header.setCloseReasonCode("SUPPLIER_SHORT_DELIVERY");
+        header.setCloseReason("Nhà cung cấp giao thiếu");
+        when(headerRepo.findByCompanyIdAndId(1L, 10L))
+                .thenReturn(Optional.of(header));
+
+        WmsRequestHeaderDTO result = service.closePartial(
+                context,
+                10L,
+                new WmsInboundCloseRequest(
+                        "SUPPLIER_SHORT_DELIVERY",
+                        "Nhà cung cấp giao thiếu"
+                )
+        );
+
+        assertThat(result.getState()).isEqualTo(
+                ApplicationConstants.WmsRequestState.CLOSED_PARTIAL.getCode()
+        );
+        verify(lineRepo, never()).findByCompanyIdAndHeaderId(1L, 10L);
+        verify(refUsagePoProcessor, never()).cancel(any(), any());
+        verify(refUsagePoProcessor, never()).save(any(), any());
     }
 
     @Test
