@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 
 import java.time.Instant;
+import java.util.List;
 
 @Data
 @Builder
@@ -68,4 +69,10 @@ public class ItemSyncRequest {
 
     @Schema(description = "Khối lượng tịnh (kg)")
     Double netWeight;
+
+    @Schema(description = "Hình thức hàng hoá (code Category type=form)")
+    String tagType;
+
+    @Schema(description = "Tags nội bộ/khách hàng (list code Category type=form)")
+    List<String> tags;
 }
