@@ -10,12 +10,12 @@ import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
 import java.util.HashSet;
@@ -142,8 +142,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     String tagType;
 
     // Tags nội bộ/khách hàng — value code từ Category type=form (map sang MDM tags text[])
-    @JdbcTypeCode(SqlTypes.ARRAY)
-    @Column(name = "tags", columnDefinition = "text[]")
+    // SQL:2003 "text ARRAY" — cả Postgres (prod) và H2 PostgreSQL mode (test) đều parse OK
+    @Type(ListArrayType.class)
+    @Convert(disableConversion = true)
+    @Column(name = "tags", columnDefinition = "text ARRAY")
     List<String> tags;
 
     @Column(
