@@ -187,8 +187,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.grossWeight, it.weightUnit, it.size, it.netWeight, it.oldMaterialNumber,
                 it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                it.updateBy, it.version, it.status,
-                it.tagType, it.tags
+                it.updateBy, it.version, it.status
             )
             FROM Item it
             LEFT JOIN Category gg ON gg.id = it.goodsGroupId
@@ -199,6 +198,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             ORDER BY it.createDate DESC
             """)
     Stream<ItemDTO> getItemDTOByIds(
+            @Param("companyId") Long companyId,
+            @Param("ids") Set<Long> ids
+    );
+
+    // Post-process fetch tagType + tags (List<String> không dùng được trong JPQL constructor projection)
+    @Query("SELECT it FROM Item it WHERE it.companyId = :companyId AND it.id IN :ids")
+    List<Item> findTagInfoByIds(
             @Param("companyId") Long companyId,
             @Param("ids") Set<Long> ids
     );

@@ -315,6 +315,7 @@ public class ItemService {
         }
 
         enrichItemDTOs(context, miss.values(), exchangeByItemCode);
+        enrichTagInfo(context, miss);
 
         itemClient.putCache(context, new ArrayList<>(miss.values()));
         results.putAll(miss);
@@ -472,6 +473,20 @@ public class ItemService {
                 dto.setAccountId(goodsGroup.getAccountId());
                 dto.setRevenueAccount(goodsGroup.getRevenueAccount());
                 dto.setCogsAccount(goodsGroup.getCogsAccount());
+            }
+        });
+    }
+
+    // Post-process: tagType + tags không thể select trong JPQL constructor projection
+    // vì tags là List<String>. Query entity riêng để set trên DTO.
+    private void enrichTagInfo(RequestContext context, Map<Long, ItemDTO> dtoMap) {
+        if (dtoMap == null || dtoMap.isEmpty()) return;
+        List<Item> entities = itemRepo.findTagInfoByIds(context.getCompanyId(), dtoMap.keySet());
+        entities.forEach(entity -> {
+            ItemDTO dto = dtoMap.get(entity.getId());
+            if (dto != null) {
+                dto.setTagType(entity.getTagType());
+                dto.setTags(entity.getTags());
             }
         });
     }
