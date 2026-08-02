@@ -202,6 +202,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("ids") Set<Long> ids
     );
 
+    // Post-process fetch tagType + tags (List<String> không dùng được trong JPQL constructor projection)
+    @Query("SELECT it FROM Item it WHERE it.companyId = :companyId AND it.id IN :ids")
+    List<Item> findTagInfoByIds(
+            @Param("companyId") Long companyId,
+            @Param("ids") Set<Long> ids
+    );
+
     @Query("""
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
