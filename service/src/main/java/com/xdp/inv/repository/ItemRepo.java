@@ -187,7 +187,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.grossWeight, it.weightUnit, it.size, it.netWeight, it.oldMaterialNumber,
                 it.vendorId, it.vendorItemCode, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                it.updateBy, it.version, it.status
+                it.updateBy, it.version, it.status,
+                it.tagType, it.tags
             )
             FROM Item it
             LEFT JOIN Category gg ON gg.id = it.goodsGroupId
