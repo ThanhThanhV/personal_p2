@@ -141,6 +141,12 @@ public class ItemRequest implements Serializable {
     @Schema(description = "Exchanges")
     List<ItemExchangeRequest> exchanges;
 
+    @Schema(description = "Hình thức hàng hoá (code Category type=form)")
+    String tagType;
+
+    @Schema(description = "Tags nội bộ/khách hàng (list code Category type=form)")
+    List<String> tags;
+
     public String getCode() {
         if (this.code != null) {
             return this.code.toUpperCase();
