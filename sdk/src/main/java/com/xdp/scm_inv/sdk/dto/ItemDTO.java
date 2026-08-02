@@ -150,6 +150,12 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
+    @Schema(description = "Hình thức hàng hoá (code Category type=form)")
+    String tagType;
+
+    @Schema(description = "Tags nội bộ/khách hàng (list code Category type=form)")
+    List<String> tags;
+
     @Schema(description = "Converted quantities")
     Map<String, Double> convertedQuantities;
 

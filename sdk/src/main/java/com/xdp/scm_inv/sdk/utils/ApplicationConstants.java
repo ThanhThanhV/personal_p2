@@ -287,7 +287,7 @@ public class ApplicationConstants extends Constants {
     }
 
     public enum CategoryType {
-        attribute
+        attribute, form
     }
 
     @Getter
