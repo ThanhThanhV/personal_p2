@@ -59,7 +59,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                     "unit",
                     "netWeight",
                     "tagType",
-                    "tags"
+                    "tags",
+                    "vendorItemCode",
+                    "orgId"
             );
 
     @Id
@@ -168,6 +170,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .netWeight(request.getNetWeight())
                 .tagType(request.getTagType())
                 .tags(request.getTags())
+                .vendorItemCode(request.getVendorItemCode())
+                .orgId(request.getOrgId())
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
                 .isNew(true)
                 .build();
@@ -224,6 +228,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGoodsTypeId(request.getGoodsTypeId());
         this.setStatus(request.getStatus());
         this.setUnit(request.getUnit());
+        this.setVendorItemCode(request.getVendorItemCode());
+        this.setOrgId(request.getOrgId());
         this.setUpdateBy(request.getUpdateBy());
         this.setModifiedDate(request.getModifiedDate());
         // khong update code,sku
@@ -252,6 +258,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         Double nextNetWeight = mdFields.contains("netWeight") ? request.getNetWeight() : netWeight;
         String nextTagType = mdFields.contains("tagType") ? request.getTagType() : tagType;
         List<String> nextTags = mdFields.contains("tags") ? request.getTags() : tags;
+        String nextVendorItemCode = mdFields.contains("vendorItemCode") ? request.getVendorItemCode() : vendorItemCode;
+        Long nextOrgId = mdFields.contains("orgId") ? request.getOrgId() : orgId;
 
         if (Objects.equals(name, nextName)
                 && Objects.equals(description, nextDescription)
@@ -262,7 +270,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 && Objects.equals(unit, nextUnit)
                 && Objects.equals(netWeight, nextNetWeight)
                 && Objects.equals(tagType, nextTagType)
-                && Objects.equals(tags, nextTags)) {
+                && Objects.equals(tags, nextTags)
+                && Objects.equals(vendorItemCode, nextVendorItemCode)
+                && Objects.equals(orgId, nextOrgId)) {
             return false;
         }
 
@@ -276,6 +286,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setNetWeight(nextNetWeight);
         this.setTagType(nextTagType);
         this.setTags(nextTags);
+        this.setVendorItemCode(nextVendorItemCode);
+        this.setOrgId(nextOrgId);
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
         return true;
