@@ -148,6 +148,13 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Column(name = "tags", columnDefinition = "text ARRAY")
     List<String> tags;
 
+    @Column(
+            name = "supplier_serial_required",
+            nullable = false
+    )
+    @Builder.Default
+    Boolean supplierSerialRequired = false;
+
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
@@ -168,6 +175,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .netWeight(request.getNetWeight())
                 .tagType(request.getTagType())
                 .tags(request.getTags())
+                .supplierSerialRequired(request.getSupplierSerialRequired())
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
                 .isNew(true)
                 .build();
@@ -205,6 +213,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .orgId(dto.getOrgId())
                 .tagType(dto.getTagType())
                 .tags(dto.getTags())
+                .supplierSerialRequired(dto.getSupplierSerialRequired())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -312,6 +321,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setOrgId(request.getOrgId());
         this.setTagType(request.getTagType());
         this.setTags(request.getTags());
+        this.setSupplierSerialRequired(request.getSupplierSerialRequired());
         // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -363,6 +373,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .orgId(getOrgId())
                 .tagType(getTagType())
                 .tags(getTags())
+                .supplierSerialRequired(getSupplierSerialRequired())
                 // Info Audit
                 .companyId(getCompanyId())
                 .version(getVersion())

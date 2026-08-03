@@ -132,7 +132,9 @@ public class ItemRequest implements Serializable {
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
 
-    Boolean supplierSerialRequired;
+    @Schema(description = "Serial number required")
+    @Builder.Default
+    Boolean supplierSerialRequired = false;
 
     List<ItemAttributeRequest> attributes;
 

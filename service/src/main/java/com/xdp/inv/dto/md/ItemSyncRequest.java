@@ -83,4 +83,8 @@ public class ItemSyncRequest {
     @Schema(name = "orgId", description = "ID tổ chức")
     Long orgId;
 
+    @Schema(description = "Serial number required")
+    @Builder.Default
+    Boolean supplierSerialRequired = false;
+
 }
