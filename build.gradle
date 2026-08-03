@@ -80,6 +80,7 @@ subprojects {
             dependency "com.xdp:user-share:${userShareVersion}"
             // dependency "com.xdp:workflow-sdk:${workflowSDKVersion}"
             // Lib Business
+            dependency "com.xdp:mrp-sdk:${mrpSdkVersion}"
             dependency "com.xdp:scm-po-sdk:${scmPoSdkVersion}"
             dependency "com.xdp:scm-so-sdk:${scmSoSdkVersion}"
             dependency "com.xdp:scm-invoice-sdk:${scmInvoiceSdkVersion}"

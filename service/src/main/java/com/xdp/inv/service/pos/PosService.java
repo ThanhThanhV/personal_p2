@@ -135,7 +135,6 @@ public class PosService {
             doHeader.setPaymentStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
             doHeader.setBomStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
             doHeader.setState(PosEventConstants.INTEGRATION_STATUS_PENDING);
-            doHeader.setBomErrors("Luồng bom tạm thời pending; ");
             doHeader = doHeaderRepo.save(doHeader);
 
             // Xử lý DoDetails
@@ -816,19 +815,15 @@ public class PosService {
             }
 
             if (warehouse) {
-                doHeader.setWarehouseStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
                 doHeader.setWarehouseErrors(null);
             }
             if (invoice) {
-                doHeader.setInvoiceStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
                 doHeader.setInvoiceErrors(null);
             }
             if (payment) {
-                doHeader.setPaymentStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
                 doHeader.setPaymentErrors(null);
             }
             if (bom) {
-                doHeader.setBomStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
                 doHeader.setBomErrors(null);
             }
 

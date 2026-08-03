@@ -17,6 +17,7 @@ dependencies {
     implementation "com.xdp:user-share"
     implementation "com.xdp:workflow-sdk"
     // Lib Business
+    implementation "com.xdp:mrp-sdk"
     implementation "com.xdp:scm-po-sdk"
     implementation "com.xdp:scm-so-sdk"
     implementation "com.xdp:scm-invoice-sdk"
