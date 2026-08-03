@@ -173,6 +173,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
+                .vendorItemCode(request.getVendorItemCode())
+                .orgId(request.getOrgId())
                 .tagType(request.getTagType())
                 .tags(request.getTags())
                 .supplierSerialRequired(request.getSupplierSerialRequired())
