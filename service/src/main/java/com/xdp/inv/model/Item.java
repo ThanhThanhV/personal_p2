@@ -148,13 +148,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Column(name = "tags", columnDefinition = "text ARRAY")
     List<String> tags;
 
-    @Column(
-            name = "supplier_serial_required",
-            nullable = false
-    )
-    @Builder.Default
-    private Boolean supplierSerialRequired = false;
-
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
@@ -210,7 +203,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .oldMaterialNumber(dto.getOldMaterialNumber())
                 .vendorId(dto.getVendorId())
                 .orgId(dto.getOrgId())
-                .supplierSerialRequired(dto.getSupplierSerialRequired())
                 .tagType(dto.getTagType())
                 .tags(dto.getTags())
                 // Info Audit
@@ -318,7 +310,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setVendorId(request.getVendorId());
         this.setVendorItemCode(request.getVendorItemCode());
         this.setOrgId(request.getOrgId());
-        this.setSupplierSerialRequired(request.getSupplierSerialRequired());
         this.setTagType(request.getTagType());
         this.setTags(request.getTags());
         // Info Audit
@@ -370,7 +361,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .vendorId(getVendorId())
                 .vendorItemCode(getVendorItemCode())
                 .orgId(getOrgId())
-                .supplierSerialRequired(getSupplierSerialRequired())
                 .tagType(getTagType())
                 .tags(getTags())
                 // Info Audit

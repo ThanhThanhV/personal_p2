@@ -75,10 +75,4 @@ public class ItemSyncRequest {
 
     @Schema(description = "Tags nội bộ/khách hàng (list code Category type=form)")
     List<String> tags;
-
-    @Schema(name = "vendorItemCode", description = "Mã hàng NCC quản lý")
-    String vendorItemCode;
-
-    @Schema(name = "orgId", description = "ID to chuc")
-    Long orgId;
 }
