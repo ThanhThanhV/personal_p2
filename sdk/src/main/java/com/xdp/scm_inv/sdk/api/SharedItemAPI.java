@@ -11,13 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-import org.apache.commons.lang3.ObjectUtils;
 
 @Service
 public class SharedItemAPI extends XDPAbstractApiClient {
@@ -119,5 +115,16 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         return exchange(url, HttpMethod.POST, params, createHeader(context), new ParameterizedTypeReference<>() {
         }, false);
     }
+
+    public List<Map<String, Object>> getItemSiteSuggestByCodes(RequestContext context, ItemSearch search) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item/site-suggest/by-codes")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
 }
 

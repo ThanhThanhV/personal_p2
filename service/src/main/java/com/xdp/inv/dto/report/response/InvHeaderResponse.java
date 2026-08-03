@@ -40,6 +40,4 @@ public interface InvHeaderResponse {
 
     String getDebit();
 
-    String getUnit();
-
 }
