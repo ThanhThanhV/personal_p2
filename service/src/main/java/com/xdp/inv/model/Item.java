@@ -10,10 +10,12 @@ import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
 import java.util.HashSet;
@@ -55,7 +57,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                     "goodsTypeId",
                     "goodsGroupId",
                     "unit",
-                    "netWeight"
+                    "netWeight",
+                    "tagType",
+                    "tags"
             );
 
     @Id
@@ -140,6 +144,17 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Builder.Default
     private Boolean supplierSerialRequired = false;
 
+    // Hình thức hàng hoá — code của Category type=form (map sang MDM tagType)
+    @Column(name = "tag_type")
+    String tagType;
+
+    // Tags nội bộ/khách hàng — value code từ Category type=form (map sang MDM tags text[])
+    // SQL:2003 "text ARRAY" — cả Postgres (prod) và H2 PostgreSQL mode (test) đều parse OK
+    @Type(ListArrayType.class)
+    @Convert(disableConversion = true)
+    @Column(name = "tags", columnDefinition = "text ARRAY")
+    List<String> tags;
+
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
@@ -158,6 +173,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
+                .tagType(request.getTagType())
+                .tags(request.getTags())
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
                 .isNew(true)
                 .build();
@@ -194,6 +211,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .vendorId(dto.getVendorId())
                 .orgId(dto.getOrgId())
                 .supplierSerialRequired(dto.getSupplierSerialRequired())
+                .tagType(dto.getTagType())
+                .tags(dto.getTags())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -239,6 +258,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 ? request.getGoodsGroupId() : goodsGroupId;
         String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
         Double nextNetWeight = mdFields.contains("netWeight") ? request.getNetWeight() : netWeight;
+        String nextTagType = mdFields.contains("tagType") ? request.getTagType() : tagType;
+        List<String> nextTags = mdFields.contains("tags") ? request.getTags() : tags;
 
         if (Objects.equals(name, nextName)
                 && Objects.equals(description, nextDescription)
@@ -247,7 +268,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 && Objects.equals(goodsTypeId, nextGoodsTypeId)
                 && Objects.equals(goodsGroupId, nextGoodsGroupId)
                 && Objects.equals(unit, nextUnit)
-                && Objects.equals(netWeight, nextNetWeight)) {
+                && Objects.equals(netWeight, nextNetWeight)
+                && Objects.equals(tagType, nextTagType)
+                && Objects.equals(tags, nextTags)) {
             return false;
         }
 
@@ -259,6 +282,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGoodsGroupId(nextGoodsGroupId);
         this.setUnit(nextUnit);
         this.setNetWeight(nextNetWeight);
+        this.setTagType(nextTagType);
+        this.setTags(nextTags);
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
         return true;
@@ -294,6 +319,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setVendorItemCode(request.getVendorItemCode());
         this.setOrgId(request.getOrgId());
         this.setSupplierSerialRequired(request.getSupplierSerialRequired());
+        this.setTagType(request.getTagType());
+        this.setTags(request.getTags());
         // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -344,6 +371,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .vendorItemCode(getVendorItemCode())
                 .orgId(getOrgId())
                 .supplierSerialRequired(getSupplierSerialRequired())
+                .tagType(getTagType())
+                .tags(getTags())
                 // Info Audit
                 .companyId(getCompanyId())
                 .version(getVersion())
