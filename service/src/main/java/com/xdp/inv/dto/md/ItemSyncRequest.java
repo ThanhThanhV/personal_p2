@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.md;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -81,4 +82,9 @@ public class ItemSyncRequest {
 
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
+
+    @Schema(description = "Serial number required")
+    @Builder.Default
+    Boolean supplierSerialRequired = false;
+
 }
