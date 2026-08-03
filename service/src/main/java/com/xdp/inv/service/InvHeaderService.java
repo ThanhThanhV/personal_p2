@@ -287,6 +287,14 @@ public class InvHeaderService {
     public InvHeader createInvHeaderForPos(RequestContext context,
                                            InvHeaderDTO headerDTO,
                                            TransactionRequest<InvTransactionDTO> txRequest) {
+        return createInvHeaderForPos(context, headerDTO, txRequest, PosEventConstants.GI_POS_TRANS_TYPE);
+    }
+
+    @Transactional
+    public InvHeader createInvHeaderForPos(RequestContext context,
+                                           InvHeaderDTO headerDTO,
+                                           TransactionRequest<InvTransactionDTO> txRequest,
+                                           String transType) {
         headerDTO.init(context);
 
         // Build entity với code đã được set sẵn (POS-{billId})
@@ -308,7 +316,7 @@ public class InvHeaderService {
         if (ObjectUtils.isNotEmpty(txRequest) && ObjectUtils.isNotEmpty(txRequest.getTransactions())) {
             Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(
                     context,
-                    PosEventConstants.GI_POS_TRANS_TYPE, // "GI-POS"
+                    transType,
                     header,
                     txRequest
             );
@@ -1997,6 +2005,51 @@ public class InvHeaderService {
     @Transactional
     public void processSyncForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
         processSync(context, headerDTO, prevStatus);
+    }
+
+    /**
+     * Chỉ chạy calculation (ItemWarehouse, LotMaster...) — KHÔNG gọi syncErpGL.
+     * Dùng cho luồng BOM: GL sync sẽ được fire sau khi toàn bộ TX kho commit (qua BomGLSyncEvent).
+     */
+    @Transactional
+    public void processCalculationOnlyForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
+        String transaction = headerDTO.getTransaction();
+        String refType = headerDTO.getRefType();
+        String code = headerDTO.getCode();
+
+        Instant start = Instant.now();
+        String method = "InvHeaderService.processCalculationOnlyForPos() ---> Type: " + transaction;
+        LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
+        boolean hasError = false;
+        try {
+            supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
+
+            boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
+            if (isCancelDocument) {
+                DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
+                handler.approved(context, List.of(headerDTO));
+            } else {
+                getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+            }
+        } catch (Exception e) {
+            hasError = true;
+            logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
+            logSyncData.setMessageError(e.getMessage());
+            logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
+            log.error("---> InvHeaderService.processCalculationOnlyForPos() ---> Error: {}", e.getMessage(), e);
+            throw e;
+        } finally {
+            Instant end = Instant.now();
+            logSyncData.setEndDate(end);
+            logSyncData.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);
+            logSyncData.setModifiedDate(end);
+            logSyncData.setUpdateBy(ObjectUtils.isEmpty(context.getRequester()) ? "system" : context.getRequester());
+            if (!hasError) {
+                logSyncData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+            }
+            getLogSyncDataService().saveLog(logSyncData);
+        }
     }
 
     private void processSync(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {

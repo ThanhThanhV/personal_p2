@@ -51,13 +51,29 @@ public final class PosEventConstants {
     /** Danh sách 4 mã loại hàng hóa không tính kho (FG001, FG002, TPDU001, TPDV001) */
     public static final java.util.Set<String> IGNORED_GOODS_TYPE_CODES = java.util.Set.of("FG001", "FG002", "TPDU001", "TPDV001");
 
-    // ===================== Cross-service status update =====================
+    // ===================== BOM flow — TransType / TransCode =====================
 
+    /** Mã loại hàng hóa "Thành phẩm" — xác định item cần xử lý qua luồng BOM */
+    public static final String FB_GOODS_TYPE_CODE = "FB";
+
+    /** B1: Phiếu xuất NVL cho BOM */
+    public static final String GI_BOM_NVL_TRANS_TYPE = "GI-BOM-NVL";
+
+    /** B2: Phiếu nhập kho thành phẩm BOM */
+    public static final String GR_BOM_FG_TRANS_TYPE  = "GR-BOM-FG";
+    public static final String GR_BOM_FG_TRANS_CODE  = "INV-03";
+    public static final String GR_TRANSACTION        = "GR";
+
+    /** B3: Phiếu xuất kho thành phẩm BOM */
+    public static final String GI_BOM_FG_TRANS_TYPE  = "GI-BOM-FG";
+    public static final String GI_BOM_FG_TRANS_CODE  = "IN005"; // transCode riêng cho B3, cấu hình Nợ 632
+
+    // ===================== Cross-service status update =====================
     /**
      * Topic Kafka để các service khác (invoice, payment, bom) gửi kết quả xử lý
      * về scm-inv-service nhằm cập nhật trạng thái trên DoHeader.
      */
-    public static final String STATUS_UPDATE_TOPIC = "erp.pos.status.update1";
+    public static final String STATUS_UPDATE_TOPIC = "erp.pos.status.update";
 
     /** Event type dùng trong EventRequest.event để route đúng handler */
     public static final String STATUS_UPDATE_EVENT = "PosStatusUpdate";

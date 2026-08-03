@@ -65,6 +65,15 @@ public class PosDoHandler extends AbstractHandler<Map<String, Object>> {
                 handleCreate(message);
             } else if (PosEventConstants.EVENT_CANCEL.equals(event)) {
                 getPosInvService().processCancel(message);
+                // Hủy phiếu BOM (chạy độc lập)
+                if (!message.getPayloads().isEmpty()) {
+                    DoHeaderDTO cancelDto = message.getPayloads().get(0);
+                    try {
+                        getPosInvService().processBomCancel(message.getCompanyId(), message.getUserId(), cancelDto.getBillId());
+                    } catch (Exception e) {
+                        log.error("---> PosDoHandler.process() ---> [bom cancel] billId={} failed: {}", cancelDto.getBillId(), e.getMessage());
+                    }
+                }
             } else {
                 log.warn("---> PosDoHandler.process() ---> Unknown event type: {}", event);
             }
@@ -92,15 +101,24 @@ public class PosDoHandler extends AbstractHandler<Map<String, Object>> {
 
         int success = 0, failed = 0;
         for (DoHeaderDTO dto : list) {
-            try {
-                boolean warehouse = PosEventConstants.INTEGRATION_STATUS_SUCCESS.equals(dto.getWarehouseStatus());
-                if (warehouse) continue; // hoàn thành thì bỏ qua
-                getPosInvService().processCreate(message.getCompanyId(), message.getUserId(), dto);
-                success++;
-            } catch (Exception e) {
-                // PosInvService đã publish ERROR status trước khi rethrow — chỉ log và tiếp tục
-                log.error("---> PosDoHandler.handleCreate() ---> billId={} failed, skip: {}", dto.getBillId(), e.getMessage());
-                failed++;
+            // Luồng kho thường
+            if (!PosEventConstants.INTEGRATION_STATUS_SUCCESS.equals(dto.getWarehouseStatus())) {
+                try {
+                    getPosInvService().processCreate(message.getCompanyId(), message.getUserId(), dto);
+                    success++;
+                } catch (Exception e) {
+                    log.error("---> PosDoHandler.handleCreate() ---> [warehouse] billId={} failed: {}", dto.getBillId(), e.getMessage());
+                    failed++;
+                }
+            }
+
+            // Luồng BOM (chạy độc lập — warehouse lỗi không ngăn BOM)
+            if (!PosEventConstants.INTEGRATION_STATUS_SUCCESS.equals(dto.getBomStatus())) {
+                try {
+                    getPosInvService().processBomCreate(message.getCompanyId(), message.getUserId(), dto);
+                } catch (Exception e) {
+                    log.error("---> PosDoHandler.handleCreate() ---> [bom] billId={} failed: {}", dto.getBillId(), e.getMessage());
+                }
             }
         }
         if (list.size() > 1) {
