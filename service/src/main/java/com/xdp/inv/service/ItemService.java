@@ -462,7 +462,22 @@ public class ItemService {
         }
 
         items.forEach(dto -> {
-            dto.setExchanges(exchangeMap.getOrDefault(dto.getCode(), Collections.emptyList()));
+            List<ItemExchangeDTO> exchanges = exchangeMap.getOrDefault(
+                    dto.getCode(),
+                    Collections.emptyList()
+            );
+            dto.setExchanges(exchanges);
+
+            if (ObjectUtils.isEmpty(exchanges)) {
+                log.warn(
+                        "[ItemExchange] No active unit conversion found: companyId={}, itemId={}, "
+                                + "itemCode={}, baseUnit={}",
+                        context.getCompanyId(),
+                        dto.getId(),
+                        dto.getCode(),
+                        dto.getUnit()
+                );
+            }
 
             CategoryDTO goodsType = categoryMap.get(dto.getGoodsTypeId());
             if (goodsType != null) dto.setItemType(goodsType.getItemType());
