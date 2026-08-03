@@ -224,6 +224,21 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .build();
     }
 
+    public void updateFrom(RequestContext context, ItemSyncRequest request) {
+        this.setName(request.getName());
+        this.setDescription(request.getDescription());
+        this.setStock(request.getStock());
+        this.setGoodsGroupId(request.getGoodsGroupId());
+        this.setGoodsTypeId(request.getGoodsTypeId());
+        this.setStatus(request.getStatus());
+        this.setUnit(request.getUnit());
+        this.setUpdateBy(request.getUpdateBy());
+        this.setModifiedDate(request.getModifiedDate());
+        // khong update code,sku
+        //this.setCode(request.getCode());
+        //this.setSku(request.getSku());
+    }
+
     public boolean updateFrom(
             RequestContext context,
             ItemSyncRequest request,
