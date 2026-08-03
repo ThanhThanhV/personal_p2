@@ -5,6 +5,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.InvAuditRequest;
+import com.xdp.inv.mobile.dto.request.InvAuditMobileRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -110,6 +111,29 @@ public class InvAudit extends PersistableEntity<Long> {
                 .build();
     }
 
+    public static InvAudit of(RequestContext context, InvAuditMobileRequest request) {
+        return InvAudit.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .code(request.getCode())
+                .name(null)
+                .period(request.getPeriod())
+                .fromDate(request.getFromDate())
+                .toDate(request.getToDate())
+                .warehouseId(request.getWarehouseId())
+                .siteId(request.getSiteId())
+                .purpose(request.getPurpose())
+                .description(request.getDescription())
+                .responsibleId(context.getRequester())
+                .state(null)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_DRAFT)
+                .build();
+    }
+
     /**
      * Cập nhật InvStatistic từ RequestContext và InvStatisticRequest
      */
@@ -124,6 +148,20 @@ public class InvAudit extends PersistableEntity<Long> {
         setDescription(request.getDescription());
         // Info Audit
         setStatus(request.getStatus());
+        setUpdateBy(context.getRequester());
+        setModifiedDate(context.getRequestTime());
+    }
+
+    public void update(RequestContext context, InvAuditMobileRequest request) {
+        setName(null);
+        setPeriod(request.getPeriod());
+        setFromDate(request.getFromDate());
+        setToDate(request.getToDate());
+        setWarehouseId(request.getWarehouseId());
+        setSiteId(request.getSiteId());
+        setPurpose(request.getPurpose());
+        setDescription(request.getDescription());
+        // Info Audit
         setUpdateBy(context.getRequester());
         setModifiedDate(context.getRequestTime());
     }

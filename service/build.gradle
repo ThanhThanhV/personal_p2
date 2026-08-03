@@ -20,7 +20,9 @@ dependencies {
     implementation "com.xdp:scm-po-sdk"
     implementation "com.xdp:scm-so-sdk"
     implementation "com.xdp:scm-invoice-sdk"
-    implementation "com.xdp.erp:accounting-share-v2"
+    implementation("com.xdp.erp:accounting-share-v2") {
+        exclude group: 'org.hibernate', module: 'hibernate-envers'
+    }
     //
     implementation project(":sdk")
 
@@ -35,11 +37,9 @@ dependencies {
     implementation "org.apache.httpcomponents.client5:httpclient5"
 
     // Hibernate Types
-    implementation "io.hypersistence:hypersistence-utils-hibernate-71"
+    implementation "io.hypersistence:hypersistence-utils-hibernate-73"
 
     implementation "org.hibernate.orm:hibernate-envers"
-
-    testImplementation "org.springframework.boot:spring-boot-starter-test"
 
     // OpenAPI
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
@@ -57,18 +57,21 @@ dependencies {
 
     // JDBC
     runtimeOnly 'org.postgresql:postgresql'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-data-jpa-test'
+    testRuntimeOnly 'com.h2database:h2'
 }
 
 tasks.withType(JavaCompile) {
     options.compilerArgs << "-parameters"
 }
 
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-}
-
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }
 
 configurations {
