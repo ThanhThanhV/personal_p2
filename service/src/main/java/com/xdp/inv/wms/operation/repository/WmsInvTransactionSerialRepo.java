@@ -9,6 +9,10 @@ import java.util.List;
 @Repository
 public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionSerial, Long> {
 
+    List<WmsInvTransactionSerial> findByCompanyIdAndTransactionIdAndState(Long companyId,
+                                                                          Long transactionId,
+                                                                          String state);
+
     boolean existsByTransactionIdAndSerialId(Long transactionId, Long serialId);
 
     List<WmsInvTransactionSerial> findAllByTransactionId(Long transactionId);
