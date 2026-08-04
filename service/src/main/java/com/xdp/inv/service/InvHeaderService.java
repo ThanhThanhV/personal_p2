@@ -246,9 +246,7 @@ public class InvHeaderService {
 
         dto.setId(header.getId());
 
-        if ("GI".equals(header.getTransaction())){
-            wmsSerialService.processConfirmIssue(context, header.getId());
-        }
+        createSerial(context, header);
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
@@ -2396,6 +2394,20 @@ public class InvHeaderService {
         boolean isCancelDocument = ValidateUtils.isCancelDocument(invHeader.getTransaction(), invHeader.getRefType());
         if (isCancelDocument) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
+        }
+    }
+
+    private void createSerial(RequestContext context, InvHeader invHeader) {
+        String transactionType = invHeader.getTransaction();
+
+        switch (transactionType) {
+            case "GI":
+                break;
+            case "GR":
+                wmsSerialService.createReceiptSerialDraft(context, invHeader.getId());
+                break;
+            default:
+                log.info("Invalid transaction type for creating serial");
         }
     }
 }

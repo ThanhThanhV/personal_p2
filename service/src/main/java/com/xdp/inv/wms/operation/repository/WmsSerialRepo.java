@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Optional;
+
 
 @Repository
 public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
@@ -52,6 +52,6 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
                                          @Param("transactionIds") List<Long> transactionIds,
                                          Pageable pageable);
 
-    Optional<WmsSerial> findByCompanyIdAndSerialCode(Long companyId, String serialCode);
+    List<WmsSerial> findByCompanyIdAndSourceTransactionIdAndState(Long companyId, Long transactionId, String state);
 
 }

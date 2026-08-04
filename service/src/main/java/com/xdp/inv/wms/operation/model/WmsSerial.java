@@ -24,21 +24,42 @@ public class WmsSerial extends PersistableEntity<Long> {
     @Id
     Long id;
 
-    @Column(name = "item_id", nullable = false)
+    @Column(name = "item_id")
     private Long itemId;
 
-    @Column(name = "serial_code", nullable = false)
+    @Column(name = "item_code")
+    private String itemCode;
+
+    @Column(name = "serial_code")
     private String serialCode;
 
-    @Column(name = "supplier_serial", nullable = false)
-    private  String supplierSerial;
+    @Column(name = "supplier_serial")
+    private String supplierSerial;
 
-    public static WmsSerial of(RequestContext context, InvTransaction transaction, String serialCode){
+    @Column(name = "source_transaction_id")
+    private Long sourceTransactionId;
+
+    @Column(name = "source_transaction_code")
+    private String sourceTransactionCode;
+
+    @Column(name = "state")
+    private String state;
+
+    public static WmsSerial of(RequestContext context,
+                               InvTransaction transaction,
+                               String itemCode,
+                               String serialCode,
+                               String state){
         WmsSerial serial = new WmsSerial();
         serial.setId(SnowflakeId.getInstance().nextId());
         serial.setCompanyId(context.getCompanyId());
         serial.setItemId(transaction.getItemId());
+        serial.setItemCode(itemCode);
         serial.setSerialCode(serialCode);
+        serial.setSourceTransactionId(transaction.getId());
+        serial.setSourceTransactionCode(transaction.getCode());
+        serial.setState(state);
         return serial;
     }
+
 }

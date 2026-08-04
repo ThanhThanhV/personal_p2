@@ -25,25 +25,28 @@ public class WmsInvTransactionSerial extends PersistableEntity<Long> {
     @Id
     Long id;
 
-    @Column(name = "transaction_id", nullable = false)
+    @Column(name = "transaction_id")
     private Long transactionId;
 
-    @Column(name = "serial_id", nullable = false)
+    @Column(name = "serial_id")
     private Long serialId;
 
-    @Column(name = "quantity", nullable = false)
+    @Column(name = "quantity")
     @Builder.Default
     private BigDecimal quantity = BigDecimal.ONE;
 
-    @Column(name = "site_id", nullable = false)
+    @Column(name = "site_id")
     private Long siteId;
 
-    @Column(name = "warehouse_id", nullable = false)
+    @Column(name = "warehouse_id")
     private Long warehouseId;
 
-    @Column(name = "location_id", nullable = false)
+    @Column(name = "location_id")
     private Long locationId;
 
-    @Column(name = "lot_id", nullable = false)
+    @Column(name = "lot_id")
     private Long lotId;
+
+    @Column(name = "state")
+    private String state;
 }
