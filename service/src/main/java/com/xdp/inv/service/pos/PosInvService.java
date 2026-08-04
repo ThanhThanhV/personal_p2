@@ -598,6 +598,7 @@ public class PosInvService {
                 step1.getId(), step2.getId(), step3.getId(), fbItem.getCode(), billId);
 
         return List.of(step1.getId(), step2.getId(), step3.getId());
+
     }
 
     // ==================== BOM CANCEL ====================
@@ -798,6 +799,7 @@ public class PosInvService {
         dto.setInvoiceNo(doHeaderDTO.getBillId());
         dto.setDescription(doHeaderDTO.getBillId());
         dto.setApplication(PosEventConstants.POS_APPLICATION);
+        dto.setStatus(ApplicationConstants.STATUS_APPROVED);
         return dto;
     }
 
