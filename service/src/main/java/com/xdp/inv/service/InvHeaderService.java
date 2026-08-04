@@ -2465,6 +2465,7 @@ public class InvHeaderService {
 
         switch (transactionType) {
             case "GI":
+                wmsSerialService.createIssueSerialDraft(context, invHeader.getId());
                 break;
             case "GR":
                 wmsSerialService.createReceiptSerialDraft(context, invHeader.getId());
