@@ -105,6 +105,9 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected TenantManager tenantManager;
 
     @Autowired
+    private DataSource springDataSource;
+
+    @Autowired
     @Qualifier("ioPool")
     protected ExecutorService IO_POOL;
 
@@ -125,7 +128,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         try {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            return tenantManager.getCurrentDataSource();
+            return springDataSource;
         } catch (Exception e) {
             log.error("---> BaseTransactionHandler.getDataSource() ---> Error: {}", e.getMessage(), e);
         }
