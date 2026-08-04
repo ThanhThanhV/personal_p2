@@ -288,10 +288,12 @@ public class WmsInboundRequestValidator {
         for (Map.Entry<Long, BigDecimal> entry : incomingByRefId.entrySet()) {
             WmsRequestLine line = lineById.get(entry.getKey());
             BigDecimal executed = safe(line.getExecutedQuantity());
+            BigDecimal cancelled = safe(line.getCancelledQuantity());
             BigDecimal requested = safe(line.getReqQuantity());
 
             if (entry.getValue().signum() > 0
-                    && executed.add(entry.getValue()).compareTo(requested) <= 0) {
+                    && executed.add(cancelled).add(entry.getValue())
+                    .compareTo(requested) <= 0) {
                 continue;
             }
 
@@ -302,7 +304,10 @@ public class WmsInboundRequestValidator {
                     .filter(Objects::nonNull)
                     .findFirst()
                     .orElse(null);
-            BigDecimal remaining = requested.subtract(executed).max(BigDecimal.ZERO);
+            BigDecimal remaining = requested
+                    .subtract(executed)
+                    .subtract(cancelled)
+                    .max(BigDecimal.ZERO);
 
             throw new BusinessException(
                     ApplicationConstants.ValidationCode

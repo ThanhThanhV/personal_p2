@@ -1436,6 +1436,11 @@ public class ApplicationConstants extends Constants {
         wms_transfer_request_validate_required_target("11442", "wms_transfer_request.validate.required_target", "wms_transfer_request.validate.required_target"),
         wms_transfer_request_validate_source_lot_scope("11443", "wms_transfer_request.validate.source_lot_scope", "wms_transfer_request.validate.source_lot_scope"),
         wms_transfer_request_validate_executed_quantity("11444", "wms_transfer_request.validate.executed_quantity", "wms_transfer_request.validate.executed_quantity"),
+        wms_inbound_validate_invalid_request("11445", "wms_inbound.validate.invalid_request", "wms_inbound.validate.invalid_request"),
+        wms_inbound_validate_required_reason("11446", "wms_inbound.validate.required_reason", "wms_inbound.validate.required_reason"),
+        wms_inbound_validate_active_gr("11447", "wms_inbound.validate.active_gr", "wms_inbound.validate.active_gr"),
+        wms_inbound_validate_no_received_quantity("11448", "wms_inbound.validate.no_received_quantity", "wms_inbound.validate.no_received_quantity"),
+        wms_inbound_validate_no_remaining_quantity("11449", "wms_inbound.validate.no_remaining_quantity", "wms_inbound.validate.no_remaining_quantity"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
@@ -1566,6 +1571,14 @@ public class ApplicationConstants extends Constants {
         trans_code_not_found("4101", "trans_code_not_found", "trans_code_not_found"),
         account_type_not_found("4102", "account_type_not_found", "account_type_not_found"),
         code_exists("4103", "code_exists", "code_exists"),
+
+        // Item Material validation codes
+        item_material_id_required("4200", "item_material.validate.material_item_id_required", "item_material.validate.material_item_id_required"),
+        item_material_self_reference("4201", "item_material.validate.self_reference", "item_material.validate.self_reference"),
+        item_material_quantity_positive("4202", "item_material.validate.quantity_positive", "item_material.validate.quantity_positive"),
+        item_material_ratio_range("4203", "item_material.validate.ratio_range", "item_material.validate.ratio_range"),
+        item_material_not_found_or_inactive("4204", "item_material.validate.material_not_found_or_inactive", "item_material.validate.material_not_found_or_inactive"),
+
 
         // Item Packaging import validation codes
         item_packaging_import_id_required("12001", "item_packaging.import.id.required", "item_packaging.import.id.required"),

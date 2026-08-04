@@ -10,13 +10,19 @@ import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 @Entity
 @Data
@@ -41,6 +47,22 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class Item extends PersistableEntity<Long> implements CouchDbEntity {
+
+    private static final Set<String> MD_UPDATABLE_FIELDS =
+            Set.of(
+                    "name",
+                    "description",
+                    "status",
+                    "stock",
+                    "goodsTypeId",
+                    "goodsGroupId",
+                    "unit",
+                    "netWeight",
+                    "tagType",
+                    "tags",
+                    "vendorItemCode",
+                    "orgId"
+            );
 
     @Id
     // @IdSnowflake
@@ -117,12 +139,23 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     Long orgId;
 
+    // Hình thức hàng hoá — code của Category type=form (map sang MDM tagType)
+    @Column(name = "tag_type")
+    String tagType;
+
+    // Tags nội bộ/khách hàng — value code từ Category type=form (map sang MDM tags text[])
+    // SQL:2003 "text ARRAY" — cả Postgres (prod) và H2 PostgreSQL mode (test) đều parse OK
+    @Type(ListArrayType.class)
+    @Convert(disableConversion = true)
+    @Column(name = "tags", columnDefinition = "text ARRAY")
+    List<String> tags;
+
     @Column(
             name = "supplier_serial_required",
             nullable = false
     )
     @Builder.Default
-    private Boolean supplierSerialRequired = false;
+    Boolean supplierSerialRequired = false;
 
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
@@ -142,6 +175,11 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
+                .vendorItemCode(request.getVendorItemCode())
+                .orgId(request.getOrgId())
+                .tagType(request.getTagType())
+                .tags(request.getTags())
+                .supplierSerialRequired(request.getSupplierSerialRequired())
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
                 .isNew(true)
                 .build();
@@ -177,6 +215,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .oldMaterialNumber(dto.getOldMaterialNumber())
                 .vendorId(dto.getVendorId())
                 .orgId(dto.getOrgId())
+                .tagType(dto.getTagType())
+                .tags(dto.getTags())
                 .supplierSerialRequired(dto.getSupplierSerialRequired())
                 // Info Audit
                 .companyId(context.getCompanyId())
@@ -197,11 +237,69 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGoodsTypeId(request.getGoodsTypeId());
         this.setStatus(request.getStatus());
         this.setUnit(request.getUnit());
+        this.setVendorItemCode(request.getVendorItemCode());
+        this.setOrgId(request.getOrgId());
         this.setUpdateBy(request.getUpdateBy());
         this.setModifiedDate(request.getModifiedDate());
         // khong update code,sku
         //this.setCode(request.getCode());
         //this.setSku(request.getSku());
+    }
+
+    public boolean updateFrom(
+            RequestContext context,
+            ItemSyncRequest request,
+            Set<String> providedFields
+    ) {
+        Set<String> mdFields = new HashSet<>(providedFields);
+        mdFields.retainAll(MD_UPDATABLE_FIELDS);
+
+        String nextName = mdFields.contains("name") ? request.getName() : name;
+        String nextDescription = mdFields.contains("description")
+                ? request.getDescription() : description;
+        Integer nextStatus = mdFields.contains("status") ? request.getStatus() : getStatus();
+        Boolean nextStock = mdFields.contains("stock") ? request.getStock() : stock;
+        Long nextGoodsTypeId = mdFields.contains("goodsTypeId")
+                ? request.getGoodsTypeId() : goodsTypeId;
+        Long nextGoodsGroupId = mdFields.contains("goodsGroupId")
+                ? request.getGoodsGroupId() : goodsGroupId;
+        String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
+        Double nextNetWeight = mdFields.contains("netWeight") ? request.getNetWeight() : netWeight;
+        String nextTagType = mdFields.contains("tagType") ? request.getTagType() : tagType;
+        List<String> nextTags = mdFields.contains("tags") ? request.getTags() : tags;
+        String nextVendorItemCode = mdFields.contains("vendorItemCode") ? request.getVendorItemCode() : vendorItemCode;
+        Long nextOrgId = mdFields.contains("orgId") ? request.getOrgId() : orgId;
+
+        if (Objects.equals(name, nextName)
+                && Objects.equals(description, nextDescription)
+                && Objects.equals(getStatus(), nextStatus)
+                && Objects.equals(stock, nextStock)
+                && Objects.equals(goodsTypeId, nextGoodsTypeId)
+                && Objects.equals(goodsGroupId, nextGoodsGroupId)
+                && Objects.equals(unit, nextUnit)
+                && Objects.equals(netWeight, nextNetWeight)
+                && Objects.equals(tagType, nextTagType)
+                && Objects.equals(tags, nextTags)
+                && Objects.equals(vendorItemCode, nextVendorItemCode)
+                && Objects.equals(orgId, nextOrgId)) {
+            return false;
+        }
+
+        this.setName(nextName);
+        this.setDescription(nextDescription);
+        this.setStatus(nextStatus);
+        this.setStock(nextStock);
+        this.setGoodsTypeId(nextGoodsTypeId);
+        this.setGoodsGroupId(nextGoodsGroupId);
+        this.setUnit(nextUnit);
+        this.setNetWeight(nextNetWeight);
+        this.setTagType(nextTagType);
+        this.setTags(nextTags);
+        this.setVendorItemCode(nextVendorItemCode);
+        this.setOrgId(nextOrgId);
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+        return true;
     }
 
     public void update(RequestContext context, ItemRequest request) {
@@ -233,6 +331,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setVendorId(request.getVendorId());
         this.setVendorItemCode(request.getVendorItemCode());
         this.setOrgId(request.getOrgId());
+        this.setTagType(request.getTagType());
+        this.setTags(request.getTags());
         this.setSupplierSerialRequired(request.getSupplierSerialRequired());
         // Info Audit
         this.setUpdateBy(context.getRequester());
@@ -283,6 +383,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .vendorId(getVendorId())
                 .vendorItemCode(getVendorItemCode())
                 .orgId(getOrgId())
+                .tagType(getTagType())
+                .tags(getTags())
                 .supplierSerialRequired(getSupplierSerialRequired())
                 // Info Audit
                 .companyId(getCompanyId())

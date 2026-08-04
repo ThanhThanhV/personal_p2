@@ -6,6 +6,7 @@ import com.xdp.inv.wms.request.service.*;
 import com.xdp.inv.wms.request.service.outbound.WmsOutboundAmendmentService;
 import com.xdp.inv.wms.request.service.outbound.WmsOutboundLifecycleService;
 import com.xdp.inv.wms.request.service.outbound.WmsOutboundVarianceService;
+import com.xdp.inv.wms.request.service.inbound.WmsInboundLifecycleService;
 import com.xdp.inv.wms.request.service.workflow.WmsRequestWorkflowService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -35,6 +36,7 @@ public class WmsRequestController {
     private final WmsOutboundAmendmentService outboundAmendmentService;
     private final WmsOutboundLifecycleService outboundLifecycleService;
     private final WmsOutboundVarianceService outboundVarianceService;
+    private final WmsInboundLifecycleService inboundLifecycleService;
 
     @PostMapping
     @Operation(summary = "Create WMS planning request manually")
@@ -421,6 +423,26 @@ public class WmsRequestController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(outboundLifecycleService.closePartial(
+                    RequestContext.of(cid, uid),
+                    id,
+                    request
+            ));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/{id}/close-inbound-partial")
+    @Operation(summary = "Đóng phần chưa nhận còn lại của REQ-GR")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> closeInboundPartial(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id,
+            @RequestBody WmsInboundCloseRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(inboundLifecycleService.closePartial(
                     RequestContext.of(cid, uid),
                     id,
                     request

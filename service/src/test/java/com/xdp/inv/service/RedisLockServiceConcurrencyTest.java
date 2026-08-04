@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -50,8 +51,7 @@ class RedisLockServiceConcurrencyTest {
         ReentrantLock localLock = new ReentrantLock();
         when(redissonClient.getLock("shared-picking-source"))
                 .thenReturn(distributedLock);
-        when(distributedLock.tryLock(
-                anyLong(),
+        lenient().when(distributedLock.tryLock(
                 anyLong(),
                 eq(TimeUnit.SECONDS)
         )).thenAnswer(invocation -> {
@@ -66,7 +66,7 @@ class RedisLockServiceConcurrencyTest {
         });
         when(distributedLock.isHeldByCurrentThread())
                 .thenAnswer(ignored -> localLock.isHeldByCurrentThread());
-        doAnswer(ignored -> {
+        lenient().doAnswer(ignored -> {
             localLock.unlock();
             return null;
         }).when(distributedLock).unlock();
@@ -130,6 +130,28 @@ class RedisLockServiceConcurrencyTest {
         assertEquals(1, first.get(2, TimeUnit.SECONDS));
         assertEquals(2, second.get(2, TimeUnit.SECONDS));
         assertEquals(1, maximumConcurrentExecutions.get());
+    }
+
+    @Test
+    void retriesOnlyLockAcquisitionAndRunsBusinessActionOnce() throws Exception {
+        AtomicInteger attempts = new AtomicInteger();
+        AtomicInteger actionRuns = new AtomicInteger();
+        when(distributedLock.tryLock(anyLong(), eq(TimeUnit.SECONDS)))
+                .thenAnswer(ignored -> attempts.incrementAndGet() >= 2);
+
+        int result = lockService.executeMultiLock(
+                List.of("shared-picking-source"),
+                () -> {
+                    actionRuns.incrementAndGet();
+                    return 7;
+                },
+                2,
+                1
+        );
+
+        assertEquals(7, result);
+        assertEquals(2, attempts.get());
+        assertEquals(1, actionRuns.get());
     }
 
     private void enterCriticalSection(

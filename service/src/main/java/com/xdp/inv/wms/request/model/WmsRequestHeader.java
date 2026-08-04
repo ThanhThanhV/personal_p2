@@ -74,6 +74,9 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String closeReason;
 
+    @Column(length = 50)
+    String closeReasonCode;
+
     String closedBy;
 
     Instant closedAt;
@@ -201,6 +204,7 @@ public class WmsRequestHeader extends PersistableEntity<Long> {
                 .expectedDate(this.getExpectedDate())
                 .description(this.getDescription())
                 .closeReason(this.getCloseReason())
+                .closeReasonCode(this.getCloseReasonCode())
                 .closedBy(this.getClosedBy())
                 .closedAt(this.getClosedAt())
                 .wmsConfigVersion(this.getWmsConfigVersion())

@@ -57,6 +57,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -314,6 +315,7 @@ public class ItemService {
         }
 
         enrichItemDTOs(context, miss.values(), exchangeByItemCode);
+        enrichTagInfo(context, miss);
 
         itemClient.putCache(context, new ArrayList<>(miss.values()));
         results.putAll(miss);
@@ -460,7 +462,22 @@ public class ItemService {
         }
 
         items.forEach(dto -> {
-            dto.setExchanges(exchangeMap.getOrDefault(dto.getCode(), Collections.emptyList()));
+            List<ItemExchangeDTO> exchanges = exchangeMap.getOrDefault(
+                    dto.getCode(),
+                    Collections.emptyList()
+            );
+            dto.setExchanges(exchanges);
+
+            if (ObjectUtils.isEmpty(exchanges)) {
+                log.warn(
+                        "[ItemExchange] No active unit conversion found: companyId={}, itemId={}, "
+                                + "itemCode={}, baseUnit={}",
+                        context.getCompanyId(),
+                        dto.getId(),
+                        dto.getCode(),
+                        dto.getUnit()
+                );
+            }
 
             CategoryDTO goodsType = categoryMap.get(dto.getGoodsTypeId());
             if (goodsType != null) dto.setItemType(goodsType.getItemType());
@@ -471,6 +488,20 @@ public class ItemService {
                 dto.setAccountId(goodsGroup.getAccountId());
                 dto.setRevenueAccount(goodsGroup.getRevenueAccount());
                 dto.setCogsAccount(goodsGroup.getCogsAccount());
+            }
+        });
+    }
+
+    // Post-process: tagType + tags không thể select trong JPQL constructor projection
+    // vì tags là List<String>. Query entity riêng để set trên DTO.
+    private void enrichTagInfo(RequestContext context, Map<Long, ItemDTO> dtoMap) {
+        if (dtoMap == null || dtoMap.isEmpty()) return;
+        List<Item> entities = itemRepo.findTagInfoByIds(context.getCompanyId(), dtoMap.keySet());
+        entities.forEach(entity -> {
+            ItemDTO dto = dtoMap.get(entity.getId());
+            if (dto != null) {
+                dto.setTagType(entity.getTagType());
+                dto.setTags(entity.getTags());
             }
         });
     }
@@ -494,27 +525,112 @@ public class ItemService {
     }
 
     @Transactional
-    public void syncMdItem(RequestContext context, ItemSyncRequest itemSyncRequest) {
-        validateCategories(context, itemSyncRequest);
-        if (itemSyncRequest.getId() == null) {
-            itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
-        }
-        Optional<Item> item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemSyncRequest.getId());
-        if (item.isPresent()) {
-            item.get().updateFrom(context, itemSyncRequest);
-        } else {
-            item = Optional.of(Item.of(context, itemSyncRequest));
-        }
-        itemRepo.save(item.get());
+    public void syncMdItem(
+            RequestContext context,
+            ItemSyncRequest itemSyncRequest,
+            Set<String> providedFields
+    ) {
+        Set<String> syncFields = new HashSet<>(providedFields);
+        normalizeSyncCode(itemSyncRequest);
+        acquireItemSyncLocks(context, itemSyncRequest);
 
-        if (ObjectUtils.isNotEmpty(item.get().getGoodsTypeId())) {
-            Category category = categoryService.findById(context, item.get().getGoodsTypeId());
-            updateStockByGoodsType(context, category);
+        Optional<Item> item = Optional.empty();
+        if (StringUtils.isNotBlank(itemSyncRequest.getCode())) {
+            item = itemRepo.findByCompanyIdAndCode(context.getCompanyId(), itemSyncRequest.getCode());
         }
-        if (ObjectUtils.isNotEmpty(item.get().getGoodsGroupId())) {
-            Category category = categoryService.findById(context, item.get().getGoodsGroupId());
-            updateAccountByGoodsGroup(context, category);
+        if (item.isEmpty() && itemSyncRequest.getId() != null) {
+            item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemSyncRequest.getId());
         }
+
+        boolean changed;
+        if (item.isPresent()) {
+            if (syncFields.contains("goodsTypeId") || syncFields.contains("goodsGroupId")) {
+                validateCategories(context, itemSyncRequest);
+                if (syncFields.contains("goodsTypeId")) {
+                    syncFields.add("stock");
+                }
+            }
+            changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
+        } else {
+            validateCategories(context, itemSyncRequest);
+            validateSyncCreate(itemSyncRequest);
+            if (itemSyncRequest.getId() == null) {
+                itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
+            }
+            item = Optional.of(Item.of(context, itemSyncRequest));
+            changed = true;
+        }
+        if (!changed) {
+            return;
+        }
+
+        Item savedItem = itemRepo.save(item.get());
+        ItemDTO cacheItem = savedItem.toItemDto();
+        afterCommit(() -> cacheSyncedItem(context, cacheItem));
+    }
+
+    private void normalizeSyncCode(ItemSyncRequest request) {
+        if (StringUtils.isBlank(request.getCode())) {
+            return;
+        }
+
+        String code = CodeValidator.validateAndNormalize(request.getCode());
+        request.setCode(TextSanitizer.clean(code));
+    }
+
+    private void acquireItemSyncLocks(RequestContext context, ItemSyncRequest request) {
+        List<String> lockKeys = new ArrayList<>();
+        if (request.getId() != null) {
+            lockKeys.add("item-sync:" + context.getCompanyId() + ":id:" + request.getId());
+        }
+        if (StringUtils.isNotBlank(request.getCode())) {
+            lockKeys.add("item-sync:" + context.getCompanyId() + ":code:" + request.getCode());
+        }
+        if (lockKeys.isEmpty()) {
+            throw new BusinessException(ValidationCode.item_code_required);
+        }
+
+        lockKeys.stream().sorted().forEach(itemRepo::acquireSyncLock);
+    }
+
+    private void validateSyncCreate(ItemSyncRequest request) {
+        if (StringUtils.isBlank(request.getCode())) {
+            throw new BusinessException(ValidationCode.item_code_required);
+        }
+        if (StringUtils.isBlank(request.getName())) {
+            throw new BusinessException(ValidationCode.item_name_required);
+        }
+        if (StringUtils.isBlank(request.getUnit())) {
+            throw new BusinessException(ValidationCode.item_unit_required);
+        }
+    }
+
+    private void cacheSyncedItem(RequestContext context, ItemDTO item) {
+        try {
+            itemClient.putCache(context, List.of(item));
+        } catch (Exception e) {
+            log.error("Failed to cache Item after MD sync commit: {}", item.getId(), e);
+        }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateCategoryReferencesAfterCommit(RequestContext context, Category category) {
+        updateStockByGoodsType(context, category);
+        updateAccountByGoodsGroup(context, category);
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
 
@@ -564,7 +680,6 @@ public class ItemService {
     public Page<ItemSuggestResponse> getSuggestAll(RequestContext context, BasicSearch search, Pageable pageable) {
         return getSuggestions(context, search, PageRequest.of(0, Integer.MAX_VALUE));
     }
-
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
@@ -1617,9 +1732,9 @@ public class ItemService {
     @Transactional(readOnly = true)
     public Page<ItemDTO> findByGoodsGroupCode(RequestContext context, String goodsGroupCode,
                                                Long goodsTypeId, String pricingMethod, String unit,
-                                               Integer status, Pageable pageable) {
+                                               Integer status, String keyword, Pageable pageable) {
         return itemRepo.findByCompanyIdAndGoodsGroupCode(context.getCompanyId(), goodsGroupCode,
-                        goodsTypeId, pricingMethod, unit, status, pageable)
+                        goodsTypeId, pricingMethod, unit, status, keyword, pageable)
                 .map(Item::toItemDto);
     }
 

@@ -101,6 +101,9 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected ItemClient itemClient;
 
     @Autowired
+    protected ItemService itemService;
+
+    @Autowired
     protected TenantManager tenantManager;
 
     @Autowired
@@ -217,7 +220,8 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         try {
             // Du lieu Hang hoa
-            Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, new HashSet<>(idCollector.getItemCodes()));
+            Set<String> itemCodesToFetch = new HashSet<>(idCollector.getItemCodes());
+            Map<String, ItemDTO> itemMap = itemService.findMapByCodes(context, itemCodesToFetch);
 
             // Du lieu Kho
             Map<String, WarehouseDTO> warehouseMap = warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes());

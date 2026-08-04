@@ -156,6 +156,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     boolean existsByCompanyIdAndBillId(Long companyId, String billId);
 
+    boolean existsByCompanyIdAndBillIdAndTransType(Long companyId, String billId, String transType);
+
     Optional<InvHeader> findByCompanyIdAndRefCodeAndRefType(Long companyId, String refCode, String refType);
 
     boolean existsByCompanyIdAndRefCodeAndRefTypeAndStatusNotIn(
@@ -170,12 +172,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             WHERE ih.companyId = :companyId
               AND ih.billId = :billId
               AND ih.transCode = :transCode
+              AND ih.transType = :transType
               AND ih.status = :status
             """)
     Optional<InvHeader> findActiveByCompanyIdAndBillId(
             @Param("companyId") Long companyId,
             @Param("billId") String billId,
             @Param("transCode") String transCode,
+            @Param("transType") String transType,
+            @Param("status") Integer status
+    );
+
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :companyId
+              AND ih.billId = :billId
+              AND ih.transType IN :transTypes
+              AND ih.status = :status
+            """)
+    List<InvHeader> findBomSlipsByBillId(
+            @Param("companyId") Long companyId,
+            @Param("billId") String billId,
+            @Param("transTypes") java.util.Collection<String> transTypes,
             @Param("status") Integer status
     );
 
