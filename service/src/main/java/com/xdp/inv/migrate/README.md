@@ -1,0 +1,276 @@
+# 📚 TÀI LIỆU KỸ THUẬT & KIỂM THỬ THUỘC GÓI MIGRATION (`com.xdp.inv.migrate`)
+> **Dành cho Developer & Tester | Dịch vụ `scm-inv-service` (ERP SCM)**
+
+---
+
+## 📑 MỤC LỤC TÀI LIỆU
+1. [Tổng Quan Kiến Trúc & Vai Trò Gói Migrate](#1-tổng-quan-kiến-trúc--vai-trò-gói-migrate)
+2. [Cơ Chế Bảo Mật & Lớp Chốt Chặn Phân Quyền](#2-cơ-chế-bảo-mật--lớp-chốt-chặn-phân-quyền)
+3. [Sơ Đồ Luồng Dữ Liệu (Mermaid Workflows & Diagrams)](#3-sơ-đồ-luồng-dữ-liệu-mermaid-workflows--diagrams)
+4. [Bảng Đặc Tả 10 REST API Endpoints (`MigrateDataController`)](#4-bảng-đặc-tả-10-rest-api-endpoints-migratedatacontroller)
+5. [Đặc Tả Quy Tắc Nghiệp Vụ & Thuật Toán Cốt Lõi](#5-đặc-tả-quy-tắc-nghiệp-vụ--thuật-toán-cốt-lõi)
+   * 5.1. Quy tắc xử lý `keepHeader` (Bộ ba chứng từ gốc vs Xóa sạch)
+   * 5.2. Thuật toán tính lại tuần tự Master Kho (`item_warehouse`), Master Lô (`lot_master`), Master Site (`item_site`)
+   * 5.3. Quy tắc tính Đơn giá bình quân di động (WAC) & Chuẩn hóa đơn vị quy đổi (Base Quantity)
+   * 5.4. Lớp chốt chặn Tồn kho âm (Negative Stock Guard) & Lot Usage Check
+6. [Ma Trận Kịch Bản Kiểm Thử Dành Cho Tester (Test Cases Matrix)](#6-ma-trận-kịch-bản-kiểm-thử-dành-cho-tester-test-cases-matrix)
+7. [Hướng Dẫn Đọc Mã Nguồn Dành Cho Developer (Code Walkthrough)](#7-hướng-dẫn-đọc-mã-nguồn-dành-cho-developer-code-walkthrough)
+
+---
+
+## 1. TỔNG QUAN KIẾN TRÚC & VAI TRÒ GÓI MIGRATE
+
+Gói `com.xdp.inv.migrate` đóng vai trò là **bộ công cụ điều phối, đồng bộ dữ liệu và sửa chữa dữ liệu lịch sử tồn kho/giá vốn** cho phân hệ Quản lý kho (`scm-inv-service`).
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                                   CLIENT / FRONTEND                                    │
+└───────────────────────────────────────────────────┬────────────────────────────────────┘
+                                                    │ HTTP POST /migrate-data/...
+                                                    ▼
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                                 MigrateDataController                                  │
+│            (Authentication, Secret Key Verification, Multi-threading Sync)             │
+└──────────────┬────────────────────────────────────┬────────────────────────────────────┘
+               │                                    │
+               ▼                                    ▼
+┌──────────────────────────────┐   ┌──────────────────────────────┐   ┌──────────────────────────────┐
+│     GrPoMigrationService     │   │      GrMigrationService      │   │      GiMigrationService      │
+│  - GR-PO Check (Dry Run)     │   │  - GR Rollback (Middle)      │   │  - GI Rollback (Restores)    │
+│  - GR-PO Sync (Async/Sync)   │   │  - Lot Usage Scan            │   │  - GI Regenerate (Lot/Acc)   │
+│  - GR-PO Rollback            │   │  - GR Adjust Qty/Cost        │   │  - GI Delete (Draft/Pending) │
+│                              │   │  - WAC Recalculation         │   │  - GI Adjust Qty/Cost        │
+└──────────────┬───────────────┘   └──────────────┬───────────────┘   └──────────────┬───────────────┘
+               │                                  │                                  │
+               └──────────────────────────────────┼──────────────────────────────────┘
+                                                  ▼
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                               DATABASE (PostgreSQL / JDBC)                             │
+│  inv_header | inv_transaction | lot_transaction | inv_accounting | item_warehouse_history │
+│               lot_history | item_site_history | item_warehouse | item_site               │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 2. CƠ CHẾ BẢO MẬT & LỚP CHỐT CHẶN PHÂN QUYỀN
+
+Mọi request gửi tới gói Migrate bắt buộc phải vượt qua **2 lớp chốt chặn an toàn**:
+
+1. **Phân quyền hệ thống (`@ActionMapping`)**:
+   - Yêu cầu quyền `ApplicationPermission.CREATE`.
+   - Headers bắt buộc: `cid` (Company ID) và `uid` (User ID).
+
+2. **Khóa bảo mật Secret Key (`PERMITTED_KEYS`)**:
+   - Các API tác động ghi/xóa dữ liệu (`/sync`, `/rollback`, `/adjust`, `/delete`) yêu cầu tham số `key` qua Request Body hoặc Query Parameter.
+   - Danh sách khóa hợp lệ: `"zimji"`, `"hieuboy"`, `"hieuboyfc"`, `"vip.hieuboy"`, `"hieutocdai"`.
+   - Nếu `key` bị thiếu hoặc sai, hệ thống ngắt lệnh ngay lập tức với lỗi `400 Bad Request`: `"Unauthorized: Invalid or missing secret key"`.
+
+---
+
+## 3. SƠ ĐỒ LUỒNG DỮ LIỆU (MERMAID WORKFLOWS & DIAGRAMS)
+
+### 3.1. Luồng Kiểm Tra Ràng Buộc & Rollback Phiếu Nhập Kho GR (`POST /migrate-data/gr/rollback`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client
+    participant Controller as MigrateDataController
+    participant GrService as GrMigrationService
+    participant DB as PostgreSQL DB
+
+    Client->>Controller: POST /migrate-data/gr/rollback (codes, key, keepHeader, check)
+    Controller->>Controller: 1. Kiểm tra Secret Key & Context (cid, uid)
+    Controller->>GrService: rollbackGrData(context, request)
+    
+    GrService->>DB: 2. Kiểm tra Header: application == 'scm-inv-service', trans != 'GR-PO', canceled == false
+    GrService->>DB: 3. Kiểm tra Tham chiếu: ref_code / ref_header_code
+    GrService->>DB: 4. Kiểm tra Lot Usage: Lô đã bị tiêu thụ ở GI, TRN, ADJ chưa?
+    
+    alt Vi phạm 1 trong các ràng buộc trên
+        GrService-->>Client: Throw Exception (Ngắt Transaction, hủy thao tác)
+    else Hợp lệ
+        alt check == true (Dry Run)
+            GrService-->>Client: Trả về kết quả kiểm tra thành công (Không sửa DB)
+        else check == false (Thực thi)
+            GrService->>DB: 5. Xóa dữ liệu lịch sử cũ (iw_history, lot_history, site_history, lot_tx)
+            
+            alt keepHeader == true (Mặc định)
+                GrService->>DB: GIỮ LẠI bộ ba inv_header, inv_transaction, inv_accounting -> Chuyển status = 5 (DRAFT)
+            else keepHeader == false
+                GrService->>DB: XÓA SẠCH inv_accounting, inv_transaction, inv_header
+            end
+
+            GrService->>DB: 6. Quét tuần tự & cập nhật Master Kho (item_warehouse) + Check âm kho
+            GrService->>DB: 7. Quét tuần tự & cập nhật Master Lô (lot_master)
+            GrService->>DB: 8. Quét tuần tự & cập nhật WAC giá trung bình cho Master Site (item_site)
+            GrService-->>Client: Trả về kết quả Rollback thành công
+        end
+    end
+```
+
+---
+
+## 4. BẢNG ĐẶC TẢ 10 REST API ENDPOINTS (`MigrateDataController`)
+
+| # | HTTP Method | Endpoint | Tên Chức Năng | Mục Đích Sử Dụng | Yêu Cầu Key |
+| :---: | :---: | :--- | :--- | :--- | :---: |
+| 1 | `POST` | `/migrate-data/gr-po/check` | Dry Run Check GR-PO | Kiểm tra hợp lệ dữ liệu GR PO trước khi đồng bộ | ❌ |
+| 2 | `POST` | `/migrate-data/gr-po/sync` | Đồng bộ GR-PO | Đồng bộ chứng từ nhập kho từ PO sang Kho (Hỗ trợ Async) | ✅ |
+| 3 | `POST` | `/migrate-data/gr-po/rollback` | Rollback GR-PO | Thu hồi chứng từ GR-PO đã đồng bộ | ✅ |
+| 4 | `POST` | `/migrate-data/gr/scan-used-lots` | Quét lô hàng đã dùng | Kiểm tra các phiếu GI/TRN/ADJ đã tiêu thụ lô hàng | ❌ |
+| 5 | `POST` | `/migrate-data/gr/adjust` | Điều chỉnh phiếu GR | Điều chỉnh số lượng, đơn giá, hoặc xóa dòng GR đã duyệt | ✅ |
+| 6 | `POST` | `/migrate-data/gr/rollback` | Rollback phiếu GR | Rollback phiếu GR nội tại kho & quét tính lại lịch sử | ✅ |
+| 7 | `POST` | `/migrate-data/gi/rollback` | Rollback phiếu GI | Thu hồi lịch sử kho phiếu xuất GI & hoàn tồn kho | ✅ |
+| 8 | `POST` | `/migrate-data/gi/regenerate` | Sinh lại lô/bút toán GI | Sinh mới `lot_transaction` và `inv_accounting` cho GI nháp | ✅ |
+| 9 | `POST` | `/migrate-data/gi/delete` | Xóa phiếu GI | Xóa phiếu GI nháp/chờ duyệt/hủy & giải phóng allocated | ✅ |
+| 10 | `POST` | `/migrate-data/gi/adjust` | Điều chỉnh phiếu GI | Sửa lượng/giá/lô hoặc xóa dòng phiếu xuất GI | ✅ |
+
+---
+
+### 4.1. Chi Tiết API: `POST /migrate-data/gr/rollback`
+
+- **Headers**:
+  - `cid`: `10` (Company ID)
+  - `uid`: `"admin"` (User ID)
+- **Request Body (`RollbackGrRequest`)**:
+```json
+{
+  "codes": ["GR-2026-0001", "GR-2026-0002"],
+  "key": "vip.hieuboy",
+  "keepHeader": true,
+  "check": false
+}
+```
+
+> [!NOTE]
+> **Ý NGHĨA CÁC TRƯỜNG DTO**:
+> - **`codes` (`List<String>`)**: Danh sách mã phiếu GR cần rollback (truyền 1 hoặc nhiều mã phiếu).
+> - **`keepHeader` (`Boolean`)**: 
+>   - `true` (Mặc định): **Giữ lại bộ ba chứng từ gốc** (`inv_header`, `inv_transaction`, `inv_accounting`) và chuyển trạng thái `inv_header.status = 5` (**Nháp / DRAFT**).
+>   - `false`: **Xóa sạch hoàn toàn** chứng từ gốc và bút toán kế toán khỏi CSDL.
+> - **`check` (`Boolean`)**: `true` = Chỉ kiểm tra không sửa DB (Dry Run); `false` = Thực thi rollback thực tế.
+
+---
+
+## 5. ĐẶC TẢ QUY TẮC NGHIỆP VỤ & THUẬT TOÁN CỐT LÕI
+
+### 5.1. Quy Tắc Xử Lý `keepHeader` (Bộ Ba Chứng Từ Gốc vs Xóa Sạch)
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                                   ROLLBACK GR DATA                                     │
+└───────────────────────────────────────────┬────────────────────────────────────────────┘
+                                            │
+                                            ▼ Xóa dòng history của phiếu
+                                  (iw_history, lot_history,
+                                   site_history, lot_transaction)
+                                            │
+                    ┌───────────────────────┴───────────────────────┐
+                    │                                               │
+                    ▼ keepHeader = true                             ▼ keepHeader = false
+┌───────────────────────────────────────┐       ┌───────────────────────────────────────┐
+│     GIỮ LẠI BỘ BA CHỨNG TỪ GỐC        │       │         XÓA SẠCH HOÀN TOÀN            │
+│  - inv_header (status = 5 DRAFT)      │       │  - DELETE FROM inv_accounting         │
+│  - inv_transaction (Giữ nguyên)       │       │  - DELETE FROM inv_transaction        │
+│  - inv_accounting (Giữ nguyên)        │       │  - DELETE FROM inv_header             │
+└───────────────────┬───────────────────┘       └───────────────────┬───────────────────┘
+                    │                                               │
+                    └───────────────────────┬───────────────────────┘
+                                            │
+                                            ▼ 
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                QUÉT TÍNH TUẦN TỰ & CẬP NHẬT MASTER KHO, LÔ, SITE                       │
+│  - item_warehouse: recalculate onHand & available                                     │
+│  - lot_master: recalculate qty & available (xóa lot nếu rỗng)                          │
+│  - item_site: recalculate WAC average_cost & available                                 │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### 5.2. Quy Tắc Tính Giá Bình Quân Di Động (WAC) & Quy Đổi Đơn Vị (Base Quantity)
+
+> [!TIP]
+> **Chuẩn Hóa Đơn Vị Quy Đổi (UOM Conversion)**:
+> Giá trung bình `averageCost` tại `item_site` luôn tính theo **Đơn vị chuẩn (Base Unit)**.
+> Đơn giá quy đổi nhập kho: $\text{unitCost} = \frac{\text{total\_amount}}{\text{base\_quantity}}$.
+
+Khi quét tuần tự `item_site_history` (`ORDER BY item_site_id, id ASC`):
+
+1. **Khi gặp giao dịch Tăng tồn kho (Command = `INCREASE`)**:
+   - Áp dụng cho: `GR`, `ADJ-IN`, và Nhận điều chuyển liên Site (`TRN` tại site đích / `ref_type = 'TARGET'`).
+   - Đơn giá nhập quy đổi: $c = \frac{\text{total\_amount}}{\text{total\_base\_qty}}$.
+   - Số tiền tồn cũ: $\text{oldAmount} = \text{availableOld} \times \text{averageCostOld}$.
+   - Tồn khả dụng mới: $\text{availableNew} = \text{availableOld} + \text{baseQty}$.
+   - **Tính đơn giá trung bình di động mới**:
+     $$\text{averageCostNew} = \begin{cases} \frac{\text{oldAmount} + (\text{baseQty} \times c)}{\text{availableNew}} & \text{nếu } \text{availableNew} > 0 \\ c & \text{nếu } \text{availableNew} \le 0 \end{cases}$$
+   - Cập nhật `lastCost = c`, `standardCost = c`.
+
+2. **Khi gặp giao dịch Giảm tồn kho (Command = `DECREASE`)**:
+   - Áp dụng cho: `GI`, `ADJ-OUT`, và Xuất điều chuyển (`TRN` tại site nguồn / `ref_type = 'SOURCE'`).
+   - Tồn khả dụng mới: $\text{availableNew} = \text{availableOld} - \text{baseQty}$.
+   - **GIỮ NGUYÊN ĐƠN GIÁ TRUNG BÌNH**: $\text{averageCostNew} = \text{averageCostOld}$.
+
+---
+
+### 5.3. Lớp Chốt Chặn Tồn Kho Âm (Negative Stock Guard)
+
+Trong quá trình tính toán lại tuần tự cho `item_warehouse_history`:
+
+```java
+if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
+    runningAvailable = runningAvailable.add(q);
+    runningOnHand = runningOnHand.add(q);
+} else {
+    runningAvailable = runningAvailable.subtract(q);
+    runningOnHand = runningOnHand.subtract(q);
+}
+
+// Chốt chặn kiểm tra âm tồn kho
+if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(BigDecimal.ZERO) < 0) {
+    throw new IllegalArgumentException(String.format(
+        "Không thể thu hồi phiếu nhập GR %s do tồn kho tại vị trí (item_warehouse_id: %s) bị âm sau khi thu hồi (OnHand: %s, Available: %s). Đã phát sinh các chứng từ xuất/điều chuyển phía sau.",
+        foundCodes, iwId, runningOnHand, runningAvailable
+    ));
+}
+```
+
+---
+
+## 6. MA TRẬN KỊCH BẢN KIỂM THỬ DÀNH CHO TESTER (TEST CASES MATRIX)
+
+| Mã Test | Tên Kịch Bản Test | Các Bước Thực Hiện | Kết Quả Kỳ Vọng |
+| :---: | :--- | :--- | :--- |
+| **TC-01** | Rollback sai Key bảo mật | Gọi `POST /migrate-data/gr/rollback` với `key = "sai_key"` | Trả về lỗi `400 Bad Request`: *"Unauthorized: Invalid or missing secret key"*. |
+| **TC-02** | Rollback phiếu ứng dụng ngoài | Gọi rollback phiếu GR có `application = "scm-po-service"` | Trả về lỗi `400 Bad Request`: *"không thuộc quản lý nội tại của hệ thống kho"*. |
+| **TC-03** | Rollback phiếu loại GR-PO | Gọi rollback phiếu nhập kho có `transaction = "GR-PO"` | Trả về lỗi `400 Bad Request`: *"không được phép rollback qua API kho nội tại"*. |
+| **TC-04** | Rollback phiếu đã bị hủy | Gọi rollback phiếu có `canceled = true` hoặc `status = 4` | Trả về lỗi `400 Bad Request`: *"đã ở trạng thái hủy (canceled = true)"*. |
+| **TC-05** | Rollback phiếu bị tham chiếu | Nhập GR phiếu A $\rightarrow$ Tham chiếu phiếu A ở `ref_code` phiếu B $\rightarrow$ Rollback A | Trả về lỗi `400 Bad Request`: *"đang bị tham chiếu bởi các chứng từ khác"*. |
+| **TC-06** | Rollback phiếu đã xuất Lô | Nhập GR phiếu A (Lô L1) $\rightarrow$ Xuất GI phiếu B (Lô L1) $\rightarrow$ Gọi Rollback A | Trả về lỗi `400 Bad Request` liệt kê chi tiết phiếu GI đã xuất Lô L1. |
+| **TC-07** | Rollback phiếu làm âm kho | Nhập GR phiếu A (10 cái) $\rightarrow$ Xuất GI phiếu B (8 cái) $\rightarrow$ Gọi Rollback A | Trả về lỗi `400 Bad Request` do tồn kho sau khi rollback bị âm (-8 cái). |
+| **TC-08** | Rollback `keepHeader = true` | Rollback phiếu GR với `keepHeader = true` | Giữ nguyên `inv_header`, `inv_transaction`, `inv_accounting`. `inv_header.status` về 5 (Nháp). Recalculate lại kho/lô/site master. |
+| **TC-09** | Rollback `keepHeader = false` | Rollback phiếu GR với `keepHeader = false` | Xóa sạch `inv_header`, `inv_transaction`, `inv_accounting`. Recalculate lại kho/lô/site master. |
+| **TC-10** | Dry Run Check (`check = true`) | Gọi `/gr/rollback` với `check = true` | Trả về danh sách phiếu hợp lệ mà không thực hiện thay đổi dữ liệu trong DB. |
+
+---
+
+## 7. HƯỚNG DẪN ĐỌC MÃ NGUỒN DÀNH CHO DEVELOPER (CODE WALKTHROUGH)
+
+### 7.1. Danh Sách Lớp Trong Gói `com.xdp.inv.migrate`
+
+1. `MigrateDataController.java`:
+   - Chứa 10 REST Endpoints. Kiểm tra Secret Key và điều phối Async Executor.
+2. `GrMigrationService.java`:
+   - Xử lý nghiệp vụ chính cho phiếu nhập GR: `scanUsedLots`, `adjustGrData`, `rollbackGrData`.
+   - Chứa thuật toán quét tính lại lịch sử tuần tự lũy kế và ghi JDBC batch `safeBatchUpdate`.
+3. `GrPoMigrationService.java`:
+   - Đồng bộ chứng từ GR-PO từ phân hệ PO sang Kho.
+4. `GiMigrationService.java`:
+   - Xử lý các tác vụ cho phiếu xuất kho GI: `rollbackGi`, `regenerateGiData`, `deleteGi`, `adjustGiData`.
+5. `MigrateRequest.java`:
+   - Khai báo toàn bộ DTO Request cho phân hệ Migration.
+
+---
+*Tài liệu được chuẩn hóa tự động & đồng bộ 100% với mã nguồn `scm-inv-service`.*

@@ -140,13 +140,20 @@ Mọi biến động kho đều được tính toán lại khi chứng từ đư
         *   **Hủy Nhập kho (Cancel GR):** Xóa các bản ghi Serial được tạo từ phiếu nhập gốc khỏi bảng `item_serial` để cho phép tái sử dụng. Ghi lịch sử `DECREASE` (loại `GR_CANCEL`).
         *   **Hủy Xuất kho (Cancel GI):** Khôi phục trạng thái Serial bị xuất từ `OUT_OF_STOCK` về `IN_STOCK` tại vị trí ban đầu. Ghi lịch sử `INCREASE` (loại `GI_CANCEL`).
 
-### F. Xóa và Điều chỉnh phiếu xuất kho (GI Migration & Adjustments)
-Hệ thống cung cấp cơ chế di chuyển/sửa lỗi dữ liệu cho các phiếu xuất kho (GI) ở mọi trạng thái:
-1.  **Xóa phiếu xuất kho GI (`/migrate-data/gi/delete`)**:
+### F. Xóa và Điều chỉnh phiếu kho (GR/GI Migration & Adjustments)
+Hệ thống cung cấp cơ chế di chuyển/sửa lỗi/rollback dữ liệu cho các phiếu nhập kho (GR) và xuất kho (GI) ở mọi trạng thái:
+1.  **Rollback phiếu nhập kho GR (`/migrate-data/gr/rollback`)**:
+    *   Thực hiện thu hồi lịch sử tồn kho và giá vốn của danh sách phiếu nhập kho GR.
+    *   Tự động kiểm tra ràng buộc xem các lô hàng (`lot_id`) của phiếu nhập đã bị tiêu thụ bởi các chứng từ xuất/điều chuyển khác (GI, TRN, ADJ) hay chưa. Nếu đã bị tiêu thụ, hệ thống chặn lại và trả về lỗi chi tiết.
+    *   Hỗ trợ tham số `keepHeader` / `keepData`:
+        *   Nếu `keepHeader = true`: Giữ lại thông tin đầu phiếu (`inv_header`, `inv_transaction`), xóa bút toán kế toán `inv_accounting` và chuyển trạng thái `inv_header` về **5 (Nháp/DRAFT)** để cho phép hiệu chỉnh/xử lý lại.
+        *   Nếu `keepHeader = false`: Xóa hoàn toàn các bản ghi `inv_header`, `inv_transaction`, `inv_accounting`.
+    *   Thực hiện xóa toàn bộ lịch sử (`item_warehouse_history`, `lot_history`, `item_site_history`), xóa/cập nhật `lot_master` (xóa lot nếu không còn lịch sử) và chạy lại **tuần tự lũy kế (Sequential Recalculation)** cho các bảng master và lịch sử phía sau (kho, lô, giá trung bình site di động WAC).
+2.  **Xóa phiếu xuất kho GI (`/migrate-data/gi/delete`)**:
     *   Cho phép xóa các phiếu ở trạng thái nháp (5), chờ duyệt (2), từ chối (3), hủy (4).
     *   Nghiêm cấm xóa phiếu đã phê duyệt (1).
     *   Với phiếu chờ duyệt (2), hệ thống thực hiện hoàn lại lượng hàng giữ chỗ (allocated) trong `ItemWarehouse` trước khi xóa toàn bộ cấu trúc phiếu trong DB (gồm `inv_header`, `inv_transaction`, `lot_transaction`, `inv_accounting`, `item_warehouse_allocation`).
-2.  **Điều chỉnh giao dịch xuất kho GI (`/migrate-data/gi/adjust`)**:
+3.  **Điều chỉnh giao dịch xuất kho GI (`/migrate-data/gi/adjust`)**:
     *   Hỗ trợ sửa số lượng (`newQuantity`), đơn giá (`newUnitCost`), đổi lô hàng (`newLotId`), hoặc xóa dòng chi tiết (`delete = true`).
     *   Với phiếu chờ duyệt (2): Tự động tính chênh lệch để cập nhật lại số lượng giữ chỗ và số lượng khả dụng trong `ItemWarehouse`, đồng thời sửa đổi `item_warehouse_allocation`.
     *   Với phiếu đã duyệt (1): Cập nhật trực tiếp các dòng lịch sử (`lot_history`, `item_warehouse_history`, `item_site_history`), sau đó chạy lại **tuần tự lũy kế (Sequential Recalculation)** cho các master và lịch sử phía sau để đảm bảo tính đồng nhất số dư.
