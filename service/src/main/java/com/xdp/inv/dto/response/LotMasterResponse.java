@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.response;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
@@ -30,16 +31,16 @@ public interface LotMasterResponse {
 
     String getLocationType();
 
-    Double getQuantity();
+    BigDecimal getQuantity();
 
-    Double getAvailable();
+    BigDecimal getAvailable();
 
-    Double getTotalAmount();
+    BigDecimal getTotalAmount();
 
     Integer getStatus();
 
     String getUnit();
 
-    Double getUnitCost();
+    BigDecimal getUnitCost();
 
 }

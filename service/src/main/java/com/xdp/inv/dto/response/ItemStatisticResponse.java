@@ -1,5 +1,7 @@
 package com.xdp.inv.dto.response;
 
+import java.math.BigDecimal;
+
 public interface ItemStatisticResponse {
     Long getId();
 
@@ -7,9 +9,9 @@ public interface ItemStatisticResponse {
 
     String getWarehouseCode();
 
-    Double getUnitCost();
+    BigDecimal getUnitCost();
 
-    Double getAvailable();
+    BigDecimal getAvailable();
 
     String getCode();
 
