@@ -96,6 +96,571 @@ public class GrMigrationService {
     }
 
     @Transactional(rollbackFor = Exception.class)
+    public List<Map<String, Object>> rollbackGrData(RequestContext context, MigrateRequest.RollbackGrRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Request body is required for rollback-gr operation.");
+        }
+
+        List<String> codes = request.getCodes() != null 
+                ? request.getCodes().stream().filter(c -> c != null && !c.isBlank()).map(String::trim).toList() 
+                : Collections.emptyList();
+
+        if (codes.isEmpty()) {
+            throw new IllegalArgumentException("Danh sách mã phiếu (codes) không được rỗng.");
+        }
+
+        boolean keepHeader = Boolean.TRUE.equals(request.getKeepHeader());
+        boolean isCheckOnly = Boolean.TRUE.equals(request.getCheck());
+
+        syncLock.lock();
+        try {
+            Long companyId = context.getCompanyId();
+            String requester = context.getRequester();
+
+            // 1. Tìm thông tin inv_header trong DB và kiểm tra các ràng buộc nội tại
+            String headerSql = "SELECT id, code, status, trans_date, application, transaction, canceled FROM scm_inv_service.inv_header WHERE company_id = :companyId AND code IN (:codes)";
+            List<Map<String, Object>> headers = jdbcTemplate.queryForList(headerSql, Map.of("companyId", companyId, "codes", codes));
+
+            Map<String, Long> codeToHeaderId = new HashMap<>();
+            List<Long> rollbackHeaderIds = new ArrayList<>();
+            List<String> foundCodes = new ArrayList<>();
+
+            for (Map<String, Object> h : headers) {
+                String code = getString(h, "code");
+                Long id = getLong(h, "id");
+                String app = getString(h, "application");
+                String transType = getString(h, "transaction");
+                Boolean isCanceled = getBoolean(h, "canceled");
+                Long status = getLong(h, "status");
+
+                if (code == null || id == null) continue;
+
+                // 1.1 Ràng buộc application: Chỉ cho phép phiếu thuộc app kho nội tại (application IS NULL, RỖNG, 'scm-inv-service' hoặc 'scm_inv_service')
+                if (app != null && !app.isBlank()) {
+                    String normalizedApp = app.trim().replace("_", "-");
+                    if (!"scm-inv-service".equalsIgnoreCase(normalizedApp)) {
+                        throw new IllegalArgumentException(String.format(
+                                "Phiếu nhập kho [%s] không thuộc quản lý nội tại của hệ thống kho (application = '%s'). Vui lòng xử lý qua phân hệ tương ứng.",
+                                code, app
+                        ));
+                    }
+                }
+
+                // 1.2 Ràng buộc transaction: Không cho phép rollback trực tiếp phiếu loại GR-PO qua API kho nội tại
+                if (transType != null && "GR-PO".equalsIgnoreCase(transType.trim())) {
+                    throw new IllegalArgumentException(String.format(
+                            "Phiếu nhập kho [%s] có loại giao dịch GR-PO, không được phép rollback qua API kho nội tại. Vui lòng sử dụng API rollback GR-PO tương ứng.",
+                            code
+                    ));
+                }
+
+                // 1.3 Ràng buộc canceled: Phiếu đã ở trạng thái hủy (canceled = true hoặc status = 4) không thể rollback
+                if (Boolean.TRUE.equals(isCanceled) || (status != null && status == 4L)) {
+                    throw new IllegalArgumentException(String.format(
+                            "Phiếu nhập kho [%s] đã ở trạng thái hủy (canceled = true), không được phép rollback.",
+                            code
+                    ));
+                }
+
+                codeToHeaderId.put(code, id);
+                rollbackHeaderIds.add(id);
+                foundCodes.add(code);
+            }
+
+            if (foundCodes.isEmpty()) {
+                throw new IllegalArgumentException("Không tìm thấy phiếu nhập kho phù hợp với danh sách mã: " + codes);
+            }
+
+            // 1.4 Ràng buộc tham chiếu: Kiểm tra phiếu có đang bị tham chiếu ở các chứng từ khác qua ref_code / ref_header_code không
+            String refCheckSql = """
+                    SELECT ref_code FROM scm_inv_service.inv_header
+                    WHERE company_id = :companyId AND ref_code IN (:codes) AND status IN (1, 2)
+                      AND id NOT IN (:rollbackHeaderIds)
+                    UNION
+                    SELECT ref_header_code AS ref_code FROM scm_inv_service.inv_transaction
+                    WHERE company_id = :companyId AND ref_header_code IN (:codes) AND status = 1
+                      AND inv_header_id NOT IN (:rollbackHeaderIds)
+                    """;
+            List<String> referencedCodes = jdbcTemplate.queryForList(refCheckSql, Map.of(
+                    "companyId", companyId,
+                    "codes", foundCodes,
+                    "rollbackHeaderIds", rollbackHeaderIds
+            ), String.class);
+
+            if (!referencedCodes.isEmpty()) {
+                throw new IllegalArgumentException(String.format(
+                        "Phiếu nhập kho %s đang bị tham chiếu bởi các chứng từ khác (trường ref_code/ref_header_code). Không được phép rollback.",
+                        referencedCodes
+                ));
+            }
+
+            // 2. Tìm chi tiết giao dịch để lấy lot_id
+            List<Long> rollbackTxIds = new ArrayList<>();
+            Map<Long, List<String>> lotToGrCodes = new HashMap<>();
+            if (!rollbackHeaderIds.isEmpty()) {
+                String txSql = "SELECT id, lot_id, ref_header_code FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)";
+                List<Map<String, Object>> txs = jdbcTemplate.queryForList(txSql, Map.of("companyId", companyId, "rollbackHeaderIds", rollbackHeaderIds));
+                for (Map<String, Object> tx : txs) {
+                    Long txId = getLong(tx, "id");
+                    Long lotId = getLong(tx, "lot_id");
+                    String grCode = getString(tx, "ref_header_code");
+                    if (txId != null) {
+                        rollbackTxIds.add(txId);
+                    }
+                    if (lotId != null && lotId > 0 && grCode != null) {
+                        lotToGrCodes.computeIfAbsent(lotId, k -> new ArrayList<>()).add(grCode);
+                    }
+                }
+            }
+
+            // 3. Thực hiện kiểm tra lot_id đã được sử dụng ở các phiếu khác chưa (GI, TRN, ADJ)
+            Map<String, List<String>> grCodeToErrors = new HashMap<>();
+            if (!lotToGrCodes.isEmpty() && !rollbackHeaderIds.isEmpty()) {
+                var checkSql = """
+                        SELECT lt.lot_id, lm.code as lot_code, ih.code as doc_code, ih.transaction as doc_type,
+                               it.item_id, it.site_id, it.warehouse_id, it.location_id, it.quantity, it.unit
+                        FROM scm_inv_service.lot_transaction lt
+                        JOIN scm_inv_service.inv_transaction it ON lt.inv_transaction_id = it.id
+                        JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
+                        JOIN scm_inv_service.lot_master lm ON lt.lot_id = lm.id
+                        WHERE lt.company_id = :companyId
+                          AND lt.lot_id IN (:lotIds)
+                          AND ih.status IN (1, 2)
+                          AND ih.transaction IN ('GI', 'TRN', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
+                          AND ih.id NOT IN (:rollbackHeaderIds)
+                        """;
+
+                Map<String, Object> checkParams = new HashMap<>();
+                checkParams.put("companyId", companyId);
+                checkParams.put("lotIds", lotToGrCodes.keySet());
+                checkParams.put("rollbackHeaderIds", rollbackHeaderIds);
+
+                List<Map<String, Object>> usages = jdbcTemplate.queryForList(checkSql, checkParams);
+                for (Map<String, Object> use : usages) {
+                    Long lotId = getLong(use, "lot_id");
+                    String lotCode = getString(use, "lot_code");
+                    String docCode = getString(use, "doc_code");
+                    String docType = getString(use, "doc_type");
+                    Long itemId = getLong(use, "item_id");
+                    Long siteId = getLong(use, "site_id");
+                    Long whId = getLong(use, "warehouse_id");
+                    Long locId = getLong(use, "location_id");
+                    Double qty = getDouble(use, "quantity");
+                    String unit = getString(use, "unit");
+
+                    String errMsg = String.format("Lot [%s] đang được sử dụng ở phiếu [%s] (loại: %s) - item_id: %s, site_id: %s, warehouse_id: %s, location_id: %s, số lượng: %s %s",
+                            lotCode, docCode, docType, itemId, siteId, whId, locId, qty, unit);
+
+                    List<String> grCodes = lotToGrCodes.get(lotId);
+                    if (grCodes != null) {
+                        for (String gc : grCodes) {
+                            grCodeToErrors.computeIfAbsent(gc, k -> new ArrayList<>()).add(errMsg);
+                        }
+                    }
+                }
+            }
+
+            // 4. Báo cáo kết quả kiểm tra cho từng mã phiếu
+            List<Map<String, Object>> results = new ArrayList<>();
+            List<String> allErrors = new ArrayList<>();
+
+            for (String code : codes) {
+                Map<String, Object> res = new HashMap<>();
+                res.put("code", code);
+
+                if (!codeToHeaderId.containsKey(code)) {
+                    res.put("status", "error");
+                    res.put("message", "Không tìm thấy chứng từ trong kho (inv_header)");
+                    results.add(res);
+                    continue;
+                }
+
+                List<String> errs = grCodeToErrors.get(code);
+                if (errs != null && !errs.isEmpty()) {
+                    res.put("status", "error");
+                    res.put("errors", errs);
+                    allErrors.addAll(errs);
+                } else {
+                    res.put("status", "success");
+                    res.put("message", "Hợp lệ để rollback");
+                }
+                results.add(res);
+            }
+
+            // Nếu chỉ kiểm tra (Dry run), trả về kết quả ngay
+            if (isCheckOnly) {
+                return results;
+            }
+
+            // Nếu có lỗi lô hàng đang bị sử dụng ở các phiếu khác, chặn lại không cho rollback
+            if (!allErrors.isEmpty()) {
+                throw new RuntimeException("Rollback failed due to validation errors. Details: " + allErrors);
+            }
+
+            if (!rollbackHeaderIds.isEmpty()) {
+                // 5. Tìm các ID bị ảnh hưởng trước khi xóa lịch sử
+                String whHistSql = "SELECT DISTINCT item_warehouse_id FROM scm_inv_service.item_warehouse_history WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)";
+                List<Long> affectedWhIds = jdbcTemplate.queryForList(whHistSql, Map.of("companyId", companyId, "rollbackHeaderIds", rollbackHeaderIds), Long.class);
+
+                String siteHistSql = "SELECT DISTINCT item_site_id FROM scm_inv_service.item_site_history WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)";
+                List<Long> affectedSiteIds = jdbcTemplate.queryForList(siteHistSql, Map.of("companyId", companyId, "rollbackHeaderIds", rollbackHeaderIds), Long.class);
+
+                String lotHistSql = "SELECT DISTINCT lot_id FROM scm_inv_service.lot_history WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)";
+                List<Long> affectedLotIds = jdbcTemplate.queryForList(lotHistSql, Map.of("companyId", companyId, "rollbackHeaderIds", rollbackHeaderIds), Long.class);
+
+                // 6. Tiến hành xóa dữ liệu lịch sử và cập nhật trạng thái/xóa phiếu
+                Map<String, Object> params = new HashMap<>();
+                params.put("companyId", companyId);
+                params.put("rollbackHeaderIds", rollbackHeaderIds);
+                params.put("rollbackTxIds", rollbackTxIds);
+                params.put("requester", requester);
+
+                // Xóa lịch sử kho
+                jdbcTemplate.update("DELETE FROM scm_inv_service.item_warehouse_history WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)", params);
+                jdbcTemplate.update("DELETE FROM scm_inv_service.item_site_history WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)", params);
+                jdbcTemplate.update("DELETE FROM scm_inv_service.lot_history WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)", params);
+
+                if (!rollbackTxIds.isEmpty()) {
+                    jdbcTemplate.update("DELETE FROM scm_inv_service.lot_transaction WHERE company_id = :companyId AND inv_transaction_id IN (:rollbackTxIds)", params);
+                }
+
+                if (keepHeader) {
+                    // Nếu giữ lại thông tin đầu phiếu: GIỮ LẠI inv_header, inv_transaction và inv_accounting, chỉ chuyển trạng thái inv_header về 5 (Nháp)
+                    jdbcTemplate.update("UPDATE scm_inv_service.inv_header SET status = 5, update_by = :requester, modified_date = NOW() WHERE company_id = :companyId AND id IN (:rollbackHeaderIds)", params);
+                } else {
+                    // Nếu không giữ: xóa toàn bộ inv_accounting, inv_transaction và inv_header
+                    if (!rollbackTxIds.isEmpty()) {
+                        jdbcTemplate.update("DELETE FROM scm_inv_service.inv_accounting WHERE company_id = :companyId AND inv_transaction_id IN (:rollbackTxIds)", params);
+                    }
+                    jdbcTemplate.update("DELETE FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)", params);
+                    jdbcTemplate.update("DELETE FROM scm_inv_service.inv_header WHERE company_id = :companyId AND id IN (:rollbackHeaderIds)", params);
+                }
+
+                // 7. Cập nhật lại số liệu tồn kho & tính toán lại toàn bộ lịch sử còn lại cho các bảng gốc
+                // 7.1 Cập nhật Item Warehouse & Item Warehouse History (Sequential Recalculation)
+                if (!affectedWhIds.isEmpty()) {
+                    String queryHist = "SELECT id, item_warehouse_id, quantity, command FROM scm_inv_service.item_warehouse_history WHERE item_warehouse_id IN (:iwIds) AND status = 1 ORDER BY item_warehouse_id, id ASC";
+                    List<Map<String, Object>> whHists = jdbcTemplate.queryForList(queryHist, Map.of("iwIds", affectedWhIds));
+
+                    Map<Long, List<Map<String, Object>>> whHistMap = new LinkedHashMap<>();
+                    for (Map<String, Object> hist : whHists) {
+                        Long iwId = getLong(hist, "item_warehouse_id");
+                        if (iwId != null) {
+                            whHistMap.computeIfAbsent(iwId, k -> new ArrayList<>()).add(hist);
+                        }
+                    }
+
+                    List<MapSqlParameterSource> whHistUpdates = new ArrayList<>();
+                    List<MapSqlParameterSource> whMasterUpdates = new ArrayList<>();
+
+                    for (Long iwId : affectedWhIds) {
+                        List<Map<String, Object>> rows = whHistMap.getOrDefault(iwId, Collections.emptyList());
+
+                        BigDecimal runningAvailable = BigDecimal.ZERO;
+                        BigDecimal runningOnHand = BigDecimal.ZERO;
+
+                        for (Map<String, Object> hist : rows) {
+                            Long histId = getLong(hist, "id");
+                            BigDecimal qty = getBigDecimal(hist, "quantity");
+                            String cmd = getString(hist, "command");
+
+                            BigDecimal q = nvl(qty);
+
+                            Map<String, Object> oldWhData = new HashMap<>();
+                            oldWhData.put("id", iwId);
+                            oldWhData.put("available", runningAvailable);
+                            oldWhData.put("onHand", runningOnHand);
+                            oldWhData.put("allocated", BigDecimal.ZERO);
+                            oldWhData.put("allocatedSo", BigDecimal.ZERO);
+                            oldWhData.put("allocatedGi", BigDecimal.ZERO);
+                            oldWhData.put("quantityPo", BigDecimal.ZERO);
+                            oldWhData.put("quantityPp", BigDecimal.ZERO);
+                            String oldDataJson = toJson(oldWhData);
+
+                            if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
+                                runningAvailable = runningAvailable.add(q);
+                                runningOnHand = runningOnHand.add(q);
+                            } else {
+                                runningAvailable = runningAvailable.subtract(q);
+                                runningOnHand = runningOnHand.subtract(q);
+                            }
+
+                            if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(BigDecimal.ZERO) < 0) {
+                                throw new IllegalArgumentException(String.format(
+                                        "Không thể thu hồi phiếu nhập GR %s do tồn kho tại vị trí (item_warehouse_id: %s) bị âm sau khi thu hồi (OnHand: %s, Available: %s). Đã phát sinh các chứng từ xuất/điều chuyển phía sau.",
+                                        foundCodes, iwId, runningOnHand, runningAvailable
+                                ));
+                            }
+
+                            whHistUpdates.add(new MapSqlParameterSource()
+                                    .addValue("id", histId)
+                                    .addValue("available", runningAvailable)
+                                    .addValue("onHand", runningOnHand)
+                                    .addValue("oldData", oldDataJson));
+                        }
+
+                        whMasterUpdates.add(new MapSqlParameterSource()
+                                .addValue("id", iwId)
+                                .addValue("onHand", runningOnHand)
+                                .addValue("available", runningAvailable)
+                                .addValue("requester", requester));
+                    }
+
+                    if (!whHistUpdates.isEmpty()) {
+                        String updateWhHistRunSql = "UPDATE scm_inv_service.item_warehouse_history SET available = :available, on_hand = :onHand, old_data = :oldData, modified_date = NOW() WHERE id = :id";
+                        safeBatchUpdate(updateWhHistRunSql, whHistUpdates);
+                    }
+
+                    if (!whMasterUpdates.isEmpty()) {
+                        String updateWhSql = "UPDATE scm_inv_service.item_warehouse SET on_hand = :onHand, available = :available - allocated, update_by = :requester, modified_date = NOW() WHERE id = :id";
+                        safeBatchUpdate(updateWhSql, whMasterUpdates);
+                    }
+                }
+
+                // 7.2 Cập nhật Lot Master & Lot History (Sequential Recalculation)
+                if (!affectedLotIds.isEmpty()) {
+                    var bulkDeleteLotSql = """
+                            DELETE FROM scm_inv_service.lot_master lm
+                            WHERE lm.id IN (:lotIds)
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM scm_inv_service.lot_history lh
+                                  WHERE lh.lot_id = lm.id AND lh.status = 1
+                              )
+                            """;
+                    jdbcTemplate.update(bulkDeleteLotSql, Map.of("lotIds", affectedLotIds));
+
+                    String activeLotSql = "SELECT id FROM scm_inv_service.lot_master WHERE id IN (:lotIds)";
+                    List<Long> activeLotIds = jdbcTemplate.queryForList(activeLotSql, Map.of("lotIds", affectedLotIds), Long.class);
+
+                    if (!activeLotIds.isEmpty()) {
+                        String lotHistQuery = "SELECT id, lot_id, quantity, command FROM scm_inv_service.lot_history WHERE lot_id IN (:lotIds) AND status = 1 ORDER BY lot_id, id ASC";
+                        List<Map<String, Object>> lotHists = jdbcTemplate.queryForList(lotHistQuery, Map.of("lotIds", activeLotIds));
+
+                        Map<Long, List<Map<String, Object>>> lotHistMap = new LinkedHashMap<>();
+                        for (Map<String, Object> hist : lotHists) {
+                            Long lotId = getLong(hist, "lot_id");
+                            if (lotId != null) {
+                                lotHistMap.computeIfAbsent(lotId, k -> new ArrayList<>()).add(hist);
+                            }
+                        }
+
+                        List<MapSqlParameterSource> lotHistUpdates = new ArrayList<>();
+                        List<MapSqlParameterSource> lotMasterUpdates = new ArrayList<>();
+
+                        for (Long lotId : activeLotIds) {
+                            List<Map<String, Object>> rows = lotHistMap.getOrDefault(lotId, Collections.emptyList());
+
+                            BigDecimal runningAvailable = BigDecimal.ZERO;
+                            BigDecimal runningTotalQty = BigDecimal.ZERO;
+
+                            for (Map<String, Object> hist : rows) {
+                                Long histId = getLong(hist, "id");
+                                BigDecimal qty = getBigDecimal(hist, "quantity");
+                                String cmd = getString(hist, "command");
+
+                                BigDecimal q = nvl(qty);
+                                if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
+                                    runningAvailable = runningAvailable.add(q);
+                                    runningTotalQty = runningTotalQty.add(q);
+                                } else {
+                                    runningAvailable = runningAvailable.subtract(q);
+                                    runningTotalQty = runningTotalQty.subtract(q);
+                                }
+
+                                lotHistUpdates.add(new MapSqlParameterSource()
+                                        .addValue("id", histId)
+                                        .addValue("available", runningAvailable));
+                            }
+
+                            lotMasterUpdates.add(new MapSqlParameterSource()
+                                    .addValue("id", lotId)
+                                    .addValue("quantity", runningTotalQty)
+                                    .addValue("available", runningAvailable)
+                                    .addValue("requester", requester));
+                        }
+
+                        if (!lotHistUpdates.isEmpty()) {
+                            String updateLotHistRunSql = "UPDATE scm_inv_service.lot_history SET available = :available, modified_date = NOW() WHERE id = :id";
+                            safeBatchUpdate(updateLotHistRunSql, lotHistUpdates);
+                        }
+
+                        if (!lotMasterUpdates.isEmpty()) {
+                            String updateLotMasterSql = "UPDATE scm_inv_service.lot_master SET quantity = :quantity, available = :available, update_by = :requester, modified_date = NOW() WHERE id = :id";
+                            safeBatchUpdate(updateLotMasterSql, lotMasterUpdates);
+                        }
+                    }
+                }
+
+                // 7.3 Cập nhật Item Site & Tính toán lại Đơn giá bình quân di động (WAC) theo trình tự lịch sử còn lại
+                if (!affectedSiteIds.isEmpty()) {
+                    String txSummarySql = """
+                            SELECT tx.inv_header_id, is_table.id AS item_site_id,
+                                   SUM(COALESCE(tx.base_quantity, tx.quantity)) AS total_qty,
+                                   SUM(tx.total_amount) AS total_amount
+                            FROM scm_inv_service.inv_transaction tx
+                            JOIN scm_inv_service.item_site is_table ON tx.company_id = is_table.company_id
+                                AND tx.site_id = is_table.site_id
+                                AND tx.item_id = is_table.item_id
+                                AND (LOWER(COALESCE(tx.base_unit, tx.unit)) = LOWER(is_table.unit) OR (COALESCE(tx.base_unit, tx.unit) IS NULL AND is_table.unit IS NULL))
+                            WHERE tx.company_id = :companyId AND tx.status = 1 AND is_table.id IN (:siteIds)
+                            GROUP BY tx.inv_header_id, is_table.id
+                            """;
+                    List<Map<String, Object>> txSummaries = jdbcTemplate.queryForList(txSummarySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
+
+                    Map<String, BigDecimal> txCostMap = new HashMap<>();
+                    for (Map<String, Object> sumRow : txSummaries) {
+                        Long headerId = getLong(sumRow, "inv_header_id");
+                        Long siteIdKey = getLong(sumRow, "item_site_id");
+                        BigDecimal totalQty = getBigDecimal(sumRow, "total_qty");
+                        BigDecimal totalAmount = getBigDecimal(sumRow, "total_amount");
+
+                        BigDecimal qty = nvl(totalQty);
+                        BigDecimal amt = nvl(totalAmount);
+                        BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, java.math.MathContext.DECIMAL128) : BigDecimal.ZERO;
+
+                        if (headerId != null && siteIdKey != null) {
+                            txCostMap.put(headerId + "_" + siteIdKey, weightedCost);
+                        }
+                    }
+
+                    String querySql = """
+                            SELECT id, item_site_id, inv_header_id, quantity, command
+                            FROM scm_inv_service.item_site_history
+                            WHERE company_id = :companyId AND item_site_id IN (:siteIds) AND status = 1
+                            ORDER BY item_site_id, id ASC
+                            """;
+                    List<Map<String, Object>> histories = jdbcTemplate.queryForList(querySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
+
+                    Map<Long, List<Map<String, Object>>> historyMap = new LinkedHashMap<>();
+                    for (Map<String, Object> hist : histories) {
+                        Long siteIdKey = getLong(hist, "item_site_id");
+                        if (siteIdKey != null) {
+                            historyMap.computeIfAbsent(siteIdKey, k -> new ArrayList<>()).add(hist);
+                        }
+                    }
+
+                    List<MapSqlParameterSource> siteRecalcUpdates = new ArrayList<>();
+                    List<MapSqlParameterSource> siteHistoryRecalcUpdates = new ArrayList<>();
+
+                    for (Long siteIdKey : affectedSiteIds) {
+                        List<Map<String, Object>> rows = historyMap.getOrDefault(siteIdKey, Collections.emptyList());
+
+                        BigDecimal available = BigDecimal.ZERO;
+                        BigDecimal averageCost = BigDecimal.ZERO;
+                        BigDecimal lastCost = BigDecimal.ZERO;
+                        BigDecimal standardCost = BigDecimal.ZERO;
+
+                        for (Map<String, Object> row : rows) {
+                            Long histId = getLong(row, "id");
+                            Long headerId = getLong(row, "inv_header_id");
+                            BigDecimal qty = getBigDecimal(row, "quantity");
+                            String cmd = getString(row, "command");
+
+                            BigDecimal q = nvl(qty);
+                            String costKey = headerId + "_" + siteIdKey;
+                            BigDecimal itemCost = txCostMap.get(costKey);
+                            BigDecimal c = nvl(itemCost);
+
+                            Map<String, Object> oldSiteData = new HashMap<>();
+                            oldSiteData.put("id", siteIdKey);
+                            oldSiteData.put("available", available);
+                            oldSiteData.put("lastCost", lastCost);
+                            oldSiteData.put("averageCost", averageCost);
+                            oldSiteData.put("standardCost", standardCost);
+                            String oldDataJson = toJson(oldSiteData);
+
+                            if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
+                                BigDecimal oldAvailable = available;
+                                BigDecimal oldAmount = oldAvailable.multiply(averageCost);
+                                available = available.add(q);
+                                if (available.compareTo(BigDecimal.ZERO) > 0) {
+                                    averageCost = (oldAmount.add(q.multiply(c))).divide(available, java.math.MathContext.DECIMAL128);
+                                } else {
+                                    averageCost = c;
+                                }
+                                lastCost = c;
+                                standardCost = c;
+                            } else {
+                                available = available.subtract(q);
+                            }
+
+                            if (histId != null) {
+                                siteHistoryRecalcUpdates.add(new MapSqlParameterSource()
+                                        .addValue("id", histId)
+                                        .addValue("available", available)
+                                        .addValue("averageCost", averageCost)
+                                        .addValue("lastCost", lastCost)
+                                        .addValue("standardCost", standardCost)
+                                        .addValue("oldData", oldDataJson));
+                            }
+                        }
+
+                        siteRecalcUpdates.add(new MapSqlParameterSource()
+                                .addValue("id", siteIdKey)
+                                .addValue("available", available)
+                                .addValue("averageCost", averageCost)
+                                .addValue("lastCost", lastCost)
+                                .addValue("standardCost", standardCost)
+                                .addValue("requester", requester));
+                    }
+
+                    if (!siteRecalcUpdates.isEmpty()) {
+                        String updateSiteSql = """
+                                UPDATE scm_inv_service.item_site
+                                SET available = :available,
+                                    average_cost = :averageCost,
+                                    last_cost = :lastCost,
+                                    standard_cost = :standardCost,
+                                    update_by = :requester,
+                                    modified_date = NOW()
+                                WHERE id = :id
+                                """;
+                        safeBatchUpdate(updateSiteSql, siteRecalcUpdates);
+                    }
+
+                    if (!siteHistoryRecalcUpdates.isEmpty()) {
+                        String updateHistSql = """
+                                UPDATE scm_inv_service.item_site_history
+                                SET available = :available,
+                                    average_cost = :averageCost,
+                                    last_cost = :lastCost,
+                                    standard_cost = :standardCost,
+                                    old_data = :oldData,
+                                    modified_date = NOW()
+                                WHERE id = :id
+                                """;
+                        safeBatchUpdate(updateHistSql, siteHistoryRecalcUpdates);
+                    }
+                }
+
+                // 8. Cập nhật cân đối cho PO nếu có phiếu liên quan PO
+                if (!foundCodes.isEmpty()) {
+                    poReceivingBalanceService.syncFromGrHeaderCodes(context, new HashSet<>(foundCodes));
+                }
+            }
+
+            return results;
+
+        } finally {
+            syncLock.unlock();
+        }
+    }
+
+    private Double getDouble(Map<String, Object> map, String key) {
+        if (map == null) return null;
+        Object val = map.get(key);
+        if (val instanceof Number) return ((Number) val).doubleValue();
+        if (val != null) {
+            try {
+                return Double.parseDouble(val.toString());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> adjustGrData(RequestContext context, MigrateRequest.AdjustGrRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required");
@@ -912,6 +1477,16 @@ public class GrMigrationService {
             log.warn("Failed to read site config from DB: {}", e.getMessage());
         }
         return "SITE";
+    }
+
+    private Boolean getBoolean(Map<String, Object> map, String key) {
+        if (map == null) return null;
+        Object val = map.get(key);
+        if (val instanceof Boolean) return (Boolean) val;
+        if (val != null) {
+            return "true".equalsIgnoreCase(val.toString()) || "1".equals(val.toString());
+        }
+        return null;
     }
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
