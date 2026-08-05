@@ -462,7 +462,22 @@ public class ItemService {
         }
 
         items.forEach(dto -> {
-            dto.setExchanges(exchangeMap.getOrDefault(dto.getCode(), Collections.emptyList()));
+            List<ItemExchangeDTO> exchanges = exchangeMap.getOrDefault(
+                    dto.getCode(),
+                    Collections.emptyList()
+            );
+            dto.setExchanges(exchanges);
+
+            if (ObjectUtils.isEmpty(exchanges)) {
+                log.warn(
+                        "[ItemExchange] No active unit conversion found: companyId={}, itemId={}, "
+                                + "itemCode={}, baseUnit={}",
+                        context.getCompanyId(),
+                        dto.getId(),
+                        dto.getCode(),
+                        dto.getUnit()
+                );
+            }
 
             CategoryDTO goodsType = categoryMap.get(dto.getGoodsTypeId());
             if (goodsType != null) dto.setItemType(goodsType.getItemType());
@@ -1626,6 +1641,22 @@ public class ItemService {
             Map<String, Object> payload = new HashMap<>();
             // Convert item to map
             Map<String, Object> itemInfo = MapUtils.toMap(item);
+            // Enrich thuộc tính (item_attribute) — Item entity KHÔNG có field attributes (nằm ở bảng riêng) nên
+            // toMap không kèm → đồng bộ sang MDM thiếu. Pack {name: value} vào payload.item.attributes (jsonb);
+            // md-core ItemDTO.attributes (Map) + Item.of/updateFrom + màn Thông tin hàng hóa đã xử lý sẵn.
+            try (Stream<ItemAttribute> attrStream =
+                         itemAttributeRepo.findByCompanyIdAndItemId(context.getCompanyId(), item.getId())) {
+                Map<String, Object> attrMap = new LinkedHashMap<>();
+                attrStream.forEach(a -> {
+                    List<Object> vals = a.getValues();
+                    Object val = (vals == null || vals.isEmpty()) ? null : (vals.size() == 1 ? vals.get(0) : vals);
+                    String key = a.getName() != null ? a.getName() : a.getCode();
+                    if (key != null) attrMap.put(key, val);
+                });
+                if (!attrMap.isEmpty()) itemInfo.put("attributes", attrMap);
+            } catch (Exception ex) {
+                log.warn("sendItemEvent: enrich attributes lỗi item {}: {}", item.getId(), ex.getMessage());
+            }
             payload.put("item", itemInfo);
             payload.put("action", action);
             payload.put("entity", "item");

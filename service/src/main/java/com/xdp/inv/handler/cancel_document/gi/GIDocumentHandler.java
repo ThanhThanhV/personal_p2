@@ -156,7 +156,8 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     @Override
     @Transactional
     public void approved(RequestContext context, List<InvHeaderDTO> headers) {
-        log.info("---> GIDocumentHandler.approved() ---> headers={}", headers.stream().map(InvHeaderDTO::getCode).toList());
+        log.info("---> GIDocumentHandler.approved() ---> Start | companyId={} headers={}",
+                context.getCompanyId(), headers.stream().map(InvHeaderDTO::getCode).toList());
 
         // Validate
         validateHeaders(headers);
@@ -167,12 +168,17 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
         // Xu ly phe duyet
         DocumentResult result = processApproved(context, resp);
 
-        log.info("---> GIDocumentHandler.approved() ---> result: lots={} itemWarehouses={} itemSites={} lotHistories={}",
-                result.getLotMasters().size(), result.getItemWarehouses().size(),
-                result.getItemSites().size(), result.getLotHistories().size());
+        log.info("---> GIDocumentHandler.approved() ---> Calculated | companyId={} lots={} " +
+                        "itemWarehouses={} itemSites={} lotHistories={} itemWarehouseHistories={} itemSiteHistories={}",
+                context.getCompanyId(), result.getLotMasters().size(), result.getItemWarehouses().size(),
+                result.getItemSites().size(), result.getLotHistories().size(),
+                result.getItemWarehouseHistories().size(), result.getItemSiteHistories().size());
 
         // Xu ly luu
         saveBatchAll(context, resp.getHeaderIds(), headers, result);
+
+        log.info("---> GIDocumentHandler.approved() ---> Success | companyId={} headerIds={}",
+                context.getCompanyId(), resp.getHeaderIds());
     }
 
     private DocumentResult processApproved(
@@ -186,6 +192,14 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
 
             for (InvTransactionDTO transaction : transactions) {
                 List<LotTransactionDTO> lotTransactions = transaction.getLotTransactions();
+                if (ObjectUtils.isEmpty(lotTransactions)) {
+                    log.warn("---> GIDocumentHandler.processApproved() ---> No lot transaction, inventory reversal skipped | " +
+                                    "companyId={} headerId={} headerCode={} transactionId={} itemId={} itemCode={}",
+                            context.getCompanyId(), headerId,
+                            headerDTO == null ? null : headerDTO.getCode(), transaction.getId(),
+                            transaction.getItemId(), transaction.getItemCode());
+                    continue;
+                }
                 for (LotTransactionDTO lotTransaction : lotTransactions) {
                     processTransaction(context, headerDTO, lotTransaction, resp, result);
                 }
@@ -295,7 +309,12 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
                 }
 
                 ItemSiteDTO current = resp.getItemSiteMap().get(key);
-                if (current == null) continue;
+                if (current == null) {
+                    log.warn("---> GIDocumentHandler.recalculateItemSite() ---> ItemSite not found, skip recalculation | " +
+                                    "companyId={} headerId={} headerCode={} itemSiteKey={} lotTransactionCount={}",
+                            context.getCompanyId(), headerId, headerDTO.getCode(), key, lotTxs.size());
+                    continue;
+                }
 
                 ItemSiteDTO old = MapperUtils.copy(current, new ItemSiteDTO());
 
