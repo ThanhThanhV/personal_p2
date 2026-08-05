@@ -62,7 +62,7 @@ public class GiImportHandler extends AbstractImportHandler {
         }
 
         // Ghi nhan tru vao kho
-        /*Map<String, Double> diffQuantityByMap = new HashMap<>();
+        /*Map<String, BigDecimal> diffQuantityByMap = new HashMap<>();
         String itemWarehouseKey = itemWarehouseService.buildItemWarehouseKey(transaction);
         diffQuantityByMap.put(itemWarehouseKey, baseQuantity);
         ItemWarehouseService.adjustAllocatedItemWarehouse(response.getItemWarehouseDTOMap(), diffQuantityByMap, true);*/

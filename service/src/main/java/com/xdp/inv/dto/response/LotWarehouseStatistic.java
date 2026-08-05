@@ -1,5 +1,7 @@
 package com.xdp.inv.dto.response;
 
+import java.math.BigDecimal;
+
 /**
  * Interface cho thống kê lot theo warehouse
  */
@@ -22,9 +24,9 @@ public interface LotWarehouseStatistic {
     String getLocationPath();
     String getLocationType();
 
-    Double getAvailable();
+    BigDecimal getAvailable();
 
     String getTransType();
     
-    Double getUnitCost();
+    BigDecimal getUnitCost();
 }

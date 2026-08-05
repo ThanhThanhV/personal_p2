@@ -54,13 +54,13 @@ public class WarehouseTransactionStatsDTO {
     String locationType;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
     @Schema(description = "Đơn giá vốn vật tư")
-    Double unitCost;
+    BigDecimal unitCost;
 
     @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount;

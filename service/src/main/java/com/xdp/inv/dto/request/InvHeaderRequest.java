@@ -10,6 +10,7 @@ import jakarta.persistence.TemporalType;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -65,7 +66,7 @@ public class InvHeaderRequest {
 
     // Ty gia
     @Schema(description = "Tỷ giá hối đoái")
-    Double exchangeRate;
+    BigDecimal exchangeRate;
 
     // Ngay hieu luc ty gia
     /*@JsonFormat(
@@ -104,7 +105,7 @@ public class InvHeaderRequest {
 
     // Tong gia von hang hoa
     @Schema(description = "Tổng giá trị / Tổng số tiền")
-    Double totalAmount;
+    BigDecimal totalAmount;
 
     // Ngay het han giao dich
     /*@JsonFormat(

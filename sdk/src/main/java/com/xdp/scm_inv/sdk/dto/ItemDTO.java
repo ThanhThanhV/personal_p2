@@ -80,10 +80,10 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     BigDecimal standardCost;
 
     @Schema(description = "Last giá vốn")
-    Double lastCost;
+    BigDecimal lastCost;
 
     @Schema(description = "Average giá vốn")
-    Double averageCost;
+    BigDecimal averageCost;
 
     // So ngay mua toi thieu cua hang hoa don vi tinh ngay
     @Schema(description = "Lead time")

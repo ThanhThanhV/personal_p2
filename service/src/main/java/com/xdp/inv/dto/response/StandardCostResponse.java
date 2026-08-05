@@ -1,5 +1,7 @@
 package com.xdp.inv.dto.response;
 
+import java.math.BigDecimal;
+
 /**
  * Interface cho thông tin standard cost của item
  */
@@ -42,7 +44,7 @@ public interface StandardCostResponse {
      */
     String getPricingMethod();
 
-    Double getStandardCost();
+    BigDecimal getStandardCost();
 
-    Double getLastCost();
+    BigDecimal getLastCost();
 }
