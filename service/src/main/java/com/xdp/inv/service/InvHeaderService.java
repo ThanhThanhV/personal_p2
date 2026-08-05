@@ -479,6 +479,8 @@ public class InvHeaderService {
 
     @Transactional
     public void createCancelDocument(RequestContext context, Set<Long> ids, String action) {
+        log.info("---> InvHeaderService.createCancelDocument() ---> Start | companyId={} sourceHeaderIds={} action={}",
+                context.getCompanyId(), ids, action);
         List<InvHeaderDTO> headerDTOs = getByIds(context, ids).toList();
 
         if (ObjectUtils.isEmpty(headerDTOs)) {
@@ -492,9 +494,16 @@ public class InvHeaderService {
 
         for (Map.Entry<String, List<InvHeaderDTO>> entry : groupByType.entrySet()) {
             String type = entry.getKey();
+            log.info("---> InvHeaderService.createCancelDocument() ---> Dispatch | companyId={} type={} " +
+                            "headerIds={} headerCodes={}",
+                    context.getCompanyId(), type,
+                    entry.getValue().stream().map(InvHeaderDTO::getId).toList(),
+                    entry.getValue().stream().map(InvHeaderDTO::getCode).toList());
             DocumentHandler handler = getDocumentHandlerFactory().get(type);
             handler.create(context, entry.getValue(), action);
         }
+        log.info("---> InvHeaderService.createCancelDocument() ---> Success | companyId={} sourceHeaderIds={}",
+                context.getCompanyId(), ids);
     }
 
     private void checkCancelDocument(RequestContext context, InvHeader header) {
@@ -712,6 +721,10 @@ public class InvHeaderService {
     @Transactional
     public InvHeader startRequest(RequestContext context, Long id) {
         InvHeader invHeader = findById(context, id);
+        log.info("---> InvHeaderService.startRequest() ---> Start | companyId={} headerId={} headerCode={} " +
+                        "transaction={} refType={} status={}",
+                context.getCompanyId(), invHeader.getId(), invHeader.getCode(), invHeader.getTransaction(),
+                invHeader.getRefType(), invHeader.getStatus());
         validate(context, invHeader);
 
         if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
@@ -749,9 +762,16 @@ public class InvHeaderService {
 
         Map<String, Object> variables = MapUtils.processMapperData(JsonObject.mapFrom(invHeader).getMap());
         workflowService.startRequest(context, invHeader.getId(), entity, rootType, invHeader.getCode(), variables);
+        log.info("---> InvHeaderService.startRequest() ---> Workflow started | companyId={} headerId={} " +
+                        "headerCode={} rootType={}",
+                context.getCompanyId(), invHeader.getId(), invHeader.getCode(), rootType);
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
-        return repo.save(invHeader);
+        InvHeader saved = repo.save(invHeader);
+        log.info("---> InvHeaderService.startRequest() ---> Saved pending | companyId={} headerId={} " +
+                        "headerCode={} status={}",
+                context.getCompanyId(), saved.getId(), saved.getCode(), saved.getStatus());
+        return saved;
     }
 
     @Transactional
@@ -825,6 +845,10 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.invalid_request);
         }
         InvHeaderDTO headerDTO = getById(context, id);
+        log.info("---> InvHeaderService.finishRequest() ---> Callback | companyId={} headerId={} headerCode={} " +
+                        "transaction={} refType={} currentStatus={} requestedStatus={}",
+                context.getCompanyId(), id, headerDTO.getCode(), headerDTO.getTransaction(),
+                headerDTO.getRefType(), headerDTO.getStatus(), status);
 
         // Trang thai cu
         Integer prevStatus = headerDTO.getStatus();
