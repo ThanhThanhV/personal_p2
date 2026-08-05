@@ -18,6 +18,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -30,6 +31,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
+@Slf4j
 public class GRDocumentHandler extends AbstractDocumentHandler {
 
     @Autowired
@@ -129,9 +131,10 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
         ItemWarehouseDTO itemWarehouseDTO = resp.getItemWarehouseMap().get(key);
         if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+            // logMissingItemWarehouse(context, invTransactionDTO, resp, key, "validate-gr");
             throw new BusinessException(
                     ValidationCode.inv_transaction_validate_not_found_check_row_warehouse,
-                    itemWarehouseDTO.getWarehouseCode()
+                    invTransactionDTO.getWarehouseCode()
             );
         }
 
@@ -146,6 +149,9 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     @Override
     @Transactional
     public void approved(RequestContext context, List<InvHeaderDTO> headers) {
+        log.info("---> GRDocumentHandler.approved() ---> Start | companyId={} headers={}",
+                context.getCompanyId(), headers.stream().map(InvHeaderDTO::getCode).toList());
+
         // Validate
         validateHeaders(headers);
 
@@ -158,11 +164,21 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         // Xu ly phe duyet
         DocumentResult result = processApproved(context, resp);
 
+        log.info("---> GRDocumentHandler.approved() ---> Calculated | companyId={} lots={} " +
+                        "itemWarehouses={} itemSites={} lotHistories={} itemWarehouseHistories={} itemSiteHistories={}",
+                context.getCompanyId(), result.getLotMasters().size(), result.getItemWarehouses().size(),
+                result.getItemSites().size(), result.getLotHistories().size(),
+                result.getItemWarehouseHistories().size(), result.getItemSiteHistories().size());
+
         // Chỉ tác động workflow/vị trí sau khi toàn bộ nghiệp vụ hủy GR đã validate thành công.
         prepareWarehouseLogisticsCancellation(context, headers, resp);
 
         // Xu ly luu
         saveBatchAll(context, resp.getHeaderIds(), headers, result);
+
+        log.info("---> GRDocumentHandler.approved() ---> Success | companyId={} headerIds={}",
+                context.getCompanyId(), resp.getHeaderIds());
+
     }
 
     /**
@@ -453,7 +469,13 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 }
 
                 ItemSiteDTO current = resp.getItemSiteMap().get(key);
-                if (current == null) continue;
+                if (current == null) {
+                    log.warn("---> GRDocumentHandler.recalculateItemSite() ---> ItemSite not found, skip recalculation | " +
+                                    "companyId={} headerId={} headerCode={} itemSiteKey={} transactionCount={}",
+                            context.getCompanyId(), cancelHeader.getId(), cancelHeader.getCode(),
+                            key, transactionDTOs.size());
+                    continue;
+                }
 
                 ItemSiteDTO old = MapperUtils.copy(current, new ItemSiteDTO());
 
