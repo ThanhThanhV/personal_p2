@@ -523,6 +523,8 @@ public class InvHeaderService {
 
     @Transactional
     public void createCancelDocument(RequestContext context, Set<Long> ids, String action) {
+        log.info("---> InvHeaderService.createCancelDocument() ---> Start | companyId={} sourceHeaderIds={} action={}",
+                context.getCompanyId(), ids, action);
         List<InvHeaderDTO> headerDTOs = getByIds(context, ids).toList();
 
         if (ObjectUtils.isEmpty(headerDTOs)) {
@@ -536,9 +538,16 @@ public class InvHeaderService {
 
         for (Map.Entry<String, List<InvHeaderDTO>> entry : groupByType.entrySet()) {
             String type = entry.getKey();
+            log.info("---> InvHeaderService.createCancelDocument() ---> Dispatch | companyId={} type={} " +
+                            "headerIds={} headerCodes={}",
+                    context.getCompanyId(), type,
+                    entry.getValue().stream().map(InvHeaderDTO::getId).toList(),
+                    entry.getValue().stream().map(InvHeaderDTO::getCode).toList());
             DocumentHandler handler = getDocumentHandlerFactory().get(type);
             handler.create(context, entry.getValue(), action);
         }
+        log.info("---> InvHeaderService.createCancelDocument() ---> Success | companyId={} sourceHeaderIds={}",
+                context.getCompanyId(), ids);
     }
 
     private void checkCancelDocument(RequestContext context, InvHeader header) {
