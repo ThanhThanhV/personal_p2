@@ -18,7 +18,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -171,7 +170,7 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
             BigDecimal unitCost = transaction.getUnitCost();
             BigDecimal quantity = transaction.getQuantity();
             totalAmount = (unitCost != null && quantity != null)
-                    ? unitCost.multiply(quantity).setScale(2, RoundingMode.HALF_UP)
+                    ? unitCost.multiply(quantity)
                     : BigDecimal.ZERO;
         }
         data.put("totalAmount", totalAmount);

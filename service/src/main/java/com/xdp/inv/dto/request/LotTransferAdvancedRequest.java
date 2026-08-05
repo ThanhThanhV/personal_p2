@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -33,7 +34,7 @@ public class LotTransferAdvancedRequest {
      * Giá đơn vị mới cho lot đích
      */
     @Schema(description = "New unit giá vốn")
-    private Double newUnitCost;
+    private BigDecimal newUnitCost;
     
     /**
      * Quy tắc validation
@@ -57,6 +58,6 @@ public class LotTransferAdvancedRequest {
      * Giá đơn vị mới cho lot nguồn (nếu updateSourcePrice = true)
      */
     @Schema(description = "New source đơn giá")
-    private Double newSourcePrice;
+    private BigDecimal newSourcePrice;
 }
 

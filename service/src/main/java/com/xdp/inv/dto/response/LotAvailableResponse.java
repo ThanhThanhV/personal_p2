@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.Map;
 
@@ -16,9 +17,9 @@ import java.util.Map;
 public class LotAvailableResponse {
 
     @Builder.Default
-    Map<String, Double> lotAvailableByMap = Collections.emptyMap();
+    Map<String, BigDecimal> lotAvailableByMap = Collections.emptyMap();
 
     @Builder.Default
-    Map<String, Double> lotAvailableKeyByMap = Collections.emptyMap();
+    Map<String, BigDecimal> lotAvailableKeyByMap = Collections.emptyMap();
 
 }
