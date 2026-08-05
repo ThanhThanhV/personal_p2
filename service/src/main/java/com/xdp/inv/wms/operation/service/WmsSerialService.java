@@ -79,6 +79,10 @@ public class WmsSerialService {
 
             Item item = getItem(context.getCompanyId(), transaction);
 
+            if (Boolean.TRUE.equals(item.getSupplierSerialRequired())) {
+                continue;
+            }
+
             int quantity = getSerialQuantity(transaction.getQuantity());
 
             // create serial each item
@@ -118,6 +122,10 @@ public class WmsSerialService {
         for (InvTransaction transaction : transactions) {
 
             Item item = getItem(context.getCompanyId(), transaction);
+
+            if (Boolean.TRUE.equals(item.getSupplierSerialRequired())) {
+                continue;
+            }
 
             List<WmsSerial> serialsDraft = serialRepository.findByCompanyIdAndSourceTransactionIdAndState(
                     context.getCompanyId(),
@@ -177,12 +185,17 @@ public class WmsSerialService {
     public void createIssueSerialDraft(RequestContext context, Long headerId) {
         log.info("process create serial issue draft");
 
-        List<InvTransaction> transactions =
-                getTransactions(context.getCompanyId(), headerId);
+        List<InvTransaction> transactions = getTransactions(context.getCompanyId(), headerId);
 
         List<WmsInvTransactionSerial> issueTransactionSerials = new ArrayList<>();
 
         for (InvTransaction transaction : transactions) {
+
+            Item item = getItem(context.getCompanyId(), transaction);
+
+            if (Boolean.TRUE.equals(item.getSupplierSerialRequired())) {
+                continue;
+            }
 
             List<WmsSerialInventory> selectedInventories = getAvailableInventories(context, transaction);
 
@@ -205,6 +218,12 @@ public class WmsSerialService {
         List<WmsSerialInventory> inventoriesToDel = new ArrayList<>();
 
         for (InvTransaction transaction : transactions) {
+
+            Item item = getItem(context.getCompanyId(), transaction);
+
+            if (Boolean.TRUE.equals(item.getSupplierSerialRequired())) {
+                continue;
+            }
 
             List<WmsSerialInventory> selectedInventories = getAvailableInventories(context, transaction);
 
