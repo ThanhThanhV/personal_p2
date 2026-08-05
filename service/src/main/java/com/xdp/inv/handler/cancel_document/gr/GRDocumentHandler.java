@@ -131,12 +131,14 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
         ItemWarehouseDTO itemWarehouseDTO = resp.getItemWarehouseMap().get(key);
         if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
-            // logMissingItemWarehouse(context, invTransactionDTO, resp, key, "validate-gr");
+            logMissingItemWarehouse(context, invTransactionDTO, resp, key, "validate-gr");
             throw new BusinessException(
                     ValidationCode.inv_transaction_validate_not_found_check_row_warehouse,
                     invTransactionDTO.getWarehouseCode()
             );
         }
+
+        logItemWarehouseLookup(context, invTransactionDTO, itemWarehouseDTO, key, "validate-gr");
 
         if (MapUtils.safe(itemWarehouseDTO.getAvailable()).compareTo(restoreQty) < 0) {
             throw new BusinessException(
