@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Data
@@ -29,7 +30,7 @@ public class LotAdjustRequest {
     Instant adjustDate;
 
     @Schema(description = "Số lượng Điều chỉnh")
-    private Double quantityAdjustment;
+    private BigDecimal quantityAdjustment;
     @Schema(description = "Đơn vị tính giao dịch")
     private String unit;
     @Schema(description = "Note")

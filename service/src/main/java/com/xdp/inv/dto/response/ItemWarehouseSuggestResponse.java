@@ -3,6 +3,7 @@ package com.xdp.inv.dto.response;
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonRawValue;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public interface ItemWarehouseSuggestResponse {
@@ -26,13 +27,13 @@ public interface ItemWarehouseSuggestResponse {
 
     List<String> getExchanges();
 
-    Double getMinOnHand();
+    BigDecimal getMinOnHand();
 
-    Double getMaxOnHand();
+    BigDecimal getMaxOnHand();
 
-    Double getSite();
+    BigDecimal getSite();
 
-    Double getAvailable();
+    BigDecimal getAvailable();
 
     @JsonRawValue
     String getWarehouses();

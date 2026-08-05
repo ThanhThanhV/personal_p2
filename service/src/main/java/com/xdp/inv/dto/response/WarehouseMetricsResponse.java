@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Data
@@ -48,9 +49,9 @@ public class WarehouseMetricsResponse {
     private String scope;
 
     @Schema(description = "Số lượng giao dịch")
-    private Double quantity;
+    private BigDecimal quantity;
     @Schema(description = "Giá vốn")
-    private Double cost;
+    private BigDecimal cost;
 
     // Additional metrics
     @Schema(description = "Transaction count")

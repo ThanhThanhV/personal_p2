@@ -849,6 +849,10 @@ public class InvHeaderService {
 
     public InvHeader startRequest(RequestContext context, Long id) {
         InvHeader snapshot = findByIdInternal(context, id);
+        log.info("---> InvHeaderService.startRequest() ---> Start | companyId={} headerId={} headerCode={} " +
+                        "transaction={} refType={} status={}",
+                context.getCompanyId(), snapshot.getId(), snapshot.getCode(), snapshot.getTransaction(),
+                snapshot.getRefType(), snapshot.getStatus());
         boolean wmsRequestGoodsIssue = isWmsRequestGI(snapshot);
         boolean transfer = isTransfer(snapshot);
         boolean localWmsGoodsIssue = Objects.equals(
@@ -1155,7 +1159,9 @@ public class InvHeaderService {
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
         InvHeader savedHeader = repo.save(invHeader);
-
+        log.info("---> InvHeaderService.startRequest() ---> Saved pending | companyId={} headerId={} " +
+                        "headerCode={} status={}",
+                context.getCompanyId(), savedHeader.getId(), savedHeader.getCode(), savedHeader.getStatus());
         return savedHeader;
     }
 
@@ -1639,6 +1645,10 @@ public class InvHeaderService {
 
     private void finishRequestInTransaction(RequestContext context, Integer status, Long id) {
         InvHeaderDTO headerDTO = getByIdInternal(context, id);
+        log.info("---> InvHeaderService.finishRequest() ---> Callback | companyId={} headerId={} headerCode={} " +
+                        "transaction={} refType={} currentStatus={} requestedStatus={}",
+                context.getCompanyId(), id, headerDTO.getCode(), headerDTO.getTransaction(),
+                headerDTO.getRefType(), headerDTO.getStatus(), status);
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
             InvHeader transfer = findByIdInternal(context, id);

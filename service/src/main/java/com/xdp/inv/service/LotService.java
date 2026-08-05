@@ -445,7 +445,7 @@ public class LotService {
 
         // Input Value (Gia tri % hoac Gia tri So luong)
         BigDecimal inputValue = transferItem.getQuantity() != null
-                ? BigDecimal.valueOf(transferItem.getQuantity())
+                ? transferItem.getQuantity()
                 : null;
 
         // Khong co inputValue => lay available

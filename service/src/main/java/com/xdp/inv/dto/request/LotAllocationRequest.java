@@ -2,6 +2,7 @@ package com.xdp.inv.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import java.math.BigDecimal;
 import java.util.List;
 
 @Data
@@ -15,7 +16,7 @@ public class LotAllocationRequest {
     @Schema(description = "Đơn vị tính giao dịch")
     private String unit;
     @Schema(description = "Required số lượng")
-    private Double requiredQuantity;
+    private BigDecimal requiredQuantity;
     private String allocationMethod; // FIFO, LIFO, FEFO, AVERAGE
     private String transType; // GI, GI-SO, GI-PROD, etc.
     @Schema(description = "ID inv đầu phiếu")
