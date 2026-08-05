@@ -9,6 +9,7 @@ import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.ConfigService;
+
 import com.xdp.inv.utils.helper.ConfigUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,6 +70,12 @@ public class ItemHistoryReportService {
             Map<Long, String> siteNameMap = loadSiteMap(companyId);
             Map<Long, String> warehouseNameMap = loadWarehouseMap(companyId);
             Map<Long, String> lotCodeMap = loadLotCodeMap(companyId);
+            // Load baseUnit chỉ theo các itemId thực có trong transactions
+            Set<Long> itemIds = uniqueTransactions.stream()
+                    .map(TransactionRequest::getItemId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            Map<Long, String> itemBaseUnitMap = loadItemBaseUnitMap(companyId, itemIds);
 
             // 4. Nhóm dữ liệu với key đầy đủ (bao gồm documentNumber và canceled)
             Map<GroupKey, Accumulator> groupMap = new HashMap<>();
@@ -80,6 +87,7 @@ public class ItemHistoryReportService {
                 String lotCode = lotCodeMap.get(trans.getLotId());
 
                 GroupKey key = new GroupKey(
+                        trans.getItemId(),
                         itemName,
                         siteName,
                         warehouseName,
@@ -90,7 +98,8 @@ public class ItemHistoryReportService {
                         trans.getTransDate(),
                         trans.getCanceled(),
                         trans.getRefCode(),
-                        trans.getRefType()
+                        trans.getRefType(),
+                        trans.getUnit()  // đơn vị quy đổi từ inv_transaction.unit
                 );
 
                 Accumulator acc = groupMap.computeIfAbsent(key, k -> new Accumulator());
@@ -123,6 +132,8 @@ public class ItemHistoryReportService {
                 dto.setCanceled(key.canceled);
                 dto.setRefCode(key.refCode);
                 dto.setRefType(key.refType);
+                dto.setBaseUnit(itemBaseUnitMap.get(key.itemId));
+                dto.setExchangeUnit(key.unit);
 
                 result.add(dto);
             }
@@ -135,6 +146,24 @@ public class ItemHistoryReportService {
         } catch (Exception e) {
             log.error("Error generating inventory report for companyId: {}", companyId, e);
             throw new RuntimeException("Failed to generate inventory report: " + e.getMessage(), e);
+        }
+    }
+
+    private Map<Long, String> loadItemBaseUnitMap(Long companyId, Set<Long> itemIds) {
+        try {
+            if (itemIds == null || itemIds.isEmpty()) return Collections.emptyMap();
+            List<Item> items = itemRepo.findAllByIdInAndCompanyId(itemIds, companyId);
+            if (items == null) return Collections.emptyMap();
+            Map<Long, String> map = new HashMap<>();
+            for (Item item : items) {
+                if (item != null && item.getId() != null) {
+                    map.put(item.getId(), item.getUnit());
+                }
+            }
+            return map;
+        } catch (Exception e) {
+            log.error("Failed to load item base unit map for companyId: {}", companyId, e);
+            return Collections.emptyMap();
         }
     }
 
@@ -272,6 +301,7 @@ public class ItemHistoryReportService {
 
     // GroupKey với LocalDateTime để giữ nguyên giờ, đã bổ sung documentNumber và canceled vào equals/hashCode
     private static class GroupKey {
+        private final Long itemId;
         private final String itemName;
         private final String siteName;
         private final String warehouseName;
@@ -283,12 +313,14 @@ public class ItemHistoryReportService {
         private final Boolean canceled;
         private final String refCode;
         private final String refType;
+        private final String unit;
 
-        GroupKey(String itemName, String siteName, String warehouseName,
+        GroupKey(Long itemId, String itemName, String siteName, String warehouseName,
                  String transactionType, String lotCode, String transactionCode,
                  String documentNumber, LocalDateTime transDateTime, Boolean canceled,
-                 String refCode, String refType
+                 String refCode, String refType, String unit
         ) {
+            this.itemId = itemId;
             this.itemName = itemName;
             this.siteName = siteName;
             this.warehouseName = warehouseName;
@@ -300,6 +332,7 @@ public class ItemHistoryReportService {
             this.canceled = canceled;
             this.refCode = refCode;
             this.refType = refType;
+            this.unit = unit;
         }
 
         @Override
@@ -307,7 +340,8 @@ public class ItemHistoryReportService {
             if (this == o) return true;
             if (o == null || getClass() != o.getClass()) return false;
             GroupKey groupKey = (GroupKey) o;
-            return Objects.equals(itemName, groupKey.itemName) &&
+            return Objects.equals(itemId, groupKey.itemId) &&
+                    Objects.equals(itemName, groupKey.itemName) &&
                     Objects.equals(siteName, groupKey.siteName) &&
                     Objects.equals(warehouseName, groupKey.warehouseName) &&
                     Objects.equals(transactionType, groupKey.transactionType) &&
@@ -317,13 +351,14 @@ public class ItemHistoryReportService {
                     Objects.equals(transDateTime, groupKey.transDateTime) &&
                     Objects.equals(canceled, groupKey.canceled) &&
                     Objects.equals(refCode, groupKey.refCode) &&
-                    Objects.equals(refType, groupKey.refType);
+                    Objects.equals(refType, groupKey.refType) &&
+                    Objects.equals(unit, groupKey.unit);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(itemName, siteName, warehouseName, transactionType,
-                    lotCode, transactionCode, documentNumber, transDateTime, canceled, refCode, refType);
+            return Objects.hash(itemId, itemName, siteName, warehouseName, transactionType,
+                    lotCode, transactionCode, documentNumber, transDateTime, canceled, refCode, refType, unit);
         }
     }
 

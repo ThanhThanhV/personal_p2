@@ -84,10 +84,6 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String action;
 
-    String credit;
-
-    String debit;
-
     public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, BigDecimal quantity, BigDecimal unitCost) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -126,8 +122,6 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(entity.getUnit())
                 .quantity(entity.getQuantity())
                 .unitCost(entity.getUnitCost())
-                .credit(entity.getCredit())
-                .debit(entity.getDebit())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -150,13 +144,9 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .warehouseId(dto.getWarehouseId())
                 .locationId(dto.getLocationId())
                 .locationType(dto.getLocationType())
-                .refCode(dto.getRefCode())
-                .refType(dto.getRefType())
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
-                .credit(dto.getCredit())
-                .debit(dto.getDebit())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -182,8 +172,6 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
-                .credit(dto.getCredit())
-                .debit(dto.getDebit())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())

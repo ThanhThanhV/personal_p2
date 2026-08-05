@@ -65,6 +65,9 @@ public class TransactionRequest {
     @Schema(description = "Tài khoản kế toán ghi Nợ")
     String debit;
 
+    @Schema(description = "Đơn vị quy đổi (từ inv_transaction.unit)")
+    String unit;
+
     public static TransactionRequest convertDTO(InvHeaderResponse response) {
         return TransactionRequest.builder()
                 .itemId(response.getItemId())
@@ -83,6 +86,7 @@ public class TransactionRequest {
                 .refType(response.getRefType())
                 .credit(response.getCredit())
                 .debit(response.getDebit())
+                .unit(response.getUnit())
                 .build();
     }
 

@@ -56,7 +56,7 @@ public abstract class BaseCacheService<ID, DTO extends CacheId<ID>> implements C
         return putCache(requestContext, Arrays.asList(items));
     }
 
-    public List<DTO> getByIds(RequestContext requestContext, Set<ID> founds ) {
+    public List<DTO> getByIds(RequestContext requestContext, Set<ID> founds) {
         if (founds == null || founds.isEmpty()) {
             return new ArrayList<>();
         }
@@ -69,7 +69,7 @@ public abstract class BaseCacheService<ID, DTO extends CacheId<ID>> implements C
         }
         if (!ids.isEmpty()) {
             List<DTO> items = fetchByIds(requestContext, ids);
-            if(items!=null ) {
+            if (items != null) {
                 putCache(requestContext, items);
                 results.addAll(items);
             }
@@ -136,7 +136,7 @@ public abstract class BaseCacheService<ID, DTO extends CacheId<ID>> implements C
     @Override
     public void clearCompanyCache(RequestContext requestContext) {
         try {
-            String pattern = getPrefix() + ":" + requestContext.getCompanyId()+":*";
+            String pattern = getPrefix() + ":" + requestContext.getCompanyId() + ":*";
             log.info("Clearing all cache for prefix: {} company: {}", getPrefix(), requestContext.getCompanyId());
             // Delete all keys matching the pattern
             redissonClient.getKeys().deleteByPattern(pattern);

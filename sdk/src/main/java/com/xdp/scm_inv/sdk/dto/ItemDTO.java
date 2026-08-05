@@ -144,8 +144,17 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(name = "vendorId", description = "ID nha cung cap")
     Long vendorId;
 
+    @Schema(name = "vendorItemCode", description = "Mã hàng NCC quản lý")
+    String vendorItemCode;
+
     @Schema(name = "orgId", description = "ID to chuc")
     Long orgId;
+
+    @Schema(description = "Hình thức hàng hoá (code Category type=form)")
+    String tagType;
+
+    @Schema(description = "Tags nội bộ/khách hàng (list code Category type=form)")
+    List<String> tags;
 
     @Schema(description = "Converted quantities")
     Map<String, Double> convertedQuantities;
@@ -174,7 +183,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    String pricingMethod, BigDecimal standardCost,
                    Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
                    Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
-                   Long vendorId, Long orgId,
+                   Long vendorId, String vendorItemCode, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -201,6 +210,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.cogsAccount = cogsAccount;
         this.revenueAccount = revenueAccount;
         this.vendorId = vendorId;
+        this.vendorItemCode = vendorItemCode;
         this.orgId = orgId;
 
         // Info Audit
@@ -215,7 +225,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount,
                    String cogsAccount, Double grossWeight, String weightUnit, String size, Double netWeight,
                    String oldMaterialNumber,
-                   Long vendorId, Long orgId,
+                   Long vendorId, String vendorItemCode, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -248,10 +258,31 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.netWeight = netWeight;
         this.oldMaterialNumber = oldMaterialNumber;
         this.vendorId = vendorId;
+        this.vendorItemCode = vendorItemCode;
         this.orgId = orgId;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    // 40-arg constructor: 38 gốc + tagType + tags (dùng cho JPQL projection getItemDTOByIds)
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, BigDecimal standardCost, Integer leadTime, Long safetyStock, Boolean stock,
+                   Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount,
+                   String cogsAccount, Double grossWeight, String weightUnit, String size, Double netWeight,
+                   String oldMaterialNumber,
+                   Long vendorId, String vendorItemCode, Long orgId,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                   String updateBy, Long version, Integer status,
+                   String tagType, List<String> tags) {
+        this(id, code, sku, name, description, unit, goodsTypeId, goodsOriginId, goodsGroupId, goodsGroupCode,
+                goodsPropertyId, itemType, pricingMethod, standardCost, leadTime, safetyStock, stock, shelfLife,
+                minOnHand, maxOnHand, accountId, revenueAccount, cogsAccount, grossWeight, weightUnit, size, netWeight,
+                oldMaterialNumber, vendorId, vendorItemCode, orgId,
+                companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+        this.tagType = tagType;
+        this.tags = tags;
     }
 
     public ItemDTO(Long id, String code, String name, String goodsGroupCode) {

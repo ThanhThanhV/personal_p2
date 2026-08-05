@@ -410,7 +410,7 @@ public class ExportReferenceLoader {
         try (Stream<WarehouseResponse> stream = warehouseLocationService.findWarehouseByCodes(
                 context, idCollector.getLocationCodes())) {
             return stream.collect(Collectors.toMap(
-                    WarehouseResponse::getCode,
+                    res -> ObjectUtils.isNotEmpty(res.getLocationCode()) ? res.getLocationCode() : res.getCode(),
                     Function.identity(),
                     (a, b) -> a
             ));

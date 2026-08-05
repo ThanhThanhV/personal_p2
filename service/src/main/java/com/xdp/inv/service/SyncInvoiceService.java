@@ -941,14 +941,6 @@ public class SyncInvoiceService {
             invHeaderCustomRepo.processSaveAll(conn, context, req.getHeaders());
 
             // Process Sync GL
-            if (header != null) {
-                if (ObjectUtils.isNotEmpty(req.getInvTransactions())) {
-                    header.setTransactions(req.getInvTransactions());
-                }
-                if (ObjectUtils.isNotEmpty(req.getLotTransactions())) {
-                    header.setLotTransactions(req.getLotTransactions());
-                }
-            }
             syncGL(context, header, req.getInvAccountings());
 
             conn.commit();

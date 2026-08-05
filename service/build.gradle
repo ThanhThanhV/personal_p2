@@ -39,6 +39,8 @@ dependencies {
 
     implementation "org.hibernate.orm:hibernate-envers"
 
+    testImplementation "org.springframework.boot:spring-boot-starter-test"
+
     // OpenAPI
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 
@@ -63,6 +65,10 @@ tasks.withType(JavaCompile) {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
 }
 
 configurations {

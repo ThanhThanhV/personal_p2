@@ -58,7 +58,6 @@ public class WarehouseSearch extends BasicSearch {
         return result;
     }
 
-    @Deprecated
     public Set<Long> resolveSiteIds() {
         Set<Long> result = new HashSet<>();
 

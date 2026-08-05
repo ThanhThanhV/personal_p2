@@ -13,6 +13,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MapperUtils;
+import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.client.WarehouseLocationClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
@@ -53,7 +54,7 @@ public class WarehouseLocationService {
 
     final WarehouseService warehouseService;
 
-    final com.xdp.scm_inv.sdk.client.SiteClient siteClient;
+    final SiteClient siteClient;
 
     final WarehouseClient warehouseClient;
 
@@ -121,11 +122,11 @@ public class WarehouseLocationService {
         // WarehouseLocation persists warehouseId, so warehouseId is authoritative when both are supplied.
         Warehouse warehouse = dto.getWarehouseId() != null
                 ? warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), dto.getWarehouseId())
-                        .orElseThrow(() -> new EntityNotFoundException(
-                                Warehouse.class.getSimpleName(), dto.getWarehouseId()))
+                .orElseThrow(() -> new EntityNotFoundException(
+                        Warehouse.class.getSimpleName(), dto.getWarehouseId()))
                 : warehouseRepo.findByCompanyIdAndCode(context.getCompanyId(), dto.getWarehouseCode())
-                        .orElseThrow(() -> new EntityNotFoundException(
-                                Warehouse.class.getSimpleName(), dto.getWarehouseCode()));
+                .orElseThrow(() -> new EntityNotFoundException(
+                        Warehouse.class.getSimpleName(), dto.getWarehouseCode()));
         dto.setWarehouseCode(warehouse.getCode());
         dto.setWarehouseId(warehouse.getId());
         resolveParentReference(context, dto);

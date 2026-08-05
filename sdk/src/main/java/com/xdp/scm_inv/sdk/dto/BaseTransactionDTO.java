@@ -101,21 +101,6 @@ public class BaseTransactionDTO extends XDPBaseDTO {
     @Schema(description = "ID đối tượng tham chiếu")
     Long refId;
 
-    @Schema(description = "Loại đối tượng tham chiếu (SOURCE/TARGET...)")
-    String refType;
-
-    @Schema(description = "Tài khoản Nợ")
-    String debit;
-
-    @Schema(description = "Tài khoản Có")
-    String credit;
-
-    @Schema(description = "ID hệ thống tài khoản (COA)")
-    Long coaId;
-
-    @Schema(description = "ID sổ cái kế toán (SOB)")
-    Long sobId;
-
     @Builder.Default
     @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount = BigDecimal.ZERO;

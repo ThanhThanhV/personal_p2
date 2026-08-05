@@ -11,6 +11,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.util.Objects;
 import java.util.Optional;
 
 @Entity
@@ -54,6 +55,11 @@ public class Warehouse extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     String description;
 
+    @PostPersist
+    void markPersisted() {
+        markNotNew();
+    }
+
     public static Warehouse of(RequestContext context, WarehouseDTO dto, Long siteId) {
         return Warehouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -72,7 +78,67 @@ public class Warehouse extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
+                .isNew(true)
                 .build();
+    }
+
+    public static Warehouse syncFromMD(RequestContext context, WarehouseDTO dto, Long siteId) {
+        return Warehouse.builder()
+                .id(Optional.ofNullable(dto.getId()).orElseGet(() -> SnowflakeId.getInstance().nextId()))
+                .code(dto.getCode())
+                .name(dto.getName())
+                .siteId(siteId)
+                .description(dto.getDescription())
+                .type(dto.getType())
+                .policy(dto.getPolicy())
+                .capacityCode(dto.getCapacityCode())
+                .capacity(dto.getCapacity())
+                .maxLocationType(dto.getMaxLocationType())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Optional.ofNullable(dto.getStatus()).orElse(Constants.ENTITY_ACTIVE))
+                .isNew(true)
+                .build();
+    }
+
+    public boolean updateSyncMD(RequestContext context, WarehouseDTO dto, Long resolvedSiteId) {
+        String nextName = Optional.ofNullable(dto.getName()).orElse(name);
+        Long nextSiteId = Optional.ofNullable(resolvedSiteId).orElse(siteId);
+        String nextDescription = Optional.ofNullable(dto.getDescription()).orElse(description);
+        String nextType = Optional.ofNullable(dto.getType()).orElse(type);
+        String nextPolicy = Optional.ofNullable(dto.getPolicy()).orElse(policy);
+        String nextCapacityCode = Optional.ofNullable(dto.getCapacityCode()).orElse(capacityCode);
+        String nextCapacity = Optional.ofNullable(dto.getCapacity()).orElse(capacity);
+        String nextMaxLocationType = Optional.ofNullable(dto.getMaxLocationType()).orElse(maxLocationType);
+        Integer nextStatus = Optional.ofNullable(dto.getStatus()).orElse(getStatus());
+
+        if (Objects.equals(name, nextName)
+                && Objects.equals(siteId, nextSiteId)
+                && Objects.equals(description, nextDescription)
+                && Objects.equals(type, nextType)
+                && Objects.equals(policy, nextPolicy)
+                && Objects.equals(capacityCode, nextCapacityCode)
+                && Objects.equals(capacity, nextCapacity)
+                && Objects.equals(maxLocationType, nextMaxLocationType)
+                && Objects.equals(getStatus(), nextStatus)) {
+            return false;
+        }
+
+        this.setName(nextName);
+        this.setSiteId(nextSiteId);
+        this.setDescription(nextDescription);
+        this.setType(nextType);
+        this.setPolicy(nextPolicy);
+        this.setCapacityCode(nextCapacityCode);
+        this.setCapacity(nextCapacity);
+        this.setMaxLocationType(nextMaxLocationType);
+        this.setStatus(nextStatus);
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+        return true;
     }
 
     public void update(RequestContext context, WarehouseDTO dto, Long siteId) {
