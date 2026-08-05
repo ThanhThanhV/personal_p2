@@ -15,7 +15,7 @@ import java.util.Map;
 @AllArgsConstructor
 public class WarehouseSummaryResponse {
     @Schema(description = "Tổng số lượng")
-    private Double totalQuantity;
+    private BigDecimal totalQuantity;
     @Schema(description = "Tổng giá trị / Tổng số tiền")
     private BigDecimal totalAmount;
     @Schema(description = "Tổng transactions")
