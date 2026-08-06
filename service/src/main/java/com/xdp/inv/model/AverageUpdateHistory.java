@@ -3,6 +3,7 @@ package com.xdp.inv.model;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Column;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -22,12 +23,16 @@ public class AverageUpdateHistory  extends PersistableEntity<Long> {
     @Id
     Long id;
     // gia xuat cu
+    @Column(precision = 38, scale = 6)
     BigDecimal oldUnitCost;
     // gia trung binh moi
+    @Column(precision = 38, scale = 6)
     BigDecimal newUnitCost;
     // amount cu
+    @Column(precision = 38, scale = 6)
     BigDecimal oldTotalAmount;
     // amount moi
+    @Column(precision = 38, scale = 6)
     BigDecimal newTotalAmount;
     // header/transaction
     String type;

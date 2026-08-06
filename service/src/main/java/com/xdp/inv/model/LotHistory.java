@@ -125,9 +125,11 @@ public class LotHistory extends PersistableEntity<Long> {
     String description;
 
     // So luong
+    @Column(precision = 38, scale = 6)
     BigDecimal quantity;
 
     // Kha dung
+    @Column(precision = 38, scale = 6)
     BigDecimal available;
 
     String transactionRef;
@@ -136,9 +138,11 @@ public class LotHistory extends PersistableEntity<Long> {
     String unit;
 
     // Giá
+    @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
     // Total amount = unitCost * quantity
+    @Column(precision = 38, scale = 6)
     BigDecimal totalAmount;
 
     // Quản lý lô gốc

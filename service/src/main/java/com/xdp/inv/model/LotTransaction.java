@@ -68,11 +68,14 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String unit;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal quantity;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
     // Don gia tai thoi diem
+    @Column(precision = 38, scale = 6)
     BigDecimal unitCostAtTime;
 
     String transCode;

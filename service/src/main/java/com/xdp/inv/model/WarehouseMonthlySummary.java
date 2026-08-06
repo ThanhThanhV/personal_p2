@@ -91,43 +91,43 @@ public class WarehouseMonthlySummary extends PersistableEntity<Long> {
     // Quantity
     // =========================
     @Builder.Default
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal openingQty = BigDecimal.ZERO;
 
     @Builder.Default
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal importQty = BigDecimal.ZERO;
 
     @Builder.Default
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal exportQty = BigDecimal.ZERO;
 
     @Builder.Default
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal closingQty = BigDecimal.ZERO;
 
     // =========================
     // Amount
     // =========================
     @Builder.Default
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal openingAmount = BigDecimal.ZERO;
 
     @Builder.Default
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal importAmount = BigDecimal.ZERO;
 
     @Builder.Default
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal exportAmount = BigDecimal.ZERO;
 
     @Builder.Default
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal closingAmount = BigDecimal.ZERO;
 
     // Gia binh quan cuoi ky
     @Builder.Default
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal averageCost = BigDecimal.ZERO;
 
     // Danh dau da chot ky hay chua

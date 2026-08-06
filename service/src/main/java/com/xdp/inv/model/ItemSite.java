@@ -47,16 +47,21 @@ public class ItemSite extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long itemId;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal lastCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal averageCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal standardCost;
 
     String unit;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal available;
 
     String type; // Type từ lot (available, po, so, etc.)
