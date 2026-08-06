@@ -1919,10 +1919,15 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :companyId
+            -- FIX: dùng lt.lot_id (lot_transaction) thay vì it.lot_id (inv_transaction).
+            -- Với FIFO/AVG, inv_transaction.lot_id luôn NULL vì 1 phiếu xuất có thể trải qua nhiều lô
+            -- → LATERAL WHERE lot_id = NULL không trả về gì → unit_cost = NULL → hiển thị 0.
+            -- lot_transaction.lot_id luôn có giá trị đúng cho từng lô được xuất,
+            -- và LATERAL chạy theo từng row của lt nên mỗi lô lấy đúng unit_cost của lô đó.
             LEFT JOIN LATERAL (
             SELECT lh1.unit_cost
             FROM scm_inv_service.lot_history lh1
-            WHERE lh1.lot_id = it.lot_id
+            WHERE lh1.lot_id = lt.lot_id
             AND lh1.item_id = it.item_id
             AND lh1.trans_date <= ih.trans_date
             AND lh1.company_id = :companyId
@@ -3251,10 +3256,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :#{#filter.companyId}
+            -- FIX: dùng lt.lot_id (lot_transaction) thay vì it.lot_id (inv_transaction).
+            -- Với FIFO/AVG, inv_transaction.lot_id luôn NULL vì 1 phiếu xuất có thể trải qua nhiều lô
+            -- → LATERAL WHERE lot_id = NULL không trả về gì → unit_cost = NULL → hiển thị 0.
+            -- lot_transaction.lot_id luôn có giá trị đúng cho từng lô được xuất.
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_id = it.lot_id
+                WHERE lh1.lot_id = lt.lot_id
                   AND lh1.item_id = it.item_id
                   AND lh1.company_id = :#{#filter.companyId}
                 ORDER BY lh1.trans_date DESC
