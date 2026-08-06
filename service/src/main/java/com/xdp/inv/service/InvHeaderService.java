@@ -2509,6 +2509,7 @@ public class InvHeaderService {
 
         switch (transactionType) {
             case "GI":
+                wmsSerialService.updateIssueSerialDraft(context, invHeader.getId());
                 break;
             case "GR":
                 wmsSerialService.updateReceiptSerialDraft(context, invHeader.getId());
