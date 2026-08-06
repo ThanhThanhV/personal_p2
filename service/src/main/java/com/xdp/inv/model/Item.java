@@ -152,7 +152,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     List<String> tags;
 
     @Column(
-            name = "supplier_serial_required",
+            name = "serial_required",
             nullable = false
     )
     @Builder.Default

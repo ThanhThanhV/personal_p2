@@ -452,6 +452,7 @@ public class WmsSerialService {
         WmsInvTransactionSerial transactionSerial = new WmsInvTransactionSerial();
         transactionSerial.setId(SnowflakeId.getInstance().nextId());
         transactionSerial.setTransactionId(transaction.getId());
+        transactionSerial.setHeaderId(transaction.getInvHeaderId());
         transactionSerial.setSerialId(serial.getId());
         transactionSerial.setQuantity(BigDecimal.ONE);
         transactionSerial.setSiteId(transaction.getSiteId());
@@ -490,9 +491,7 @@ public class WmsSerialService {
     }
 
     private String createSerialCodeDraft(Item item) {
-        return Boolean.FALSE.equals(item.getSerialRequired())
-                ? String.join("", serialPrefix, sequenceDraft)
-                : "";
+        return String.join("", serialPrefix, sequenceDraft);
     }
 
     private int getSerialQuantity(BigDecimal quantity) {
@@ -517,7 +516,7 @@ public class WmsSerialService {
                 .findByCompanyIdAndInvHeaderId(cid, headerId).toList();
 
         if (transactions.isEmpty()) {
-            throw new BusinessException("Transaction not found for header id " + headerId);
+            log.warn("Transaction not found for header id " + headerId);
         }
 
         return transactions;
