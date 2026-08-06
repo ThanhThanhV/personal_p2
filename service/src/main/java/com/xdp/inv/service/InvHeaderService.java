@@ -13,6 +13,7 @@ import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
 import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
@@ -293,6 +294,8 @@ public class InvHeaderService {
                                            InvHeaderDTO headerDTO,
                                            TransactionRequest<InvTransactionDTO> txRequest,
                                            String transType) {
+        // Lưu status trước để restore sau — init() sẽ reset về STATUS_NEW
+        Integer callerStatus = headerDTO.getStatus();
         headerDTO.init(context);
 
         // Build entity với code đã được set sẵn (POS-{billId})
@@ -300,6 +303,10 @@ public class InvHeaderService {
         // Giữ nguyên code từ DTO (không generate lại)
         header.setCode(headerDTO.getCode());
         header.setDocumentNo(headerDTO.getDocumentNo());
+        // Restore status mà caller đã set trước init() (InvHeader.of và init() đều hardcode STATUS_NEW)
+        if (callerStatus != null) {
+            header.setStatus(callerStatus);
+        }
 
         // Kiểm tra kỳ kế toán mở
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, header.getTransDate());
@@ -2039,6 +2046,7 @@ public class InvHeaderService {
         String method = "InvHeaderService.processCalculationOnlyForPos() ---> Type: " + transaction;
         LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
         boolean hasError = false;
+        AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
         try {
             supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
 
@@ -2058,6 +2066,7 @@ public class InvHeaderService {
             log.error("---> InvHeaderService.processCalculationOnlyForPos() ---> Error: {}", e.getMessage(), e);
             throw e;
         } finally {
+            AbstractCalculationHandler.SKIP_GL_SYNC.remove();
             Instant end = Instant.now();
             logSyncData.setEndDate(end);
             logSyncData.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);

@@ -35,7 +35,7 @@ public class SharedItemPackagingAPI extends XDPAbstractApiClient {
                 .path("/item-packaging/get-by-ids")
                 .toUriString();
 
-        return exchange(
+        return exchangeList(
                 url,
                 HttpMethod.POST,
                 ids,
@@ -55,7 +55,7 @@ public class SharedItemPackagingAPI extends XDPAbstractApiClient {
                 .path("/item-packaging/find-active-by-barcodes")
                 .toUriString();
 
-        return exchange(
+        return exchangeList(
                 url,
                 HttpMethod.POST,
                 barcodes,

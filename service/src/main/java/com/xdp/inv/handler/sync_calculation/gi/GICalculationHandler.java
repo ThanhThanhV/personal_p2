@@ -139,6 +139,10 @@ public class GICalculationHandler
 
         validate = result.getValidate();
 
+        log.info("[GI][BOM-DEBUG] validate.status={} → about to call saveBatchAll | lots={} lotHistories={}",
+                validate.get("status"), result.getLots() != null ? result.getLots().size() : 0,
+                result.getLotHistories() != null ? result.getLotHistories().size() : 0);
+
         if ("error".equals(validate.get("status"))) return validate;
 
         // Save
@@ -831,6 +835,10 @@ public class GICalculationHandler
         if (ObjectUtils.isNotEmpty(doAllocationMap)) {
             itemWarehouseAllocations.addAll(doAllocationMap.values());
         }
+
+        log.info("[GI][BOM-DEBUG] processCalculation DONE | lots={} lotHistories={} itemSites={} itemWarehouses={} itemWarehouseHistories={}",
+                updateLotMasterDTOByMap.size(), processLotHistories.size(),
+                processItemSites.size(), itemWarehouseDTOByMap.size(), processItemWarehouseHistories.size());
 
         result.setValidate(validate);
         result.setItemWarehouses(new ArrayList<>(itemWarehouseDTOByMap.values()));

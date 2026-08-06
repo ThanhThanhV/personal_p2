@@ -128,12 +128,31 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         // List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
 
+        // TX STRATEGY:
+        // - getDataSource() trả về Spring RoutingDataSource (cùng instance với JpaTransactionManager).
+        // - DataSourceUtils.getConnection() sẽ TÁI SỬ DỤNG connection đang bị bind bởi Spring TX hiện tại
+        //   (nếu có), thay vì tạo connection mới.
+        // - isConnectionTransactional() = true  → đang nằm trong Spring TX bên ngoài (caller có @Transactional)
+        //                                         → localTransaction = false → KHÔNG setAutoCommit / commit thủ công,
+        //                                           để Spring TX quản lý commit/rollback cho toàn bộ unit of work.
+        // - isConnectionTransactional() = false → KHÔNG có Spring TX bên ngoài (gọi trực tiếp, không qua proxy)
+        //                                         → localTransaction = true  → tự quản lý commit/rollback thủ công.
+        //
+        // LÝ DO PHẢI LÀM VẬY:
+        // Trước đây code hardcode setAutoCommit(false) + connection.commit() → persistAll() luôn commit
+        // ngay lập tức, độc lập với TX bên ngoài. Hậu quả: nếu caller rollback (exception sau persistAll),
+        // inv_transaction / lot_transaction đã commit rồi không thể hoàn tác → dữ liệu không nhất quán.
         DataSource dataSource = null;
         Connection connection = null;
+        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
 
             if (ObjectUtils.isNotEmpty(deleteIds)) {
                 invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
@@ -177,8 +196,17 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
-            connection.commit();
+            if (localTransaction) {
+                connection.commit();
+            }
         } catch (Exception e) {
+            if (localTransaction && connection != null) {
+                try {
+                    connection.rollback();
+                } catch (Exception rollbackEx) {
+                    log.error("---> {}.persistAll() ---> Rollback failed: {}", this.getClass().getSimpleName(), rollbackEx.getMessage());
+                }
+            }
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
