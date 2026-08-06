@@ -376,6 +376,7 @@ public class InvHeaderService {
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
+        updateSerial(context, entity);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -2491,6 +2492,20 @@ public class InvHeaderService {
                 break;
             default:
                 log.info("Invalid transaction type for creating serial");
+        }
+    }
+
+    private void updateSerial(RequestContext context, InvHeader invHeader) {
+        String transactionType = invHeader.getTransaction();
+
+        switch (transactionType) {
+            case "GI":
+                break;
+            case "GR":
+                wmsSerialService.updateReceiptSerialDraft(context, invHeader.getId());
+                break;
+            default:
+                log.info("Invalid transaction type for update serial");
         }
     }
 }

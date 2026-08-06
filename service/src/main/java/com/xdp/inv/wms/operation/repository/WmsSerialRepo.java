@@ -5,9 +5,11 @@ import com.xdp.inv.wms.operation.model.WmsSerial;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -53,5 +55,25 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
                                          Pageable pageable);
 
     List<WmsSerial> findByCompanyIdAndSourceTransactionIdAndState(Long companyId, Long transactionId, String state);
+
+    @Modifying
+    @Transactional
+    @Query("""
+        DELETE FROM WmsSerial ws
+        WHERE ws.companyId = :companyId
+          AND ws.sourceTransactionId IN :transactionIds
+        """)
+    void deleteByCompanyIdAndTransactionIdIn(@Param("companyId") Long companyId,
+                                             @Param("transactionIds") List<Long> transactionIds);
+
+    @Query("""
+        SELECT wts.transactionId, COUNT(wts)
+        FROM WmsInvTransactionSerial wts
+        WHERE wts.companyId = :companyId
+          AND wts.transactionId IN :transactionIds
+        GROUP BY wts.transactionId
+        """)
+    List<Object[]> countGroupByTransactionId(@Param("companyId") Long companyId,
+                                             @Param("transactionIds") List<Long> transactionIds);
 
 }
