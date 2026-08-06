@@ -379,7 +379,7 @@ public class WmsSerialService {
     }
 
     private String createSerialCode(Long cid, Item item) {
-        return Boolean.FALSE.equals(item.getSerialRequired())
+        return Boolean.TRUE.equals(item.getSerialRequired())
                 ? sequenceService.nextSerialCode(cid, serialPrefix)
                 : "";
     }
