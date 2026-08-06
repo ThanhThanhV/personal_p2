@@ -249,9 +249,6 @@ public abstract class AbstractCalculationHandler {
             itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
 
             // Luu Lo
-            rs.getLots().stream().forEach(lotMasterDTO -> {
-                lotMasterDTO.setDescription("congvv test");
-            });
             log.info("---> [SAVE][4] lot_master: save {} records", rs.getLots() != null ? rs.getLots().size(): 0);
             lotMasterCustomRepo.processSaveAll(connection, context, rs.getLots());
 
