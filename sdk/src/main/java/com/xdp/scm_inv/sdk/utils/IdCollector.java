@@ -20,6 +20,8 @@ public class IdCollector {
 
     final Set<String> itemCodes = new HashSet<>();
 
+    final Set<Long> itemIds = new HashSet<>();
+
     final Set<String> warehouseCodes = new HashSet<>();
 
     final Set<Long> warehouseIds = new HashSet<>();
@@ -68,6 +70,10 @@ public class IdCollector {
 
     public void addItemCode(String code) {
         if (ObjectUtils.isNotEmpty(code)) itemCodes.add(code);
+    }
+
+    public void addItemId(Long id) {
+        if (ObjectUtils.isNotEmpty(id)) itemIds.add(id);
     }
 
     public void addWarehouseCode(String code) {

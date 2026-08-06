@@ -20,6 +20,7 @@ import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
@@ -129,29 +130,37 @@ public class InvAccountingService {
         return invAccountingRepo.save(invAccounting);
     }
 
-    public void processInvAccounting(
+    public boolean processInvAccounting(
             RequestContext context,
             InvHeader invHeader,
             InvTransactionDTO invTransactionDTO,
-            RefTransactionResponse refResponse
+            RefTransactionResponse refResponse,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        processInvAccounting(context, invHeader.getTransaction(), invTransactionDTO, refResponse);
+        return processInvAccounting(context, invHeader.getTransaction(), invTransactionDTO, refResponse,
+                showError, infoMessages);
     }
 
-    public void processInvAccounting(
+    public boolean processInvAccounting(
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             InvTransactionDTO invTransactionDTO,
-            RefTransactionResponse refResponse
+            RefTransactionResponse refResponse,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        processInvAccounting(context, invHeaderDTO.getTransaction(), invTransactionDTO, refResponse);
+        return processInvAccounting(context, invHeaderDTO.getTransaction(), invTransactionDTO, refResponse,
+                showError, infoMessages);
     }
 
-    public void processInvAccounting(
+    public boolean processInvAccounting(
             RequestContext context,
             String transaction,
             InvTransactionDTO invTransactionDTO,
-            RefTransactionResponse refResponse
+            RefTransactionResponse refResponse,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         // Xac dinh loai tai khoan (credit/debit) cho phieu kho GR, GI, ADJ
         boolean isCreditAccount = false;
@@ -166,11 +175,17 @@ public class InvAccountingService {
         String debit = invTransactionDTO.getDebit();
         Long transactionId = invTransactionDTO.getId();
 
-        if (ObjectUtils.isEmpty(credit) || ObjectUtils.isEmpty(debit)) {
-            return;
+        // Chi bao loi khi giao dich khong co ca hai tai khoan. Neu da co tai
+        // khoan chinh theo loai giao dich, tai khoan doi ung se duoc lay tu item.
+        if (ObjectUtils.isEmpty(credit) && ObjectUtils.isEmpty(debit)) {
+            String field = isCreditAccount ? "credit" : "debit";
+            ApplicationConstants.ValidationCode validationCode = isCreditAccount
+                    ? ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit
+                    : ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit;
+            ValidateUtils.handleInfoMessages(showError, infoMessages, invTransactionDTO.getCheckId(), field,
+                    validationCode);
+            return false;
         }
-
-        refResponse.getDeleteTransactionIds().add(transactionId);
 
         String type = isCreditAccount ? AccountType.CREDIT.name() : AccountType.DEBIT.name();
         String typeOpposite = isCreditAccount ? AccountType.DEBIT.name() : AccountType.CREDIT.name();
@@ -178,17 +193,26 @@ public class InvAccountingService {
         String description = String.format("Auto create accounting for transaction: %s, type: %s", transactionId, type);
         String descriptionOpposite = String.format("Auto create accounting for transaction: %s, type: %s", transactionId, typeOpposite);
 
-        // Ban ghi chinh
-        refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, type, account, description));
-
         // Ban ghi doi ung
-        ItemDTO itemDTO = refResponse.getItemDTOMap().get(invTransactionDTO.getItemCode());
+        ItemDTO itemDTO = ValidateUtils.resolveByCodeThenId(
+                invTransactionDTO.getItemCode(), invTransactionDTO.getItemId(),
+                refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
         String itemAccountId = getItemAccountByType(itemDTO, ApplicationConstants.ItemAccountType.ACCOUNT);
 
         if (ObjectUtils.isEmpty(itemAccountId)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account);
+            String field = isCreditAccount ? "debit" : "credit";
+            ApplicationConstants.ValidationCode validationCode = isCreditAccount
+                    ? ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit
+                    : ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit;
+            ValidateUtils.handleInfoMessages(showError, infoMessages, invTransactionDTO.getCheckId(), field,
+                    validationCode);
+            return false;
         }
 
+        refResponse.getDeleteTransactionIds().add(transactionId);
+
+        // Ban ghi chinh
+        refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, type, account, description));
         refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, typeOpposite, itemAccountId, descriptionOpposite));
 
         // Xet nguoc lai vao invTransactionDTO
@@ -199,11 +223,16 @@ public class InvAccountingService {
         }
 
         if (ObjectUtils.isEmpty(invTransactionDTO.getDebit())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit);
+            ValidateUtils.handleInfoMessages(showError, infoMessages, invTransactionDTO.getCheckId(), "debit",
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit);
+            return false;
         }
         if (ObjectUtils.isEmpty(invTransactionDTO.getCredit())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit);
+            ValidateUtils.handleInfoMessages(showError, infoMessages, invTransactionDTO.getCheckId(), "credit",
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit);
+            return false;
         }
+        return true;
     }
 
     /**
@@ -622,7 +651,7 @@ public class InvAccountingService {
 
     private String getItemAccountByType(ItemDTO itemDTO, ApplicationConstants.ItemAccountType type) {
         if (ObjectUtils.isEmpty(itemDTO) || type == null) {
-            return null; // ApplicationConstants.STATE.ERROR.name()
+            return null;
         }
 
         return switch (type) {
@@ -633,9 +662,7 @@ public class InvAccountingService {
     }
 
     private String defaultIfBlank(String value) {
-        return ObjectUtils.isEmpty(value)
-                ? ApplicationConstants.STATE.ERROR.name()
-                : value;
+        return ObjectUtils.isEmpty(value) ? null : value;
     }
 
     private String buildDescription(Long transactionId, String type) {
