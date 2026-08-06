@@ -336,6 +336,7 @@ public class WmsSerialService {
         transactionSerial.setSerialId(inventory.getSerialId());
         transactionSerial.setLotId(inventory.getLotId());
         transactionSerial.setQuantity(BigDecimal.ONE);
+        transactionSerial.setCompanyId(transaction.getCompanyId());
         transactionSerial.setState("DRAFT");
         return transactionSerial;
     }

@@ -47,7 +47,7 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
     @Query("""
         DELETE FROM WmsInvTransactionSerial wts
         WHERE wts.companyId = :companyId
-          AND wts.headerId = :transactionIds
+          AND wts.headerId = :headerId
           AND wts.state = :state
         """)
     void deleteByCompanyIdAndHeaderIdAndState(@Param("companyId") Long companyId,
