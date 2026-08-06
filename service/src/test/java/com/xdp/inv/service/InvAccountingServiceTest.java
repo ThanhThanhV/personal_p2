@@ -75,6 +75,37 @@ class InvAccountingServiceTest {
         assertEquals("1561", transaction.getCredit());
     }
 
+    @Test
+    void processInvAccountingReportsMissingDebitItemAccountForGr() {
+        InvTransactionDTO transaction = transactionWithItem();
+        transaction.setCredit("331");
+        RefTransactionResponse response = new RefTransactionResponse();
+        ItemDTO item = new ItemDTO();
+        response.getItemDTOMap().put("ITEM-01", item);
+        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
+
+        assertFalse(service.processInvAccounting(
+                CONTEXT, "GR", transaction, response, true, infoMessages));
+        assertEquals("debit", infoMessages.get(1L).getFirst().getField());
+        assertTrue(response.getInvAccountingDTOs().isEmpty());
+        assertTrue(response.getDeleteTransactionIds().isEmpty());
+    }
+
+    @Test
+    void processInvAccountingReportsMissingCreditItemAccountForGi() {
+        InvTransactionDTO transaction = transactionWithItem();
+        transaction.setDebit("632");
+        RefTransactionResponse response = new RefTransactionResponse();
+        response.getItemDTOMap().put("ITEM-01", new ItemDTO());
+        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
+
+        assertFalse(service.processInvAccounting(
+                CONTEXT, "GI", transaction, response, true, infoMessages));
+        assertEquals("credit", infoMessages.get(1L).getFirst().getField());
+        assertTrue(response.getInvAccountingDTOs().isEmpty());
+        assertTrue(response.getDeleteTransactionIds().isEmpty());
+    }
+
     private InvTransactionDTO transactionWithItem() {
         InvTransactionDTO transaction = new InvTransactionDTO();
         transaction.setId(1L);

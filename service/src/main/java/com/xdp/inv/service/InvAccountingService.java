@@ -184,25 +184,32 @@ public class InvAccountingService {
             return false;
         }
 
-        refResponse.getDeleteTransactionIds().add(transactionId);
-
         String type = isCreditAccount ? AccountType.CREDIT.name() : AccountType.DEBIT.name();
         String typeOpposite = isCreditAccount ? AccountType.DEBIT.name() : AccountType.CREDIT.name();
         String account = isCreditAccount ? credit : debit;
         String description = String.format("Auto create accounting for transaction: %s, type: %s", transactionId, type);
         String descriptionOpposite = String.format("Auto create accounting for transaction: %s, type: %s", transactionId, typeOpposite);
 
-        // Ban ghi chinh
-        refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, type, account, description));
-
         // Ban ghi doi ung
-        ItemDTO itemDTO = refResponse.getItemDTOMap().get(invTransactionDTO.getItemCode());
+        ItemDTO itemDTO = ValidateUtils.resolveByCodeThenId(
+                invTransactionDTO.getItemCode(), invTransactionDTO.getItemId(),
+                refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
         String itemAccountId = getItemAccountByType(itemDTO, ApplicationConstants.ItemAccountType.ACCOUNT);
 
         if (ObjectUtils.isEmpty(itemAccountId)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account);
+            String field = isCreditAccount ? "debit" : "credit";
+            ApplicationConstants.ValidationCode validationCode = isCreditAccount
+                    ? ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit
+                    : ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit;
+            ValidateUtils.handleInfoMessages(showError, infoMessages, invTransactionDTO.getCheckId(), field,
+                    validationCode);
+            return false;
         }
 
+        refResponse.getDeleteTransactionIds().add(transactionId);
+
+        // Ban ghi chinh
+        refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, type, account, description));
         refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, typeOpposite, itemAccountId, descriptionOpposite));
 
         // Xet nguoc lai vao invTransactionDTO
@@ -496,7 +503,7 @@ public class InvAccountingService {
 
     private String getItemAccountByType(ItemDTO itemDTO, ApplicationConstants.ItemAccountType type) {
         if (ObjectUtils.isEmpty(itemDTO) || type == null) {
-            return null; // ApplicationConstants.STATE.ERROR.name()
+            return null;
         }
 
         return switch (type) {
@@ -507,9 +514,7 @@ public class InvAccountingService {
     }
 
     private String defaultIfBlank(String value) {
-        return ObjectUtils.isEmpty(value)
-                ? ApplicationConstants.STATE.ERROR.name()
-                : value;
+        return ObjectUtils.isEmpty(value) ? null : value;
     }
 
     private String buildDescription(Long transactionId, String type) {
