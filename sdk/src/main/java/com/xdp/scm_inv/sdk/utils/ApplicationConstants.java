@@ -1201,6 +1201,7 @@ public class ApplicationConstants extends Constants {
         item_validate_required_shelf_life("6213", "item.validate.required.shelf_life", "item.validate.required.shelf_life"),
         item_validate_required_attribute("6214", "item.validate.required.attribute", "item.validate.required.attribute"),
         item_validate_not_found("6300", "item.validate.not_found", "item.validate.not_found"),
+        item_validate_not_found_detail("6300", "item.validate.not_found_detail", "item.validate.not_found_detail"),
         item_validate_not_found_group("6301", "item.validate.not_found.group", "item.validate.not_found.group"),
         item_validate_not_found_type("6302", "item.validate.not_found.type", "item.validate.not_found.type"),
         item_validate_not_found_origin("6303", "item.validate.not_found.origin", "item.validate.not_found.origin"),
@@ -1251,6 +1252,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_found_transaction_type("8102", "inv_header.validate.not_found.transaction_type", "inv_header.validate.not_found.transaction_type"),
         inv_header_validate_not_found_trans_code("8103", "inv_header.validate.not_found.trans_code", "inv_header.validate.not_found.trans_code"),
         inv_header_validate_not_found_site("8104", "inv_header.validate.not_found.site", "inv_header.validate.not_found.site"),
+        inv_header_validate_not_found_site_detail("8104", "inv_header.validate.not_found.site_detail", "inv_header.validate.not_found.site_detail"),
         inv_header_validate_not_found_period("8105", "inv_header.validate.not_found.period", "inv_header.validate.not_found.period"),
         inv_header_validate_not_found_check_period("8106", "inv_header.validate.not_found.check_period", "inv_header.validate.not_found.check_period"),
         inv_header_validate_not_change_code("8201", "inv_header.validate.not_change.code", "inv_header.validate.not_change.code"),
@@ -1290,6 +1292,7 @@ public class ApplicationConstants extends Constants {
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
         // Warehouse
         warehouse_validate_not_found("11000", "warehouse.validate.not_found", "warehouse.validate.not_found"),
+        warehouse_validate_not_found_detail("11000", "warehouse.validate.not_found_detail", "warehouse.validate.not_found_detail"),
         warehouse_validate_invalid_type("11100", "warehouse.validate.invalid.type", "warehouse.validate.invalid.type"),
         warehouse_validate_invalid_child_type("11101", "warehouse.validate.invalid.child_type", "warehouse.validate.invalid.child_type"),
         warehouse_validate_invalid_type_no_children("11102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),

@@ -11,7 +11,7 @@ TZ: "Asia/Ho_Chi_Minh"
 API_KEY: qas
 ZOOKEEPER_URL: 172.16.128.81:2181
 KAFKA_URL: "172.16.128.81:9200"
-ROUTE_CONTEXT: "http://beta-api.xdp.vn/xdp"
+ROUTE_CONTEXT: "https://beta-api.xdp.vn/xdp"
 REDIS_HOST: 172.16.128.81
 REDIS_PORT: 6379
 REDIS_URL: redis://172.16.128.81:6379

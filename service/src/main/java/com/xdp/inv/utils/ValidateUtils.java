@@ -212,7 +212,8 @@ public class ValidateUtils {
                 refResponse.getWarehouseDTOMap(), refResponse.getWarehouseDTOByIdMap());
         if (hasWarehouseInput && requestedWarehouseDTO == null) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
-                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_found_detail,
+                    referenceValue(inputWarehouseCode, record.getWarehouseId()));
             return;
         }
 
@@ -261,7 +262,8 @@ public class ValidateUtils {
                 refResponse.getSiteDTOMap(), refResponse.getSiteDTOByIdMap());
         if (hasSiteInput && requestedSiteDTO == null) {
             handleInfoMessages(showError, infoMessages, checkId, "site",
-                    ApplicationConstants.ValidationCode.inv_header_validate_not_found_site);
+                    ApplicationConstants.ValidationCode.inv_header_validate_not_found_site_detail,
+                    referenceValue(requestedSiteCode, record.getSiteId()));
             return;
         }
 
@@ -451,6 +453,10 @@ public class ValidateUtils {
     ) {
         T result = byCode != null && ObjectUtils.isNotEmpty(code) ? byCode.get(code) : null;
         return result != null || byId == null || id == null ? result : byId.get(id);
+    }
+
+    public static String referenceValue(String code, Long id) {
+        return ObjectUtils.isNotEmpty(code) ? code : String.valueOf(id);
     }
 
     private static final class StorageReference {

@@ -79,7 +79,8 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         if (itemDTO == null || ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "item",
-                    ApplicationConstants.ValidationCode.item_validate_not_found
+                    ApplicationConstants.ValidationCode.item_validate_not_found_detail,
+                    ValidateUtils.referenceValue(itemCode, record.getItemId())
             );
             return;
         }
