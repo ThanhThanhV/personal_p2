@@ -35,7 +35,7 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/category/get-by-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
@@ -45,7 +45,7 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/category/get-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
@@ -55,7 +55,7 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/category/get-by-composite-keys")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, compositeKeys, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, compositeKeys, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }

@@ -41,7 +41,7 @@ public class SharedItemAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/item/get-by-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
@@ -51,7 +51,7 @@ public class SharedItemAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/item/find-by-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
@@ -61,7 +61,7 @@ public class SharedItemAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/item/find-map-by-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeMap(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
@@ -75,7 +75,7 @@ public class SharedItemAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/item/get-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
@@ -85,7 +85,7 @@ public class SharedItemAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/item/find-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
@@ -95,7 +95,7 @@ public class SharedItemAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/item/find-map-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeMap(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
@@ -109,14 +109,14 @@ public class SharedItemAPI extends XDPAbstractApiClient {
                 .fromUriString(this.scmInvServiceURL)
                 .path("/item/get-with-info-exchanges")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
 
     public List<ItemDTO> getByBase(RequestContext context, Map<String, Object> params) {
         String url = UriComponentsBuilder.fromUriString(this.scmInvServiceURL).path("/item/list-base").toUriString();
-        return exchange(url, HttpMethod.POST, params, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, params, createHeader(context), new ParameterizedTypeReference<>() {
         }, false);
     }
 }
