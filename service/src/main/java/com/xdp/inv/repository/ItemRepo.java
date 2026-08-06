@@ -779,6 +779,26 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.unit                       AS unit,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
+                i.sku                 AS sku,
+                i.description         AS description,
+                i.goods_type_id       AS goodsTypeId,
+                i.goods_origin_id     AS goodsOriginId,
+                i.goods_group_id      AS goodsGroupId,
+                i.standard_cost       AS standardCost,
+                i.lead_time           AS leadTime,
+                i.safety_stock        AS safetyStock,
+                i.stock               AS stock,
+                i.shelf_life          AS shelfLife,
+                i.min_on_hand         AS minOnHand,
+                i.max_on_hand         AS maxOnHand,
+                i.vendor_id           AS vendorId,
+                i.org_id              AS orgId,
+                i.company_id          AS companyId,
+                i.create_date         AS createDate,
+                i.create_by           AS createBy,
+                i.modified_date       AS modifiedDate,
+                i.update_by           AS updateBy,
+                i.version             AS version,
                 ARRAY(
                     SELECT DISTINCT u
                     FROM unnest(
@@ -797,7 +817,28 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             WHERE i.company_id = :companyId
               AND """ + TRANSLATE_I + """
               AND i.status = 1
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code,
+            i.sku,
+            i.description,
+            i.goods_type_id,
+            i.goods_origin_id,
+            i.goods_group_id,
+            i.standard_cost,
+            i.lead_time,
+            i.safety_stock,
+            i.stock,
+            i.shelf_life,
+            i.min_on_hand,
+            i.max_on_hand,
+            i.vendor_id,
+            i.org_id,
+            i.company_id,
+            i.create_date,
+            i.create_by,
+            i.modified_date,
+            i.update_by,
+            i.version,
+            i.status
             ORDER BY i.code DESC
             """, nativeQuery = true)
     Stream<ItemSuggestResponse> getAll(
