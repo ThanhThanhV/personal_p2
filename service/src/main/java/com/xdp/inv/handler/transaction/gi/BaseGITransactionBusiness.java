@@ -90,10 +90,13 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         String oldUnit = null;
         String oldItemCode = null;
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemCode, new ItemDTO());
-        if (ObjectUtils.isEmpty(itemDTO.getId())) {
+        ItemDTO itemDTO = ValidateUtils.resolveByCodeThenId(
+                itemCode, record.getItemId(),
+                refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
+        if (itemDTO == null || ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "item",
-                    ApplicationConstants.ValidationCode.item_validate_not_found);
+                    ApplicationConstants.ValidationCode.item_validate_not_found_detail,
+                    ValidateUtils.referenceValue(itemCode, record.getItemId()));
             return;
         }
         if (Boolean.FALSE.equals(itemDTO.getStock())) {
@@ -101,6 +104,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.item_validate_check_with_stock);
             return;
         }
+        record.setItemId(itemDTO.getId());
         record.setItemCode(itemDTO.getCode());
 
         String pricingMethod = itemDTO.getPricingMethod();
@@ -212,7 +216,10 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Xu ly tai khoan
-        invAccountingService().processInvAccounting(context, header, transaction, refResponse);
+        if (!invAccountingService().processInvAccounting(
+                context, header, transaction, refResponse, showError, infoMessages)) {
+            return;
+        }
 
         // Goi hook de lop con xu ly them
         afterProcess(

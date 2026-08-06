@@ -61,7 +61,8 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                 refs.getLotMasterDTOMap(), refs.getLotMasterDTOByIdMap());
         if (item == null) {
             handleInfoMessages(showError, infoMessages, checkId, "item",
-                    ApplicationConstants.ValidationCode.item_validate_not_found);
+                    ApplicationConstants.ValidationCode.item_validate_not_found_detail,
+                    ValidateUtils.referenceValue(request.getItemCode(), request.getItemId()));
             return;
         }
         if (lot == null) {
@@ -89,7 +90,8 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                 : item;
         if (targetItem == null) {
             handleInfoMessages(showError, infoMessages, checkId, "toItem",
-                    ApplicationConstants.ValidationCode.item_validate_not_found);
+                    ApplicationConstants.ValidationCode.item_validate_not_found_detail,
+                    ValidateUtils.referenceValue(requestedTarget.getItemCode(), requestedTarget.getItemId()));
             return;
         }
 
