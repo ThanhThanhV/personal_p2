@@ -187,6 +187,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         records.forEach(record -> {
             idCollector.addRecordId(record.getId());
             idCollector.addItemCode(record.getItemCode());
+            idCollector.addItemId(record.getItemId());
             idCollector.addWarehouseCode(record.getWarehouseCode());
             idCollector.addWarehouseId(record.getWarehouseId());
             idCollector.addSiteCode(record.getSiteCode());
@@ -215,7 +216,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         try {
             // Du lieu Hang hoa
-            Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, new HashSet<>(idCollector.getItemCodes()));
+            Map<String, ItemDTO> itemMap = new HashMap<>(
+                    itemClient.getMapByCodes(context, new HashSet<>(idCollector.getItemCodes())));
+            itemClient.getMapByIds(context, idCollector.getItemIds())
+                    .values()
+                    .forEach(item -> itemMap.putIfAbsent(item.getCode(), item));
 
             // Du lieu Kho
             Map<String, WarehouseDTO> warehouseMap = warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes());
@@ -311,6 +316,12 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                 .map(WarehouseLocationDTO::getSiteCode)
                 .filter(ObjectUtils::isNotEmpty)
                 .forEach(siteCodes::add);
+
+        locations.values()
+                .stream()
+                .map(WarehouseLocationDTO::getSiteId)
+                .filter(Objects::nonNull)
+                .forEach(siteIds::add);
 
         Map<String, SiteDTO> sites = new HashMap<>(response.getSiteDTOMap());
         sites.putAll(siteClient.getMapByCodes(context, siteCodes));

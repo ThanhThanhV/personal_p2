@@ -77,8 +77,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         Long checkId = record.getCheckId();
         String itemCode = record.getItemCode();
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemCode, new ItemDTO());
-        if (ObjectUtils.isEmpty(itemDTO.getId())) {
+        ItemDTO itemDTO = ValidateUtils.resolveByCodeThenId(
+                itemCode, record.getItemId(),
+                refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
+        if (itemDTO == null || ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.item_validate_not_found);
             return;
@@ -88,6 +90,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     ApplicationConstants.ValidationCode.item_validate_check_with_stock);
             return;
         }
+        record.setItemId(itemDTO.getId());
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
 
@@ -165,7 +168,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         // Xu ly tai khoan
-        invAccountingService().processInvAccounting(context, header, transaction, refResponse);
+        if (!invAccountingService().processInvAccounting(
+                context, header, transaction, refResponse, showError, infoMessages)) {
+            return;
+        }
 
         // Xu lu so tien
         // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotCode());

@@ -446,7 +446,7 @@ public class ValidateUtils {
                 realLocation ? location.getCode() : locationCode);
     }
 
-    private static <T> T resolveByCodeThenId(
+    public static <T> T resolveByCodeThenId(
             String code, Long id, Map<String, T> byCode, Map<Long, T> byId
     ) {
         T result = byCode != null && ObjectUtils.isNotEmpty(code) ? byCode.get(code) : null;

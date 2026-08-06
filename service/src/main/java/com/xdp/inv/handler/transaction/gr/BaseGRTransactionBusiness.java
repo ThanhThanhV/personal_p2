@@ -73,8 +73,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         String oldUnit = null;
         BigDecimal oldQuantity = BigDecimal.ZERO;
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().get(itemCode);
-        if (ObjectUtils.isEmpty(itemDTO.getId())) {
+        ItemDTO itemDTO = ValidateUtils.resolveByCodeThenId(
+                itemCode, record.getItemId(),
+                refResponse.getItemDTOMap(), refResponse.getItemDTOByIdMap());
+        if (itemDTO == null || ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.item_validate_not_found
@@ -86,6 +88,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.item_validate_check_with_stock);
             return;
         }
+        record.setItemId(itemDTO.getId());
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
 
@@ -127,7 +130,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Xu ly tai khoan
-        invAccountingService().processInvAccounting(context, header, transaction, refResponse);
+        if (!invAccountingService().processInvAccounting(
+                context, header, transaction, refResponse, showError, infoMessages)) {
+            return;
+        }
 
         // Goi hook de lop con xu ly them
         afterProcess(

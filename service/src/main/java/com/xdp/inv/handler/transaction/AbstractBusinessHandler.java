@@ -59,7 +59,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
     ) {
         Long checkId = record.getCheckId();
 
-        if (ObjectUtils.isEmpty(record.getItemCode())) {
+        if (ObjectUtils.isEmpty(record.getItemCode()) && record.getItemId() == null) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_item_code
