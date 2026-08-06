@@ -109,8 +109,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     // Tai khoan hoach toan
     String accountId;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal lastCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal standardCost;
 
     // Hang hoa luu kho (Mac dinh la False)

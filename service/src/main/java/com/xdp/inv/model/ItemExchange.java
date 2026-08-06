@@ -36,6 +36,7 @@ public class ItemExchange extends PersistableEntity<Long> {
 
     Long companyId;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal rate;
 
     String fromUnit;

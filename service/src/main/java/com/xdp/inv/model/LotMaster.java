@@ -97,10 +97,12 @@ public class LotMaster extends PersistableEntity<Long> {
 
     // Tong so hang nhap ve
     @Builder.Default
+    @Column(precision = 38, scale = 6)
     BigDecimal quantity = BigDecimal.ZERO;
 
     // So luong con lai
     @Builder.Default
+    @Column(precision = 38, scale = 6)
     BigDecimal available = BigDecimal.ZERO;
 
     // Hang giu cho
@@ -112,9 +114,11 @@ public class LotMaster extends PersistableEntity<Long> {
 
     // Giá
     @Builder.Default
+    @Column(precision = 38, scale = 6)
     BigDecimal unitCost = BigDecimal.ZERO;
 
     // Total amount = unitCost * quantity
+    @Column(precision = 38, scale = 6)
     BigDecimal totalAmount;
 
     @Column(columnDefinition = "TEXT")
