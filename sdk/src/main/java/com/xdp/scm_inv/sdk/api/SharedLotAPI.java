@@ -36,7 +36,7 @@ public class SharedLotAPI extends XDPAbstractApiClient {
                 .path("/lot/lot-inventory")
                 .toUriString();
 
-        return exchange(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
