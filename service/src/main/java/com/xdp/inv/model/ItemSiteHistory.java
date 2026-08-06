@@ -74,16 +74,21 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
 
     Long invHeaderId;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal lastCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal averageCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal standardCost;
 
     String unit;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal quantity;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal available;
 
     String week;

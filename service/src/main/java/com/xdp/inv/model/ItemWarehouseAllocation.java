@@ -82,16 +82,16 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     Long transactionId;
 
     // So luong giu ban dau
-    @Column(name = "reserved_quantity", nullable = false)
+    @Column(name = "reserved_quantity", nullable = false, precision = 38, scale = 6)
     BigDecimal reservedQuantity;
 
     // So luong da su dung
-    @Column(name = "executed_quantity", nullable = false)
+    @Column(name = "executed_quantity", nullable = false, precision = 38, scale = 6)
     @Builder.Default
     BigDecimal executedQuantity = BigDecimal.ZERO;
 
     // So luong con lai
-    @Column(name = "remaining_quantity", nullable = false)
+    @Column(name = "remaining_quantity", nullable = false, precision = 38, scale = 6)
     BigDecimal remainingQuantity;
 
     // HOLD / CONFIRMED / RELEASED
