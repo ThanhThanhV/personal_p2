@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.dto.response;
 import com.xdp.lib.models.CouchDbEntity;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 public interface ItemSuggestResponse extends CouchDbEntity {
@@ -34,5 +35,47 @@ public interface ItemSuggestResponse extends CouchDbEntity {
     Integer getStatus();
 
     String getStockUnits();
+
+    // add from ItemDTO
+
+    String getSku();
+
+    String getDescription();
+
+    Long getGoodsTypeId();
+
+    Long getGoodsOriginId();
+
+    Long getGoodsGroupId();
+
+    Double getStandardCost();
+
+    Integer getLeadTime();
+
+    Long getSafetyStock();
+
+    Boolean getStock();
+
+    Integer getShelfLife();
+
+    Integer getMinOnHand();
+
+    Integer getMaxOnHand();
+
+    Long getVendorId();
+
+    Long getOrgId();
+
+    Long getCompanyId();
+
+    Instant getCreateDate();
+
+    String getCreateBy();
+
+    Instant getModifiedDate();
+
+    String getUpdateBy();
+
+    Long getVersion();
 
 }
