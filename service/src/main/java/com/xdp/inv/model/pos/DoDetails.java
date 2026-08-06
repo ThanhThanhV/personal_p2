@@ -8,6 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.Column;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
@@ -37,15 +38,23 @@ public class DoDetails extends PersistableEntity<Long> {
     private Long convertUnitId;
     private String convertUnitCode;
     private Boolean gift;
+    @Column(precision = 38, scale = 6)
     private BigDecimal itemConvertUnitQuantity; // so luong quy doi
+    @Column(precision = 38, scale = 6)
     private BigDecimal quantity;
+    @Column(precision = 38, scale = 6)
     private BigDecimal discount; // chiet khau %
+    @Column(precision = 38, scale = 6)
     private BigDecimal discountAmt;
+    @Column(precision = 38, scale = 6)
     private BigDecimal unitPrice;
+    @Column(precision = 38, scale = 6)
     private BigDecimal price;
     private Long taxId;
     private String taxCode;
+    @Column(precision = 38, scale = 6)
     private BigDecimal taxAmount;
+    @Column(precision = 38, scale = 6)
     private BigDecimal totalPrice;
     private Long doId;
     private Long lotId;
@@ -53,9 +62,12 @@ public class DoDetails extends PersistableEntity<Long> {
     private Long positionId; // Vi tri luu kho
     private Long valuationClassId; // mã định khoản
     private Long profitCenter; // segmentId
+    @Column(precision = 38, scale = 6)
     private BigDecimal totalPriceFromTax;
     private Integer indexItem;
+    @Column(precision = 38, scale = 6)
     private BigDecimal costPrice;
+    @Column(precision = 38, scale = 6)
     private BigDecimal costAmt;
     private Long invOrgId; // kho chính
     private Long storeInvOrgId; // khu vực lưu trữ

@@ -41,10 +41,13 @@ public class InvAuditDetail extends PersistableEntity<Long> {
 
     Long lotId;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal auditQuantity;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal available;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal discrepancy;
 
     String reason;
@@ -54,8 +57,10 @@ public class InvAuditDetail extends PersistableEntity<Long> {
 
     String unit;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal totalAmount;
 
     /**

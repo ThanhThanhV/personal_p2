@@ -87,6 +87,7 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String refHeaderCode;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal quantity;
 
     String unit;
@@ -99,9 +100,11 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String packagingSelectionSource;
 
+    @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
     // Total amount = unitCost * quantity
+    @Column(precision = 38, scale = 6)
     BigDecimal totalAmount;
 
     /**
@@ -124,6 +127,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     }
 
     // Gia tri chenh lech dung cho Dieu chinh
+    @Column(precision = 38, scale = 6)
     BigDecimal adjustDiffAmount;
 
     String state;

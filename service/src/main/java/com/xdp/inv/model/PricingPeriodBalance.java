@@ -59,27 +59,40 @@ public class PricingPeriodBalance extends PersistableEntity<Long> {
 
     private String unit;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal openingQty;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal openingAmount;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal receiptQty;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal receiptAmount;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal issueQty;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal issueAmount;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal averageCost;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal closingQty;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal closingAmount;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal transferInQty;
+    @Column(precision = 38, scale = 6)
     private BigDecimal transferInAmount;
 
+    @Column(precision = 38, scale = 6)
     private BigDecimal transferOutQty;
+    @Column(precision = 38, scale = 6)
     private BigDecimal transferOutAmount;
 }
