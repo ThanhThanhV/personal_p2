@@ -208,6 +208,12 @@ public class PosInvService {
                 .stream()
                 .collect(Collectors.toMap(Warehouse::getId, Function.identity()));
 
+        Set<Long> siteIds = warehouseMap.values().stream()
+                .map(Warehouse::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Site> siteMap = siteRepo.findAllById(siteIds)
+                .stream()
+                .collect(Collectors.toMap(Site::getId, Function.identity()));
+
         Set<Long> goodsGroupIds = itemMap.values().stream()
                 .map(Item::getGoodsGroupId)
                 .filter(Objects::nonNull)
@@ -247,6 +253,11 @@ public class PosInvService {
                         txDTO.setSiteId(warehouse.getSiteId());
                         txDTO.setWarehouseCode(warehouse.getCode());
                         txDTO.setLocationCode(null);
+                        // siteCode cần thiết để lot query filter đúng (site.code IN :siteCodes)
+                        Site site = siteMap.get(warehouse.getSiteId());
+                        if (site != null) {
+                            txDTO.setSiteCode(site.getCode());
+                        }
                     }
 
                     Category goodsGroupCategory = goodsGroupCategoryMap.get(item.getGoodsGroupId());
@@ -455,8 +466,8 @@ public class PosInvService {
 
             // Publish GL sync event — fire AFTER_COMMIT, không ảnh hưởng TX kho
             eventPublisher.publishEvent(new BomGLSyncEvent(this, context, allHeaderIds));
-
             publishBomStatus(companyId, billId, PosEventConstants.INTEGRATION_STATUS_SUCCESS, null);
+            log.info("---> PosInvService.processBomCreate() ---> DONE billId={}", billId);
 
         } catch (Exception e) {
             log.error("---> PosInvService.processBomCreate() ---> Error billId={}: {}", billId, e.getMessage(), e);
