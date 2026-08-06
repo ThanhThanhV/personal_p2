@@ -5,6 +5,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
 
 @Setter
 @Getter
@@ -18,7 +19,7 @@ public class TransferItem implements Serializable {
     Long id;
 
     @Schema(description = "Số lượng giao dịch")
-    Double quantity;
+    BigDecimal quantity;
 
     @Builder.Default
     String type = "UNIT"; // UNIT hoac PERCENT

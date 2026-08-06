@@ -10,6 +10,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -29,7 +31,7 @@ public class InvAccountingRequest {
     private String type;
     //bản tệ
     @Schema(description = "bản tệ")
-    private Double amount;
+    private BigDecimal amount;
     @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     private String period;
     @Builder.Default

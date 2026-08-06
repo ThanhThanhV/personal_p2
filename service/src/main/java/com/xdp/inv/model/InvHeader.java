@@ -101,6 +101,7 @@ public class InvHeader extends PersistableEntity<Long> {
     Long sobId;
 
     // Ty gia
+    @Column(precision = 38, scale = 6)
     BigDecimal exchangeRate;
 
     // Loai ty gia
@@ -124,6 +125,7 @@ public class InvHeader extends PersistableEntity<Long> {
     Instant documentDate;
 
     // Tong gia von hang hoa
+    @Column(precision = 38, scale = 6)
     BigDecimal totalAmount;
 
     // Ngay het han giao dich

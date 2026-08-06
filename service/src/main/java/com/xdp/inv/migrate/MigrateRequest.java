@@ -2,7 +2,10 @@
 package com.xdp.inv.migrate;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.List;
 
@@ -199,4 +202,27 @@ public class MigrateRequest {
             private Boolean delete;
         }
     }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Schema(description = "Request DTO cho nghiệp vụ rollback phiếu nhập GR trong GrMigrationService")
+    public static class RollbackGrRequest {
+
+        @Schema(description = "Danh sách mã phiếu GR cần rollback (truyền 1 hoặc nhiều mã phiếu)", example = "[\"GR-2026-0001\"]")
+        private List<String> codes;
+
+        @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
+        private String key;
+
+        @Schema(description = "Giữ lại thông tin đầu phiếu (inv_header, inv_transaction, inv_accounting) và chuyển trạng thái về 5 (Nháp). Nếu false sẽ xóa hẳn phiếu.", defaultValue = "true", example = "true")
+        @Builder.Default
+        private Boolean keepHeader = true;
+
+        @Schema(description = "Chỉ kiểm tra ràng buộc mà không thực hiện rollback (Dry Run)", defaultValue = "false", example = "false")
+        @Builder.Default
+        private Boolean check = false;
+    }
+
 }

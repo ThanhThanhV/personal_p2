@@ -65,22 +65,22 @@ public class ItemPackaging extends PersistableEntity<Long> {
     @Column(length = 30)
     String barcodeType;
 
-    @Column(precision = 19, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal length;
 
-    @Column(precision = 19, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal width;
 
-    @Column(precision = 19, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal height;
 
     @Column(length = 10)
     String dimensionUom;
 
-    @Column(precision = 19, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal netWeight;
 
-    @Column(precision = 19, scale = 6)
+    @Column(precision = 38, scale = 6)
     BigDecimal grossWeight;
 
     @Column(length = 10)

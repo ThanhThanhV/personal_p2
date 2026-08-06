@@ -524,6 +524,8 @@ public class InvHeaderService {
 
     @Transactional
     public void createCancelDocument(RequestContext context, Set<Long> ids, String action) {
+        log.info("---> InvHeaderService.createCancelDocument() ---> Start | companyId={} sourceHeaderIds={} action={}",
+                context.getCompanyId(), ids, action);
         List<InvHeaderDTO> headerDTOs = getByIds(context, ids).toList();
 
         if (ObjectUtils.isEmpty(headerDTOs)) {
@@ -537,9 +539,16 @@ public class InvHeaderService {
 
         for (Map.Entry<String, List<InvHeaderDTO>> entry : groupByType.entrySet()) {
             String type = entry.getKey();
+            log.info("---> InvHeaderService.createCancelDocument() ---> Dispatch | companyId={} type={} " +
+                            "headerIds={} headerCodes={}",
+                    context.getCompanyId(), type,
+                    entry.getValue().stream().map(InvHeaderDTO::getId).toList(),
+                    entry.getValue().stream().map(InvHeaderDTO::getCode).toList());
             DocumentHandler handler = getDocumentHandlerFactory().get(type);
             handler.create(context, entry.getValue(), action);
         }
+        log.info("---> InvHeaderService.createCancelDocument() ---> Success | companyId={} sourceHeaderIds={}",
+                context.getCompanyId(), ids);
     }
 
     private void checkCancelDocument(RequestContext context, InvHeader header) {
@@ -841,6 +850,10 @@ public class InvHeaderService {
 
     public InvHeader startRequest(RequestContext context, Long id) {
         InvHeader snapshot = findByIdInternal(context, id);
+        log.info("---> InvHeaderService.startRequest() ---> Start | companyId={} headerId={} headerCode={} " +
+                        "transaction={} refType={} status={}",
+                context.getCompanyId(), snapshot.getId(), snapshot.getCode(), snapshot.getTransaction(),
+                snapshot.getRefType(), snapshot.getStatus());
         boolean wmsRequestGoodsIssue = isWmsRequestGI(snapshot);
         boolean transfer = isTransfer(snapshot);
         boolean localWmsGoodsIssue = Objects.equals(
@@ -1147,7 +1160,9 @@ public class InvHeaderService {
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
         InvHeader savedHeader = repo.save(invHeader);
-
+        log.info("---> InvHeaderService.startRequest() ---> Saved pending | companyId={} headerId={} " +
+                        "headerCode={} status={}",
+                context.getCompanyId(), savedHeader.getId(), savedHeader.getCode(), savedHeader.getStatus());
         return savedHeader;
     }
 
@@ -1631,6 +1646,10 @@ public class InvHeaderService {
 
     private void finishRequestInTransaction(RequestContext context, Integer status, Long id) {
         InvHeaderDTO headerDTO = getByIdInternal(context, id);
+        log.info("---> InvHeaderService.finishRequest() ---> Callback | companyId={} headerId={} headerCode={} " +
+                        "transaction={} refType={} currentStatus={} requestedStatus={}",
+                context.getCompanyId(), id, headerDTO.getCode(), headerDTO.getTransaction(),
+                headerDTO.getRefType(), headerDTO.getStatus(), status);
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
             InvHeader transfer = findByIdInternal(context, id);

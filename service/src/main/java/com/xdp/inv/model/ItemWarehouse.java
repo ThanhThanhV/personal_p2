@@ -55,20 +55,25 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     String unit;
 
     // Ton kho thuc te = onHand - allocated
+    @Column(precision = 38, scale = 6)
     BigDecimal available;
 
     // So luong hang thuc te
+    @Column(precision = 38, scale = 6)
     BigDecimal onHand;
 
     // So luong giu
+    @Column(precision = 38, scale = 6)
     BigDecimal allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
+    @Column(precision = 38, scale = 6)
     BigDecimal allocatedSo = BigDecimal.ZERO;
 
     // So luong giu cua Xuat kho
     @Builder.Default
+    @Column(precision = 38, scale = 6)
     BigDecimal allocatedGi = BigDecimal.ZERO;
 
     // So luong giu cua Dieu chuyen kho
@@ -77,10 +82,12 @@ public class ItemWarehouse extends PersistableEntity<Long> {
 
     // So luong PO con lai
     @Builder.Default
+    @Column(precision = 38, scale = 6)
     BigDecimal quantityPo = BigDecimal.ZERO;
 
     // So luong PP con lai
     @Builder.Default
+    @Column(precision = 38, scale = 6)
     BigDecimal quantityPp = BigDecimal.ZERO;
 
 }

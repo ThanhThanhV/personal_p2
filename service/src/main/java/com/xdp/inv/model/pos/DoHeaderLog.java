@@ -45,6 +45,7 @@ public class DoHeaderLog extends PersistableEntity<Long> {
     private String paymentMethodCode;
     private String accountNumber;
     private String description;
+    @Column(precision = 38, scale = 6)
     private BigDecimal totalPrice;
     private Long centerId;
     private Integer objectType;

@@ -1,13 +1,15 @@
 package com.xdp.inv.dto.response;
 
+import java.math.BigDecimal;
+
 /**
  * Interface cho thông tin cơ bản của lot
  */
 public interface LotBasicResponse {
     Long getId();
     String getUnit();
-    Double getUnitCost();
+    BigDecimal getUnitCost();
     String getName();
     String getCode();
-    Double getAvailable();
+    BigDecimal getAvailable();
 }

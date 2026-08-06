@@ -10,6 +10,7 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Column;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -69,6 +70,7 @@ public class InvAccounting extends PersistableEntity<Long> {
     Long sobId;
 
     // Ban te
+    @Column(precision = 38, scale = 6)
     BigDecimal amount;
 
     String description;
