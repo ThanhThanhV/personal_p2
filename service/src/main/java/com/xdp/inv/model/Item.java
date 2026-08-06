@@ -21,7 +21,6 @@ import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 @Entity
@@ -155,7 +154,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
             nullable = false
     )
     @Builder.Default
-    Boolean supplierSerialRequired = false;
+    Boolean serialRequired = false;
 
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
@@ -179,7 +178,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .orgId(request.getOrgId())
                 .tagType(request.getTagType())
                 .tags(request.getTags())
-                .supplierSerialRequired(request.getSupplierSerialRequired())
+                .serialRequired(request.getSerialRequired())
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
                 .isNew(true)
                 .build();
@@ -217,7 +216,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .orgId(dto.getOrgId())
                 .tagType(dto.getTagType())
                 .tags(dto.getTags())
-                .supplierSerialRequired(dto.getSupplierSerialRequired())
+                .serialRequired(dto.getSerialRequired())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -333,7 +332,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setOrgId(request.getOrgId());
         this.setTagType(request.getTagType());
         this.setTags(request.getTags());
-        this.setSupplierSerialRequired(request.getSupplierSerialRequired());
+        this.setSerialRequired(request.getSerialRequired());
         // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -385,7 +384,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .orgId(getOrgId())
                 .tagType(getTagType())
                 .tags(getTags())
-                .supplierSerialRequired(getSupplierSerialRequired())
+                .serialRequired(getSerialRequired())
                 // Info Audit
                 .companyId(getCompanyId())
                 .version(getVersion())
@@ -413,8 +412,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         return id != null ? String.valueOf(id) : null;
     }
 
-    public Boolean getSupplierSerialRequired() {
-        return this.supplierSerialRequired != null ? supplierSerialRequired : false;
+    public Boolean getSerialRequired() {
+        return this.serialRequired != null ? serialRequired : false;
     }
 
 }

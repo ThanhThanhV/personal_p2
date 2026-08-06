@@ -25,6 +25,9 @@ public class WmsInvTransactionSerial extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    @Column(name = "header_id")
+    private Long headerId;
+
     @Column(name = "transaction_id")
     private Long transactionId;
 
