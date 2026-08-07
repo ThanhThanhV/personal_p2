@@ -467,7 +467,20 @@ public class WacMigrationService {
                 }
             }
 
-             Map<String, Object> result = new HashMap<>();
+            // 3. Thực thi cập nhật nốt các phần dư còn lại
+            if (!isCheckOnly) {
+                if (!siteRecalcUpdates.isEmpty()) {
+                    safeBatchUpdate(updateSiteSql, siteRecalcUpdates);
+                    siteRecalcUpdates.clear();
+                }
+
+                if (!siteHistoryRecalcUpdates.isEmpty()) {
+                    safeBatchUpdate(updateHistSql, siteHistoryRecalcUpdates);
+                    siteHistoryRecalcUpdates.clear();
+                }
+            }
+
+            Map<String, Object> result = new HashMap<>();
             result.put("status", "success");
             result.put("checkOnly", isCheckOnly);
             result.put("targetSiteTable", siteTable);
@@ -670,12 +683,16 @@ public class WacMigrationService {
     }
 
     private void safeBatchUpdate(String sql, List<MapSqlParameterSource> parameterSources) {
+        if (parameterSources.isEmpty()) return;
         int batchSize = 1000;
-        MapSqlParameterSource[] emptyArray = new MapSqlParameterSource[0];
         int total = parameterSources.size();
         for (int i = 0; i < total; i += batchSize) {
             List<MapSqlParameterSource> subList = parameterSources.subList(i, Math.min(i + batchSize, total));
-            jdbcTemplate.batchUpdate(sql, subList.toArray(emptyArray));
+            SqlParameterSource[] array = new SqlParameterSource[subList.size()];
+            for (int j = 0; j < subList.size(); j++) {
+                array[j] = subList.get(j);
+            }
+            jdbcTemplate.batchUpdate(sql, array);
         }
     }
 
