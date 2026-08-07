@@ -23,6 +23,10 @@ class WacMigrationServiceTest {
     void setUp() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         wacMigrationService = new WacMigrationService(jdbcTemplate);
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.config")
+                        && sql.contains("type = 'item_site'")), anyMap()))
+                .thenReturn(List.of(Map.of("pricing_scope", "SITE")));
     }
 
     @Test
@@ -34,7 +38,8 @@ class WacMigrationServiceTest {
                 .check(false)
                 .build();
 
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("LIMIT 1")), anyMap()))
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
                 .thenReturn(List.of(Map.of("1", 1)));
 
         // 1. Mock cost từ inv_transaction (GR%)
@@ -193,7 +198,8 @@ class WacMigrationServiceTest {
                 .check(false)
                 .build();
 
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("LIMIT 1")), anyMap()))
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
                 .thenThrow(new RuntimeException("Relation scm_inv_service.item_site_v2 does not exist"));
 
         Map<String, Object> result = wacMigrationService.recalculateWac(context, request);
@@ -230,7 +236,8 @@ class WacMigrationServiceTest {
                 .rebuildFromHeader(true)
                 .build();
 
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("LIMIT 1")), anyMap()))
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
                 .thenReturn(List.of(Map.of("1", 1)));
 
         Map<String, Object> result = wacMigrationService.recalculateWacHistory(context, request);
@@ -239,5 +246,27 @@ class WacMigrationServiceTest {
         assertThat(result.get("checkOnly")).isEqualTo(true);
         verify(jdbcTemplate, never()).update(anyString(), anyMap());
         verify(jdbcTemplate, never()).queryForObject(anyString(), anyMap(), eq(Long.class));
+    }
+
+    @Test
+    @DisplayName("Config COMPANY gom WAC về item_site có site_id bằng 0")
+    void calculateGrAvgCost_companyPricingUsesSiteZero() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(true)
+                .siteIds(List.of(99L))
+                .build();
+
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.config")), anyMap()))
+                .thenReturn(List.of(Map.of("pricing_scope", "COMPANY")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SUM(COALESCE(it.total_amount, 0)) AS total_amount")), anyMap()))
+                .thenReturn(Collections.emptyList());
+
+        wacMigrationService.calculateGrAvgCost(context, request);
+
+        verify(jdbcTemplate).queryForList(argThat(sql -> sql.contains("SELECT it.inv_header_id, 0 AS site_id")
+                        && !sql.contains("it.site_id IN (:siteIds)")), anyMap());
     }
 }
