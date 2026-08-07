@@ -249,11 +249,11 @@ public class MigrateDataController {
         }
     }
 
-    @PostMapping("/gr/recalculate-wac")
+    @PostMapping({"/wac/recalculate-history", "/gr/recalculate-wac"})
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Bước 1: Tính toán lại giá vốn WAC cho toàn bộ lịch sử Nhập GR & Xuất GI (Chỉ ghi item_site & item_site_history)",
             description = "Thực hiện quét lại toàn bộ dữ liệu lịch sử Nhập GR và Xuất GI đã duyệt (status = 1), tính lại giá vốn trung bình lũy tiến (WAC) di động và tồn khả dụng cho item_site và item_site_history. HOÀN TOÀN KHÔNG ghi đè giá lên các bảng giao dịch GI (lot_transaction, inv_transaction, inv_header), giúp bạn kiểm tra đối soát giá vốn WAC trước.")
-    public ResponseEntity<?> recalculateGrWac(
+    public ResponseEntity<?> recalculateWacHistory(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestParam(value = "key", required = false) String queryKey,
@@ -261,22 +261,18 @@ public class MigrateDataController {
     ) {
         try {
             if (request == null) {
-                throw new IllegalArgumentException("Request body is required for recalculate-wac operation.");
+                throw new IllegalArgumentException("Request body is required for recalculate-wac-history operation.");
             }
 
-            String key = queryKey;
-            if (request.getKey() != null) {
-                key = request.getKey();
-            }
-
+            String key = queryKey != null ? queryKey : request.getKey();
             if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
                 throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
             }
 
             RequestContext context = RequestContext.of(cid, uid);
-            return ResponseUtils.handlerSuccess(wacMigrationService.recalculateGrWac(context, request));
+            return ResponseUtils.handlerSuccess(wacMigrationService.recalculateWacHistory(context, request));
         } catch (Exception e) {
-            log.error("Failed to execute recalculateGrWac: {}", e.getMessage(), e);
+            log.error("Failed to execute recalculateWacHistory: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);
         }
     }
