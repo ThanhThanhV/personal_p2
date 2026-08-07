@@ -131,7 +131,7 @@ class WacMigrationServiceTest {
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("FROM scm_inv_service.item_site_history ish")), anyMap()))
                 .thenReturn(Collections.emptyList());
 
-        Map<String, Object> result = wacMigrationService.recalculateGrWac(context, request);
+        Map<String, Object> result = wacMigrationService.recalculateWacHistory(context, request);
 
         assertThat(result.get("status")).isEqualTo("success");
         assertThat(result.get("checkOnly")).isEqualTo(true);

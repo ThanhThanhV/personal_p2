@@ -91,9 +91,9 @@ public class WacMigrationService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> recalculateGrWac(RequestContext context, MigrateRequest.RecalculateWacRequest request) {
+    public Map<String, Object> recalculateWacHistory(RequestContext context, MigrateRequest.RecalculateWacRequest request) {
         if (request == null) {
-            throw new IllegalArgumentException("Request body is required for recalculate-wac operation.");
+            throw new IllegalArgumentException("Request body is required for recalculate-wac-history operation.");
         }
 
         boolean isCheckOnly = Boolean.TRUE.equals(request.getCheck());
@@ -109,11 +109,6 @@ public class WacMigrationService {
         }
         if (!checkTableExists(historyTable)) {
             return buildTableNotFoundErrorResult(historyTable);
-        }
-
-        // Tự động sao chép dữ liệu từ bảng gốc sang bảng v2 nếu bảng v2 mới được tạo và đang rỗng
-        if (!isCheckOnly) {
-            ensureV2DataSeeded(siteTable, historyTable);
         }
 
         syncLock.lock();
@@ -472,20 +467,7 @@ public class WacMigrationService {
                 }
             }
 
-            // 3. Thực thi cập nhật nốt các phần dư còn lại
-            if (!isCheckOnly) {
-                if (!siteRecalcUpdates.isEmpty()) {
-                    safeBatchUpdate(updateSiteSql, siteRecalcUpdates);
-                    siteRecalcUpdates.clear();
-                }
-
-                if (!siteHistoryRecalcUpdates.isEmpty()) {
-                    safeBatchUpdate(updateHistSql, siteHistoryRecalcUpdates);
-                    siteHistoryRecalcUpdates.clear();
-                }
-            }
-
-            Map<String, Object> result = new HashMap<>();
+             Map<String, Object> result = new HashMap<>();
             result.put("status", "success");
             result.put("checkOnly", isCheckOnly);
             result.put("targetSiteTable", siteTable);
@@ -495,13 +477,18 @@ public class WacMigrationService {
             result.put("totalSitesProcessed", siteHistoryMap.size());
             result.put("totalHistoryRowsProcessed", totalProcessedRows);
             result.put("message", isCheckOnly
-                    ? "Dry run GR WAC recalculation completed successfully."
-                    : "GR WAC recalculation, cancellation pairing, old data cleanup, and database updates completed successfully.");
+                    ? "Dry run WAC recalculation completed successfully."
+                    : "WAC recalculation, cancellation pairing, old data cleanup, and database updates completed successfully.");
 
             return result;
         } finally {
             syncLock.unlock();
         }
+    }
+
+    @Deprecated
+    public Map<String, Object> recalculateGrWac(RequestContext context, MigrateRequest.RecalculateWacRequest request) {
+        return recalculateWacHistory(context, request);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -663,9 +650,9 @@ public class WacMigrationService {
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> recalculateWac(RequestContext context, MigrateRequest.RecalculateWacRequest request) {
-        Map<String, Object> grResult = recalculateGrWac(context, request);
-        if ("error".equals(grResult.get("status"))) {
-            return grResult;
+        Map<String, Object> historyResult = recalculateWacHistory(context, request);
+        if ("error".equals(historyResult.get("status"))) {
+            return historyResult;
         }
 
         Map<String, Object> giResult = syncGiExportCost(context, request);
@@ -673,19 +660,18 @@ public class WacMigrationService {
             return giResult;
         }
 
-        Map<String, Object> combined = new HashMap<>(grResult);
+        Map<String, Object> combined = new HashMap<>(historyResult);
         combined.putAll(giResult);
         combined.put("message", Boolean.TRUE.equals(request.getCheck())
                 ? "Dry run full WAC recalculation & GI export cost sync completed successfully."
-                : "Full WAC recalculation (GR) and GI export cost sync (lot_transaction -> inv_transaction -> inv_header) completed successfully.");
+                : "Full WAC recalculation and GI export cost sync completed successfully.");
 
         return combined;
     }
 
     private void safeBatchUpdate(String sql, List<MapSqlParameterSource> parameterSources) {
-        if (parameterSources.isEmpty()) return;
-        SqlParameterSource[] emptyArray = new SqlParameterSource[0];
         int batchSize = 1000;
+        MapSqlParameterSource[] emptyArray = new MapSqlParameterSource[0];
         int total = parameterSources.size();
         for (int i = 0; i < total; i += batchSize) {
             List<MapSqlParameterSource> subList = parameterSources.subList(i, Math.min(i + batchSize, total));
