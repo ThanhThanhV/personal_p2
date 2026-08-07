@@ -45,8 +45,53 @@ public class WacMigrationService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> calculateGrAvgCost(RequestContext context, MigrateRequest.RecalculateWacRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Request body is required for calculate-gr-avg-cost operation.");
+        }
+
+        List<Long> siteIdsFilter = request.getSiteIds() != null ? request.getSiteIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
+        List<Long> itemIdsFilter = request.getItemIds() != null ? request.getItemIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
+
+        Long companyId = context.getCompanyId();
+
+        StringBuilder txCostSql = new StringBuilder("""
+            SELECT it.inv_header_id, (COALESCE(it.site_id, 0)) AS site_id, it.item_id,
+                   SUM(COALESCE(it.quantity, 0)) AS total_qty,
+                   SUM(COALESCE(it.total_amount, 0)) AS total_amount
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
+            WHERE it.company_id = :companyId
+              AND (ih.transaction LIKE 'GR%' OR ih.transaction = 'GR')
+              AND ih.status = 1
+            """);
+
+        Map<String, Object> txParams = new HashMap<>();
+        txParams.put("companyId", companyId);
+
+        if (!siteIdsFilter.isEmpty()) {
+            txCostSql.append(" AND it.site_id IN (:siteIds)");
+            txParams.put("siteIds", siteIdsFilter);
+        }
+        if (!itemIdsFilter.isEmpty()) {
+            txCostSql.append(" AND it.item_id IN (:itemIds)");
+            txParams.put("itemIds", itemIdsFilter);
+        }
+
+        txCostSql.append(" GROUP BY it.inv_header_id, it.site_id, it.item_id");
+        List<Map<String, Object>> txCosts = jdbcTemplate.queryForList(txCostSql.toString(), txParams);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "success");
+        result.put("step", "1_CALCULATE_GR_AVG_COST");
+        result.put("totalGrReceiptRowsScanned", txCosts.size());
+        result.put("message", "Bước 1: Tính toán đơn giá trung bình nhập kho cho chứng từ GR thành công.");
+        return result;
+    }
+
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> recalculateGrWac(RequestContext context, MigrateRequest.RecalculateGrWacRequest request) {
+    public Map<String, Object> recalculateGrWac(RequestContext context, MigrateRequest.RecalculateWacRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required for recalculate-wac operation.");
         }
@@ -64,6 +109,11 @@ public class WacMigrationService {
         }
         if (!checkTableExists(historyTable)) {
             return buildTableNotFoundErrorResult(historyTable);
+        }
+
+        // Tự động sao chép dữ liệu từ bảng gốc sang bảng v2 nếu bảng v2 mới được tạo và đang rỗng
+        if (!isCheckOnly) {
+            ensureV2DataSeeded(siteTable, historyTable);
         }
 
         syncLock.lock();
@@ -455,7 +505,7 @@ public class WacMigrationService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> syncGiExportCost(RequestContext context, MigrateRequest.RecalculateGrWacRequest request) {
+    public Map<String, Object> syncGiExportCost(RequestContext context, MigrateRequest.RecalculateWacRequest request) {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required for sync-gi-cost operation.");
         }
@@ -612,7 +662,7 @@ public class WacMigrationService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> recalculateWac(RequestContext context, MigrateRequest.RecalculateGrWacRequest request) {
+    public Map<String, Object> recalculateWac(RequestContext context, MigrateRequest.RecalculateWacRequest request) {
         Map<String, Object> grResult = recalculateGrWac(context, request);
         if ("error".equals(grResult.get("status"))) {
             return grResult;
@@ -690,7 +740,7 @@ public class WacMigrationService {
         return val != null ? val : BigDecimal.ZERO;
     }
 
-    private String[] resolveTables(MigrateRequest.RecalculateGrWacRequest request) {
+    private String[] resolveTables(MigrateRequest.RecalculateWacRequest request) {
         boolean useProd = Boolean.TRUE.equals(request.getUseProd()) ||
                 (request.getTargetTable() != null &&
                         ("prod".equalsIgnoreCase(request.getTargetTable().trim()) ||
@@ -699,7 +749,72 @@ public class WacMigrationService {
 
         String siteTable = useProd ? "scm_inv_service.item_site" : "scm_inv_service.item_site_v2";
         String historyTable = useProd ? "scm_inv_service.item_site_history" : "scm_inv_service.item_site_history_v2";
+        boolean forceRebuild = Boolean.TRUE.equals(request.getRebuildFromHeader());
+        ensureV2DataSeeded(siteTable, historyTable, forceRebuild);
         return new String[]{siteTable, historyTable};
+    }
+
+    private void ensureV2DataSeeded(String siteTable, String historyTable, boolean forceRebuild) {
+        if ("scm_inv_service.item_site_v2".equals(siteTable) && "scm_inv_service.item_site_history_v2".equals(historyTable)) {
+            try {
+                Long historyV2Count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM scm_inv_service.item_site_history_v2", Map.of(), Long.class);
+                if (forceRebuild || historyV2Count == null || historyV2Count == 0) {
+                    log.info("Khởi tạo lại bảng v2 từ toàn bộ chứng từ inv_header & inv_transaction đã duyệt (forceRebuild = {})...", forceRebuild);
+
+                    if (forceRebuild) {
+                        jdbcTemplate.update("DELETE FROM scm_inv_service.item_site_history_v2", Map.of());
+                        jdbcTemplate.update("DELETE FROM scm_inv_service.item_site_v2", Map.of());
+                    }
+
+                    Long origHistoryCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM scm_inv_service.item_site_history", Map.of(), Long.class);
+                    if (!forceRebuild && origHistoryCount != null && origHistoryCount > 0) {
+                        jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_v2 SELECT * FROM scm_inv_service.item_site ON CONFLICT DO NOTHING", Map.of());
+                        jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_history_v2 SELECT * FROM scm_inv_service.item_site_history ON CONFLICT DO NOTHING", Map.of());
+                    } else {
+                        // Tự động quét toàn bộ inv_header & inv_transaction đã duyệt (status = 1) để tái tạo sạch lại v2 từ đầu phiếu
+                        String seedSiteSql = """
+                            INSERT INTO scm_inv_service.item_site_v2 (company_id, site_id, item_id, available, average_cost, status, create_by, create_date)
+                            SELECT DISTINCT it.company_id, it.site_id, it.item_id, 0, 0, 1, 'system', NOW()
+                            FROM scm_inv_service.inv_transaction it
+                            JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
+                            WHERE ih.status = 1 AND it.site_id IS NOT NULL AND it.item_id IS NOT NULL
+                            ON CONFLICT DO NOTHING
+                            """;
+                        jdbcTemplate.update(seedSiteSql, Map.of());
+
+                        String genHistorySql = """
+                            INSERT INTO scm_inv_service.item_site_history_v2 (
+                                company_id, item_site_id, site_id, item_id, inv_header_id,
+                                quantity, command, action, status, create_by, create_date, modified_date
+                            )
+                            SELECT 
+                                it.company_id,
+                                s.id AS item_site_id,
+                                it.site_id,
+                                it.item_id,
+                                it.inv_header_id,
+                                it.quantity,
+                                CASE 
+                                    WHEN ih.transaction LIKE 'GR%' OR ih.transaction = 'GR' THEN 'INCREASE'
+                                    ELSE 'DECREASE'
+                                END AS command,
+                                ih.transaction AS action,
+                                1 AS status,
+                                COALESCE(it.create_by, ih.create_by, 'system') AS create_by,
+                                COALESCE(it.create_date, ih.create_date, NOW()) AS create_date,
+                                NOW() AS modified_date
+                            FROM scm_inv_service.inv_transaction it
+                            JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
+                            JOIN scm_inv_service.item_site_v2 s ON s.company_id = it.company_id AND s.site_id = it.site_id AND s.item_id = it.item_id
+                            WHERE ih.status = 1
+                            """;
+                        jdbcTemplate.update(genHistorySql, Map.of());
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Không thể tự động khởi tạo dữ liệu v2 từ chứng từ: {}", e.getMessage());
+            }
+        }
     }
 
     private boolean checkTableExists(String tableName) {

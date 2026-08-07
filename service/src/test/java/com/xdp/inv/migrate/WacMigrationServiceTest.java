@@ -29,7 +29,7 @@ class WacMigrationServiceTest {
     @DisplayName("Recalculate WAC cho tất cả loại GR/GI, xử lý phiếu hủy DOCUMENT-CANCEL và đồng bộ giá vốn, total_amount")
     void recalculateWac_recalculatesAverageCost_and_syncsGiExport() {
         RequestContext context = RequestContext.of(10L, "test-user");
-        MigrateRequest.RecalculateGrWacRequest request = MigrateRequest.RecalculateGrWacRequest.builder()
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
                 .key("vip.hieuboy")
                 .check(false)
                 .build();
@@ -119,7 +119,7 @@ class WacMigrationServiceTest {
     @DisplayName("Kiểm tra API recalculateGrWac chạy độc lập tính lại WAC cho GR")
     void recalculateGrWac_standalone() {
         RequestContext context = RequestContext.of(10L, "test-user");
-        MigrateRequest.RecalculateGrWacRequest request = MigrateRequest.RecalculateGrWacRequest.builder()
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
                 .key("vip.hieuboy")
                 .check(true)
                 .build();
@@ -142,7 +142,7 @@ class WacMigrationServiceTest {
     @DisplayName("Kiểm tra API syncGiExportCost chạy độc lập đồng bộ giá vốn GI")
     void syncGiExportCost_standalone() {
         RequestContext context = RequestContext.of(10L, "test-user");
-        MigrateRequest.RecalculateGrWacRequest request = MigrateRequest.RecalculateGrWacRequest.builder()
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
                 .key("vip.hieuboy")
                 .check(true)
                 .build();
@@ -163,7 +163,7 @@ class WacMigrationServiceTest {
     @DisplayName("Kiểm tra khi chưa tạo bảng v2 thì API trả ra thông báo lỗi kèm câu lệnh SQL khởi tạo")
     void recalculateWac_returnsError_whenTableNotFound() {
         RequestContext context = RequestContext.of(10L, "test-user");
-        MigrateRequest.RecalculateGrWacRequest request = MigrateRequest.RecalculateGrWacRequest.builder()
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
                 .key("vip.hieuboy")
                 .check(false)
                 .build();
@@ -176,5 +176,23 @@ class WacMigrationServiceTest {
         assertThat(result.get("status")).isEqualTo("error");
         assertThat(result.get("errorCode")).isEqualTo("TABLE_NOT_FOUND");
         assertThat(result.get("sqlInstructions")).isNotNull();
+    }
+
+    @Test
+    @DisplayName("Kiểm tra API calculateGrAvgCost tính đơn giá nhập GR")
+    void calculateGrAvgCost_standalone() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .key("vip.hieuboy")
+                .check(true)
+                .build();
+
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("SUM(COALESCE(it.total_amount, 0)) AS total_amount")), anyMap()))
+                .thenReturn(Collections.emptyList());
+
+        Map<String, Object> result = wacMigrationService.calculateGrAvgCost(context, request);
+
+        assertThat(result.get("status")).isEqualTo("success");
+        assertThat(result.get("step")).isEqualTo("1_CALCULATE_GR_AVG_COST");
     }
 }

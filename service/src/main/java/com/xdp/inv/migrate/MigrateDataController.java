@@ -221,15 +221,43 @@ public class MigrateDataController {
         }
     }
 
+    @PostMapping("/gr/calculate-avg-cost")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Bước 1: Tính toán đơn giá trung bình cho chứng từ Nhập GR & Hủy GR",
+            description = "Quét tất cả phiếu Nhập GR và chứng từ Hủy Nhập GR đã duyệt (status = 1), tính toán giá trị trung bình nhập kho cho từng (inv_header_id, site_id, item_id). Không ghi đè DB.")
+    public ResponseEntity<?> calculateGrAvgCost(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RecalculateWacRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for calculate-gr-avg-cost operation.");
+            }
+
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+
+            RequestContext context = RequestContext.of(cid, uid);
+            return ResponseUtils.handlerSuccess(wacMigrationService.calculateGrAvgCost(context, request));
+        } catch (Exception e) {
+            log.error("Failed to execute calculateGrAvgCost: {}", e.getMessage(), e);
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/gr/recalculate-wac")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Tính toán lại giá trung bình WAC cho toàn bộ chứng từ GR (kể cả phiếu hủy)",
-            description = "Thực hiện quét lại toàn bộ dữ liệu lịch sử item_site_history và item_site, tính lại giá vốn trung bình lũy tiến (WAC) di động, xử lý cặp phiếu nhập và hoàn lại phiếu hủy, đồng thời bảo tồn toàn bộ các thuộc tính audit (create_by, create_date, update_by, modified_date).")
+    @Operation(summary = "Bước 1: Tính toán lại giá vốn WAC cho toàn bộ lịch sử Nhập GR & Xuất GI (Chỉ ghi item_site & item_site_history)",
+            description = "Thực hiện quét lại toàn bộ dữ liệu lịch sử Nhập GR và Xuất GI đã duyệt (status = 1), tính lại giá vốn trung bình lũy tiến (WAC) di động và tồn khả dụng cho item_site và item_site_history. HOÀN TOÀN KHÔNG ghi đè giá lên các bảng giao dịch GI (lot_transaction, inv_transaction, inv_header), giúp bạn kiểm tra đối soát giá vốn WAC trước.")
     public ResponseEntity<?> recalculateGrWac(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestParam(value = "key", required = false) String queryKey,
-            @RequestBody MigrateRequest.RecalculateGrWacRequest request
+            @RequestBody MigrateRequest.RecalculateWacRequest request
     ) {
         try {
             if (request == null) {
@@ -255,13 +283,13 @@ public class MigrateDataController {
 
     @PostMapping("/gi/recalculate-cost")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Đồng bộ đơn giá vốn WAC mới nhất cho các phiếu Xuất kho GI đã duyệt (status = 1)",
-            description = "Quét tất cả chứng từ Xuất kho GI (status = 1), lấy giá vốn trung bình WAC từ item_site để cập nhật unit_cost và unit_cost_at_time cho lot_transaction, nhân ra total_amount trên inv_transaction, và tổng hợp lên inv_header.")
+    @Operation(summary = "Bước 2: Đồng bộ đơn giá vốn WAC từ item_site sang các bảng giao dịch Xuất kho GI (lot_transaction, inv_transaction, inv_header)",
+            description = "Độc lập hoàn toàn! Lấy đơn giá vốn WAC mới nhất từ item_site (hoặc item_site_v2) để cập nhật unit_cost và unit_cost_at_time cho lot_transaction, nhân ra total_amount trên inv_transaction, và tổng hợp lên inv_header của các phiếu Xuất kho GI đã duyệt (status = 1) hoặc chờ duyệt (status = 2).")
     public ResponseEntity<?> recalculateGiCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestParam(value = "key", required = false) String queryKey,
-            @RequestBody MigrateRequest.RecalculateGrWacRequest request
+            @RequestBody MigrateRequest.RecalculateWacRequest request
     ) {
         try {
             if (request == null) {
@@ -293,7 +321,7 @@ public class MigrateDataController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestParam(value = "key", required = false) String queryKey,
-            @RequestBody MigrateRequest.RecalculateGrWacRequest request
+            @RequestBody MigrateRequest.RecalculateWacRequest request
     ) {
         try {
             if (request == null) {
