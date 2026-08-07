@@ -259,6 +259,9 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
 
 ## 7. HƯỚNG DẪN ĐỌC MÃ NGUỒN DÀNH CHO DEVELOPER (CODE WALKTHROUGH)
 
+> Luồng WAC, quy đổi đơn vị, audit, xử lý phiếu hủy và checklist chạy production
+> được mô tả riêng tại [`WAC_MIGRATION.md`](./WAC_MIGRATION.md).
+
 ### 7.1. Danh Sách Lớp Trong Gói `com.xdp.inv.migrate`
 
 1. `MigrateDataController.java`:
