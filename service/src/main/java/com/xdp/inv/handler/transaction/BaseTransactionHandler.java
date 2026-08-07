@@ -222,8 +222,13 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         try {
             // Du lieu Hang hoa
-            Set<String> itemCodesToFetch = new HashSet<>(idCollector.getItemCodes());
-            Map<String, ItemDTO> itemMap = itemService.findMapByCodes(context, itemCodesToFetch);
+            Map<String, ItemDTO> itemMap = new HashMap<>(
+                    itemClient.getMapByCodes(context, new HashSet<>(idCollector.getItemCodes())));
+            itemClient.getMapByIds(context, idCollector.getItemIds())
+                    .values()
+                    .forEach(item -> itemMap.putIfAbsent(item.getCode(), item));
+            // Set<String> itemCodesToFetch = new HashSet<>(idCollector.getItemCodes());
+            // Map<String, ItemDTO> itemMap = itemService.findMapByCodes(context, itemCodesToFetch);
 
             // Du lieu Kho
             Map<String, WarehouseDTO> warehouseMap = warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes());
