@@ -6,6 +6,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -132,6 +133,9 @@ public abstract class AbstractCalculationHandler {
     @Autowired
     protected ApplicationEventPublisher eventPublisher;
 
+    @Autowired
+    protected IntegrationService integrationService;
+
     // Spring primary/routing DataSource — cùng instance mà JpaTransactionManager dùng
     @Autowired
     private DataSource springDataSource;
@@ -210,17 +214,17 @@ public abstract class AbstractCalculationHandler {
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
+            boolean isSync
     ) {
-        saveBatchAll(context, invHeaderDTO, rs, isSourceOther, true);
+        saveBatchAll(context, invHeaderDTO, rs, isSync, true);
     }
 
     protected void saveBatchAll(
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
-            boolean isSourceOther,
+            boolean isSync,
             boolean syncGL
-            boolean isSync
     ) {
         log.info("---> [SAVE] payload: itemSites={} itemSiteHistories={} itemWhHistories={} lots={} lotHistories={}",
                 rs.getItemSites() != null ? rs.getItemSites().size() : 0,
@@ -231,6 +235,7 @@ public abstract class AbstractCalculationHandler {
 
         DataSource dataSource = null;
         Connection connection = null;
+        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
@@ -274,6 +279,13 @@ public abstract class AbstractCalculationHandler {
                 connection.commit();
             }
         } catch (Exception e) {
+            if (localTransaction && connection != null) {
+                try {
+                    connection.rollback();
+                } catch (Exception rollbackException) {
+                    log.error("Khong the rollback batch tinh ton kho: {}", rollbackException.getMessage(), rollbackException);
+                }
+            }
             log.error("---> {}.calculate() ---> Catch: {}", AbstractCalculationHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
