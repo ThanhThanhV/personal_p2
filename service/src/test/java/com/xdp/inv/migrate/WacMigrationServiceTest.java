@@ -40,8 +40,7 @@ class WacMigrationServiceTest {
         // 1. Mock cost từ inv_transaction (GR%)
         Map<String, Object> txCostMap = Map.of(
                 "inv_header_id", 100L,
-                "site_id", 20L,
-                "item_id", 30L,
+                "item_site_id", 20L,
                 "total_qty", new BigDecimal("10.0"),
                 "total_amount", new BigDecimal("100000.0")
         );
@@ -52,13 +51,14 @@ class WacMigrationServiceTest {
         Map<String, Object> txListRow = Map.of(
                 "id", 9001L,
                 "inv_header_id", 100L,
-                "site_id", 20L,
-                "item_id", 30L
+                "item_site_id", 20L,
+                "converted_quantity", new BigDecimal("10.0")
         );
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("SELECT it.id, it.inv_header_id, (COALESCE(it.site_id, 0)) AS site_id")), anyMap()))
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
                 .thenReturn(List.of(txListRow));
 
         // 3. Mock history rows cho item_site
+        Date headerCreateDate = new Date(1_700_000_000_000L);
         Map<String, Object> histRow = new HashMap<>();
         histRow.put("id", 5001L);
         histRow.put("item_site_id", 20L);
@@ -74,6 +74,9 @@ class WacMigrationServiceTest {
         histRow.put("header_status", 1L);
         histRow.put("header_canceled", false);
         histRow.put("header_ref_type", null);
+        histRow.put("header_create_by", "header-creator");
+        histRow.put("header_create_date", headerCreateDate);
+        histRow.put("header_update_by", "header-updater");
 
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")), anyMap()))
                 .thenReturn(List.of(histRow));
@@ -88,13 +91,22 @@ class WacMigrationServiceTest {
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("FROM scm_inv_service.item_site_v2 WHERE company_id")), anyMap()))
                 .thenReturn(List.of(siteCostRow));
 
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("SELECT inv_header_id, site_id, item_id, average_cost")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "inv_header_id", 200L,
+                        "site_id", 20L,
+                        "item_id", 30L,
+                        "average_cost", new BigDecimal("10000.0")
+                )));
+
         Map<String, Object> giTxRow = Map.of(
                 "id", 9002L,
                 "inv_header_id", 200L,
                 "site_id", 20L,
                 "item_id", 30L,
                 "quantity", new BigDecimal("5.0"),
-                "unit_cost", BigDecimal.ZERO
+                "unit_cost", BigDecimal.ZERO,
+                "header_status", 1L
         );
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("ih.transaction LIKE 'GI%'")), anyMap()))
                 .thenReturn(List.of(giTxRow));
@@ -113,6 +125,19 @@ class WacMigrationServiceTest {
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.inv_transaction"), any(SqlParameterSource[].class));
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.lot_transaction"), any(SqlParameterSource[].class));
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.inv_header"), any(SqlParameterSource[].class));
+        verify(jdbcTemplate).batchUpdate(
+                argThat(sql -> sql.contains("UPDATE scm_inv_service.lot_transaction")
+                        && sql.contains("modified_date = NOW()")
+                        && sql.contains("version = COALESCE(version, 0) + 1")
+                        && sql.contains("status = 5")),
+                any(SqlParameterSource[].class));
+        verify(jdbcTemplate).batchUpdate(contains("UPDATE scm_inv_service.inv_transaction"),
+                argThat((SqlParameterSource[] params) -> new BigDecimal("10000.0").equals(params[0].getValue("unitCost"))
+                        && new BigDecimal("50000.00").compareTo((BigDecimal) params[0].getValue("totalAmount")) == 0));
+        verify(jdbcTemplate).batchUpdate(contains("UPDATE scm_inv_service.item_site_history_v2"),
+                argThat((SqlParameterSource[] params) -> "header-creator".equals(params[0].getValue("createBy"))
+                        && headerCreateDate.equals(params[0].getValue("createDate"))
+                        && "header-updater".equals(params[0].getValue("updateBy"))));
     }
 
     @Test
@@ -126,7 +151,7 @@ class WacMigrationServiceTest {
 
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("SUM(COALESCE(it.total_amount, 0)) AS total_amount")), anyMap()))
                 .thenReturn(Collections.emptyList());
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("SELECT it.id, it.inv_header_id")), anyMap()))
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
                 .thenReturn(Collections.emptyList());
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("FROM scm_inv_service.item_site_history ish")), anyMap()))
                 .thenReturn(Collections.emptyList());
@@ -194,5 +219,25 @@ class WacMigrationServiceTest {
 
         assertThat(result.get("status")).isEqualTo("success");
         assertThat(result.get("step")).isEqualTo("1_CALCULATE_GR_AVG_COST");
+    }
+
+    @Test
+    @DisplayName("Dry run không seed hoặc rebuild bảng V2 kể cả khi rebuildFromHeader=true")
+    void recalculateWacHistory_dryRunNeverMutatesV2Tables() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(true)
+                .rebuildFromHeader(true)
+                .build();
+
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+
+        Map<String, Object> result = wacMigrationService.recalculateWacHistory(context, request);
+
+        assertThat(result.get("status")).isEqualTo("success");
+        assertThat(result.get("checkOnly")).isEqualTo(true);
+        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate, never()).queryForObject(anyString(), anyMap(), eq(Long.class));
     }
 }
