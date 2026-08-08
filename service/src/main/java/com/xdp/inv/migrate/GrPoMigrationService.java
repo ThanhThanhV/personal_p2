@@ -224,6 +224,10 @@ public class GrPoMigrationService {
         for (Map<String, Object> tx : grTransactions) {
             itemIds.add(getLong(tx, "item_id"));
             warehouseIds.add(getLong(tx, "warehouse_id"));
+            Long sId = getLong(tx, "site_id");
+            if (sId != null) {
+                siteIds.add(sId);
+            }
         }
 
         SyncMetadata meta = new SyncMetadata();
@@ -407,15 +411,19 @@ public class GrPoMigrationService {
 
                     if (simulatedTables.contains("item_warehouse") || simulatedTables.contains("item_site")) {
                         for (Map<String, Object> tx : grTransactions) {
-                            if (grId.equals(getLong(tx, "inv_header_id"))) {
+                            if (grId.equals(getLong(tx, "header_id")) || grId.equals(getLong(tx, "inv_header_id"))) {
                                 Long itemId = getLong(tx, "item_id");
                                 Long whId = getLong(tx, "warehouse_id");
+                                Long lineSiteId = getLong(tx, "site_id");
+                                if (lineSiteId == null) {
+                                    lineSiteId = siteId;
+                                }
                                 ItemMeta item = meta.itemMap.get(itemId);
                                 if (item != null) {
                                     String unitKey = item.unit != null ? item.unit : "";
 
                                     if (simulatedTables.contains("item_warehouse")) {
-                                        String iwKey = siteId + "_" + whId + "_" + itemId + "_" + unitKey;
+                                        String iwKey = lineSiteId + "_" + whId + "_" + itemId + "_" + unitKey;
                                         ItemWarehouseState iw = meta.warehouseStateMap.get(iwKey);
                                         if (iw != null) {
                                             Map<String, Object> wMap = new HashMap<>();
@@ -430,7 +438,7 @@ public class GrPoMigrationService {
                                     }
 
                                     if (simulatedTables.contains("item_site")) {
-                                        Long mappedSiteId = "COMPANY".equalsIgnoreCase(siteConfigType) ? 0L : siteId;
+                                        Long mappedSiteId = "COMPANY".equalsIgnoreCase(siteConfigType) ? 0L : lineSiteId;
                                         String isKey = mappedSiteId + "_" + itemId + "_" + unitKey;
                                         ItemSiteState is = meta.siteStateMap.get(isKey);
                                         if (is != null) {
@@ -1128,7 +1136,7 @@ public class GrPoMigrationService {
     ) {
         String grCode = getString(headerRow, "code");
         Long grId = getLong(headerRow, "id");
-        Long siteId = getLong(headerRow, "site_id");
+        Long headerSiteId = getLong(headerRow, "site_id");
         String transCode = getString(headerRow, "trans_code");
 
         String creator = getString(headerRow, "create_by");
@@ -1203,7 +1211,11 @@ public class GrPoMigrationService {
             Long itemId = getLong(tx, "item_id");
             ItemMeta item = meta.itemMap.get(itemId);
             if (item != null) {
-                Long mappedSiteId = "COMPANY".equalsIgnoreCase(siteConfigType) ? Long.valueOf(0L) : siteId;
+                Long txSiteId = getLong(tx, "site_id");
+                if (txSiteId == null) {
+                    txSiteId = headerSiteId;
+                }
+                Long mappedSiteId = "COMPANY".equalsIgnoreCase(siteConfigType) ? Long.valueOf(0L) : txSiteId;
                 String unitKey = item.unit != null ? item.unit : "";
                 String sHistKey = mappedSiteId + "_" + itemId + "_" + unitKey;
                 if (!siteOldDataMap.containsKey(sHistKey)) {
@@ -1226,6 +1238,10 @@ public class GrPoMigrationService {
         for (Map<String, Object> tx : currentTransactions) {
             Long itemId = getLong(tx, "item_id");
             ItemMeta item = meta.itemMap.get(itemId);
+            Long siteId = getLong(tx, "site_id");
+            if (siteId == null) {
+                siteId = headerSiteId;
+            }
 
             String txUnit = getString(tx, "unit");
             BigDecimal txQtyObj = getBigDecimal(tx, "quantity");
@@ -1733,7 +1749,6 @@ public class GrPoMigrationService {
                 .addValue("refType", REF_TYPE_GR)
                 .addValue("refCode", getString(headerRow, "code"))
                 .addValue("code", getString(headerRow, "code"))
-                .addValue("siteId", getLong(headerRow, "site_id"))
                 .addValue("transCode", transCode)
                 .addValue("transType", getString(headerRow, "trans_type"))
                 .addValue("transaction", ACTION_GR)
@@ -1765,12 +1780,8 @@ public class GrPoMigrationService {
     ) {
         List<String> errors = new ArrayList<>();
         Long grId = getLong(headerRow, "id");
-        Long siteId = getLong(headerRow, "site_id");
         String transCode = getString(headerRow, "trans_code");
 
-        if (siteId == null) {
-            errors.add("Header site ID is required");
-        }
         if (transCode == null || transCode.trim().isEmpty()) {
             errors.add("Header transaction code is required");
         } else if (!coaMap.containsKey(transCode)) {
@@ -1783,8 +1794,11 @@ public class GrPoMigrationService {
             Long txId = getLong(tx, "id");
             Long itemId = getLong(tx, "item_id");
             String txItemCode = getString(tx, "item_code");
+            Long txSiteId = getLong(tx, "site_id");
 
-
+            if (txSiteId == null && getLong(headerRow, "site_id") == null) {
+                errors.add("Transaction row [ID: " + txId + "] - site ID is required");
+            }
             if (itemId == null) {
                 errors.add("Transaction row [ID: " + txId + "] is missing Item ID");
                 continue;
@@ -2105,7 +2119,7 @@ public class GrPoMigrationService {
     }
 
     private List<Map<String, Object>> queryUnsyncedGrHeaders(Long companyId, String code, Integer month, Integer year) {
-        String sql = "SELECT gh.id, gh.company_id, gh.code, gh.site_id, gh.trans_code, gh.trans_type, gh.period, gh.trans_date, " +
+        String sql = "SELECT gh.id, gh.company_id, gh.code, gh.trans_code, gh.trans_type, gh.period, gh.trans_date, " +
                 "gh.currency, gh.exchange_rate, gh.exchange_type, gh.exchange_effect_date, gh.document_date, " +
 
                 "gh.total_amount, gh.description, gh.create_by " +
@@ -2515,7 +2529,7 @@ public class GrPoMigrationService {
 
     private List<Map<String, Object>> queryAllGrHeadersByCodes(Long companyId, List<String> codes) {
         if (codes == null || codes.isEmpty()) return Collections.emptyList();
-        String sql = "SELECT id, company_id, code, site_id, trans_code, trans_type, period, trans_date, " +
+        String sql = "SELECT id, company_id, code, trans_code, trans_type, period, trans_date, " +
                 "currency, exchange_rate, exchange_type, exchange_effect_date, document_date, " +
                 "total_amount, description, create_by " +
                 "FROM " + poSchema + ".gr_header " +
@@ -2528,7 +2542,7 @@ public class GrPoMigrationService {
 
     private List<Map<String, Object>> queryUnsyncedGrHeadersByCodes(Long companyId, List<String> codes) {
         if (codes == null || codes.isEmpty()) return Collections.emptyList();
-        String sql = "SELECT id, company_id, code, site_id, trans_code, trans_type, period, trans_date, " +
+        String sql = "SELECT id, company_id, code, trans_code, trans_type, period, trans_date, " +
                 "currency, exchange_rate, exchange_type, exchange_effect_date, document_date, " +
 
                 "total_amount, description, create_by " +
