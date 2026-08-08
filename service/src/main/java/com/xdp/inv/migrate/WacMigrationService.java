@@ -824,8 +824,21 @@ public class WacMigrationService {
         return combined;
     }
 
+    private void sanitizeInstantParams(MapSqlParameterSource paramSource) {
+        if (paramSource == null) return;
+        for (String paramName : paramSource.getValues().keySet()) {
+            Object value = paramSource.getValue(paramName);
+            if (value instanceof java.time.Instant instant) {
+                paramSource.addValue(paramName, java.sql.Timestamp.from(instant));
+            }
+        }
+    }
+
     private void safeBatchUpdate(String sql, List<MapSqlParameterSource> parameterSources) {
         if (parameterSources.isEmpty()) return;
+        for (MapSqlParameterSource paramSource : parameterSources) {
+            sanitizeInstantParams(paramSource);
+        }
         int batchSize = 1000;
         int total = parameterSources.size();
         for (int i = 0; i < total; i += batchSize) {
