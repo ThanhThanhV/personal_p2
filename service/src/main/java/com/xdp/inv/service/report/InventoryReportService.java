@@ -609,12 +609,13 @@ public class InventoryReportService {
                     .numberType(loaiSo)
                     .siteName(fd.getSiteName())
                     .warehouseName(fd.getWarehouseName())
+                    .warehouseId(fd.getWarehouseId())
                     .itemCode(fd.getItemCode())
                     .itemName(fd.getItemName())
                     .itemGroup(fd.getItemGroup())
                     .itemType(fd.getItemType())
                     .unitName(fd.getUnitName())
-                    .period(fd.getPeriod())   // Set period
+                    .period(fd.getPeriod())
                     .itemTypeTotalValue(BigDecimal.ZERO)
                     .build();
             map.put(key, dto);
