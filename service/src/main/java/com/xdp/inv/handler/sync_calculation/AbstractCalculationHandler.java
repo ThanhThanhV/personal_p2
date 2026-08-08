@@ -7,6 +7,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -129,6 +130,13 @@ public abstract class AbstractCalculationHandler {
     @Autowired
     private DataSource springDataSource;
 
+    @Autowired
+    protected IntegrationService integrationService;
+
+    // Spring primary/routing DataSource — cùng instance mà JpaTransactionManager dùng
+    @Autowired
+    private DataSource springDataSource;
+
     // ================== COMMON UTILS ==================
 
     protected String generateCode(RequestContext context, Map<String, Object> request) {
@@ -215,6 +223,16 @@ public abstract class AbstractCalculationHandler {
             boolean isSourceOther,
             boolean syncGL
     ) {
+        saveBatchAll(context, invHeaderDTO, rs, isSync, true);
+    }
+
+    protected void saveBatchAll(
+            RequestContext context,
+            InvHeaderDTO invHeaderDTO,
+            CalculationResult rs,
+            boolean isSync,
+            boolean syncGL
+    ) {
         log.info("---> [SAVE] payload: itemSites={} itemSiteHistories={} itemWhHistories={} lots={} lotHistories={}",
                 rs.getItemSites() != null ? rs.getItemSites().size() : 0,
                 rs.getItemSiteHistories() != null ? rs.getItemSiteHistories().size() : 0,
@@ -275,7 +293,6 @@ public abstract class AbstractCalculationHandler {
                     log.error("Khong the rollback batch tinh ton kho: {}", rollbackException.getMessage(), rollbackException);
                 }
             }
-
             log.error("---> {}.calculate() ---> Catch: {}", AbstractCalculationHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
