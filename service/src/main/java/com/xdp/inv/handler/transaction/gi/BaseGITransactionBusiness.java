@@ -191,8 +191,17 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             // ItemWarehouseService.adjustItemWarehouseDTO(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
         }
 
-        // Xu ly lo (Thay doi thong tin khi cap nhap thi moi xu ly lai LOT)
-        if (isMethodLot) {
+        // GI tham chiếu Picking đã được kiểm tồn vật lý tại item_location.
+        // Ở bước lưu chỉ dựng lot transaction/giá để sinh tài khoản, không kiểm lại
+        // availability của LotMaster hoặc ItemWarehouse như GI trực tiếp.
+        boolean pickingReference = header.isWmsRequestSource()
+                && record.getPickingExecutionId() != null;
+        if (pickingReference) {
+            processPickedLot(
+                    context, showError, infoMessages,
+                    transaction, record, baseQuantity, baseUnit, header, refResponse
+            );
+        } else if (isMethodLot) {
             if (!ignoreUpdateLot) {
                 lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,
                         header, transaction, record.getLotMasterDTOs(), refResponse);
@@ -224,6 +233,50 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         // Cong lai so tien
         BigDecimal totalAmount = Optional.ofNullable(transaction.getTotalAmount()).orElse(BigDecimal.ZERO);
         refResponse.setTotalAmount(refResponse.getTotalAmount().add(totalAmount));
+    }
+
+    private void processPickedLot(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            InvTransactionDTO transaction,
+            InvTransactionDTO record,
+            BigDecimal baseQuantity,
+            String baseUnit,
+            InvHeader header,
+            RefTransactionResponse refResponse
+    ) {
+        LotMasterDTO lot = refResponse.getLotMasterDTOs().stream()
+                .filter(candidate -> Objects.equals(candidate.getId(), record.getLotId())
+                        || Objects.equals(candidate.getCode(), record.getLotCode()))
+                .findFirst()
+                .orElse(null);
+        if (lot == null) {
+            handleInfoMessages(
+                    showError, infoMessages, record.getCheckId(), "lotId",
+                    ApplicationConstants.ValidationCode.lot_master_validate_not_found
+            );
+            return;
+        }
+
+        BigDecimal quantity = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
+        BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO);
+        transaction.setLotId(lot.getId());
+        transaction.setUnitCost(unitCost);
+        transaction.setTotalAmount(unitCost.multiply(quantity));
+
+        LotTransactionDTO lotTransaction = LotTransactionDTO.create(
+                context,
+                header.getId(),
+                header.getTransCode(),
+                header.getTransaction(),
+                transaction,
+                lot,
+                quantity
+        );
+        lotTransaction.setUnitBase(baseUnit);
+        lotTransaction.setTotalAmount(transaction.getTotalAmount());
+        refResponse.getLotTransactionDTOMap().put(lotTransaction.getId(), lotTransaction);
     }
 
     protected abstract String generateCode(RequestContext context, InvHeader header);

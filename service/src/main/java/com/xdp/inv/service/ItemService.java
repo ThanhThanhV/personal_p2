@@ -18,8 +18,8 @@ import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
-import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -685,6 +685,30 @@ public class ItemService {
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         entityReferenceResolver.resolve(context, search);
         return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getLocationId(), search.getItemIds(), search.getKeyword(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseSuggestResponse> getItemSiteSuggestByCodes(RequestContext context, ItemSearch search) {
+        Set<String> itemCodes = ObjectUtils.isEmpty(search.getItemCodes()) ? Set.of("#") : search.getItemCodes();
+        Set<String> siteCodes = ObjectUtils.isEmpty(search.getSiteCodes()) ? Set.of("#") : search.getSiteCodes();
+        Set<String> warehouseCodes = ObjectUtils.isEmpty(search.getWarehouseCodes()) ? Set.of("#") : search.getWarehouseCodes();
+
+        try (Stream<ItemWarehouseSuggestResponse> stream = itemRepo.getItemSiteSuggestByCodes(
+                context.getCompanyId(), siteCodes, warehouseCodes, itemCodes)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseSuggestResponse> getItemSiteSuggestByIds(RequestContext context, ItemSearch search) {
+        Set<Long> itemIds = ObjectUtils.isEmpty(search.getItemIds()) ? Set.of(-1L) : search.getItemIds();
+        Set<Long> siteIds = ObjectUtils.isEmpty(search.getSiteIds()) ? Set.of(-1L) : search.getSiteIds();
+        Set<Long> warehouseIds = ObjectUtils.isEmpty(search.getWarehouseIds()) ? Set.of(-1L) : search.getWarehouseIds();
+
+        try (Stream<ItemWarehouseSuggestResponse> stream = itemRepo.getItemSiteSuggestByIds(
+                context.getCompanyId(), siteIds, warehouseIds, itemIds)) {
+            return stream.toList();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -1713,6 +1737,21 @@ public class ItemService {
 
     public List<ItemDTO> getListBaseItem(RequestContext context, Map<String, Object> params) {
         return itemRepo.getListBaseItem(context.getCompanyId());
+    }
+
+    /**
+     * Lấy item theo mã nhóm hàng hóa (goodsGroupCode, join sang Category qua goodsGroupId),
+     * kèm lọc thêm theo loại hàng hóa (goodsTypeId), phương pháp tính giá (pricingMethod), đơn vị tính (unit).
+     * goodsTypeId = -1, pricingMethod/unit = "#": bỏ qua filter tương ứng.
+     * status = -1: lấy cả active + inactive.
+     */
+    @Transactional(readOnly = true)
+    public Page<ItemDTO> findByGoodsGroupCode(RequestContext context, String goodsGroupCode,
+                                               Long goodsTypeId, String pricingMethod, String unit,
+                                               Integer status, String keyword, Pageable pageable) {
+        return itemRepo.findByCompanyIdAndGoodsGroupCode(context.getCompanyId(), goodsGroupCode,
+                        goodsTypeId, pricingMethod, unit, status, keyword, pageable)
+                .map(Item::toItemDto);
     }
 
     @Transactional

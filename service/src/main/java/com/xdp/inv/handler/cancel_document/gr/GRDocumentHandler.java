@@ -6,6 +6,8 @@ import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.utils.MapUtils;
+import com.xdp.inv.wms.operation.service.WmsTaskService;
+import com.xdp.inv.wms.service.WmsConfigService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -18,6 +20,7 @@ import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +33,12 @@ import java.util.stream.Collectors;
 @Component
 @Slf4j
 public class GRDocumentHandler extends AbstractDocumentHandler {
+
+    @Autowired
+    private WmsConfigService wmsConfigService;
+
+    @Autowired
+    private WmsTaskService wmsTaskService;
 
     @Override
     public String getType() {
@@ -163,11 +172,56 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 result.getItemSites().size(), result.getLotHistories().size(),
                 result.getItemWarehouseHistories().size(), result.getItemSiteHistories().size());
 
+        // Chỉ tác động workflow/vị trí sau khi toàn bộ nghiệp vụ hủy GR đã validate thành công.
+        prepareWarehouseLogisticsCancellation(context, headers, resp);
+
+        log.info("---> GRDocumentHandler.approved() ---> Calculated | companyId={} lots={} " +
+                        "itemWarehouses={} itemSites={} lotHistories={} itemWarehouseHistories={} itemSiteHistories={}",
+                context.getCompanyId(), result.getLotMasters().size(), result.getItemWarehouses().size(),
+                result.getItemSites().size(), result.getLotHistories().size(),
+                result.getItemWarehouseHistories().size(), result.getItemSiteHistories().size());
+
         // Xu ly luu
         saveBatchAll(context, resp.getHeaderIds(), headers, result);
 
         log.info("---> GRDocumentHandler.approved() ---> Success | companyId={} headerIds={}",
                 context.getCompanyId(), resp.getHeaderIds());
+    }
+
+    /**
+     * Hủy GR ở Layer 2 chỉ hợp lệ khi chưa cất hàng. Task chưa thực hiện được đóng
+     * trước, sau đó hoàn tồn tại vị trí nhận bằng đúng các dòng của phiếu hủy.
+     */
+    private void prepareWarehouseLogisticsCancellation(
+            RequestContext context,
+            List<InvHeaderDTO> headers,
+            BasicInfoResponse response
+    ) {
+        InvHeaderDTO firstHeader = headers.stream()
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        TenantWmsConfig config = firstHeader != null
+                && firstHeader.getData() != null
+                && firstHeader.getData().containsKey(WmsConfigService.SNAPSHOT_KEY)
+                ? wmsConfigService.getWmsConfig(
+                        context,
+                        firstHeader.getData(),
+                        firstHeader.getDocumentDate()
+                )
+                : wmsConfigService.getWmsConfig(context);
+        if (config == null || !config.isEnableWarehouseLogistics()) {
+            return;
+        }
+
+        for (InvHeaderDTO cancelHeader : headers) {
+            if (cancelHeader == null || StringUtils.isBlank(cancelHeader.getRefCode())) {
+                continue;
+            }
+
+            wmsTaskService.cancelUnexecutedPutAwayForGr(context, cancelHeader.getRefCode());
+
+        }
     }
 
     @Override

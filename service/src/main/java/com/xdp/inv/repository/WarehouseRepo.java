@@ -377,5 +377,4 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("siteCodes") List<String> siteCodes,
             @Param("status") Integer status
     );
-
 }

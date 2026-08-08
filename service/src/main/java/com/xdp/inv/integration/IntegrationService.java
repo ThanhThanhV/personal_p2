@@ -1,12 +1,16 @@
 package com.xdp.inv.integration;
 
-
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.dto.ErpGL;
 import com.xdp.inv.integration.dto.GlTransHeaderDTO;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.repository.InvAccountingRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
@@ -16,8 +20,11 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
@@ -29,9 +36,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
-//GeneralLedger
 @Slf4j
 public class IntegrationService {
 
@@ -45,7 +53,19 @@ public class IntegrationService {
     SiteService siteService;
 
     @Autowired
+    SiteClient siteClient;
+
+    @Autowired
     EventPublish eventPublish;
+
+    @Autowired
+    InvTransactionRepo invTransactionRepo;
+
+    @Autowired
+    LotTransactionRepo lotTransactionRepo;
+
+    @Autowired
+    InvAccountingRepo invAccountingRepo;
 
     @Value("${nspace.service.erp.gl.sync.topic:erp-accounting-service-v2}")
     String erpTopic;
@@ -54,46 +74,31 @@ public class IntegrationService {
     String event;
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
-    public void syncErpGL(RequestContext context, Long header) {
+    public void syncErpGL(RequestContext context, Long headerId) {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
-            InvHeader invHeader = getInvHeaderService().findById(context, header);
+            InvHeader invHeader = getInvHeaderService().findById(context, headerId);
+            if (invHeader == null) return;
 
-            /*boolean hasPrice = siteService.hasManagePrice(context, invHeader.getSiteCode());
-            if (!hasPrice) {
-                log.error("---> IntegrationService.syncErpGL() ---> (I) ---> hasPrice: false");
-                return;
-            }*/
+            boolean isTransfer = isTransferHeader(invHeader.getTransaction(), invHeader.getTransType());
+            List<AccountResponse> responseStream = isTransfer
+                    ? loadTransferAccountsForHeader(context, headerId)
+                    : loadStandardAccountsForHeader(context, headerId);
 
-            // Loai dieu chuyen thi khong day sang
-            String transfer = ApplicationConstants.TransactionType.TRN.name();
-
-            if (transfer.equalsIgnoreCase(invHeader.getTransaction())
-                    || Optional.ofNullable(invHeader.getTransType())
-                    .map(t -> t.toUpperCase().contains(transfer.toUpperCase()))
-                    .orElse(false)) {
-                log.error("---> IntegrationService.syncErpGL() ---> (I) ---> transfer: {}", transfer);
+            if (ObjectUtils.isEmpty(responseStream)) {
+                log.info("---> IntegrationService.syncErpGL() ---> No price-managed accounting entries for header: {}", headerId);
                 return;
             }
 
-            List<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(context, invHeader.getId());
-            List<CoElement> elements = new ArrayList<>();
-            List<Long> invAccountIds = new ArrayList<>();
-            if (responseStream != null && !responseStream.isEmpty()) {
-                invAccountIds = responseStream.stream().map(AccountResponse::getId).toList();
+            List<Long> invAccountIds = responseStream.stream().map(AccountResponse::getId).toList();
+            List<InvAccounting> invAccountings = invAccountingService.getByIds(context, invAccountIds);
+            List<CoElement> elements = coElementService.getByInvAccountIds(context, invAccountIds);
 
-            }
-            List<InvAccounting> invAccountingS = invAccountingService.getByIds(context, invAccountIds);
-            elements = coElementService.getByInvAccountIds(context, invAccountIds);
-            GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream, elements, invAccountingS);
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            eventRequest.setCompanyId(context.getCompanyId());
-            eventRequest.setEvent(event);
-            eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
-            eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
-            log.info("publish topic {} msg {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+            GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream, elements, invAccountings);
+            publishEvent(context, glHeader);
         } catch (Exception ex) {
             log.error("sync erp gl error", ex);
+            throw new RuntimeException("sync erp gl error: " + ex.getMessage(), ex);
         }
     }
 
@@ -102,26 +107,22 @@ public class IntegrationService {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
 
-            /*if (ObjectUtils.isEmpty(invHeaderDTO.getSiteCode())) {
-                log.error("---> IntegrationService.syncErpGL() ---> (I) ---> Not Found SiteID by HeaderID: {}", invHeaderDTO.getId());
+            if (ObjectUtils.isEmpty(invAccountingDTOs) || invHeaderDTO == null) {
                 return;
-            }*/
+            }
 
-            /*boolean hasPrice = siteService.hasManagePrice(context, invHeaderDTO.getSiteCode());
-            if (!hasPrice) {
-                log.error("---> IntegrationService.syncErpGL() ---> (II) ---> hasPrice: false");
+            // Lọc các bản ghi hạch toán thuộc dòng chi tiết có Site được cấu hình PRICE
+            List<InvAccountingDTO> filteredAccountings = filterAccountingsBySitePrice(context, invHeaderDTO, invAccountingDTOs);
+            if (ObjectUtils.isEmpty(filteredAccountings)) {
+                log.info("---> IntegrationService.syncErpGL() ---> No price-managed accounting entries to sync for header: {}", invHeaderDTO.getId());
                 return;
-            }*/
+            }
 
-            GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, invAccountingDTOs, elements);
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            eventRequest.setCompanyId(context.getCompanyId());
-            eventRequest.setEvent(event);
-            eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
-            eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
-            log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+            GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, filteredAccountings, elements);
+            publishEvent(context, glHeader);
         } catch (Exception e) {
             log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
+            throw new RuntimeException("sync erp gl error: " + e.getMessage(), e);
         }
     }
 
@@ -154,6 +155,197 @@ public class IntegrationService {
         } catch (Exception e) {
             log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
         }
+    }
+
+    // ==================== HELPER METHODS ====================
+
+    private boolean isTransferHeader(String transaction, String transType) {
+        String transfer = ApplicationConstants.TransactionType.TRN.name();
+        return transfer.equalsIgnoreCase(transaction)
+                || Optional.ofNullable(transType).map(t -> t.toUpperCase().contains(transfer)).orElse(false);
+    }
+
+    private List<AccountResponse> loadTransferAccountsForHeader(RequestContext context, Long headerId) {
+        List<LotTransaction> lotTransactions;
+        try (Stream<LotTransaction> stream = lotTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+            lotTransactions = stream.toList();
+        }
+        if (ObjectUtils.isEmpty(lotTransactions)) {
+            return Collections.emptyList();
+        }
+
+        Set<Long> siteIds = lotTransactions.stream().map(LotTransaction::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> priceManagedSiteIds = getPriceManagedSiteIds(context, siteIds);
+
+        Map<String, List<LotTransaction>> pairsByRefCode = lotTransactions.stream()
+                .filter(lot -> ObjectUtils.isNotEmpty(lot.getRefCode()))
+                .collect(Collectors.groupingBy(LotTransaction::getRefCode));
+
+        Set<Long> validLotTransIds = new HashSet<>();
+
+        if (ObjectUtils.isNotEmpty(pairsByRefCode)) {
+            for (List<LotTransaction> pair : pairsByRefCode.values()) {
+                boolean allSitesPriceManaged = pair.stream()
+                        .allMatch(lot -> lot.getSiteId() != null && priceManagedSiteIds.contains(lot.getSiteId()));
+                if (allSitesPriceManaged) {
+                    pair.forEach(lot -> validLotTransIds.add(lot.getId()));
+                }
+            }
+        } else {
+            lotTransactions.stream()
+                    .filter(lot -> lot.getSiteId() != null && priceManagedSiteIds.contains(lot.getSiteId()))
+                    .forEach(lot -> validLotTransIds.add(lot.getId()));
+        }
+
+        if (ObjectUtils.isEmpty(validLotTransIds)) return Collections.emptyList();
+
+        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByLotTransactionIds(context.getCompanyId(), validLotTransIds)) {
+            return stream.toList();
+        }
+    }
+
+    private List<AccountResponse> loadStandardAccountsForHeader(RequestContext context, Long headerId) {
+        List<InvTransaction> invTransactions;
+        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+            invTransactions = stream.toList();
+        }
+        Set<Long> siteIds = invTransactions.stream().map(InvTransaction::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Long> priceManagedSiteIds = getPriceManagedSiteIds(context, siteIds);
+
+        Set<Long> validInvTransIds = invTransactions.stream()
+                .filter(tx -> tx.getSiteId() != null && priceManagedSiteIds.contains(tx.getSiteId()))
+                .map(InvTransaction::getId)
+                .collect(Collectors.toSet());
+
+        if (ObjectUtils.isEmpty(validInvTransIds)) return Collections.emptyList();
+
+        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByTransactionIds(context.getCompanyId(), validInvTransIds)) {
+            return stream.toList();
+        }
+    }
+
+    private List<InvAccountingDTO> filterAccountingsBySitePrice(
+            RequestContext context,
+            InvHeaderDTO headerDTO,
+            List<InvAccountingDTO> invAccountingDTOs
+    ) {
+        boolean isTransfer = isTransferHeader(headerDTO.getTransaction(), headerDTO.getTransType());
+        if (isTransfer) {
+            List<LotTransactionDTO> lotTransactions = headerDTO.getLotTransactions();
+            if (ObjectUtils.isNotEmpty(lotTransactions)) {
+                Set<Long> siteIds = lotTransactions.stream()
+                        .map(LotTransactionDTO::getSiteId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+                Set<Long> priceManagedSiteIds = getPriceManagedSiteIds(context, siteIds);
+
+                Map<String, List<LotTransactionDTO>> pairsByRefCode = lotTransactions.stream()
+                        .filter(lot -> ObjectUtils.isNotEmpty(lot.getRefCode()))
+                        .collect(Collectors.groupingBy(LotTransactionDTO::getRefCode));
+
+                Set<Long> validLotTransIds = new HashSet<>();
+                for (List<LotTransactionDTO> pair : pairsByRefCode.values()) {
+                    boolean allSitesPriceManaged = pair.stream()
+                            .allMatch(lot -> lot.getSiteId() != null && priceManagedSiteIds.contains(lot.getSiteId()));
+                    if (allSitesPriceManaged) {
+                        pair.forEach(lot -> validLotTransIds.add(lot.getId()));
+                    }
+                }
+
+                return invAccountingDTOs.stream()
+                        .filter(acc -> acc.getLotTransactionId() != null && validLotTransIds.contains(acc.getLotTransactionId()))
+                        .toList();
+            }
+        }
+
+        Map<Long, Long> lineSiteMap = buildLineSiteMap(context, headerDTO, invAccountingDTOs);
+        Set<Long> priceManagedSiteIds = getPriceManagedSiteIds(context, new HashSet<>(lineSiteMap.values()));
+
+        return invAccountingDTOs.stream().filter(acc -> {
+            Long siteId = acc.getInvTransactionId() != null
+                    ? lineSiteMap.get(acc.getInvTransactionId())
+                    : acc.getLotTransactionId() != null
+                      ? lineSiteMap.get(acc.getLotTransactionId())
+                      : null;
+            return siteId != null && priceManagedSiteIds.contains(siteId);
+        }).toList();
+    }
+
+    private Map<Long, Long> buildLineSiteMap(
+            RequestContext context,
+            InvHeaderDTO headerDTO,
+            List<InvAccountingDTO> invAccountingDTOs
+    ) {
+        Map<Long, Long> lineSiteMap = new HashMap<>();
+
+        // 1. Uu tien lay tu headerDTO neu da co transactions hoac lotTransactions
+        if (ObjectUtils.isNotEmpty(headerDTO.getTransactions())) {
+            headerDTO.getTransactions().forEach(tx -> {
+                if (tx.getId() != null && tx.getSiteId() != null) lineSiteMap.put(tx.getId(), tx.getSiteId());
+            });
+        }
+        if (ObjectUtils.isNotEmpty(headerDTO.getLotTransactions())) {
+            headerDTO.getLotTransactions().forEach(lot -> {
+                if (lot.getId() != null && lot.getSiteId() != null) lineSiteMap.put(lot.getId(), lot.getSiteId());
+            });
+        }
+
+        // 2. Tra cuu tu DB neu headerDTO chua duoc gan danh sach dong chi tiet
+        Set<Long> missingInvTransIds = invAccountingDTOs.stream()
+                .map(InvAccountingDTO::getInvTransactionId)
+                .filter(id -> id != null && !lineSiteMap.containsKey(id))
+                .collect(Collectors.toSet());
+
+        Set<Long> missingLotTransIds = invAccountingDTOs.stream()
+                .map(InvAccountingDTO::getLotTransactionId)
+                .filter(id -> id != null && !lineSiteMap.containsKey(id))
+                .collect(Collectors.toSet());
+
+        if (ObjectUtils.isEmpty(lineSiteMap) && headerDTO.getId() != null) {
+            try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerDTO.getId())) {
+                stream.forEach(tx -> {
+                    if (tx.getSiteId() != null) lineSiteMap.put(tx.getId(), tx.getSiteId());
+                });
+            }
+            try (Stream<LotTransaction> stream = lotTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerDTO.getId())) {
+                stream.forEach(lot -> {
+                    if (lot.getSiteId() != null) lineSiteMap.put(lot.getId(), lot.getSiteId());
+                });
+            }
+        } else {
+            if (ObjectUtils.isNotEmpty(missingInvTransIds)) {
+                invTransactionRepo.findAllById(missingInvTransIds).forEach(tx -> {
+                    if (tx.getSiteId() != null) lineSiteMap.put(tx.getId(), tx.getSiteId());
+                });
+            }
+            if (ObjectUtils.isNotEmpty(missingLotTransIds)) {
+                lotTransactionRepo.findAllById(missingLotTransIds).forEach(lot -> {
+                    if (lot.getSiteId() != null) lineSiteMap.put(lot.getId(), lot.getSiteId());
+                });
+            }
+        }
+
+        return lineSiteMap;
+    }
+
+    private Set<Long> getPriceManagedSiteIds(RequestContext context, Set<Long> siteIds) {
+        if (ObjectUtils.isEmpty(siteIds)) return Collections.emptySet();
+        Map<Long, SiteDTO> siteMap = siteClient.getMapByIds(context, siteIds);
+        if (ObjectUtils.isEmpty(siteMap)) return Collections.emptySet();
+
+        return siteMap.entrySet().stream()
+                .filter(e -> e.getValue() != null && SiteService.hasManageType(e.getValue().getConfig(), ApplicationConstants.ManageType.PRICE.key()))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
+    private void publishEvent(RequestContext context, GlTransHeaderDTO glHeader) {
+        EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+        eventRequest.setCompanyId(context.getCompanyId());
+        eventRequest.setEvent(event);
+        eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
+        eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
+        log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
     }
 
     public InvHeaderService getInvHeaderService() {

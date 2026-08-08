@@ -1,0 +1,76 @@
+package com.xdp.inv.mobile.controller;
+
+import com.xdp.inv.dto.request.LotTransactionRequest;
+import com.xdp.inv.dto.search.LotTransactionSearch;
+import com.xdp.inv.mobile.dto.filter.LotTransactionMobileFilter;
+import com.xdp.inv.mobile.service.LotTransactionMobileService;
+import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@Slf4j
+@RestController
+@RequestMapping("mobile/lot-transaction")
+@RequiredArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@Tag(name = "LotTransactionController", description = "Lot Transaction Controller")
+public class LotTransactionMobileController {
+
+    final LotTransactionMobileService lotTransactionMobileService;
+
+    @PostMapping("/search")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> search(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody LotTransactionMobileFilter search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(lotTransactionMobileService.search(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/delete-by")
+    @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
+    ResponseEntity<?> deleteBy(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody LotTransactionRequest request
+    ) {
+        try {
+            lotTransactionMobileService.deleteBy(RequestContext.of(cid, uid), request);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/process-save/{invHeaderId}")
+    @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
+    ResponseEntity<?> processSave(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
+            @Parameter(description = "Payload Request") @RequestBody LotTransactionRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(lotTransactionMobileService.processSave(RequestContext.of(cid, uid), invHeaderId, request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+}
