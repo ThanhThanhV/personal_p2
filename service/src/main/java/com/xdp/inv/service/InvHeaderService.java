@@ -18,6 +18,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -65,6 +66,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -2082,12 +2086,6 @@ public class InvHeaderService {
             } else {
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
             }
-            // flush() đẩy pending JPA SQL xuống DB connection (vẫn trong TX, chưa commit).
-            // clear() xóa JPA L1 cache để bước BOM tiếp theo (B2→B3) đọc lại fresh từ DB,
-            // tránh trường hợp raw JDBC trong saveBatchAll() cập nhật item_warehouse nhưng
-            // JPA vẫn trả entity cũ từ cache → dẫn đến lỗi "not_enough" ở bước GI tiếp theo.
-            entityManager.flush();
-            entityManager.clear();
         } catch (Exception e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
@@ -2540,7 +2538,6 @@ public class InvHeaderService {
 
         switch (transactionType) {
             case "GI":
-                wmsSerialService.updateIssueSerialDraft(context, invHeader.getId());
                 break;
             case "GR":
                 wmsSerialService.updateReceiptSerialDraft(context, invHeader.getId());
@@ -2549,4 +2546,5 @@ public class InvHeaderService {
                 log.info("Invalid transaction type for update serial");
         }
     }
+
 }

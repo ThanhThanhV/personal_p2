@@ -7,7 +7,6 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.integration.IntegrationService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -23,7 +22,6 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
 import javax.sql.DataSource;
@@ -130,13 +128,6 @@ public abstract class AbstractCalculationHandler {
     @Autowired
     private DataSource springDataSource;
 
-    @Autowired
-    protected IntegrationService integrationService;
-
-    // Spring primary/routing DataSource — cùng instance mà JpaTransactionManager dùng
-    @Autowired
-    private DataSource springDataSource;
-
     // ================== COMMON UTILS ==================
 
     protected String generateCode(RequestContext context, Map<String, Object> request) {
@@ -221,16 +212,6 @@ public abstract class AbstractCalculationHandler {
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
             boolean isSourceOther,
-            boolean syncGL
-    ) {
-        saveBatchAll(context, invHeaderDTO, rs, isSync, true);
-    }
-
-    protected void saveBatchAll(
-            RequestContext context,
-            InvHeaderDTO invHeaderDTO,
-            CalculationResult rs,
-            boolean isSync,
             boolean syncGL
     ) {
         log.info("---> [SAVE] payload: itemSites={} itemSiteHistories={} itemWhHistories={} lots={} lotHistories={}",
