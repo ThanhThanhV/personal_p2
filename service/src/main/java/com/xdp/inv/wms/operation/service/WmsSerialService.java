@@ -90,38 +90,6 @@ public class WmsSerialService {
         }
     }
 
-    private void createSerialsAndTransactions(RequestContext context,
-                                              Long headerId,
-                                              List<InvTransaction> transactions,
-                                              List<WmsSerial> wmsSerials,
-                                              List<WmsInvTransactionSerial> wmsTransactionSerials){
-
-        log.info("process createSerialsAndTransactions");
-        for (InvTransaction transaction : transactions) {
-
-            Item item = getItem(context.getCompanyId(), transaction);
-
-            if (Boolean.FALSE.equals(item.getSerialRequired())) {
-                continue;
-            }
-
-            int quantity = getSerialQuantity(transaction.getQuantity());
-
-            // create serial each item
-            for (int i = 0; i < quantity; i++) {
-
-                // Create serial
-                String serialCode = createSerialCodeDraft(item);
-                WmsSerial serial = WmsSerial.of(context, transaction, item.getCode(), serialCode, "DRAFT");
-                wmsSerials.add(serial);
-
-                // Create transaction - serial
-                WmsInvTransactionSerial transactionSerial = createTransactionSerial(transaction, serial);
-                wmsTransactionSerials.add(transactionSerial);
-            }
-        }
-    }
-
     @Transactional
     public void updateReceiptSerialDraft(RequestContext context, Long headerId) {
         log.info("process update serial receipt draft");
@@ -131,27 +99,13 @@ public class WmsSerialService {
 
         List<InvTransaction> transactions = getTransactions(context.getCompanyId(), headerId);
 
-        List<Long> transactionIds = transactions.stream()
-                .map(InvTransaction::getId)
-                .toList();
+        Set<Long> addIds = new HashSet<>();
+        Set<Long> deleteIds = new HashSet<>();
+        Set<Long> existingIds = new HashSet<>();
 
-        List<Long> oldTransactionIds = transactionSerialRepository
-                .findByCompanyIdAndHeaderId(context.getCompanyId(), headerId);
-
-        Set<Long> oldSet = new HashSet<>(oldTransactionIds);
-        Set<Long> newSet = new HashSet<>(transactionIds);
-
-        Set<Long> addIds = new HashSet<>(newSet);
-        addIds.removeAll(oldSet);
-
-        Set<Long> deleteIds = new HashSet<>(oldSet);
-        deleteIds.removeAll(newSet);
-
-        Set<Long> existingIds = new HashSet<>(newSet);
-        existingIds.retainAll(oldSet);
+        calculateTransactionDiff(context, headerId, transactions, addIds, deleteIds, existingIds);
 
         if (!addIds.isEmpty()) {
-            // create serial by added quantity
             processAddSerialByNewTransactions(context, headerId, transactions, wmsSerials, wmsTransactionSerials, addIds);
         }
 
@@ -160,52 +114,7 @@ public class WmsSerialService {
         }
 
         if (!existingIds.isEmpty()) {
-
-            List<InvTransaction> updateTransactions = invTransactionRepo
-                    .findAllByCompanyIdAndIdIn(context.getCompanyId(), existingIds);
-
-            Map<Long, Long> countSerialGroup = getMapCountSerialByTransactionId(context, existingIds.stream().toList());
-
-            List<InvTransaction> serialAndTransactionToAdd = new ArrayList<>();
-
-            for (InvTransaction transaction : updateTransactions) {
-
-                int transactionQuantity = getSerialQuantity(transaction.getQuantity());
-                long serialQuantity = countSerialGroup.getOrDefault(transaction.getId(), 0L);
-
-                if (transactionQuantity > serialQuantity){
-                    BigDecimal diff = BigDecimal.valueOf(transactionQuantity)
-                            .subtract(BigDecimal.valueOf(serialQuantity));
-
-
-                    InvTransaction serialTransaction = new InvTransaction();
-                    BeanUtils.copyProperties(transaction, serialTransaction);
-                    serialTransaction.setQuantity(diff);
-                    serialAndTransactionToAdd.add(serialTransaction);
-                }
-
-                if (transactionQuantity < serialQuantity) {
-
-                    int diff = Math.toIntExact(serialQuantity - transactionQuantity);
-
-                    List<WmsInvTransactionSerial> transactionSerialsToDelete = transactionSerialRepository
-                                    .findTopByTransactionIdOrderByIdDesc(
-                                            transaction.getId(),
-                                            diff
-                                    );
-
-                    List<Long> serialIds = transactionSerialsToDelete.stream()
-                            .map(WmsInvTransactionSerial::getSerialId)
-                            .toList();
-
-                    transactionSerialRepository.deleteAllInBatch(transactionSerialsToDelete);
-                    serialRepository.deleteAllByIdInBatch(serialIds);
-                }
-
-            }
-
-            createSerialsAndTransactions(context, headerId, serialAndTransactionToAdd,wmsSerials, wmsTransactionSerials);
-
+            processUpdateSerialTransaction(context, headerId, wmsSerials, wmsTransactionSerials, existingIds);
         }
 
         // save serial
@@ -218,33 +127,6 @@ public class WmsSerialService {
             transactionSerialRepository.saveAll(wmsTransactionSerials);
         }
 
-    }
-
-    private void processAddSerialByNewTransactions(RequestContext context,
-                                                   Long headerId,
-                                                   List<InvTransaction> transactions,
-                                                   List<WmsSerial> wmsSerials,
-                                                   List<WmsInvTransactionSerial> wmsTransactionSerials,
-                                                   Set<Long> addIds) {
-        Map<Long, InvTransaction> transactionMap = transactions.stream()
-                .collect(Collectors.toMap(
-                        InvTransaction::getId,
-                        Function.identity()
-                ));
-
-        List<InvTransaction> addTransactions = addIds.stream()
-                .map(transactionMap::get)
-                .toList();
-
-        createSerialsAndTransactions(context, headerId, addTransactions, wmsSerials, wmsTransactionSerials);
-    }
-
-    private void processDeleteSerialByTransaction(RequestContext context, Set<Long> deleteIds){
-        List<Long> ids = deleteIds.stream().toList();
-        // delete serial
-        serialRepository.deleteByCompanyIdAndTransactionIdIn(context.getCompanyId(), ids);
-        // delete serial - transaction
-        transactionSerialRepository.deleteByCompanyIdAndTransactionIdIn(context.getCompanyId(), ids);
     }
 
     @Transactional
@@ -337,11 +219,19 @@ public class WmsSerialService {
             List<WmsSerialInventory> selectedInventories = getAvailableInventories(context, transaction);
 
             for (WmsSerialInventory inventory : selectedInventories) {
-                issueTransactionSerials.add(createIssueTransactionSerial(inventory, transaction.getId()));
+                issueTransactionSerials.add(createIssueTransactionSerial(inventory, transaction));
             }
         }
 
         transactionSerialRepository.saveAll(issueTransactionSerials);
+    }
+
+    @Transactional
+    public void updateIssueSerialDraft(RequestContext context, Long headerId) {
+        // delete old serial - transaction
+        transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
+        // create new serial - transaction
+        createIssueSerialDraft(context, headerId);
     }
 
     @Transactional
@@ -434,16 +324,19 @@ public class WmsSerialService {
 
 
     private WmsInvTransactionSerial createIssueTransactionSerial(WmsSerialInventory inventory,
-                                                                 Long transactionId) {
+                                                                 InvTransaction transaction) {
         WmsInvTransactionSerial transactionSerial = new WmsInvTransactionSerial();
         transactionSerial.setId(SnowflakeId.getInstance().nextId());
-        transactionSerial.setTransactionId(transactionId);
+        transactionSerial.setItemId(transaction.getItemId());
+        transactionSerial.setTransactionId(transaction.getId());
+        transactionSerial.setHeaderId(transaction.getInvHeaderId());
         transactionSerial.setSiteId(inventory.getSiteId());
         transactionSerial.setWarehouseId(inventory.getWarehouseId());
         transactionSerial.setLocationId(inventory.getLocationId());
         transactionSerial.setSerialId(inventory.getSerialId());
         transactionSerial.setLotId(inventory.getLotId());
         transactionSerial.setQuantity(BigDecimal.ONE);
+        transactionSerial.setCompanyId(transaction.getCompanyId());
         transactionSerial.setState("DRAFT");
         return transactionSerial;
     }
@@ -451,6 +344,7 @@ public class WmsSerialService {
     private WmsInvTransactionSerial createTransactionSerial(InvTransaction transaction, WmsSerial serial){
         WmsInvTransactionSerial transactionSerial = new WmsInvTransactionSerial();
         transactionSerial.setId(SnowflakeId.getInstance().nextId());
+        transactionSerial.setItemId(transaction.getItemId());
         transactionSerial.setTransactionId(transaction.getId());
         transactionSerial.setHeaderId(transaction.getInvHeaderId());
         transactionSerial.setSerialId(serial.getId());
@@ -485,7 +379,7 @@ public class WmsSerialService {
     }
 
     private String createSerialCode(Long cid, Item item) {
-        return Boolean.FALSE.equals(item.getSerialRequired())
+        return Boolean.TRUE.equals(item.getSerialRequired())
                 ? sequenceService.nextSerialCode(cid, serialPrefix)
                 : "";
     }
@@ -516,7 +410,7 @@ public class WmsSerialService {
                 .findByCompanyIdAndInvHeaderId(cid, headerId).toList();
 
         if (transactions.isEmpty()) {
-            log.warn("Transaction not found for header id " + headerId);
+            //log.warn("Transaction not found for header id {}", headerId);
         }
 
         return transactions;
@@ -544,6 +438,173 @@ public class WmsSerialService {
                         row -> (Long) row[0],
                         row -> (Long) row[1]
                 ));
+    }
+
+    private void processAddSerialByNewTransactions(RequestContext context,
+                                                   Long headerId,
+                                                   List<InvTransaction> transactions,
+                                                   List<WmsSerial> wmsSerials,
+                                                   List<WmsInvTransactionSerial> wmsTransactionSerials,
+                                                   Set<Long> addIds) {
+        Map<Long, InvTransaction> transactionMap = transactions.stream()
+                .collect(Collectors.toMap(
+                        InvTransaction::getId,
+                        Function.identity()
+                ));
+
+        List<InvTransaction> addTransactions = addIds.stream()
+                .map(transactionMap::get)
+                .toList();
+
+        createSerialsAndTransactions(context, headerId, addTransactions, wmsSerials, wmsTransactionSerials);
+    }
+
+    private void processDeleteSerialByTransaction(RequestContext context, Set<Long> deleteIds){
+        List<Long> ids = deleteIds.stream().toList();
+        // delete serial
+        serialRepository.deleteByCompanyIdAndTransactionIdIn(context.getCompanyId(), ids);
+        // delete serial - transaction
+        transactionSerialRepository.deleteByCompanyIdAndTransactionIdIn(context.getCompanyId(), ids);
+    }
+
+    private void processUpdateSerialTransaction(
+            RequestContext context,
+            Long headerId,
+            List<WmsSerial> wmsSerials,
+            List<WmsInvTransactionSerial> wmsTransactionSerials,
+            Set<Long> existingIds) {
+
+        if (existingIds.isEmpty()) {
+            return;
+        }
+
+        List<InvTransaction> updateTransactions = invTransactionRepo.findAllByCompanyIdAndIdIn(
+                        context.getCompanyId(),
+                        existingIds);
+
+        Map<Long, Long> countSerialGroup = getMapCountSerialByTransactionId(context, new ArrayList<>(existingIds));
+
+        Map<Long, List<WmsInvTransactionSerial>> serialByTransactionId = transactionSerialRepository
+                        .findByCompanyIdAndTransactionIdIn(context.getCompanyId(), new ArrayList<>(existingIds))
+                        .stream()
+                        .collect(Collectors.groupingBy(WmsInvTransactionSerial::getTransactionId));
+
+        List<InvTransaction> serialTransactionsToCreate = new ArrayList<>();
+
+        for (InvTransaction transaction : updateTransactions) {
+
+            // Kiêm tra thay doi item
+            List<WmsInvTransactionSerial> serials = serialByTransactionId.getOrDefault(
+                            transaction.getId(),
+                            Collections.emptyList());
+
+            // item thay đổi -> rebuild toàn bộ serial
+            if (!serials.isEmpty()) {
+
+                Long itemId = serials.getFirst().getItemId();
+
+                if (!Objects.equals(itemId, transaction.getItemId())) {
+                    processDeleteSerialByTransaction(context, Set.of(transaction.getId()));
+                    createSerialsAndTransactions(context, headerId, List.of(transaction),
+                            wmsSerials, wmsTransactionSerials);
+                    continue;
+                }
+            }
+
+            int transactionQuantity = getSerialQuantity(transaction.getQuantity());
+            long serialQuantity = countSerialGroup.getOrDefault(transaction.getId(), 0L);
+
+            // tăng quantity -> sinh thêm serial
+            if (transactionQuantity > serialQuantity) {
+
+                BigDecimal diff = BigDecimal.valueOf(transactionQuantity - serialQuantity);
+
+                InvTransaction serialTransaction = new InvTransaction();
+                BeanUtils.copyProperties(transaction, serialTransaction);
+                serialTransaction.setQuantity(diff);
+
+                serialTransactionsToCreate.add(serialTransaction);
+            }
+
+            // giảm quantity -> xóa bớt serial cuối
+            if (transactionQuantity < serialQuantity) {
+
+                int diff = (int) (serialQuantity - transactionQuantity);
+
+                List<WmsInvTransactionSerial> serialsToDelete = serials
+                        .stream()
+                        .sorted(Comparator.comparing(WmsInvTransactionSerial::getId).reversed())
+                        .limit(diff)
+                        .toList();
+
+                List<Long> serialIds = serialsToDelete.stream().map(WmsInvTransactionSerial::getSerialId).toList();
+
+                transactionSerialRepository.deleteAllInBatch(serialsToDelete);
+                serialRepository.deleteAllByIdInBatch(serialIds);
+            }
+        }
+
+        createSerialsAndTransactions(context, headerId, serialTransactionsToCreate, wmsSerials, wmsTransactionSerials);
+    }
+
+    private void calculateTransactionDiff(RequestContext context,
+                                          Long headerId,
+                                          List<InvTransaction> transactions,
+                                          Set<Long> addIds,
+                                          Set<Long> deleteIds,
+                                          Set<Long> existingIds) {
+
+        Set<Long> transactionIds = transactions.stream()
+                .map(InvTransaction::getId)
+                .collect(Collectors.toSet());
+
+        Set<Long> oldTransactionIds = new HashSet<>(
+                transactionSerialRepository.findByCompanyIdAndHeaderId(
+                        context.getCompanyId(),
+                        headerId
+                )
+        );
+
+        addIds.addAll(transactionIds);
+        addIds.removeAll(oldTransactionIds);
+
+        deleteIds.addAll(oldTransactionIds);
+        deleteIds.removeAll(transactionIds);
+
+        existingIds.addAll(transactionIds);
+        existingIds.retainAll(oldTransactionIds);
+    }
+
+    private void createSerialsAndTransactions(RequestContext context,
+                                              Long headerId,
+                                              List<InvTransaction> transactions,
+                                              List<WmsSerial> wmsSerials,
+                                              List<WmsInvTransactionSerial> wmsTransactionSerials){
+
+        log.info("process createSerialsAndTransactions");
+        for (InvTransaction transaction : transactions) {
+
+            Item item = getItem(context.getCompanyId(), transaction);
+
+            if (Boolean.FALSE.equals(item.getSerialRequired())) {
+                continue;
+            }
+
+            int quantity = getSerialQuantity(transaction.getQuantity());
+
+            // create serial each item
+            for (int i = 0; i < quantity; i++) {
+
+                // Create serial
+                String serialCode = createSerialCodeDraft(item);
+                WmsSerial serial = WmsSerial.of(context, transaction, item.getCode(), serialCode, "DRAFT");
+                wmsSerials.add(serial);
+
+                // Create transaction - serial
+                WmsInvTransactionSerial transactionSerial = createTransactionSerial(transaction, serial);
+                wmsTransactionSerials.add(transactionSerial);
+            }
+        }
     }
 
 }

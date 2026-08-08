@@ -230,7 +230,7 @@ public class MigrateRequest {
     @NoArgsConstructor
     @AllArgsConstructor
     @Schema(description = "Request DTO cho nghiệp vụ quét và tính lại giá trung bình WAC (item_site & item_site_history)")
-    public static class RecalculateGrWacRequest {
+    public static class RecalculateWacRequest {
 
         @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
         private String key;
@@ -251,7 +251,10 @@ public class MigrateRequest {
 
         @Schema(description = "Tên phiên bản bảng mục tiêu: 'v2' (mặc định) hoặc 'prod' / 'main'", example = "v2")
         private String targetTable;
+
+        @Schema(description = "Tái tạo sạch dữ liệu lịch sử từ chứng từ inv_header & inv_transaction (bỏ qua dữ liệu rác ở item_site_history)", defaultValue = "false", example = "false")
+        @Builder.Default
+        private Boolean rebuildFromHeader = false;
     }
 
 }
-

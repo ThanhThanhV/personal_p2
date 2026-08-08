@@ -17,6 +17,8 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
                                                                           Long transactionId,
                                                                           String state);
 
+    List<WmsInvTransactionSerial> findByCompanyIdAndTransactionIdIn(Long companyId, List<Long> transactionIds);
+
     boolean existsByTransactionIdAndSerialId(Long transactionId, Long serialId);
 
     List<WmsInvTransactionSerial> findAllByTransactionId(Long transactionId);
@@ -39,6 +41,18 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
         """)
     void deleteByCompanyIdAndTransactionIdIn(@Param("companyId") Long companyId,
                                              @Param("transactionIds") List<Long> transactionIds);
+
+    @Modifying
+    @Transactional
+    @Query("""
+        DELETE FROM WmsInvTransactionSerial wts
+        WHERE wts.companyId = :companyId
+          AND wts.headerId = :headerId
+          AND wts.state = :state
+        """)
+    void deleteByCompanyIdAndHeaderIdAndState(@Param("companyId") Long companyId,
+                                              @Param("headerId") Long headerId,
+                                              @Param("state") String state);
 
     @Query(value = """
         SELECT wts

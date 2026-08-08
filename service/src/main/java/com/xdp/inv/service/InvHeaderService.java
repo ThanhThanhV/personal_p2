@@ -18,6 +18,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -2085,59 +2086,6 @@ public class InvHeaderService {
             } else {
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
             }
-            // flush() đẩy pending JPA SQL xuống DB connection (vẫn trong TX, chưa commit).
-            // clear() xóa JPA L1 cache để bước BOM tiếp theo (B2→B3) đọc lại fresh từ DB,
-            // tránh trường hợp raw JDBC trong saveBatchAll() cập nhật item_warehouse nhưng
-            // JPA vẫn trả entity cũ từ cache → dẫn đến lỗi "not_enough" ở bước GI tiếp theo.
-            entityManager.flush();
-            entityManager.clear();
-        } catch (Exception e) {
-            hasError = true;
-            logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
-            logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-            logSyncData.setMessageError(e.getMessage());
-            logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
-            log.error("---> InvHeaderService.processCalculationOnlyForPos() ---> Error: {}", e.getMessage(), e);
-            throw e;
-        } finally {
-            AbstractCalculationHandler.SKIP_GL_SYNC.remove();
-            Instant end = Instant.now();
-            logSyncData.setEndDate(end);
-            logSyncData.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);
-            logSyncData.setModifiedDate(end);
-            logSyncData.setUpdateBy(ObjectUtils.isEmpty(context.getRequester()) ? "system" : context.getRequester());
-            if (!hasError) {
-                logSyncData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
-            }
-            getLogSyncDataService().saveLog(logSyncData);
-        }
-    }
-
-    /**
-     * Chỉ chạy calculation (ItemWarehouse, LotMaster...) — KHÔNG gọi syncErpGL.
-     * Dùng cho luồng BOM: GL sync sẽ được fire sau khi toàn bộ TX kho commit (qua BomGLSyncEvent).
-     */
-    @Transactional
-    public void processCalculationOnlyForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
-        String transaction = headerDTO.getTransaction();
-        String refType = headerDTO.getRefType();
-        String code = headerDTO.getCode();
-
-        Instant start = Instant.now();
-        String method = "InvHeaderService.processCalculationOnlyForPos() ---> Type: " + transaction;
-        LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
-        boolean hasError = false;
-        AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
-        try {
-            supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
-
-            boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
-            if (isCancelDocument) {
-                DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
-                handler.approved(context, List.of(headerDTO));
-            } else {
-                getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
-            }
         } catch (Exception e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
@@ -2598,4 +2546,5 @@ public class InvHeaderService {
                 log.info("Invalid transaction type for update serial");
         }
     }
+
 }

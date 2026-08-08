@@ -122,7 +122,7 @@ sequenceDiagram
 | 4 | `POST` | `/migrate-data/gr/scan-used-lots` | Quét lô hàng đã dùng | Kiểm tra các phiếu GI/TRN/ADJ đã tiêu thụ lô hàng | ❌ |
 | 5 | `POST` | `/migrate-data/gr/adjust` | Điều chỉnh phiếu GR | Điều chỉnh số lượng, đơn giá, hoặc xóa dòng GR đã duyệt | ✅ |
 | 6 | `POST` | `/migrate-data/gr/rollback` | Rollback phiếu GR | Rollback phiếu GR nội tại kho & quét tính lại lịch sử | ✅ |
-| 7 | `POST` | `/migrate-data/gr/recalculate-wac` | Tính lại giá WAC GR | Tính lại giá vốn trung bình WAC & tồn kho khả dụng cho `item_site` & `item_site_history` (xử lý cả phiếu hủy & kế thừa audit) | ✅ |
+| 7 | `POST` | `/migrate-data/wac/recalculate-history` (hoặc `/gr/recalculate-wac`) | Tính lại giá WAC lịch sử GR & GI | Quét lũy kế thời gian cho toàn bộ phiếu Nhập GR & Xuất GI để tính lại WAC & tồn kho khả dụng cho `item_site` & `item_site_history` (xử lý cả phiếu hủy & kế thừa audit) | ✅ |
 | 8 | `POST` | `/migrate-data/gi/rollback` | Rollback phiếu GI | Thu hồi lịch sử kho phiếu xuất GI & hoàn tồn kho | ✅ |
 | 9 | `POST` | `/migrate-data/gi/regenerate` | Sinh lại lô/bút toán GI | Sinh mới `lot_transaction` và `inv_accounting` cho GI nháp | ✅ |
 | 10 | `POST` | `/migrate-data/gi/delete` | Xóa phiếu GI | Xóa phiếu GI nháp/chờ duyệt/hủy & giải phóng allocated | ✅ |
@@ -258,6 +258,9 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
 ---
 
 ## 7. HƯỚNG DẪN ĐỌC MÃ NGUỒN DÀNH CHO DEVELOPER (CODE WALKTHROUGH)
+
+> Luồng WAC, quy đổi đơn vị, audit, xử lý phiếu hủy và checklist chạy production
+> được mô tả riêng tại [`WAC_MIGRATION.md`](./WAC_MIGRATION.md).
 
 ### 7.1. Danh Sách Lớp Trong Gói `com.xdp.inv.migrate`
 
