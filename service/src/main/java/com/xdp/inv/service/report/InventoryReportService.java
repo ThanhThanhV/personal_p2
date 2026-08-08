@@ -22,6 +22,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -106,6 +107,62 @@ public class InventoryReportService {
 
         log.info("Total report generation time: {} ms", System.currentTimeMillis() - startTime);
         return result;
+    }
+
+    /**
+     * Báo cáo tồn kho nhóm theo site.
+     * Mỗi row ngoài = tổng của tất cả kho thuộc site đó (itemTypeTotalValue = sum),
+     * danh sách kho con được đặt vào field warehouses.
+     */
+    public List<InventoryReportResponse> reportBySite(Long companyId, InventoryReportFilter search) {
+        List<InventoryReportResponse> flat = report(companyId, search);
+
+        // Group by tất cả field trừ warehouseName (để gom nhiều kho về 1 site-row)
+        Map<String, List<InventoryReportResponse>> grouped = flat.stream()
+                .collect(Collectors.groupingBy(r -> String.join("|",
+                        nullToEmpty(r.getTransactionType()),
+                        nullToEmpty(r.getNumberType()),
+                        nullToEmpty(r.getSiteName()),
+                        nullToEmpty(r.getItemCode()),
+                        nullToEmpty(r.getItemName()),
+                        nullToEmpty(r.getItemGroup()),
+                        nullToEmpty(r.getItemType()),
+                        nullToEmpty(r.getUnitName()),
+                        nullToEmpty(r.getPeriod())
+                )));
+
+        List<InventoryReportResponse> result = new ArrayList<>();
+        for (List<InventoryReportResponse> group : grouped.values()) {
+            InventoryReportResponse first = group.get(0);
+            BigDecimal total = group.stream()
+                    .map(InventoryReportResponse::getItemTypeTotalValue)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            InventoryReportResponse siteRow = InventoryReportResponse.builder()
+                    .transactionType(first.getTransactionType())
+                    .numberType(first.getNumberType())
+                    .siteName(first.getSiteName())
+                    .warehouseName(null)
+                    .itemCode(first.getItemCode())
+                    .itemName(first.getItemName())
+                    .itemGroup(first.getItemGroup())
+                    .itemType(first.getItemType())
+                    .unitName(first.getUnitName())
+                    .period(first.getPeriod())
+                    .itemTypeTotalValue(total)
+                    .warehouses(group)
+                    .build();
+            result.add(siteRow);
+        }
+
+        result.sort(Comparator.comparing(InventoryReportResponse::getItemTypeTotalValue,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+        return result;
+    }
+
+    private static String nullToEmpty(String s) {
+        return s != null ? s : "";
     }
 
     public List<TransactionRequest> loadAllTransactions(Long companyId) {
