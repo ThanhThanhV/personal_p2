@@ -1353,7 +1353,7 @@ public class GrPoMigrationService {
             buildTransactionParameters(batchParams.txInserts, invTxId, companyId, creator, context, invHeaderId, itemId, item, siteId, tx, grCode, convertedQty, convertedCost, txTotalAmount, creditAccountId, coaId, sobId, lotIdToUse);
 
             // Ghi nhận lịch sử kho
-            buildWarehouseHistoryParameters(batchParams.warehouseHistoryInserts, companyId, creator, context, meta.warehouseStateMap.get(iwKey), tx, siteId, itemId, invHeaderId, invTxId, item, convertedQty, toJson(oldWarehouseData));
+            buildWarehouseHistoryParameters(batchParams.warehouseHistoryInserts, companyId, creator, context, meta.warehouseStateMap.get(iwKey), tx, siteId, itemId, invHeaderId, invTxId, item, convertedQty, receiverDate, toJson(oldWarehouseData));
 
             // Lưu trữ thông tin gom nhóm để ghi nhận lịch sử giá vốn nhà máy sau vòng lặp
             String sHistKey = mappedSiteId + "_" + itemId + "_" + unitKey;
@@ -1463,7 +1463,7 @@ public class GrPoMigrationService {
 
     private void buildWarehouseHistoryParameters(
             List<MapSqlParameterSource> warehouseHistoryInserts, Long companyId, String creator, RequestContext context,
-            ItemWarehouseState iw, Map<String, Object> tx, Long siteId, Long itemId, Long invHeaderId, Long invTxId, ItemMeta item, BigDecimal convertedQty, String oldDataJson
+            ItemWarehouseState iw, Map<String, Object> tx, Long siteId, Long itemId, Long invHeaderId, Long invTxId, ItemMeta item, BigDecimal convertedQty, Date receiverDate, String oldDataJson
     ) {
         warehouseHistoryInserts.add(new MapSqlParameterSource()
                 .addValue("id", SnowflakeId.getInstance().nextId())
@@ -1482,6 +1482,7 @@ public class GrPoMigrationService {
                 .addValue("itemId", itemId)
                 .addValue("invHeaderId", invHeaderId)
                 .addValue("invTransactionId", invTxId)
+                .addValue("transDate", receiverDate)
                 .addValue("unit", item.unit)
                 .addValue("quantity", convertedQty)
                 .addValue("available", iw.available)
@@ -1982,8 +1983,8 @@ public class GrPoMigrationService {
         }
 
         if (!warehouseHistoryInserts.isEmpty()) {
-            String sql = "INSERT INTO scm_inv_service.item_warehouse_history (id, company_id, create_by, update_by, create_date, modified_date, status, item_warehouse_id, type, warehouse_id, location_id, location_type, site_id, item_id, inv_header_id, inv_transaction_id, unit, quantity, available, on_hand, allocated, allocated_so, allocated_gi, action, command, week, old_data, version) " +
-                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :itemWarehouseId, :type, :warehouseId, :locationId, :locationType, :siteId, :itemId, :invHeaderId, :invTransactionId, :unit, :quantity, :available, :onHand, :allocated, :allocatedSo, :allocatedGi, :action, :command, :week, :oldData, :version)";
+            String sql = "INSERT INTO scm_inv_service.item_warehouse_history (id, company_id, create_by, update_by, create_date, modified_date, status, item_warehouse_id, type, warehouse_id, location_id, location_type, site_id, item_id, inv_header_id, inv_transaction_id, trans_date, unit, quantity, available, on_hand, allocated, allocated_so, allocated_gi, action, command, week, old_data, version) " +
+                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :itemWarehouseId, :type, :warehouseId, :locationId, :locationType, :siteId, :itemId, :invHeaderId, :invTransactionId, :transDate, :unit, :quantity, :available, :onHand, :allocated, :allocatedSo, :allocatedGi, :action, :command, :week, :oldData, :version)";
             safeBatchUpdate(sql, warehouseHistoryInserts);
         }
 
