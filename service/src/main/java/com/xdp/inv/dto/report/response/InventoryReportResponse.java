@@ -21,6 +21,8 @@ public class InventoryReportResponse {
     private String siteName;
     @Schema(description = "Kho tên")
     private String warehouseName;
+    @Schema(description = "Kho id")
+    private Long warehouseId;
     @Schema(description = "Mã vật tư / hàng hóa")
     private String itemCode;
     @Schema(description = "Tên vật tư / hàng hóa")
