@@ -146,7 +146,165 @@ Nhờ đó có thể xác định chính xác bản ghi vừa được cập nh�
    và `inv_header.total_amount`.
 6. Chỉ sau khi kết quả V2 đúng mới chạy `useProd = true`.
 
-## 10. Kiểm thử
+## 10. Hai bước cập nhật WAC và ảnh hưởng tới báo cáo
+
+Việc sửa lịch sử WAC và việc sửa giá vốn trên chứng từ GI là hai bước độc lập.
+Chạy riêng bước 1 chưa đủ để thay đổi số tiền nhập/xuất mà báo cáo đang đọc.
+
+| Bước | API | Dữ liệu được cập nhật | Ảnh hưởng tới báo cáo |
+| --- | --- | --- | --- |
+| 1 | `POST /migrate-data/wac/recalculate-history` | `item_site[_v2]`, `item_site_history[_v2]` | Sửa lịch sử tồn và WAC; chưa sửa số tiền trên chứng từ GI |
+| 2 | `POST /migrate-data/gi/recalculate-cost` | Giá vốn GI, `lot_transaction`, `inv_transaction`, accounting liên quan và tổng `inv_header.total_amount` theo phạm vi API | Báo cáo nhận giá trị xuất mới sau khi dữ liệu nguồn đã được đồng bộ |
+
+`inventory-report-by-site` tính số tiền nhập/xuất từ dữ liệu chứng từ. Vì vậy, sau khi
+đối soát bước 1 thành công, phải chạy bước 2 rồi mới kiểm tra lại báo cáo. Riêng trường
+hợp số lượng tồn cuối kỳ bằng `0`, lớp báo cáo chuẩn hóa giá trị tồn cuối kỳ về `0` để
+không hiển thị sai số làm tròn `-1` hoặc `+1`.
+
+Không sửa trực tiếp `+1` hoặc `-1` vào một dòng DB. Sai số này thường xuất hiện do
+`quantity * unit_cost` với `unit_cost` đã bị làm tròn. Cần replay lịch sử theo thời gian
+và đồng bộ lại toàn bộ chuỗi history → GI → accounting → header.
+
+### 10.1. API quét chênh lệch trước khi sửa
+
+```http
+POST /migrate-data/wac/check-differences
+cid: 8399534749773824
+uid: system
+Content-Type: application/json
+```
+
+API luôn ép `check = true`, chỉ đọc và không cập nhật DB. Có thể bỏ trống `targets`,
+`itemIds` và `siteIds` để quét toàn company theo phạm vi cấu hình WAC.
+
+```json
+{
+  "key": "vip.hieuboy",
+  "targets": [
+    { "itemId": 1753518093597543, "siteId": 656148975712000 }
+  ],
+  "useProd": false,
+  "targetTable": "v2",
+  "differenceTolerance": 0.000001,
+  "maxDifferenceDetails": 100
+}
+```
+
+Kết quả chỉ chứa item/site có chênh lệch và cung cấp:
+
+- `averageCostBefore`, `averageCostAfter`, `difference` ở cấp item-site.
+- `historyDifferenceCount`, `firstDifference`, `historyDifferences`.
+- Mỗi history có giá đang lưu, giá replay, mức lệch, tồn trước/sau, số lượng,
+  `historyId`, `invHeaderId`, mã/loại/ngày phiếu và `transactionIds`.
+- Nếu một item bị âm tồn khi replay, API đưa lỗi vào `replayErrors` và tiếp tục quét
+  các item/site còn lại; `totalReplayErrors` là tổng lỗi của toàn bộ lần quét.
+- `maxDifferenceDetails = null` hoặc `<= 0`: trả toàn bộ history lệch; giá trị dương
+  dùng để giới hạn dung lượng phản hồi nhưng tổng số lệch vẫn nằm ở
+  `historyDifferenceCount` và `historyDifferencesTruncated`.
+
+Nếu chỉ muốn kiểm tra dữ liệu production mà tuyệt đối không ghi, dùng `useProd = true`
+với API check này. Không dùng `recalculate-history` với `check = false` cho mục đích quét.
+
+### 10.2. Payload mẫu cho nhiều cặp item/site
+
+Chạy dry-run trên V2 trước:
+
+```http
+POST /migrate-data/wac/recalculate-history
+cid: 8399534749773824
+uid: system
+Content-Type: application/json
+```
+
+```json
+{
+  "key": "vip.hieuboy",
+  "targets": [
+    { "itemId": 1753518093597543, "siteId": 656148975712000 },
+    { "itemId": 1753518093597081, "siteId": 656148975712000 },
+    { "itemId": 569871455304960, "siteId": 656148975712000 }
+  ],
+  "check": true,
+  "useProd": false,
+  "targetTable": "v2",
+  "rebuildFromHeader": false
+}
+```
+
+Thứ tự thực hiện:
+
+1. Gọi `recalculate-history` với `check = true`.
+2. Xử lý lỗi âm tồn, thiếu `item_exchange`, sai đơn vị hoặc lịch sử hủy chưa ghép được.
+3. Gọi lại với `check = false` để ghi vào V2.
+4. Đối soát `item_site_v2` và `item_site_history_v2`.
+5. Gọi `/migrate-data/gi/recalculate-cost` với cùng `targets`, `check = false`,
+   `useProd = false`, `targetTable = "v2"`.
+6. Gọi lại `/report/inventory-report-by-site` để kiểm tra số lượng và giá trị.
+7. Chỉ chuyển sang `useProd = true` sau khi V2 đã đúng.
+
+### 10.3. Checklist đối soát dữ liệu
+
+Với từng cặp `(itemId, siteId)`, cần kiểm tra:
+
+- History được sắp theo `create_date`, sau đó `history.id`; mỗi dòng có `old_data`,
+  `transaction_ids`, `inv_header_id`, `available` và `average_cost` đúng thời điểm.
+- GR `INCREASE`, GI `DECREASE`, GR hủy `DECREASE`, GI hủy `INCREASE` được replay
+  đúng chiều và không tạo tồn âm.
+- Tổng số lượng cuối của history khớp `item_site`; WAC cuối khớp số tiền tồn đang chạy.
+- Giá GI đã duyệt lấy từ history đúng thời điểm, không lấy WAC cuối kỳ hiện tại.
+- `inv_transaction.total_amount`, accounting và `inv_header.total_amount` khớp nhau.
+- Nếu tổng số lượng tồn cuối bằng `0`, tổng giá trị tồn cuối trên báo cáo phải bằng `0`.
+
+### 10.4. UTF-8
+
+Các file tài liệu và mã nguồn phải lưu bằng UTF-8. Khi đọc bằng PowerShell, dùng:
+
+```powershell
+Get-Content service/src/main/java/com/xdp/inv/migrate/WAC_MIGRATION.md -Encoding utf8
+```
+
+Kiểm tra PostgreSQL:
+
+```sql
+SHOW server_encoding;
+SHOW client_encoding;
+```
+
+Cả hai nên trả về `UTF8`. Chuỗi hiển thị dạng `Tá»“n` trong terminal thường do client
+đọc sai encoding, không nhất thiết dữ liệu trong DB đã bị hỏng.
+
+## 11. Các case cần bổ sung khi có dữ liệu thực tế
+
+Phạm vi replay hiện đã xử lý và được kiểm tra chủ yếu trên dữ liệu GR/GI. Các nghiệp vụ
+dưới đây mới được xác định về nguyên tắc, chưa được coi là hoàn tất cho tới khi có đủ
+dữ liệu thực tế để đối chiếu toàn bộ quan hệ chứng từ và history:
+
+- `ADJ IN`: điều chỉnh tăng tồn và tính lại WAC.
+- `ADJ OUT`: điều chỉnh giảm tồn theo WAC tại đúng thời điểm.
+- `TRN SOURCE`: giảm tồn tại site/kho nguồn.
+- `TRN TARGET`: tăng tồn tại site/kho đích, kế thừa đúng giá vốn từ chiều nguồn.
+- Hủy ADJ/TRN: đảo đúng chiều và sử dụng giá vốn của giao dịch gốc.
+- Điều chuyển cùng site, khác site, cùng kho và khác kho.
+- ADJ/TRN có đơn vị giao dịch khác đơn vị cơ sở.
+- Nhiều giao dịch có cùng `create_date`, cần khóa sắp xếp ổn định để replay xác định.
+- Giao dịch có allocated: `onHand` luôn là tồn thực tế; `available` là tồn khả dụng và
+  phải thỏa `available = onHand - allocated`. Không dùng `available` thay `onHand` khi
+  tính tồn thực tế.
+
+Khi có dữ liệu mẫu ADJ/TRN, trước khi sửa thuật toán phải tự đọc và đối chiếu tối thiểu:
+
+1. `inv_header` và `inv_transaction` của cả chứng từ nguồn/đích hoặc chứng từ gốc/hủy.
+2. `item_site_history`, `item_warehouse_history`, `lot_history` và `lot_transaction`.
+3. Các trường liên kết như `ref_type`, `ref_code`, `inv_header_id`, `transaction_ids`,
+   source/target site, warehouse, lot và đơn vị quy đổi.
+4. `inv_accounting` và tổng `inv_header.total_amount` trước/sau nghiệp vụ.
+5. Ảnh hưởng độc lập lên `onHand`, `allocated`, `available`, WAC và giá trị tồn kho.
+
+Không suy diễn cấu trúc ADJ/TRN từ GR/GI và không cập nhật production khi chưa chạy
+dry-run, replay V2 và đối soát được chuỗi dữ liệu thực tế. Khi bổ sung xử lý, phải thêm
+test riêng cho từng chiều tăng/giảm, source/target, phiếu hủy và quy đổi đơn vị.
+
+## 12. Kiểm thử
 
 Chạy bộ test migration:
 

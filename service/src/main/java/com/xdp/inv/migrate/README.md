@@ -112,7 +112,7 @@ sequenceDiagram
 
 ---
 
-## 4. BẢNG ĐẶC TẢ 11 REST API ENDPOINTS (`MigrateDataController`)
+## 4. BẢNG ĐẶC TẢ 14 REST API ENDPOINTS (`MigrateDataController`)
 
 | # | HTTP Method | Endpoint | Tên Chức Năng | Mục Đích Sử Dụng | Yêu Cầu Key |
 | :---: | :---: | :--- | :--- | :--- | :---: |
@@ -122,11 +122,18 @@ sequenceDiagram
 | 4 | `POST` | `/migrate-data/gr/scan-used-lots` | Quét lô hàng đã dùng | Kiểm tra các phiếu GI/TRN/ADJ đã tiêu thụ lô hàng | ❌ |
 | 5 | `POST` | `/migrate-data/gr/adjust` | Điều chỉnh phiếu GR | Điều chỉnh số lượng, đơn giá, hoặc xóa dòng GR đã duyệt | ✅ |
 | 6 | `POST` | `/migrate-data/gr/rollback` | Rollback phiếu GR | Rollback phiếu GR nội tại kho & quét tính lại lịch sử | ✅ |
-| 7 | `POST` | `/migrate-data/wac/recalculate-history` (hoặc `/gr/recalculate-wac`) | Tính lại giá WAC lịch sử GR & GI | Quét lũy kế thời gian cho toàn bộ phiếu Nhập GR & Xuất GI để tính lại WAC & tồn kho khả dụng cho `item_site` & `item_site_history` (xử lý cả phiếu hủy & kế thừa audit) | ✅ |
-| 8 | `POST` | `/migrate-data/gi/rollback` | Rollback phiếu GI | Thu hồi lịch sử kho phiếu xuất GI & hoàn tồn kho | ✅ |
-| 9 | `POST` | `/migrate-data/gi/regenerate` | Sinh lại lô/bút toán GI | Sinh mới `lot_transaction` và `inv_accounting` cho GI nháp | ✅ |
-| 10 | `POST` | `/migrate-data/gi/delete` | Xóa phiếu GI | Xóa phiếu GI nháp/chờ duyệt/hủy & giải phóng allocated | ✅ |
-| 11 | `POST` | `/migrate-data/gi/adjust` | Điều chỉnh phiếu GI | Sửa lượng/giá/lô hoặc xóa dòng phiếu xuất GI | ✅ |
+| 7 | `POST` | `/migrate-data/wac/check-differences` | Quét chênh lệch WAC | Replay read-only và trả item/site, giá cũ/mới, history, phiếu và transaction gây lệch | ✅ |
+| 8 | `POST` | `/migrate-data/wac/recalculate-history` (hoặc `/gr/recalculate-wac`) | Tính lại giá WAC lịch sử GR & GI | Quét lũy kế thời gian cho toàn bộ phiếu Nhập GR & Xuất GI để tính lại WAC & tồn kho khả dụng cho `item_site` & `item_site_history` (xử lý cả phiếu hủy & kế thừa audit) | ✅ |
+| 9 | `POST` | `/migrate-data/gi/recalculate-cost` | Đồng bộ giá vốn GI | Lấy WAC đúng thời điểm để cập nhật `lot_transaction`, `inv_transaction`, `inv_accounting` và tổng `inv_header.total_amount` | ✅ |
+| 10 | `POST` | `/migrate-data/wac/recalculate-all` | Chạy trọn luồng WAC | Chạy tuần tự tính lại history và đồng bộ giá vốn GI | ✅ |
+| 11 | `POST` | `/migrate-data/gi/rollback` | Rollback phiếu GI | Thu hồi lịch sử kho phiếu xuất GI & hoàn tồn kho | ✅ |
+| 12 | `POST` | `/migrate-data/gi/regenerate` | Sinh lại lô/bút toán GI | Sinh mới `lot_transaction` và `inv_accounting` cho GI nháp | ✅ |
+| 13 | `POST` | `/migrate-data/gi/delete` | Xóa phiếu GI | Xóa phiếu GI nháp/chờ duyệt/hủy & giải phóng allocated | ✅ |
+| 14 | `POST` | `/migrate-data/gi/adjust` | Điều chỉnh phiếu GI | Sửa lượng/giá/lô hoặc xóa dòng phiếu xuất GI | ✅ |
+
+> Chi tiết thứ tự chạy V2 → đồng bộ GI → kiểm tra báo cáo, payload nhiều cặp
+> item/site, checklist đối soát và lưu ý UTF-8 được mô tả tại
+> [`WAC_MIGRATION.md`](./WAC_MIGRATION.md).
 
 ---
 
