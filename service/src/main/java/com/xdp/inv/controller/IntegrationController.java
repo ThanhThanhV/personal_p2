@@ -15,6 +15,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,14 +36,38 @@ public class IntegrationController {
     @Autowired
     ItemClient itemClient;
 
+    private static final String BATCH_SECRET_KEY = "xdp@B4tch$GL$Sync#2025";
+
     @PostMapping("/erp/gl/{headerId}")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestHeader(name = "X-Batch-Key", required = false) String batchKey,
             @Parameter(description = "headerId") @PathVariable("headerId") Long headerId) {
+        if (!BATCH_SECRET_KEY.equals(batchKey)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Access denied");
+        }
         try {
             integrationService.syncErpGL(RequestContext.of(cid, uid), headerId);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/erp/gl/batch")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> createBatch(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestHeader(name = "X-Batch-Key", required = false) String batchKey,
+            @RequestBody List<Long> headerIds) {
+        if (!BATCH_SECRET_KEY.equals(batchKey)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Access denied");
+        }
+        try {
+            integrationService.syncErpGLBatch(RequestContext.of(cid, uid), headerIds);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
