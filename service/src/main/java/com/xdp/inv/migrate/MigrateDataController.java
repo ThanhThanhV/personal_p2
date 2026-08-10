@@ -277,6 +277,35 @@ public class MigrateDataController {
         }
     }
 
+    @PostMapping("/wac/check-differences")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Quét item/site đang lệch giá WAC mà không cập nhật dữ liệu",
+            description = "Replay lịch sử WAC bằng cùng thuật toán recalculate-history và trả về giá cũ/mới, "
+                    + "mức chênh lệch cùng history, phiếu và transaction đầu tiên/toàn bộ gây lệch. API luôn chạy read-only.")
+    public ResponseEntity<?> checkWacDifferences(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RecalculateWacRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for check-wac-differences operation.");
+            }
+
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+
+            RequestContext context = RequestContext.of(cid, uid);
+            return ResponseUtils.handlerSuccess(wacMigrationService.checkWacDifferences(context, request));
+        } catch (Exception e) {
+            log.error("Failed to execute checkWacDifferences: {}", e.getMessage(), e);
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/gi/recalculate-cost")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Bước 2: Đồng bộ đơn giá vốn WAC từ item_site sang các bảng giao dịch Xuất kho GI (lot_transaction, inv_transaction, inv_header)",

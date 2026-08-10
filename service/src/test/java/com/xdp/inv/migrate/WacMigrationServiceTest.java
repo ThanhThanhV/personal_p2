@@ -169,6 +169,79 @@ class WacMigrationServiceTest {
     }
 
     @Test
+    @DisplayName("API check WAC trả item/site và phiếu history đầu tiên gây lệch mà không ghi DB")
+    void checkWacDifferences_returnsHistoryAndDocumentDetails() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(false)
+                .differenceTolerance(new BigDecimal("0.000001"))
+                .build();
+
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SUM(COALESCE(it.total_amount, 0)) AS total_amount")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "inv_header_id", 100L,
+                        "item_site_id", 20L,
+                        "total_qty", new BigDecimal("10"),
+                        "total_amount", new BigDecimal("1000"))));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "id", 9001L,
+                        "inv_header_id", 100L,
+                        "item_site_id", 20L,
+                        "converted_quantity", new BigDecimal("10"))));
+
+        Map<String, Object> history = new HashMap<>();
+        history.put("id", 5001L);
+        history.put("item_site_id", 20L);
+        history.put("item_id", 30L);
+        history.put("item_code", "ITEM-30");
+        history.put("item_name", "Item test");
+        history.put("site_id", 40L);
+        history.put("site_code", "SITE-40");
+        history.put("site_name", "Site test");
+        history.put("inv_header_id", 100L);
+        history.put("quantity", new BigDecimal("10"));
+        history.put("recorded_available", new BigDecimal("10"));
+        history.put("recorded_average_cost", new BigDecimal("90"));
+        history.put("command", "INCREASE");
+        history.put("header_code", "GR-TEST-001");
+        history.put("header_transaction", "GR-PO");
+        history.put("header_status", 1L);
+        history.put("header_canceled", false);
+        history.put("header_create_date", new Date());
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")), anyMap()))
+                .thenReturn(List.of(history));
+
+        Map<String, Object> result = wacMigrationService.checkWacDifferences(context, request);
+
+        assertThat(result.get("checkOnly")).isEqualTo(true);
+        assertThat(result.get("totalItemSitesWithDifference")).isEqualTo(1);
+        assertThat(result.get("totalHistoryRowsWithDifference")).isEqualTo(1);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> differences = (List<Map<String, Object>>) result.get("differences");
+        assertThat(differences).hasSize(1);
+        assertThat(differences.get(0)).containsEntry("itemCode", "ITEM-30")
+                .containsEntry("siteName", "Site test")
+                .containsEntry("averageCostBefore", new BigDecimal("90"))
+                .containsEntry("averageCostAfter", new BigDecimal("100"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> firstDifference = (Map<String, Object>) differences.get(0).get("firstDifference");
+        assertThat(firstDifference).containsEntry("historyId", 5001L)
+                .containsEntry("invHeaderId", 100L)
+                .containsEntry("headerCode", "GR-TEST-001")
+                .containsEntry("averageCostRecorded", new BigDecimal("90"))
+                .containsEntry("averageCostReplayed", new BigDecimal("100"));
+        verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
+        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+    }
+
+    @Test
     @DisplayName("Kiểm tra API syncGiExportCost chạy độc lập đồng bộ giá vốn GI")
     void syncGiExportCost_standalone() {
         RequestContext context = RequestContext.of(10L, "test-user");

@@ -36,6 +36,7 @@ public class WacMigrationService {
     private static final String CMD_INCREASE = "INCREASE";
     private static final String CMD_DECREASE = "DECREASE";
     private static final String REF_TYPE_DOC_CANCEL = "DOCUMENT-CANCEL";
+    private static final BigDecimal DEFAULT_DIFFERENCE_TOLERANCE = new BigDecimal("0.000001");
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ReentrantLock syncLock = new ReentrantLock();
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -118,6 +119,12 @@ public class WacMigrationService {
         }
 
         boolean isCheckOnly = Boolean.TRUE.equals(request.getCheck());
+        BigDecimal differenceTolerance = request.getDifferenceTolerance() == null
+                ? DEFAULT_DIFFERENCE_TOLERANCE
+                : request.getDifferenceTolerance().abs();
+        int maxDifferenceDetails = request.getMaxDifferenceDetails() == null
+                ? 0
+                : Math.max(request.getMaxDifferenceDetails(), 0);
         List<Long> siteIdsFilter = request.getSiteIds() != null ? request.getSiteIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
         List<Long> itemIdsFilter = request.getItemIds() != null ? request.getItemIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
         List<MigrateRequest.ItemSiteTarget> targets = validateTargets(request.getTargets());
@@ -300,6 +307,8 @@ public class WacMigrationService {
                        ish.quantity, ish.available AS recorded_available,
                        ish.average_cost AS recorded_average_cost,
                        ish.command, ish.action, ish.unit,
+                       item.code AS item_code, item.name AS item_name,
+                       site.code AS site_code, site.name AS site_name,
                        ish.transaction_ids AS ish_transaction_ids,
                        ish.create_by AS ish_create_by, ish.create_date AS ish_create_date,
                        ish.update_by AS ish_update_by, ish.modified_date AS ish_modified_date,
@@ -309,6 +318,8 @@ public class WacMigrationService {
                        ih.update_by AS header_update_by, ih.modified_date AS header_modified_date
                 FROM %s ish
                 LEFT JOIN scm_inv_service.inv_header ih ON ish.inv_header_id = ih.id
+                LEFT JOIN scm_inv_service.item item ON item.id = ish.item_id AND item.company_id = ish.company_id
+                LEFT JOIN scm_inv_service.site site ON site.id = ish.site_id AND site.company_id = ish.company_id
                 WHERE ish.company_id = :companyId AND ish.status = 1
                   AND ih.status IN (1, 4)
                 """, historyTable));
@@ -398,6 +409,9 @@ public class WacMigrationService {
                 BigDecimal recordedFinalAvailable = BigDecimal.ZERO;
                 BigDecimal recordedFinalAverageCost = BigDecimal.ZERO;
                 BigDecimal lastOutboundCost = null;
+                List<Map<String, Object>> historyDifferences = new ArrayList<>();
+                int historyDifferenceCount = 0;
+                List<Map<String, Object>> replayErrors = new ArrayList<>();
 
                 for (Map<String, Object> row : rows) {
                     Long histId = getLong(row, "id");
@@ -499,6 +513,8 @@ public class WacMigrationService {
                         }
                     }
 
+                    BigDecimal onHandBefore = onHand;
+                    BigDecimal averageCostBefore = averageCost;
                     BigDecimal deltaAmount = q.multiply(c);
                     boolean isGiDecrease = CMD_DECREASE.equalsIgnoreCase(cmd)
                             && headerTx != null && headerTx.startsWith("GI")
@@ -517,9 +533,21 @@ public class WacMigrationService {
                     }
 
                     if (onHand.compareTo(BigDecimal.ZERO) < 0) {
-                        throw new IllegalStateException(String.format(
+                        String errorMessage = String.format(
                                 "Negative physical stock while replaying history: itemSiteId=%s, historyId=%s, headerId=%s, onHand=%s",
-                                siteIdKey, histId, headerId, onHand));
+                                siteIdKey, histId, headerId, onHand);
+                        if (!isCheckOnly) {
+                            throw new IllegalStateException(errorMessage);
+                        }
+                        Map<String, Object> replayError = new LinkedHashMap<>();
+                        replayError.put("type", "NEGATIVE_PHYSICAL_STOCK");
+                        replayError.put("message", errorMessage);
+                        replayError.put("historyId", histId);
+                        replayError.put("invHeaderId", headerId);
+                        replayError.put("headerCode", headerCode);
+                        replayError.put("transactionIds", origTxIds);
+                        replayError.put("onHand", onHand);
+                        replayErrors.add(replayError);
                     }
 
                     // Tính toán lại giá vốn trung bình WAC dựa trên tổng tiền tồn kho lũy kế và tổng tồn khả dụng còn lại
@@ -536,6 +564,41 @@ public class WacMigrationService {
                     BigDecimal historyAverageCost = isGiDecrease ? c : averageCost;
                     if (isGiDecrease) {
                         lastOutboundCost = c;
+                    }
+
+                    BigDecimal historyDifference = historyAverageCost.subtract(rowRecordedAverageCost);
+                    if (historyDifference.abs().compareTo(differenceTolerance) > 0) {
+                        historyDifferenceCount++;
+                        if (maxDifferenceDetails == 0 || historyDifferences.size() < maxDifferenceDetails) {
+                            Map<String, Object> detail = new LinkedHashMap<>();
+                            detail.put("historyId", histId);
+                            detail.put("itemSiteId", siteIdKey);
+                            detail.put("itemId", getLong(row, "item_id"));
+                            detail.put("itemCode", getString(row, "item_code"));
+                            detail.put("itemName", getString(row, "item_name"));
+                            detail.put("siteId", getLong(row, "site_id"));
+                            detail.put("siteCode", getString(row, "site_code"));
+                            detail.put("siteName", getString(row, "site_name"));
+                            detail.put("invHeaderId", headerId);
+                            detail.put("headerCode", headerCode);
+                            detail.put("headerTransaction", headerTx);
+                            detail.put("headerStatus", getLong(row, "header_status"));
+                            detail.put("headerCanceled", isHeaderCanceled);
+                            detail.put("headerRefType", headerRefType);
+                            detail.put("headerRefCode", headerRefCode);
+                            detail.put("headerTransDate", row.get("header_trans_date"));
+                            detail.put("headerCreateDate", row.get("header_create_date"));
+                            detail.put("command", cmd);
+                            detail.put("quantity", q);
+                            detail.put("onHandBefore", onHandBefore);
+                            detail.put("onHandAfter", onHand);
+                            detail.put("averageCostBeforeMovement", averageCostBefore);
+                            detail.put("averageCostRecorded", rowRecordedAverageCost);
+                            detail.put("averageCostReplayed", historyAverageCost);
+                            detail.put("difference", historyDifference);
+                            detail.put("transactionIds", origTxIds);
+                            historyDifferences.add(detail);
+                        }
                     }
 
                     if (histId != null) {
@@ -573,13 +636,24 @@ public class WacMigrationService {
                 Map<String, Object> preview = new LinkedHashMap<>();
                 preview.put("itemSiteId", siteIdKey);
                 preview.put("itemId", rows.isEmpty() ? null : getLong(rows.get(rows.size() - 1), "item_id"));
+                preview.put("itemCode", rows.isEmpty() ? null : getString(rows.get(rows.size() - 1), "item_code"));
+                preview.put("itemName", rows.isEmpty() ? null : getString(rows.get(rows.size() - 1), "item_name"));
                 preview.put("siteId", rows.isEmpty() ? null : getLong(rows.get(rows.size() - 1), "site_id"));
+                preview.put("siteCode", rows.isEmpty() ? null : getString(rows.get(rows.size() - 1), "site_code"));
+                preview.put("siteName", rows.isEmpty() ? null : getString(rows.get(rows.size() - 1), "site_name"));
                 preview.put("onHandAfterReplay", onHand);
                 preview.put("availablePreserved", recordedFinalAvailable);
                 preview.put("averageCostBefore", recordedFinalAverageCost);
                 preview.put("averageCostAfter", averageCost);
                 preview.put("difference", averageCost.subtract(recordedFinalAverageCost));
                 preview.put("lastOutboundCost", lastOutboundCost);
+                preview.put("historyDifferenceCount", historyDifferenceCount);
+                preview.put("historyDifferencesTruncated", maxDifferenceDetails > 0
+                        && historyDifferenceCount > historyDifferences.size());
+                preview.put("firstDifference", historyDifferences.isEmpty() ? null : historyDifferences.get(0));
+                preview.put("historyDifferences", historyDifferences);
+                preview.put("replayErrorCount", replayErrors.size());
+                preview.put("replayErrors", replayErrors);
                 previews.add(preview);
 
                 if (!isCheckOnly && siteRecalcUpdates.size() >= 1000) {
@@ -620,6 +694,60 @@ public class WacMigrationService {
         } finally {
             syncLock.unlock();
         }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> checkWacDifferences(RequestContext context,
+                                                   MigrateRequest.RecalculateWacRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Request body is required for check-wac-differences operation.");
+        }
+
+        request.setCheck(true);
+        Map<String, Object> replayResult = recalculateWacHistory(context, request);
+        BigDecimal tolerance = request.getDifferenceTolerance() == null
+                ? DEFAULT_DIFFERENCE_TOLERANCE
+                : request.getDifferenceTolerance().abs();
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> previews = (List<Map<String, Object>>) replayResult
+                .getOrDefault("previews", Collections.emptyList());
+        List<Map<String, Object>> differences = previews.stream()
+                .filter(preview -> {
+                    BigDecimal masterDifference = nvl((BigDecimal) preview.get("difference"));
+                    Number historyCount = (Number) preview.get("historyDifferenceCount");
+                    Number replayErrorCount = (Number) preview.get("replayErrorCount");
+                    return masterDifference.abs().compareTo(tolerance) > 0
+                            || (historyCount != null && historyCount.intValue() > 0)
+                            || (replayErrorCount != null && replayErrorCount.intValue() > 0);
+                })
+                .toList();
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "success");
+        result.put("checkOnly", true);
+        result.put("pricingScope", replayResult.get("pricingScope"));
+        result.put("targetSiteTable", replayResult.get("targetSiteTable"));
+        result.put("targetHistoryTable", replayResult.get("targetHistoryTable"));
+        result.put("differenceTolerance", tolerance);
+        result.put("totalItemSitesScanned", previews.size());
+        result.put("totalItemSitesWithDifference", differences.size());
+        result.put("totalHistoryRowsScanned", replayResult.get("totalHistoryRowsProcessed"));
+        result.put("totalHistoryRowsWithDifference", differences.stream()
+                .map(d -> (Number) d.get("historyDifferenceCount"))
+                .filter(Objects::nonNull)
+                .mapToInt(Number::intValue)
+                .sum());
+        result.put("totalReplayErrors", differences.stream()
+                .map(d -> (Number) d.get("replayErrorCount"))
+                .filter(Objects::nonNull)
+                .mapToInt(Number::intValue)
+                .sum());
+        result.put("differences", differences);
+        result.put("message", differences.isEmpty()
+                ? "WAC check completed. No differences found."
+                : "WAC check completed. Differences found; no database data was changed.");
+        return result;
     }
 
     @Deprecated
