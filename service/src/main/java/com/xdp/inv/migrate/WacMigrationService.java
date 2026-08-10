@@ -327,8 +327,12 @@ public class WacMigrationService {
                 histParams.put("itemIds", itemIdsFilter);
             }
 
-            historySql.append(" ORDER BY ish.item_site_id, COALESCE(ih.trans_date, ish.create_date, ih.create_date) ASC, "
-                    + "COALESCE(ish.create_date, ih.create_date) ASC, ish.id ASC");
+            // trans_date is a business date but legacy rows contain inconsistent time portions
+            // (for example 00:00 vs 07:00 on the same date). Within one business date, replay
+            // by document creation time so an outbound document cannot precede its earlier receipt.
+            historySql.append(" ORDER BY ish.item_site_id, "
+                    + "COALESCE(CAST(ih.trans_date AS date), CAST(ish.create_date AS date), CAST(ih.create_date AS date)) ASC, "
+                    + "COALESCE(ih.create_date, ish.create_date) ASC, ish.id ASC");
             List<Map<String, Object>> histories = jdbcTemplate.queryForList(historySql.toString(), histParams);
 
             Map<String, Long> headerCodeToIdMap = new HashMap<>();
@@ -514,7 +518,7 @@ public class WacMigrationService {
 
                     if (onHand.compareTo(BigDecimal.ZERO) < 0) {
                         throw new IllegalStateException(String.format(
-                                "Negative item-site stock while replaying history: itemSiteId=%s, historyId=%s, headerId=%s, available=%s",
+                                "Negative physical stock while replaying history: itemSiteId=%s, historyId=%s, headerId=%s, onHand=%s",
                                 siteIdKey, histId, headerId, onHand));
                     }
 
