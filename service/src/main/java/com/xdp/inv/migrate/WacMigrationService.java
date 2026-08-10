@@ -53,6 +53,7 @@ public class WacMigrationService {
 
         List<Long> siteIdsFilter = request.getSiteIds() != null ? request.getSiteIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
         List<Long> itemIdsFilter = request.getItemIds() != null ? request.getItemIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
+        List<MigrateRequest.ItemSiteTarget> targets = validateTargets(request.getTargets());
 
         Long companyId = context.getCompanyId();
         boolean companyPricing = isCompanyPricing(companyId);
@@ -87,11 +88,13 @@ public class WacMigrationService {
         Map<String, Object> txParams = new HashMap<>();
         txParams.put("companyId", companyId);
 
-        if (!companyPricing && !siteIdsFilter.isEmpty()) {
+        if (!targets.isEmpty()) {
+            appendTargetFilter(txCostSql, txParams, targets, "it.site_id", "it.item_id", companyPricing);
+        } else if (!companyPricing && !siteIdsFilter.isEmpty()) {
             txCostSql.append(" AND it.site_id IN (:siteIds)");
             txParams.put("siteIds", siteIdsFilter);
         }
-        if (!itemIdsFilter.isEmpty()) {
+        if (targets.isEmpty() && !itemIdsFilter.isEmpty()) {
             txCostSql.append(" AND it.item_id IN (:itemIds)");
             txParams.put("itemIds", itemIdsFilter);
         }
@@ -117,6 +120,7 @@ public class WacMigrationService {
         boolean isCheckOnly = Boolean.TRUE.equals(request.getCheck());
         List<Long> siteIdsFilter = request.getSiteIds() != null ? request.getSiteIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
         List<Long> itemIdsFilter = request.getItemIds() != null ? request.getItemIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
+        List<MigrateRequest.ItemSiteTarget> targets = validateTargets(request.getTargets());
 
         String[] targetTables = resolveTables(request);
         String siteTable = targetTables[0];
@@ -200,11 +204,13 @@ public class WacMigrationService {
             Map<String, Object> txParams = new HashMap<>();
             txParams.put("companyId", companyId);
 
-            if (!companyPricing && !siteIdsFilter.isEmpty()) {
+            if (!targets.isEmpty()) {
+                appendTargetFilter(txCostSql, txParams, targets, "it.site_id", "it.item_id", companyPricing);
+            } else if (!companyPricing && !siteIdsFilter.isEmpty()) {
                 txCostSql.append(" AND it.site_id IN (:siteIds)");
                 txParams.put("siteIds", siteIdsFilter);
             }
-            if (!itemIdsFilter.isEmpty()) {
+            if (targets.isEmpty() && !itemIdsFilter.isEmpty()) {
                 txCostSql.append(" AND it.item_id IN (:itemIds)");
                 txParams.put("itemIds", itemIdsFilter);
             }
@@ -261,11 +267,13 @@ public class WacMigrationService {
                 """.formatted(siteTable, itemSiteJoin));
             Map<String, Object> txListParams = new HashMap<>();
             txListParams.put("companyId", companyId);
-            if (!companyPricing && !siteIdsFilter.isEmpty()) {
+            if (!targets.isEmpty()) {
+                appendTargetFilter(txListSql, txListParams, targets, "it.site_id", "it.item_id", companyPricing);
+            } else if (!companyPricing && !siteIdsFilter.isEmpty()) {
                 txListSql.append(" AND it.site_id IN (:siteIds)");
                 txListParams.put("siteIds", siteIdsFilter);
             }
-            if (!itemIdsFilter.isEmpty()) {
+            if (targets.isEmpty() && !itemIdsFilter.isEmpty()) {
                 txListSql.append(" AND it.item_id IN (:itemIds)");
                 txListParams.put("itemIds", itemIdsFilter);
             }
@@ -288,12 +296,15 @@ public class WacMigrationService {
 
             // 2. Truy vấn danh sách item_site_history và inv_header kèm theo thông tin Audit, Header Status & ref_type
             StringBuilder historySql = new StringBuilder(String.format("""
-                SELECT ish.id, ish.item_site_id, ish.inv_header_id, ish.quantity, ish.command, ish.action, ish.unit,
+                SELECT ish.id, ish.item_site_id, ish.item_id, ish.site_id, ish.inv_header_id,
+                       ish.quantity, ish.available AS recorded_available,
+                       ish.average_cost AS recorded_average_cost,
+                       ish.command, ish.action, ish.unit,
                        ish.transaction_ids AS ish_transaction_ids,
                        ish.create_by AS ish_create_by, ish.create_date AS ish_create_date,
                        ish.update_by AS ish_update_by, ish.modified_date AS ish_modified_date,
                        ih.transaction AS header_transaction, ih.code AS header_code, ih.ref_code AS header_ref_code, ih.ref_type AS header_ref_type,
-                       ih.status AS header_status, ih.canceled AS header_canceled,
+                       ih.status AS header_status, ih.canceled AS header_canceled, ih.trans_date AS header_trans_date,
                        ih.create_by AS header_create_by, ih.create_date AS header_create_date,
                        ih.update_by AS header_update_by, ih.modified_date AS header_modified_date
                 FROM %s ish
@@ -305,16 +316,19 @@ public class WacMigrationService {
             Map<String, Object> histParams = new HashMap<>();
             histParams.put("companyId", companyId);
 
-            if (!companyPricing && !siteIdsFilter.isEmpty()) {
+            if (!targets.isEmpty()) {
+                appendTargetFilter(historySql, histParams, targets, "ish.site_id", "ish.item_id", companyPricing);
+            } else if (!companyPricing && !siteIdsFilter.isEmpty()) {
                 historySql.append(" AND ish.site_id IN (:siteIds)");
                 histParams.put("siteIds", siteIdsFilter);
             }
-            if (!itemIdsFilter.isEmpty()) {
+            if (targets.isEmpty() && !itemIdsFilter.isEmpty()) {
                 historySql.append(" AND ish.item_id IN (:itemIds)");
                 histParams.put("itemIds", itemIdsFilter);
             }
 
-            historySql.append(" ORDER BY ish.item_site_id, COALESCE(ish.create_date, ih.create_date) ASC, ish.id ASC");
+            historySql.append(" ORDER BY ish.item_site_id, COALESCE(ih.trans_date, ish.create_date, ih.create_date) ASC, "
+                    + "COALESCE(ish.create_date, ih.create_date) ASC, ish.id ASC");
             List<Map<String, Object>> histories = jdbcTemplate.queryForList(historySql.toString(), histParams);
 
             Map<String, Long> headerCodeToIdMap = new HashMap<>();
@@ -334,8 +348,7 @@ public class WacMigrationService {
 
             String updateSiteSql = String.format("""
                     UPDATE %s
-                    SET available = :available,
-                        average_cost = :averageCost,
+                    SET average_cost = :averageCost,
                         last_cost = :lastCost,
                         standard_cost = :standardCost,
                         update_by = :updateBy,
@@ -346,8 +359,7 @@ public class WacMigrationService {
 
             String updateHistSql = String.format("""
                     UPDATE %s
-                    SET available = :available,
-                        average_cost = :averageCost,
+                    SET average_cost = :averageCost,
                         last_cost = :lastCost,
                         standard_cost = :standardCost,
                         command = :command,
@@ -363,19 +375,25 @@ public class WacMigrationService {
 
             List<MapSqlParameterSource> siteRecalcUpdates = new ArrayList<>();
             List<MapSqlParameterSource> siteHistoryRecalcUpdates = new ArrayList<>();
+            List<Map<String, Object>> previews = new ArrayList<>();
+            Map<String, BigDecimal> replayedMovementCostMap = new HashMap<>();
             int totalProcessedRows = 0;
 
             for (Map.Entry<Long, List<Map<String, Object>>> entry : siteHistoryMap.entrySet()) {
                 Long siteIdKey = entry.getKey();
                 List<Map<String, Object>> rows = entry.getValue();
 
-                BigDecimal available = BigDecimal.ZERO;
+                BigDecimal onHand = BigDecimal.ZERO;
                 BigDecimal runningTotalAmount = BigDecimal.ZERO;
                 BigDecimal averageCost = BigDecimal.ZERO;
                 BigDecimal lastCost = BigDecimal.ZERO;
                 BigDecimal standardCost = BigDecimal.ZERO;
 
                 String lastUpdateBy = requester;
+                BigDecimal previousRecordedAvailable = BigDecimal.ZERO;
+                BigDecimal recordedFinalAvailable = BigDecimal.ZERO;
+                BigDecimal recordedFinalAverageCost = BigDecimal.ZERO;
+                BigDecimal lastOutboundCost = null;
 
                 for (Map<String, Object> row : rows) {
                     Long histId = getLong(row, "id");
@@ -385,6 +403,8 @@ public class WacMigrationService {
                     String headerRefCode = getString(row, "header_ref_code");
                     String headerRefType = getString(row, "header_ref_type");
                     BigDecimal qty = getBigDecimal(row, "quantity");
+                    BigDecimal rowRecordedAvailable = nvl(getBigDecimal(row, "recorded_available"));
+                    BigDecimal rowRecordedAverageCost = nvl(getBigDecimal(row, "recorded_average_cost"));
                     String cmd = getString(row, "command");
 
                     Boolean headerCanceled = getBoolean(row, "header_canceled");
@@ -425,17 +445,19 @@ public class WacMigrationService {
                         targetHeaderId = headerCodeToIdMap.get(headerRefCode);
                     }
                     String costKey = targetHeaderId + "_" + siteIdKey;
-                    BigDecimal itemCost = txCostMap.get(costKey);
+                    BigDecimal itemCost = replayedMovementCostMap.getOrDefault(costKey, txCostMap.get(costKey));
                     BigDecimal c = nvl(itemCost);
 
                     // Nếu giao dịch xuất kho GI thông thường, đơn giá xuất là giá vốn trung bình di động tại thời điểm đó
                     if ("DECREASE".equalsIgnoreCase(cmd) && !isDocCancel && !isHeaderCanceled) {
                         c = averageCost;
                     }
+                    replayedMovementCostMap.put(headerId + "_" + siteIdKey, c);
 
                     Map<String, Object> oldSiteData = new HashMap<>();
                     oldSiteData.put("id", siteIdKey);
-                    oldSiteData.put("available", available);
+                    oldSiteData.put("available", previousRecordedAvailable);
+                    oldSiteData.put("onHand", onHand);
                     oldSiteData.put("lastCost", lastCost);
                     oldSiteData.put("averageCost", averageCost);
                     oldSiteData.put("standardCost", standardCost);
@@ -474,39 +496,48 @@ public class WacMigrationService {
                     }
 
                     BigDecimal deltaAmount = q.multiply(c);
+                    boolean isGiDecrease = CMD_DECREASE.equalsIgnoreCase(cmd)
+                            && headerTx != null && headerTx.startsWith("GI")
+                            && !isDocCancel && !isHeaderCanceled;
 
                     if (CMD_INCREASE.equalsIgnoreCase(cmd)) { // GR Nhập kho HOẶC Hủy phiếu xuất GI (Tăng tồn khả dụng & giá trị tiền)
-                        available = available.add(q);
+                        onHand = onHand.add(q);
                         runningTotalAmount = runningTotalAmount.add(deltaAmount);
                         if (c.compareTo(BigDecimal.ZERO) > 0) {
                             lastCost = c;
                             standardCost = c;
                         }
                     } else { // DECREASE (Xuất kho GI HOẶC Hủy phiếu nhập GR - Giảm tồn khả dụng & trừ giá trị tiền phiếu gốc)
-                        available = available.subtract(q);
+                        onHand = onHand.subtract(q);
                         runningTotalAmount = runningTotalAmount.subtract(deltaAmount);
                     }
 
-                    if (available.compareTo(BigDecimal.ZERO) < 0) {
+                    if (onHand.compareTo(BigDecimal.ZERO) < 0) {
                         throw new IllegalStateException(String.format(
                                 "Negative item-site stock while replaying history: itemSiteId=%s, historyId=%s, headerId=%s, available=%s",
-                                siteIdKey, histId, headerId, available));
+                                siteIdKey, histId, headerId, onHand));
                     }
 
                     // Tính toán lại giá vốn trung bình WAC dựa trên tổng tiền tồn kho lũy kế và tổng tồn khả dụng còn lại
-                    if (available.compareTo(BigDecimal.ZERO) > 0) {
-                        averageCost = runningTotalAmount.divide(available, MathContext.DECIMAL128);
+                    if (onHand.compareTo(BigDecimal.ZERO) > 0) {
+                        averageCost = runningTotalAmount.divide(onHand, MathContext.DECIMAL128);
                     } else {
                         // Khi tồn khả dụng <= 0 (ví dụ sau khi Hủy hết các phiếu nhập), RESET giá trung bình về 0 và tổng tiền về 0
                         averageCost = BigDecimal.ZERO;
                         runningTotalAmount = BigDecimal.ZERO;
                     }
 
+                    // A GI history row must retain the WAC used for that outbound movement.
+                    // The master may reset to zero after the movement when physical stock is exhausted.
+                    BigDecimal historyAverageCost = isGiDecrease ? c : averageCost;
+                    if (isGiDecrease) {
+                        lastOutboundCost = c;
+                    }
+
                     if (histId != null) {
                         siteHistoryRecalcUpdates.add(new MapSqlParameterSource()
                                 .addValue("id", histId)
-                                .addValue("available", available)
-                                .addValue("averageCost", averageCost)
+                                .addValue("averageCost", historyAverageCost)
                                 .addValue("lastCost", lastCost)
                                 .addValue("standardCost", standardCost)
                                 .addValue("command", cmd)
@@ -522,15 +553,30 @@ public class WacMigrationService {
                             siteHistoryRecalcUpdates.clear();
                         }
                     }
+
+                    previousRecordedAvailable = rowRecordedAvailable;
+                    recordedFinalAvailable = rowRecordedAvailable;
+                    recordedFinalAverageCost = rowRecordedAverageCost;
                 }
 
                 siteRecalcUpdates.add(new MapSqlParameterSource()
                         .addValue("id", siteIdKey)
-                        .addValue("available", available)
                         .addValue("averageCost", averageCost)
                          .addValue("lastCost", lastCost)
                          .addValue("standardCost", standardCost)
                          .addValue("updateBy", lastUpdateBy));
+
+                Map<String, Object> preview = new LinkedHashMap<>();
+                preview.put("itemSiteId", siteIdKey);
+                preview.put("itemId", rows.isEmpty() ? null : getLong(rows.get(rows.size() - 1), "item_id"));
+                preview.put("siteId", rows.isEmpty() ? null : getLong(rows.get(rows.size() - 1), "site_id"));
+                preview.put("onHandAfterReplay", onHand);
+                preview.put("availablePreserved", recordedFinalAvailable);
+                preview.put("averageCostBefore", recordedFinalAverageCost);
+                preview.put("averageCostAfter", averageCost);
+                preview.put("difference", averageCost.subtract(recordedFinalAverageCost));
+                preview.put("lastOutboundCost", lastOutboundCost);
+                previews.add(preview);
 
                 if (!isCheckOnly && siteRecalcUpdates.size() >= 1000) {
                     safeBatchUpdate(updateSiteSql, siteRecalcUpdates);
@@ -561,6 +607,7 @@ public class WacMigrationService {
             result.put("deactivatedDraftRows", deactivatedDraftRows);
             result.put("totalSitesProcessed", siteHistoryMap.size());
             result.put("totalHistoryRowsProcessed", totalProcessedRows);
+            result.put("previews", previews);
             result.put("message", isCheckOnly
                     ? "Dry run WAC recalculation completed successfully."
                     : "WAC recalculation, cancellation pairing, old data cleanup, and database updates completed successfully.");
@@ -585,6 +632,7 @@ public class WacMigrationService {
         boolean isCheckOnly = Boolean.TRUE.equals(request.getCheck());
         List<Long> siteIdsFilter = request.getSiteIds() != null ? request.getSiteIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
         List<Long> itemIdsFilter = request.getItemIds() != null ? request.getItemIds().stream().filter(Objects::nonNull).toList() : Collections.emptyList();
+        List<MigrateRequest.ItemSiteTarget> targets = validateTargets(request.getTargets());
 
         String[] targetTables = resolveTables(request);
         String siteTable = targetTables[0];
@@ -612,6 +660,7 @@ public class WacMigrationService {
 
             int updatedGiTransactions = 0;
             int updatedGiHeaders = 0;
+            int updatedGiAccountingTransactions = 0;
 
             if (!isCheckOnly) {
                 // 1. Lấy giá trung bình mới nhất cho từng (site_id, item_id) từ bảng mục tiêu
@@ -678,11 +727,13 @@ public class WacMigrationService {
 
                 Map<String, Object> giParams = new HashMap<>();
                 giParams.put("companyId", companyId);
-                if (!companyPricing && !siteIdsFilter.isEmpty()) {
+                if (!targets.isEmpty()) {
+                    appendTargetFilter(giTxSql, giParams, targets, "it.site_id", "it.item_id", companyPricing);
+                } else if (!companyPricing && !siteIdsFilter.isEmpty()) {
                     giTxSql.append(" AND it.site_id IN (:siteIds)");
                     giParams.put("siteIds", siteIdsFilter);
                 }
-                if (!itemIdsFilter.isEmpty()) {
+                if (targets.isEmpty() && !itemIdsFilter.isEmpty()) {
                     giTxSql.append(" AND it.item_id IN (:itemIds)");
                     giParams.put("itemIds", itemIdsFilter);
                 }
@@ -690,7 +741,8 @@ public class WacMigrationService {
                 List<Map<String, Object>> giTxList = jdbcTemplate.queryForList(giTxSql.toString(), giParams);
                 List<MapSqlParameterSource> invTxUpdates = new ArrayList<>();
                 List<MapSqlParameterSource> lotTxUpdates = new ArrayList<>();
-                Map<Long, BigDecimal> headerTotalAmountMap = new HashMap<>();
+                List<MapSqlParameterSource> accountingUpdates = new ArrayList<>();
+                Set<Long> affectedHeaderIds = new LinkedHashSet<>();
 
                 for (Map<String, Object> giTx : giTxList) {
                     Long txId = getLong(giTx, "id");
@@ -730,7 +782,13 @@ public class WacMigrationService {
                             .addValue("unitCostAtTime", avgCost)
                             .addValue("updateBy", requester));
 
-                    headerTotalAmountMap.merge(hId, totalAmt, BigDecimal::add);
+                    accountingUpdates.add(new MapSqlParameterSource()
+                            .addValue("companyId", companyId)
+                            .addValue("invTransactionId", txId)
+                            .addValue("amount", totalAmt)
+                            .addValue("updateBy", requester));
+
+                    affectedHeaderIds.add(hId);
                     updatedGiTransactions++;
                 }
 
@@ -764,11 +822,26 @@ public class WacMigrationService {
                 }
 
                 // 5. Tổng hợp và Cập nhật total_amount lên inv_header của các phiếu Xuất kho GI%
+                // Keep debit/credit accounting rows aligned with each selected GI transaction.
+                if (!accountingUpdates.isEmpty()) {
+                    String updateAccountingSql = """
+                        UPDATE scm_inv_service.inv_accounting
+                        SET amount = :amount,
+                            update_by = :updateBy,
+                            modified_date = NOW(),
+                            version = COALESCE(version, 0) + 1
+                        WHERE company_id = :companyId
+                          AND inv_transaction_id = :invTransactionId
+                          AND status IN (1, 2, 5)
+                        """;
+                    safeBatchUpdate(updateAccountingSql, accountingUpdates);
+                    updatedGiAccountingTransactions = accountingUpdates.size();
+                }
+
                 List<MapSqlParameterSource> headerUpdates = new ArrayList<>();
-                for (Map.Entry<Long, BigDecimal> hEntry : headerTotalAmountMap.entrySet()) {
+                for (Long affectedHeaderId : affectedHeaderIds) {
                     headerUpdates.add(new MapSqlParameterSource()
-                            .addValue("id", hEntry.getKey())
-                            .addValue("totalAmount", hEntry.getValue())
+                            .addValue("id", affectedHeaderId)
                             .addValue("updateBy", requester));
                     updatedGiHeaders++;
                 }
@@ -776,7 +849,12 @@ public class WacMigrationService {
                 if (!headerUpdates.isEmpty()) {
                     String updateHeaderSql = """
                         UPDATE scm_inv_service.inv_header
-                        SET total_amount = :totalAmount,
+                        SET total_amount = COALESCE((
+                                SELECT SUM(COALESCE(it.total_amount, 0))
+                                FROM scm_inv_service.inv_transaction it
+                                WHERE it.inv_header_id = :id
+                                  AND it.status = 1
+                            ), 0),
                             update_by = :updateBy,
                             modified_date = NOW(),
                             version = COALESCE(version, 0) + 1
@@ -792,10 +870,11 @@ public class WacMigrationService {
             result.put("targetSiteTable", siteTable);
             result.put("pricingScope", companyPricing ? "COMPANY" : "SITE");
             result.put("updatedGiTransactions", updatedGiTransactions);
+            result.put("updatedGiAccountingTransactions", updatedGiAccountingTransactions);
             result.put("updatedGiHeaders", updatedGiHeaders);
             result.put("message", isCheckOnly
                     ? "Dry run GI export cost sync completed successfully."
-                    : "GI export cost sync for lot_transaction, inv_transaction, and inv_header completed successfully.");
+                    : "GI export cost sync for lot_transaction, inv_transaction, inv_accounting, and inv_header completed successfully.");
 
             return result;
         } finally {
@@ -896,6 +975,45 @@ public class WacMigrationService {
 
     private BigDecimal nvl(BigDecimal val) {
         return val != null ? val : BigDecimal.ZERO;
+    }
+
+    private List<MigrateRequest.ItemSiteTarget> validateTargets(List<MigrateRequest.ItemSiteTarget> targets) {
+        if (targets == null || targets.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<MigrateRequest.ItemSiteTarget> validTargets = targets.stream()
+                .filter(Objects::nonNull)
+                .toList();
+        if (validTargets.size() != targets.size() || validTargets.stream()
+                .anyMatch(target -> target.getItemId() == null || target.getSiteId() == null)) {
+            throw new IllegalArgumentException("Each WAC target must contain both itemId and siteId.");
+        }
+        return validTargets;
+    }
+
+    private void appendTargetFilter(
+            StringBuilder sql,
+            Map<String, Object> params,
+            List<MigrateRequest.ItemSiteTarget> targets,
+            String siteColumn,
+            String itemColumn,
+            boolean companyPricing
+    ) {
+        List<String> predicates = new ArrayList<>();
+        for (int index = 0; index < targets.size(); index++) {
+            MigrateRequest.ItemSiteTarget target = targets.get(index);
+            String itemParam = "targetItem" + index;
+            params.put(itemParam, target.getItemId());
+            if (companyPricing) {
+                predicates.add(itemColumn + " = :" + itemParam);
+            } else {
+                String siteParam = "targetSite" + index;
+                params.put(siteParam, target.getSiteId());
+                predicates.add("(" + itemColumn + " = :" + itemParam
+                        + " AND " + siteColumn + " = :" + siteParam + ")");
+            }
+        }
+        sql.append(" AND (").append(String.join(" OR ", predicates)).append(")");
     }
 
     private boolean isCompanyPricing(Long companyId) {
