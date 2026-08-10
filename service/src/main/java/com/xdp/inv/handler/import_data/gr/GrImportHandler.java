@@ -118,14 +118,14 @@ public class GrImportHandler extends AbstractImportHandler {
 
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
-            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.getByCodes(context, warehouseCodes).stream()
+            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.findByCodes(context, warehouseCodes).stream()
                     .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (a, b) -> a));
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
 
         // Load WarehouseLocation neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
-            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, locationCodes);
+            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.findMapByCodes(context, locationCodes);
             response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
         }
     }

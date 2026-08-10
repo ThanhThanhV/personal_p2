@@ -374,9 +374,16 @@ public class TransferImportHandler extends AbstractImportHandler {
         });
 
         Map<String, ItemDTO> itemsByCode = new HashMap<>(response.getItemDTOMap());
-        itemsByCode.putAll(itemClient.getMapByCodes(context, itemCodes));
-        Map<Long, ItemDTO> itemsById = new HashMap<>(itemClient.getMapByIds(context, itemIds));
-        itemsById.values().forEach(item -> itemsByCode.putIfAbsent(item.getCode(), item));
+        Map<String, ItemDTO> itemsFromDatabase = itemService.findMapByCodes(context, itemCodes);
+        if (ObjectUtils.isNotEmpty(itemsFromDatabase)) {
+            itemsByCode.putAll(itemsFromDatabase);
+        }
+        Map<Long, ItemDTO> itemsById = Optional.ofNullable(
+                itemService.findMapByIds(context, itemIds)).orElseGet(Map::of);
+        itemsById.values().stream()
+                .filter(Objects::nonNull)
+                .filter(item -> ObjectUtils.isNotEmpty(item.getCode()))
+                .forEach(item -> itemsByCode.putIfAbsent(item.getCode(), item));
 
         Map<String, LotMasterDTO> lotsByCode = new HashMap<>(response.getLotMasterDTOMap());
         lotsByCode.putAll(lotMasterRepo
@@ -398,9 +405,9 @@ public class TransferImportHandler extends AbstractImportHandler {
 
         Map<String, WarehouseLocationDTO> locationsByCode =
                 new HashMap<>(response.getWarehouseLocationDTOMap());
-        locationsByCode.putAll(warehouseLocationService.getByCodes(context, locationCodes));
+        locationsByCode.putAll(warehouseLocationService.findMapByCodes(context, locationCodes));
         Map<Long, WarehouseLocationDTO> locationsById =
-                new HashMap<>(warehouseLocationService.getMapByIds(context, locationIds));
+                new HashMap<>(warehouseLocationService.findMapByIds(context, locationIds));
         locationsById.values().forEach(location -> locationsByCode.putIfAbsent(location.getCode(), location));
 
         locationsByCode.values().forEach(location -> {
@@ -410,16 +417,30 @@ public class TransferImportHandler extends AbstractImportHandler {
 
         Map<String, WarehouseDTO> warehousesByCode =
                 new HashMap<>(response.getWarehouseDTOMap());
-        warehousesByCode.putAll(warehouseService.getMapByCodes(context, warehouseCodes));
-        Map<Long, WarehouseDTO> warehousesById =
-                new HashMap<>(warehouseService.getMapByIds(context, warehouseIds));
-        warehousesById.values().forEach(warehouse -> warehousesByCode.putIfAbsent(warehouse.getCode(), warehouse));
+        Map<String, WarehouseDTO> warehousesFromDatabase =
+                warehouseService.findMapByCodes(context, warehouseCodes);
+        if (ObjectUtils.isNotEmpty(warehousesFromDatabase)) {
+            warehousesByCode.putAll(warehousesFromDatabase);
+        }
+        Map<Long, WarehouseDTO> warehousesById = Optional.ofNullable(
+                warehouseService.findMapByIds(context, warehouseIds)).orElseGet(Map::of);
+        warehousesById.values().stream()
+                .filter(Objects::nonNull)
+                .filter(warehouse -> ObjectUtils.isNotEmpty(warehouse.getCode()))
+                .forEach(warehouse -> warehousesByCode.putIfAbsent(warehouse.getCode(), warehouse));
         warehousesByCode.values().forEach(warehouse -> add(warehouse.getSiteCode(), siteCodes));
 
         Map<String, SiteDTO> sitesByCode = new HashMap<>(response.getSiteDTOMap());
-        sitesByCode.putAll(siteClient.getMapByCodes(context, siteCodes));
-        Map<Long, SiteDTO> sitesById = new HashMap<>(siteClient.getMapByIds(context, siteIds));
-        sitesById.values().forEach(site -> sitesByCode.putIfAbsent(site.getCode(), site));
+        Map<String, SiteDTO> sitesFromDatabase = siteService.findMapByCodes(context, siteCodes);
+        if (ObjectUtils.isNotEmpty(sitesFromDatabase)) {
+            sitesByCode.putAll(sitesFromDatabase);
+        }
+        Map<Long, SiteDTO> sitesById = Optional.ofNullable(
+                siteService.findMapByIds(context, siteIds)).orElseGet(Map::of);
+        sitesById.values().stream()
+                .filter(Objects::nonNull)
+                .filter(site -> ObjectUtils.isNotEmpty(site.getCode()))
+                .forEach(site -> sitesByCode.putIfAbsent(site.getCode(), site));
 
         response.setItemDTOMap(itemsByCode);
         response.setLotMasterDTOMap(lotsByCode);
