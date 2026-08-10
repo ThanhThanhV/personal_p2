@@ -20,9 +20,6 @@ import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
 import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
@@ -45,7 +42,6 @@ import java.sql.Connection;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -118,15 +114,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected ConfigService configService;
 
     @Autowired
-    protected SiteClient siteClient;
-
-    @Autowired
-    protected WarehouseClient warehouseClient;
-
-    @Autowired
-    protected ItemClient itemClient;
-
-    @Autowired
     protected TenantManager tenantManager;
 
     @Autowired
@@ -188,10 +175,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         Map<String, WarehouseDTO> warehouseMap = new HashMap<>();
         if (ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())) {
             try {
-                warehouseMap.putAll(loadMapWithDbFallback(
-                        context, "warehouse", idCollector.getWarehouseCodes(),
-                        () -> warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes()),
-                        missingCodes -> warehouseService.findMapByCodes(context, missingCodes)));
+                warehouseMap.putAll(loadReferenceMap(context, "warehouseDatabase",
+                        () -> warehouseService.findMapByCodes(
+                                context, idCollector.getWarehouseCodes())));
                 if (ObjectUtils.isNotEmpty(warehouseMap)) {
                     for (InvHeaderDTO header : headers) {
                         if (ObjectUtils.isNotEmpty(getImportRecords(header))) {
@@ -430,27 +416,23 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
             // Lay danh sach du lieu Item
             Set<String> filterItemCodes = idCollector.getItemCodes();
-            Map<String, ItemDTO> items = loadMapWithDbFallback(
-                    context, "item", filterItemCodes,
-                    () -> itemClient.getMapByCodes(context, filterItemCodes),
-                    missingCodes -> itemService.findMapByCodes(context, missingCodes));
+            Map<String, ItemDTO> items = loadReferenceMap(context, "itemDatabase",
+                    () -> itemService.findMapByCodes(context, filterItemCodes));
 
             // Lay danh sach du lieu Site
             Set<String> siteCodes = idCollector.getSiteCodes();
-            Map<String, SiteDTO> sites = loadMapWithDbFallback(
-                    context, "site", siteCodes,
-                    () -> siteClient.getMapByCodes(context, siteCodes),
-                    missingCodes -> siteService.findMapByCodes(context, missingCodes));
+            Map<String, SiteDTO> sites = loadReferenceMap(context, "siteDatabase",
+                    () -> siteService.findMapByCodes(context, siteCodes));
 
             // Lay du lieu Item Warehouse
             Set<String> warehouseCodes = idCollector.getWarehouseCodes();
             Map<String, WarehouseDTO> warehouses = new HashMap<>(resolvedWarehouses);
             Set<String> missingWarehouseCodes = new HashSet<>(warehouseCodes);
             missingWarehouseCodes.removeAll(warehouses.keySet());
-            warehouses.putAll(loadMapWithDbFallback(
-                    context, "warehouse", missingWarehouseCodes,
-                    () -> warehouseClient.getMapByCodes(context, missingWarehouseCodes),
-                    missingCodes -> warehouseService.findMapByCodes(context, missingCodes)));
+            if (ObjectUtils.isNotEmpty(missingWarehouseCodes)) {
+                warehouses.putAll(loadReferenceMap(context, "warehouseDatabase",
+                        () -> warehouseService.findMapByCodes(context, missingWarehouseCodes)));
+            }
 
             // Result
             response.setUnitInfo(unitInfo);
@@ -487,65 +469,19 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
     }
 
-    protected <T> Map<String, T> loadMapWithDbFallback(
+    private <T> Map<String, T> loadReferenceMap(
             RequestContext context,
             String referenceName,
-            Set<String> requestedCodes,
-            Supplier<Map<String, T>> clientLoader,
-            Function<Set<String>, Map<String, T>> databaseLoader
+            Supplier<Map<String, T>> supplier
     ) {
-        if (ObjectUtils.isEmpty(requestedCodes)) {
+        Map<String, T> data = loadReference(context, referenceName, supplier);
+        if (data == null) {
+            log.error(
+                    "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | error=null response",
+                    referenceName, context.getCompanyId());
             return Map.of();
         }
-
-        Map<String, T> result = new HashMap<>();
-        try {
-            Map<String, T> clientData = clientLoader.get();
-            if (ObjectUtils.isNotEmpty(clientData)) {
-                result.putAll(clientData);
-            }
-            log.info(
-                    "---> AbstractImportHandler.loadReferences() | source={}Client | companyId={} | requestedCodes={} | data={}",
-                    referenceName, context.getCompanyId(), requestedCodes, clientData);
-        } catch (Exception exception) {
-            log.error(
-                    "---> AbstractImportHandler.loadReferences() | source={}Client | companyId={} | requestedCodes={} | error={} | fallback=database",
-                    referenceName, context.getCompanyId(), requestedCodes, exception.getMessage(), exception);
-        }
-
-        Set<String> missingCodes = new HashSet<>(requestedCodes);
-        missingCodes.removeAll(result.keySet());
-        if (missingCodes.isEmpty()) {
-            return result;
-        }
-        log.warn(
-                "---> AbstractImportHandler.loadReferences() | source={}Client | companyId={} | missingCodes={} | fallback=database",
-                referenceName, context.getCompanyId(), missingCodes);
-
-        Map<String, T> databaseData;
-        try {
-            databaseData = databaseLoader.apply(missingCodes);
-        } catch (Exception exception) {
-            log.error(
-                    "---> AbstractImportHandler.loadReferences() | source={}Database | companyId={} | requestedCodes={} | error={}",
-                    referenceName, context.getCompanyId(), missingCodes, exception.getMessage(), exception);
-            throw exception;
-        }
-        if (ObjectUtils.isNotEmpty(databaseData)) {
-            result.putAll(databaseData);
-        }
-        log.info(
-                "---> AbstractImportHandler.loadReferences() | source={}Database | companyId={} | missingCodes={} | data={}",
-                referenceName, context.getCompanyId(), missingCodes, databaseData);
-
-        Set<String> unresolvedCodes = new HashSet<>(requestedCodes);
-        unresolvedCodes.removeAll(result.keySet());
-        if (ObjectUtils.isNotEmpty(unresolvedCodes)) {
-            log.error(
-                    "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | requestedCodes={} | loadedCodes={} | unresolvedCodes={}",
-                    referenceName, context.getCompanyId(), requestedCodes, result.keySet(), unresolvedCodes);
-        }
-        return result;
+        return data;
     }
 
     protected void enrichReferences(
@@ -567,7 +503,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         Set<String> missingLocationCodes = new HashSet<>(collector.getLocationCodes());
         missingLocationCodes.removeAll(locations.keySet());
         Map<String, WarehouseLocationDTO> locationsByCode =
-                warehouseLocationService.getByCodes(context, missingLocationCodes);
+                warehouseLocationService.findMapByCodes(context, missingLocationCodes);
         if (ObjectUtils.isNotEmpty(locationsByCode)) {
             locations.putAll(locationsByCode);
         }
@@ -579,7 +515,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 .filter(Objects::nonNull)
                 .forEach(missingLocationIds::remove);
         Map<Long, WarehouseLocationDTO> locationsById =
-                warehouseLocationService.getMapByIds(context, missingLocationIds);
+                warehouseLocationService.findMapByIds(context, missingLocationIds);
         if (ObjectUtils.isNotEmpty(locationsById)) {
             locationsById.values().stream()
                     .filter(Objects::nonNull)
@@ -605,7 +541,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 new HashMap<>(response.getWarehouseDTOMap());
         warehouseCodes.removeAll(warehouses.keySet());
         Map<String, WarehouseDTO> warehousesByCode =
-                warehouseService.getMapByCodes(context, warehouseCodes);
+                warehouseService.findMapByCodes(context, warehouseCodes);
         if (ObjectUtils.isNotEmpty(warehousesByCode)) {
             warehouses.putAll(warehousesByCode);
         }
@@ -616,7 +552,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 .filter(Objects::nonNull)
                 .forEach(warehouseIds::remove);
         Map<Long, WarehouseDTO> warehousesById =
-                warehouseService.getMapByIds(context, warehouseIds);
+                warehouseService.findMapByIds(context, warehouseIds);
         if (ObjectUtils.isNotEmpty(warehousesById)) {
             warehousesById.values().stream()
                     .filter(Objects::nonNull)
@@ -640,17 +576,17 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         Map<String, SiteDTO> sites = new HashMap<>(response.getSiteDTOMap());
         siteCodes.removeAll(sites.keySet());
-        sites.putAll(loadMapWithDbFallback(
-                context, "site", siteCodes,
-                () -> siteClient.getMapByCodes(context, siteCodes),
-                missingCodes -> siteService.findMapByCodes(context, missingCodes)));
+        if (ObjectUtils.isNotEmpty(siteCodes)) {
+            sites.putAll(loadReferenceMap(context, "siteDatabase",
+                    () -> siteService.findMapByCodes(context, siteCodes)));
+        }
 
         sites.values().stream()
                 .filter(Objects::nonNull)
                 .map(SiteDTO::getId)
                 .filter(Objects::nonNull)
                 .forEach(siteIds::remove);
-        Map<Long, SiteDTO> sitesById = siteClient.getMapByIds(context, siteIds);
+        Map<Long, SiteDTO> sitesById = siteService.findMapByIds(context, siteIds);
         if (ObjectUtils.isNotEmpty(sitesById)) {
             sitesById.values().stream()
                     .filter(Objects::nonNull)
