@@ -2969,12 +2969,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                           WHEN lth.command = 'INCREASE' THEN lt.quantity
                       END
                     END AS quantity,
-                lh.average_cost,
-                CASE 
+                COALESCE(lt.unit_cost, lh.average_cost),
+                CASE
                     WHEN lth."action" = 'GI' THEN
                     CASE
-                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
-                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
                     END
                 END AS thanhTien,
                 'Xuất hàng' AS loaiGd,
@@ -3003,6 +3003,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHERE ish.item_id = it.item_id
                   AND ish.company_id = :companyId
                   AND ish.inv_header_id = ih.id
+                  AND ish.site_id = it.site_id
                 ORDER BY ish.create_date DESC
                 LIMIT 1
             ) lh ON true
@@ -3158,12 +3159,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                           WHEN lth.command = 'INCREASE' THEN lt.quantity
                       END
                     END AS quantity,
-                lh.average_cost,
+                COALESCE(lt.unit_cost, lh.average_cost),
                 CASE
                     WHEN lth."action" = 'GI' THEN
                     CASE
-                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
-                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
                     END
                 END AS thanhTien,
                 'Xuất hàng' AS loaiGd,
@@ -3192,6 +3193,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHERE ish.item_id = it.item_id
                   AND ish.company_id = :#{#filter.companyId}
                   AND ish.inv_header_id = ih.id
+                  AND ish.site_id = it.site_id
                 ORDER BY ish.create_date DESC
                 LIMIT 1
             ) lh ON true

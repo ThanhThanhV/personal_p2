@@ -18,4 +18,6 @@ public class ItemInfo {
     private final String goodsGroupName;
     @Schema(description = "Goods loại tên")
     private final String goodsTypeName;
+    @Schema(description = "Pricing method")
+    private final String pricingMethod;
 }
