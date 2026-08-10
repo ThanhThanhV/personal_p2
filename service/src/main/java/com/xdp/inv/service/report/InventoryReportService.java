@@ -220,6 +220,41 @@ public class InventoryReportService {
                 closing.setItemTypeTotalValue(reconciledValue);
             }
         }
+
+        // Reconciliation uses rounded display amounts and may recreate a +/-1 residual. Use
+        // stable prefixes because localized labels may have different encodings at runtime.
+        Map<String, BigDecimal> zeroSafeClosingQuantities = rows.stream()
+                .filter(r -> hasReportTypePrefix(r.getTransactionType(), "3 -"))
+                .filter(r -> hasReportTypePrefix(r.getNumberType(), "A -"))
+                .collect(Collectors.toMap(
+                        InventoryReportService::closingDimensionKey,
+                        InventoryReportService::valueOrZero,
+                        BigDecimal::add
+                ));
+
+        rows.stream()
+                .filter(r -> hasReportTypePrefix(r.getTransactionType(), "3 -"))
+                .filter(r -> hasReportTypePrefix(r.getNumberType(), "B -"))
+                .filter(r -> zeroSafeClosingQuantities
+                        .getOrDefault(closingDimensionKey(r), BigDecimal.ZERO)
+                        .signum() == 0)
+                .forEach(r -> r.setItemTypeTotalValue(BigDecimal.ZERO));
+    }
+
+    private static boolean hasReportTypePrefix(String value, String prefix) {
+        return value != null && value.startsWith(prefix);
+    }
+
+    private static String closingDimensionKey(InventoryReportResponse r) {
+        return String.join("|",
+                nullToEmpty(r.getSiteName()),
+                nullToEmpty(r.getWarehouseName()),
+                nullToEmpty(r.getItemCode()),
+                nullToEmpty(r.getItemName()),
+                nullToEmpty(r.getItemGroup()),
+                nullToEmpty(r.getItemType()),
+                nullToEmpty(r.getUnitName()),
+                nullToEmpty(r.getPeriod()));
     }
 
     private static BigDecimal valueOrZero(InventoryReportResponse row) {
