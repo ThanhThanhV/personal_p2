@@ -399,6 +399,18 @@ public class WarehouseLocationService {
     }
 
     @Transactional(readOnly = true)
+    public Map<Long, WarehouseLocationDTO> findMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<WarehouseLocationDTO> stream =
+                     repo.getByIds(context.getCompanyId(), new HashSet<>(ids))) {
+            return stream.collect(Collectors.toMap(
+                    WarehouseLocationDTO::getId, Function.identity(), (a, b) -> a));
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Map<String, WarehouseLocationDTO> getByCodes(RequestContext context, Set<String> codes) {
         if (ObjectUtils.isEmpty(codes)) {
             return Collections.emptyMap();
@@ -466,6 +478,53 @@ public class WarehouseLocationService {
             }
         }
 
+        return results;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, WarehouseLocationDTO> findMapByCodes(
+            RequestContext context, Set<String> codes
+    ) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+
+        Map<String, WarehouseLocationDTO> results;
+        try (Stream<WarehouseLocationDTO> stream =
+                     repo.getByCodes(context.getCompanyId(), new HashSet<>(codes))) {
+            results = stream.collect(Collectors.toMap(
+                    WarehouseLocationDTO::getCode, Function.identity(), (a, b) -> a));
+        }
+
+        Set<String> missingCodes = new HashSet<>(codes);
+        missingCodes.removeAll(results.keySet());
+        if (ObjectUtils.isNotEmpty(missingCodes)) {
+            try (Stream<Warehouse> warehouseStream =
+                         warehouseService.findWarehouseByCodes(context, missingCodes)) {
+                warehouseStream.map(wh -> WarehouseLocationDTO.builder()
+                                .id(wh.getId())
+                                .code(wh.getCode())
+                                .name(wh.getName())
+                                .type(wh.getType())
+                                .siteId(wh.getSiteId())
+                                .warehouseId(wh.getId())
+                                .warehouseCode(wh.getCode())
+                                .parentCode(null)
+                                .pathCode(wh.getCode())
+                                .pathName(wh.getName())
+                                .level(0)
+                                .description(wh.getDescription())
+                                .companyId(wh.getCompanyId())
+                                .createDate(wh.getCreateDate())
+                                .createBy(wh.getCreateBy())
+                                .modifiedDate(wh.getModifiedDate())
+                                .updateBy(wh.getUpdateBy())
+                                .version(wh.getVersion())
+                                .status(wh.getStatus())
+                                .build())
+                        .forEach(dto -> results.put(dto.getCode(), dto));
+            }
+        }
         return results;
     }
 
