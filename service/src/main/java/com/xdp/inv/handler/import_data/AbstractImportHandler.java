@@ -44,9 +44,8 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -78,6 +77,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Autowired
     protected WarehouseService warehouseService;
+
+    @Autowired
+    protected ItemService itemService;
+
+    @Autowired
+    protected SiteService siteService;
 
     @Autowired
     protected WarehouseLocationService warehouseLocationService;
@@ -161,7 +166,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // Thuc hien xu ly lay du lieu SiteCode tu WarehouseCode neu SiteCode rong
         resolveSiteFromWarehouse(context, headers, idCollector);
 
-        // 2. Query song song
+        // 2. Query tuan tu de dam bao tenant context va du lieu tham chieu khong bi mat
         RefTransactionResponse response = loadReferences(context, idCollector);
 
         // 3. Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
@@ -376,7 +381,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         return idCollector;
     }
 
-    // Lay du lieu dung chung trong DB song song
+    // Lay du lieu dung chung trong DB tuan tu
     protected RefTransactionResponse loadReferences(
             RequestContext context,
             IdCollector idCollector
@@ -384,85 +389,144 @@ public abstract class AbstractImportHandler implements ImportHandler {
         RefTransactionResponse response = new RefTransactionResponse();
 
         try {
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            log.info(
+                    "---> AbstractImportHandler.loadReferences() | companyId={} | dates={} | transCodes={} | itemCodes={} | siteCodes={} | warehouseCodes={}",
+                    context.getCompanyId(), idCollector.getDates(), idCollector.getTransCodes(),
+                    idCollector.getItemCodes(), idCollector.getSiteCodes(), idCollector.getWarehouseCodes());
+
             // Lay danh sach du lieu Unit Info
-            CompletableFuture<UnitInfo> unitInfoF =
-                    loadReferenceAsync(context, "unitInfo",
-                            () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()));
+            UnitInfo unitInfo = loadReference(context, "unitInfo",
+                    () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()));
 
             // Lay danh sach du lieu Ky ngan sach
-            CompletableFuture<Map<String, PeriodDTO>> periodF =
-                    loadReferenceAsync(context, "period",
-                            () -> executeErpMdService.getPeriodByMap(
-                                    context, idCollector.getDates()));
+            Map<String, PeriodDTO> periods = loadReference(context, "period",
+                    () -> executeErpMdService.getPeriodByMap(context, idCollector.getDates()));
 
             // Lay danh sach du lieu check Dong mo Ky ngan sach
-            CompletableFuture<Map<String, CheckPeriodDTO>> checkPeriodF =
-                    loadReferenceAsync(context, "checkPeriod",
-                            () -> executeErpMdService.getCheckPeriodByMap(
-                                    context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
-                            ));
+            Map<String, CheckPeriodDTO> checkPeriods = loadReference(context, "checkPeriod",
+                    () -> executeErpMdService.getCheckPeriodByMap(
+                            context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()));
 
             // Lay danh sach du lieu Loai giao dich
-            CompletableFuture<Map<String, TransactionTypeDTO>> transactionTypeF =
-                    loadReferenceAsync(context, "transactionType",
-                            () -> supportService.getTransactionTypeMap(
-                                    context, idCollector.getTransCodes()));
+            Map<String, TransactionTypeDTO> transactionTypes = loadReference(context, "transactionType",
+                    () -> supportService.getTransactionTypeMap(context, idCollector.getTransCodes()));
 
             // Lay danh sach du lieu Item
             Set<String> filterItemCodes = idCollector.getItemCodes();
-            CompletableFuture<Map<String, ItemDTO>> itemF =
-                    loadReferenceAsync(context, "item",
-                            () -> itemClient.getMapByCodes(context, filterItemCodes));
+            Map<String, ItemDTO> items = loadMapWithDbFallback(
+                    context, "item", filterItemCodes,
+                    () -> itemClient.getMapByCodes(context, filterItemCodes),
+                    missingCodes -> itemService.findMapByCodes(context, missingCodes));
 
             // Lay danh sach du lieu Site
-            CompletableFuture<Map<String, SiteDTO>> siteF =
-                    loadReferenceAsync(context, "site",
-                            () -> siteClient.getMapByCodes(
-                                    context, idCollector.getSiteCodes()));
+            Set<String> siteCodes = idCollector.getSiteCodes();
+            Map<String, SiteDTO> sites = loadMapWithDbFallback(
+                    context, "site", siteCodes,
+                    () -> siteClient.getMapByCodes(context, siteCodes),
+                    missingCodes -> siteService.findMapByCodes(context, missingCodes));
 
             // Lay du lieu Item Warehouse
-            CompletableFuture<Map<String, WarehouseDTO>> warehouseF =
-                    ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())
-                            ? loadReferenceAsync(context, "warehouse",
-                            () -> warehouseClient.getMapByCodes(
-                                    context, idCollector.getWarehouseCodes()))
-                            : CompletableFuture.completedFuture(Map.of());
-
-            // Cho tat ca
-            CompletableFuture.allOf(unitInfoF, periodF, checkPeriodF, transactionTypeF, itemF, siteF, warehouseF).join();
+            Set<String> warehouseCodes = idCollector.getWarehouseCodes();
+            Map<String, WarehouseDTO> warehouses = loadMapWithDbFallback(
+                    context, "warehouse", warehouseCodes,
+                    () -> warehouseClient.getMapByCodes(context, warehouseCodes),
+                    missingCodes -> warehouseService.findMapByCodes(context, missingCodes));
 
             // Result
-            response.setUnitInfo(unitInfoF.join());
-            response.setPeriodDTOMap(periodF.join());
-            response.setCheckPeriodDTOMap(checkPeriodF.join());
-            response.setTransactionTypeDTOMap(transactionTypeF.join());
-            response.setItemDTOMap(itemF.join());
-            response.setSiteDTOMap(siteF.join());
-            response.setWarehouseDTOMap(warehouseF.join());
+            response.setUnitInfo(unitInfo);
+            response.setPeriodDTOMap(periods);
+            response.setCheckPeriodDTOMap(checkPeriods);
+            response.setTransactionTypeDTOMap(transactionTypes);
+            response.setItemDTOMap(items);
+            response.setSiteDTOMap(sites);
+            response.setWarehouseDTOMap(warehouses);
 
             // Cau hinh theo Hang hoa hoac Nha may
             response.setCompany(configService.isCompany(context));
 
             return response;
-        } catch (CompletionException e) {
-            throw new BusinessException("---> Failed to load reference data", e.getCause());
+        } catch (Exception e) {
+            throw new BusinessException("---> Failed to load reference data", e);
         }
     }
 
-    private <T> CompletableFuture<T> loadReferenceAsync(
+    private <T> T loadReference(
             RequestContext context, String referenceName, Supplier<T> supplier
     ) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                tenantManager.setCurrentTenant(context.getCompanyId().toString());
-                return supplier.get();
-            } catch (Exception exception) {
-                log.error(
-                        "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | error={}",
-                        referenceName, context.getCompanyId(), exception.getMessage(), exception);
-                throw new CompletionException(exception);
+        try {
+            T data = supplier.get();
+            log.info(
+                    "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | data={}",
+                    referenceName, context.getCompanyId(), data);
+            return data;
+        } catch (Exception exception) {
+            log.error(
+                    "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | error={}",
+                    referenceName, context.getCompanyId(), exception.getMessage(), exception);
+            throw exception;
+        }
+    }
+
+    protected <T> Map<String, T> loadMapWithDbFallback(
+            RequestContext context,
+            String referenceName,
+            Set<String> requestedCodes,
+            Supplier<Map<String, T>> clientLoader,
+            Function<Set<String>, Map<String, T>> databaseLoader
+    ) {
+        if (ObjectUtils.isEmpty(requestedCodes)) {
+            return Map.of();
+        }
+
+        Map<String, T> result = new HashMap<>();
+        try {
+            Map<String, T> clientData = clientLoader.get();
+            if (ObjectUtils.isNotEmpty(clientData)) {
+                result.putAll(clientData);
             }
-        }, IO_POOL);
+            log.info(
+                    "---> AbstractImportHandler.loadReferences() | source={}Client | companyId={} | requestedCodes={} | data={}",
+                    referenceName, context.getCompanyId(), requestedCodes, clientData);
+        } catch (Exception exception) {
+            log.error(
+                    "---> AbstractImportHandler.loadReferences() | source={}Client | companyId={} | requestedCodes={} | error={} | fallback=database",
+                    referenceName, context.getCompanyId(), requestedCodes, exception.getMessage(), exception);
+        }
+
+        Set<String> missingCodes = new HashSet<>(requestedCodes);
+        missingCodes.removeAll(result.keySet());
+        if (missingCodes.isEmpty()) {
+            return result;
+        }
+        log.warn(
+                "---> AbstractImportHandler.loadReferences() | source={}Client | companyId={} | missingCodes={} | fallback=database",
+                referenceName, context.getCompanyId(), missingCodes);
+
+        Map<String, T> databaseData;
+        try {
+            databaseData = databaseLoader.apply(missingCodes);
+        } catch (Exception exception) {
+            log.error(
+                    "---> AbstractImportHandler.loadReferences() | source={}Database | companyId={} | requestedCodes={} | error={}",
+                    referenceName, context.getCompanyId(), missingCodes, exception.getMessage(), exception);
+            throw exception;
+        }
+        if (ObjectUtils.isNotEmpty(databaseData)) {
+            result.putAll(databaseData);
+        }
+        log.info(
+                "---> AbstractImportHandler.loadReferences() | source={}Database | companyId={} | missingCodes={} | data={}",
+                referenceName, context.getCompanyId(), missingCodes, databaseData);
+
+        Set<String> unresolvedCodes = new HashSet<>(requestedCodes);
+        unresolvedCodes.removeAll(result.keySet());
+        if (ObjectUtils.isNotEmpty(unresolvedCodes)) {
+            log.error(
+                    "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | requestedCodes={} | loadedCodes={} | unresolvedCodes={}",
+                    referenceName, context.getCompanyId(), requestedCodes, result.keySet(), unresolvedCodes);
+        }
+        return result;
     }
 
     protected void enrichReferences(
