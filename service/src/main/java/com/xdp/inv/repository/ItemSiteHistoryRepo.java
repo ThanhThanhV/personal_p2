@@ -10,9 +10,36 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
+import java.time.Instant;
 
 @Repository
 public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
+
+    @Query(value = """
+            SELECT DISTINCT ON (ish.item_id, ish.site_id)
+                ish.item_id,
+                ish.site_id,
+                ish.average_cost
+            FROM scm_inv_service.item_site_history ish
+            JOIN scm_inv_service.inv_header ih
+              ON ih.id = ish.inv_header_id
+             AND ih.company_id = :companyId
+            WHERE ish.company_id = :companyId
+              AND ish.status = 1
+              AND ih.status = 1
+              AND ih.trans_date < :asOf
+              AND (:itemIdsEmpty = true OR ish.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR ish.site_id IN (:siteIds))
+            ORDER BY ish.item_id, ish.site_id, ih.trans_date DESC, ish.create_date DESC, ish.id DESC
+            """, nativeQuery = true)
+    List<Object[]> findLatestAverageCostsBefore(
+            @Param("companyId") Long companyId,
+            @Param("asOf") Instant asOf,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty
+    );
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
