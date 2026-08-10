@@ -140,6 +140,11 @@ public class InventoryReportService {
      */
     public List<InventoryReportResponse> reportBySite(Long companyId, InventoryReportFilter search) {
         List<InventoryReportResponse> flat = report(companyId, search);
+        Set<String> stockItemCodes = itemRepo.findByCompanyIdAndStockTrue(companyId).stream()
+                .map(Item::getCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        flat.removeIf(row -> !stockItemCodes.contains(row.getItemCode()));
         reconcileClosingBalances(flat);
 
         // Group by tất cả field trừ warehouseName (để gom nhiều kho về 1 site-row)
