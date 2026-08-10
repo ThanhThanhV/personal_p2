@@ -703,13 +703,23 @@ public class InventoryReportService {
                     .abs(), scale));
 
             // Closing balance
-            fd.setSlTonCuoi(ConfigUtils.scale(slTonDau.add(SlNhapTK).add(SlXuatTK), exScale));
-            fd.setGtTonCuoi(ConfigUtils.scale(gtTonDau.add(GtNhapTK).add(GtXuatTK), scale));
+            BigDecimal closingQuantity = ConfigUtils.scale(
+                    slTonDau.add(SlNhapTK).add(SlXuatTK), exScale);
+            BigDecimal closingAmount = ConfigUtils.scale(
+                    gtTonDau.add(GtNhapTK).add(GtXuatTK), scale);
+            fd.setSlTonCuoi(closingQuantity);
+            fd.setGtTonCuoi(normalizeClosingAmount(closingQuantity, closingAmount));
 
 
             result.add(fd);
         }
         return result;
+    }
+
+    static BigDecimal normalizeClosingAmount(BigDecimal closingQuantity, BigDecimal closingAmount) {
+        return closingQuantity == null || closingQuantity.signum() == 0
+                ? BigDecimal.ZERO
+                : closingAmount;
     }
 
     static BigDecimal calculateOpeningAmount(

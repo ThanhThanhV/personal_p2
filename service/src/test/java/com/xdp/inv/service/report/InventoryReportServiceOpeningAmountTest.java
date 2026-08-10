@@ -9,6 +9,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 class InventoryReportServiceOpeningAmountTest {
 
     @Test
+    void clearsRoundingResidualWhenClosingQuantityIsZero() {
+        assertThat(InventoryReportService.normalizeClosingAmount(
+                new BigDecimal("0.000"), new BigDecimal("-1")))
+                .isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void keepsClosingAmountWhenStockRemains() {
+        assertThat(InventoryReportService.normalizeClosingAmount(
+                new BigDecimal("1.000"), new BigDecimal("39613")))
+                .isEqualByComparingTo("39613");
+    }
+
+    @Test
     void averageItemUsesOnHandSnapshotAtPeriodStart() {
         BigDecimal quantity = InventoryReportService.calculateOpeningQuantity(
                 "AVERAGE",
