@@ -54,7 +54,7 @@ public final class PosEventConstants {
     // ===================== BOM flow — TransType / TransCode =====================
 
     /** Mã loại hàng hóa "Thành phẩm" — xác định item cần xử lý qua luồng BOM */
-    public static final String FB_GOODS_TYPE_CODE = "FB";
+    public static final java.util.Set<String> FB_GOODS_TYPE_CODE = java.util.Set.of("FG001", "FG002", "TPDU001");
 
     /** B1: Phiếu xuất NVL cho BOM */
     public static final String GI_BOM_NVL_TRANS_TYPE = "GI-BOM-NVL";
