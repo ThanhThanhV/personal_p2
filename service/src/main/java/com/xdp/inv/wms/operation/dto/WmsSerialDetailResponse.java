@@ -37,4 +37,20 @@ public class WmsSerialDetailResponse extends XDPBaseDTO {
 
     private Long locationId;
 
+    // transfer only
+
+    private Long toSiteId;
+
+    private String toSiteCode;
+
+    private Long toWarehouseId;
+
+    private String toWarehouseCode;
+
+    private Long toLocationId;
+
+    private Long toLotId;
+
+    private String toLotCode;
+
 }
