@@ -80,6 +80,9 @@ public class IntegrationService {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
             InvHeader invHeader = getInvHeaderService().findById(context, headerId);
             if (invHeader == null) return;
+            if (!invHeader.getStatus().equals(ApplicationConstants.STATUS_APPROVED)) {
+                throw new BusinessException("Phiếu kho #" + invHeader.getCode() + " chưa được duyệt, không thể đồng bộ sang GL");
+            }
 
             boolean isTransfer = isTransferHeader(invHeader.getTransaction(), invHeader.getTransType());
             List<AccountResponse> responseStream = isTransfer
