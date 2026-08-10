@@ -116,6 +116,7 @@ public class InventoryReportService {
      */
     public List<InventoryReportResponse> reportBySite(Long companyId, InventoryReportFilter search) {
         List<InventoryReportResponse> flat = report(companyId, search);
+        reconcileClosingBalances(flat);
 
         // Group by tất cả field trừ warehouseName (để gom nhiều kho về 1 site-row)
         Map<String, List<InventoryReportResponse>> grouped = flat.stream()
@@ -159,6 +160,46 @@ public class InventoryReportService {
         result.sort(Comparator.comparing(InventoryReportResponse::getItemTypeTotalValue,
                 Comparator.nullsLast(Comparator.reverseOrder())));
         return result;
+    }
+
+    private void reconcileClosingBalances(List<InventoryReportResponse> rows) {
+        Map<String, List<InventoryReportResponse>> byWarehouse = rows.stream()
+                .collect(Collectors.groupingBy(r -> String.join("|",
+                        nullToEmpty(r.getNumberType()),
+                        nullToEmpty(r.getSiteName()),
+                        nullToEmpty(r.getWarehouseName()),
+                        nullToEmpty(r.getItemCode()),
+                        nullToEmpty(r.getItemName()),
+                        nullToEmpty(r.getItemGroup()),
+                        nullToEmpty(r.getItemType()),
+                        nullToEmpty(r.getUnitName()),
+                        nullToEmpty(r.getPeriod())
+                )));
+
+        for (List<InventoryReportResponse> group : byWarehouse.values()) {
+            Map<String, InventoryReportResponse> byTransactionType = group.stream()
+                    .collect(Collectors.toMap(
+                            InventoryReportResponse::getTransactionType,
+                            Function.identity(),
+                            (existing, replacement) -> existing
+                    ));
+
+            InventoryReportResponse opening = byTransactionType.get("1 - Tồn đầu kỳ");
+            InventoryReportResponse inbound = byTransactionType.get("2 - Nhập trong kỳ");
+            InventoryReportResponse outbound = byTransactionType.get("2 - Xuất trong kỳ");
+            InventoryReportResponse closing = byTransactionType.get("3 - Tồn cuối kỳ");
+
+            if (opening != null && inbound != null && outbound != null && closing != null) {
+                BigDecimal reconciledValue = valueOrZero(opening)
+                        .add(valueOrZero(inbound))
+                        .subtract(valueOrZero(outbound));
+                closing.setItemTypeTotalValue(reconciledValue);
+            }
+        }
+    }
+
+    private static BigDecimal valueOrZero(InventoryReportResponse row) {
+        return Optional.ofNullable(row.getItemTypeTotalValue()).orElse(BigDecimal.ZERO);
     }
 
     private static String nullToEmpty(String s) {
