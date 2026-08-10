@@ -805,4 +805,6 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     List<Item> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
     List<Item> findByCompanyId(Long companyId);
+
+    List<Item> findByCompanyIdAndStockTrue(Long companyId);
 }
