@@ -660,6 +660,7 @@ public class WacMigrationService {
 
             int updatedGiTransactions = 0;
             int updatedGiHeaders = 0;
+            int updatedGiAccountingTransactions = 0;
 
             if (!isCheckOnly) {
                 // 1. Lấy giá trung bình mới nhất cho từng (site_id, item_id) từ bảng mục tiêu
@@ -740,7 +741,8 @@ public class WacMigrationService {
                 List<Map<String, Object>> giTxList = jdbcTemplate.queryForList(giTxSql.toString(), giParams);
                 List<MapSqlParameterSource> invTxUpdates = new ArrayList<>();
                 List<MapSqlParameterSource> lotTxUpdates = new ArrayList<>();
-                Map<Long, BigDecimal> headerTotalAmountMap = new HashMap<>();
+                List<MapSqlParameterSource> accountingUpdates = new ArrayList<>();
+                Set<Long> affectedHeaderIds = new LinkedHashSet<>();
 
                 for (Map<String, Object> giTx : giTxList) {
                     Long txId = getLong(giTx, "id");
@@ -780,7 +782,13 @@ public class WacMigrationService {
                             .addValue("unitCostAtTime", avgCost)
                             .addValue("updateBy", requester));
 
-                    headerTotalAmountMap.merge(hId, totalAmt, BigDecimal::add);
+                    accountingUpdates.add(new MapSqlParameterSource()
+                            .addValue("companyId", companyId)
+                            .addValue("invTransactionId", txId)
+                            .addValue("amount", totalAmt)
+                            .addValue("updateBy", requester));
+
+                    affectedHeaderIds.add(hId);
                     updatedGiTransactions++;
                 }
 
@@ -814,11 +822,26 @@ public class WacMigrationService {
                 }
 
                 // 5. Tổng hợp và Cập nhật total_amount lên inv_header của các phiếu Xuất kho GI%
+                // Keep debit/credit accounting rows aligned with each selected GI transaction.
+                if (!accountingUpdates.isEmpty()) {
+                    String updateAccountingSql = """
+                        UPDATE scm_inv_service.inv_accounting
+                        SET amount = :amount,
+                            update_by = :updateBy,
+                            modified_date = NOW(),
+                            version = COALESCE(version, 0) + 1
+                        WHERE company_id = :companyId
+                          AND inv_transaction_id = :invTransactionId
+                          AND status IN (1, 2, 5)
+                        """;
+                    safeBatchUpdate(updateAccountingSql, accountingUpdates);
+                    updatedGiAccountingTransactions = accountingUpdates.size();
+                }
+
                 List<MapSqlParameterSource> headerUpdates = new ArrayList<>();
-                for (Map.Entry<Long, BigDecimal> hEntry : headerTotalAmountMap.entrySet()) {
+                for (Long affectedHeaderId : affectedHeaderIds) {
                     headerUpdates.add(new MapSqlParameterSource()
-                            .addValue("id", hEntry.getKey())
-                            .addValue("totalAmount", hEntry.getValue())
+                            .addValue("id", affectedHeaderId)
                             .addValue("updateBy", requester));
                     updatedGiHeaders++;
                 }
@@ -826,7 +849,12 @@ public class WacMigrationService {
                 if (!headerUpdates.isEmpty()) {
                     String updateHeaderSql = """
                         UPDATE scm_inv_service.inv_header
-                        SET total_amount = :totalAmount,
+                        SET total_amount = COALESCE((
+                                SELECT SUM(COALESCE(it.total_amount, 0))
+                                FROM scm_inv_service.inv_transaction it
+                                WHERE it.inv_header_id = :id
+                                  AND it.status = 1
+                            ), 0),
                             update_by = :updateBy,
                             modified_date = NOW(),
                             version = COALESCE(version, 0) + 1
@@ -842,10 +870,11 @@ public class WacMigrationService {
             result.put("targetSiteTable", siteTable);
             result.put("pricingScope", companyPricing ? "COMPANY" : "SITE");
             result.put("updatedGiTransactions", updatedGiTransactions);
+            result.put("updatedGiAccountingTransactions", updatedGiAccountingTransactions);
             result.put("updatedGiHeaders", updatedGiHeaders);
             result.put("message", isCheckOnly
                     ? "Dry run GI export cost sync completed successfully."
-                    : "GI export cost sync for lot_transaction, inv_transaction, and inv_header completed successfully.");
+                    : "GI export cost sync for lot_transaction, inv_transaction, inv_accounting, and inv_header completed successfully.");
 
             return result;
         } finally {
