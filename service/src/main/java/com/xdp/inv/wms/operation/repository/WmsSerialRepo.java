@@ -29,7 +29,14 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
             site.code,
             w.id,
             w.code,
-            transaction.locationId
+            transaction.locationId,
+            transaction.toSiteId,
+            toSite.code,
+            transaction.toWarehouseId,
+            toW.code,
+            transaction.toLocationId,
+            transaction.toLotId,
+            toLot.code
         )
         FROM WmsSerial serial
         JOIN WmsInvTransactionSerial transaction ON transaction.serialId = serial.id
@@ -37,6 +44,9 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
         LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
         LEFT JOIN Site site ON site.id = transaction.siteId
         LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
+        LEFT JOIN Warehouse toW ON toW.id = transaction.toWarehouseId
+        LEFT JOIN Site toSite ON toSite.id = transaction.toSiteId
+        LEFT JOIN LotMaster toLot ON toLot.id = transaction.toLotId
         WHERE serial.companyId = :companyId
           AND (-1 IN :transactionIds OR transaction.transactionId IN :transactionIds)
           AND (-1 = :headerId OR transaction.headerId = :headerId)

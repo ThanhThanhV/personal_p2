@@ -285,6 +285,7 @@ public class WmsSerialService {
                                                                     Long headerId,
                                                                     String state){
         WmsInvTransactionSerial transferTransactionSerial = new WmsInvTransactionSerial();
+        transferTransactionSerial.setId(SnowflakeId.getInstance().nextId());
         transferTransactionSerial.setState(state);
         transferTransactionSerial.setCompanyId(inventory.getCompanyId());
         transferTransactionSerial.setItemId(inventory.getItemId());
