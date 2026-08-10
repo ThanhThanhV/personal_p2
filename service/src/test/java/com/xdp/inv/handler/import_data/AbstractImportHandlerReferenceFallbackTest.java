@@ -70,6 +70,17 @@ class AbstractImportHandlerReferenceFallbackTest {
         assertEquals(Map.of(), result);
     }
 
+    @Test
+    void handlesNullMapsReturnedByClientAndDatabase() {
+        Map<String, String> result = handler.loadWithFallback(
+                context,
+                Set.of("WH-01"),
+                () -> null,
+                missingCodes -> null);
+
+        assertEquals(Map.of(), result);
+    }
+
     private static final class TestImportHandler extends AbstractImportHandler {
 
         @Override
