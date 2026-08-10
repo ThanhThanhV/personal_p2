@@ -14,6 +14,7 @@ import com.xdp.inv.service.SiteService;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
@@ -58,6 +59,9 @@ public class IntegrationService {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
             InvHeader invHeader = getInvHeaderService().findById(context, header);
+            if (!invHeader.getStatus().equals(ApplicationConstants.STATUS_APPROVED)) {
+                throw new BusinessException("Phiếu kho #" + invHeader.getCode() + " chưa được duyệt, không thể đồng bộ sang GL");
+            }
 
             /*boolean hasPrice = siteService.hasManagePrice(context, invHeader.getSiteCode());
             if (!hasPrice) {
@@ -95,6 +99,25 @@ public class IntegrationService {
         } catch (Exception ex) {
             log.error("sync erp gl error", ex);
         }
+    }
+
+    public void syncErpGLBatch(RequestContext context, List<Long> headerIds) {
+        if (headerIds == null || headerIds.isEmpty()) return;
+        log.info("[syncErpGLBatch] Start batch sync {} headers, cid={}", headerIds.size(), context.getCompanyId());
+        int success = 0, skip = 0, fail = 0;
+        for (Long headerId : headerIds) {
+            try {
+                syncErpGL(context, headerId);
+                success++;
+            } catch (BusinessException be) {
+                log.warn("[syncErpGLBatch] Skipped headerId={}: {}", headerId, be.getMessage());
+                skip++;
+            } catch (Exception ex) {
+                log.error("[syncErpGLBatch] Failed headerId={}", headerId, ex);
+                fail++;
+            }
+        }
+        log.info("[syncErpGLBatch] Done: success={}, skipped={}, failed={}", success, skip, fail);
     }
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
