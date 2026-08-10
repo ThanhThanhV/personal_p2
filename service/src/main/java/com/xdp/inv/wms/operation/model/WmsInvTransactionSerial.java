@@ -55,4 +55,19 @@ public class WmsInvTransactionSerial extends PersistableEntity<Long> {
 
     @Column(name = "state")
     private String state;
+
+    // transfer transaction only
+    @Column(name = "to_site_id")
+    private Long toSiteId;
+
+    @Column(name = "to_warehouse_id")
+    private Long toWarehouseId;
+
+    @Column(name = "to_location_id")
+    private Long toLocationId;
+
+    @Column(name = "to_lot_id")
+    private Long toLotId;
+
+
 }

@@ -39,6 +39,7 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
         LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
         WHERE serial.companyId = :companyId
           AND (-1 IN :transactionIds OR transaction.transactionId IN :transactionIds)
+          AND (-1 = :headerId OR transaction.headerId = :headerId)
           AND (
                 :keyword = '#'
                 OR LOWER(serial.serialCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
@@ -52,6 +53,7 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
     Page<WmsSerialDetailResponse> search(@Param("companyId") Long companyId,
                                          @Param("keyword") String keyword,
                                          @Param("transactionIds") List<Long> transactionIds,
+                                         @Param("headerId") Long headerId,
                                          Pageable pageable);
 
     List<WmsSerial> findByCompanyIdAndSourceTransactionIdAndState(Long companyId, Long transactionId, String state);
