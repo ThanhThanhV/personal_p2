@@ -43,7 +43,7 @@ public class WmsSerialService {
     private final WmsSerialInventoryRepo serialInventoryRepository;
     private final SequenceService sequenceService;
     private static final String serialPrefix = "serial_";
-    private static final String sequenceDraft = "XXXXXX";
+    private static final String sequenceDraft = "XXXXXXXX";
     private final ItemRepo itemRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final InvTransactionRepo invTransactionRepo;
@@ -51,20 +51,11 @@ public class WmsSerialService {
     @Transactional(readOnly = true)
     public Page<WmsSerialDetailResponse> search(RequestContext context, WmsSerialFilter filter, Pageable pageable) {
 
-        if (filter.getTransactionId() == null) {
-            filter.setTransactionIds(List.of(-1L));
-        } else {
-            List<Long> transactionIds = transactionRepository
-                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), filter.getTransactionId())
-                    .map(InvTransaction::getId)
-                    .toList();
-            filter.setTransactionIds(transactionIds);
-        }
-
         return serialRepository.search(
                 context.getCompanyId(),
                 filter.getKeyword(),
                 filter.getTransactionIds(),
+                filter.getTransactionId(),
                 pageable);
     }
 
@@ -219,7 +210,7 @@ public class WmsSerialService {
             List<WmsSerialInventory> selectedInventories = getAvailableInventories(context, transaction);
 
             for (WmsSerialInventory inventory : selectedInventories) {
-                issueTransactionSerials.add(createIssueTransactionSerial(inventory, transaction));
+                issueTransactionSerials.add(createIssueTransactionSerial(inventory, transaction, "DRAFT"));
             }
         }
 
@@ -251,27 +242,96 @@ public class WmsSerialService {
                 continue;
             }
 
+            // delete old serial - transaction
+            transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
+
             List<WmsSerialInventory> selectedInventories = getAvailableInventories(context, transaction);
 
-            List<WmsInvTransactionSerial> issueTransactionSerials = transactionSerialRepository
-                            .findByCompanyIdAndTransactionIdAndState(
-                                    context.getCompanyId(),
-                                    transaction.getId(),
-                                    "DRAFT");
+            for (WmsSerialInventory inventory : selectedInventories) {
+                issueTransactionSerialsToSave.add(createIssueTransactionSerial(inventory, transaction, "ACTIVE"));
+            }
 
-            issueTransactionSerials.forEach(
-                    // TODO ?
-                    serial -> serial.setState("ACTIVE")
-            );
-
-            // save issue transaction - serial
-            issueTransactionSerialsToSave.addAll(issueTransactionSerials);
             // delete inventory
             inventoriesToDel.addAll(selectedInventories);
         }
 
         transactionSerialRepository.saveAll(issueTransactionSerialsToSave);
         serialInventoryRepository.deleteAllInBatch(inventoriesToDel);
+    }
+
+    @Transactional
+    public void createTransferSerialDraft(RequestContext context, Long headerId) {
+        createTransferTransactionSerialByState(context, headerId, "DRAFT");
+    }
+
+    @Transactional
+    public void createTransferSerialApproved(RequestContext context, Long headerId) {
+        // delete old serial - transaction
+        transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
+        createTransferTransactionSerialByState(context, headerId, "ACTIVE");
+    }
+
+    @Transactional
+    public void updateTransferSerialDraft(RequestContext context, Long headerId) {
+        // delete old serial - transaction
+        transactionSerialRepository.deleteByCompanyIdAndHeaderIdAndState(context.getCompanyId(), headerId, "DRAFT");
+        // create new serial - transaction
+        createTransferSerialDraft(context, headerId);
+    }
+
+    private WmsInvTransactionSerial createTransferTransactionSerial(WmsSerialInventory inventory,
+                                                                    LotTransaction source,
+                                                                    LotTransaction target,
+                                                                    Long headerId,
+                                                                    String state){
+        WmsInvTransactionSerial transferTransactionSerial = new WmsInvTransactionSerial();
+        transferTransactionSerial.setState(state);
+        transferTransactionSerial.setCompanyId(inventory.getCompanyId());
+        transferTransactionSerial.setItemId(inventory.getItemId());
+        transferTransactionSerial.setHeaderId(headerId);
+        transferTransactionSerial.setQuantity(BigDecimal.ONE);
+        transferTransactionSerial.setSerialId(inventory.getSerialId());
+        //source
+        transferTransactionSerial.setSiteId(source.getSiteId());
+        transferTransactionSerial.setWarehouseId(source.getWarehouseId());
+        transferTransactionSerial.setLocationId(source.getLocationId());
+        transferTransactionSerial.setLotId(source.getLotId());
+        // target
+        transferTransactionSerial.setToSiteId(target.getSiteId());
+        transferTransactionSerial.setToWarehouseId(target.getWarehouseId());
+        transferTransactionSerial.setToLocationId(target.getLocationId());
+        transferTransactionSerial.setToLotId(target.getLotId());
+        return transferTransactionSerial;
+    }
+
+    private List<WmsSerialInventory> getAvailableInventoriesDetail(RequestContext context,
+                                                             int quantity,
+                                                             Long itemId,
+                                                             Long lotId,
+                                                             Long siteId,
+                                                             Long warehouseId) {
+        Pageable pageable = PageRequest.of(0, quantity,
+                Sort.by(Sort.Direction.ASC, "id"));
+
+        List<WmsSerialInventory> result = serialInventoryRepository
+                .findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
+                        context.getCompanyId(),
+                        itemId,
+                        lotId,
+                        siteId,
+                        warehouseId,
+                        "AVAILABLE",
+                        pageable);
+
+        if (result.size() < quantity) {
+            throw new BusinessException("Serial inventory not enough for transaction, expected: "
+                    + quantity
+                    + ", actual: "
+                    + result.size()
+            );
+        }
+
+        return result;
     }
 
     private List<WmsSerialInventory> getAvailableInventories(
@@ -292,21 +352,13 @@ public class WmsSerialService {
 
         for (LotTransaction lotTransaction : lotTransactions) {
 
-            Pageable pageable = PageRequest.of(
-                    0,
-                    lotTransaction.getQuantity().intValueExact(),
-                    Sort.by(Sort.Direction.ASC, "id")
-            );
-
-            List<WmsSerialInventory> inventoriesByLot = serialInventoryRepository
-                            .findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
-                                    context.getCompanyId(),
+            List<WmsSerialInventory> inventoriesByLot = getAvailableInventoriesDetail(
+                                    context,
+                                    lotTransaction.getQuantity().intValueExact(),
                                     transaction.getItemId(),
                                     lotTransaction.getLotId(),
                                     transaction.getSiteId(),
-                                    transaction.getWarehouseId(),
-                                    "AVAILABLE",
-                                    pageable);
+                                    transaction.getWarehouseId());
 
             selectedInventories.addAll(inventoriesByLot);
         }
@@ -324,7 +376,7 @@ public class WmsSerialService {
 
 
     private WmsInvTransactionSerial createIssueTransactionSerial(WmsSerialInventory inventory,
-                                                                 InvTransaction transaction) {
+                                                                 InvTransaction transaction, String state) {
         WmsInvTransactionSerial transactionSerial = new WmsInvTransactionSerial();
         transactionSerial.setId(SnowflakeId.getInstance().nextId());
         transactionSerial.setItemId(transaction.getItemId());
@@ -337,7 +389,7 @@ public class WmsSerialService {
         transactionSerial.setLotId(inventory.getLotId());
         transactionSerial.setQuantity(BigDecimal.ONE);
         transactionSerial.setCompanyId(transaction.getCompanyId());
-        transactionSerial.setState("DRAFT");
+        transactionSerial.setState(state);
         return transactionSerial;
     }
 
@@ -605,6 +657,64 @@ public class WmsSerialService {
                 wmsTransactionSerials.add(transactionSerial);
             }
         }
+    }
+
+    private void createTransferTransactionSerialByState(RequestContext context,
+                                                        Long headerId,
+                                                        String state) {
+        List<LotTransaction> lotTransactions = lotTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId).toList();
+
+        Map<String, List<LotTransaction>> lotTransactionsMap = lotTransactions.stream().collect(Collectors.groupingBy(LotTransaction::getRefCode));
+
+        List<WmsInvTransactionSerial> transferTransactionSerials = new ArrayList<>();
+
+        for (Map.Entry<String, List<LotTransaction>> entry : lotTransactionsMap.entrySet()) {
+
+            String refCode = entry.getKey();
+            List<LotTransaction> transactions = entry.getValue();
+
+            LotTransaction source = transactions.stream()
+                    .filter(transaction -> "source".equals(transaction.getRefType()))
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException("Missing source LotTransaction for refCode: " + refCode));
+
+            LotTransaction target = transactions.stream()
+                    .filter(transaction -> "target".equals(transaction.getRefType()))
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException("Missing target LotTransaction for refCode: " + refCode));
+
+            // Lay inventory nguon
+            List<WmsSerialInventory> sourceInventories = getAvailableInventoriesDetail(
+                    context,
+                    source.getQuantity().intValueExact(),
+                    source.getItemId(),
+                    source.getLotId(),
+                    source.getSiteId(),
+                    source.getWarehouseId());
+
+            // Tao transaction-serial tu inventory nguon
+            for (WmsSerialInventory sourceInventory : sourceInventories) {
+                WmsInvTransactionSerial transferTransactionSerial = createTransferTransactionSerial(sourceInventory,
+                        source, target, headerId, state);
+
+                transferTransactionSerials.add(transferTransactionSerial);
+            }
+
+            if ("ACTIVE".equals(state)) {
+                for (WmsSerialInventory inventory : sourceInventories){
+                    inventory.setLotId(target.getLotId());
+                    inventory.setSiteId(target.getSiteId());
+                    inventory.setWarehouseId(target.getWarehouseId());
+                    inventory.setLocationId(target.getLocationId());
+                }
+
+                // flush inventory to target
+                serialInventoryRepository.saveAll(sourceInventories);
+            }
+
+        }
+
+        transactionSerialRepository.saveAll(transferTransactionSerials);
     }
 
 }

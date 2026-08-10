@@ -32,7 +32,7 @@ public class SequenceService {
 
         Long nextValue = nextValue(cid, prefix);
 
-        return prefix + String.format("%06d", nextValue);
+        return prefix + String.format("%08d", nextValue);
     }
 
     private SystemSequence createSequence(Long cid, String code) {

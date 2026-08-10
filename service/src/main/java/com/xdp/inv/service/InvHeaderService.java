@@ -2528,6 +2528,9 @@ public class InvHeaderService {
             case "GR":
                 wmsSerialService.createReceiptSerialDraft(context, invHeader.getId());
                 break;
+            case "TRN":
+                wmsSerialService.createTransferSerialDraft(context, invHeader.getId());
+                break;
             default:
                 log.info("Invalid transaction type for creating serial");
         }
@@ -2541,6 +2544,9 @@ public class InvHeaderService {
                 break;
             case "GR":
                 wmsSerialService.updateReceiptSerialDraft(context, invHeader.getId());
+                break;
+            case "TRN":
+                wmsSerialService.updateTransferSerialDraft(context, invHeader.getId());
                 break;
             default:
                 log.info("Invalid transaction type for update serial");

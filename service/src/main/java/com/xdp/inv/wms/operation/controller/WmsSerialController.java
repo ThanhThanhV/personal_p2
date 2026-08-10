@@ -40,4 +40,20 @@ public class WmsSerialController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    @PostMapping("/test")
+    @Operation(summary = "Search serial")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> test(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) Long invHeaderId
+    ) {
+        try {
+            wmsSerialService.updateReceiptSerialDraft(RequestContext.of(cid, uid), invHeaderId);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 }
