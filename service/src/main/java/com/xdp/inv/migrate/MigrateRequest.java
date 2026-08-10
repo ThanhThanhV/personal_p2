@@ -225,4 +225,48 @@ public class MigrateRequest {
         private Boolean check = false;
     }
 
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Schema(description = "Request DTO cho nghiệp vụ quét và tính lại giá trung bình WAC (item_site & item_site_history)")
+    public static class RecalculateWacRequest {
+
+        @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
+        private String key;
+
+        @Schema(description = "Danh sách ID nhà máy / site cần tính lại (Để trống nếu tính toàn bộ)", example = "[10001]")
+        private List<Long> siteIds;
+
+        @Schema(description = "Danh sách ID sản phẩm / item cần tính lại (Để trống nếu tính toàn bộ)", example = "[20001]")
+        private List<Long> itemIds;
+
+        @Schema(description = "Exact item/site pairs to recalculate. When supplied, itemIds/siteIds are ignored.")
+        private List<ItemSiteTarget> targets;
+
+        @Schema(description = "Chỉ kiểm tra mà không cập nhật DB (Dry Run)", defaultValue = "false", example = "false")
+        @Builder.Default
+        private Boolean check = false;
+
+        @Schema(description = "Chạy vào bảng gốc sản xuất (true) hay bảng v2 thử nghiệm (false - mặc định)", defaultValue = "false", example = "false")
+        @Builder.Default
+        private Boolean useProd = false;
+
+        @Schema(description = "Tên phiên bản bảng mục tiêu: 'v2' (mặc định) hoặc 'prod' / 'main'", example = "v2")
+        private String targetTable;
+
+        @Schema(description = "Tái tạo sạch dữ liệu lịch sử từ chứng từ inv_header & inv_transaction (bỏ qua dữ liệu rác ở item_site_history)", defaultValue = "false", example = "false")
+        @Builder.Default
+        private Boolean rebuildFromHeader = false;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ItemSiteTarget {
+        private Long itemId;
+        private Long siteId;
+    }
+
 }

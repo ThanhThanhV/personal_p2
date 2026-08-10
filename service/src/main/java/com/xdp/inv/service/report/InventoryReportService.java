@@ -16,12 +16,14 @@ import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.utils.helper.ConfigUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -41,12 +43,17 @@ public class InventoryReportService {
     private final UnitSharedService unitSharedService;
     private final CategoryRepo categoryRepo;
     private final ConfigService configService;
+    private final ItemSiteHistoryRepo itemSiteHistoryRepo;
+    private final ItemWarehouseHistoryRepo itemWarehouseHistoryRepo;
 
 
     record ItemSiteWarehouseKey(Long itemId, Long siteId, Long warehouseId) {
     }
 
     record PeriodKey(Long itemId, Long siteId, Long warehouseId) {
+    }
+
+    record ItemSiteKey(Long itemId, Long siteId) {
     }
 
     public List<InventoryReportResponse> report(Long companyId, InventoryReportFilter search) {
@@ -87,14 +94,32 @@ public class InventoryReportService {
         log.info("Before start: {}, After start: {}", beforeStart.size(), afterStart.size());
 
         Map<ItemSiteWarehouseKey, OpeningBalanceRequest> openingMap = calculateOpeningBalance(beforeStart);
+        Map<ItemSiteWarehouseKey, BigDecimal> openingOnHandMap = fetchOpeningOnHand(
+                companyId,
+                startInstant,
+                search.getItemIdList(),
+                search.getSiteIdList(),
+                search.getWarehouseIdList()
+        );
         Map<PeriodKey, PeriodTransactionRequest> periodMap = calculatePeriodTransactions(afterStart, openingMap);
+        openingOnHandMap.keySet().forEach(key -> periodMap.computeIfAbsent(
+                new PeriodKey(key.itemId(), key.siteId(), key.warehouseId()),
+                ignored -> PeriodTransactionRequest.builder()
+                        .itemId(key.itemId())
+                        .siteId(key.siteId())
+                        .warehouseId(key.warehouseId())
+                        .build()
+        ));
 
         Map<Long, String> siteNameMap = fetchSiteNameMap(companyId);
         Map<Long, String> warehouseNameMap = fetchWarehouseNameMap(companyId);
         Map<Long, ItemInfo> itemInfoMap = fetchItemInfoMap(companyId);
+        Map<ItemSiteKey, BigDecimal> openingAverageCostMap = fetchOpeningAverageCosts(
+                companyId, startInstant, search.getItemIdList(), search.getSiteIdList());
 
         List<FullDataRequest> fullDataList = buildFullData(periodMap, openingMap,
-                itemInfoMap, siteNameMap, warehouseNameMap, companyId);
+                itemInfoMap, siteNameMap, warehouseNameMap,
+                openingOnHandMap, openingAverageCostMap, companyId);
 
         log.info("FullData size: {}", fullDataList.size());
 
@@ -106,6 +131,138 @@ public class InventoryReportService {
 
         log.info("Total report generation time: {} ms", System.currentTimeMillis() - startTime);
         return result;
+    }
+
+    /**
+     * Báo cáo tồn kho nhóm theo site.
+     * Mỗi row ngoài = tổng của tất cả kho thuộc site đó (itemTypeTotalValue = sum),
+     * danh sách kho con được đặt vào field warehouses.
+     */
+    public List<InventoryReportResponse> reportBySite(Long companyId, InventoryReportFilter search) {
+        List<InventoryReportResponse> flat = report(companyId, search);
+        reconcileClosingBalances(flat);
+
+        // Group by tất cả field trừ warehouseName (để gom nhiều kho về 1 site-row)
+        Map<String, List<InventoryReportResponse>> grouped = flat.stream()
+                .collect(Collectors.groupingBy(r -> String.join("|",
+                        nullToEmpty(r.getTransactionType()),
+                        nullToEmpty(r.getNumberType()),
+                        nullToEmpty(r.getSiteName()),
+                        nullToEmpty(r.getItemCode()),
+                        nullToEmpty(r.getItemName()),
+                        nullToEmpty(r.getItemGroup()),
+                        nullToEmpty(r.getItemType()),
+                        nullToEmpty(r.getUnitName()),
+                        nullToEmpty(r.getPeriod())
+                )));
+
+        List<InventoryReportResponse> result = new ArrayList<>();
+        for (List<InventoryReportResponse> group : grouped.values()) {
+            InventoryReportResponse first = group.get(0);
+            BigDecimal total = group.stream()
+                    .map(InventoryReportResponse::getItemTypeTotalValue)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            InventoryReportResponse siteRow = InventoryReportResponse.builder()
+                    .transactionType(first.getTransactionType())
+                    .numberType(first.getNumberType())
+                    .siteName(first.getSiteName())
+                    .warehouseName(null)
+                    .itemCode(first.getItemCode())
+                    .itemName(first.getItemName())
+                    .itemGroup(first.getItemGroup())
+                    .itemType(first.getItemType())
+                    .unitName(first.getUnitName())
+                    .period(first.getPeriod())
+                    .itemTypeTotalValue(total)
+                    .warehouses(group)
+                    .build();
+            result.add(siteRow);
+        }
+
+        result.sort(Comparator.comparing(InventoryReportResponse::getItemTypeTotalValue,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+        return result;
+    }
+
+    private void reconcileClosingBalances(List<InventoryReportResponse> rows) {
+        Map<String, List<InventoryReportResponse>> byWarehouse = rows.stream()
+                .collect(Collectors.groupingBy(r -> String.join("|",
+                        nullToEmpty(r.getNumberType()),
+                        nullToEmpty(r.getSiteName()),
+                        nullToEmpty(r.getWarehouseName()),
+                        nullToEmpty(r.getItemCode()),
+                        nullToEmpty(r.getItemName()),
+                        nullToEmpty(r.getItemGroup()),
+                        nullToEmpty(r.getItemType()),
+                        nullToEmpty(r.getUnitName()),
+                        nullToEmpty(r.getPeriod())
+                )));
+
+        for (List<InventoryReportResponse> group : byWarehouse.values()) {
+            Map<String, InventoryReportResponse> byTransactionType = group.stream()
+                    .collect(Collectors.toMap(
+                            InventoryReportResponse::getTransactionType,
+                            Function.identity(),
+                            (existing, replacement) -> existing
+                    ));
+
+            InventoryReportResponse opening = byTransactionType.get("1 - Tồn đầu kỳ");
+            InventoryReportResponse inbound = byTransactionType.get("2 - Nhập trong kỳ");
+            InventoryReportResponse outbound = byTransactionType.get("2 - Xuất trong kỳ");
+            InventoryReportResponse closing = byTransactionType.get("3 - Tồn cuối kỳ");
+
+            if (opening != null && inbound != null && outbound != null && closing != null) {
+                BigDecimal reconciledValue = valueOrZero(opening)
+                        .add(valueOrZero(inbound))
+                        .subtract(valueOrZero(outbound));
+                closing.setItemTypeTotalValue(reconciledValue);
+            }
+        }
+
+        // Reconciliation uses rounded display amounts and may recreate a +/-1 residual. Use
+        // stable prefixes because localized labels may have different encodings at runtime.
+        Map<String, BigDecimal> zeroSafeClosingQuantities = rows.stream()
+                .filter(r -> hasReportTypePrefix(r.getTransactionType(), "3 -"))
+                .filter(r -> hasReportTypePrefix(r.getNumberType(), "A -"))
+                .collect(Collectors.toMap(
+                        InventoryReportService::closingDimensionKey,
+                        InventoryReportService::valueOrZero,
+                        BigDecimal::add
+                ));
+
+        rows.stream()
+                .filter(r -> hasReportTypePrefix(r.getTransactionType(), "3 -"))
+                .filter(r -> hasReportTypePrefix(r.getNumberType(), "B -"))
+                .filter(r -> zeroSafeClosingQuantities
+                        .getOrDefault(closingDimensionKey(r), BigDecimal.ZERO)
+                        .signum() == 0)
+                .forEach(r -> r.setItemTypeTotalValue(BigDecimal.ZERO));
+    }
+
+    private static boolean hasReportTypePrefix(String value, String prefix) {
+        return value != null && value.startsWith(prefix);
+    }
+
+    private static String closingDimensionKey(InventoryReportResponse r) {
+        return String.join("|",
+                nullToEmpty(r.getSiteName()),
+                nullToEmpty(r.getWarehouseName()),
+                nullToEmpty(r.getItemCode()),
+                nullToEmpty(r.getItemName()),
+                nullToEmpty(r.getItemGroup()),
+                nullToEmpty(r.getItemType()),
+                nullToEmpty(r.getUnitName()),
+                nullToEmpty(r.getPeriod()));
+    }
+
+    private static BigDecimal valueOrZero(InventoryReportResponse row) {
+        return Optional.ofNullable(row.getItemTypeTotalValue()).orElse(BigDecimal.ZERO);
+    }
+
+    private static String nullToEmpty(String s) {
+        return s != null ? s : "";
     }
 
     public List<TransactionRequest> loadAllTransactions(Long companyId) {
@@ -239,10 +396,69 @@ public class InventoryReportService {
                     item.getName(),
                     unitName,
                     goodsGroupName,
-                    goodsTypeName
+                    goodsTypeName,
+                    item.getPricingMethod()
             ));
         }
         return map;
+    }
+
+    private Map<ItemSiteKey, BigDecimal> fetchOpeningAverageCosts(
+            Long companyId,
+            Instant asOf,
+            List<Long> itemIds,
+            List<Long> siteIds
+    ) {
+        boolean itemIdsEmpty = itemIds == null || itemIds.isEmpty();
+        boolean siteIdsEmpty = siteIds == null || siteIds.isEmpty();
+        List<Long> safeItemIds = itemIdsEmpty ? List.of(0L) : itemIds;
+        List<Long> safeSiteIds = siteIdsEmpty ? List.of(0L) : siteIds;
+
+        return itemSiteHistoryRepo.findLatestAverageCostsBefore(
+                        companyId, asOf,
+                        safeItemIds, itemIdsEmpty,
+                        safeSiteIds, siteIdsEmpty
+                ).stream()
+                .filter(row -> row[0] != null && row[1] != null && row[2] != null)
+                .collect(Collectors.toMap(
+                        row -> new ItemSiteKey(
+                                ((Number) row[0]).longValue(),
+                                ((Number) row[1]).longValue()),
+                        row -> (BigDecimal) row[2],
+                        (existing, replacement) -> existing
+                ));
+    }
+
+    private Map<ItemSiteWarehouseKey, BigDecimal> fetchOpeningOnHand(
+            Long companyId,
+            Instant asOf,
+            List<Long> itemIds,
+            List<Long> siteIds,
+            List<Long> warehouseIds
+    ) {
+        boolean itemIdsEmpty = itemIds == null || itemIds.isEmpty();
+        boolean siteIdsEmpty = siteIds == null || siteIds.isEmpty();
+        boolean warehouseIdsEmpty = warehouseIds == null || warehouseIds.isEmpty();
+
+        return itemWarehouseHistoryRepo.findOnHandSnapshotBefore(
+                        companyId,
+                        asOf,
+                        itemIdsEmpty ? List.of(0L) : itemIds,
+                        itemIdsEmpty,
+                        siteIdsEmpty ? List.of(0L) : siteIds,
+                        siteIdsEmpty,
+                        warehouseIdsEmpty ? List.of(0L) : warehouseIds,
+                        warehouseIdsEmpty
+                ).stream()
+                .filter(row -> row[0] != null && row[1] != null && row[2] != null && row[3] != null)
+                .collect(Collectors.toMap(
+                        row -> new ItemSiteWarehouseKey(
+                                ((Number) row[0]).longValue(),
+                                ((Number) row[1]).longValue(),
+                                ((Number) row[2]).longValue()),
+                        row -> (BigDecimal) row[3],
+                        BigDecimal::add
+                ));
     }
 
     public Map<ItemSiteWarehouseKey, OpeningBalanceRequest> calculateOpeningBalance(List<TransactionRequest> transactions) {
@@ -398,6 +614,8 @@ public class InventoryReportService {
                                                 Map<Long, ItemInfo> itemInfoMap,
                                                 Map<Long, String> siteNameMap,
                                                 Map<Long, String> warehouseNameMap,
+                                                Map<ItemSiteWarehouseKey, BigDecimal> openingOnHandMap,
+                                                Map<ItemSiteKey, BigDecimal> openingAverageCostMap,
                                                 Long cid) {
         int scale = configService.getScale(cid);
         int exScale = configService.getExScale(cid);
@@ -443,6 +661,11 @@ public class InventoryReportService {
                     .subtract(ob.getSlDcTuDk()).add(ob.getSlDcDenDk())
                     .subtract(ob.getSlTachGiamDk()).add(ob.getSlTachTangDk())
                     .subtract(ob.getSlGopGiamDk()).add(ob.getSlGopTangDk());
+            slTonDau = calculateOpeningQuantity(
+                    itemInfo != null ? itemInfo.getPricingMethod() : null,
+                    slTonDau,
+                    openingOnHandMap.get(openingKey)
+            );
             fd.setSlTonDau(ConfigUtils.scale(slTonDau.abs(), exScale));
 
             BigDecimal gtTonDau = ob.getGtNhapDk().subtract(ob.getGtXuatDk())
@@ -450,6 +673,14 @@ public class InventoryReportService {
                     .subtract(ob.getGtDcTuDk()).add(ob.getGtDcDenDk())
                     .subtract(ob.getGtTachGiamDk()).add(ob.getGtTachTangDk())
                     .subtract(ob.getGtGopGiamDk()).add(ob.getGtGopTangDk());
+            gtTonDau = calculateOpeningAmount(
+                    itemInfo != null ? itemInfo.getPricingMethod() : null,
+                    slTonDau,
+                    gtTonDau,
+                    openingAverageCostMap.getOrDefault(
+                            new ItemSiteKey(key.itemId(), key.siteId()),
+                            openingAverageCostMap.get(new ItemSiteKey(key.itemId(), 0L)))
+            );
             fd.setGtTonDau(ConfigUtils.scale(gtTonDau.abs(), scale));
 
             // Period inbound
@@ -507,13 +738,48 @@ public class InventoryReportService {
                     .abs(), scale));
 
             // Closing balance
-            fd.setSlTonCuoi(ConfigUtils.scale(slTonDau.add(SlNhapTK).add(SlXuatTK), exScale));
-            fd.setGtTonCuoi(ConfigUtils.scale(gtTonDau.add(GtNhapTK).add(GtXuatTK), scale));
+            BigDecimal closingQuantity = ConfigUtils.scale(
+                    slTonDau.add(SlNhapTK).add(SlXuatTK), exScale);
+            BigDecimal closingAmount = ConfigUtils.scale(
+                    gtTonDau.add(GtNhapTK).add(GtXuatTK), scale);
+            fd.setSlTonCuoi(closingQuantity);
+            fd.setGtTonCuoi(normalizeClosingAmount(closingQuantity, closingAmount));
 
 
             result.add(fd);
         }
         return result;
+    }
+
+    static BigDecimal normalizeClosingAmount(BigDecimal closingQuantity, BigDecimal closingAmount) {
+        return closingQuantity == null || closingQuantity.signum() == 0
+                ? BigDecimal.ZERO
+                : closingAmount;
+    }
+
+    static BigDecimal calculateOpeningAmount(
+            String pricingMethod,
+            BigDecimal openingQuantity,
+            BigDecimal flowAmount,
+            BigDecimal openingAverageCost
+    ) {
+        if (ApplicationConstants.PricingMethod.AVERAGE.name().equals(pricingMethod)
+                && openingAverageCost != null) {
+            return openingQuantity.multiply(openingAverageCost);
+        }
+        return flowAmount;
+    }
+
+    static BigDecimal calculateOpeningQuantity(
+            String pricingMethod,
+            BigDecimal flowQuantity,
+            BigDecimal snapshotOnHand
+    ) {
+        if (ApplicationConstants.PricingMethod.AVERAGE.name().equals(pricingMethod)
+                && snapshotOnHand != null) {
+            return snapshotOnHand;
+        }
+        return flowQuantity;
     }
 
     private Map<String, InventoryReportResponse> unpivotAndGroup(List<FullDataRequest> fullDataList) {
@@ -552,12 +818,13 @@ public class InventoryReportService {
                     .numberType(loaiSo)
                     .siteName(fd.getSiteName())
                     .warehouseName(fd.getWarehouseName())
+                    .warehouseId(fd.getWarehouseId())
                     .itemCode(fd.getItemCode())
                     .itemName(fd.getItemName())
                     .itemGroup(fd.getItemGroup())
                     .itemType(fd.getItemType())
                     .unitName(fd.getUnitName())
-                    .period(fd.getPeriod())   // Set period
+                    .period(fd.getPeriod())
                     .itemTypeTotalValue(BigDecimal.ZERO)
                     .build();
             map.put(key, dto);

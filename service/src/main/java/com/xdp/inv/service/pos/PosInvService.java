@@ -109,7 +109,7 @@ public class PosInvService {
         } catch (Exception e) {
             log.error("---> PosInvService.processCreate() ---> Error: {}", e.getMessage(), e);
             // Publish ERROR — fire sau khi TX rollback
-            publishStatus(companyId, billId, DoField.WAREHOUSE, PosEventConstants.INTEGRATION_STATUS_ERROR, e.getMessage());
+            publishStatus(companyId, billId, DoField.WAREHOUSE, PosEventConstants.INTEGRATION_STATUS_ERROR, "Lỗi luồng xuất NVL kho " + e.getMessage());
             throw e;
         }
     }
@@ -208,6 +208,12 @@ public class PosInvService {
                 .stream()
                 .collect(Collectors.toMap(Warehouse::getId, Function.identity()));
 
+        Set<Long> siteIds = warehouseMap.values().stream()
+                .map(Warehouse::getSiteId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Site> siteMap = siteRepo.findAllById(siteIds)
+                .stream()
+                .collect(Collectors.toMap(Site::getId, Function.identity()));
+
         Set<Long> goodsGroupIds = itemMap.values().stream()
                 .map(Item::getGoodsGroupId)
                 .filter(Objects::nonNull)
@@ -247,6 +253,11 @@ public class PosInvService {
                         txDTO.setSiteId(warehouse.getSiteId());
                         txDTO.setWarehouseCode(warehouse.getCode());
                         txDTO.setLocationCode(null);
+                        // siteCode cần thiết để lot query filter đúng (site.code IN :siteCodes)
+                        Site site = siteMap.get(warehouse.getSiteId());
+                        if (site != null) {
+                            txDTO.setSiteCode(site.getCode());
+                        }
                     }
 
                     Category goodsGroupCategory = goodsGroupCategoryMap.get(item.getGoodsGroupId());
@@ -393,12 +404,13 @@ public class PosInvService {
                         Item item = itemMap.get(d.getItemId());
                         if (item == null || item.getGoodsTypeId() == null) return false;
                         Category gt = goodsTypeMap.get(item.getGoodsTypeId());
-                        return gt != null && PosEventConstants.FB_GOODS_TYPE_CODE.equals(gt.getCode()); // item loại thành phẩm
+                        return gt != null && PosEventConstants.FB_GOODS_TYPE_CODE.contains(gt.getCode()); // item loại thành phẩm
                     })
                     .collect(Collectors.toList());
 
             if (fbDetails.isEmpty()) {
-                publishBomStatus(companyId, billId, PosEventConstants.INTEGRATION_STATUS_SUCCESS, "Danh sách hàng hóa không có thành phẩm nào!");
+                String tp = String.join(", ", PosEventConstants.FB_GOODS_TYPE_CODE);
+                publishBomStatus(companyId, billId, PosEventConstants.INTEGRATION_STATUS_ERROR, "Danh sách hàng hóa không có thành phẩm nào! (" + tp + ")");
                 return;
             }
 
@@ -455,8 +467,8 @@ public class PosInvService {
 
             // Publish GL sync event — fire AFTER_COMMIT, không ảnh hưởng TX kho
             eventPublisher.publishEvent(new BomGLSyncEvent(this, context, allHeaderIds));
-
             publishBomStatus(companyId, billId, PosEventConstants.INTEGRATION_STATUS_SUCCESS, null);
+            log.info("---> PosInvService.processBomCreate() ---> DONE billId={}", billId);
 
         } catch (Exception e) {
             log.error("---> PosInvService.processBomCreate() ---> Error billId={}: {}", billId, e.getMessage(), e);

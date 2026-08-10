@@ -112,7 +112,7 @@ sequenceDiagram
 
 ---
 
-## 4. BẢNG ĐẶC TẢ 10 REST API ENDPOINTS (`MigrateDataController`)
+## 4. BẢNG ĐẶC TẢ 11 REST API ENDPOINTS (`MigrateDataController`)
 
 | # | HTTP Method | Endpoint | Tên Chức Năng | Mục Đích Sử Dụng | Yêu Cầu Key |
 | :---: | :---: | :--- | :--- | :--- | :---: |
@@ -122,10 +122,11 @@ sequenceDiagram
 | 4 | `POST` | `/migrate-data/gr/scan-used-lots` | Quét lô hàng đã dùng | Kiểm tra các phiếu GI/TRN/ADJ đã tiêu thụ lô hàng | ❌ |
 | 5 | `POST` | `/migrate-data/gr/adjust` | Điều chỉnh phiếu GR | Điều chỉnh số lượng, đơn giá, hoặc xóa dòng GR đã duyệt | ✅ |
 | 6 | `POST` | `/migrate-data/gr/rollback` | Rollback phiếu GR | Rollback phiếu GR nội tại kho & quét tính lại lịch sử | ✅ |
-| 7 | `POST` | `/migrate-data/gi/rollback` | Rollback phiếu GI | Thu hồi lịch sử kho phiếu xuất GI & hoàn tồn kho | ✅ |
-| 8 | `POST` | `/migrate-data/gi/regenerate` | Sinh lại lô/bút toán GI | Sinh mới `lot_transaction` và `inv_accounting` cho GI nháp | ✅ |
-| 9 | `POST` | `/migrate-data/gi/delete` | Xóa phiếu GI | Xóa phiếu GI nháp/chờ duyệt/hủy & giải phóng allocated | ✅ |
-| 10 | `POST` | `/migrate-data/gi/adjust` | Điều chỉnh phiếu GI | Sửa lượng/giá/lô hoặc xóa dòng phiếu xuất GI | ✅ |
+| 7 | `POST` | `/migrate-data/wac/recalculate-history` (hoặc `/gr/recalculate-wac`) | Tính lại giá WAC lịch sử GR & GI | Quét lũy kế thời gian cho toàn bộ phiếu Nhập GR & Xuất GI để tính lại WAC & tồn kho khả dụng cho `item_site` & `item_site_history` (xử lý cả phiếu hủy & kế thừa audit) | ✅ |
+| 8 | `POST` | `/migrate-data/gi/rollback` | Rollback phiếu GI | Thu hồi lịch sử kho phiếu xuất GI & hoàn tồn kho | ✅ |
+| 9 | `POST` | `/migrate-data/gi/regenerate` | Sinh lại lô/bút toán GI | Sinh mới `lot_transaction` và `inv_accounting` cho GI nháp | ✅ |
+| 10 | `POST` | `/migrate-data/gi/delete` | Xóa phiếu GI | Xóa phiếu GI nháp/chờ duyệt/hủy & giải phóng allocated | ✅ |
+| 11 | `POST` | `/migrate-data/gi/adjust` | Điều chỉnh phiếu GI | Sửa lượng/giá/lô hoặc xóa dòng phiếu xuất GI | ✅ |
 
 ---
 
@@ -258,19 +259,45 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
 
 ## 7. HƯỚNG DẪN ĐỌC MÃ NGUỒN DÀNH CHO DEVELOPER (CODE WALKTHROUGH)
 
+> Luồng WAC, quy đổi đơn vị, audit, xử lý phiếu hủy và checklist chạy production
+> được mô tả riêng tại [`WAC_MIGRATION.md`](./WAC_MIGRATION.md).
+
 ### 7.1. Danh Sách Lớp Trong Gói `com.xdp.inv.migrate`
 
 1. `MigrateDataController.java`:
-   - Chứa 10 REST Endpoints. Kiểm tra Secret Key và điều phối Async Executor.
-2. `GrMigrationService.java`:
+   - Chứa 13 REST Endpoints. Hỗ trợ chạy riêng lẻ Nhập GR (`POST /gr/recalculate-wac`), Xuất GI (`POST /gi/recalculate-cost`), hoặc Tổng hợp All-in-One (`POST /wac/recalculate-all`). Kiểm tra Secret Key và điều phối Async Executor.
+2. `WacMigrationService.java`:
+   - Dịch vụ độc lập hỗ trợ 3 phương thức chạy riêng biệt:
+     + `recalculateGrWac(...)`: Quét & tính toán lại giá vốn WAC cho tất cả loại phiếu Nhập GR (kể cả chứng từ hủy `DOCUMENT-CANCEL`), reset giá về 0 khi hết tồn kho, dọn dẹp lịch sử rác. Mặc định chạy vào bảng `item_site_v2` & `item_site_history_v2`. Truyền `"useProd": true` để ghi vào bảng gốc.
+     + `syncGiExportCost(...)`: Đồng bộ đơn giá xuất vốn WAC mới nhất cho tất cả loại phiếu Xuất GI đã duyệt (`status = 1`) và chờ duyệt (`status = 2`), cập nhật `lot_transaction.unit_cost`, nhân ra `total_amount` trên `inv_transaction`, và tổng hợp lên `inv_header.total_amount`.
+     + `recalculateWac(...)`: Chạy tổng hợp tuần tự cả 2 bước Nhập GR và Xuất GI.
+   - **Tự động kiểm tra bảng V2**: Kiểm tra sự tồn tại của bảng trước khi thực thi. Nếu chưa tạo bảng `v2`, API trả về mã lỗi `TABLE_NOT_FOUND` kèm câu lệnh SQL khởi tạo bảng.
+   - Cập nhật tồn khả dụng lũy kế, `old_data` (trạng thái trước) và `transaction_ids` (mảng ID giao dịch) cho bản ghi lịch sử `item_site_history`, bảo tồn 100% thuộc tính audit.
+3. `GrMigrationService.java`:
    - Xử lý nghiệp vụ chính cho phiếu nhập GR: `scanUsedLots`, `adjustGrData`, `rollbackGrData`.
    - Chứa thuật toán quét tính lại lịch sử tuần tự lũy kế và ghi JDBC batch `safeBatchUpdate`.
-3. `GrPoMigrationService.java`:
+4. `GrPoMigrationService.java`:
    - Đồng bộ chứng từ GR-PO từ phân hệ PO sang Kho.
-4. `GiMigrationService.java`:
+5. `GiMigrationService.java`:
    - Xử lý các tác vụ cho phiếu xuất kho GI: `rollbackGi`, `regenerateGiData`, `deleteGi`, `adjustGiData`.
-5. `MigrateRequest.java`:
-   - Khai báo toàn bộ DTO Request cho phân hệ Migration.
+6. `MigrateRequest.java`:
+   - Khai báo toàn bộ DTO Request cho phân hệ Migration (bổ sung `useProd` & `targetTable`).
+
+---
+
+### 7.2. Hướng Dẫn Khởi Tạo Bảng V2 Thử Nghiệm Trên PostgreSQL
+
+Để chạy thử nghiệm các API tính lại WAC mà không ảnh hưởng tới bảng sản xuất gốc, thực thi các câu lệnh DDL sau:
+
+```sql
+-- 1. Tạo bảng v2 không có dữ liệu (Bao gồm chỉ mục & ràng buộc)
+CREATE TABLE scm_inv_service.item_site_v2 (LIKE scm_inv_service.item_site INCLUDING ALL);
+CREATE TABLE scm_inv_service.item_site_history_v2 (LIKE scm_inv_service.item_site_history INCLUDING ALL);
+
+-- 2. (Tùy chọn) Copy dữ liệu hiện tại sang bảng v2 để bắt đầu chạy kiểm tra
+INSERT INTO scm_inv_service.item_site_v2 SELECT * FROM scm_inv_service.item_site;
+INSERT INTO scm_inv_service.item_site_history_v2 SELECT * FROM scm_inv_service.item_site_history;
+```
 
 ---
 *Tài liệu được chuẩn hóa tự động & đồng bộ 100% với mã nguồn `scm-inv-service`.*

@@ -18,6 +18,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -53,6 +54,8 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import io.vertx.core.json.JsonObject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -66,6 +69,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -82,6 +87,9 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeaderService {
+
+    @PersistenceContext
+    EntityManager entityManager;
 
     final InvHeaderRepo repo;
     final InvTransactionRepo invTransactionRepo;
@@ -2029,7 +2037,28 @@ public class InvHeaderService {
      */
     @Transactional
     public void processSyncForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
-        processSync(context, headerDTO, prevStatus);
+        // Skip GL sync trong TX — InvHeader chưa committed, ERP GL service sẽ không tìm thấy nếu gọi ngay.
+        // Đăng ký afterCommit callback để GL sync chạy sau khi TX commit thành công.
+        AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
+        try {
+            processSync(context, headerDTO, prevStatus);
+            // flush+clear: đảm bảo JPA L1 cache không stale cho bước cancel tiếp theo (BOM cancel B3→B2→B1)
+            entityManager.flush();
+            entityManager.clear();
+            Long headerId = headerDTO.getId();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerId);
+                    } catch (Exception e) {
+                        log.error("---> processSyncForPos afterCommit GL sync FAILED. headerId={}: {}", headerId, e.getMessage());
+                    }
+                }
+            });
+        } finally {
+            AbstractCalculationHandler.SKIP_GL_SYNC.remove();
+        }
     }
 
     /**
@@ -2512,7 +2541,6 @@ public class InvHeaderService {
 
         switch (transactionType) {
             case "GI":
-                wmsSerialService.updateIssueSerialDraft(context, invHeader.getId());
                 break;
             case "GR":
                 wmsSerialService.updateReceiptSerialDraft(context, invHeader.getId());
@@ -2524,4 +2552,5 @@ public class InvHeaderService {
                 log.info("Invalid transaction type for update serial");
         }
     }
+
 }
