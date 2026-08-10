@@ -241,6 +241,9 @@ public class MigrateRequest {
         @Schema(description = "Danh sách ID sản phẩm / item cần tính lại (Để trống nếu tính toàn bộ)", example = "[20001]")
         private List<Long> itemIds;
 
+        @Schema(description = "Exact item/site pairs to recalculate. When supplied, itemIds/siteIds are ignored.")
+        private List<ItemSiteTarget> targets;
+
         @Schema(description = "Chỉ kiểm tra mà không cập nhật DB (Dry Run)", defaultValue = "false", example = "false")
         @Builder.Default
         private Boolean check = false;
@@ -255,6 +258,15 @@ public class MigrateRequest {
         @Schema(description = "Tái tạo sạch dữ liệu lịch sử từ chứng từ inv_header & inv_transaction (bỏ qua dữ liệu rác ở item_site_history)", defaultValue = "false", example = "false")
         @Builder.Default
         private Boolean rebuildFromHeader = false;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ItemSiteTarget {
+        private Long itemId;
+        private Long siteId;
     }
 
 }
