@@ -164,10 +164,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
         IdCollector idCollector = collectAllIds(headers);
 
         // Thuc hien xu ly lay du lieu SiteCode tu WarehouseCode neu SiteCode rong
-        resolveSiteFromWarehouse(context, headers, idCollector);
+        Map<String, WarehouseDTO> resolvedWarehouses =
+                resolveSiteFromWarehouse(context, headers, idCollector);
 
         // 2. Query tuan tu de dam bao tenant context va du lieu tham chieu khong bi mat
-        RefTransactionResponse response = loadReferences(context, idCollector);
+        RefTransactionResponse response = loadReferences(context, idCollector, resolvedWarehouses);
 
         // 3. Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
         enrichReferences(context, headers, idCollector, response);
@@ -181,10 +182,16 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // Identifiers are already codes (String type) and are loaded in parallel in loadReferences().
     }
 
-    private void resolveSiteFromWarehouse(RequestContext context, List<InvHeaderDTO> headers, IdCollector idCollector) {
+    private Map<String, WarehouseDTO> resolveSiteFromWarehouse(
+            RequestContext context, List<InvHeaderDTO> headers, IdCollector idCollector
+    ) {
+        Map<String, WarehouseDTO> warehouseMap = new HashMap<>();
         if (ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())) {
             try {
-                Map<String, WarehouseDTO> warehouseMap = warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes());
+                warehouseMap.putAll(loadMapWithDbFallback(
+                        context, "warehouse", idCollector.getWarehouseCodes(),
+                        () -> warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes()),
+                        missingCodes -> warehouseService.findMapByCodes(context, missingCodes)));
                 if (ObjectUtils.isNotEmpty(warehouseMap)) {
                     for (InvHeaderDTO header : headers) {
                         if (ObjectUtils.isNotEmpty(getImportRecords(header))) {
@@ -205,6 +212,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 log.error("---> Error resolving site from warehouse codes: ", e);
             }
         }
+        return warehouseMap;
     }
 
     @Override
@@ -386,6 +394,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
             RequestContext context,
             IdCollector idCollector
     ) {
+        return loadReferences(context, idCollector, Map.of());
+    }
+
+    private RefTransactionResponse loadReferences(
+            RequestContext context,
+            IdCollector idCollector,
+            Map<String, WarehouseDTO> resolvedWarehouses
+    ) {
         RefTransactionResponse response = new RefTransactionResponse();
 
         try {
@@ -428,10 +444,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
             // Lay du lieu Item Warehouse
             Set<String> warehouseCodes = idCollector.getWarehouseCodes();
-            Map<String, WarehouseDTO> warehouses = loadMapWithDbFallback(
-                    context, "warehouse", warehouseCodes,
-                    () -> warehouseClient.getMapByCodes(context, warehouseCodes),
-                    missingCodes -> warehouseService.findMapByCodes(context, missingCodes));
+            Map<String, WarehouseDTO> warehouses = new HashMap<>(resolvedWarehouses);
+            Set<String> missingWarehouseCodes = new HashSet<>(warehouseCodes);
+            missingWarehouseCodes.removeAll(warehouses.keySet());
+            warehouses.putAll(loadMapWithDbFallback(
+                    context, "warehouse", missingWarehouseCodes,
+                    () -> warehouseClient.getMapByCodes(context, missingWarehouseCodes),
+                    missingCodes -> warehouseService.findMapByCodes(context, missingCodes)));
 
             // Result
             response.setUnitInfo(unitInfo);
@@ -545,47 +564,99 @@ public abstract class AbstractImportHandler implements ImportHandler {
     ) {
         Map<String, WarehouseLocationDTO> locations =
                 new HashMap<>(response.getWarehouseLocationDTOMap());
-        locations.putAll(warehouseLocationService.getByCodes(
-                context, collector.getLocationCodes()));
-        warehouseLocationService.getMapByIds(context, collector.getLocationIds())
-                .values().forEach(location -> locations.put(location.getCode(), location));
+        Set<String> missingLocationCodes = new HashSet<>(collector.getLocationCodes());
+        missingLocationCodes.removeAll(locations.keySet());
+        Map<String, WarehouseLocationDTO> locationsByCode =
+                warehouseLocationService.getByCodes(context, missingLocationCodes);
+        if (ObjectUtils.isNotEmpty(locationsByCode)) {
+            locations.putAll(locationsByCode);
+        }
+
+        Set<Long> missingLocationIds = new HashSet<>(collector.getLocationIds());
+        locations.values().stream()
+                .filter(Objects::nonNull)
+                .map(WarehouseLocationDTO::getId)
+                .filter(Objects::nonNull)
+                .forEach(missingLocationIds::remove);
+        Map<Long, WarehouseLocationDTO> locationsById =
+                warehouseLocationService.getMapByIds(context, missingLocationIds);
+        if (ObjectUtils.isNotEmpty(locationsById)) {
+            locationsById.values().stream()
+                    .filter(Objects::nonNull)
+                    .filter(location -> ObjectUtils.isNotEmpty(location.getCode()))
+                    .forEach(location -> locations.put(location.getCode(), location));
+        }
         response.setWarehouseLocationDTOMap(locations);
 
         Set<String> warehouseCodes = new HashSet<>(collector.getWarehouseCodes());
         Set<Long> warehouseIds = new HashSet<>(collector.getWarehouseIds());
-        warehouseCodes.addAll(collector.getLocationCodes());
-        warehouseIds.addAll(collector.getLocationIds());
         locations.values().stream()
+                .filter(Objects::nonNull)
                 .map(WarehouseLocationDTO::getWarehouseCode)
                 .filter(ObjectUtils::isNotEmpty)
                 .forEach(warehouseCodes::add);
         locations.values().stream()
+                .filter(Objects::nonNull)
                 .map(WarehouseLocationDTO::getWarehouseId)
                 .filter(Objects::nonNull)
                 .forEach(warehouseIds::add);
 
         Map<String, WarehouseDTO> warehouses =
                 new HashMap<>(response.getWarehouseDTOMap());
-        warehouses.putAll(warehouseService.getMapByCodes(context, warehouseCodes));
-        warehouseService.getMapByIds(context, warehouseIds)
-                .values().forEach(warehouse -> warehouses.put(warehouse.getCode(), warehouse));
+        warehouseCodes.removeAll(warehouses.keySet());
+        Map<String, WarehouseDTO> warehousesByCode =
+                warehouseService.getMapByCodes(context, warehouseCodes);
+        if (ObjectUtils.isNotEmpty(warehousesByCode)) {
+            warehouses.putAll(warehousesByCode);
+        }
+
+        warehouses.values().stream()
+                .filter(Objects::nonNull)
+                .map(WarehouseDTO::getId)
+                .filter(Objects::nonNull)
+                .forEach(warehouseIds::remove);
+        Map<Long, WarehouseDTO> warehousesById =
+                warehouseService.getMapByIds(context, warehouseIds);
+        if (ObjectUtils.isNotEmpty(warehousesById)) {
+            warehousesById.values().stream()
+                    .filter(Objects::nonNull)
+                    .filter(warehouse -> ObjectUtils.isNotEmpty(warehouse.getCode()))
+                    .forEach(warehouse -> warehouses.put(warehouse.getCode(), warehouse));
+        }
         response.setWarehouseDTOMap(warehouses);
 
         Set<String> siteCodes = new HashSet<>(collector.getSiteCodes());
         Set<Long> siteIds = new HashSet<>(collector.getSiteIds());
         warehouses.values().stream()
+                .filter(Objects::nonNull)
                 .map(WarehouseDTO::getSiteCode)
                 .filter(ObjectUtils::isNotEmpty)
                 .forEach(siteCodes::add);
         warehouses.values().stream()
+                .filter(Objects::nonNull)
                 .map(WarehouseDTO::getSiteId)
                 .filter(Objects::nonNull)
                 .forEach(siteIds::add);
 
         Map<String, SiteDTO> sites = new HashMap<>(response.getSiteDTOMap());
-        sites.putAll(siteClient.getMapByCodes(context, siteCodes));
-        siteClient.getMapByIds(context, siteIds)
-                .values().forEach(site -> sites.put(site.getCode(), site));
+        siteCodes.removeAll(sites.keySet());
+        sites.putAll(loadMapWithDbFallback(
+                context, "site", siteCodes,
+                () -> siteClient.getMapByCodes(context, siteCodes),
+                missingCodes -> siteService.findMapByCodes(context, missingCodes)));
+
+        sites.values().stream()
+                .filter(Objects::nonNull)
+                .map(SiteDTO::getId)
+                .filter(Objects::nonNull)
+                .forEach(siteIds::remove);
+        Map<Long, SiteDTO> sitesById = siteClient.getMapByIds(context, siteIds);
+        if (ObjectUtils.isNotEmpty(sitesById)) {
+            sitesById.values().stream()
+                    .filter(Objects::nonNull)
+                    .filter(site -> ObjectUtils.isNotEmpty(site.getCode()))
+                    .forEach(site -> sites.put(site.getCode(), site));
+        }
         response.setSiteDTOMap(sites);
     }
 
