@@ -165,7 +165,47 @@ Không sửa trực tiếp `+1` hoặc `-1` vào một dòng DB. Sai số này t
 `quantity * unit_cost` với `unit_cost` đã bị làm tròn. Cần replay lịch sử theo thời gian
 và đồng bộ lại toàn bộ chuỗi history → GI → accounting → header.
 
-### 10.1. Payload mẫu cho nhiều cặp item/site
+### 10.1. API quét chênh lệch trước khi sửa
+
+```http
+POST /migrate-data/wac/check-differences
+cid: 8399534749773824
+uid: system
+Content-Type: application/json
+```
+
+API luôn ép `check = true`, chỉ đọc và không cập nhật DB. Có thể bỏ trống `targets`,
+`itemIds` và `siteIds` để quét toàn company theo phạm vi cấu hình WAC.
+
+```json
+{
+  "key": "vip.hieuboy",
+  "targets": [
+    { "itemId": 1753518093597543, "siteId": 656148975712000 }
+  ],
+  "useProd": false,
+  "targetTable": "v2",
+  "differenceTolerance": 0.000001,
+  "maxDifferenceDetails": 100
+}
+```
+
+Kết quả chỉ chứa item/site có chênh lệch và cung cấp:
+
+- `averageCostBefore`, `averageCostAfter`, `difference` ở cấp item-site.
+- `historyDifferenceCount`, `firstDifference`, `historyDifferences`.
+- Mỗi history có giá đang lưu, giá replay, mức lệch, tồn trước/sau, số lượng,
+  `historyId`, `invHeaderId`, mã/loại/ngày phiếu và `transactionIds`.
+- Nếu một item bị âm tồn khi replay, API đưa lỗi vào `replayErrors` và tiếp tục quét
+  các item/site còn lại; `totalReplayErrors` là tổng lỗi của toàn bộ lần quét.
+- `maxDifferenceDetails = null` hoặc `<= 0`: trả toàn bộ history lệch; giá trị dương
+  dùng để giới hạn dung lượng phản hồi nhưng tổng số lệch vẫn nằm ở
+  `historyDifferenceCount` và `historyDifferencesTruncated`.
+
+Nếu chỉ muốn kiểm tra dữ liệu production mà tuyệt đối không ghi, dùng `useProd = true`
+với API check này. Không dùng `recalculate-history` với `check = false` cho mục đích quét.
+
+### 10.2. Payload mẫu cho nhiều cặp item/site
 
 Chạy dry-run trên V2 trước:
 
@@ -202,7 +242,7 @@ Thứ tự thực hiện:
 6. Gọi lại `/report/inventory-report-by-site` để kiểm tra số lượng và giá trị.
 7. Chỉ chuyển sang `useProd = true` sau khi V2 đã đúng.
 
-### 10.2. Checklist đối soát dữ liệu
+### 10.3. Checklist đối soát dữ liệu
 
 Với từng cặp `(itemId, siteId)`, cần kiểm tra:
 
@@ -215,7 +255,7 @@ Với từng cặp `(itemId, siteId)`, cần kiểm tra:
 - `inv_transaction.total_amount`, accounting và `inv_header.total_amount` khớp nhau.
 - Nếu tổng số lượng tồn cuối bằng `0`, tổng giá trị tồn cuối trên báo cáo phải bằng `0`.
 
-### 10.3. UTF-8
+### 10.4. UTF-8
 
 Các file tài liệu và mã nguồn phải lưu bằng UTF-8. Khi đọc bằng PowerShell, dùng:
 

@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.List;
+import java.math.BigDecimal;
 
 public class MigrateRequest {
 
@@ -258,6 +259,12 @@ public class MigrateRequest {
         @Schema(description = "Tái tạo sạch dữ liệu lịch sử từ chứng từ inv_header & inv_transaction (bỏ qua dữ liệu rác ở item_site_history)", defaultValue = "false", example = "false")
         @Builder.Default
         private Boolean rebuildFromHeader = false;
+
+        @Schema(description = "Ngưỡng chênh lệch giá WAC được xem là lỗi khi chạy API check", defaultValue = "0.000001", example = "0.000001")
+        private BigDecimal differenceTolerance;
+
+        @Schema(description = "Số history lệch tối đa trả về cho mỗi item/site; null hoặc <= 0 là không giới hạn", example = "100")
+        private Integer maxDifferenceDetails;
     }
 
     @Data
