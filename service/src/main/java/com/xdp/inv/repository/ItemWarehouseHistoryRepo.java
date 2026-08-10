@@ -10,9 +10,46 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.time.Instant;
 
 @Repository
 public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory, Long> {
+
+    @Query(value = """
+            WITH latest_location AS (
+                SELECT DISTINCT ON (
+                    iwh.item_id, iwh.site_id, iwh.warehouse_id, COALESCE(iwh.location_id, 0)
+                )
+                    iwh.item_id,
+                    iwh.site_id,
+                    iwh.warehouse_id,
+                    iwh.location_id,
+                    COALESCE(iwh.on_hand, 0) AS on_hand
+                FROM scm_inv_service.item_warehouse_history iwh
+                WHERE iwh.company_id = :companyId
+                  AND iwh.status = 1
+                  AND iwh.trans_date < :asOf
+                  AND (:itemIdsEmpty = true OR iwh.item_id IN (:itemIds))
+                  AND (:siteIdsEmpty = true OR iwh.site_id IN (:siteIds))
+                  AND (:warehouseIdsEmpty = true OR iwh.warehouse_id IN (:warehouseIds))
+                ORDER BY
+                    iwh.item_id, iwh.site_id, iwh.warehouse_id, COALESCE(iwh.location_id, 0),
+                    iwh.trans_date DESC, iwh.create_date DESC, iwh.id DESC
+            )
+            SELECT item_id, site_id, warehouse_id, SUM(on_hand)
+            FROM latest_location
+            GROUP BY item_id, site_id, warehouse_id
+            """, nativeQuery = true)
+    List<Object[]> findOnHandSnapshotBefore(
+            @Param("companyId") Long companyId,
+            @Param("asOf") Instant asOf,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
+    );
 
     Optional<ItemWarehouseHistory> findByCompanyIdAndId(Long companyId, Long id);
 
