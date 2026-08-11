@@ -126,6 +126,16 @@ Nhờ đó có thể xác định chính xác bản ghi vừa được cập nh�
 
 ## 8. Dry run và rebuild V2
 
+Hai chiến lược replay được tách biệt:
+
+- `rebuildFromHeader = true`: dựng lại movement từ các phiếu hợp lệ (`inv_header`,
+  `inv_transaction`, `lot_transaction`), dùng `inv_header.trans_date` làm trục thời gian.
+- `rebuildFromHeader = false`: giữ nguyên quantity, command và audit time của history;
+  replay theo `history.trans_date`, fallback `history.create_date`.
+- Cả hai chế độ đều tính lại từ đầu timeline liên quan, kiểm tra âm trước khi cập nhật
+  history và master. Khi truyền `months`, các tháng trước vẫn được đọc làm nền số dư,
+  nhưng chỉ history từ tháng nhỏ nhất được yêu cầu trở đi mới được cập nhật.
+
 - `check = true`: chỉ đọc và tính toán, không seed, delete, rebuild hoặc update dữ liệu.
 - `rebuildFromHeader = true`: xóa và dựng lại dữ liệu V2 của đúng `company_id` hiện tại.
 - Không tác động dữ liệu V2 của tenant khác.
