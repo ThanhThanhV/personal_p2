@@ -74,7 +74,7 @@ public class IntegrationService {
     @Value("${nspace.service.erp.gl.sync.event:CREATE_GL_SCM}")
     String event;
 
-    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void syncErpGL(RequestContext context, Long headerId) {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());

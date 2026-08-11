@@ -391,6 +391,7 @@ public class InvHeaderService {
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
+        lotTransactionRepo.flush();
         updateSerial(context, entity);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
