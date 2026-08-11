@@ -653,7 +653,6 @@ public class GrPoMigrationService {
 
         if (request != null) {
             if (request.getCodes() != null) {
-
                 codes.addAll(request.getCodes());
             }
             if (request.getCheck() != null) {
@@ -1245,7 +1244,7 @@ public class GrPoMigrationService {
 
             String txUnit = getString(tx, "unit");
             BigDecimal txQtyObj = getBigDecimal(tx, "quantity");
-            BigDecimal txCostObj = getBigDecimal(tx, "unit_cost");
+            BigDecimal txCostObj = resolveGrUnitCost(tx);
 
             BigDecimal txQty = nvl(txQtyObj);
             BigDecimal txCost = nvl(txCostObj);
@@ -1470,7 +1469,7 @@ public class GrPoMigrationService {
 
                 .addValue("coaId", coaId)
                 .addValue("sobId", sobId)
-                .addValue("description", appendMigrationSuffix(getString(tx, "description")))
+                .addValue("description", appendSyncDescription(getString(tx, "description")))
                 .addValue("lotId", lotId)
                 .addValue("locationId", locationId)
                 .addValue("locationType", locationType)
@@ -1762,7 +1761,7 @@ public class GrPoMigrationService {
                 .addValue("documentNo", documentNo)
                 .addValue("documentDate", headerRow.get("document_date"))
                 .addValue("totalAmount", totalAmountCalculated)
-                .addValue("description", appendMigrationSuffix(getString(headerRow, "description")))
+                .addValue("description", appendSyncDescription(getString(headerRow, "description")))
                 .addValue("coaId", coaId)
                 .addValue("sobId", sobId)
                 .addValue("version", 0L));
@@ -1813,6 +1812,23 @@ public class GrPoMigrationService {
                 errors.add("Transaction row [ID: " + txId + "] - Item " + item.code + " quantity is required");
             } else if (qtyObj.compareTo(BigDecimal.ZERO) <= 0) {
                 errors.add("Transaction row [ID: " + txId + "] - Item " + item.code + " quantity (" + qtyObj + ") must be greater than 0");
+            }
+            BigDecimal unitCostObj = resolveGrUnitCost(tx);
+            if (unitCostObj == null) {
+                String costColumn = getBigDecimal(tx, "final_unit_cost") != null ? "final unit cost" : "unit cost";
+                errors.add("Transaction row [ID: " + txId + "] - Item " + item.code + " " + costColumn + " is required");
+            } else if (qtyObj != null) {
+                BigDecimal storedTotalAmount = resolveGrTotalAmount(tx);
+                if (storedTotalAmount == null) {
+                    errors.add("Transaction row [ID: " + txId + "] - Item " + item.code + " total amount is required");
+                } else {
+                    BigDecimal calculatedTotalAmount = unitCostObj.multiply(qtyObj);
+                    if (calculatedTotalAmount.compareTo(storedTotalAmount) != 0) {
+                        errors.add("Transaction row [ID: " + txId + "] - Item " + item.code
+                                + " total amount mismatch: unit cost (" + unitCostObj + ") * quantity (" + qtyObj
+                                + ") = " + calculatedTotalAmount + ", but database amount is " + storedTotalAmount);
+                    }
+                }
             }
             String txUnit = getString(tx, "unit");
             if (txUnit == null || txUnit.trim().isEmpty()) {
@@ -2184,8 +2200,7 @@ public class GrPoMigrationService {
         if (grHeaderIds.isEmpty()) return Collections.emptyList();
         String sql = "SELECT id, header_id, item_id, item_code, site_id, warehouse_id, " +
                 "ref_id, ref_code, ref_header_code, quantity, unit, " +
-                "final_unit_cost AS unit_cost, " +
-                "COALESCE(final_unit_cost, 0.0) * COALESCE(quantity, 0.0) AS total_amount, " +
+                "unit_cost, final_unit_cost, total_amount, " +
                 "description " +
                 "FROM " + poSchema + ".gr_transaction " +
                 "WHERE company_id = :companyId AND header_id IN (:grHeaderIds)";
@@ -2471,6 +2486,19 @@ public class GrPoMigrationService {
         return null;
     }
 
+    /**
+     * GR khong thue dung unit_cost; GR co thue co final_unit_cost va dung gia sau thue nay.
+     */
+    private BigDecimal resolveGrUnitCost(Map<String, Object> transaction) {
+        BigDecimal finalUnitCost = getBigDecimal(transaction, "final_unit_cost");
+        return finalUnitCost != null ? finalUnitCost : getBigDecimal(transaction, "unit_cost");
+    }
+
+    /** Tong tien doi chieu luon lay tu gr_transaction.total_amount. */
+    private BigDecimal resolveGrTotalAmount(Map<String, Object> transaction) {
+        return getBigDecimal(transaction, "total_amount");
+    }
+
     private BigDecimal nvl(BigDecimal val) {
         return val == null ? BigDecimal.ZERO : val;
     }
@@ -2721,8 +2749,8 @@ public class GrPoMigrationService {
     }
 
 
-    private String appendMigrationSuffix(String desc) {
-        String suffix = "Dữ liệu chuyển đổi từ V1 sang V2";
+    private String appendSyncDescription(String desc) {
+        String suffix = "Sync từ Nhập hàng về kho bên Mua hàng";
         if (desc == null || desc.trim().isEmpty()) {
             return suffix;
         }

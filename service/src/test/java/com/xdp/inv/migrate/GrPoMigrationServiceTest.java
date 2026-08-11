@@ -1,0 +1,134 @@
+package com.xdp.inv.migrate;
+
+import com.xdp.inv.service.PoReceivingBalanceService;
+import com.xdp.inv.service.external.ExecuteErpMdService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+
+class GrPoMigrationServiceTest {
+
+    private GrPoMigrationService service;
+    private Method validateBusiness;
+    private Map<Long, Object> itemMap;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        service = new GrPoMigrationService(
+                mock(NamedParameterJdbcTemplate.class),
+                mock(ExecuteErpMdService.class),
+                mock(PoReceivingBalanceService.class));
+
+        validateBusiness = GrPoMigrationService.class.getDeclaredMethod(
+                "validateBusinessInMemory", Map.class, List.class, Map.class, Map.class, Map.class);
+        validateBusiness.setAccessible(true);
+
+        Class<?> itemMetaClass = Class.forName(GrPoMigrationService.class.getName() + "$ItemMeta");
+        var constructor = itemMetaClass.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Object itemMeta = constructor.newInstance();
+        setField(itemMeta, "id", 10L);
+        setField(itemMeta, "code", "ITEM-10");
+        setField(itemMeta, "unit", "EA");
+        itemMap = Map.of(10L, itemMeta);
+    }
+
+    @Test
+    void rejectsTransactionWhenUnitCostIsNull() throws Exception {
+        List<String> errors = validate(transaction(null));
+
+        assertTrue(errors.stream().anyMatch(error -> error.contains("unit cost is required")));
+    }
+
+    @Test
+    void acceptsTransactionWhenUnitCostIsPresent() throws Exception {
+        List<String> errors = validate(transaction(BigDecimal.ZERO));
+
+        assertFalse(errors.stream().anyMatch(error -> error.contains("unit cost")));
+    }
+
+    @Test
+    void validatesNonTaxAmountUsingUnitCost() throws Exception {
+        Map<String, Object> transaction = transaction(new BigDecimal("12.50"));
+        transaction.put("quantity", new BigDecimal("2"));
+        transaction.put("total_amount", new BigDecimal("24.99"));
+
+        List<String> errors = validate(transaction);
+
+        assertTrue(errors.stream().anyMatch(error -> error.contains("total amount mismatch")));
+    }
+
+    @Test
+    void validatesTaxAmountUsingFinalUnitCostAndTotalAmount() throws Exception {
+        Map<String, Object> transaction = transaction(new BigDecimal("10"));
+        transaction.put("final_unit_cost", new BigDecimal("11"));
+        transaction.put("quantity", new BigDecimal("2"));
+        transaction.put("total_amount", new BigDecimal("22"));
+
+        List<String> errors = validate(transaction);
+
+        assertFalse(errors.stream().anyMatch(error -> error.contains("total amount")));
+    }
+
+    @Test
+    void rejectsTaxAmountMismatch() throws Exception {
+        Map<String, Object> transaction = transaction(new BigDecimal("10"));
+        transaction.put("final_unit_cost", new BigDecimal("11"));
+        transaction.put("quantity", new BigDecimal("2"));
+        transaction.put("total_amount", new BigDecimal("21.99"));
+
+        List<String> errors = validate(transaction);
+
+        assertTrue(errors.stream().anyMatch(error -> error.contains("total amount mismatch")));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> validate(Map<String, Object> transaction) throws Exception {
+        Map<String, Object> header = new HashMap<>();
+        header.put("id", 1L);
+        header.put("site_id", 20L);
+        header.put("trans_code", "GR-PO");
+
+        return (List<String>) validateBusiness.invoke(
+                service,
+                header,
+                List.of(transaction),
+                itemMap,
+                Map.of("GR-PO", new Object()),
+                Map.of());
+    }
+
+    private Map<String, Object> transaction(BigDecimal unitCost) {
+        Map<String, Object> transaction = new HashMap<>();
+        transaction.put("id", 100L);
+        transaction.put("header_id", 1L);
+        transaction.put("item_id", 10L);
+        transaction.put("item_code", "ITEM-10");
+        transaction.put("site_id", 20L);
+        transaction.put("warehouse_id", 30L);
+        transaction.put("quantity", BigDecimal.ONE);
+        transaction.put("unit", "EA");
+        transaction.put("unit_cost", unitCost);
+        if (unitCost != null) {
+            transaction.put("total_amount", unitCost);
+        }
+        return transaction;
+    }
+
+    private void setField(Object target, String name, Object value) throws Exception {
+        Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
+    }
+}
