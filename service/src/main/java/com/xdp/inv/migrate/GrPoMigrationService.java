@@ -44,6 +44,7 @@ public class GrPoMigrationService {
     private static final String TYPE_AVAILABLE = "GR-PO";
     private static final String ACTION_GR = "GR";
     private static final String CMD_INCREASE = "INCREASE";
+    private static final String CMD_DECREASE = "DECREASE";
     private static final String METHOD_MIGRATION = "MIGRATION";
     private static final String METHOD_ROLLBACK = "ROLLBACK";
     private static final String STATE_SUCCESS = "SUCCESS";
@@ -886,6 +887,7 @@ public class GrPoMigrationService {
                     // Bước 7: Cập nhật lại số liệu tồn kho từ lịch sử còn lại cho các ID bị ảnh hưởng bằng cách dùng câu SQL gộp (Bulk Update) tránh gọi DB trong vòng lặp (N+1 query)
                     // 7.1 Cập nhật Item Warehouse
                     if (!affectedWhIds.isEmpty()) {
+                        replayItemWarehouseHistories(companyId, requester, affectedWhIds);
                         var bulkUpdateWhSql = """
                                 WITH history_totals AS (
                                     SELECT iw2.id AS item_warehouse_id,
@@ -1011,12 +1013,15 @@ public class GrPoMigrationService {
                                                 + headerId + ", item_site_id=" + siteIdKey);
                                     }
                                     BigDecimal oldAvailable = available;
-                                    available = available.add(q);
+                                    available = applyHistoryMovement(available, qty, cmd, "item_site_history", histId);
                                     averageCost = calculateIncomingAverageCost(oldAvailable, averageCost, q, itemCost);
                                     lastCost = itemCost;
                                     standardCost = itemCost;
+                                } else if (CMD_DECREASE.equalsIgnoreCase(cmd)) {
+                                    available = applyHistoryMovement(available, qty, cmd, "item_site_history", histId);
                                 } else {
-                                    available = available.subtract(q);
+                                    throw new IllegalStateException("Unsupported command '" + cmd
+                                            + "' in item_site_history id=" + histId);
                                 }
 
                                 if (histId != null) {
@@ -1043,6 +1048,7 @@ public class GrPoMigrationService {
                             String updateSiteSql = """
                                     UPDATE scm_inv_service.item_site
                                     SET available = :available,
+                                        unit_cost = :averageCost,
                                         average_cost = :averageCost,
                                         last_cost = :lastCost,
                                         standard_cost = :standardCost,
@@ -1070,6 +1076,7 @@ public class GrPoMigrationService {
 
                     // 7.3 Cập nhật Lot Master
                     if (!affectedLotIds.isEmpty()) {
+                        replayLotHistories(companyId, requester, affectedLotIds);
                         // Xóa các Lot Master không còn lịch sử giao dịch nào
                         var bulkDeleteLotSql = """
                                 DELETE FROM scm_inv_service.lot_master lm
@@ -1200,6 +1207,152 @@ public class GrPoMigrationService {
             }
         }
         return result;
+    }
+
+    private void replayItemWarehouseHistories(Long companyId, String requester, List<Long> itemWarehouseIds) {
+        String sql = """
+                SELECT iwh.id, iwh.item_warehouse_id, iwh.quantity, iwh.command,
+                       iwh.allocated, iwh.allocated_so, iwh.allocated_gi
+                FROM scm_inv_service.item_warehouse_history iwh
+                LEFT JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id = iwh.company_id AND ih.id = iwh.inv_header_id
+                WHERE iwh.company_id = :companyId
+                  AND iwh.item_warehouse_id IN (:itemWarehouseIds)
+                  AND iwh.status = 1
+                ORDER BY iwh.item_warehouse_id,
+                         COALESCE(iwh.trans_date, ih.trans_date, iwh.create_date),
+                         iwh.inv_header_id,
+                         iwh.id
+                """;
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, Map.of(
+                "companyId", companyId, "itemWarehouseIds", itemWarehouseIds));
+
+        Map<Long, BigDecimal> onHandByWarehouse = new HashMap<>();
+        Map<Long, BigDecimal> allocatedByWarehouse = new HashMap<>();
+        Map<Long, BigDecimal> allocatedSoByWarehouse = new HashMap<>();
+        Map<Long, BigDecimal> allocatedGiByWarehouse = new HashMap<>();
+        List<MapSqlParameterSource> updates = new ArrayList<>();
+
+        for (Map<String, Object> row : rows) {
+            Long historyId = getLong(row, "id");
+            Long warehouseId = getLong(row, "item_warehouse_id");
+            BigDecimal oldOnHand = onHandByWarehouse.getOrDefault(warehouseId, BigDecimal.ZERO);
+            BigDecimal oldAllocated = allocatedByWarehouse.getOrDefault(warehouseId, BigDecimal.ZERO);
+            BigDecimal oldAllocatedSo = allocatedSoByWarehouse.getOrDefault(warehouseId, BigDecimal.ZERO);
+            BigDecimal oldAllocatedGi = allocatedGiByWarehouse.getOrDefault(warehouseId, BigDecimal.ZERO);
+
+            Map<String, Object> oldData = new LinkedHashMap<>();
+            oldData.put("id", warehouseId);
+            oldData.put("onHand", oldOnHand);
+            oldData.put("available", oldOnHand.subtract(oldAllocated));
+            oldData.put("allocated", oldAllocated);
+            oldData.put("allocatedSo", oldAllocatedSo);
+            oldData.put("allocatedGi", oldAllocatedGi);
+
+            BigDecimal newOnHand = applyHistoryMovement(oldOnHand, getBigDecimal(row, "quantity"),
+                    getString(row, "command"), "item_warehouse_history", historyId);
+            BigDecimal rowAllocated = getBigDecimal(row, "allocated");
+            BigDecimal rowAllocatedSo = getBigDecimal(row, "allocated_so");
+            BigDecimal rowAllocatedGi = getBigDecimal(row, "allocated_gi");
+            BigDecimal newAllocated = rowAllocated != null ? rowAllocated : oldAllocated;
+            BigDecimal newAllocatedSo = rowAllocatedSo != null ? rowAllocatedSo : oldAllocatedSo;
+            BigDecimal newAllocatedGi = rowAllocatedGi != null ? rowAllocatedGi : oldAllocatedGi;
+
+            onHandByWarehouse.put(warehouseId, newOnHand);
+            allocatedByWarehouse.put(warehouseId, newAllocated);
+            allocatedSoByWarehouse.put(warehouseId, newAllocatedSo);
+            allocatedGiByWarehouse.put(warehouseId, newAllocatedGi);
+
+            updates.add(new MapSqlParameterSource()
+                    .addValue("id", historyId)
+                    .addValue("onHand", newOnHand)
+                    .addValue("available", newOnHand.subtract(newAllocated))
+                    .addValue("oldData", toJson(oldData))
+                    .addValue("requester", requester));
+        }
+
+        if (!updates.isEmpty()) {
+            safeBatchUpdate("""
+                    UPDATE scm_inv_service.item_warehouse_history
+                    SET on_hand = :onHand, available = :available, old_data = :oldData,
+                        update_by = :requester, modified_date = NOW()
+                    WHERE id = :id
+                    """, updates);
+        }
+    }
+
+    private void replayLotHistories(Long companyId, String requester, List<Long> lotIds) {
+        String sql = """
+                SELECT lh.id, lh.lot_id, lh.inv_header_id, lh.inv_transaction_id,
+                       lh.quantity, lh.command, lh.unit_cost
+                FROM scm_inv_service.lot_history lh
+                LEFT JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id = lh.company_id AND ih.id = lh.inv_header_id
+                WHERE lh.company_id = :companyId AND lh.lot_id IN (:lotIds) AND lh.status = 1
+                ORDER BY lh.lot_id,
+                         COALESCE(lh.trans_date, ih.trans_date, lh.create_date),
+                         lh.inv_header_id,
+                         lh.id
+                """;
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, Map.of(
+                "companyId", companyId, "lotIds", lotIds));
+
+        Map<Long, BigDecimal> availableByLot = new HashMap<>();
+        Map<Long, BigDecimal> unitCostByLot = new HashMap<>();
+        Map<Long, Long> headerByLot = new HashMap<>();
+        Map<Long, Long> transactionByLot = new HashMap<>();
+        List<MapSqlParameterSource> updates = new ArrayList<>();
+
+        for (Map<String, Object> row : rows) {
+            Long historyId = getLong(row, "id");
+            Long lotId = getLong(row, "lot_id");
+            BigDecimal oldAvailable = availableByLot.getOrDefault(lotId, BigDecimal.ZERO);
+            BigDecimal oldUnitCost = unitCostByLot.getOrDefault(lotId, BigDecimal.ZERO);
+
+            Map<String, Object> oldData = new LinkedHashMap<>();
+            oldData.put("id", lotId);
+            oldData.put("available", oldAvailable);
+            oldData.put("unitCost", oldUnitCost);
+            oldData.put("totalAmount", oldAvailable.multiply(oldUnitCost));
+            oldData.put("invHeaderId", headerByLot.get(lotId));
+            oldData.put("invTransactionId", transactionByLot.get(lotId));
+
+            BigDecimal newAvailable = applyHistoryMovement(oldAvailable, getBigDecimal(row, "quantity"),
+                    getString(row, "command"), "lot_history", historyId);
+            BigDecimal rowUnitCost = getBigDecimal(row, "unit_cost");
+            availableByLot.put(lotId, newAvailable);
+            unitCostByLot.put(lotId, rowUnitCost != null ? rowUnitCost : oldUnitCost);
+            headerByLot.put(lotId, getLong(row, "inv_header_id"));
+            transactionByLot.put(lotId, getLong(row, "inv_transaction_id"));
+
+            updates.add(new MapSqlParameterSource()
+                    .addValue("id", historyId)
+                    .addValue("available", newAvailable)
+                    .addValue("oldData", toJson(oldData))
+                    .addValue("requester", requester));
+        }
+
+        if (!updates.isEmpty()) {
+            safeBatchUpdate("""
+                    UPDATE scm_inv_service.lot_history
+                    SET available = :available, old_data = :oldData,
+                        update_by = :requester, modified_date = NOW()
+                    WHERE id = :id
+                    """, updates);
+        }
+    }
+
+    BigDecimal applyHistoryMovement(BigDecimal current, BigDecimal movement, String command, String table, Long historyId) {
+        if (current == null || movement == null || movement.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalStateException("Invalid quantity in " + table + " id=" + historyId);
+        }
+        if (CMD_INCREASE.equalsIgnoreCase(command)) {
+            return current.add(movement);
+        }
+        if (CMD_DECREASE.equalsIgnoreCase(command)) {
+            return current.subtract(movement);
+        }
+        throw new IllegalStateException("Unsupported command '" + command + "' in " + table + " id=" + historyId);
     }
 
     private String syncSingleBusiness(
