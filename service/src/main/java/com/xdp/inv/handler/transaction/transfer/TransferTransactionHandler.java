@@ -13,6 +13,8 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -31,6 +33,9 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
 
     private final TransferTransactionBusiness business;
     private final RedisLockService redisLockService;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public TransferTransactionHandler(
             TransferTransactionBusiness business,
@@ -224,6 +229,8 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
             }
 
             lotTransactionCustomRepo.processSaveAll(connection, context, transactions);
+
+            entityManager.clear();
 
             if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
                 invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
