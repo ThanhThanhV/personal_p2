@@ -160,6 +160,10 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Builder.Default
     Boolean serialRequired = false;
 
+    @Schema(description = "Serial system auto")
+    @Builder.Default
+    Boolean systemSerial = true;
+
     @Schema(description = "Converted quantities")
     Map<String, Double> convertedQuantities;
 

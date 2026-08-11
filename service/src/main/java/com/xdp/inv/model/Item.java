@@ -158,6 +158,12 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Builder.Default
     Boolean serialRequired = false;
 
+    @Column(
+            name = "system_serial"
+    )
+    @Builder.Default
+    Boolean systemSerial = true;
+
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
@@ -219,6 +225,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .tagType(dto.getTagType())
                 .tags(dto.getTags())
                 .serialRequired(dto.getSerialRequired())
+                .systemSerial(dto.getSystemSerial())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -335,6 +342,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setTagType(request.getTagType());
         this.setTags(request.getTags());
         this.setSerialRequired(request.getSerialRequired());
+        this.setSystemSerial(request.getSystemSerial());
         // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -387,6 +395,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .tagType(getTagType())
                 .tags(getTags())
                 .serialRequired(getSerialRequired())
+                .systemSerial(getSystemSerial())
                 // Info Audit
                 .companyId(getCompanyId())
                 .version(getVersion())
