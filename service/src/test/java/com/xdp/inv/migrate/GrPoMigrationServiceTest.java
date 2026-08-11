@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
@@ -91,6 +93,25 @@ class GrPoMigrationServiceTest {
         List<String> errors = validate(transaction);
 
         assertTrue(errors.stream().anyMatch(error -> error.contains("total amount mismatch")));
+    }
+
+    @Test
+    void calculatesWeightedAverageCostForIncomingStock() {
+        BigDecimal averageCost = service.calculateIncomingAverageCost(
+                new BigDecimal("10"),
+                new BigDecimal("100"),
+                new BigDecimal("5"),
+                new BigDecimal("130"));
+
+        assertEquals(0, new BigDecimal("110").compareTo(averageCost));
+    }
+
+    @Test
+    void rejectsInvalidAverageCostInputs() {
+        assertThrows(IllegalArgumentException.class, () -> service.calculateIncomingAverageCost(
+                BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE));
+        assertThrows(IllegalArgumentException.class, () -> service.calculateIncomingAverageCost(
+                BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ONE, null));
     }
 
     @SuppressWarnings("unchecked")
