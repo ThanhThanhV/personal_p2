@@ -107,6 +107,17 @@ class GrPoMigrationServiceTest {
     }
 
     @Test
+    void acceptsZeroUnitCostInAverageCostCalculation() {
+        BigDecimal averageCost = service.calculateIncomingAverageCost(
+                new BigDecimal("10"),
+                new BigDecimal("100"),
+                new BigDecimal("5"),
+                BigDecimal.ZERO);
+
+        assertEquals(0, new BigDecimal("66.66666666666666666666666666666667").compareTo(averageCost));
+    }
+
+    @Test
     void rejectsInvalidAverageCostInputs() {
         assertThrows(IllegalArgumentException.class, () -> service.calculateIncomingAverageCost(
                 BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE));
