@@ -149,6 +149,10 @@ public class MigrateRequest {
 
         @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
         private String key;
+
+        @Schema(description = "Chỉ kiểm tra và trả dữ liệu sẽ bị tác động, không rollback", defaultValue = "false")
+        @Builder.Default
+        private Boolean check = false;
     }
 
     @Data
@@ -261,6 +265,14 @@ public class MigrateRequest {
 
         @Schema(description = "Exact item/site pairs to recalculate. When supplied, itemIds/siteIds are ignored.")
         private List<ItemSiteTarget> targets;
+
+        @Schema(description = "Các cặp dữ liệu cần dựng và replay sang V2. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE, LOT; để trống là chạy cả ba.",
+                example = "[\"ITEM_SITE\", \"ITEM_WAREHOUSE\", \"LOT\"]")
+        private List<String> rebuildPairs;
+
+        @Schema(description = "Danh sách tháng chứng từ cần đồng bộ, định dạng yyyy-MM. Để trống là toàn bộ lịch sử.",
+                example = "[\"2026-07\", \"2026-08\"]")
+        private List<String> months;
 
         @Schema(description = "Chỉ kiểm tra mà không cập nhật DB (Dry Run)", defaultValue = "false", example = "false")
         @Builder.Default

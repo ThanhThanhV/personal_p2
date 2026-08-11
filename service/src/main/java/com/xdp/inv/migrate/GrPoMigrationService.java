@@ -1652,9 +1652,13 @@ public class GrPoMigrationService {
                 """, params);
         jdbcTemplate.update("""
                 UPDATE scm_inv_service.item_warehouse_history iwh
-                SET quantity = it.quantity, update_by = :requester, modified_date = NOW()
+                SET quantity = it.quantity, trans_date = ih.trans_date,
+                    update_by = :requester, modified_date = NOW()
                 FROM scm_inv_service.inv_transaction it
-                WHERE iwh.company_id = :companyId AND iwh.inv_transaction_id = it.id AND it.id IN (:txIds)
+                JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id = it.company_id AND ih.id = it.inv_header_id
+                WHERE iwh.company_id = :companyId
+                  AND iwh.inv_transaction_id = it.id AND it.id IN (:txIds)
                 """, params);
         jdbcTemplate.update("""
                 UPDATE %s.ref_usage ru
