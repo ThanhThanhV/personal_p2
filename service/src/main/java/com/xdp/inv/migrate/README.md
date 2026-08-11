@@ -269,6 +269,9 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
 > Luồng WAC, quy đổi đơn vị, audit, xử lý phiếu hủy và checklist chạy production
 > được mô tả riêng tại [`WAC_MIGRATION.md`](./WAC_MIGRATION.md).
 
+> Danh sách toàn bộ API migration, payload mẫu và quy trình chạy được tổng hợp tại
+> [`MIGRATION_API.md`](./MIGRATION_API.md).
+
 ### 7.1. Danh Sách Lớp Trong Gói `com.xdp.inv.migrate`
 
 1. `MigrateDataController.java`:
