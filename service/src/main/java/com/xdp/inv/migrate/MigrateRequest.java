@@ -51,6 +51,23 @@ public class MigrateRequest {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    @Schema(description = "Request DTO for detecting and resyncing previously migrated GR-PO vouchers")
+    public static class ResyncRequest {
+        @Schema(description = "Voucher codes to scan. Empty means all synced GR-PO vouchers.", example = "[\"GR_20260714_00002\"]")
+        private List<String> codes;
+
+        @Schema(description = "Security key", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
+        private String key;
+
+        @Schema(description = "Only report differences without updating inventory data", defaultValue = "true", example = "true")
+        @Builder.Default
+        private Boolean check = true;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     @Schema(description = "Request DTO cho nghiệp vụ thu hồi phiếu GR")
     public static class RollbackRequest {
         @Schema(description = "Danh sách mã phiếu cần thu hồi", requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"GR-2026-0001\"]")

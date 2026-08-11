@@ -285,6 +285,7 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
    - Chứa thuật toán quét tính lại lịch sử tuần tự lũy kế và ghi JDBC batch `safeBatchUpdate`.
 4. `GrPoMigrationService.java`:
    - Đồng bộ chứng từ GR-PO từ phân hệ PO sang Kho.
+   - Hỗ trợ quét/resync phiếu đã đồng bộ bằng `POST /gr-po/resync`; hướng dẫn chi tiết tại [`GR_PO_RESYNC.md`](./GR_PO_RESYNC.md).
 5. `GiMigrationService.java`:
    - Xử lý các tác vụ cho phiếu xuất kho GI: `rollbackGi`, `regenerateGiData`, `deleteGi`, `adjustGiData`.
 6. `MigrateRequest.java`:
