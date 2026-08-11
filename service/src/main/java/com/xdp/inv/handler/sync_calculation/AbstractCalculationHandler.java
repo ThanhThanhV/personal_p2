@@ -270,10 +270,11 @@ public abstract class AbstractCalculationHandler {
             // Luu tuy chinh (Neu can)
             saveBatchOptionAll(connection, context, invHeaderDTO, rs, isSync);
 
-            // Gui sang ERP GL truoc khi commit (Neu loi GL se throw exception va rollback toan bo batch)
-            if (syncGL && !SKIP_GL_SYNC.get() && invHeaderDTO != null && invHeaderDTO.getId() != null) {
-                integrationService.syncErpGL(context, invHeaderDTO.getId());
-            }
+            // GL sync đã được chuyển sang afterCommit trong processSync/processSyncForPos
+            // để tránh lỗi REQUIRES_NEW đọc uncommitted status. Không gọi trực tiếp ở đây nữa.
+//            if (syncGL && !SKIP_GL_SYNC.get() && invHeaderDTO != null && invHeaderDTO.getId() != null) {
+//                integrationService.syncErpGL(context, invHeaderDTO.getId());
+//            }
 
             if (localTransaction) {
                 connection.commit();
