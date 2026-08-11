@@ -51,6 +51,23 @@ public class MigrateRequest {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    @Schema(description = "Request DTO for detecting and resyncing previously migrated GR-PO vouchers")
+    public static class ResyncRequest {
+        @Schema(description = "Voucher codes to scan. Empty means all synced GR-PO vouchers.", example = "[\"GR_20260714_00002\"]")
+        private List<String> codes;
+
+        @Schema(description = "Security key", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
+        private String key;
+
+        @Schema(description = "Only report differences without updating inventory data", defaultValue = "true", example = "true")
+        @Builder.Default
+        private Boolean check = true;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     @Schema(description = "Request DTO cho nghiệp vụ thu hồi phiếu GR")
     public static class RollbackRequest {
         @Schema(description = "Danh sách mã phiếu cần thu hồi", requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"GR-2026-0001\"]")
@@ -132,6 +149,10 @@ public class MigrateRequest {
 
         @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
         private String key;
+
+        @Schema(description = "Chỉ kiểm tra và trả dữ liệu sẽ bị tác động, không rollback", defaultValue = "false")
+        @Builder.Default
+        private Boolean check = false;
     }
 
     @Data
@@ -244,6 +265,14 @@ public class MigrateRequest {
 
         @Schema(description = "Exact item/site pairs to recalculate. When supplied, itemIds/siteIds are ignored.")
         private List<ItemSiteTarget> targets;
+
+        @Schema(description = "Các cặp dữ liệu cần dựng và replay sang V2. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE, LOT; để trống là chạy cả ba.",
+                example = "[\"ITEM_SITE\", \"ITEM_WAREHOUSE\", \"LOT\"]")
+        private List<String> rebuildPairs;
+
+        @Schema(description = "Danh sách tháng chứng từ cần đồng bộ, định dạng yyyy-MM. Để trống là toàn bộ lịch sử.",
+                example = "[\"2026-07\", \"2026-08\"]")
+        private List<String> months;
 
         @Schema(description = "Chỉ kiểm tra mà không cập nhật DB (Dry Run)", defaultValue = "false", example = "false")
         @Builder.Default
