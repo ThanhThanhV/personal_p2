@@ -1011,4 +1011,6 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Stream<Item> streamAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
     List<Item> findByCompanyId(Long companyId);
+
+    List<Item> findByCompanyIdAndStockTrue(Long companyId);
 }
