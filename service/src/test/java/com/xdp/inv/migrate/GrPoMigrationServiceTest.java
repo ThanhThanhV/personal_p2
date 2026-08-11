@@ -114,6 +114,19 @@ class GrPoMigrationServiceTest {
                 BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ONE, null));
     }
 
+    @Test
+    void replaysHistoryMovementsInOrder() {
+        BigDecimal balance = BigDecimal.ZERO;
+        balance = service.applyHistoryMovement(balance, new BigDecimal("10"), "INCREASE", "history", 1L);
+        balance = service.applyHistoryMovement(balance, new BigDecimal("3"), "DECREASE", "history", 2L);
+        balance = service.applyHistoryMovement(balance, new BigDecimal("5"), "INCREASE", "history", 3L);
+
+        assertEquals(0, new BigDecimal("12").compareTo(balance));
+        BigDecimal currentBalance = balance;
+        assertThrows(IllegalStateException.class,
+                () -> service.applyHistoryMovement(currentBalance, BigDecimal.ONE, "UNKNOWN", "history", 4L));
+    }
+
     @SuppressWarnings("unchecked")
     private List<String> validate(Map<String, Object> transaction) throws Exception {
         Map<String, Object> header = new HashMap<>();
