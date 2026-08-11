@@ -110,6 +110,30 @@ public class MigrateDataController {
         }
     }
 
+    @PostMapping("/gr-po/resync")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Quét và đồng bộ lại các phiếu GR-PO đã chuyển sang Kho",
+            description = "Đối chiếu gr_transaction với inv_transaction theo ref_id/ref_header_code; "
+                    + "cập nhật lại số lượng, đơn giá, tổng tiền và replay toàn bộ lịch sử tồn/WAC phía sau. "
+                    + "Hỗ trợ check=true để chỉ xem chênh lệch.")
+    public ResponseEntity<?> resync(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody(required = false) MigrateRequest.ResyncRequest request
+    ) {
+        try {
+            String key = queryKey != null ? queryKey : request != null ? request.getKey() : null;
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing resync key");
+            }
+            return ResponseUtils.handlerSuccess(
+                    grPoMigrationService.resyncData(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/gr-po/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Rollback (thu hồi) dữ liệu chứng từ đã đồng bộ",
