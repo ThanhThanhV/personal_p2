@@ -905,18 +905,18 @@ public class PeriodicPricingService {
         List<Object> parts = new ArrayList<>();
 
         parts.add(tx.getUnit());
-        parts.add(tx.getItemCode());
+        parts.add(tx.getItemId());
 
         if (isInclude(level, "SITE")) {
-            parts.add(tx.getSiteCode());
+            parts.add(tx.getSiteId());
         }
 
         if (isInclude(level, "WAREHOUSE")) {
-            parts.add(tx.getWarehouseCode());
+            parts.add(tx.getWarehouseId());
         }
 
         if (isInclude(level, "LOT")) {
-            parts.add(tx.getLotCode());
+            parts.add(tx.getLotId());
         }
 
         return StringUtils.buildMultiKey(parts.toArray());
