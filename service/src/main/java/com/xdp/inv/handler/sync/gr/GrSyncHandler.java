@@ -19,6 +19,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 
 @Slf4j
@@ -37,6 +38,13 @@ public class GrSyncHandler extends BaseSyncHandler {
     public Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         Boolean syncAuto = headerDTO.getSyncAuto();
         String refHeaderCode = headerDTO.getCode();
+
+        if (syncAuto == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_sync_auto);
+        }
+        if (jsonArray == null || jsonArray.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction);
+        }
 
         // ══════════════════════════════════════════════════
         // [B3-GR] GrSyncHandler: NHẬP KHO từ PO
@@ -64,6 +72,7 @@ public class GrSyncHandler extends BaseSyncHandler {
         for (Object object : jsonArray) {
             JsonObject data = JsonObject.mapFrom(object);
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
+            validateAndNormalizeGrTransaction(data, transaction);
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
             log.debug("---> [B3-GR] [B3b] line: invTxId={} refId={} itemId={} qty={} unitCost={} warehouseId={}",
@@ -143,6 +152,91 @@ public class GrSyncHandler extends BaseSyncHandler {
         log.info("---> [B3-GR] GrSyncHandler.processSync() | DONE | invCode={}", headerDTO.getCode());
         log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
         return result;
+    }
+
+    /**
+     * Validate du lieu tien tu GR truoc khi copyTransaction tinh lai totalAmount.
+     * Neu co finalUnitCost thi uu tien gia nay; neu khong co thi dung unitCost.
+     */
+    void validateAndNormalizeGrTransaction(JsonObject source, InvTransactionDTO transaction) {
+        String rowReference = resolveRowReference(source, transaction);
+        BigDecimal quantity = firstDecimal(source, "quantity", null);
+        if (quantity == null) {
+            quantity = transaction.getQuantity();
+        }
+        if (quantity == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity);
+        }
+        if (quantity.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.transaction_validate_quantity_not_positive,
+                    rowReference);
+        }
+
+        BigDecimal finalUnitCost = firstDecimal(source, "finalUnitCost", "final_unit_cost");
+        BigDecimal unitCost = finalUnitCost != null
+                ? finalUnitCost
+                : firstDecimal(source, "unitCost", "unit_cost");
+        if (unitCost == null) {
+            unitCost = transaction.getUnitCost();
+        }
+        if (unitCost == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_unit_cost);
+        }
+
+        BigDecimal sourceTotalAmount = firstDecimal(source, "totalAmount", "total_amount");
+        if (sourceTotalAmount == null) {
+            sourceTotalAmount = transaction.getTotalAmount();
+        }
+        if (sourceTotalAmount == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_total_amount);
+        }
+
+        BigDecimal calculatedTotalAmount = unitCost.multiply(quantity);
+        if (calculatedTotalAmount.compareTo(sourceTotalAmount) != 0) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.transaction_validate_total_amount_mismatch,
+                    rowReference, unitCost, quantity, calculatedTotalAmount, sourceTotalAmount);
+        }
+
+        transaction.setQuantity(quantity);
+        transaction.setUnitCost(unitCost);
+        transaction.setTotalAmount(sourceTotalAmount);
+    }
+
+    private BigDecimal firstDecimal(JsonObject source, String camelCaseKey, String snakeCaseKey) {
+        Object value = source.getValue(camelCaseKey);
+        if (value == null && snakeCaseKey != null) {
+            value = source.getValue(snakeCaseKey);
+        }
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        if (value instanceof Number number) {
+            return new BigDecimal(number.toString());
+        }
+        try {
+            return new BigDecimal(value.toString());
+        } catch (NumberFormatException e) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.transaction_validate_invalid_decimal,
+                    camelCaseKey, value);
+        }
+    }
+
+    private String resolveRowReference(JsonObject source, InvTransactionDTO transaction) {
+        Object id = source.getValue("id");
+        if (id == null) {
+            id = transaction.getId();
+        }
+        Object itemCode = source.getValue("itemCode");
+        if (itemCode == null) {
+            itemCode = source.getValue("item_code");
+        }
+        return "id=" + id + ", item=" + itemCode;
     }
 
 }

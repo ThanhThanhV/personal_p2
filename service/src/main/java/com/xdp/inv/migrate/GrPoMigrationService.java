@@ -17,6 +17,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
@@ -305,7 +307,6 @@ public class GrPoMigrationService {
     }
 
     public List<Map<String, Object>> checkData(RequestContext context, List<String> codes, boolean showUsed, List<String> simulatedTables, Integer month, Integer year, List<String> ignoreCodes) {
-        ensureIsSyncedColumnExists();
         Long companyId = context.getCompanyId();
 
         List<Map<String, Object>> grHeaders;
@@ -343,6 +344,7 @@ public class GrPoMigrationService {
         }
 
         List<Map<String, Object>> grTransactions = queryGrTransactions(companyId, headerIds);
+        Map<Long, List<Map<String, Object>>> transactionsByHeaderId = indexTransactionsByHeaderId(grTransactions);
         String siteConfigType = getSiteConfigType(companyId);
         SyncMetadata meta = loadSyncMetadata(context, grHeaders, grTransactions, siteConfigType);
 
@@ -368,7 +370,8 @@ public class GrPoMigrationService {
                 continue;
             }
 
-            List<String> errors = validateBusinessInMemory(headerRow, grTransactions, meta.itemMap, meta.coaMap, meta.exchangeMap);
+            List<Map<String, Object>> headerTransactions = transactionsByHeaderId.getOrDefault(grId, Collections.emptyList());
+            List<String> errors = validateBusinessInMemory(headerRow, headerTransactions, meta.itemMap, meta.coaMap, meta.exchangeMap);
 
             if (!errors.isEmpty()) {
                 checkResult.put("status", "error");
@@ -379,7 +382,7 @@ public class GrPoMigrationService {
                 if (simulatedTables != null && !simulatedTables.isEmpty()) {
                     // Giả lập đồng bộ để sinh tham số SQL
                     BatchParameterSources singleParams = new BatchParameterSources();
-                    syncSingleBusiness(context, companyId, headerRow, grTransactions, meta, siteConfigType, now, singleParams, new ArrayList<>());
+                    syncSingleBusiness(context, companyId, headerRow, headerTransactions, meta, siteConfigType, now, singleParams, new ArrayList<>());
 
                     // Gói dữ liệu giả lập trả về
                     Map<String, Object> simulatedData = new HashMap<>();
@@ -526,7 +529,6 @@ public class GrPoMigrationService {
         long startTime = System.currentTimeMillis();
         syncLock.lock();
         try {
-            ensureIsSyncedColumnExists();
             Long companyId = context.getCompanyId();
 
             // Lấy danh sách phiếu PO chưa sync
@@ -576,6 +578,7 @@ public class GrPoMigrationService {
                 headerIds.add(getLong(h, "id"));
             }
             List<Map<String, Object>> grTransactions = queryGrTransactions(companyId, headerIds);
+            Map<Long, List<Map<String, Object>>> transactionsByHeaderId = indexTransactionsByHeaderId(grTransactions);
 
             // 1. Tải siêu dữ liệu bulk từ DB lên RAM
             String siteConfigType = getSiteConfigType(companyId);
@@ -591,7 +594,9 @@ public class GrPoMigrationService {
 
             // 3. Tiến hành xử lý in-memory trên từng phiếu GR
             for (Map<String, Object> headerRow : grHeaders) {
-                String status = syncSingleBusiness(context, companyId, headerRow, grTransactions, meta, siteConfigType, now, batchParams, details);
+                Long headerId = getLong(headerRow, "id");
+                List<Map<String, Object>> headerTransactions = transactionsByHeaderId.getOrDefault(headerId, Collections.emptyList());
+                String status = syncSingleBusiness(context, companyId, headerRow, headerTransactions, meta, siteConfigType, now, batchParams, details);
                 switch (status) {
                     case "success" -> successCount++;
                     case "error" -> failedCount++;
@@ -624,7 +629,7 @@ public class GrPoMigrationService {
                 }
             }
             if (!syncedGrCodes.isEmpty()) {
-                poReceivingBalanceService.syncFromGrHeaderCodes(context, syncedGrCodes);
+                syncPoReceivingBalanceAfterCommit(context, syncedGrCodes);
             }
 
             long duration = System.currentTimeMillis() - startTime;
@@ -653,7 +658,6 @@ public class GrPoMigrationService {
 
         if (request != null) {
             if (request.getCodes() != null) {
-
                 codes.addAll(request.getCodes());
             }
             if (request.getCheck() != null) {
@@ -883,23 +887,33 @@ public class GrPoMigrationService {
                     // 7.1 Cập nhật Item Warehouse
                     if (!affectedWhIds.isEmpty()) {
                         var bulkUpdateWhSql = """
+                                WITH history_totals AS (
+                                    SELECT iw2.id AS item_warehouse_id,
+                                           COALESCE(SUM(CASE
+                                               WHEN iwh.command = 'INCREASE' THEN iwh.quantity
+                                               WHEN iwh.id IS NOT NULL THEN -iwh.quantity
+                                               ELSE 0
+                                           END), 0.0) AS quantity
+                                    FROM scm_inv_service.item_warehouse iw2
+                                    LEFT JOIN scm_inv_service.item_warehouse_history iwh
+                                      ON iwh.company_id = iw2.company_id
+                                     AND iwh.item_warehouse_id = iw2.id
+                                     AND iwh.status = 1
+                                    WHERE iw2.company_id = :companyId
+                                      AND iw2.id IN (:whIds)
+                                    GROUP BY iw2.id
+                                )
                                 UPDATE scm_inv_service.item_warehouse AS iw
-                                SET on_hand = COALESCE((
-                                        SELECT SUM(CASE WHEN command = 'INCREASE' THEN quantity ELSE -quantity END)
-                                        FROM scm_inv_service.item_warehouse_history iwh
-                                        WHERE iwh.item_warehouse_id = iw.id AND iwh.status = 1
-                                    ), 0.0),
-                                    available = COALESCE((
-                                        SELECT SUM(CASE WHEN command = 'INCREASE' THEN quantity ELSE -quantity END)
-                                        FROM scm_inv_service.item_warehouse_history iwh
-                                        WHERE iwh.item_warehouse_id = iw.id AND iwh.status = 1
-                                    ), 0.0) - iw.allocated,
+                                SET on_hand = ht.quantity,
+                                    available = ht.quantity - COALESCE(iw.allocated, 0.0),
                                     update_by = :requester,
                                     modified_date = NOW()
-
-                                WHERE iw.id IN (:whIds)
+                                FROM history_totals ht
+                                WHERE iw.id = ht.item_warehouse_id
+                                  AND iw.company_id = :companyId
                                 """;
-                        jdbcTemplate.update(bulkUpdateWhSql, Map.of("whIds", affectedWhIds, "requester", requester));
+                        jdbcTemplate.update(bulkUpdateWhSql, Map.of(
+                                "companyId", companyId, "whIds", affectedWhIds, "requester", requester));
                     }
 
                     // 7.2 Cập nhật Item Site (Tính toán lại giá trung bình theo trình tự lịch sử còn lại)
@@ -912,8 +926,8 @@ public class GrPoMigrationService {
                                        SUM(tx.total_amount) AS total_amount
                                 FROM scm_inv_service.inv_transaction tx
                                 JOIN scm_inv_service.item_site is_table ON tx.company_id = is_table.company_id
-                                    AND tx.site_id = is_table.site_id
                                     AND tx.item_id = is_table.item_id
+                                    AND (is_table.site_id = 0 OR tx.site_id = is_table.site_id)
                                     AND (LOWER(COALESCE(tx.base_unit, tx.unit)) = LOWER(is_table.unit) OR (COALESCE(tx.base_unit, tx.unit) IS NULL AND is_table.unit IS NULL))
                                 WHERE tx.company_id = :companyId AND tx.status = 1 AND is_table.id IN (:siteIds)
                                 GROUP BY tx.inv_header_id, is_table.id
@@ -939,10 +953,16 @@ public class GrPoMigrationService {
 
                         // 2. Truy vấn trình tự lịch sử còn lại
                         String querySql = """
-                                SELECT id, item_site_id, inv_header_id, quantity, command
-                                FROM scm_inv_service.item_site_history
-                                WHERE company_id = :companyId AND item_site_id IN (:siteIds) AND status = 1
-                                ORDER BY item_site_id, id ASC
+                                SELECT ish.id, ish.item_site_id, ish.inv_header_id, ish.quantity, ish.command
+                                FROM scm_inv_service.item_site_history ish
+                                LEFT JOIN scm_inv_service.inv_header ih
+                                  ON ih.company_id = ish.company_id AND ih.id = ish.inv_header_id
+                                WHERE ish.company_id = :companyId
+                                  AND ish.item_site_id IN (:siteIds) AND ish.status = 1
+                                ORDER BY ish.item_site_id,
+                                         COALESCE(ih.trans_date, ish.create_date),
+                                         ish.inv_header_id,
+                                         ish.id
                                 """;
                         List<Map<String, Object>> histories = jdbcTemplate.queryForList(querySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
 
@@ -975,7 +995,6 @@ public class GrPoMigrationService {
                                 // Lấy đơn giá thực tế bình quân của cả phiếu từ txCostMap
                                 String costKey = headerId + "_" + siteIdKey;
                                 BigDecimal itemCost = txCostMap.get(costKey);
-                                BigDecimal c = nvl(itemCost);
 
                                 // Dữ liệu cũ trước khi áp dụng dòng giao dịch hiện tại
                                 Map<String, Object> oldSiteData = new HashMap<>();
@@ -987,16 +1006,15 @@ public class GrPoMigrationService {
                                 String oldDataJson = toJson(oldSiteData);
 
                                 if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
-                                    BigDecimal oldAvailable = available;
-                                    BigDecimal oldAmount = oldAvailable.multiply(averageCost);
-                                    available = available.add(q);
-                                    if (available.compareTo(BigDecimal.ZERO) > 0) {
-                                        averageCost = (oldAmount.add(q.multiply(c))).divide(available, java.math.MathContext.DECIMAL128);
-                                    } else {
-                                        averageCost = c;
+                                    if (itemCost == null) {
+                                        throw new IllegalStateException("Cannot recalculate average cost: missing transaction cost for inv_header_id="
+                                                + headerId + ", item_site_id=" + siteIdKey);
                                     }
-                                    lastCost = c;
-                                    standardCost = c;
+                                    BigDecimal oldAvailable = available;
+                                    available = available.add(q);
+                                    averageCost = calculateIncomingAverageCost(oldAvailable, averageCost, q, itemCost);
+                                    lastCost = itemCost;
+                                    standardCost = itemCost;
                                 } else {
                                     available = available.subtract(q);
                                 }
@@ -1056,32 +1074,38 @@ public class GrPoMigrationService {
                         var bulkDeleteLotSql = """
                                 DELETE FROM scm_inv_service.lot_master lm
                                 WHERE lm.id IN (:lotIds)
+                                  AND lm.company_id = :companyId
                                   AND NOT EXISTS (
-
                                       SELECT 1 FROM scm_inv_service.lot_history lh
-                                      WHERE lh.lot_id = lm.id AND lh.status = 1
+                                      WHERE lh.company_id = :companyId
+                                        AND lh.lot_id = lm.id AND lh.status = 1
                                   )
                                 """;
-                        jdbcTemplate.update(bulkDeleteLotSql, Map.of("lotIds", affectedLotIds));
+                        jdbcTemplate.update(bulkDeleteLotSql, Map.of("companyId", companyId, "lotIds", affectedLotIds));
 
                         // Cập nhật lại số lượng cho các Lot Master còn lịch sử
                         var bulkUpdateLotSql = """
+                                WITH history_totals AS (
+                                    SELECT lot_id,
+                                           SUM(CASE WHEN command = 'INCREASE' THEN quantity ELSE -quantity END) AS quantity
+                                    FROM scm_inv_service.lot_history
+                                    WHERE company_id = :companyId
+                                      AND status = 1
+                                      AND lot_id IN (:lotIds)
+                                    GROUP BY lot_id
+                                )
                                 UPDATE scm_inv_service.lot_master AS lm
-                                SET quantity = COALESCE((
-                                        SELECT SUM(CASE WHEN command = 'INCREASE' THEN quantity ELSE -quantity END)
-                                        FROM scm_inv_service.lot_history lh
-                                        WHERE lh.lot_id = lm.id AND lh.status = 1
-                                    ), 0.0),
-                                    available = COALESCE((
-                                        SELECT SUM(CASE WHEN command = 'INCREASE' THEN quantity ELSE -quantity END)
-                                        FROM scm_inv_service.lot_history lh
-                                        WHERE lh.lot_id = lm.id AND lh.status = 1
-                                    ), 0.0),
+                                SET quantity = ht.quantity,
+                                    available = ht.quantity,
                                     update_by = :requester,
                                     modified_date = NOW()
+                                FROM history_totals ht
                                 WHERE lm.id IN (:lotIds)
+                                  AND lm.company_id = :companyId
+                                  AND ht.lot_id = lm.id
                                 """;
-                        jdbcTemplate.update(bulkUpdateLotSql, Map.of("lotIds", affectedLotIds, "requester", requester));
+                        jdbcTemplate.update(bulkUpdateLotSql, Map.of(
+                                "companyId", companyId, "lotIds", affectedLotIds, "requester", requester));
                     }
 
                     // Bước 8: Ghi nhận log rollback thành công
@@ -1112,7 +1136,7 @@ public class GrPoMigrationService {
                         safeBatchUpdate(sql, logInserts);
                     }
                     if (!foundCodes.isEmpty()) {
-                        poReceivingBalanceService.syncFromGrHeaderCodes(context, new java.util.HashSet<>(foundCodes));
+                        syncPoReceivingBalanceAfterCommit(context, new java.util.HashSet<>(foundCodes));
                     }
                 }
             }
@@ -1121,6 +1145,61 @@ public class GrPoMigrationService {
         } finally {
             syncLock.unlock();
         }
+    }
+
+    /**
+     * PoReceivingBalance mo REQUIRES_NEW va co the cap nhat lai item_warehouse.
+     * Chi chay sau commit de transaction moi khong cho row-lock cua transaction migration hien tai.
+     */
+    private void syncPoReceivingBalanceAfterCommit(RequestContext context, Set<String> grHeaderCodes) {
+        if (grHeaderCodes == null || grHeaderCodes.isEmpty()) {
+            return;
+        }
+        Set<String> codes = Set.copyOf(grHeaderCodes);
+        Runnable syncTask = () -> {
+            long startedAt = System.nanoTime();
+            log.info("[PERF][PO] syncFromGrHeaderCodes START | companyId={} | codeCount={}",
+                    context.getCompanyId(), codes.size());
+            try {
+                poReceivingBalanceService.syncFromGrHeaderCodes(context, codes);
+                log.info("[PERF][PO] syncFromGrHeaderCodes DONE | companyId={} | codeCount={} | elapsedMs={} | elapsedSeconds={}",
+                        context.getCompanyId(), codes.size(), elapsedMillis(startedAt), elapsedSeconds(startedAt));
+            } catch (Exception e) {
+                log.error("[PERF][PO] syncFromGrHeaderCodes FAILED | companyId={} | codeCount={} | elapsedMs={} | elapsedSeconds={} | error={}",
+                        context.getCompanyId(), codes.size(), elapsedMillis(startedAt), elapsedSeconds(startedAt), e.getMessage(), e);
+            }
+        };
+
+        if (TransactionSynchronizationManager.isActualTransactionActive()
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    syncTask.run();
+                }
+            });
+        } else {
+            syncTask.run();
+        }
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+    }
+
+    private double elapsedSeconds(long startedAt) {
+        return (System.nanoTime() - startedAt) / 1_000_000_000.0;
+    }
+
+    private Map<Long, List<Map<String, Object>>> indexTransactionsByHeaderId(List<Map<String, Object>> transactions) {
+        Map<Long, List<Map<String, Object>>> result = new HashMap<>();
+        for (Map<String, Object> transaction : transactions) {
+            Long headerId = getLong(transaction, "header_id");
+            if (headerId != null) {
+                result.computeIfAbsent(headerId, ignored -> new ArrayList<>()).add(transaction);
+            }
+        }
+        return result;
     }
 
     private String syncSingleBusiness(
@@ -1245,7 +1324,7 @@ public class GrPoMigrationService {
 
             String txUnit = getString(tx, "unit");
             BigDecimal txQtyObj = getBigDecimal(tx, "quantity");
-            BigDecimal txCostObj = getBigDecimal(tx, "unit_cost");
+            BigDecimal txCostObj = resolveGrUnitCost(tx);
 
             BigDecimal txQty = nvl(txQtyObj);
             BigDecimal txCost = nvl(txCostObj);
@@ -1316,15 +1395,11 @@ public class GrPoMigrationService {
             } else {
                 BigDecimal oldAvailable = nvl(is.available);
                 BigDecimal oldAvgCost = nvl(is.averageCost);
-                BigDecimal oldAmount = oldAvailable.multiply(oldAvgCost);
 
                 BigDecimal newAvailable = oldAvailable.add(convertedQty);
-                BigDecimal newAmount = oldAmount.add(convertedQty.multiply(convertedCost));
 
                 is.available = newAvailable;
-                if (newAvailable.compareTo(BigDecimal.ZERO) > 0) {
-                    is.averageCost = newAmount.divide(newAvailable, java.math.MathContext.DECIMAL128);
-                }
+                is.averageCost = calculateIncomingAverageCost(oldAvailable, oldAvgCost, convertedQty, convertedCost);
                 is.isModified = true;
             }
 
@@ -1470,7 +1545,7 @@ public class GrPoMigrationService {
 
                 .addValue("coaId", coaId)
                 .addValue("sobId", sobId)
-                .addValue("description", appendMigrationSuffix(getString(tx, "description")))
+                .addValue("description", appendSyncDescription(getString(tx, "description")))
                 .addValue("lotId", lotId)
                 .addValue("locationId", locationId)
                 .addValue("locationType", locationType)
@@ -1762,7 +1837,7 @@ public class GrPoMigrationService {
                 .addValue("documentNo", documentNo)
                 .addValue("documentDate", headerRow.get("document_date"))
                 .addValue("totalAmount", totalAmountCalculated)
-                .addValue("description", appendMigrationSuffix(getString(headerRow, "description")))
+                .addValue("description", appendSyncDescription(getString(headerRow, "description")))
                 .addValue("coaId", coaId)
                 .addValue("sobId", sobId)
                 .addValue("version", 0L));
@@ -1813,6 +1888,23 @@ public class GrPoMigrationService {
                 errors.add("Transaction row [ID: " + txId + "] - Item " + item.code + " quantity is required");
             } else if (qtyObj.compareTo(BigDecimal.ZERO) <= 0) {
                 errors.add("Transaction row [ID: " + txId + "] - Item " + item.code + " quantity (" + qtyObj + ") must be greater than 0");
+            }
+            BigDecimal unitCostObj = resolveGrUnitCost(tx);
+            if (unitCostObj == null) {
+                String costColumn = getBigDecimal(tx, "final_unit_cost") != null ? "final unit cost" : "unit cost";
+                errors.add("Transaction row [ID: " + txId + "] - Item " + item.code + " " + costColumn + " is required");
+            } else if (qtyObj != null) {
+                BigDecimal storedTotalAmount = resolveGrTotalAmount(tx);
+                if (storedTotalAmount == null) {
+                    errors.add("Transaction row [ID: " + txId + "] - Item " + item.code + " total amount is required");
+                } else {
+                    BigDecimal calculatedTotalAmount = unitCostObj.multiply(qtyObj);
+                    if (calculatedTotalAmount.compareTo(storedTotalAmount) != 0) {
+                        errors.add("Transaction row [ID: " + txId + "] - Item " + item.code
+                                + " total amount mismatch: unit cost (" + unitCostObj + ") * quantity (" + qtyObj
+                                + ") = " + calculatedTotalAmount + ", but database amount is " + storedTotalAmount);
+                    }
+                }
             }
             String txUnit = getString(tx, "unit");
             if (txUnit == null || txUnit.trim().isEmpty()) {
@@ -2184,11 +2276,11 @@ public class GrPoMigrationService {
         if (grHeaderIds.isEmpty()) return Collections.emptyList();
         String sql = "SELECT id, header_id, item_id, item_code, site_id, warehouse_id, " +
                 "ref_id, ref_code, ref_header_code, quantity, unit, " +
-                "final_unit_cost AS unit_cost, " +
-                "COALESCE(final_unit_cost, 0.0) * COALESCE(quantity, 0.0) AS total_amount, " +
+                "unit_cost, final_unit_cost, total_amount, " +
                 "description " +
                 "FROM " + poSchema + ".gr_transaction " +
-                "WHERE company_id = :companyId AND header_id IN (:grHeaderIds)";
+                "WHERE company_id = :companyId AND header_id IN (:grHeaderIds) " +
+                "ORDER BY header_id, id";
 
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
@@ -2471,6 +2563,41 @@ public class GrPoMigrationService {
         return null;
     }
 
+    /**
+     * GR khong thue dung unit_cost; GR co thue co final_unit_cost va dung gia sau thue nay.
+     */
+    private BigDecimal resolveGrUnitCost(Map<String, Object> transaction) {
+        BigDecimal finalUnitCost = getBigDecimal(transaction, "final_unit_cost");
+        return finalUnitCost != null ? finalUnitCost : getBigDecimal(transaction, "unit_cost");
+    }
+
+    /** Tong tien doi chieu luon lay tu gr_transaction.total_amount. */
+    private BigDecimal resolveGrTotalAmount(Map<String, Object> transaction) {
+        return getBigDecimal(transaction, "total_amount");
+    }
+
+    BigDecimal calculateIncomingAverageCost(
+            BigDecimal oldAvailable,
+            BigDecimal oldAverageCost,
+            BigDecimal incomingQuantity,
+            BigDecimal incomingUnitCost
+    ) {
+        if (oldAvailable == null || oldAverageCost == null || incomingQuantity == null || incomingUnitCost == null) {
+            throw new IllegalArgumentException("Average-cost inputs must not be null");
+        }
+        if (incomingQuantity.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Incoming quantity must be greater than 0");
+        }
+
+        BigDecimal newAvailable = oldAvailable.add(incomingQuantity);
+        if (newAvailable.compareTo(BigDecimal.ZERO) <= 0) {
+            return incomingUnitCost;
+        }
+        BigDecimal oldAmount = oldAvailable.multiply(oldAverageCost);
+        BigDecimal incomingAmount = incomingQuantity.multiply(incomingUnitCost);
+        return oldAmount.add(incomingAmount).divide(newAvailable, java.math.MathContext.DECIMAL128);
+    }
+
     private BigDecimal nvl(BigDecimal val) {
         return val == null ? BigDecimal.ZERO : val;
     }
@@ -2721,8 +2848,8 @@ public class GrPoMigrationService {
     }
 
 
-    private String appendMigrationSuffix(String desc) {
-        String suffix = "Dữ liệu chuyển đổi từ V1 sang V2";
+    private String appendSyncDescription(String desc) {
+        String suffix = "Sync từ Nhập hàng về kho bên Mua hàng";
         if (desc == null || desc.trim().isEmpty()) {
             return suffix;
         }
