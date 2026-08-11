@@ -955,7 +955,8 @@ public class GrPoMigrationService {
 
                         // 2. Truy vấn trình tự lịch sử còn lại
                         String querySql = """
-                                SELECT ish.id, ish.item_site_id, ish.inv_header_id, ish.quantity, ish.command
+                                SELECT ish.id, ish.item_site_id, ish.inv_header_id, ish.quantity, ish.command,
+                                       ish.last_cost
                                 FROM scm_inv_service.item_site_history ish
                                 LEFT JOIN scm_inv_service.inv_header ih
                                   ON ih.company_id = ish.company_id AND ih.id = ish.inv_header_id
@@ -997,6 +998,13 @@ public class GrPoMigrationService {
                                 // Lấy đơn giá thực tế bình quân của cả phiếu từ txCostMap
                                 String costKey = headerId + "_" + siteIdKey;
                                 BigDecimal itemCost = txCostMap.get(costKey);
+                                if (itemCost == null) {
+                                    itemCost = getBigDecimal(row, "last_cost");
+                                    if (itemCost != null) {
+                                        log.warn("Rollback WAC uses item_site_history.last_cost fallback | historyId={} | invHeaderId={} | itemSiteId={} | unitCost={}",
+                                                histId, headerId, siteIdKey, itemCost);
+                                    }
+                                }
 
                                 // Dữ liệu cũ trước khi áp dụng dòng giao dịch hiện tại
                                 Map<String, Object> oldSiteData = new HashMap<>();
@@ -1009,8 +1017,9 @@ public class GrPoMigrationService {
 
                                 if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
                                     if (itemCost == null) {
-                                        throw new IllegalStateException("Cannot recalculate average cost: missing transaction cost for inv_header_id="
-                                                + headerId + ", item_site_id=" + siteIdKey);
+                                        throw new IllegalStateException("Cannot recalculate average cost: both transaction cost and history last_cost are missing"
+                                                + " for history_id=" + histId + ", inv_header_id=" + headerId
+                                                + ", item_site_id=" + siteIdKey);
                                     }
                                     BigDecimal oldAvailable = available;
                                     available = applyHistoryMovement(available, qty, cmd, "item_site_history", histId);
