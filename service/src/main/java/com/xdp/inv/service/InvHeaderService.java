@@ -897,28 +897,10 @@ public class InvHeaderService {
      */
     @Transactional
     public void processSyncForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
-        // Skip GL sync trong TX — InvHeader chưa committed, ERP GL service sẽ không tìm thấy nếu gọi ngay.
-        // Đăng ký afterCommit callback để GL sync chạy sau khi TX commit thành công.
-        AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
-        try {
-            processSync(context, headerDTO, prevStatus);
-            // flush+clear: đảm bảo JPA L1 cache không stale cho bước cancel tiếp theo (BOM cancel B3→B2→B1)
-            entityManager.flush();
-            entityManager.clear();
-            Long headerId = headerDTO.getId();
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    try {
-                        StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerId);
-                    } catch (Exception e) {
-                        log.error("---> processSyncForPos afterCommit GL sync FAILED. headerId={}: {}", headerId, e.getMessage());
-                    }
-                }
-            });
-        } finally {
-            AbstractCalculationHandler.SKIP_GL_SYNC.remove();
-        }
+        processSync(context, headerDTO, prevStatus);
+        // flush+clear: đảm bảo JPA L1 cache không stale cho bước cancel tiếp theo (BOM cancel B3→B2→B1)
+        entityManager.flush();
+        entityManager.clear();
     }
 
     /**
@@ -995,11 +977,25 @@ public class InvHeaderService {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
                 handler.approved(context, List.of(headerDTO));
             } else {
-                // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
-                // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-                getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
-                // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
-                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
+                // Suppress in-batch GL sync — updateStatus chưa commit khi saveBatchAll chạy.
+                // syncErpGL (REQUIRES_NEW) mở connection mới → thấy status cũ → lỗi "chưa được duyệt".
+                // Defer sang afterCommit để GL sync chạy sau khi TX commit thành công.
+                AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
+                try {
+                    getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+                } finally {
+                    AbstractCalculationHandler.SKIP_GL_SYNC.remove();
+                }
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
+                        } catch (Exception e) {
+                            log.error("---> processSync afterCommit GL sync FAILED. headerId={}: {}", id, e.getMessage());
+                        }
+                    }
+                });
             }
         } catch (Exception e) {
             hasError = true;
