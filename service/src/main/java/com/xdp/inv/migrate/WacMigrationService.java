@@ -120,10 +120,12 @@ public class WacMigrationService {
         Set<String> pairs = inventoryV2RebuildService == null
                 ? Set.of(InventoryV2RebuildService.ITEM_SITE)
                 : inventoryV2RebuildService.resolvePairs(request.getRebuildPairs());
+        Set<String> physicalPairs = physicalPairsForRequest(pairs, request);
         Map<String, Object> physicalResult = inventoryV2RebuildService == null
                 ? Collections.emptyMap()
+                : physicalPairs.isEmpty() ? Collections.emptyMap()
                 : inventoryV2RebuildService.rebuildPhysicalPairs(
-                        companyId, context.getRequester(), request, pairs);
+                        companyId, context.getRequester(), request, physicalPairs);
         Map<String, Object> itemSiteResult = Collections.emptyMap();
         if (pairs.contains(InventoryV2RebuildService.ITEM_SITE)) {
             Boolean originalRebuild = request.getRebuildFromHeader();
@@ -180,11 +182,12 @@ public class WacMigrationService {
         String[] targetTables = resolveTables(request);
         String siteTable = targetTables[0];
         String historyTable = targetTables[1];
+        boolean v2Target = historyTable.endsWith("_v2");
 
-        if (!checkTableExists(siteTable)) {
+        if (!checkTableExists(siteTable, !isCheckOnly)) {
             return buildTableNotFoundErrorResult(siteTable);
         }
-        if (!checkTableExists(historyTable)) {
+        if (!checkTableExists(historyTable, !isCheckOnly)) {
             return buildTableNotFoundErrorResult(historyTable);
         }
         boolean companyPricing = isCompanyPricing(context.getCompanyId());
@@ -451,7 +454,8 @@ public class WacMigrationService {
 
             String updateSiteSql = String.format("""
                     UPDATE %s
-                    SET average_cost = :averageCost,
+                    SET available = CASE WHEN :writeAvailable THEN :available ELSE available END,
+                        average_cost = :averageCost,
                         last_cost = :lastCost,
                         standard_cost = :standardCost,
                         update_by = :updateBy,
@@ -462,7 +466,8 @@ public class WacMigrationService {
 
             String updateHistSql = String.format("""
                     UPDATE %s
-                    SET average_cost = :averageCost,
+                    SET available = CASE WHEN :writeAvailable THEN :available ELSE available END,
+                        average_cost = :averageCost,
                         last_cost = :lastCost,
                         standard_cost = :standardCost,
                         command = :command,
@@ -481,6 +486,7 @@ public class WacMigrationService {
             List<Map<String, Object>> previews = new ArrayList<>();
             Map<String, BigDecimal> replayedMovementCostMap = new HashMap<>();
             int totalProcessedRows = 0;
+            int totalAvailabilityRepairs = 0;
 
             for (Map.Entry<Long, List<Map<String, Object>>> entry : siteHistoryMap.entrySet()) {
                 Long siteIdKey = entry.getKey();
@@ -500,6 +506,9 @@ public class WacMigrationService {
                 List<Map<String, Object>> historyDifferences = new ArrayList<>();
                 int historyDifferenceCount = 0;
                 List<Map<String, Object>> replayErrors = new ArrayList<>();
+                List<Map<String, Object>> availabilityRepairs = new ArrayList<>();
+                int availabilityRepairCount = 0;
+                boolean rebuildSiteAvailable = false;
 
                 for (Map<String, Object> row : rows) {
                     Long histId = getLong(row, "id");
@@ -510,7 +519,9 @@ public class WacMigrationService {
                     String headerRefCode = getString(row, "header_ref_code");
                     String headerRefType = getString(row, "header_ref_type");
                     BigDecimal qty = getBigDecimal(row, "quantity");
-                    BigDecimal rowRecordedAvailable = nvl(getBigDecimal(row, "recorded_available"));
+                    BigDecimal rawRecordedAvailable = getBigDecimal(row, "recorded_available");
+                    boolean missingRecordedAvailable = rawRecordedAvailable == null;
+                    BigDecimal rowRecordedAvailable = nvl(rawRecordedAvailable);
                     BigDecimal rowRecordedAverageCost = nvl(getBigDecimal(row, "recorded_average_cost"));
                     String cmd = getString(row, "command");
 
@@ -536,13 +547,14 @@ public class WacMigrationService {
                     String origCreateBy = getString(row, "header_create_by");
                     if (origCreateBy == null || origCreateBy.isBlank()) origCreateBy = getString(row, "ish_create_by");
                     if (origCreateBy == null || origCreateBy.isBlank()) origCreateBy = "system";
+                    if (v2Target) origCreateBy = "system";
 
                     Object origCreateDateObj = row.get("header_trans_date");
                     if (origCreateDateObj == null) origCreateDateObj = row.get("header_create_date");
                     if (origCreateDateObj == null) origCreateDateObj = row.get("ish_create_date");
                     if (origCreateDateObj == null) origCreateDateObj = new Date();
 
-                    String origUpdateBy = requester;
+                    String origUpdateBy = v2Target ? "system" : requester;
 
                     lastUpdateBy = origUpdateBy;
 
@@ -684,6 +696,40 @@ public class WacMigrationService {
                         lastOutboundCost = c;
                     }
 
+                    // Older GR cancellation handling copied the already-decreased item_site state
+                    // into history and then decreased history.available a second time. Repair only
+                    // that proven corruption pattern and only in V2; production remains untouched.
+                    // Pairing relies on the cancellation header's DOCUMENT-CANCEL/ref_code and does
+                    // not require the original header's canceled flag to be true.
+                    boolean repairNegativeCancelAvailable = v2Target
+                            && rowRecordedAvailable.compareTo(BigDecimal.ZERO) < 0
+                            && isDocCancel
+                            && headerTx != null && headerTx.startsWith("GR")
+                            && CMD_DECREASE.equalsIgnoreCase(cmd)
+                            && onHand.compareTo(BigDecimal.ZERO) >= 0;
+                    boolean initializeRebuiltAvailable = v2Target
+                            && missingRecordedAvailable;
+                    boolean writeReplayedAvailable = initializeRebuiltAvailable
+                            || repairNegativeCancelAvailable;
+                    rebuildSiteAvailable |= initializeRebuiltAvailable;
+                    if (repairNegativeCancelAvailable) {
+                        availabilityRepairCount++;
+                        totalAvailabilityRepairs++;
+                        if (maxDifferenceDetails == 0 || availabilityRepairs.size() < maxDifferenceDetails) {
+                            Map<String, Object> repair = new LinkedHashMap<>();
+                            repair.put("type", "NEGATIVE_GR_CANCEL_AVAILABLE");
+                            repair.put("historyId", histId);
+                            repair.put("invHeaderId", headerId);
+                            repair.put("headerCode", headerCode);
+                            repair.put("headerRefCode", headerRefCode);
+                            repair.put("availableRecorded", rowRecordedAvailable);
+                            repair.put("availableReplayed", onHand);
+                            repair.put("quantity", q);
+                            repair.put("transactionIds", origTxIds);
+                            availabilityRepairs.add(repair);
+                        }
+                    }
+
                     BigDecimal historyDifference = historyAverageCost.subtract(rowRecordedAverageCost);
                     if (historyDifference.abs().compareTo(differenceTolerance) > 0) {
                         historyDifferenceCount++;
@@ -726,6 +772,8 @@ public class WacMigrationService {
                                 .addValue("averageCost", historyAverageCost)
                                 .addValue("lastCost", lastCost)
                                 .addValue("standardCost", standardCost)
+                                .addValue("writeAvailable", writeReplayedAvailable)
+                                .addValue("available", onHand)
                                 .addValue("command", cmd)
                                 .addValue("oldData", oldDataJson)
                              .addValue("transactionIds", origTxIds)
@@ -747,6 +795,8 @@ public class WacMigrationService {
 
                 siteRecalcUpdates.add(new MapSqlParameterSource()
                         .addValue("id", siteIdKey)
+                        .addValue("writeAvailable", rebuildSiteAvailable)
+                        .addValue("available", onHand)
                         .addValue("averageCost", averageCost)
                          .addValue("lastCost", lastCost)
                          .addValue("standardCost", standardCost)
@@ -773,6 +823,8 @@ public class WacMigrationService {
                 preview.put("historyDifferences", historyDifferences);
                 preview.put("replayErrorCount", replayErrors.size());
                 preview.put("replayErrors", replayErrors);
+                preview.put("availabilityRepairCount", availabilityRepairCount);
+                preview.put("availabilityRepairs", availabilityRepairs);
                 previews.add(preview);
 
                 if (!isCheckOnly && siteRecalcUpdates.size() >= 1000) {
@@ -813,14 +865,21 @@ public class WacMigrationService {
                         @SuppressWarnings("unchecked")
                         List<Map<String, Object>> replayErrors = (List<Map<String, Object>>) preview
                                 .getOrDefault("replayErrors", Collections.emptyList());
-                        return java.util.stream.Stream.concat(historyErrors.stream(), replayErrors.stream());
+                        @SuppressWarnings("unchecked")
+                        List<Map<String, Object>> availabilityRepairs = (List<Map<String, Object>>) preview
+                                .getOrDefault("availabilityRepairs", Collections.emptyList());
+                        return java.util.stream.Stream.concat(
+                                java.util.stream.Stream.concat(historyErrors.stream(), replayErrors.stream()),
+                                availabilityRepairs.stream());
                     })
                     .limit(maxDifferenceDetails == 0 ? Long.MAX_VALUE : maxDifferenceDetails)
                     .toList();
             result.put("totalValidationErrors", previews.stream()
                     .mapToInt(preview -> ((Number) preview.getOrDefault("historyDifferenceCount", 0)).intValue()
-                            + ((Number) preview.getOrDefault("replayErrorCount", 0)).intValue())
+                            + ((Number) preview.getOrDefault("replayErrorCount", 0)).intValue()
+                            + ((Number) preview.getOrDefault("availabilityRepairCount", 0)).intValue())
                     .sum());
+            result.put("totalAvailabilityRepairs", totalAvailabilityRepairs);
             result.put("validationErrors", validationErrors);
             result.put("message", isCheckOnly
                     ? "Dry run WAC recalculation completed successfully."
@@ -854,9 +913,11 @@ public class WacMigrationService {
                     BigDecimal masterDifference = nvl((BigDecimal) preview.get("difference"));
                     Number historyCount = (Number) preview.get("historyDifferenceCount");
                     Number replayErrorCount = (Number) preview.get("replayErrorCount");
+                    Number availabilityRepairCount = (Number) preview.get("availabilityRepairCount");
                     return masterDifference.abs().compareTo(tolerance) > 0
                             || (historyCount != null && historyCount.intValue() > 0)
-                            || (replayErrorCount != null && replayErrorCount.intValue() > 0);
+                            || (replayErrorCount != null && replayErrorCount.intValue() > 0)
+                            || (availabilityRepairCount != null && availabilityRepairCount.intValue() > 0);
                 })
                 .toList();
 
@@ -880,6 +941,7 @@ public class WacMigrationService {
                 .filter(Objects::nonNull)
                 .mapToInt(Number::intValue)
                 .sum());
+        result.put("totalAvailabilityRepairs", replayResult.getOrDefault("totalAvailabilityRepairs", 0));
         String checkedHistoryTable = Objects.toString(replayResult.get("targetHistoryTable"));
         int storedNegativeDetailLimit = request.getMaxDifferenceDetails() == null
                 || request.getMaxDifferenceDetails() <= 0 ? 100 : request.getMaxDifferenceDetails();
@@ -930,10 +992,10 @@ public class WacMigrationService {
         String siteTable = targetTables[0];
         String historyTable = targetTables[1];
 
-        if (!checkTableExists(siteTable)) {
+        if (!checkTableExists(siteTable, !isCheckOnly)) {
             return buildTableNotFoundErrorResult(siteTable);
         }
-        if (!checkTableExists(historyTable)) {
+        if (!checkTableExists(historyTable, !isCheckOnly)) {
             return buildTableNotFoundErrorResult(historyTable);
         }
         boolean companyPricing = isCompanyPricing(context.getCompanyId());
@@ -1263,10 +1325,12 @@ public class WacMigrationService {
         Set<String> pairs = inventoryV2RebuildService == null
                 ? Set.of(InventoryV2RebuildService.ITEM_SITE)
                 : inventoryV2RebuildService.resolvePairs(request.getRebuildPairs());
+        Set<String> physicalPairs = physicalPairsForRequest(pairs, request);
         Map<String, Object> physicalResult = inventoryV2RebuildService == null
                 ? Collections.emptyMap()
+                : physicalPairs.isEmpty() ? Collections.emptyMap()
                 : inventoryV2RebuildService.rebuildPhysicalPairs(
-                        context.getCompanyId(), context.getRequester(), request, pairs);
+                        context.getCompanyId(), context.getRequester(), request, physicalPairs);
 
         Map<String, Object> historyResult = new LinkedHashMap<>();
         Map<String, Object> giResult = new LinkedHashMap<>();
@@ -1360,6 +1424,21 @@ public class WacMigrationService {
         if (!(pairResult instanceof Map<?, ?> pairMap)) return false;
         if (Boolean.TRUE.equals(pairMap.get("reusedExistingV2"))) return true;
         return pairMap.get("histories") instanceof Number histories && histories.longValue() > 0;
+    }
+
+    private Set<String> physicalPairsForRequest(Set<String> pairs,
+                                                MigrateRequest.RecalculateWacRequest request) {
+        Set<String> physicalPairs = new LinkedHashSet<>(pairs);
+        boolean rebuildItemSiteDirectlyFromHeaders = physicalPairs.contains(InventoryV2RebuildService.ITEM_SITE)
+                && Boolean.TRUE.equals(request.getRebuildFromHeader())
+                && !Boolean.TRUE.equals(request.getUseProd())
+                && !Boolean.TRUE.equals(request.getCheck());
+        if (rebuildItemSiteDirectlyFromHeaders) {
+            // WacMigrationService owns the header-based ITEM_SITE rebuild. Letting the physical
+            // copier run first would copy production history and then force rebuildFromHeader=false.
+            physicalPairs.remove(InventoryV2RebuildService.ITEM_SITE);
+        }
+        return physicalPairs;
     }
 
     private void safeBatchUpdate(String sql, List<MapSqlParameterSource> parameterSources) {
@@ -1510,7 +1589,9 @@ public class WacMigrationService {
                     Long origHistoryCount = jdbcTemplate.queryForObject(
                             "SELECT COUNT(*) FROM scm_inv_service.item_site_history WHERE company_id = :companyId",
                             Map.of("companyId", companyId), Long.class);
-                    if (origHistoryCount != null && origHistoryCount > 0) {
+                    boolean rebuildFromHeaders = forceRebuild
+                            || origHistoryCount == null || origHistoryCount == 0;
+                    if (!rebuildFromHeaders) {
                         jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_v2 SELECT * FROM scm_inv_service.item_site WHERE company_id = :companyId ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
                         jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_history_v2 SELECT * FROM scm_inv_service.item_site_history WHERE company_id = :companyId ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
                     } else {
@@ -1657,9 +1738,9 @@ public class WacMigrationService {
         }
     }
 
-    private boolean checkTableExists(String tableName) {
+    private boolean checkTableExists(String tableName, boolean allowCreate) {
         try {
-            if (tableName != null && tableName.endsWith("_v2")) {
+            if (allowCreate && tableName != null && tableName.endsWith("_v2")) {
                 if (inventoryV2RebuildService != null) {
                     inventoryV2RebuildService.ensureV2Table(tableName);
                 } else if ("scm_inv_service.item_site_v2".equals(tableName)) {
