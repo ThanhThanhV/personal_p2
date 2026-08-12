@@ -180,6 +180,7 @@ public class PosInvService {
         dto.setBillId(doHeaderDTO.getBillId()); // Bill ID tham chiếu
         dto.setDescription(doHeaderDTO.getBillId());
         dto.setApplication(PosEventConstants.POS_APPLICATION);
+        dto.setStatus(ApplicationConstants.STATUS_APPROVED);
         return dto;
     }
 

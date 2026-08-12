@@ -1,0 +1,705 @@
+# Migration API Guide
+
+Tài liệu sử dụng các API trong `MigrateDataController`.
+
+## Quy ước chung
+
+- Base path: `/migrate-data`
+- Method: tất cả API hiện tại dùng `POST`.
+- Header bắt buộc theo tenant:
+
+```http
+Content-Type: application/json
+cid: <company_id>
+uid: <user_id>
+```
+
+- Các API thay đổi dữ liệu yêu cầu `key`. Có thể truyền trong JSON hoặc query string `?key=vip.hieuboy`.
+- Không chạy đồng thời các API sync, resync, rollback hoặc WAC trên cùng company.
+- Luôn chạy chế độ kiểm tra trước nếu API hỗ trợ `check`.
+
+---
+
+## 1. GR-PO migration
+
+### 1.1 Kiểm tra dữ liệu trước khi sync
+
+```http
+POST /migrate-data/gr-po/check
+```
+
+Kiểm tra phiếu GR bên Mua hàng trước khi chuyển sang Kho. API không ghi dữ liệu.
+
+Kiểm tra một số phiếu:
+
+```json
+{
+  "codes": [
+    "GR_20260714_00002",
+    "GR_20260721_00072"
+  ],
+  "showUsed": true,
+  "ignoreCodes": []
+}
+```
+
+Kiểm tra toàn bộ phiếu chưa sync:
+
+```json
+{
+  "showUsed": false,
+  "ignoreCodes": ["GR_IGNORE_01"]
+}
+```
+
+`showUsed=true` trả thêm thông tin lot/giao dịch đang sử dụng đối với phiếu đã tồn tại trong Kho.
+
+### 1.2 Sync GR-PO lần đầu
+
+```http
+POST /migrate-data/gr-po/sync
+```
+
+Chuyển các phiếu chưa sync từ Mua hàng sang Kho.
+
+Sync một số phiếu:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "codes": [
+    "GR_20260714_00002",
+    "GR_20260721_00072"
+  ],
+  "ignoreCodes": [],
+  "async": false
+}
+```
+
+Sync toàn bộ phiếu chưa sync:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "ignoreCodes": [],
+  "async": false
+}
+```
+
+Chạy nền:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "codes": ["GR_20260714_00002"],
+  "async": true
+}
+```
+
+API tạo/cập nhật `inv_header`, `inv_transaction`, kế toán, lot, warehouse, item/site, history, `ref_usage` và đồng bộ `PoReceivingBalance` sau commit.
+
+Quy tắc giá:
+
+```text
+final_unit_cost nếu có, ngược lại unit_cost
+unit cost × quantity = gr_transaction.total_amount
+```
+
+`total_amount_after_tax` không được sử dụng.
+
+### 1.3 Kiểm tra và resync GR-PO đã chuyển sang Kho
+
+```http
+POST /migrate-data/gr-po/resync
+```
+
+Đối chiếu bằng:
+
+```text
+inv_transaction.ref_id = gr_transaction.id
+inv_transaction.ref_header_code = gr_header.code
+```
+
+Dry-run một số phiếu:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "check": true,
+  "codes": [
+    "GR_20260714_00002",
+    "GR_20260721_00072"
+  ]
+}
+```
+
+Dry-run toàn bộ phiếu đã sync:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "check": true
+}
+```
+
+Ghi resync:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "check": false,
+  "codes": ["GR_20260714_00002"]
+}
+```
+
+API kiểm tra quantity, giá, tổng dòng, tổng đầu phiếu và mô phỏng toàn bộ lịch sử lot. Nếu lượng mới làm âm tồn tại bất kỳ thời điểm nào, resync bị chặn. Khi ghi thật, hệ thống replay `lot_history`, `item_warehouse_history`, `item_site_history` và cập nhật toàn bộ master tương ứng.
+
+Không tự động xử lý các thay đổi cấu trúc:
+
+- Thêm hoặc xóa `gr_transaction` sau khi đã sync.
+- Đổi item, site hoặc warehouse.
+
+Chi tiết: [`GR_PO_RESYNC.md`](./GR_PO_RESYNC.md).
+
+### 1.4 Rollback GR-PO migration
+
+```http
+POST /migrate-data/gr-po/rollback
+```
+
+Kiểm tra khả năng rollback:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "codes": ["GR_20260714_00002"],
+  "check": true
+}
+```
+
+Rollback thật:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "codes": ["GR_20260714_00002"],
+  "check": false
+}
+```
+
+Rollback bị chặn nếu lot của phiếu đã được chứng từ khác sử dụng. Với phiếu đã có diễn biến phía sau, ưu tiên `/gr-po/resync` thay vì xóa và sync lại.
+
+---
+
+## 2. GR inventory maintenance
+
+### 2.1 Quét chứng từ đang sử dụng lot
+
+```http
+POST /migrate-data/gr/scan-used-lots
+```
+
+Theo lot:
+
+```json
+{
+  "lotCode": "LOT-TPS10045-03032026-00001"
+}
+```
+
+Theo item hoặc phiếu nguồn:
+
+```json
+{
+  "itemCode": "TPS10045",
+  "headerCode": "GR_20260714_00002"
+}
+```
+
+API chỉ đọc và trả các phiếu GI/TRN/ADJ đang tham chiếu lot.
+
+### 2.2 Điều chỉnh phiếu GR
+
+```http
+POST /migrate-data/gr/adjust
+```
+
+Điều chỉnh quantity/giá:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "code": "GR_20260714_00002",
+  "items": [
+    {
+      "transactionId": 666451480816909,
+      "newQuantity": 12.5,
+      "newUnitCost": 9500000,
+      "delete": false
+    }
+  ]
+}
+```
+
+Xóa dòng:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "code": "GR_20260714_00002",
+  "items": [
+    {
+      "transactionId": 666451480816909,
+      "delete": true
+    }
+  ]
+}
+```
+
+Có thể xác định dòng bằng `itemId + warehouseId` khi không có `transactionId`. API này có thể tác động ngược dữ liệu GR bên PO; với nhu cầu PO là nguồn chuẩn, nên sử dụng `/gr-po/resync`.
+
+### 2.3 Rollback phiếu GR trong Kho
+
+```http
+POST /migrate-data/gr/rollback
+```
+
+Kiểm tra:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "codes": ["GR_20260714_00002"],
+  "keepHeader": true,
+  "check": true
+}
+```
+
+Rollback và giữ đầu phiếu ở trạng thái nháp:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "codes": ["GR_20260714_00002"],
+  "keepHeader": true,
+  "check": false
+}
+```
+
+Đặt `keepHeader=false` để xóa dữ liệu phiếu nếu nghiệp vụ cho phép.
+
+---
+
+## 3. WAC migration
+
+DTO chung cho nhóm WAC:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "siteIds": [656148975712000],
+  "itemIds": [661607243031041],
+  "targets": [
+    {
+      "itemId": 661607243031041,
+      "siteId": 656148975712000
+    }
+  ],
+  "check": true,
+  "useProd": false,
+  "targetTable": "v2",
+  "rebuildFromHeader": false,
+  "differenceTolerance": 0.000001,
+  "maxDifferenceDetails": 100
+}
+```
+
+Nếu có `targets`, hệ thống ưu tiên các cặp item/site chính xác và bỏ qua `itemIds/siteIds`.
+
+Tóm tắt các hàm của `WacMigrationService`:
+
+| Hàm | API chính | Phạm vi |
+|---|---|---|
+| `calculateGrAvgCost` | `/gr/calculate-avg-cost` | Đọc giá GR, dựng các cặp vật lý được chọn và tính WAC item/site |
+| `recalculateWacHistory` | `/wac/recalculate-history` | Replay riêng item-site history và WAC |
+| `checkWacDifferences` | `/wac/check-differences` | Đối chiếu read-only master/history và diễn biến WAC |
+| `recalculateGrWac` | `/gr/recalculate-wac` | Alias tương thích cho `recalculateWacHistory` |
+| `syncGiExportCost` | `/gi/recalculate-cost` | Chỉ ghi giá GI vào bảng nguồn khi `useProd=true` và `check=false` |
+| `recalculateWac` | `/wac/recalculate-all` | Dựng/replay các cặp được chọn, tính WAC và tùy chọn đồng bộ GI production |
+
+### 3.1 Tính giá nhập trung bình GR
+
+```http
+POST /migrate-data/gr/calculate-avg-cost
+```
+
+```json
+{
+  "key": "vip.hieuboy",
+  "useProd": false,
+  "rebuildFromHeader": true,
+  "rebuildPairs": ["ITEM_SITE", "ITEM_WAREHOUSE", "LOT"],
+  "months": ["2026-07", "2026-08"],
+  "siteIds": [656148975712000],
+  "itemIds": [661607243031041],
+  "check": false
+}
+```
+
+API tính giá GR/hủy GR, sau đó dựng và replay các cặp V2 được chọn. ID master/history
+ưu tiên giữ nguyên từ production; chạy lại dùng upsert nên không nhân đôi dữ liệu. Không truyền
+`rebuildPairs` nghĩa là chạy đủ `ITEM_SITE`, `ITEM_WAREHOUSE`, `LOT`.
+
+Truyền `check=true` để chỉ kiểm tra, không ghi dữ liệu. Mặc định luôn vào V2; chỉ
+`useProd=true` mới cho phép chọn production.
+
+### 3.2 Tính lại WAC history
+
+```http
+POST /migrate-data/wac/recalculate-history
+```
+
+Alias cũ:
+
+```http
+POST /migrate-data/gr/recalculate-wac
+```
+
+Rebuild toàn bộ V2:
+
+`rebuildFromHeader=true` dùng ngày và movement từ đầu phiếu. Đặt `false` để giữ
+movement hiện có và replay theo `trans_date/create_date` của từng dòng history.
+
+```json
+{
+  "key": "vip.hieuboy",
+  "useProd": false,
+  "targetTable": "v2",
+  "check": false,
+  "rebuildFromHeader": true
+}
+```
+
+Dry-run production:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "useProd": true,
+  "check": true,
+  "rebuildFromHeader": false
+}
+```
+
+API chỉ ghi `item_site` và `item_site_history` của bảng mục tiêu; không cập nhật giá giao dịch GI.
+
+### 3.3 Kiểm tra chênh lệch WAC
+
+```http
+POST /migrate-data/wac/check-differences
+```
+
+Kiểm tra toàn bộ production:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "useProd": true,
+  "differenceTolerance": 0.000001,
+  "maxDifferenceDetails": 100
+}
+```
+
+Kiểm tra toàn bộ V2:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "useProd": false,
+  "targetTable": "v2",
+  "differenceTolerance": 0.000001,
+  "maxDifferenceDetails": 100
+}
+```
+
+API luôn read-only và tự ép `check=true`.
+
+### 3.4 Đồng bộ giá xuất GI
+
+```http
+POST /migrate-data/gi/recalculate-cost
+```
+
+Dry-run từ V2:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "useProd": false,
+  "targetTable": "v2",
+  "check": true
+}
+```
+
+Ghi theo bảng production:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "useProd": true,
+  "check": false
+}
+```
+
+API cập nhật giá xuất trên `lot_transaction`, `inv_transaction`, `inv_accounting` và tổng `inv_header` GI.
+Nếu `useProd` thiếu hoặc khác `true`, bước này luôn bị ép thành read-only kể cả khi gửi `check=false`.
+
+### 3.5 Chạy WAC tất cả các bước
+
+```http
+POST /migrate-data/wac/recalculate-all
+```
+
+```json
+{
+  "key": "vip.hieuboy",
+  "useProd": false,
+  "targetTable": "v2",
+  "rebuildFromHeader": true,
+  "rebuildPairs": ["ITEM_SITE", "ITEM_WAREHOUSE", "LOT"],
+  "check": false
+}
+```
+
+`rebuildPairs` hỗ trợ:
+
+- `ITEM_SITE`: dựng `item_site_v2`, `item_site_history_v2`, replay tồn cấp site và WAC.
+- `ITEM_WAREHOUSE`: dựng `item_warehouse_v2`, `item_warehouse_history_v2`, replay tồn theo kho/vị trí.
+- `LOT`: dựng `lot_master_v2`, `lot_history_v2`, replay tồn theo từng lô.
+
+Không truyền `rebuildPairs` nghĩa là chạy cả ba cặp. Có thể chỉ chạy một số cặp, ví dụ:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "targetTable": "v2",
+  "rebuildFromHeader": true,
+  "rebuildPairs": ["ITEM_WAREHOUSE", "LOT"],
+  "targets": [
+    {"itemId": 1753518093597300, "siteId": 663087947882240}
+  ],
+  "check": false
+}
+```
+
+Nguồn movement được chọn theo nghiệp vụ: GR lấy tổng lượng từ `inv_transaction` và phân bổ lô
+khởi tạo từ `lot_master`; GI và ADJ lấy phân bổ từng lô từ `lot_transaction`. Transfer không dùng
+`inv_transaction`, mà ghép SOURCE/TARGET bằng cùng `ref_code` và xác định chiều bằng `ref_type`.
+Các movement khác như reserve, split, merge, close được giữ từ history nguồn. ID master và history
+V2 ưu tiên giữ nguyên ID nguồn để đối chiếu trực tiếp production/V2. Chỉ sinh Snowflake mới nếu
+ID nguồn bị thiếu hoặc xung đột với dữ liệu công ty khác; khóa cha được remap theo ID thực tế.
+
+Mặc định API luôn sử dụng V2. `targetTable="prod"` không thể bật production; chỉ
+`useProd=true` mới cho phép ghi vào bảng production.
+
+Ma trận movement được replay:
+
+| Luồng | Command | Ảnh hưởng |
+|---|---|---|
+| Nhập GR | `INCREASE` | Tăng site, kho, lô và cộng giá trị nhập vào WAC |
+| Hủy nhập GR | `DECREASE` | Giảm đúng lượng/giá trị của phiếu gốc |
+| Xuất GI | `DECREASE` | Giảm kho/lô, dùng WAC tại đúng thời điểm xuất |
+| Hủy xuất GI | `INCREASE` | Hoàn lại lượng và giá trị vốn của phiếu xuất gốc |
+| Điều chỉnh tăng | `INCREASE` | Tăng lượng; giá trị lấy từ giao dịch điều chỉnh |
+| Điều chỉnh giảm | `DECREASE` | Giảm lượng; trừ giá trị giao dịch điều chỉnh |
+| Chỉ điều chỉnh đơn giá | Theo loại ADJ, `quantity=0` | Không đổi tồn, chỉ thay đổi giá trị và WAC |
+| Điều chuyển nguồn | `DECREASE` | Giảm đúng lot/kho/site nguồn |
+| Điều chuyển đích | `INCREASE` | Tăng đúng lot/kho/site đích với giá chuyển |
+
+Mỗi nhóm điều chuyển phải có đủ nguồn giảm và đích tăng, đồng thời tổng lượng phải cân bằng.
+Nếu thiếu một vế hoặc lệch lượng, API báo lỗi và rollback toàn bộ.
+
+Với transfer đã duyệt, mọi TARGET bắt buộc có `lot_id > 0`. TARGET ban đầu có `lot_id=0` phải
+được luồng phê duyệt tạo lot mới và cập nhật ngược ID trước khi migration chạy. Mỗi `ref_code`
+được kiểm tra độc lập, hỗ trợ một cặp có nhiều lot SOURCE và nhiều lot TARGET.
+
+Với GI/ADJ có một giao dịch phân bổ qua nhiều lot, từng `lot_transaction.lot_id` được replay riêng.
+Với GR có nhiều lot, tổng `lot_master.quantity` phải bằng `inv_transaction.quantity`; nếu số lượng
+GR đã đổi nhưng chưa có phân bổ mới cho từng lot, API báo lỗi thay vì tự chia phần chênh lệch.
+
+API sẽ rollback toàn bộ nếu có history mồ côi, command không hợp lệ, một movement không map
+được sang history, map trùng không xác định được, hoặc tồn bị âm tại bất kỳ mốc thời gian nào.
+Sau khi dựng xong nên gọi lại cùng payload với `"check": true` để đối chiếu master với dòng
+history cuối và kiểm tra âm tồn mà không ghi dữ liệu.
+
+Có thể đồng bộ lại theo một hoặc nhiều tháng của `inv_header.trans_date`:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "useProd": false,
+  "rebuildPairs": ["ITEM_SITE", "ITEM_WAREHOUSE", "LOT"],
+  "months": ["2026-07", "2026-08"],
+  "check": false
+}
+```
+
+History thuộc các tháng được chọn sẽ được thay thế/upsert theo cùng ID nguồn, sau đó toàn bộ
+timeline V2 hiện có được replay lại để giữ đúng số dư đầu kỳ và diễn biến các tháng sau. Có thể
+chạy lại cùng payload nhiều lần mà không sinh thêm bản ghi trùng.
+
+Audit history được chuẩn hóa: `create_date=inv_header.trans_date`, `create_by` ưu tiên người tạo
+đầu phiếu, `update_by` lấy từ header `uid` của request và `modified_date=NOW()`.
+
+Trước khi đọc/ghi, API tự tạo bảng V2 còn thiếu bằng cấu trúc bảng nguồn với `INCLUDING ALL`.
+Các DDL tương đương được thực thi tự động là:
+
+```sql
+CREATE TABLE scm_inv_service.item_site_v2
+  (LIKE scm_inv_service.item_site INCLUDING ALL);
+CREATE TABLE scm_inv_service.item_site_history_v2
+  (LIKE scm_inv_service.item_site_history INCLUDING ALL);
+CREATE TABLE scm_inv_service.item_warehouse_v2
+  (LIKE scm_inv_service.item_warehouse INCLUDING ALL);
+CREATE TABLE scm_inv_service.item_warehouse_history_v2
+  (LIKE scm_inv_service.item_warehouse_history INCLUDING ALL);
+CREATE TABLE scm_inv_service.lot_master_v2
+  (LIKE scm_inv_service.lot_master INCLUDING ALL);
+CREATE TABLE scm_inv_service.lot_history_v2
+  (LIKE scm_inv_service.lot_history INCLUDING ALL);
+```
+
+---
+
+## 4. GI maintenance
+
+### 4.1 Rollback history GI
+
+```http
+POST /migrate-data/gi/rollback
+```
+
+```json
+{
+  "key": "vip.hieuboy",
+  "code": "GI_20260714_00001",
+  "check": true
+}
+```
+
+Nên gọi `check=true` trước để nhận danh sách `affectedWarehouseIds`, `affectedItemSiteIds`,
+`affectedLotIds`, `affectedGrCodes`, các bảng được giữ và dữ liệu sẽ xóa. Gọi lại với `check=false`
+để xóa history kho/ref_usage, replay toàn bộ lịch sử còn lại và hoàn lại tồn. Đầu phiếu,
+`inv_transaction`, `lot_transaction`, `inv_accounting` được giữ; trạng thái lần lượt được đưa về
+`5/1/5/5` để có thể sinh lại lot/hạch toán hoặc phê duyệt lại. Chạy rollback lại khi history đã được
+xóa vẫn tiếp tục chuẩn hóa trạng thái phiếu về nháp, không trả về sớm giữa chừng.
+
+### 4.2 Sinh lại dữ liệu GI nháp
+
+```http
+POST /migrate-data/gi/regenerate
+```
+
+```json
+{
+  "key": "vip.hieuboy",
+  "code": "GI_20260714_00001"
+}
+```
+
+Dùng cho phiếu nháp `status=5`; sinh lại phân bổ lot và bút toán kế toán.
+
+### 4.3 Xóa phiếu GI
+
+```http
+POST /migrate-data/gi/delete
+```
+
+```json
+{
+  "key": "vip.hieuboy",
+  "code": "GI_20260714_00001"
+}
+```
+
+Chỉ cho phép các trạng thái `2, 3, 4, 5`; không xóa phiếu đã duyệt `status=1`. Nếu phiếu đang chờ duyệt, hệ thống hoàn lại allocated.
+
+### 4.4 Điều chỉnh GI
+
+```http
+POST /migrate-data/gi/adjust
+```
+
+Điều chỉnh quantity/giá/lot:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "code": "GI_20260714_00001",
+  "items": [
+    {
+      "transactionId": 670041256064016,
+      "newQuantity": 5,
+      "newUnitCost": 125000,
+      "newLotId": 661607525347882,
+      "delete": false
+    }
+  ]
+}
+```
+
+Xóa một dòng:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "code": "GI_20260714_00001",
+  "items": [
+    {
+      "transactionId": 670041256064016,
+      "delete": true
+    }
+  ]
+}
+```
+
+Nếu phiếu đã duyệt, API cập nhật và replay lot, warehouse, item/site histories. Nếu phiếu chờ duyệt, API điều chỉnh allocated.
+
+---
+
+## 5. Quy trình khuyến nghị
+
+### GR-PO lần đầu
+
+```text
+/gr-po/check → /gr-po/sync → /gr-po/check
+```
+
+### GR-PO đã sửa dữ liệu nguồn
+
+```text
+/gr-po/resync check=true
+→ xử lý structuralErrors nếu có
+→ /gr-po/resync check=false
+→ /gr-po/resync check=true
+→ /wac/check-differences nếu cần đối soát toàn cục
+```
+
+### Thử nghiệm WAC V2
+
+```text
+/wac/recalculate-history (useProd=false, rebuildFromHeader=true)
+→ /wac/check-differences (useProd=false)
+```
+
+### Production WAC
+
+```text
+backup/đối soát
+→ /wac/check-differences (useProd=true)
+→ /wac/recalculate-history (useProd=true, check=true)
+→ duyệt kết quả
+→ chạy check=false trong khung bảo trì
+→ /wac/check-differences lần cuối
+```
+

@@ -110,6 +110,30 @@ public class MigrateDataController {
         }
     }
 
+    @PostMapping("/gr-po/resync")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Quét và đồng bộ lại các phiếu GR-PO đã chuyển sang Kho",
+            description = "Đối chiếu gr_transaction với inv_transaction theo ref_id/ref_header_code; "
+                    + "cập nhật lại số lượng, đơn giá, tổng tiền và replay toàn bộ lịch sử tồn/WAC phía sau. "
+                    + "Hỗ trợ check=true để chỉ xem chênh lệch.")
+    public ResponseEntity<?> resync(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody(required = false) MigrateRequest.ResyncRequest request
+    ) {
+        try {
+            String key = queryKey != null ? queryKey : request != null ? request.getKey() : null;
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing resync key");
+            }
+            return ResponseUtils.handlerSuccess(
+                    grPoMigrationService.resyncData(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/gr-po/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Rollback (thu hồi) dữ liệu chứng từ đã đồng bộ",
@@ -223,8 +247,9 @@ public class MigrateDataController {
 
     @PostMapping("/gr/calculate-avg-cost")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Bước 1: Tính toán đơn giá trung bình cho chứng từ Nhập GR & Hủy GR",
-            description = "Quét tất cả phiếu Nhập GR và chứng từ Hủy Nhập GR đã duyệt (status = 1), tính toán giá trị trung bình nhập kho cho từng (inv_header_id, site_id, item_id). Không ghi đè DB.")
+    @Operation(summary = "Tính giá GR và dựng đầy đủ các cặp tồn kho V2",
+            description = "Tính giá nhập GR, dựng/replay ITEM_SITE, ITEM_WAREHOUSE và LOT sang V2, "
+                    + "ưu tiên kế thừa ID nguồn. check=true chỉ kiểm tra; chỉ useProd=true mới chọn production.")
     public ResponseEntity<?> calculateGrAvgCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -308,8 +333,12 @@ public class MigrateDataController {
 
     @PostMapping("/gi/recalculate-cost")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Bước 2: Đồng bộ đơn giá vốn WAC từ item_site sang các bảng giao dịch Xuất kho GI (lot_transaction, inv_transaction, inv_header)",
-            description = "Độc lập hoàn toàn! Lấy đơn giá vốn WAC mới nhất từ item_site (hoặc item_site_v2) để cập nhật unit_cost và unit_cost_at_time cho lot_transaction, nhân ra total_amount trên inv_transaction, và tổng hợp lên inv_header của các phiếu Xuất kho GI đã duyệt (status = 1) hoặc chờ duyệt (status = 2).")
+    @Operation(summary = "Bước 2: Tính lại giá vốn và tiền cho toàn bộ chuỗi giao dịch GI",
+            description = "Dùng chung engine với /wac/recalculate-all. Item AVERAGE lấy WAC đúng thời điểm phiếu GI "
+                    + "để cập nhật unit_cost và unit_cost_at_time của từng lot_transaction; các phương pháp còn lại "
+                    + "giữ giá thực tế từng lô. Tổng SUM(lot.quantity * lot.unit_cost) cập nhật inv_transaction, "
+                    + "sau đó đồng bộ tất cả inv_accounting của transaction và SUM lên inv_header. check=true chỉ "
+                    + "tính và kiểm tra; các bảng giao dịch nguồn chỉ được ghi khi useProd=true.")
     public ResponseEntity<?> recalculateGiCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -340,8 +369,9 @@ public class MigrateDataController {
 
     @PostMapping("/wac/recalculate-all")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Tính lại WAC toàn bộ Nhập GR + Đồng bộ tổng tiền phiếu Xuất GI (All-in-One)",
-            description = "Chạy tuần tự 2 bước: 1. Tính toán lại giá vốn WAC cho GR và dọn dẹp lịch sử; 2. Đồng bộ đơn giá vốn xuất GI vào lot_transaction, inv_transaction và inv_header.")
+    @Operation(summary = "Tính lại toàn bộ tồn kho và WAC sang các bảng V2",
+            description = "Replay theo thời gian các luồng GR, GI, hủy GR, hủy GI và các movement kho khác. "
+                    + "Có thể chọn ITEM_SITE, ITEM_WAREHOUSE, LOT qua rebuildPairs; để trống chạy cả ba cặp.")
     public ResponseEntity<?> recalculateWacAll(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,

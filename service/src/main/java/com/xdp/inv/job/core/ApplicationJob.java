@@ -8,6 +8,10 @@ public interface ApplicationJob {
 
     void execute(JobRunRequest request, boolean manual, Long manualCompanyId, String uid);
 
+    default void execute(JobRunRequest request, boolean manual, Long manualCompanyId, String uid, String executionId) {
+        execute(request, manual, manualCompanyId, uid);
+    }
+
     default boolean isGlobalJob() {
         return false;
     }

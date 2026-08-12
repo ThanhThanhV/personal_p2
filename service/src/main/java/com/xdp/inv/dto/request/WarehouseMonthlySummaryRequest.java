@@ -1,7 +1,7 @@
 package com.xdp.inv.dto.request;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -17,25 +17,33 @@ import java.time.LocalDate;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+@Schema(description = "Yêu cầu tính tồn đầu kỳ, phát sinh và cuối kỳ theo từng kho/vị trí/hàng hóa")
 public class WarehouseMonthlySummaryRequest {
 
-    @Schema(description = "Action")
+    @Schema(
+            description = "Chức năng cần chạy: REBUILD_MONTH = chốt lại một tháng; "
+                    + "REBUILD_RANGE = chạy liên tục một dải tháng; CALCULATE_BALANCE = chỉ tính báo cáo theo khoảng ngày",
+            allowableValues = {"REBUILD_MONTH", "REBUILD_RANGE", "CALCULATE_BALANCE"},
+            example = "REBUILD_RANGE",
+            requiredMode = Schema.RequiredMode.REQUIRED
+    )
     String action;
 
-    // Dung cho REBUILD_MONTH
-    @Schema(description = "Year")
+    // Chỉ dùng cho REBUILD_MONTH.
+    @Schema(description = "Năm cần chốt lại, bắt buộc khi action = REBUILD_MONTH", example = "2026")
     Integer year;
-    @Schema(description = "Month")
+
+    @Schema(description = "Tháng cần chốt lại (1-12), bắt buộc khi action = REBUILD_MONTH", example = "8", minimum = "1", maximum = "12")
     Integer month;
 
-    // Dung cho CALCULATE_BALANCE
-    @Schema(description = "From ngày")
+    // Dùng cho REBUILD_RANGE và CALCULATE_BALANCE.
+    @Schema(description = "Ngày bắt đầu; REBUILD_RANGE sử dụng tháng chứa ngày này", example = "2025-01-01")
     LocalDate fromDate;
-    @Schema(description = "To ngày")
+
+    @Schema(description = "Ngày kết thúc (có bao gồm ngày này); REBUILD_RANGE sử dụng tháng chứa ngày này", example = "2026-08-31")
     LocalDate toDate;
 
     public ApplicationConstants.WarehouseMonthlySummaryAction getActionEnum() {
         return ApplicationConstants.WarehouseMonthlySummaryAction.fromValue(action);
     }
-
 }

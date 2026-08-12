@@ -29,6 +29,7 @@ import java.time.LocalDate;
                                 "monthDate",
                                 "siteId",
                                 "warehouseId",
+                                "locationType",
                                 "locationId",
                                 "itemId"
                         }
@@ -37,7 +38,7 @@ import java.time.LocalDate;
         indexes = {
                 @Index(
                         name = "warehouse_monthly_summary_idx_main",
-                        columnList = "companyId, monthDate, siteId, warehouseId, locationId, itemId"
+                        columnList = "companyId, monthDate, siteId, warehouseId, locationType, locationId, itemId"
                 ),
                 @Index(
                         name = "warehouse_monthly_summary_idx_item",
@@ -70,7 +71,7 @@ public class WarehouseMonthlySummary extends PersistableEntity<Long> {
     Long id;
 
     @Column(nullable = false)
-    LocalDate monthDate; // luôn là ngày đầu tháng: 2026-05-01
+    LocalDate monthDate; // Luôn là ngày đầu tháng, ví dụ 2026-05-01.
 
     @Column(nullable = false)
     Long siteId;
@@ -125,12 +126,12 @@ public class WarehouseMonthlySummary extends PersistableEntity<Long> {
     @Column(precision = 38, scale = 6)
     BigDecimal closingAmount = BigDecimal.ZERO;
 
-    // Gia binh quan cuoi ky
+    // Giá bình quân của tồn cuối kỳ = closingAmount / closingQty, không lấy từ item_site.
     @Builder.Default
     @Column(precision = 38, scale = 6)
     BigDecimal averageCost = BigDecimal.ZERO;
 
-    // Danh dau da chot ky hay chua
+    // Đánh dấu kỳ đã được rebuild/chốt thành công.
     @Builder.Default
     Boolean closed = false;
 

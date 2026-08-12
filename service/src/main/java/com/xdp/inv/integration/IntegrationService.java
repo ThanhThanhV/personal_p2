@@ -180,6 +180,14 @@ public class IntegrationService {
         }
     }
 
+    public InvHeaderService getInvHeaderService() {
+        return StaticContextAccessor.getBean(InvHeaderService.class);
+    }
+
+    public TenantManager getTenantManager() {
+        return StaticContextAccessor.getBean(TenantManager.class);
+    }
+
     // ==================== HELPER METHODS ====================
 
     private boolean isTransferHeader(String transaction, String transType) {
@@ -369,14 +377,6 @@ public class IntegrationService {
         eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
         eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
         log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
-    }
-
-    public InvHeaderService getInvHeaderService() {
-        return StaticContextAccessor.getBean(InvHeaderService.class);
-    }
-
-    public TenantManager getTenantManager() {
-        return StaticContextAccessor.getBean(TenantManager.class);
     }
 
 }

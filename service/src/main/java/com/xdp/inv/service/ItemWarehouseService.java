@@ -523,6 +523,28 @@ public class ItemWarehouseService {
         itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
     }
 
+    /**
+     * Kiểm tra tồn khả dụng khi lưu/import phiếu GI. Chỉ trừ trên DTO trong request để cộng dồn
+     * nhiều dòng cùng kho; không ghi allocated vào DB. Allocation thật được tạo khi gửi duyệt.
+     */
+    public void validateAndConsumeAvailableInMemory(
+            Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap,
+            InvTransactionDTO transaction,
+            BigDecimal quantity
+    ) {
+        String key = buildItemWarehouseKey(transaction);
+        ItemWarehouseDTO warehouse = itemWarehouseDTOByMap.get(key);
+        if (warehouse == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_found);
+        }
+        BigDecimal requested = MapUtils.safe(quantity);
+        BigDecimal available = MapUtils.safe(warehouse.getAvailable());
+        if (requested.compareTo(BigDecimal.ZERO) < 0 || available.compareTo(requested) < 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
+        }
+        warehouse.setAvailable(available.subtract(requested));
+    }
+
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> getListBy(
             RequestContext context,
