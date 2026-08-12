@@ -73,8 +73,16 @@ public class PeriodicPricingService {
         PricingRun run = pricingRunService.getRun(context, config.getConfig().getId(), period, triggerType);
 
         try {
-            Instant fromDate = period.atDay(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
-            Instant toDate = period.atEndOfMonth().atTime(LocalTime.MAX).atZone(DateUtils.DEFAULT_ZONE_ID).toInstant();
+            Instant fromDate = period
+                    .atDay(1)
+                    .atStartOfDay(DateUtils.DEFAULT_ZONE_ID)
+                    .toInstant();
+
+            Instant toDate = period
+                    .plusMonths(1)
+                    .atDay(1)
+                    .atStartOfDay(DateUtils.DEFAULT_ZONE_ID)
+                    .toInstant();
 
             List<PeriodicCostTransaction> receiptTransactions = loadReceiptTransactions(context, fromDate, toDate);
             List<PeriodicCostTransaction> issueTransactions = loadIssueTransactions(context, fromDate, toDate);

@@ -917,7 +917,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 WHERE header.companyId = :companyId
                   AND header.status = 1
                   AND header.transDate >= :fromDate
-                  AND header.transDate <= :toDate
+                  AND header.transDate < :toDate
                   AND header.transaction = :type
                   AND c.itemType = 'item'
                   AND NOT EXISTS (
