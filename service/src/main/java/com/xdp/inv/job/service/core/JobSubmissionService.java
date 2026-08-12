@@ -62,6 +62,7 @@ public class JobSubmissionService {
             String jobCode, JobRunRequest request, Long companyId, String uid, String triggerSource
     ) {
         manager.validateSubmission(jobCode, companyId);
+        manager.validateRequest(jobCode, request, true);
         String executionId = JobUtils.executionId(jobCode);
         logService.queued(executionId, jobCode, companyId, uid, request,
                 JobTriggerSource.normalize(triggerSource), null, true);
@@ -95,6 +96,7 @@ public class JobSubmissionService {
             String triggerSource, String parentExecutionId, boolean manual
     ) {
         if (manual) manager.validateSubmission(jobCode, companyId);
+        manager.validateRequest(jobCode, request, manual);
         String executionId = JobUtils.executionId(jobCode);
         logService.queued(executionId, jobCode, companyId, uid, request,
                 JobTriggerSource.normalize(triggerSource), parentExecutionId, manual);

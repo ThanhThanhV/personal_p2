@@ -86,6 +86,27 @@ class JobSubmissionServiceTest {
                 eq("RETRY"), eq("old-execution"), eq(true));
     }
 
+    @Test
+    void rejectsInvalidPayloadBeforeCreatingExecutionLog() {
+        JobManagerService manager = mock(JobManagerService.class);
+        JobExecutionLogService logs = mock(JobExecutionLogService.class);
+        JobExecutionLogRepo repo = mock(JobExecutionLogRepo.class);
+        JobRunRequest request = new JobRunRequest();
+        request.getParams().put("warehouseIds", java.util.List.of(10L));
+        doThrow(new IllegalArgumentException("unsupported params"))
+                .when(manager).validateRequest("warehouse-monthly-summary", request, true);
+
+        var service = new JobSubmissionService(
+                manager, logs, directExecutor(), repo, new ObjectMapper());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                service.submit("warehouse-monthly-summary", request, 100L, "tester"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("unsupported params");
+        verify(logs, never()).queued(anyString(), anyString(), anyLong(), anyString(),
+                any(), anyString(), any(), anyBoolean());
+    }
+
     private ExecutorService directExecutor() {
         ExecutorService executor = mock(ExecutorService.class);
         doAnswer(invocation -> {

@@ -8,12 +8,15 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -51,6 +54,46 @@ class CancelDocumentInventoryTest {
     void cancelGiIncreasesWarehouseStock() {
         TestGIDocumentHandler handler = new TestGIDocumentHandler();
         assertWarehouseMovement(handler, new BigDecimal("13"));
+    }
+
+    @Test
+    void cancelGrHistoryKeepsTheAlreadyDecreasedItemSiteAvailable() {
+        TestGRDocumentHandler handler = new TestGRDocumentHandler();
+        InvHeaderDTO cancelHeader = new InvHeaderDTO();
+        cancelHeader.setId(51L);
+        cancelHeader.setCreateDate(Instant.now());
+
+        InvTransactionDTO transaction = transaction();
+        transaction.setId(61L);
+        transaction.setInvHeaderId(cancelHeader.getId());
+
+        ItemSiteDTO itemSite = new ItemSiteDTO();
+        itemSite.setId(71L);
+        itemSite.setItemId(transaction.getItemId());
+        itemSite.setSiteId(0L);
+        itemSite.setUnit("EA");
+        itemSite.setAvailable(BigDecimal.TEN);
+        itemSite.setAverageCost(BigDecimal.TEN);
+
+        ItemWarehouseDTO warehouse = warehouse();
+        warehouse.setAvailable(new BigDecimal("7"));
+        String itemSiteKey = AbstractDocumentHandler.buildKeyItemSite(true, transaction);
+        BasicInfoResponse response = BasicInfoResponse.builder()
+                .isCompany(true)
+                .headerMap(Map.of(cancelHeader.getId(), cancelHeader))
+                .transactionGroupMap(Map.of(cancelHeader.getId(), List.of(transaction)))
+                .itemMap(Map.of(transaction.getItemCode(), item()))
+                .itemSiteMap(new HashMap<>(Map.of(itemSiteKey, itemSite)))
+                .itemWarehouseMap(Map.of(AbstractDocumentHandler.buildKeyItemWarehouse(transaction), warehouse))
+                .build();
+        DocumentResult result = new DocumentResult();
+
+        handler.recalculateSites(CONTEXT, response, result);
+
+        assertEquals(new BigDecimal("7"), itemSite.getAvailable());
+        assertEquals(1, result.getItemSiteHistories().size());
+        assertEquals(new BigDecimal("7"), result.getItemSiteHistories().getFirst().getAvailable());
+        assertEquals(new BigDecimal("3"), result.getItemSiteHistories().getFirst().getQuantity());
     }
 
     @Test
@@ -135,6 +178,10 @@ class CancelDocumentInventoryTest {
     private static class TestGRDocumentHandler extends GRDocumentHandler implements TestInventoryMovement {
         void validate(RequestContext context, InvTransactionDTO transaction, BasicInfoResponse response) {
             validateTransaction(context, 1, new InvHeaderDTO(), transaction, response);
+        }
+
+        void recalculateSites(RequestContext context, BasicInfoResponse response, DocumentResult result) {
+            recalculateItemSite(context, response, result);
         }
 
         @Override

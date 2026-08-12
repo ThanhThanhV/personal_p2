@@ -62,7 +62,7 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
                 )
             FROM ItemSite is
             LEFT JOIN Item i ON i.id = is.itemId AND i.companyId = is.companyId
-            JOIN Site site ON site.id = is.siteId
+            LEFT JOIN Site site ON site.id = is.siteId AND site.companyId = is.companyId
             WHERE is.companyId   = :companyId
               AND ('#' IN :siteCodes       OR site.code IN :siteCodes)
               AND ('#' IN :itemCodes       OR i.code IN :itemCodes)

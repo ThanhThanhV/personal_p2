@@ -59,7 +59,7 @@ class InventoryV2RebuildServiceTest {
         when(jdbc.queryForList(contains("FROM scm_inv_service.lot_transaction lt"), anyMap()))
                 .thenReturn(Collections.emptyList());
         java.sql.Timestamp transDate = java.sql.Timestamp.valueOf("2026-08-01 09:30:00");
-        when(jdbc.queryForList(contains("SELECT id,trans_date,create_by FROM scm_inv_service.inv_header"), anyMap()))
+        when(jdbc.queryForList(contains("SELECT id,trans_date FROM scm_inv_service.inv_header"), anyMap()))
                 .thenReturn(List.of(Map.of("id", 300L, "trans_date", transDate, "create_by", "header-user")));
         when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
 
@@ -77,7 +77,7 @@ class InventoryV2RebuildServiceTest {
                         && Objects.equals(batch[0].getValue("id"), 200L)
                         && Objects.equals(batch[0].getValue("item_warehouse_id"), 100L)
                         && Objects.equals(batch[0].getValue("create_date"), transDate)
-                        && Objects.equals(batch[0].getValue("create_by"), "header-user")
+                        && Objects.equals(batch[0].getValue("create_by"), "tester")
                         && Objects.equals(batch[0].getValue("update_by"), "tester")));
     }
 
@@ -149,8 +149,10 @@ class InventoryV2RebuildServiceTest {
         verify(jdbc, atLeastOnce()).update(argThat(sql -> sql.contains("source_lot_opening")
                         && sql.contains("FIRST_VALUE(COALESCE(h.available,0)")
                         && sql.contains("COALESCE(ih.trans_date,h.trans_date,h.create_date)")
-                        && sql.contains("WHEN h.command='INCREASE' THEN 0 ELSE 1 END")),
-                anyMap());
+                        && sql.contains("WHEN h.command='INCREASE' THEN 0 ELSE 1 END")
+                        && sql.contains(":replayAllMonths OR")),
+                argThat((Map<String, ?> params) -> Boolean.TRUE.equals(params.get("replayAllMonths"))
+                        && "".equals(params.get("replayFromMonth"))));
     }
 
     @Test
@@ -201,5 +203,10 @@ class InventoryV2RebuildServiceTest {
                 Set.of(InventoryV2RebuildService.LOT)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Explicit per-lot quantities are required");
+        verify(jdbc).queryForList(argThat(sql -> sql.contains("FROM scm_inv_service.lot_master lm")
+                        && sql.contains("EXISTS (")
+                        && sql.contains("source_history.lot_id=lm.id")
+                        && sql.contains("source_history.status=1")),
+                anyMap());
     }
 }

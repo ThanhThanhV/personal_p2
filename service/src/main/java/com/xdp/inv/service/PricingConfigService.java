@@ -33,11 +33,12 @@ public class PricingConfigService {
     private final PricingConfigRepo pricingConfigRepo;
     private final PricingConfigMethodRepo pricingConfigMethodRepo;
     private final ConfigRepo configRepo;
+    private static final String configType = "pricing_config";
 
     @Transactional
     public Config createMain(RequestContext context, String config, String type) {
-        Config existing = configRepo.findTopByCompanyIdAndStatusOrderByCreateDateDesc(
-                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE)
+        Config existing = configRepo.findTopByCompanyIdAndStatusAndTypeOrderByCreateDateDesc(
+                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE, configType)
                 .orElse(null);
 
         if (existing != null) {
@@ -50,7 +51,7 @@ public class PricingConfigService {
         Config newConfig = Config.builder()
                 .createBy(context.getRequester())
                 .companyId(context.getCompanyId())
-                .type(type)
+                .type(configType)
                 .config(configs)
                 .build();
 
@@ -58,8 +59,8 @@ public class PricingConfigService {
     }
 
     public Config getMainDetails(RequestContext context){
-        return configRepo.findTopByCompanyIdAndStatusOrderByCreateDateDesc(
-                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE)
+        return configRepo.findTopByCompanyIdAndStatusAndTypeOrderByCreateDateDesc(
+                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE, configType)
                 .orElse(null);
     }
 
@@ -76,6 +77,7 @@ public class PricingConfigService {
     public PricingConfigData update(RequestContext context, Long id, PricingConfigData request) {
         validateCreateRequest(request);
         PricingConfig config = updatePricingConfig(context, request, id);
+        normalizedRequest(request);
         List<PricingConfigMethod> methods = createPricingConfigMethod(context, request, config);
         return buildResult(config, methods);
     }
@@ -201,9 +203,9 @@ public class PricingConfigService {
     }
 
     private PricingConfig createPricingConfig(RequestContext context, PricingConfigData request){
-        Config configMain = configRepo.findTopByCompanyIdAndStatusOrderByCreateDateDesc(
+        Config configMain = configRepo.findTopByCompanyIdAndStatusAndTypeOrderByCreateDateDesc(
                         context.getCompanyId(),
-                        ApplicationConstants.STATUS_ACTIVE)
+                        ApplicationConstants.STATUS_ACTIVE, configType)
                 .orElseThrow(() -> new BusinessException("Please create config main first"));
 
         PricingConfig config = pricingConfigRepo

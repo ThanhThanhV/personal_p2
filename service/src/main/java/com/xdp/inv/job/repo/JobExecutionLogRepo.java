@@ -21,15 +21,17 @@ public interface JobExecutionLogRepo extends BaseRepo<JobExecutionLog, Long> {
                 SELECT l
                 FROM JobExecutionLog l
                 WHERE (:cid = 0 OR l.companyId = :cid)
-                  AND (:jobCode IS NULL OR l.jobCode = :jobCode)
-                  AND (:status IS NULL OR l.status = :status)
-                  AND (:fromDate IS NULL OR l.startTime >= :fromDate)
-                  AND (:toDate IS NULL OR l.startTime <= :toDate)
+                  AND (:filterJobCode = false OR l.jobCode = :jobCode)
+                  AND (:filterStatus = false OR l.status = :status)
+                  AND l.startTime >= :fromDate
+                  AND l.startTime <= :toDate
                 ORDER BY l.startTime DESC
             """)
     Page<JobExecutionLog> search(
             @Param("cid") Long cid,
+            @Param("filterJobCode") boolean filterJobCode,
             @Param("jobCode") String jobCode,
+            @Param("filterStatus") boolean filterStatus,
             @Param("status") Integer status,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
@@ -39,24 +41,58 @@ public interface JobExecutionLogRepo extends BaseRepo<JobExecutionLog, Long> {
     @Query("""
             SELECT l FROM JobExecutionLog l
             WHERE (:cid = 0 OR l.companyId = :cid)
-              AND (l.attempt = 0 OR (l.manual = false AND l.attempt = (
-                    SELECT MAX(detail.attempt) FROM JobExecutionLog detail
-                    WHERE detail.executionId = l.executionId
-              )))
-              AND (:jobCode IS NULL OR l.jobCode = :jobCode)
-              AND (:status IS NULL OR l.status = :status)
-              AND (:triggerSource IS NULL OR l.triggerSource = :triggerSource)
-              AND (:parentExecutionId IS NULL OR l.parentExecutionId = :parentExecutionId)
-              AND (:fromDate IS NULL OR l.startTime >= :fromDate)
-              AND (:toDate IS NULL OR l.startTime <= :toDate)
+              AND l.attempt = 0
+              AND (:filterJobCode = false OR l.jobCode = :jobCode)
+              AND (:filterStatus = false OR l.status = :status)
+              AND (:filterTriggerSource = false OR l.triggerSource = :triggerSource)
+              AND (:filterParentExecutionId = false OR l.parentExecutionId = :parentExecutionId)
+              AND l.startTime >= :fromDate
+              AND l.startTime <= :toDate
             ORDER BY l.startTime DESC
             """)
     Page<JobExecutionLog> searchExecutions(
             @Param("cid") Long cid,
+            @Param("filterJobCode") boolean filterJobCode,
             @Param("jobCode") String jobCode,
+            @Param("filterStatus") boolean filterStatus,
             @Param("status") Integer status,
+            @Param("filterTriggerSource") boolean filterTriggerSource,
             @Param("triggerSource") String triggerSource,
+            @Param("filterParentExecutionId") boolean filterParentExecutionId,
             @Param("parentExecutionId") String parentExecutionId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT l FROM JobExecutionLog l
+            WHERE (:cid = 0 OR l.companyId = :cid)
+              AND l.attempt = 0
+              AND (:filterJobCodes = false OR l.jobCode IN :jobCodes)
+              AND (:filterStatuses = false OR l.status IN :statuses)
+              AND (:filterTriggerSources = false OR l.triggerSource IN :triggerSources)
+              AND (:filterParentExecutionId = false OR l.parentExecutionId = :parentExecutionId)
+              AND (:filterExecutionId = false OR l.executionId = :executionId)
+              AND (:filterRunBy = false OR LOWER(COALESCE(l.runBy, '')) LIKE LOWER(CONCAT('%', :runBy, '%')))
+              AND l.startTime >= :fromDate
+              AND l.startTime <= :toDate
+            ORDER BY l.startTime DESC
+            """)
+    Page<JobExecutionLog> searchExecutionsByPayload(
+            @Param("cid") Long cid,
+            @Param("filterJobCodes") boolean filterJobCodes,
+            @Param("jobCodes") List<String> jobCodes,
+            @Param("filterStatuses") boolean filterStatuses,
+            @Param("statuses") List<Integer> statuses,
+            @Param("filterTriggerSources") boolean filterTriggerSources,
+            @Param("triggerSources") List<String> triggerSources,
+            @Param("filterParentExecutionId") boolean filterParentExecutionId,
+            @Param("parentExecutionId") String parentExecutionId,
+            @Param("filterExecutionId") boolean filterExecutionId,
+            @Param("executionId") String executionId,
+            @Param("filterRunBy") boolean filterRunBy,
+            @Param("runBy") String runBy,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
             Pageable pageable
