@@ -39,7 +39,7 @@ public class ItemSiteController {
     ResponseEntity<?> getByContext(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Context payload: data{itemIds, siteIds, ...}") @RequestBody ItemSiteContextRequest payload
+            @Parameter(description = "Context payload: data{itemIds, siteIds, goodsGroupIds, goodsTypeIds}") @RequestBody ItemSiteContextRequest payload
     ) {
         try {
             Map<String, Object> data = payload == null ? null : payload.getData();
@@ -51,7 +51,7 @@ public class ItemSiteController {
 
     @PostMapping("/list-all")
     @Operation(summary = "List all item site cost data for the company",
-            description = "Returns every item_site row visible to the company (no itemId/siteId filter), applying the same COMPANY/SITE config branching as get-by-context. companyId is taken from the 'cid' header.")
+            description = "Returns every item_site row visible to the company (no itemIds/siteIds filter), applying the same COMPANY/SITE config branching as get-by-context. companyId is taken from the 'cid' header.")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> listAll(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
