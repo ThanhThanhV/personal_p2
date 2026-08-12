@@ -19,7 +19,7 @@ import java.time.Instant;
 public class PricingConfigDTO extends BaseDTO {
     @Schema(description = "Mã định danh (ID)")
     private Long id;
-    private String configType; //COMPANY/SITE
+    private String configType; //COMPANY/SITE/WAREHOUSE
     @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     private String period;
     private Integer status;
