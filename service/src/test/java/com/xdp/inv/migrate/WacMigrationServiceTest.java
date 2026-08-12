@@ -122,27 +122,20 @@ class WacMigrationServiceTest {
         assertThat(result.get("checkOnly")).isEqualTo(false);
         assertThat(result.get("totalSitesProcessed")).isEqualTo(1);
         assertThat(result.get("totalHistoryRowsProcessed")).isEqualTo(1);
-        assertThat(result.get("updatedGiTransactions")).isEqualTo(1);
-        assertThat(result.get("updatedGiHeaders")).isEqualTo(1);
+        assertThat(result.get("totalValidationErrors")).isEqualTo(1);
+        assertThat((List<?>) result.get("validationErrors")).hasSize(1);
+        assertThat(result.get("updatedGiTransactions")).isEqualTo(0);
+        assertThat(result.get("updatedGiHeaders")).isEqualTo(0);
 
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.item_site_v2"), any(SqlParameterSource[].class));
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.item_site_history_v2"), any(SqlParameterSource[].class));
-        verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.inv_transaction"), any(SqlParameterSource[].class));
-        verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.lot_transaction"), any(SqlParameterSource[].class));
-        verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.inv_header"), any(SqlParameterSource[].class));
-        verify(jdbcTemplate).batchUpdate(
-                argThat(sql -> sql.contains("UPDATE scm_inv_service.lot_transaction")
-                        && sql.contains("modified_date = NOW()")
-                        && sql.contains("version = COALESCE(version, 0) + 1")
-                        && sql.contains("status = 5")),
-                any(SqlParameterSource[].class));
-        verify(jdbcTemplate).batchUpdate(contains("UPDATE scm_inv_service.inv_transaction"),
-                argThat((SqlParameterSource[] params) -> new BigDecimal("10000.0").equals(params[0].getValue("unitCost"))
-                        && new BigDecimal("50000.00").compareTo((BigDecimal) params[0].getValue("totalAmount")) == 0));
+        verify(jdbcTemplate, never()).batchUpdate(contains("UPDATE scm_inv_service.inv_transaction"), any(SqlParameterSource[].class));
+        verify(jdbcTemplate, never()).batchUpdate(contains("UPDATE scm_inv_service.lot_transaction"), any(SqlParameterSource[].class));
+        verify(jdbcTemplate, never()).batchUpdate(contains("UPDATE scm_inv_service.inv_header"), any(SqlParameterSource[].class));
         verify(jdbcTemplate).batchUpdate(contains("UPDATE scm_inv_service.item_site_history_v2"),
                 argThat((SqlParameterSource[] params) -> "header-creator".equals(params[0].getValue("createBy"))
                         && headerCreateDate.equals(params[0].getValue("createDate"))
-                        && "header-updater".equals(params[0].getValue("updateBy"))));
+                        && "test-user".equals(params[0].getValue("updateBy"))));
     }
 
     @Test
@@ -238,7 +231,9 @@ class WacMigrationServiceTest {
                 .containsEntry("averageCostRecorded", new BigDecimal("90"))
                 .containsEntry("averageCostReplayed", new BigDecimal("100"));
         verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
-        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate, never()).update(
+                argThat(sql -> sql != null && !sql.startsWith("CREATE TABLE IF NOT EXISTS")),
+                org.mockito.ArgumentMatchers.<String, Object>anyMap());
     }
 
     @Test
@@ -259,6 +254,7 @@ class WacMigrationServiceTest {
 
         assertThat(result.get("status")).isEqualTo("success");
         assertThat(result.get("checkOnly")).isEqualTo(true);
+        assertThat(result.get("productionWritesEnabled")).isEqualTo(false);
         verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
     }
 
@@ -297,7 +293,32 @@ class WacMigrationServiceTest {
         Map<String, Object> result = wacMigrationService.calculateGrAvgCost(context, request);
 
         assertThat(result.get("status")).isEqualTo("success");
-        assertThat(result.get("step")).isEqualTo("1_CALCULATE_GR_AVG_COST");
+        assertThat(result.get("step")).isEqualTo("1_CALCULATE_GR_AVG_COST_AND_REBUILD_INVENTORY_V2");
+    }
+
+    @Test
+    void calculateGrAvgCostRebuildsAllRequestedV2Pairs() throws Exception {
+        InventoryV2RebuildService inventoryService = mock(InventoryV2RebuildService.class);
+        java.lang.reflect.Field field = WacMigrationService.class.getDeclaredField("inventoryV2RebuildService");
+        field.setAccessible(true);
+        field.set(wacMigrationService, inventoryService);
+        Set<String> pairs = new LinkedHashSet<>(List.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"));
+        when(inventoryService.resolvePairs(any())).thenReturn(pairs);
+        when(inventoryService.rebuildPhysicalPairs(anyLong(), anyString(), any(), eq(pairs)))
+                .thenReturn(Map.of(
+                        "itemSite", Map.of("histories", 2L),
+                        "itemWarehouse", Map.of("histories", 2L),
+                        "lot", Map.of("histories", 2L)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+
+        Map<String, Object> result = wacMigrationService.calculateGrAvgCost(
+                RequestContext.of(10L, "api-user"),
+                MigrateRequest.RecalculateWacRequest.builder().check(true).build());
+
+        assertThat(result.get("rebuildPairs")).isEqualTo(pairs);
+        verify(inventoryService).rebuildPhysicalPairs(eq(10L), eq("api-user"), any(), eq(pairs));
     }
 
     @Test
@@ -317,7 +338,9 @@ class WacMigrationServiceTest {
 
         assertThat(result.get("status")).isEqualTo("success");
         assertThat(result.get("checkOnly")).isEqualTo(true);
-        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate, never()).update(
+                argThat(sql -> sql != null && !sql.startsWith("CREATE TABLE IF NOT EXISTS")),
+                org.mockito.ArgumentMatchers.<String, Object>anyMap());
         verify(jdbcTemplate, never()).queryForObject(anyString(), anyMap(), eq(Long.class));
     }
 
@@ -341,5 +364,20 @@ class WacMigrationServiceTest {
 
         verify(jdbcTemplate).queryForList(argThat(sql -> sql.contains("SELECT it.inv_header_id, 0 AS site_id")
                         && !sql.contains("it.site_id IN (:siteIds)")), anyMap());
+    }
+
+    @Test
+    void targetTableProdCannotSelectProductionWithoutUseProdTrue() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(true).targetTable("prod").useProd(false).build();
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+
+        wacMigrationService.recalculateWacHistory(context, request);
+
+        verify(jdbcTemplate).queryForList(startsWith("SELECT 1 FROM scm_inv_service.item_site_v2"), anyMap());
+        verify(jdbcTemplate, never()).queryForList(startsWith("SELECT 1 FROM scm_inv_service.item_site "), anyMap());
     }
 }

@@ -12,23 +12,29 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.contains;
 
 class GrPoMigrationServiceTest {
 
     private GrPoMigrationService service;
+    private NamedParameterJdbcTemplate jdbcTemplate;
     private Method validateBusiness;
     private Map<Long, Object> itemMap;
 
     @BeforeEach
     void setUp() throws Exception {
+        jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         service = new GrPoMigrationService(
-                mock(NamedParameterJdbcTemplate.class),
+                jdbcTemplate,
                 mock(ExecuteErpMdService.class),
                 mock(PoReceivingBalanceService.class));
 
@@ -107,6 +113,17 @@ class GrPoMigrationServiceTest {
     }
 
     @Test
+    void acceptsZeroUnitCostInAverageCostCalculation() {
+        BigDecimal averageCost = service.calculateIncomingAverageCost(
+                new BigDecimal("10"),
+                new BigDecimal("100"),
+                new BigDecimal("5"),
+                BigDecimal.ZERO);
+
+        assertEquals(0, new BigDecimal("66.66666666666666666666666666666667").compareTo(averageCost));
+    }
+
+    @Test
     void rejectsInvalidAverageCostInputs() {
         assertThrows(IllegalArgumentException.class, () -> service.calculateIncomingAverageCost(
                 BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE));
@@ -125,6 +142,62 @@ class GrPoMigrationServiceTest {
         BigDecimal currentBalance = balance;
         assertThrows(IllegalStateException.class,
                 () -> service.applyHistoryMovement(currentBalance, BigDecimal.ONE, "UNKNOWN", "history", 4L));
+    }
+
+    @Test
+    void replaysReceiptIssueCancelIssueAndCancelReceiptCommands() {
+        BigDecimal balance = BigDecimal.ZERO;
+        balance = service.applyHistoryMovement(balance, new BigDecimal("10"), "INCREASE", "history", 1L); // GR
+        balance = service.applyHistoryMovement(balance, new BigDecimal("3"), "DECREASE", "history", 2L);  // GI
+        balance = service.applyHistoryMovement(balance, new BigDecimal("3"), "INCREASE", "history", 3L);  // cancel GI
+        balance = service.applyHistoryMovement(balance, new BigDecimal("4"), "DECREASE", "history", 4L);  // cancel GR
+
+        assertEquals(0, new BigDecimal("6").compareTo(balance));
+    }
+
+    @Test
+    void recalculatesWacAfterResyncedReceiptWithoutRounding() {
+        BigDecimal firstReceiptCost = service.calculateIncomingAverageCost(
+                BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("3"), new BigDecimal("100"));
+        BigDecimal afterIssueAvailable = service.applyHistoryMovement(
+                new BigDecimal("3"), BigDecimal.ONE, "DECREASE", "history", 2L);
+        BigDecimal resyncedCost = service.calculateIncomingAverageCost(
+                afterIssueAvailable, firstReceiptCost, new BigDecimal("2"), new BigDecimal("101"));
+
+        assertEquals(0, new BigDecimal("100.5").compareTo(resyncedCost));
+    }
+
+    @Test
+    void resyncRequestDefaultsToDryRun() {
+        MigrateRequest.ResyncRequest request = MigrateRequest.ResyncRequest.builder().build();
+
+        assertTrue(request.getCheck());
+    }
+
+    @Test
+    void preflightRejectsReducingReceiptBelowAlreadyIssuedQuantity() {
+        when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.lot_history lh"), anyMap()))
+                .thenReturn(List.of(
+                        history(1L, 500L, 100L, "10", "INCREASE"),
+                        history(2L, 500L, 200L, "10", "DECREASE")));
+
+        List<String> errors = service.preflightLotResync(
+                1L, Set.of(500L), Map.of(100L, new BigDecimal("9")));
+
+        assertTrue(errors.stream().anyMatch(error -> error.contains("balance after=-1")));
+    }
+
+    @Test
+    void preflightAcceptsIncreasingReceiptAfterLotWasFullyIssued() {
+        when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.lot_history lh"), anyMap()))
+                .thenReturn(List.of(
+                        history(1L, 500L, 100L, "10", "INCREASE"),
+                        history(2L, 500L, 200L, "10", "DECREASE")));
+
+        List<String> errors = service.preflightLotResync(
+                1L, Set.of(500L), Map.of(100L, new BigDecimal("11")));
+
+        assertTrue(errors.isEmpty());
     }
 
     @SuppressWarnings("unchecked")
@@ -158,6 +231,17 @@ class GrPoMigrationServiceTest {
             transaction.put("total_amount", unitCost);
         }
         return transaction;
+    }
+
+    private Map<String, Object> history(Long id, Long lotId, Long transactionId,
+                                        String quantity, String command) {
+        Map<String, Object> history = new HashMap<>();
+        history.put("id", id);
+        history.put("lot_id", lotId);
+        history.put("inv_transaction_id", transactionId);
+        history.put("quantity", new BigDecimal(quantity));
+        history.put("command", command);
+        return history;
     }
 
     private void setField(Object target, String name, Object value) throws Exception {

@@ -269,6 +269,9 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
 > Luồng WAC, quy đổi đơn vị, audit, xử lý phiếu hủy và checklist chạy production
 > được mô tả riêng tại [`WAC_MIGRATION.md`](./WAC_MIGRATION.md).
 
+> Danh sách toàn bộ API migration, payload mẫu và quy trình chạy được tổng hợp tại
+> [`MIGRATION_API.md`](./MIGRATION_API.md).
+
 ### 7.1. Danh Sách Lớp Trong Gói `com.xdp.inv.migrate`
 
 1. `MigrateDataController.java`:
@@ -285,6 +288,7 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
    - Chứa thuật toán quét tính lại lịch sử tuần tự lũy kế và ghi JDBC batch `safeBatchUpdate`.
 4. `GrPoMigrationService.java`:
    - Đồng bộ chứng từ GR-PO từ phân hệ PO sang Kho.
+   - Hỗ trợ quét/resync phiếu đã đồng bộ bằng `POST /gr-po/resync`; hướng dẫn chi tiết tại [`GR_PO_RESYNC.md`](./GR_PO_RESYNC.md).
 5. `GiMigrationService.java`:
    - Xử lý các tác vụ cho phiếu xuất kho GI: `rollbackGi`, `regenerateGiData`, `deleteGi`, `adjustGiData`.
 6. `MigrateRequest.java`:
