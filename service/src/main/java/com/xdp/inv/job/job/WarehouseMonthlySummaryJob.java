@@ -1,6 +1,6 @@
 package com.xdp.inv.job.job;
 
-import com.xdp.inv.dto.record.WarehouseMonthlySummaryRecord;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
 import com.xdp.inv.job.core.AbstractApplicationJob;
 import com.xdp.inv.job.core.ApplicationJobContext;
@@ -15,7 +15,6 @@ import lombok.experimental.FieldDefaults;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
-import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 
 @Component
@@ -26,6 +25,7 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
     public static final String JOB_CODE = ApplicationConstants.JobSchedule.WAREHOUSE_MONTHLY_SUMMARY.getValue();
 
     WarehouseMonthlySummaryService service;
+    ObjectMapper objectMapper;
 
     @Override
     public String jobCode() {
@@ -43,20 +43,29 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
             Long companyId,
             JobRunRequest jobRunRequest
     ) {
-        LocalDate today = LocalDate.now(DateUtils.DEFAULT_ZONE_ID);
-        LocalDate endOfMonth = today.with(TemporalAdjusters.lastDayOfMonth());
+        WarehouseMonthlySummaryRequest request = resolveRequest(jobRunRequest);
+        Object result = service.execute(
+                RequestContext.of(companyId,
+                        context.getUid() == null || context.getUid().isBlank() ? "system_job" : context.getUid()),
+                request,
+                (processed, estimated, step) -> logService.progress(
+                        context.getExecutionId(), processed, estimated, step));
+        if (result instanceof java.util.Map<?, ?> map && map.get("rebuiltMonths") instanceof Number number) {
+            return number.intValue();
+        }
+        return 1;
+    }
 
-        WarehouseMonthlySummaryRequest request = WarehouseMonthlySummaryRequest.builder()
-                .fromDate(today)
-                .toDate(endOfMonth)
-                .action(ApplicationConstants.WarehouseMonthlySummaryAction.CALCULATE_BALANCE.getValue())
+    private WarehouseMonthlySummaryRequest resolveRequest(JobRunRequest jobRunRequest) {
+        if (jobRunRequest != null && jobRunRequest.getParams() != null && !jobRunRequest.getParams().isEmpty()) {
+            return objectMapper.convertValue(jobRunRequest.getParams(), WarehouseMonthlySummaryRequest.class);
+        }
+        LocalDate previousMonth = LocalDate.now(DateUtils.DEFAULT_ZONE_ID).minusMonths(1);
+        return WarehouseMonthlySummaryRequest.builder()
+                .year(previousMonth.getYear())
+                .month(previousMonth.getMonthValue())
+                .action(ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH.getValue())
                 .build();
-
-        List<WarehouseMonthlySummaryRecord> result = service.executeCalculate(
-                RequestContext.of(companyId, "system_job"),
-                request
-        );
-        return result.size();
     }
 
 }

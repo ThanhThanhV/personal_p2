@@ -2,7 +2,7 @@ package com.xdp.inv.job.config;
 
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.job.core.ApplicationJob;
-import com.xdp.inv.job.service.core.JobManagerService;
+import com.xdp.inv.job.service.core.JobSubmissionService;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +31,7 @@ public class JobSchedulerRegistrar implements SchedulingConfigurer {
 
     ScmProperties properties;
 
-    JobManagerService jobManagerService;
+    JobSubmissionService jobSubmissionService;
 
     @Override
     public void configureTasks(ScheduledTaskRegistrar registrar) {
@@ -83,13 +83,7 @@ public class JobSchedulerRegistrar implements SchedulingConfigurer {
 
     private void runJob(String jobCode) {
         try {
-            jobManagerService.run(
-                    jobCode,
-                    null,
-                    false,
-                    null,
-                    "system_job"
-            );
+            jobSubmissionService.submitScheduled(jobCode);
         } catch (Exception e) {
             log.error("---> [JobScheduler] Error running jobCode={}", jobCode, e);
         }

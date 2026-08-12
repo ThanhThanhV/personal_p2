@@ -12,11 +12,14 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.*;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Dịch vụ tổng hợp xử lý kiểm tra, quét và tính toán lại giá vốn trung bình di động (WAC - Weighted Average Cost)
@@ -44,6 +47,8 @@ public class WacMigrationService {
     private final NamedParameterJdbcTemplate jdbcTemplate;
     @Autowired(required = false)
     private InventoryV2RebuildService inventoryV2RebuildService;
+    @Autowired(required = false)
+    private RedissonClient redissonClient;
     private final ReentrantLock syncLock = new ReentrantLock();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -109,6 +114,7 @@ public class WacMigrationService {
         txCostSql.append(" GROUP BY it.inv_header_id, ").append(pricingSiteSql).append(", it.item_id");
         List<Map<String, Object>> txCosts = jdbcTemplate.queryForList(txCostSql.toString(), txParams);
 
+        RLock distributedLock = acquireValuationLock(companyId);
         syncLock.lock();
         try {
         Set<String> pairs = inventoryV2RebuildService == null
@@ -150,6 +156,7 @@ public class WacMigrationService {
         return result;
         } finally {
             syncLock.unlock();
+            releaseValuationLock(distributedLock);
         }
     }
 
@@ -186,6 +193,7 @@ public class WacMigrationService {
                     context.getCompanyId(), companyPricing, context.getRequester());
         }
 
+        RLock distributedLock = acquireValuationLock(context.getCompanyId());
         syncLock.lock();
         try {
             Long companyId = context.getCompanyId();
@@ -821,6 +829,7 @@ public class WacMigrationService {
             return result;
         } finally {
             syncLock.unlock();
+            releaseValuationLock(distributedLock);
         }
     }
 
@@ -933,6 +942,7 @@ public class WacMigrationService {
                     context.getCompanyId(), companyPricing, context.getRequester());
         }
 
+        RLock distributedLock = acquireValuationLock(context.getCompanyId());
         syncLock.lock();
         try {
             Long companyId = context.getCompanyId();
@@ -1238,6 +1248,7 @@ public class WacMigrationService {
             return result;
         } finally {
             syncLock.unlock();
+            releaseValuationLock(distributedLock);
         }
     }
 
@@ -1246,6 +1257,7 @@ public class WacMigrationService {
         if (request == null) {
             throw new IllegalArgumentException("Request body is required for recalculate-all operation.");
         }
+        RLock distributedLock = acquireValuationLock(context.getCompanyId());
         syncLock.lock();
         try {
         Set<String> pairs = inventoryV2RebuildService == null
@@ -1303,6 +1315,34 @@ public class WacMigrationService {
         return combined;
         } finally {
             syncLock.unlock();
+            releaseValuationLock(distributedLock);
+        }
+    }
+
+    /**
+     * Khóa phân tán dùng chung với WarehouseMonthlySummary. Không truyền lease time để
+     * Redisson watchdog tự gia hạn khi batch chạy lâu hơn dự kiến.
+     */
+    private RLock acquireValuationLock(Long companyId) {
+        if (redissonClient == null) {
+            return null;
+        }
+        RLock lock = redissonClient.getLock("lock:inventory-valuation:company:" + companyId);
+        try {
+            if (!lock.tryLock(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException(
+                        "Another inventory valuation process is running for company " + companyId);
+            }
+            return lock;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for inventory valuation lock", exception);
+        }
+    }
+
+    private void releaseValuationLock(RLock lock) {
+        if (lock != null && lock.isHeldByCurrentThread()) {
+            lock.unlock();
         }
     }
 
