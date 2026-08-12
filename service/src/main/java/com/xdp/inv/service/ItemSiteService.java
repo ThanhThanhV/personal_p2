@@ -204,9 +204,12 @@ public class ItemSiteService {
     }
 
     private List<ItemSiteDTO> distinctBy(List<ItemSiteDTO> items, Function<ItemSiteDTO, String> keyFn) {
-        return new ArrayList<>(items.stream()
-                .collect(Collectors.toMap(keyFn, Function.identity(), (existing, replacement) -> existing, LinkedHashMap::new))
-                .values());
+        // Collectors.toMap khong cho phep key null; site/item co the khong join duoc (site_id = 0)
+        Map<String, ItemSiteDTO> distinct = new LinkedHashMap<>();
+        for (ItemSiteDTO item : items) {
+            distinct.putIfAbsent(Objects.toString(keyFn.apply(item), ""), item);
+        }
+        return new ArrayList<>(distinct.values());
     }
 
     private Set<Long> toLongSet(Object raw) {
