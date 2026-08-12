@@ -91,6 +91,8 @@ public class PeriodicPricingService {
 
             // Load EXISTING + làm base cho UPDATE
             Map<String, PricingPeriodBalance> balanceByKey = loadCurrentBalance(context, config, period, level);
+            // Load balance không phát sinh kỳ này
+            carryForwardBalances(context, config, balanceByKey, previousBalanceByKey, period);
             // reset số liệu kỳ này (KHÔNG reset opening)
             resetBalances(balanceByKey.values());
             // Tổng hợp nhập
@@ -1241,6 +1243,79 @@ public class PeriodicPricingService {
                         "Cannot determine average cost because a connected transfer group has no opening or receipt quantity."
                 );
             }
+        }
+    }
+
+    private void carryForwardBalances(
+            RequestContext context,
+            PricingConfigData config,
+            Map<String, PricingPeriodBalance> balanceByKey,
+            Map<String, PricingPeriodBalance> previousBalanceByKey,
+            YearMonth period
+    ) {
+        if (previousBalanceByKey == null || previousBalanceByKey.isEmpty()) {
+            return;
+        }
+
+        for (Map.Entry<String, PricingPeriodBalance> entry : previousBalanceByKey.entrySet()) {
+
+            String key = entry.getKey();
+            PricingPeriodBalance previous = entry.getValue();
+
+            // Kỳ hiện tại đã có balance thì không tạo lại
+            if (balanceByKey.containsKey(key)) {
+                continue;
+            }
+
+            PricingPeriodBalance balance = new PricingPeriodBalance();
+
+            balance.setPricingConfigId(config.getConfig().getId());
+            balance.setPricingMethod(
+                    ApplicationConstants.PricingMethod.AVERAGE.name()
+            );
+            balance.setPeriod(period.toString());
+
+            /*
+             * Nếu balance có các dimension khác dùng để build key thì copy thêm từ previous:
+             */
+            // Copy costing dimensions
+            balance.setItemId(previous.getItemId());
+            balance.setUnit(previous.getUnit());
+            balance.setSiteId(previous.getSiteId());
+            balance.setWarehouseId(previous.getWarehouseId());
+            balance.setLotId(previous.getLotId());
+
+            /*
+             * Nếu balance có các dimension khác dùng để build key
+             * thì copy thêm từ previous:
+             */
+
+            // Opening kỳ này = Closing kỳ trước
+            balance.setOpeningQty(Optional.ofNullable(previous.getClosingQty()).orElse(ZERO));
+            balance.setOpeningAmount(Optional.ofNullable(previous.getClosingAmount()).orElse(ZERO));
+
+            // Không có transaction trong kỳ
+            balance.setReceiptQty(ZERO);
+            balance.setReceiptAmount(ZERO);
+
+            balance.setIssueQty(ZERO);
+            balance.setIssueAmount(ZERO);
+
+            balance.setTransferInQty(ZERO);
+            balance.setTransferInAmount(ZERO);
+
+            balance.setTransferOutQty(ZERO);
+            balance.setTransferOutAmount(ZERO);
+
+            balance.setClosingQty(ZERO);
+            balance.setClosingAmount(ZERO);
+
+            balance.setAverageCost(Optional.ofNullable(previous.getAverageCost()).orElse(ZERO));
+
+            balance.setCreateBy(context.getRequester());
+            balance.setCompanyId(context.getCompanyId());
+
+            balanceByKey.put(key, balance);
         }
     }
 
