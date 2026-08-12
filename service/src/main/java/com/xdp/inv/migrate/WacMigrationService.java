@@ -1201,15 +1201,17 @@ public class WacMigrationService {
                     } else {
                         // Tự động quét toàn bộ inv_header & inv_transaction đã duyệt (status = 1) để tái tạo sạch lại v2 từ đầu phiếu
                         String seedSiteSql = """
-                            INSERT INTO scm_inv_service.item_site_v2 (company_id, site_id, item_id, unit, available, average_cost, status, create_by, create_date)
-                            SELECT DISTINCT it.company_id, %s, it.item_id, item.unit, 0, 0, 1, 'system', NOW()
+                            INSERT INTO scm_inv_service.item_site_v2 (id, company_id, site_id, item_id, unit, available, average_cost, status, create_by, create_date)
+                            SELECT DISTINCT ON (it.company_id, %s, it.item_id)
+                                   it.id, it.company_id, %s, it.item_id, item.unit, 0, 0, 1, 'system', NOW()
                             FROM scm_inv_service.inv_transaction it
                             JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
                             JOIN scm_inv_service.item item ON item.id = it.item_id AND item.company_id = it.company_id
                             WHERE ih.status IN (1, 4) AND it.status = 1 AND it.company_id = :companyId
                               AND it.site_id IS NOT NULL AND it.item_id IS NOT NULL
+                            ORDER BY it.company_id, %s, it.item_id, it.create_date, it.id
                             ON CONFLICT DO NOTHING
-                            """.formatted(pricingSiteSql);
+                            """.formatted(pricingSiteSql, pricingSiteSql, pricingSiteSql);
                         jdbcTemplate.update(seedSiteSql, Map.of("companyId", companyId));
 
                         String missingConversionSql = """
@@ -1239,10 +1241,11 @@ public class WacMigrationService {
 
                         String genHistorySql = """
                             INSERT INTO scm_inv_service.item_site_history_v2 (
-                                company_id, item_site_id, site_id, item_id, inv_header_id,
+                                id, company_id, item_site_id, site_id, item_id, inv_header_id,
                                 quantity, command, action, status, create_by, create_date, update_by, modified_date
                             )
                             SELECT 
+                                it.id,
                                 it.company_id,
                                 s.id AS item_site_id,
                                 %s,
