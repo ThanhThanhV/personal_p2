@@ -130,6 +130,7 @@ sequenceDiagram
 | 12 | `POST` | `/migrate-data/gi/regenerate` | Sinh lại lô/bút toán GI | Sinh mới `lot_transaction` và `inv_accounting` cho GI nháp | ✅ |
 | 13 | `POST` | `/migrate-data/gi/delete` | Xóa phiếu GI | Xóa phiếu GI nháp/chờ duyệt/hủy & giải phóng allocated | ✅ |
 | 14 | `POST` | `/migrate-data/gi/adjust` | Điều chỉnh phiếu GI | Sửa lượng/giá/lô hoặc xóa dòng phiếu xuất GI | ✅ |
+| 15 | `POST` | `/migrate-data/wac/merge-v2` | Merge snapshot tồn kho V2 | Upsert V2 sang bảng gốc và xóa dữ liệu V1 không còn trong V2 theo các cặp được chọn | ✅ |
 
 > Chi tiết thứ tự chạy V2 → đồng bộ GI → kiểm tra báo cáo, payload nhiều cặp
 > item/site, checklist đối soát và lưu ý UTF-8 được mô tả tại

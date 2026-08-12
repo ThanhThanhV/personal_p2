@@ -33,22 +33,55 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
     @Query("""
             SELECT s FROM WarehouseMonthlySummary s
             WHERE s.companyId = :companyId
-              AND (:fromMonth IS NULL OR s.monthDate >= :fromMonth)
-              AND (:toMonth IS NULL OR s.monthDate <= :toMonth)
-              AND (:siteId IS NULL OR s.siteId = :siteId)
-              AND (:warehouseId IS NULL OR s.warehouseId = :warehouseId)
-              AND (:locationId IS NULL OR s.locationId = :locationId)
-              AND (:itemId IS NULL OR s.itemId = :itemId)
+              AND s.monthDate >= :fromMonth
+              AND s.monthDate <= :toMonth
+              AND (:filterSiteId = false OR s.siteId = :siteId)
+              AND (:filterWarehouseId = false OR s.warehouseId = :warehouseId)
+              AND (:filterLocationId = false OR s.locationId = :locationId)
+              AND (:filterItemId = false OR s.itemId = :itemId)
             ORDER BY s.monthDate DESC, s.siteId, s.warehouseId, s.locationId, s.itemId
             """)
     Page<WarehouseMonthlySummary> searchData(
             @Param("companyId") Long companyId,
             @Param("fromMonth") LocalDate fromMonth,
             @Param("toMonth") LocalDate toMonth,
+            @Param("filterSiteId") boolean filterSiteId,
             @Param("siteId") Long siteId,
+            @Param("filterWarehouseId") boolean filterWarehouseId,
             @Param("warehouseId") Long warehouseId,
+            @Param("filterLocationId") boolean filterLocationId,
             @Param("locationId") Long locationId,
+            @Param("filterItemId") boolean filterItemId,
             @Param("itemId") Long itemId,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT s FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.monthDate >= :fromMonth
+              AND s.monthDate <= :toMonth
+              AND (:filterSiteIds = false OR s.siteId IN :siteIds)
+              AND (:filterWarehouseIds = false OR s.warehouseId IN :warehouseIds)
+              AND (:filterLocationTypes = false OR s.locationType IN :locationTypes)
+              AND (:filterLocationIds = false OR s.locationId IN :locationIds)
+              AND (:filterItemIds = false OR s.itemId IN :itemIds)
+            ORDER BY s.monthDate DESC, s.siteId, s.warehouseId, s.locationId, s.itemId
+            """)
+    Page<WarehouseMonthlySummary> searchDataByPayload(
+            @Param("companyId") Long companyId,
+            @Param("fromMonth") LocalDate fromMonth,
+            @Param("toMonth") LocalDate toMonth,
+            @Param("filterSiteIds") boolean filterSiteIds,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("filterWarehouseIds") boolean filterWarehouseIds,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("filterLocationTypes") boolean filterLocationTypes,
+            @Param("locationTypes") List<String> locationTypes,
+            @Param("filterLocationIds") boolean filterLocationIds,
+            @Param("locationIds") List<Long> locationIds,
+            @Param("filterItemIds") boolean filterItemIds,
+            @Param("itemIds") List<Long> itemIds,
             Pageable pageable
     );
 
@@ -64,13 +97,13 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    SUM(s.closingAmount) AS closingAmount
             FROM WarehouseMonthlySummary s
             WHERE s.companyId = :companyId
-              AND (:fromMonth IS NULL OR s.monthDate >= :fromMonth)
-              AND (:toMonth IS NULL OR s.monthDate <= :toMonth)
-              AND (:siteId IS NULL OR s.siteId = :siteId)
-              AND (:warehouseId IS NULL OR s.warehouseId = :warehouseId)
-              AND (:locationType IS NULL OR s.locationType = :locationType)
-              AND (:locationId IS NULL OR s.locationId = :locationId)
-              AND (:itemId IS NULL OR s.itemId = :itemId)
+              AND s.monthDate >= :fromMonth
+              AND s.monthDate <= :toMonth
+              AND (:filterSiteId = false OR s.siteId = :siteId)
+              AND (:filterWarehouseId = false OR s.warehouseId = :warehouseId)
+              AND (:filterLocationType = false OR s.locationType = :locationType)
+              AND (:filterLocationId = false OR s.locationId = :locationId)
+              AND (:filterItemId = false OR s.itemId = :itemId)
             GROUP BY s.monthDate
             ORDER BY s.monthDate
             """)
@@ -78,11 +111,54 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             @Param("companyId") Long companyId,
             @Param("fromMonth") LocalDate fromMonth,
             @Param("toMonth") LocalDate toMonth,
+            @Param("filterSiteId") boolean filterSiteId,
             @Param("siteId") Long siteId,
+            @Param("filterWarehouseId") boolean filterWarehouseId,
             @Param("warehouseId") Long warehouseId,
+            @Param("filterLocationType") boolean filterLocationType,
             @Param("locationType") String locationType,
+            @Param("filterLocationId") boolean filterLocationId,
             @Param("locationId") Long locationId,
+            @Param("filterItemId") boolean filterItemId,
             @Param("itemId") Long itemId
+    );
+
+    @Query("""
+            SELECT s.monthDate AS monthDate,
+                   SUM(s.openingQty) AS openingQty,
+                   SUM(s.openingAmount) AS openingAmount,
+                   SUM(s.importQty) AS importQty,
+                   SUM(s.importAmount) AS importAmount,
+                   SUM(s.exportQty) AS exportQty,
+                   SUM(s.exportAmount) AS exportAmount,
+                   SUM(s.closingQty) AS closingQty,
+                   SUM(s.closingAmount) AS closingAmount
+            FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.monthDate >= :fromMonth
+              AND s.monthDate <= :toMonth
+              AND (:filterSiteIds = false OR s.siteId IN :siteIds)
+              AND (:filterWarehouseIds = false OR s.warehouseId IN :warehouseIds)
+              AND (:filterLocationTypes = false OR s.locationType IN :locationTypes)
+              AND (:filterLocationIds = false OR s.locationId IN :locationIds)
+              AND (:filterItemIds = false OR s.itemId IN :itemIds)
+            GROUP BY s.monthDate
+            ORDER BY s.monthDate
+            """)
+    List<WarehouseMonthlyAggregateProjection> aggregateByMonthPayload(
+            @Param("companyId") Long companyId,
+            @Param("fromMonth") LocalDate fromMonth,
+            @Param("toMonth") LocalDate toMonth,
+            @Param("filterSiteIds") boolean filterSiteIds,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("filterWarehouseIds") boolean filterWarehouseIds,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("filterLocationTypes") boolean filterLocationTypes,
+            @Param("locationTypes") List<String> locationTypes,
+            @Param("filterLocationIds") boolean filterLocationIds,
+            @Param("locationIds") List<Long> locationIds,
+            @Param("filterItemIds") boolean filterItemIds,
+            @Param("itemIds") List<Long> itemIds
     );
 
     @Query(value = """

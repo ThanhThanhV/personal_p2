@@ -37,6 +37,8 @@ public class JobManagerService {
     ) {
         ApplicationJob job = findJob(jobCode);
 
+        job.validateRequest(request, manual);
+
         ScmProperties.JobConfig config = properties.getJob(jobCode);
 
         validateConfig(jobCode, config);
@@ -63,6 +65,10 @@ public class JobManagerService {
         if (!job.isGlobalJob()) {
             validateManualCompany(config, cid);
         }
+    }
+
+    public void validateRequest(String jobCode, JobRunRequest request, boolean manual) {
+        findJob(jobCode).validateRequest(request, manual);
     }
 
     public void validateScheduledSubmission(String jobCode) {

@@ -417,6 +417,12 @@ public class InventoryV2RebuildService {
                       AND lm.inv_header_id IN (:headerIds) AND ih.status=1
                       AND (ih.transaction LIKE 'GR%%' OR ih.transaction='GR')
                       AND COALESCE(ih.ref_type,'')<>'DOCUMENT-CANCEL'
+                      AND EXISTS (
+                          SELECT 1 FROM scm_inv_service.lot_history source_history
+                          WHERE source_history.company_id=lm.company_id
+                            AND source_history.lot_id=lm.id
+                            AND source_history.inv_transaction_id=lm.inv_transaction_id
+                            AND source_history.status=1)
                     """, params);
             for (Map<String, Object> row : rows) {
                 BigDecimal transactionQuantity = decimalValue(row.get("transaction_quantity")).abs();
@@ -624,6 +630,7 @@ public class InventoryV2RebuildService {
         java.sql.Timestamp now = new java.sql.Timestamp(System.currentTimeMillis());
         if (!rebuildFromHeader) {
             for (Map<String, Object> history : histories) {
+                history.put("create_by", requester);
                 history.put("update_by", requester);
                 history.put("modified_date", now);
             }
@@ -637,7 +644,7 @@ public class InventoryV2RebuildService {
         Map<Long, Map<String, Object>> headers = new HashMap<>();
         if (!headerIds.isEmpty()) {
             for (Map<String, Object> header : jdbcTemplate.queryForList(
-                    "SELECT id,trans_date,create_by FROM scm_inv_service.inv_header"
+                    "SELECT id,trans_date FROM scm_inv_service.inv_header"
                             + " WHERE company_id=:companyId AND id IN (:headerIds)",
                     Map.of("companyId", companyId, "headerIds", headerIds))) {
                 headers.put(longValue(header.get("id")), header);
@@ -651,9 +658,8 @@ public class InventoryV2RebuildService {
                     history.put("create_date", transDate);
                     if (history.containsKey("trans_date")) history.put("trans_date", transDate);
                 }
-                String headerCreateBy = Objects.toString(header.get("create_by"), "").trim();
-                if (!headerCreateBy.isEmpty()) history.put("create_by", headerCreateBy);
             }
+            history.put("create_by", requester);
             history.put("update_by", requester);
             history.put("modified_date", now);
         }
@@ -688,7 +694,8 @@ public class InventoryV2RebuildService {
         params.put("companyId", companyId);
         params.put("requester", requester);
         List<String> months = validateMonths(request.getMonths());
-        params.put("replayFromMonth", months.isEmpty() ? null : Collections.min(months));
+        params.put("replayAllMonths", months.isEmpty());
+        params.put("replayFromMonth", months.isEmpty() ? "" : Collections.min(months));
         return params;
     }
 
@@ -879,7 +886,7 @@ public class InventoryV2RebuildService {
                 SET on_hand=r.new_on_hand,
                     available=r.new_on_hand-COALESCE(h.allocated,0), update_by=:requester, modified_date=NOW()
                 FROM replay r WHERE h.id=r.id
-                  AND (:replayFromMonth IS NULL OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
+                  AND (:replayAllMonths OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
                 """.formatted(openingCte(true, fromHeader), timeline, timeline), params);
         jdbcTemplate.update("""
                 WITH receipts AS (
@@ -947,7 +954,7 @@ public class InventoryV2RebuildService {
                 SET available=r.new_available, total_amount=COALESCE(h.unit_cost,0)*COALESCE(h.quantity,0),
                     update_by=:requester, modified_date=NOW()
                 FROM replay r WHERE h.id=r.id
-                  AND (:replayFromMonth IS NULL OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
+                  AND (:replayAllMonths OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
                 """.formatted(openingCte(false, fromHeader), timeline, timeline), params);
         jdbcTemplate.update("""
                 WITH latest AS (
