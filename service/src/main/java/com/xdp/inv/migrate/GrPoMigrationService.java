@@ -1,6 +1,8 @@
 
 package com.xdp.inv.migrate;
 
+import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.PoReceivingBalanceService;
@@ -929,11 +931,15 @@ public class GrPoMigrationService {
                                        SUM(COALESCE(tx.base_quantity, tx.quantity)) AS total_qty,
                                        SUM(tx.total_amount) AS total_amount
                                 FROM scm_inv_service.inv_transaction tx
+                                JOIN scm_inv_service.inv_header txh
+                                  ON txh.company_id = tx.company_id
+                                 AND txh.id = tx.inv_header_id
+                                 AND txh.status = 1
                                 JOIN scm_inv_service.item_site is_table ON tx.company_id = is_table.company_id
                                     AND tx.item_id = is_table.item_id
                                     AND (is_table.site_id = 0 OR tx.site_id = is_table.site_id)
                                     AND (LOWER(COALESCE(tx.base_unit, tx.unit)) = LOWER(is_table.unit) OR (COALESCE(tx.base_unit, tx.unit) IS NULL AND is_table.unit IS NULL))
-                                WHERE tx.company_id = :companyId AND tx.status = 1 AND is_table.id IN (:siteIds)
+                                WHERE tx.company_id = :companyId AND tx.status <> 0 AND is_table.id IN (:siteIds)
                                 GROUP BY tx.inv_header_id, is_table.id
                                 """;
                         List<Map<String, Object>> txSummaries = jdbcTemplate.queryForList(txSummarySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
@@ -958,12 +964,14 @@ public class GrPoMigrationService {
                         // 2. Truy vấn trình tự lịch sử còn lại
                         String querySql = """
                                 SELECT ish.id, ish.item_site_id, ish.inv_header_id, ish.quantity, ish.command,
-                                       ish.last_cost
+                                       ish.last_cost, ih.transaction AS header_transaction,
+                                       ih.trans_type AS header_trans_type, ih.ref_type AS header_ref_type
                                 FROM scm_inv_service.item_site_history ish
                                 LEFT JOIN scm_inv_service.inv_header ih
                                   ON ih.company_id = ish.company_id AND ih.id = ish.inv_header_id
                                 WHERE ish.company_id = :companyId
                                   AND ish.item_site_id IN (:siteIds) AND ish.status = 1
+                                  AND ih.status = 1
                                 ORDER BY ish.item_site_id,
                                          COALESCE(ih.trans_date, ish.create_date),
                                          ish.inv_header_id,
@@ -986,6 +994,7 @@ public class GrPoMigrationService {
                             List<Map<String, Object>> rows = historyMap.getOrDefault(siteIdKey, Collections.emptyList());
 
                             BigDecimal available = BigDecimal.ZERO;
+                            BigDecimal runningTotalAmount = BigDecimal.ZERO;
                             BigDecimal averageCost = BigDecimal.ZERO;
                             BigDecimal lastCost = BigDecimal.ZERO;
                             BigDecimal standardCost = BigDecimal.ZERO;
@@ -995,6 +1004,9 @@ public class GrPoMigrationService {
                                 Long headerId = getLong(row, "inv_header_id");
                                 BigDecimal qty = getBigDecimal(row, "quantity");
                                 String cmd = getString(row, "command");
+                                String headerTransaction = getString(row, "header_transaction");
+                                String headerTransType = getString(row, "header_trans_type");
+                                String headerRefType = getString(row, "header_ref_type");
 
                                 BigDecimal q = nvl(qty);
                                 // Lấy đơn giá thực tế bình quân của cả phiếu từ txCostMap
@@ -1017,19 +1029,38 @@ public class GrPoMigrationService {
                                 oldSiteData.put("standardCost", standardCost);
                                 String oldDataJson = toJson(oldSiteData);
 
+                                boolean normalGiIssue = CMD_DECREASE.equalsIgnoreCase(cmd)
+                                        && headerTransaction != null && headerTransaction.startsWith("GI")
+                                        && !"DOCUMENT-CANCEL".equalsIgnoreCase(headerRefType)
+                                        && !"GI-RET".equalsIgnoreCase(headerTransType);
+                                if (normalGiIssue) {
+                                    itemCost = averageCost;
+                                }
+
                                 if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
                                     if (itemCost == null) {
                                         throw new IllegalStateException("Cannot recalculate average cost: both transaction cost and history last_cost are missing"
                                                 + " for history_id=" + histId + ", inv_header_id=" + headerId
                                                 + ", item_site_id=" + siteIdKey);
                                     }
-                                    BigDecimal oldAvailable = available;
-                                    available = applyHistoryMovement(available, qty, cmd, "item_site_history", histId);
-                                    averageCost = calculateIncomingAverageCost(oldAvailable, averageCost, q, itemCost);
+                                    WacCalculator.State state = WacCalculator.increase(
+                                            new WacCalculator.State(available, runningTotalAmount, averageCost), q, itemCost);
+                                    available = state.quantity();
+                                    runningTotalAmount = state.amount();
+                                    averageCost = state.averageCost();
                                     lastCost = itemCost;
                                     standardCost = itemCost;
                                 } else if (CMD_DECREASE.equalsIgnoreCase(cmd)) {
-                                    available = applyHistoryMovement(available, qty, cmd, "item_site_history", histId);
+                                    if (itemCost == null) {
+                                        throw new IllegalStateException("Cannot recalculate average cost: missing decrease cost"
+                                                + " for history_id=" + histId + ", inv_header_id=" + headerId
+                                                + ", item_site_id=" + siteIdKey);
+                                    }
+                                    WacCalculator.State state = WacCalculator.decrease(
+                                            new WacCalculator.State(available, runningTotalAmount, averageCost), q, itemCost);
+                                    available = state.quantity();
+                                    runningTotalAmount = state.amount();
+                                    averageCost = state.averageCost();
                                 } else {
                                     throw new IllegalStateException("Unsupported command '" + cmd
                                             + "' in item_site_history id=" + histId);
@@ -1652,9 +1683,13 @@ public class GrPoMigrationService {
                 """, params);
         jdbcTemplate.update("""
                 UPDATE scm_inv_service.item_warehouse_history iwh
-                SET quantity = it.quantity, update_by = :requester, modified_date = NOW()
+                SET quantity = it.quantity, trans_date = ih.trans_date,
+                    update_by = :requester, modified_date = NOW()
                 FROM scm_inv_service.inv_transaction it
-                WHERE iwh.company_id = :companyId AND iwh.inv_transaction_id = it.id AND it.id IN (:txIds)
+                JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id = it.company_id AND ih.id = it.inv_header_id
+                WHERE iwh.company_id = :companyId
+                  AND iwh.inv_transaction_id = it.id AND it.id IN (:txIds)
                 """, params);
         jdbcTemplate.update("""
                 UPDATE %s.ref_usage ru
@@ -1698,7 +1733,7 @@ public class GrPoMigrationService {
                               WHERE company_id = :companyId AND item_site_id IN (:siteIds)) mappings
                           ON mappings.company_id = it.company_id AND mappings.inv_header_id = it.inv_header_id
                          AND mappings.item_id = it.item_id
-                        WHERE it.company_id = :companyId AND it.inv_header_id IN (:headerIds) AND it.status = 1
+                        WHERE it.company_id = :companyId AND it.inv_header_id IN (:headerIds) AND it.status <> 0
                         GROUP BY it.inv_header_id, mappings.item_site_id
                     )
                     UPDATE scm_inv_service.item_site_history ish
@@ -1789,10 +1824,12 @@ public class GrPoMigrationService {
                        SUM(COALESCE(tx.base_quantity, tx.quantity)) AS quantity,
                        SUM(tx.total_amount) AS amount
                 FROM scm_inv_service.inv_transaction tx
+                JOIN scm_inv_service.inv_header txh ON txh.company_id = tx.company_id
+                  AND txh.id = tx.inv_header_id AND txh.status = 1
                 JOIN scm_inv_service.item_site s ON s.company_id = tx.company_id AND s.item_id = tx.item_id
                   AND (s.site_id = 0 OR s.site_id = tx.site_id)
                   AND LOWER(COALESCE(s.unit, '')) = LOWER(COALESCE(tx.base_unit, tx.unit, ''))
-                WHERE tx.company_id = :companyId AND tx.status = 1 AND s.id IN (:ids)
+                WHERE tx.company_id = :companyId AND tx.status <> 0 AND s.id IN (:ids)
                 GROUP BY tx.inv_header_id, s.id
                 """;
         Map<String, Object> queryParams = Map.of("companyId", companyId, "ids", itemSiteIds);
@@ -1806,41 +1843,58 @@ public class GrPoMigrationService {
             }
         }
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                SELECT ish.id, ish.item_site_id, ish.inv_header_id, ish.quantity, ish.command, ish.last_cost
+                SELECT ish.id, ish.item_site_id, ish.inv_header_id, ish.quantity, ish.command, ish.last_cost,
+                       ih.transaction AS header_transaction, ih.trans_type AS header_trans_type,
+                       ih.ref_type AS header_ref_type
                 FROM scm_inv_service.item_site_history ish
                 LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id = ish.company_id AND ih.id = ish.inv_header_id
-                WHERE ish.company_id = :companyId AND ish.status = 1 AND ish.item_site_id IN (:ids)
+                WHERE ish.company_id = :companyId AND ish.status = 1 AND ih.status = 1
+                  AND ish.item_site_id IN (:ids)
                 ORDER BY ish.item_site_id, COALESCE(ih.trans_date, ish.create_date), ish.inv_header_id, ish.id
                 """, queryParams);
         Map<Long, BigDecimal> availableBySite = new HashMap<>();
         Map<Long, BigDecimal> averageBySite = new HashMap<>();
+        Map<Long, BigDecimal> amountBySite = new HashMap<>();
         Map<Long, BigDecimal> lastBySite = new HashMap<>();
         List<MapSqlParameterSource> historyUpdates = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             Long siteId = getLong(row, "item_site_id");
             BigDecimal available = availableBySite.getOrDefault(siteId, BigDecimal.ZERO);
             BigDecimal average = averageBySite.getOrDefault(siteId, BigDecimal.ZERO);
+            BigDecimal amount = amountBySite.getOrDefault(siteId, BigDecimal.ZERO);
             BigDecimal last = lastBySite.getOrDefault(siteId, BigDecimal.ZERO);
             BigDecimal quantity = nvl(getBigDecimal(row, "quantity"));
             String command = getString(row, "command");
             Map<String, Object> oldData = Map.of("id", siteId, "available", available,
                     "averageCost", average, "lastCost", last, "standardCost", last);
+            BigDecimal cost = costs.get(getLong(row, "inv_header_id") + "_" + siteId);
+            if (cost == null) cost = getBigDecimal(row, "last_cost");
+            String headerTransaction = getString(row, "header_transaction");
+            String headerTransType = getString(row, "header_trans_type");
+            String headerRefType = getString(row, "header_ref_type");
+            boolean normalGiIssue = CMD_DECREASE.equalsIgnoreCase(command)
+                    && headerTransaction != null && headerTransaction.startsWith("GI")
+                    && !"DOCUMENT-CANCEL".equalsIgnoreCase(headerRefType)
+                    && !"GI-RET".equalsIgnoreCase(headerTransType);
+            if (normalGiIssue) cost = average;
+            if (cost == null) {
+                throw new IllegalStateException("Cannot replay WAC: missing cost for history " + getLong(row, "id"));
+            }
+            WacCalculator.State state = new WacCalculator.State(available, amount, average);
             if (CMD_INCREASE.equalsIgnoreCase(command)) {
-                BigDecimal cost = costs.get(getLong(row, "inv_header_id") + "_" + siteId);
-                if (cost == null) cost = getBigDecimal(row, "last_cost");
-                if (cost == null) {
-                    throw new IllegalStateException("Cannot replay WAC: missing cost for history " + getLong(row, "id"));
-                }
-                average = calculateIncomingAverageCost(available, average, quantity, cost);
-                available = available.add(quantity);
+                state = WacCalculator.increase(state, quantity, cost);
                 last = cost;
             } else if (CMD_DECREASE.equalsIgnoreCase(command)) {
-                available = available.subtract(quantity);
+                state = WacCalculator.decrease(state, quantity, cost);
             } else {
                 throw new IllegalStateException("Unsupported item_site_history command " + command);
             }
+            available = state.quantity();
+            amount = state.amount();
+            average = state.averageCost();
             availableBySite.put(siteId, available);
             averageBySite.put(siteId, average);
+            amountBySite.put(siteId, amount);
             lastBySite.put(siteId, last);
             historyUpdates.add(new MapSqlParameterSource().addValue("id", getLong(row, "id"))
                     .addValue("available", available).addValue("averageCost", average)
@@ -3279,13 +3333,11 @@ public class GrPoMigrationService {
             throw new IllegalArgumentException("Incoming quantity must be greater than 0");
         }
 
-        BigDecimal newAvailable = oldAvailable.add(incomingQuantity);
-        if (newAvailable.compareTo(BigDecimal.ZERO) <= 0) {
-            return incomingUnitCost;
-        }
-        BigDecimal oldAmount = oldAvailable.multiply(oldAverageCost);
-        BigDecimal incomingAmount = incomingQuantity.multiply(incomingUnitCost);
-        return oldAmount.add(incomingAmount).divide(newAvailable, java.math.MathContext.DECIMAL128);
+        return WacCalculator.increase(
+                WacCalculator.opening(oldAvailable, oldAverageCost),
+                incomingQuantity,
+                incomingUnitCost
+        ).averageCost();
     }
 
     private BigDecimal nvl(BigDecimal val) {

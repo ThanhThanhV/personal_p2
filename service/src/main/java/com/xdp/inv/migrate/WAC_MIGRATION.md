@@ -100,8 +100,15 @@ Nếu replay làm `available < 0`, hệ thống dừng và rollback để không
 
 ## 6. Phiếu hủy
 
-- Phiếu gốc đã hủy có thể có `status = 4`.
-- Phiếu hoàn có `ref_type = DOCUMENT-CANCEL` và `ref_code` trỏ tới mã phiếu gốc.
+- Chỉ header đã duyệt `status = 1` được replay. Header `status = 4` là phiếu nháp
+  bị hủy, chưa tác động tồn kho và phải bị loại.
+- Phiếu hủy nghiệp vụ là một header đã duyệt `status = 1`, có
+  `ref_type = DOCUMENT-CANCEL` và `ref_code` trỏ tới mã phiếu gốc.
+- Phiếu gốc được nhận diện thêm bằng `canceled = true`; vẫn thuộc timeline nếu
+  header của nó là `status = 1`.
+- Trạng thái dòng `inv_transaction`, `lot_transaction`, `inv_accounting` chưa
+  đồng nhất; migration chỉ loại dòng `status = 0` và để header quyết định phiếu
+  có được đưa vào nghiệp vụ hay không.
 - GR hủy tạo chiều `DECREASE`.
 - GI hủy tạo chiều `INCREASE`.
 - Chỉ ghép cặp khi `ref_code` khớp chính xác với `code` của phiếu gốc.
@@ -125,6 +132,16 @@ Mọi bảng được migration cập nhật đều sử dụng:
 Nhờ đó có thể xác định chính xác bản ghi vừa được cập nhật bởi lần migration gần nhất.
 
 ## 8. Dry run và rebuild V2
+
+Hai chiến lược replay được tách biệt:
+
+- `rebuildFromHeader = true`: dựng lại movement từ các phiếu hợp lệ (`inv_header`,
+  `inv_transaction`, `lot_transaction`), dùng `inv_header.trans_date` làm trục thời gian.
+- `rebuildFromHeader = false`: giữ nguyên quantity, command và audit time của history;
+  replay theo `history.trans_date`, fallback `history.create_date`.
+- Cả hai chế độ đều tính lại từ đầu timeline liên quan, kiểm tra âm trước khi cập nhật
+  history và master. Khi truyền `months`, các tháng trước vẫn được đọc làm nền số dư,
+  nhưng chỉ history từ tháng nhỏ nhất được yêu cầu trở đi mới được cập nhật.
 
 - `check = true`: chỉ đọc và tính toán, không seed, delete, rebuild hoặc update dữ liệu.
 - `rebuildFromHeader = true`: xóa và dựng lại dữ liệu V2 của đúng `company_id` hiện tại.

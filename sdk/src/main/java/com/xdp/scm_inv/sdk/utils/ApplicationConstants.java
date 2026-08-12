@@ -874,6 +874,7 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum WarehouseMonthlySummaryAction {
         REBUILD_MONTH("REBUILD_MONTH"),
+        REBUILD_RANGE("REBUILD_RANGE"),
         CALCULATE_BALANCE("CALCULATE_BALANCE");
 
         private final String value;
@@ -933,24 +934,9 @@ public class ApplicationConstants extends Constants {
     @Getter
     @AllArgsConstructor
     public enum PartitionTable {
-        ITEM_WAREHOUSE_HISTORY(
-                "item_warehouse_history",
-                "trans_date"
-        ),
-
-        LOT_HISTORY(
-                "lot_history",
-                "trans_date"
-        ),
-
         WAREHOUSE_MONTHLY_SUMMARY(
                 "warehouse_monthly_summary",
                 "month_date"
-        ),
-
-        ITEM_SITE_HISTORY(
-                "item_site_history",
-                "create_date"
         );
 
         private final String table;
