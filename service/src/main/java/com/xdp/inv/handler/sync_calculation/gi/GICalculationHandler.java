@@ -10,6 +10,7 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -56,6 +57,9 @@ public class GICalculationHandler
     @Autowired
     private ItemWarehouseAllocationCustomRepo itemWarehouseAllocationCustomRepo;
 
+    @Autowired
+    private WmsSerialService wmsSerialService;
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GI.name();
@@ -75,8 +79,8 @@ public class GICalculationHandler
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, ItemWarehouseAllocationDTO> giAllocationMap =
-                itemWarehouseAllocationService.getAllocationDTOByMap(
+        Map<Long, List<ItemWarehouseAllocationDTO>> giAllocationGroupMap =
+                itemWarehouseAllocationService.getAllocationDTOGroupByMap(
                         context,
                         transactionIds,
                         ApplicationConstants.AllocationType.GI.getValue()
@@ -99,7 +103,7 @@ public class GICalculationHandler
                 itemWarehouseAllocationService.getAllocationDTOByMap(context, soAllocationIds);
 
         return CalculationResult.builder()
-                .giAllocationMap(giAllocationMap)
+                .giAllocationGroupMap(giAllocationGroupMap)
                 .doAllocationMap(doAllocationMap)
                 .soAllocationMap(soAllocationMap)
                 .build();
@@ -108,6 +112,10 @@ public class GICalculationHandler
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+
+        // Xu ly serial
+        wmsSerialService.createIssueSerialApproved(context, header.getId());
+
         Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
@@ -126,7 +134,6 @@ public class GICalculationHandler
         result.setValidate(validate);
         result.setInvTransactions(invTransactions);
         result.setLotTransactions(lotTransactions);
-        result.setValidate(validate);
 
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, false, isThrow);
@@ -348,7 +355,7 @@ public class GICalculationHandler
             ItemWarehouseDTO itemWarehouseDTO,
             InvTransactionDTO tran,
             BigDecimal qty,
-            Map<Long, ItemWarehouseAllocationDTO> giAllocationMap,
+            Map<Long, List<ItemWarehouseAllocationDTO>> giAllocationGroupMap,
             Map<Long, ItemWarehouseAllocationDTO> doAllocationMap,
             Map<Long, ItemWarehouseAllocationDTO> soAllocationMap,
             Map<Long, BigDecimal> remainingAllocationGi,
@@ -361,33 +368,47 @@ public class GICalculationHandler
         Long tranId = tran.getId();
 
         // GI RESERVATION
-        ItemWarehouseAllocationDTO giAllocation = giAllocationMap.get(tranId);
+        List<ItemWarehouseAllocationDTO> giAllocations = giAllocationGroupMap.getOrDefault(
+                tranId,
+                List.of()
+        );
 
-        if (giAllocation != null) {
-            remainingAllocationGi.computeIfAbsent(
-                    tranId,
-                    k -> Optional.ofNullable(giAllocation.getRemainingQuantity()).orElse(BigDecimal.ZERO)
-            );
+        BigDecimal quantityToConsume = qty;
 
-            BigDecimal remain = remainingAllocationGi.get(tranId);
-
-            if (remain.compareTo(BigDecimal.ZERO) > 0) {
-                BigDecimal consume = qty.min(remain);
-
-                remain = remain.subtract(consume);
-
-                remainingAllocationGi.put(tranId, remain);
-
-                updateAllocationQuantity(giAllocation, consume);
-
-                BigDecimal allocatedGi = Optional
-                        .ofNullable(itemWarehouseDTO.getAllocatedGi())
-                        .orElse(BigDecimal.ZERO);
-
-                allocatedGi = allocatedGi.subtract(consume);
-
-                itemWarehouseDTO.setAllocatedGi(allocatedGi.max(BigDecimal.ZERO));
+        for (ItemWarehouseAllocationDTO giAllocation : giAllocations) {
+            if (quantityToConsume.compareTo(ApplicationConstants.EPSILON) < 0) {
+                break;
             }
+
+            BigDecimal allocationRemaining = Optional
+                    .ofNullable(giAllocation.getRemainingQuantity())
+                    .orElse(BigDecimal.ZERO);
+
+            if (allocationRemaining.compareTo(ApplicationConstants.EPSILON) < 0) {
+                continue;
+            }
+
+            if (giAllocation.getItemWarehouseId() != null
+                    && itemWarehouseDTO.getId() != null
+                    && !Objects.equals(
+                    giAllocation.getItemWarehouseId(),
+                    itemWarehouseDTO.getId()
+            )) {
+                continue;
+            }
+
+            BigDecimal consume = quantityToConsume.min(allocationRemaining);
+
+            updateAllocationQuantity(giAllocation, consume);
+            quantityToConsume = quantityToConsume.subtract(consume);
+
+            BigDecimal allocatedGi = Optional
+                    .ofNullable(itemWarehouseDTO.getAllocatedGi())
+                    .orElse(BigDecimal.ZERO);
+
+            itemWarehouseDTO.setAllocatedGi(
+                    allocatedGi.subtract(consume).max(BigDecimal.ZERO)
+            );
         }
 
         // DO -> SO RESERVATION
@@ -597,7 +618,7 @@ public class GICalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSync,
+            boolean isSourceOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -606,7 +627,7 @@ public class GICalculationHandler
 
         Map<String, Object> validate = result.getValidate();
 
-        Map<Long, ItemWarehouseAllocationDTO> giAllocationMap = result.getGiAllocationMap();
+        Map<Long, List<ItemWarehouseAllocationDTO>> giAllocationGroupMap = result.getGiAllocationGroupMap();
         Map<Long, ItemWarehouseAllocationDTO> doAllocationMap = result.getDoAllocationMap();
         Map<Long, ItemWarehouseAllocationDTO> soAllocationMap = result.getSoAllocationMap();
 
@@ -786,7 +807,7 @@ public class GICalculationHandler
                         listLotMasterDTO,
                         header,
                         itemWarehouseKey,
-                        isSync,
+                        isSourceOther,
                         processLotHistories,
                         pricingMethodItemByMap,
                         updateLotMasterDTOByMap
@@ -797,7 +818,7 @@ public class GICalculationHandler
                             itemWarehouseDTO,
                             tran,
                             qty,
-                            giAllocationMap,
+                            giAllocationGroupMap,
                             doAllocationMap,
                             soAllocationMap,
                             remainingAllocationGi,
@@ -820,7 +841,7 @@ public class GICalculationHandler
                         MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
             }
 
-            if (!isSync) {
+            if (!isSourceOther) {
                 itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
             }
         });
@@ -854,8 +875,8 @@ public class GICalculationHandler
 
         List<ItemWarehouseAllocationDTO> itemWarehouseAllocations = new ArrayList<>();
 
-        if (ObjectUtils.isNotEmpty(giAllocationMap)) {
-            itemWarehouseAllocations.addAll(giAllocationMap.values());
+        if (ObjectUtils.isNotEmpty(giAllocationGroupMap)) {
+            giAllocationGroupMap.values().forEach(itemWarehouseAllocations::addAll);
         }
         if (ObjectUtils.isNotEmpty(soAllocationMap)) {
             itemWarehouseAllocations.addAll(soAllocationMap.values());
@@ -947,7 +968,14 @@ public class GICalculationHandler
                 Optional.ofNullable(itemWarehouseDTO.getAllocatedGi()).orElse(BigDecimal.ZERO)
         );
 
-        BigDecimal allocated = normalizeQuantity(allocatedSo.add(allocatedGi));
+        BigDecimal allocatedTransfer = normalizeQuantity(
+                Optional.ofNullable(itemWarehouseDTO.getAllocatedTransfer())
+                        .orElse(BigDecimal.ZERO)
+        );
+
+        BigDecimal allocated = normalizeQuantity(
+                allocatedSo.add(allocatedGi).add(allocatedTransfer)
+        );
         BigDecimal available = onHand.subtract(allocated);
 
         if (available.signum() < 0) {
@@ -957,6 +985,7 @@ public class GICalculationHandler
         itemWarehouseDTO.setOnHand(onHand);
         itemWarehouseDTO.setAllocatedSo(allocatedSo);
         itemWarehouseDTO.setAllocatedGi(allocatedGi);
+        itemWarehouseDTO.setAllocatedTransfer(allocatedTransfer);
         itemWarehouseDTO.setAllocated(allocated);
         itemWarehouseDTO.setAvailable(normalizeQuantity(available));
     }
@@ -991,9 +1020,9 @@ public class GICalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSync
+            boolean isSourceOther
     ) {
-        if (isSync) {
+        if (isSourceOther) {
             // Luu du lieu Giao dich
             log.info("---> [GI][SAVE-OPT][6a] inv_transaction: save {} records", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());

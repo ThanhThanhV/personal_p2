@@ -141,6 +141,7 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public Page<LotMasterResponse> search(RequestContext context, LotSearch search, Pageable pageable) {
+        search.normalize();
         if (ObjectUtils.isNotEmpty(search.getSiteCode()) && !"#".equals(search.getSiteCode())) {
             search.setSiteCodes(Set.of(search.getSiteCode()));
         }
@@ -164,6 +165,8 @@ public class LotService {
                 search.getFromUnitCost(),
                 search.getToUnitCost(),
                 search.getStatus(),
+                search.getSiteIds(),
+                search.getWarehouseIds(),
                 pageable
         );
     }
@@ -284,6 +287,11 @@ public class LotService {
     @Transactional(readOnly = true)
     public Stream<LotMaster> findByCodes(RequestContext context, Set<String> codes) throws BusinessException {
         return lotMasterRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), codes);
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<LotMaster> findByIdsMobile(RequestContext context, Set<Long> ids) throws BusinessException {
+        return lotMasterRepo.findByCompanyIdAndIdIn(context.getCompanyId(), ids);
     }
 
     @Transactional(readOnly = true)

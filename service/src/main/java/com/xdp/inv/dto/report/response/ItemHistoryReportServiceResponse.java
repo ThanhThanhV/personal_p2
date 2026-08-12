@@ -26,7 +26,5 @@ public class ItemHistoryReportServiceResponse {
     private Boolean canceled; // đã bị hủy hay chưa
     private String refCode; // mã tham chiếu (nếu có)
     private String refType; // loại tham chiếu (nếu có)
-    private String baseUnit; // đơn vị cơ bản (tiêu chuẩn)
-    private String exchangeUnit; // đơn vị quy đổi
 
 }

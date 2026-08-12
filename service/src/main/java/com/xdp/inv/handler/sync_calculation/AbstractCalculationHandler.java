@@ -1,12 +1,12 @@
 package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.integration.IntegrationService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -17,14 +17,11 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
-import com.xdp.scm_so.sdk.api.SharedRefUsageSoAPI;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
 import javax.sql.DataSource;
@@ -37,8 +34,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-// isSync = true, la luong day tu cac he thong khac ve tu dong tao cac du lieu tinh toan luon
-// isSync = false, la cac giao dich nhap tay tren he thong, nhung chua phe duyet, phe duyet thi se lay du lieu de tinh toan
+// isSourceOther = true, la luong day tu cac he thong khac ve tu dong tao cac du lieu tinh toan luon
+// isSourceOther = false, la cac giao dich nhap tay tren he thong, nhung chua phe duyet, phe duyet thi se lay du lieu de tinh toan
 @Slf4j
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationHandler {
@@ -53,10 +50,10 @@ public abstract class AbstractCalculationHandler {
             ApplicationConstants.STATUS_APPROVED
     );
 
-    Set<Integer> checkCancelStatuses = Set.of(
+    /*Set<Integer> checkCancelStatuses = Set.of(
             ApplicationConstants.STATUS_NEW,
             ApplicationConstants.STATUS_PENDING
-    );
+    );*/
 
     @Autowired
     protected InvHeaderCustomRepo invHeaderCustomRepo;
@@ -98,9 +95,6 @@ public abstract class AbstractCalculationHandler {
     protected LotHistoryCustomRepo lotHistoryCustomRepo;
 
     @Autowired
-    protected CodeGeneratorService codeGeneratorService;
-
-    @Autowired
     protected LotService lotService;
 
     @Autowired
@@ -122,16 +116,10 @@ public abstract class AbstractCalculationHandler {
     protected ConfigService configService;
 
     @Autowired
-    protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
-
-    @Autowired
-    protected SharedRefUsageSoAPI sharedRefUsageSoAPI;
-
-    @Autowired
     protected TenantManager tenantManager;
 
-    @Autowired
-    protected ApplicationEventPublisher eventPublisher;
+    /*@Autowired
+    protected ApplicationEventPublisher eventPublisher;*/
 
     @Autowired
     protected IntegrationService integrationService;
@@ -214,16 +202,16 @@ public abstract class AbstractCalculationHandler {
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
-            boolean isSync
+            boolean isSourceOther
     ) {
-        saveBatchAll(context, invHeaderDTO, rs, isSync, true);
+        saveBatchAll(context, invHeaderDTO, rs, isSourceOther, true);
     }
 
     protected void saveBatchAll(
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
-            boolean isSync,
+            boolean isSourceOther,
             boolean syncGL
     ) {
         log.info("---> [SAVE] payload: itemSites={} itemSiteHistories={} itemWhHistories={} lots={} lotHistories={}",
@@ -268,7 +256,7 @@ public abstract class AbstractCalculationHandler {
             lotHistoryCustomRepo.processSaveAll(connection, context, rs.getLotHistories());
 
             // Luu tuy chinh (Neu can)
-            saveBatchOptionAll(connection, context, invHeaderDTO, rs, isSync);
+            saveBatchOptionAll(connection, context, invHeaderDTO, rs, isSourceOther);
 
             // GL sync đã được chuyển sang afterCommit trong processSync/processSyncForPos
             // để tránh lỗi REQUIRES_NEW đọc uncommitted status. Không gọi trực tiếp ở đây nữa.
@@ -300,7 +288,7 @@ public abstract class AbstractCalculationHandler {
                 Objects.equals(invHeaderDTO.getApplication(), ApplicationConstants.Application.scm_po_service.getValue())
                         && Objects.equals(invHeaderDTO.getTransaction(), ApplicationConstants.TransactionType.GR.getValue());
 
-        if (isSync) {
+        if (isSourceOther) {
             // Tong hop du lieu Item Warehouse
             log.info("---> [SAVE][8] summaryItemWarehouse() → {} histories", rs.getItemWarehouseHistories() != null ? rs.getItemWarehouseHistories().size() : 0);
             summaryItemWarehouse(context, rs.getItemWarehouseHistories());
@@ -325,7 +313,7 @@ public abstract class AbstractCalculationHandler {
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
-            boolean isSync
+            boolean isSourceOther
     );
 
     protected void summaryItemWarehouse(

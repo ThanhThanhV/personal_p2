@@ -129,6 +129,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     Stream<LotMaster> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
+    Stream<LotMaster> findByCompanyIdAndIdIn(Long companyId, Set<Long> codes);
+
+    List<LotMaster> findAllByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+
     @Modifying
     @Query("delete LotMaster lot where lot.companyId= :companyId and lot.invTransactionId in" +
             " (select tran.id from InvTransaction tran where tran.companyId= :companyId and tran.invHeaderId = :invHeaderId)")
@@ -320,6 +324,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                         AND ('#' IN :warehouseCodes OR warehouse.code IN :warehouseCodes)
                         AND ('#' IN :itemCodes OR item.code IN :itemCodes)
                         AND ('#' = :locationCode OR wl.code = :locationCode)
+                        AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
+                        AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
                         AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                         AND (LOWER(
                             CONCAT(
@@ -384,6 +390,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND ('#' IN :warehouseCodes OR warehouse.code IN :warehouseCodes)
                       AND ('#' IN :itemCodes OR item.code IN :itemCodes)
                       AND ('#' = :locationCode OR wl.code = :locationCode)
+                      AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
+                      AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
@@ -436,6 +444,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("fromUnitCost") BigDecimal fromUnitCost,
             @Param("toUnitCost") BigDecimal toUnitCost,
             @Param("status") Integer status,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
             Pageable pageable
     );
 
@@ -1017,6 +1027,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     );
 
     List<LotMaster> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
+    Stream<LotMaster> streamAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
     List<LotMaster> findByCompanyId(Long companyId);
 

@@ -62,6 +62,11 @@ public class LotTransaction extends PersistableEntity<Long> {
     // Loai cua Vi tri trong Kho
     String locationType;
 
+    @Column(name = "ref_header_code", length = 50)
+    String refHeaderCode;
+
+    Long refId;
+
     String refCode;
 
     String refType;
@@ -86,6 +91,88 @@ public class LotTransaction extends PersistableEntity<Long> {
     String reason;
 
     String action;
+
+    String credit;
+
+    String debit;
+
+    /**
+     * Tạo giao dịch lô theo kết quả picking thực tế để GI sử dụng đúng lô và vị trí đã quét.
+     */
+    public static LotTransaction fromPicking(
+            RequestContext context,
+            InvHeader header,
+            InvTransaction transaction,
+            LotMaster lot,
+            WarehouseLocation location,
+            BigDecimal quantity
+    ) {
+        Instant now = context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now();
+
+        return LotTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .invHeaderId(header.getId())
+                .invTransactionId(transaction.getId())
+                .lotId(lot.getId())
+                .itemId(transaction.getItemId())
+                .siteId(transaction.getSiteId())
+                .warehouseId(transaction.getWarehouseId())
+                .locationId(location.getId())
+                .locationType(location.getType())
+                .refHeaderCode(transaction.getRefHeaderCode())
+                .refId(transaction.getRefId())
+                .refCode(transaction.getRefCode())
+                .unit(transaction.getUnit())
+                .quantity(quantity)
+                .unitCost(lot.getUnitCost())
+                .transCode(header.getTransCode())
+                .action(header.getTransaction())
+                .status(ApplicationConstants.STATUS_NEW)
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(now)
+                .modifiedDate(now)
+                .build();
+    }
+
+    /** Tạo một vế nguồn hoặc đích của lịch sử điều chuyển vị trí. */
+    public static LotTransaction locationTransfer(
+            RequestContext context,
+            InvHeader header,
+            InvTransaction transaction,
+            Long locationId,
+            Long lotId,
+            String refType
+    ) {
+        Instant now = context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now();
+        String creator = context.getRequester() != null ? context.getRequester() : "system";
+
+        return LotTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .invHeaderId(header.getId())
+                .invTransactionId(transaction.getId())
+                .itemId(transaction.getItemId())
+                .siteId(transaction.getSiteId())
+                .warehouseId(transaction.getWarehouseId())
+                .locationId(locationId)
+                .lotId(lotId)
+                .refType(refType)
+                .quantity(transaction.getQuantity())
+                .unit(transaction.getUnit())
+                .action(ApplicationConstants.LotAction.TRANSFER.name())
+                .status(ApplicationConstants.STATUS_NEW)
+                .createBy(creator)
+                .updateBy(creator)
+                .createDate(now)
+                .modifiedDate(now)
+                .build();
+    }
 
     public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, BigDecimal quantity, BigDecimal unitCost) {
         return LotTransaction.builder()
@@ -125,6 +212,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(entity.getUnit())
                 .quantity(entity.getQuantity())
                 .unitCost(entity.getUnitCost())
+                .credit(entity.getCredit())
+                .debit(entity.getDebit())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -147,9 +236,15 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .warehouseId(dto.getWarehouseId())
                 .locationId(dto.getLocationId())
                 .locationType(dto.getLocationType())
+                .refHeaderCode(dto.getRefHeaderCode())
+                .refId(dto.getRefId())
+                .refCode(dto.getRefCode())
+                .refType(dto.getRefType())
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
+                .credit(dto.getCredit())
+                .debit(dto.getDebit())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -175,6 +270,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
+                .credit(dto.getCredit())
+                .debit(dto.getDebit())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())

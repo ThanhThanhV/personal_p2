@@ -1,0 +1,91 @@
+package com.xdp.inv.wms.operation.repository;
+
+import com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse;
+import com.xdp.inv.wms.operation.model.WmsSerial;
+import com.xdp.lib.repo.BaseRepo;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+
+@Repository
+public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
+
+    @Query("""
+        SELECT NEW com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse(
+            serial.id,
+            serial.serialCode,
+            i.id,
+            i.code,
+            lot.id,
+            lot.code,
+            site.id,
+            site.code,
+            w.id,
+            w.code,
+            transaction.locationId,
+            transaction.toSiteId,
+            toSite.code,
+            transaction.toWarehouseId,
+            toW.code,
+            transaction.toLocationId,
+            transaction.toLotId,
+            toLot.code
+        )
+        FROM WmsSerial serial
+        JOIN WmsInvTransactionSerial transaction ON transaction.serialId = serial.id
+        LEFT JOIN Item i ON i.id = serial.itemId
+        LEFT JOIN Warehouse w ON w.id = transaction.warehouseId
+        LEFT JOIN Site site ON site.id = transaction.siteId
+        LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
+        LEFT JOIN Warehouse toW ON toW.id = transaction.toWarehouseId
+        LEFT JOIN Site toSite ON toSite.id = transaction.toSiteId
+        LEFT JOIN LotMaster toLot ON toLot.id = transaction.toLotId
+        WHERE serial.companyId = :companyId
+          AND (-1 IN :transactionIds OR transaction.transactionId IN :transactionIds)
+          AND (-1 = :headerId OR transaction.headerId = :headerId)
+          AND (
+                :keyword = '#'
+                OR LOWER(serial.serialCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(i.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(lot.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(site.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(w.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+          )
+        ORDER BY serial.createDate DESC
+        """)
+    Page<WmsSerialDetailResponse> search(@Param("companyId") Long companyId,
+                                         @Param("keyword") String keyword,
+                                         @Param("transactionIds") List<Long> transactionIds,
+                                         @Param("headerId") Long headerId,
+                                         Pageable pageable);
+
+    List<WmsSerial> findByCompanyIdAndSourceTransactionIdAndState(Long companyId, Long transactionId, String state);
+
+    @Modifying
+    @Transactional
+    @Query("""
+        DELETE FROM WmsSerial ws
+        WHERE ws.companyId = :companyId
+          AND ws.sourceTransactionId IN :transactionIds
+        """)
+    void deleteByCompanyIdAndTransactionIdIn(@Param("companyId") Long companyId,
+                                             @Param("transactionIds") List<Long> transactionIds);
+
+    @Query("""
+        SELECT wts.transactionId, COUNT(wts)
+        FROM WmsInvTransactionSerial wts
+        WHERE wts.companyId = :companyId
+          AND wts.transactionId IN :transactionIds
+        GROUP BY wts.transactionId
+        """)
+    List<Object[]> countGroupByTransactionId(@Param("companyId") Long companyId,
+                                             @Param("transactionIds") List<Long> transactionIds);
+
+}

@@ -1,0 +1,70 @@
+package com.xdp.inv.wms.operation.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.Item;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.SnowflakeId;
+import jakarta.persistence.*;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+import lombok.experimental.SuperBuilder;
+
+@Entity
+@Getter
+@Setter
+@SuperBuilder
+@AllArgsConstructor
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = false)
+@JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
+public class WmsSerial extends PersistableEntity<Long> {
+
+    @Id
+    Long id;
+
+    @Column(name = "item_id")
+    private Long itemId;
+
+    @Column(name = "item_code")
+    private String itemCode;
+
+    @Column(name = "serial_code")
+    private String serialCode;
+
+    @Column(name = "source_type")
+    private String sourceType;
+
+/*    @Column(name = "supplier_serial")
+    private String supplierSerial;*/
+
+    @Column(name = "source_transaction_id")
+    private Long sourceTransactionId;
+
+    @Column(name = "source_transaction_code")
+    private String sourceTransactionCode;
+
+    @Column(name = "state")
+    private String state;
+
+    public static WmsSerial of(RequestContext context,
+                               InvTransaction transaction,
+                               Item item,
+                               String serialCode,
+                               String state){
+        WmsSerial serial = new WmsSerial();
+        serial.setId(SnowflakeId.getInstance().nextId());
+        serial.setCompanyId(context.getCompanyId());
+        serial.setItemId(transaction.getItemId());
+        serial.setItemCode(item.getCode());
+        serial.setSerialCode(serialCode);
+        serial.setSourceTransactionId(transaction.getId());
+        serial.setSourceTransactionCode(transaction.getCode());
+        serial.setSourceType(item.getSystemSerial() ? "system" : "supplier");
+        serial.setState(state);
+        return serial;
+    }
+
+}

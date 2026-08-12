@@ -76,6 +76,10 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     @Column(precision = 38, scale = 6)
     BigDecimal allocatedGi = BigDecimal.ZERO;
 
+    // So luong giu cua Dieu chuyen kho
+    @Builder.Default
+    BigDecimal allocatedTransfer = BigDecimal.ZERO;
+
     // So luong PO con lai
     @Builder.Default
     @Column(precision = 38, scale = 6)

@@ -96,6 +96,10 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     @Schema(description = "Allocated Xuất kho (GI)")
     BigDecimal allocatedGi = BigDecimal.ZERO;
 
+    @Builder.Default
+    @Schema(description = "Số lượng giữ riêng cho yêu cầu/chứng từ điều chuyển kho")
+    BigDecimal allocatedTransfer = BigDecimal.ZERO;
+
     // So luong PO con lai
     @Builder.Default
     @Schema(description = "Số lượng Đơn mua hàng (PO)")
@@ -132,6 +136,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 .onHand(response.getOnHand())
                 .allocated(response.getAllocated())
                 .allocatedGi(response.getAllocatedGi())
+                .allocatedTransfer(response.getAllocatedTransfer())
                 .allocatedSo(response.getAllocatedSo())
                 .quantityPo(response.getQuantityPo())
                 .quantityPp(response.getQuantityPp())
@@ -143,6 +148,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                             String warehouseCode, String locationCode, String locationType,
                             String siteCode, String itemCode, String unit, BigDecimal available, BigDecimal onHand,
                             BigDecimal allocated, BigDecimal allocatedSo, BigDecimal allocatedGi,
+                            BigDecimal allocatedTransfer,
                             BigDecimal quantityPo, BigDecimal quantityPp,
                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                             String updateBy, Long version, Integer status) {
@@ -162,6 +168,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         this.allocated = allocated;
         this.allocatedSo = allocatedSo;
         this.allocatedGi = allocatedGi;
+        this.allocatedTransfer = allocatedTransfer;
         this.quantityPo = quantityPo;
         this.quantityPp = quantityPp;
         // Info Audit
@@ -175,6 +182,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                             String itemCode, String itemName,
                             String unit, BigDecimal available, BigDecimal onHand, Integer minOnHand, Integer maxOnHand,
                             BigDecimal allocated, BigDecimal allocatedSo, BigDecimal allocatedGi,
+                            BigDecimal allocatedTransfer,
                             BigDecimal quantityPo, BigDecimal quantityPp,
                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                             String updateBy, Long version, Integer status) {
@@ -200,6 +208,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         this.allocated = allocated;
         this.allocatedSo = allocatedSo;
         this.allocatedGi = allocatedGi;
+        this.allocatedTransfer = allocatedTransfer;
         this.quantityPo = quantityPo;
         this.quantityPp = quantityPp;
         // Info Audit
@@ -243,6 +252,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 oldData.put("allocated", existing.getAllocated());
                 oldData.put("allocatedSo", existing.getAllocatedSo());
                 oldData.put("allocatedGi", existing.getAllocatedGi());
+                oldData.put("allocatedTransfer", existing.getAllocatedTransfer());
                 oldData.put("quantityPo", existing.getQuantityPo());
                 oldData.put("quantityPp", existing.getQuantityPp());
 
