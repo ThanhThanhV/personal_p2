@@ -333,8 +333,12 @@ public class MigrateDataController {
 
     @PostMapping("/gi/recalculate-cost")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Bước 2: Đồng bộ đơn giá vốn WAC từ item_site sang các bảng giao dịch Xuất kho GI (lot_transaction, inv_transaction, inv_header)",
-            description = "Độc lập hoàn toàn! Lấy đơn giá vốn WAC mới nhất từ item_site (hoặc item_site_v2) để cập nhật unit_cost và unit_cost_at_time cho lot_transaction, nhân ra total_amount trên inv_transaction, và tổng hợp lên inv_header của các phiếu Xuất kho GI đã duyệt (status = 1) hoặc chờ duyệt (status = 2).")
+    @Operation(summary = "Bước 2: Tính lại giá vốn và tiền cho toàn bộ chuỗi giao dịch GI",
+            description = "Dùng chung engine với /wac/recalculate-all. Item AVERAGE lấy WAC đúng thời điểm phiếu GI "
+                    + "để cập nhật unit_cost và unit_cost_at_time của từng lot_transaction; các phương pháp còn lại "
+                    + "giữ giá thực tế từng lô. Tổng SUM(lot.quantity * lot.unit_cost) cập nhật inv_transaction, "
+                    + "sau đó đồng bộ tất cả inv_accounting của transaction và SUM lên inv_header. check=true chỉ "
+                    + "tính và kiểm tra; các bảng giao dịch nguồn chỉ được ghi khi useProd=true.")
     public ResponseEntity<?> recalculateGiCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,

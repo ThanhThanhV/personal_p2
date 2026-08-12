@@ -6,32 +6,22 @@ public interface WarehouseMonthlyAmountProjection {
 
     Long getCompanyId();
 
-    @Deprecated
     Long getSiteId();
 
-    String getSiteCode();
-
-    @Deprecated
     Long getWarehouseId();
 
-    String getWarehouseCode();
-
-    @Deprecated
     Long getLocationId();
-
-    String getLocationCode();
 
     String getLocationType();
 
-    @Deprecated
     Long getItemId();
-
-    String getItemCode();
 
     String getUnit();
 
     BigDecimal getImportAmount();
 
     BigDecimal getExportAmount();
+
+    BigDecimal getFixedExportAmount();
 
 }

@@ -104,16 +104,19 @@ class WacMigrationServiceTest {
                         "average_cost", new BigDecimal("10000.0")
                 )));
 
-        Map<String, Object> giTxRow = Map.of(
-                "id", 9002L,
-                "inv_header_id", 200L,
-                "site_id", 20L,
-                "item_id", 30L,
-                "quantity", new BigDecimal("5.0"),
-                "unit_cost", BigDecimal.ZERO,
-                "header_status", 1L
-        );
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("ih.transaction LIKE 'GI%'")), anyMap()))
+        Map<String, Object> giTxRow = Map.ofEntries(
+                Map.entry("id", 9002L), Map.entry("inv_header_id", 200L),
+                Map.entry("site_id", 20L), Map.entry("item_id", 30L),
+                Map.entry("quantity", new BigDecimal("5.0")),
+                Map.entry("transaction_quantity", new BigDecimal("5.0")),
+                Map.entry("unit_cost", BigDecimal.ZERO), Map.entry("header_status", 1L),
+                Map.entry("pricing_method", "AVERAGE"),
+                Map.entry("lot_quantity", new BigDecimal("5.0")),
+                Map.entry("lot_amount", BigDecimal.ZERO), Map.entry("lot_count", 1L),
+                Map.entry("null_lot_cost_count", 0L));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("ih.transaction LIKE 'GI%'")
+                        && sql.contains("it.unit_cost")), anyMap()))
                 .thenReturn(List.of(giTxRow));
 
         Map<String, Object> result = wacMigrationService.recalculateWac(context, request);
@@ -124,8 +127,9 @@ class WacMigrationServiceTest {
         assertThat(result.get("totalHistoryRowsProcessed")).isEqualTo(1);
         assertThat(result.get("totalValidationErrors")).isEqualTo(1);
         assertThat((List<?>) result.get("validationErrors")).hasSize(1);
-        assertThat(result.get("updatedGiTransactions")).isEqualTo(0);
-        assertThat(result.get("updatedGiHeaders")).isEqualTo(0);
+        // useProd=false: GI source tables are not written, but dry-run still validates and reports plans.
+        assertThat(result.get("updatedGiTransactions")).isEqualTo(1);
+        assertThat(result.get("updatedGiHeaders")).isEqualTo(1);
 
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.item_site_v2"), any(SqlParameterSource[].class));
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.item_site_history_v2"), any(SqlParameterSource[].class));
@@ -256,6 +260,91 @@ class WacMigrationServiceTest {
         assertThat(result.get("checkOnly")).isEqualTo(true);
         assertThat(result.get("productionWritesEnabled")).isEqualTo(false);
         verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
+    }
+
+    @Test
+    @DisplayName("Replay xếp nhập trước xuất khi chứng từ có cùng ngày nghiệp vụ")
+    void recalculateWac_ordersIncreasesBeforeDecreasesOnSameBusinessDate() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .key("vip.hieuboy").check(true).build();
+
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(Collections.emptyList());
+
+        wacMigrationService.recalculateWac(context, request);
+
+        verify(jdbcTemplate).queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")
+                        && sql.contains("CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 1 ELSE 0 END")
+                        && sql.contains("WHEN UPPER(COALESCE(ish.command,'')) = 'INCREASE' THEN 0 ELSE 1 END ASC")),
+                anyMap());
+    }
+
+    @Test
+    @DisplayName("GI_RET trừ giá gốc lô và tính lại WAC, không bị coi như GI xuất theo giá bình quân")
+    void checkWacDifferences_replaysGiReturnAtOriginalLotCost() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .differenceTolerance(new BigDecimal("0.000001")).build();
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SUM(COALESCE(it.total_amount, 0)) AS total_amount")), anyMap()))
+                .thenReturn(List.of(
+                        txCost(1L, "10", "1000"),
+                        txCost(2L, "10", "2000"),
+                        txCost(3L, "5", "1000")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
+                .thenReturn(List.of(txQuantity(11L, 1L, "10"), txQuantity(12L, 2L, "10"),
+                        txQuantity(13L, 3L, "5")));
+
+        List<Map<String, Object>> histories = new ArrayList<>();
+        histories.add(wacHistory(101L, 1L, "GR-PO", null, "INCREASE", "10", "100"));
+        histories.add(wacHistory(102L, 2L, "GR-PO", null, "INCREASE", "10", "150"));
+        histories.add(wacHistory(103L, 3L, "GI", "GI-RET", "DECREASE", "5", "0"));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")), anyMap()))
+                .thenReturn(histories);
+
+        Map<String, Object> result = wacMigrationService.checkWacDifferences(context, request);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> differences = (List<Map<String, Object>>) result.get("differences");
+        assertThat((BigDecimal) differences.getFirst().get("averageCostAfter"))
+                .isEqualByComparingTo("133.3333333333333333333333333333333");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> giReturnDifference = ((List<Map<String, Object>>) differences.getFirst()
+                .get("historyDifferences")).getLast();
+        assertThat(giReturnDifference).containsEntry("headerTransType", "GI-RET")
+                .containsEntry("averageCostBeforeMovement", new BigDecimal("150"));
+        assertThat((BigDecimal) giReturnDifference.get("averageCostReplayed"))
+                .isEqualByComparingTo("133.3333333333333333333333333333333");
+    }
+
+    private Map<String, Object> txCost(Long headerId, String quantity, String amount) {
+        return Map.of("inv_header_id", headerId, "item_site_id", 20L,
+                "total_qty", new BigDecimal(quantity), "total_amount", new BigDecimal(amount));
+    }
+
+    private Map<String, Object> txQuantity(Long id, Long headerId, String quantity) {
+        return Map.of("id", id, "inv_header_id", headerId, "item_site_id", 20L,
+                "converted_quantity", new BigDecimal(quantity));
+    }
+
+    private Map<String, Object> wacHistory(Long id, Long headerId, String transaction,
+                                           String transType, String command, String quantity,
+                                           String recordedAverageCost) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", id); row.put("item_site_id", 20L); row.put("item_id", 30L);
+        row.put("site_id", 40L); row.put("inv_header_id", headerId);
+        row.put("quantity", new BigDecimal(quantity)); row.put("recorded_available", BigDecimal.ZERO);
+        row.put("recorded_average_cost", new BigDecimal(recordedAverageCost)); row.put("command", command);
+        row.put("header_code", "DOC-" + headerId); row.put("header_transaction", transaction);
+        row.put("header_trans_type", transType); row.put("header_status", 1L);
+        row.put("header_canceled", false); row.put("header_create_date", new Date(headerId));
+        return row;
     }
 
     @Test

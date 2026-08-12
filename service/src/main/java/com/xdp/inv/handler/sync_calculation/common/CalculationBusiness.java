@@ -116,6 +116,11 @@ public class CalculationBusiness {
 
             // Update available
             BigDecimal totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), BigDecimal.ZERO);
+            if (totalQtyAvailable.compareTo(BigDecimal.ZERO) < 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_site_validate_not_enough_quantity,
+                        itemKey.toKey());
+            }
             itemSiteDTO.setAvailable(totalQtyAvailable);
         } else {
             // Them vao History cu
@@ -123,10 +128,13 @@ public class CalculationBusiness {
 
             BigDecimal oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
             BigDecimal oldAvgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
-            BigDecimal oldAmount = oldAvailable.multiply(oldAvgCost);
-
-            totalAmount = totalAmount.add(oldAmount);
-            newAvailable = newAvailable.add(oldAvailable);
+            WacCalculator.State state = WacCalculator.opening(oldAvailable, oldAvgCost);
+            if (totalQty.compareTo(BigDecimal.ZERO) > 0) {
+                state = WacCalculator.increase(state, totalQty,
+                        totalAmount.divide(totalQty, MathContext.DECIMAL128));
+            }
+            totalAmount = state.amount();
+            newAvailable = state.quantity();
 
             itemSiteDTO.setAvailable(newAvailable);
         }
@@ -221,6 +229,12 @@ public class CalculationBusiness {
 
             BigDecimal oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
             BigDecimal newAvailable = oldAvailable.subtract(totalQty);
+
+            if (newAvailable.compareTo(BigDecimal.ZERO) < 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_site_validate_not_enough_quantity,
+                        itemKey.toKey());
+            }
 
             itemSiteDTO.setAvailable(newAvailable);
         }
@@ -325,27 +339,21 @@ public class CalculationBusiness {
         // Gia trung binh cu
         BigDecimal oldAvgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
         // Tong gia cu
-        BigDecimal oldAmount = oldAvailable.multiply(oldAvgCost);
-
-        // Cap nhap so luong dieu chinh
-        // Mau so (So luong moi)
-        BigDecimal denominator = increase
-                ? oldAvailable.add(totalAdjustQty)
-                : oldAvailable.subtract(totalAdjustQty);
+        WacCalculator.State state = WacCalculator.opening(oldAvailable, oldAvgCost);
+        state = increase
+                ? WacCalculator.increaseAmount(state, totalAdjustQty, totalAdjustAmount)
+                : WacCalculator.decreaseAmount(state, totalAdjustQty, totalAdjustAmount);
+        BigDecimal denominator = state.quantity();
 
         log.warn("---> Average cost calculation: denominator = {}", denominator);
 
         // Tu so (So tien moi)
-        BigDecimal numerator = increase
-                ? oldAmount.add(totalAdjustAmount)
-                : oldAmount.subtract(totalAdjustAmount);
+        BigDecimal numerator = state.amount();
 
         log.warn("---> Average cost calculation: numerator = {}", numerator);
 
         // Tu so / mau so
-        BigDecimal totalAmount = denominator.compareTo(BigDecimal.ZERO) == 0
-                ? BigDecimal.ZERO
-                : numerator.divide(denominator, MathContext.DECIMAL128);
+        BigDecimal totalAmount = state.averageCost();
 
         itemSiteDTO.setAverageCost(totalAmount);
         itemSiteDTO.setStandardCost(totalAmount);
@@ -482,8 +490,7 @@ public class CalculationBusiness {
         BigDecimal transferredQty = totalAvailableByMap.getOrDefault(targetKeyStr, BigDecimal.ZERO);
         BigDecimal transferredAmount = transferredQty.multiply(receiptUnitCost);
 
-        BigDecimal newAvailable = transferredQty;
-        BigDecimal totalAmount = transferredAmount;
+        WacCalculator.State targetState = WacCalculator.opening(BigDecimal.ZERO, BigDecimal.ZERO);
 
         Map<String, Object> oldData = new HashMap<>();
 
@@ -491,33 +498,22 @@ public class CalculationBusiness {
             ItemSite itemSite = ItemSite.of(context, targetKey.siteId, targetKey.itemId, targetKey.unit);
             targetSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             targetSiteDTO.setDescription(description);
-            targetSiteDTO.setAvailable(newAvailable);
         } else {
             oldData = ItemSiteDTO.buildOldData(targetSiteDTO);
 
             BigDecimal oldAvailable = Optional.ofNullable(targetSiteDTO.getAvailable()).orElse(BigDecimal.ZERO);
             BigDecimal oldAvgCost = Optional.ofNullable(targetSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
-            BigDecimal oldAmount = oldAvailable.multiply(oldAvgCost);
-
-            totalAmount = totalAmount.add(oldAmount);
-            newAvailable = newAvailable.add(oldAvailable);
-
-            targetSiteDTO.setAvailable(newAvailable);
+            targetState = WacCalculator.opening(oldAvailable, oldAvgCost);
         }
 
-        if (newAvailable.compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal amount = totalAmount.divide(newAvailable, MathContext.DECIMAL128);
-
-            targetSiteDTO.setStandardCost(amount);
-            targetSiteDTO.setAverageCost(amount);
-        } else {
-            targetSiteDTO.setStandardCost(BigDecimal.ZERO);
-            targetSiteDTO.setAverageCost(BigDecimal.ZERO);
-        }
+        targetState = WacCalculator.increaseAmount(targetState, transferredQty, transferredAmount);
+        targetSiteDTO.setAvailable(targetState.quantity());
+        targetSiteDTO.setStandardCost(targetState.averageCost());
+        targetSiteDTO.setAverageCost(targetState.averageCost());
 
         ItemSiteHistoryDTO historyDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, targetSiteDTO, oldData, true);
         historyDTO.setQuantity(transferredQty);
-        historyDTO.setAvailable(newAvailable);
+        historyDTO.setAvailable(targetState.quantity());
 
         histories.add(historyDTO);
         itemSiteDTOByMap.put(targetKeyStr, targetSiteDTO);

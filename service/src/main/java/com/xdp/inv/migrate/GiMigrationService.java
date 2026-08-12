@@ -2,6 +2,7 @@
 package com.xdp.inv.migrate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.lib.dto.RequestContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -257,7 +258,7 @@ public class GiMigrationService {
                             AND tx.site_id = is_table.site_id
                             AND tx.item_id = is_table.item_id
                             AND (LOWER(COALESCE(tx.base_unit, tx.unit)) = LOWER(is_table.unit) OR (COALESCE(tx.base_unit, tx.unit) IS NULL AND is_table.unit IS NULL))
-                        WHERE tx.company_id = :companyId AND tx.status = 1 AND is_table.id IN (:siteIds)
+                        WHERE tx.company_id = :companyId AND tx.status <> 0 AND is_table.id IN (:siteIds)
                         GROUP BY tx.inv_header_id, is_table.id
                         """;
                 List<Map<String, Object>> txSummaries = jdbcTemplate.queryForList(txSummarySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
@@ -280,7 +281,7 @@ public class GiMigrationService {
 
                 String querySql = """
                         SELECT h.id, h.item_site_id, h.inv_header_id, h.quantity, h.command,
-                               ih.transaction AS header_transaction
+                               ih.transaction AS header_transaction,ih.trans_type AS header_trans_type
                         FROM scm_inv_service.item_site_history h
                         LEFT JOIN scm_inv_service.inv_header ih
                           ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
@@ -315,6 +316,7 @@ public class GiMigrationService {
                         BigDecimal qty = getBigDecimal(row, "quantity");
                         String cmd = getString(row, "command");
                         String headerTransaction = getString(row, "header_transaction");
+                        String headerTransType = getString(row, "header_trans_type");
 
                         BigDecimal q = nvl(qty);
                         String costKey = headerId + "_" + siteIdKey;
@@ -329,29 +331,21 @@ public class GiMigrationService {
                         oldSiteData.put("standardCost", standardCost);
                         String oldDataJson = toJson(oldSiteData);
 
+                        WacCalculator.State state = new WacCalculator.State(
+                                available, runningTotalAmount, averageCost);
                         if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
-                            available = available.add(q);
-                            runningTotalAmount = runningTotalAmount.add(q.multiply(c));
-                            if (available.compareTo(BigDecimal.ZERO) > 0) {
-                                averageCost = runningTotalAmount.divide(available, java.math.MathContext.DECIMAL128);
-                            } else {
-                                averageCost = BigDecimal.ZERO;
-                                runningTotalAmount = BigDecimal.ZERO;
-                            }
+                            state = WacCalculator.increase(state, q, c);
                             lastCost = c;
                             standardCost = c;
                         } else {
-                            available = available.subtract(q);
                             BigDecimal outboundCost = headerTransaction != null && headerTransaction.startsWith("GI")
+                                    && !"GI-RET".equalsIgnoreCase(headerTransType)
                                     ? averageCost : c;
-                            runningTotalAmount = runningTotalAmount.subtract(q.multiply(outboundCost));
-                            if (available.compareTo(BigDecimal.ZERO) > 0) {
-                                averageCost = runningTotalAmount.divide(available, java.math.MathContext.DECIMAL128);
-                            } else {
-                                averageCost = BigDecimal.ZERO;
-                                runningTotalAmount = BigDecimal.ZERO;
-                            }
+                            state = WacCalculator.decrease(state, q, outboundCost);
                         }
+                        available = state.quantity();
+                        runningTotalAmount = state.amount();
+                        averageCost = state.averageCost();
 
                         if (histId != null) {
                             siteHistoryRecalcUpdates.add(new MapSqlParameterSource()
@@ -1220,7 +1214,7 @@ public class GiMigrationService {
                             AND tx.site_id = is_table.site_id
                             AND tx.item_id = is_table.item_id
                             AND (LOWER(COALESCE(tx.base_unit, tx.unit)) = LOWER(is_table.unit) OR (COALESCE(tx.base_unit, tx.unit) IS NULL AND is_table.unit IS NULL))
-                        WHERE tx.company_id = :companyId AND tx.status = 1 AND tx.inv_header_id = :invHeaderId AND is_table.id IN (:siteIds)
+                        WHERE tx.company_id = :companyId AND tx.status <> 0 AND tx.inv_header_id = :invHeaderId AND is_table.id IN (:siteIds)
                         GROUP BY tx.inv_header_id, is_table.id
                         """;
                 List<Map<String, Object>> sums = jdbcTemplate.queryForList(sumTxSql, Map.of(
@@ -1367,7 +1361,7 @@ public class GiMigrationService {
                                 AND tx.site_id = is_table.site_id
                                 AND tx.item_id = is_table.item_id
                                 AND (LOWER(COALESCE(tx.base_unit, tx.unit)) = LOWER(is_table.unit) OR (COALESCE(tx.base_unit, tx.unit) IS NULL AND is_table.unit IS NULL))
-                            WHERE tx.company_id = :companyId AND tx.status = 1 AND is_table.id IN (:siteIds)
+                            WHERE tx.company_id = :companyId AND tx.status <> 0 AND is_table.id IN (:siteIds)
                             GROUP BY tx.inv_header_id, is_table.id
                             """;
                     List<Map<String, Object>> txSummaries = jdbcTemplate.queryForList(txSummarySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
@@ -1389,10 +1383,14 @@ public class GiMigrationService {
                     }
 
                     String querySql = """
-                            SELECT id, item_site_id, inv_header_id, quantity, command
-                            FROM scm_inv_service.item_site_history
-                            WHERE company_id = :companyId AND item_site_id IN (:siteIds) AND status = 1
-                            ORDER BY item_site_id, id ASC
+                            SELECT h.id,h.item_site_id,h.inv_header_id,h.quantity,h.command,
+                                   ih.transaction AS header_transaction,ih.trans_type AS header_trans_type
+                            FROM scm_inv_service.item_site_history h
+                            JOIN scm_inv_service.inv_header ih
+                              ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                            WHERE h.company_id=:companyId AND h.item_site_id IN (:siteIds)
+                              AND h.status=1 AND ih.status=1
+                            ORDER BY h.item_site_id,COALESCE(ih.trans_date,h.trans_date,h.create_date),h.id
                             """;
                     List<Map<String, Object>> histories = jdbcTemplate.queryForList(querySql, Map.of("companyId", companyId, "siteIds", affectedSiteIds));
 
@@ -1412,6 +1410,7 @@ public class GiMigrationService {
 
                         BigDecimal available = BigDecimal.ZERO;
                         BigDecimal averageCost = BigDecimal.ZERO;
+                        BigDecimal runningTotalAmount = BigDecimal.ZERO;
                         BigDecimal lastCost = BigDecimal.ZERO;
                         BigDecimal standardCost = BigDecimal.ZERO;
 
@@ -1420,6 +1419,8 @@ public class GiMigrationService {
                             Long headerId = getLong(row, "inv_header_id");
                             BigDecimal qty = getBigDecimal(row, "quantity");
                             String cmd = getString(row, "command");
+                            String headerTransaction = getString(row, "header_transaction");
+                            String headerTransType = getString(row, "header_trans_type");
 
                             BigDecimal q = nvl(qty);
                             String costKey = headerId + "_" + siteIdKey;
@@ -1434,20 +1435,21 @@ public class GiMigrationService {
                             oldSiteData.put("standardCost", standardCost);
                             String oldDataJson = toJson(oldSiteData);
 
+                            WacCalculator.State state = new WacCalculator.State(
+                                    available, runningTotalAmount, averageCost);
                             if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
-                                BigDecimal oldAvailable = available;
-                                BigDecimal oldAmount = oldAvailable.multiply(averageCost);
-                                available = available.add(q);
-                                if (available.compareTo(BigDecimal.ZERO) > 0) {
-                                    averageCost = (oldAmount.add(q.multiply(c))).divide(available, java.math.MathContext.DECIMAL128);
-                                } else {
-                                    averageCost = c;
-                                }
+                                state = WacCalculator.increase(state, q, c);
                                 lastCost = c;
                                 standardCost = c;
                             } else {
-                                available = available.subtract(q);
+                                BigDecimal outboundCost = headerTransaction != null && headerTransaction.startsWith("GI")
+                                        && !"GI-RET".equalsIgnoreCase(headerTransType)
+                                        ? averageCost : c;
+                                state = WacCalculator.decrease(state, q, outboundCost);
                             }
+                            available = state.quantity();
+                            runningTotalAmount = state.amount();
+                            averageCost = state.averageCost();
 
                             if (histId != null) {
                                 siteHistoryRecalcUpdates.add(new MapSqlParameterSource()

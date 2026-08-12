@@ -63,7 +63,8 @@ class InventoryV2RebuildServiceTest {
                 .thenReturn(List.of(Map.of("id", 300L, "trans_date", transDate, "create_by", "header-user")));
         when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
 
-        service.rebuildPhysicalPairs(10L, "tester", MigrateRequest.RecalculateWacRequest.builder().build(),
+        service.rebuildPhysicalPairs(10L, "tester", MigrateRequest.RecalculateWacRequest.builder()
+                        .rebuildFromHeader(true).build(),
                 Set.of(InventoryV2RebuildService.ITEM_WAREHOUSE));
 
         verify(jdbc).batchUpdate(argThat(sql -> sql.contains("INSERT INTO scm_inv_service.item_warehouse_v2")
@@ -130,6 +131,45 @@ class InventoryV2RebuildServiceTest {
                 && sql.contains("TO_CHAR") && sql.contains("IN (:months)")),
                 argThat((Map<String, ?> params) -> Objects.equals(params.get("months"), List.of("2026-07", "2026-08"))));
         verify(jdbc, never()).update(startsWith("DELETE FROM scm_inv_service.item_warehouse_v2"), anyMap());
+    }
+
+    @Test
+    void warehouseReplayUsesLotOpeningAndBusinessTimelineForCancellation() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
+        when(jdbc.queryForList(startsWith("SELECT 1 FROM"), anyMap())).thenReturn(List.of(Map.of("1", 1)));
+        when(jdbc.queryForList(startsWith("SELECT m.* FROM"), anyMap())).thenReturn(Collections.emptyList());
+        when(jdbc.queryForList(startsWith("SELECT h.* FROM"), anyMap())).thenReturn(Collections.emptyList());
+        when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
+
+        service.rebuildPhysicalPairs(10L, "tester", MigrateRequest.RecalculateWacRequest.builder()
+                        .rebuildFromHeader(true).build(),
+                Set.of(InventoryV2RebuildService.ITEM_WAREHOUSE));
+
+        verify(jdbc, atLeastOnce()).update(argThat(sql -> sql.contains("source_lot_opening")
+                        && sql.contains("FIRST_VALUE(COALESCE(h.available,0)")
+                        && sql.contains("COALESCE(ih.trans_date,h.trans_date,h.create_date)")
+                        && sql.contains("WHEN h.command='INCREASE' THEN 0 ELSE 1 END")),
+                anyMap());
+    }
+
+    @Test
+    void historyReplayUsesHistoryTimelineAndDoesNotRefreshFromDocuments() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
+        when(jdbc.queryForList(startsWith("SELECT 1 FROM"), anyMap())).thenReturn(List.of(Map.of("1", 1)));
+        when(jdbc.queryForObject(startsWith("SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history_v2"),
+                anyMap(), eq(Long.class))).thenReturn(1L);
+        when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
+
+        service.rebuildPhysicalPairs(10L, "tester", MigrateRequest.RecalculateWacRequest.builder()
+                        .rebuildFromHeader(false).build(),
+                Set.of(InventoryV2RebuildService.ITEM_WAREHOUSE));
+
+        verify(jdbc, atLeastOnce()).update(argThat(sql -> sql.contains("COALESCE(h.trans_date,h.create_date)")
+                        && !sql.contains("SELECT h.id,COALESCE(ih.trans_date,h.trans_date,h.create_date)")),
+                anyMap());
+        verify(jdbc, never()).queryForList(contains("FROM scm_inv_service.lot_transaction lt"), anyMap());
     }
 
     @Test

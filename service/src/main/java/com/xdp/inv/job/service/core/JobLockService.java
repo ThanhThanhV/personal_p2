@@ -18,10 +18,13 @@ public class JobLockService {
 
     RedissonClient redissonClient;
 
+    public boolean isLocked(String lockKey) {
+        return redissonClient.getLock(lockKey).isLocked();
+    }
+
     public boolean runWithLock(
             String lockKey,
             long waitTimeSeconds,
-            long leaseTimeSeconds,
             int retryAttempts,
             long retryDelayMs,
             Runnable runnable
@@ -32,7 +35,6 @@ public class JobLockService {
             boolean executed = tryRunOnce(
                     lockKey,
                     waitTimeSeconds,
-                    leaseTimeSeconds,
                     runnable
             );
 
@@ -60,18 +62,15 @@ public class JobLockService {
     private boolean tryRunOnce(
             String lockKey,
             long waitTimeSeconds,
-            long leaseTimeSeconds,
             Runnable runnable
     ) {
         RLock lock = redissonClient.getLock(lockKey);
         boolean locked = false;
 
         try {
-            locked = lock.tryLock(
-                    waitTimeSeconds,
-                    leaseTimeSeconds,
-                    TimeUnit.SECONDS
-            );
+            // Không truyền leaseTime: Redisson watchdog tự gia hạn khi pod còn sống.
+            // Vì vậy job dài hơn 30 phút cũng không mất khóa giữa chừng.
+            locked = lock.tryLock(waitTimeSeconds, TimeUnit.SECONDS);
 
             if (!locked) {
                 log.info("---> [JobLock] Locked by another instance, key={}", lockKey);

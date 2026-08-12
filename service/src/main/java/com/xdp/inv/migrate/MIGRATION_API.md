@@ -367,6 +367,9 @@ POST /migrate-data/gr/recalculate-wac
 
 Rebuild toàn bộ V2:
 
+`rebuildFromHeader=true` dùng ngày và movement từ đầu phiếu. Đặt `false` để giữ
+movement hiện có và replay theo `trans_date/create_date` của từng dòng history.
+
 ```json
 {
   "key": "vip.hieuboy",
