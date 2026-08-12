@@ -181,6 +181,29 @@ public class InventoryV2RebuildService {
                        ABS(COALESCE(w.available,0)-COALESCE(l.available,0))>:tolerance)
                     """, params, Integer.class);
             result.put("itemWarehouseNegativeMovements", negative);
+            result.put("itemWarehouseSourceStoredNegativeRows", jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history
+                    WHERE company_id=:companyId AND status=1
+                      AND (COALESCE(on_hand,0)<0 OR COALESCE(available,0)<0)
+                    """, params, Integer.class));
+            result.put("itemWarehouseV2StoredNegativeRows", jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history_v2
+                    WHERE company_id=:companyId AND status=1
+                      AND (COALESCE(on_hand,0)<0 OR COALESCE(available,0)<0)
+                    """, params, Integer.class));
+            result.put("itemWarehouseStoredNegativeDetails", jdbcTemplate.queryForList("""
+                    SELECT h.id history_id,h.item_warehouse_id,h.inv_header_id,h.inv_transaction_id,
+                           h.command,h.quantity,h.on_hand,h.available,
+                           COALESCE(h.trans_date,ih.trans_date,h.create_date) movement_date,
+                           ih.code header_code,ih.transaction header_transaction,ih.trans_type header_trans_type
+                    FROM scm_inv_service.item_warehouse_history h
+                    LEFT JOIN scm_inv_service.inv_header ih
+                      ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                    WHERE h.company_id=:companyId AND h.status=1
+                      AND (COALESCE(h.on_hand,0)<0 OR COALESCE(h.available,0)<0)
+                    ORDER BY COALESCE(h.trans_date,ih.trans_date,h.create_date),h.id
+                    LIMIT :detailLimit
+                    """, params));
             result.put("itemWarehouseNegativeDetails", findNegativeMovements(
                     "item_warehouse_history", "item_warehouse_id", companyId, detailLimit(request), request));
             result.put("itemWarehouseMasterDifferences", mismatch);
@@ -218,6 +241,26 @@ public class InventoryV2RebuildService {
                        ABS(COALESCE(l.total_amount,0)-COALESCE(l.unit_cost,0)*COALESCE(l.available,0))>:tolerance)
                     """, params, Integer.class);
             result.put("lotNegativeMovements", negative);
+            result.put("lotSourceStoredNegativeRows", jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM scm_inv_service.lot_history
+                    WHERE company_id=:companyId AND status=1 AND COALESCE(available,0)<0
+                    """, params, Integer.class));
+            result.put("lotV2StoredNegativeRows", jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*) FROM scm_inv_service.lot_history_v2
+                    WHERE company_id=:companyId AND status=1 AND COALESCE(available,0)<0
+                    """, params, Integer.class));
+            result.put("lotStoredNegativeDetails", jdbcTemplate.queryForList("""
+                    SELECT h.id history_id,h.lot_id,h.inv_header_id,h.inv_transaction_id,
+                           h.command,h.quantity,h.available,
+                           COALESCE(h.trans_date,ih.trans_date,h.create_date) movement_date,
+                           ih.code header_code,ih.transaction header_transaction,ih.trans_type header_trans_type
+                    FROM scm_inv_service.lot_history h
+                    LEFT JOIN scm_inv_service.inv_header ih
+                      ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                    WHERE h.company_id=:companyId AND h.status=1 AND COALESCE(h.available,0)<0
+                    ORDER BY COALESCE(h.trans_date,ih.trans_date,h.create_date),h.id
+                    LIMIT :detailLimit
+                    """, params));
             result.put("lotNegativeDetails", findNegativeMovements(
                     "lot_history", "lot_id", companyId, detailLimit(request), request));
             result.put("lotMasterDifferences", mismatch);
@@ -370,8 +413,8 @@ public class InventoryV2RebuildService {
                       ON it.company_id=lm.company_id AND it.id=lm.inv_transaction_id
                     JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=it.company_id AND ih.id=it.inv_header_id
-                    WHERE lm.company_id=:companyId AND lm.status IN (0,1) AND it.status=1
-                      AND lm.inv_header_id IN (:headerIds) AND ih.status IN (1,4)
+                    WHERE lm.company_id=:companyId AND lm.status IN (0,1) AND it.status<>0
+                      AND lm.inv_header_id IN (:headerIds) AND ih.status=1
                       AND (ih.transaction LIKE 'GR%%' OR ih.transaction='GR')
                       AND COALESCE(ih.ref_type,'')<>'DOCUMENT-CANCEL'
                     """, params);
@@ -397,7 +440,7 @@ public class InventoryV2RebuildService {
                     FROM scm_inv_service.inv_transaction it
                     JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=it.company_id AND ih.id=it.inv_header_id
-                    WHERE it.company_id=:companyId AND it.status=1 AND ih.status IN (1,4)
+                    WHERE it.company_id=:companyId AND it.status<>0 AND ih.status=1
                       AND it.inv_header_id IN (:headerIds)
                       AND (ih.transaction LIKE 'GR%%' OR ih.transaction='GR')
                     """, params);
@@ -450,7 +493,7 @@ public class InventoryV2RebuildService {
                 FROM scm_inv_service.lot_transaction lt
                 JOIN scm_inv_service.inv_header ih
                   ON ih.company_id=lt.company_id AND ih.id=lt.inv_header_id
-                WHERE lt.company_id=:companyId AND lt.status=1 AND ih.status IN (1,4)
+                WHERE lt.company_id=:companyId AND lt.status<>0 AND ih.status=1
                   AND lt.inv_header_id IN (:headerIds)
                   AND ((ih.transaction LIKE 'GI%%' OR ih.transaction='GI')
                     OR ih.transaction LIKE 'ADJ%%'
@@ -680,7 +723,7 @@ public class InventoryV2RebuildService {
                     LEFT JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
-                      AND (h.inv_header_id IS NULL OR ih.status IN (1,4)))
+                      AND (h.inv_header_id IS NULL OR ih.status=1))
                 SELECT history_id,parent_id,inv_header_id,header_code,header_transaction,
                        inv_transaction_id,item_id,site_id,warehouse_id,location_id,
                        command,quantity,%s AS movement_date,
@@ -712,7 +755,7 @@ public class InventoryV2RebuildService {
                     FROM scm_inv_service.%s h JOIN opening o ON o.id=h.%s
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
-                      AND (h.inv_header_id IS NULL OR ih.status IN (1,4)))
+                      AND (h.inv_header_id IS NULL OR ih.status=1))
                 SELECT COUNT(*) FROM movements WHERE balance<0
                 """.formatted(openingCte("item_warehouse_id".equals(parentColumn), fromHeader),
                 parentColumn, timeline, historyTable, parentColumn);
@@ -737,7 +780,7 @@ public class InventoryV2RebuildService {
                         LEFT JOIN scm_inv_service.inv_header ih
                           ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                         WHERE h.company_id=:companyId AND h.status=1
-                          AND (h.inv_header_id IS NULL OR ih.status IN (1,4))),
+                          AND (h.inv_header_id IS NULL OR ih.status=1)),
                     opening AS (
                         SELECT l.id,COALESCE(r.balance,l.available,0) balance
                         FROM scm_inv_service.lot_master l
@@ -760,7 +803,7 @@ public class InventoryV2RebuildService {
                     LEFT JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
-                      AND (h.inv_header_id IS NULL OR ih.status IN (1,4))),
+                      AND (h.inv_header_id IS NULL OR ih.status=1)),
                 source_lot_opening AS (
                     SELECT item_id,site_id,warehouse_id,location_id,SUM(balance) balance
                     FROM source_lot_rows WHERE rn=1 GROUP BY item_id,site_id,warehouse_id,location_id),
@@ -779,7 +822,7 @@ public class InventoryV2RebuildService {
                     LEFT JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
-                      AND (h.inv_header_id IS NULL OR ih.status IN (1,4))),
+                      AND (h.inv_header_id IS NULL OR ih.status=1)),
                 source_warehouse_opening AS (
                     SELECT item_warehouse_id,balance FROM source_warehouse_rows WHERE rn=1),
                 opening AS (
@@ -794,8 +837,11 @@ public class InventoryV2RebuildService {
 
     private String timelineExpression(boolean rebuildFromHeader, String historyAlias, String headerAlias) {
         if (rebuildFromHeader) {
-            return "COALESCE(" + headerAlias + ".trans_date," + historyAlias
-                    + ".trans_date," + historyAlias + ".create_date)";
+            // Header migrate có thể cùng ngày nghiệp vụ nhưng khác phần giờ (GI thường 00:00).
+            // Chỉ dùng ngày làm bucket để các ORDER BY phía gọi áp INCREASE trước DECREASE;
+            // create_date/id vẫn là khóa ổn định bên trong cùng nhóm nghiệp vụ.
+            return "CAST(COALESCE(" + headerAlias + ".trans_date," + historyAlias
+                    + ".trans_date," + historyAlias + ".create_date) AS date)";
         }
         return "COALESCE(" + historyAlias + ".trans_date," + historyAlias + ".create_date)";
     }
@@ -828,7 +874,7 @@ public class InventoryV2RebuildService {
                     JOIN opening o ON o.id=h.item_warehouse_id
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
-                      AND (h.inv_header_id IS NULL OR ih.status IN (1,4)))
+                      AND (h.inv_header_id IS NULL OR ih.status=1))
                 UPDATE scm_inv_service.item_warehouse_history_v2 h
                 SET on_hand=r.new_on_hand,
                     available=r.new_on_hand-COALESCE(h.allocated,0), update_by=:requester, modified_date=NOW()
@@ -843,7 +889,7 @@ public class InventoryV2RebuildService {
                     FROM scm_inv_service.lot_history_v2 h
                     JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1 AND h.command='INCREASE'
-                      AND ih.status IN (1,4)
+                      AND ih.status=1
                       AND (ih.transaction LIKE 'GR%%' OR ih.transaction='GR')
                       AND COALESCE(ih.ref_type,'')<>'DOCUMENT-CANCEL'
                     GROUP BY h.lot_id)
@@ -859,7 +905,7 @@ public class InventoryV2RebuildService {
                     FROM scm_inv_service.item_warehouse_history_v2 h
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
-                      AND (h.inv_header_id IS NULL OR ih.status IN (1,4))
+                      AND (h.inv_header_id IS NULL OR ih.status=1)
                     ORDER BY h.item_warehouse_id,%s DESC,
                              CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
                 UPDATE scm_inv_service.item_warehouse_v2 w
@@ -896,7 +942,7 @@ public class InventoryV2RebuildService {
                     FROM scm_inv_service.lot_history_v2 h JOIN opening o ON o.id=h.lot_id
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
-                      AND (h.inv_header_id IS NULL OR ih.status IN (1,4)))
+                      AND (h.inv_header_id IS NULL OR ih.status=1))
                 UPDATE scm_inv_service.lot_history_v2 h
                 SET available=r.new_available, total_amount=COALESCE(h.unit_cost,0)*COALESCE(h.quantity,0),
                     update_by=:requester, modified_date=NOW()
@@ -909,7 +955,7 @@ public class InventoryV2RebuildService {
                     FROM scm_inv_service.lot_history_v2 h
                     LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1
-                      AND (h.inv_header_id IS NULL OR ih.status IN (1,4))
+                      AND (h.inv_header_id IS NULL OR ih.status=1)
                     ORDER BY h.lot_id,%s DESC,
                              CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
                 UPDATE scm_inv_service.lot_master_v2 l
@@ -954,7 +1000,7 @@ public class InventoryV2RebuildService {
                     FROM scm_inv_service.%s h
                     JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
-                    WHERE h.company_id=:companyId AND h.status=1 AND ih.status IN (1,4)
+                    WHERE h.company_id=:companyId AND h.status=1 AND ih.status=1
                       AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
                     GROUP BY h.inv_header_id,h.item_id,LOWER(COALESCE(h.unit,''))
                 ) transfer_pair
@@ -978,7 +1024,7 @@ public class InventoryV2RebuildService {
                       ON selected_header.company_id=candidate.company_id
                      AND selected_header.id=candidate.inv_header_id
                     WHERE candidate.company_id=:companyId AND candidate.status=1
-                      AND selected_header.status IN (1,4)
+                      AND selected_header.status=1
                       AND (selected_header.transaction LIKE 'TRN%%'
                         OR selected_header.transaction LIKE 'TRANSFER%%')%s
                 ), transfer_pairs AS (
@@ -994,7 +1040,7 @@ public class InventoryV2RebuildService {
                     FROM scm_inv_service.lot_transaction lt
                     JOIN selected_refs selected ON selected.inv_header_id=lt.inv_header_id
                       AND selected.ref_code IS NOT DISTINCT FROM lt.ref_code
-                    WHERE lt.company_id=:companyId AND lt.status=1
+                    WHERE lt.company_id=:companyId AND lt.status<>0
                     GROUP BY lt.inv_header_id,lt.ref_code
                 )
                 SELECT COUNT(*) FROM transfer_pairs

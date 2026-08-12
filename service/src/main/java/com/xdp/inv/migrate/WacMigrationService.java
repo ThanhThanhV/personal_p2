@@ -2,7 +2,9 @@ package com.xdp.inv.migrate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -23,7 +25,8 @@ import java.util.concurrent.locks.ReentrantLock;
  * Hỗ trợ tất cả các loại giao dịch Nhập (GR%) và Xuất (GI%):
  * 1. Quét dữ liệu nhập cho tất cả các loại chứng từ GR (GR, GR-PO, GR-RETURN, ...).
  * 2. Quét dữ liệu xuất và đồng bộ giá vốn WAC cho tất cả các loại chứng từ GI (GI, GI-SO, ...).
- * 3. Xử lý các cặp chứng từ Nhập và Hủy (kể cả chứng từ hủy ref_type = 'DOCUMENT-CANCEL' có status = 1 và phiếu bị hủy canceled = true / status = 4).
+ * 3. Chỉ replay phiếu đã duyệt status=1, gồm phiếu đảo ref_type=DOCUMENT-CANCEL;
+ *    header status=4 là bản nháp đã hủy và chưa tác động kho.
  * 4. Kế thừa và bảo tồn 100% dữ liệu thuộc tính Audit:
  *    - create_by, create_date (ngày tạo, người tạo)
  *    - update_by, modified_date (ngày cập nhật, người cập nhật)
@@ -86,7 +89,7 @@ public class WacMigrationService {
             WHERE it.company_id = :companyId
               AND (ih.transaction LIKE 'GR%%' OR ih.transaction = 'GR')
               AND ih.status = 1
-              AND it.status = 1
+              AND it.status <> 0
             """.formatted(pricingSiteSql));
 
         Map<String, Object> txParams = new HashMap<>();
@@ -242,9 +245,10 @@ public class WacMigrationService {
                     ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                 WHERE it.company_id = :companyId
                   AND ((ih.transaction LIKE 'GR%%' OR ih.transaction = 'GR')
-                    OR ih.transaction LIKE 'ADJ%%')
-                  AND ih.status IN (1, 4)
-                  AND it.status = 1
+                    OR ih.transaction LIKE 'ADJ%%'
+                    OR ih.trans_type = 'GI-RET')
+                  AND ih.status = 1
+                  AND it.status <> 0
                 """.formatted(siteTable, itemSiteJoin));
 
             Map<String, Object> txParams = new HashMap<>();
@@ -302,7 +306,7 @@ public class WacMigrationService {
                       ON ih.company_id=lt.company_id AND ih.id=lt.inv_header_id
                     JOIN %s transfer_site ON transfer_site.company_id=lt.company_id
                       AND %s AND transfer_site.item_id=lt.item_id
-                    WHERE lt.company_id=:companyId AND lt.status=1 AND ih.status IN (1,4)
+                    WHERE lt.company_id=:companyId AND lt.status<>0 AND ih.status=1
                       AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
                       AND LOWER(COALESCE(lt.ref_type,''))='target'
                     GROUP BY lt.inv_header_id, transfer_site.id
@@ -337,7 +341,7 @@ public class WacMigrationService {
                       AND LOWER(exchange.from_unit) = LOWER(item_site.unit) AND LOWER(exchange.to_unit) = LOWER(it.unit)
                     ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                 WHERE it.company_id = :companyId
-                  AND it.status = 1
+                  AND it.status <> 0
                 """.formatted(siteTable, itemSiteJoin));
             Map<String, Object> txListParams = new HashMap<>();
             txListParams.put("companyId", companyId);
@@ -380,6 +384,7 @@ public class WacMigrationService {
                        ish.create_by AS ish_create_by, ish.create_date AS ish_create_date,
                        ish.update_by AS ish_update_by, ish.modified_date AS ish_modified_date,
                        ih.transaction AS header_transaction, ih.code AS header_code, ih.ref_code AS header_ref_code, ih.ref_type AS header_ref_type,
+                       ih.trans_type AS header_trans_type,
                        ih.status AS header_status, ih.canceled AS header_canceled, ih.trans_date AS header_trans_date,
                        ih.create_by AS header_create_by, ih.create_date AS header_create_date,
                        ih.update_by AS header_update_by, ih.modified_date AS header_modified_date
@@ -388,7 +393,7 @@ public class WacMigrationService {
                 LEFT JOIN scm_inv_service.item item ON item.id = ish.item_id AND item.company_id = ish.company_id
                 LEFT JOIN scm_inv_service.site site ON site.id = ish.site_id AND site.company_id = ish.company_id
                 WHERE ish.company_id = :companyId AND ish.status = 1
-                  AND ih.status IN (1, 4)
+                  AND ih.status = 1
                 """, historyTable));
 
             Map<String, Object> histParams = new HashMap<>();
@@ -405,8 +410,20 @@ public class WacMigrationService {
                 histParams.put("itemIds", itemIdsFilter);
             }
 
+            // Dữ liệu migrate thường chỉ có ngày nghiệp vụ (00:00:00), còn create_date là
+            // thời điểm migrate nên không thể dùng để quyết định GR hay GI xảy ra trước.
+            // Trong cùng một ngày phải nạp toàn bộ chuyển động tăng trước chuyển động giảm;
+            // nhờ đó phiếu xuất cuối ngày nhìn thấy đủ các phiếu nhập của chính ngày đó.
             historySql.append(" ORDER BY ish.item_site_id, "
-                    + "COALESCE(ih.trans_date, ish.create_date, ih.create_date) ASC, ish.id ASC");
+                    + "CAST(COALESCE(ih.trans_date, ish.create_date, ih.create_date) AS date) ASC, "
+                    + "CASE "
+                    + "WHEN (ih.transaction LIKE 'GR%' OR ih.transaction = 'GR') "
+                    + "  THEN CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 1 ELSE 0 END "
+                    + "WHEN (ih.transaction LIKE 'GI%' OR ih.transaction = 'GI') "
+                    + "  THEN CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 0 ELSE 1 END "
+                    + "WHEN UPPER(COALESCE(ish.command,'')) = 'INCREASE' THEN 0 ELSE 1 END ASC, "
+                    + "COALESCE(ih.trans_date, ish.create_date, ih.create_date) ASC, "
+                    + "COALESCE(ih.create_date, ish.create_date) ASC, ih.id ASC, ish.id ASC");
             List<Map<String, Object>> histories = jdbcTemplate.queryForList(historySql.toString(), histParams);
 
             Map<String, Long> headerCodeToIdMap = new HashMap<>();
@@ -480,6 +497,7 @@ public class WacMigrationService {
                     Long histId = getLong(row, "id");
                     Long headerId = getLong(row, "inv_header_id");
                     String headerTx = getString(row, "header_transaction");
+                    String headerTransType = getString(row, "header_trans_type");
                     String headerCode = getString(row, "header_code");
                     String headerRefCode = getString(row, "header_ref_code");
                     String headerRefType = getString(row, "header_ref_type");
@@ -492,6 +510,8 @@ public class WacMigrationService {
                     boolean isHeaderCanceled = Boolean.TRUE.equals(headerCanceled);
                     boolean isDocCancel = REF_TYPE_DOC_CANCEL.equalsIgnoreCase(headerRefType);
                     boolean isAdjustment = headerTx != null && headerTx.startsWith("ADJ");
+                    boolean isGiReturn = ApplicationConstants.TransactionType.GI_RET.getValue()
+                            .equalsIgnoreCase(headerTransType);
 
                     // Chuẩn hóa command nếu chưa có
                     if (cmd == null || cmd.isBlank()) {
@@ -538,7 +558,7 @@ public class WacMigrationService {
 
                     // Nếu giao dịch xuất kho GI thông thường, đơn giá xuất là giá vốn trung bình di động tại thời điểm đó
                     if ("DECREASE".equalsIgnoreCase(cmd) && !isDocCancel && !isHeaderCanceled
-                            && !isAdjustment) {
+                            && !isAdjustment && !isGiReturn) {
                         c = averageCost;
                     }
                     replayedMovementCostMap.put(headerId + "_" + siteIdKey, c);
@@ -591,18 +611,43 @@ public class WacMigrationService {
                             : q.multiply(c);
                     boolean isGiDecrease = CMD_DECREASE.equalsIgnoreCase(cmd)
                             && headerTx != null && headerTx.startsWith("GI")
-                            && !isDocCancel && !isHeaderCanceled;
+                            && !isDocCancel && !isHeaderCanceled && !isGiReturn;
 
-                    if (CMD_INCREASE.equalsIgnoreCase(cmd)) { // GR Nhập kho HOẶC Hủy phiếu xuất GI (Tăng tồn khả dụng & giá trị tiền)
-                        onHand = onHand.add(q);
-                        runningTotalAmount = runningTotalAmount.add(deltaAmount);
+                    WacCalculator.State replayState = new WacCalculator.State(
+                            onHand, runningTotalAmount, averageCost);
+                    try {
+                        if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
+                            replayState = WacCalculator.increaseAmount(replayState, q, deltaAmount);
+                        } else if (isGiDecrease) {
+                            replayState = WacCalculator.decrease(replayState, q, averageCost);
+                        } else {
+                            replayState = WacCalculator.decreaseAmount(replayState, q, deltaAmount);
+                        }
+                    } catch (IllegalArgumentException e) {
+                        String errorMessage = "Invalid WAC movement: itemSiteId=" + siteIdKey
+                                + ", historyId=" + histId + ", headerId=" + headerId
+                                + ", command=" + cmd + ", quantity=" + q + ", unitCost=" + c
+                                + ", reason=" + e.getMessage();
+                        if (!isCheckOnly) throw new IllegalStateException(errorMessage, e);
+                        Map<String, Object> replayError = new LinkedHashMap<>();
+                        replayError.put("type", "INVALID_WAC_MOVEMENT");
+                        replayError.put("message", errorMessage);
+                        replayError.put("historyId", histId);
+                        replayError.put("invHeaderId", headerId);
+                        replayError.put("headerCode", headerCode);
+                        replayError.put("transactionIds", origTxIds);
+                        replayErrors.add(replayError);
+                        continue;
+                    }
+                    onHand = replayState.quantity();
+                    runningTotalAmount = replayState.amount();
+                    averageCost = replayState.averageCost();
+
+                    if (CMD_INCREASE.equalsIgnoreCase(cmd)) { // GR nhập hoặc hủy GI
                         if (c.compareTo(BigDecimal.ZERO) > 0) {
                             lastCost = c;
                             standardCost = c;
                         }
-                    } else { // DECREASE (Xuất kho GI HOẶC Hủy phiếu nhập GR - Giảm tồn khả dụng & trừ giá trị tiền phiếu gốc)
-                        onHand = onHand.subtract(q);
-                        runningTotalAmount = runningTotalAmount.subtract(deltaAmount);
                     }
 
                     if (onHand.compareTo(BigDecimal.ZERO) < 0) {
@@ -624,14 +669,6 @@ public class WacMigrationService {
                     }
 
                     // Tính toán lại giá vốn trung bình WAC dựa trên tổng tiền tồn kho lũy kế và tổng tồn khả dụng còn lại
-                    if (onHand.compareTo(BigDecimal.ZERO) > 0) {
-                        averageCost = runningTotalAmount.divide(onHand, MathContext.DECIMAL128);
-                    } else {
-                        // Khi tồn khả dụng <= 0 (ví dụ sau khi Hủy hết các phiếu nhập), RESET giá trung bình về 0 và tổng tiền về 0
-                        averageCost = BigDecimal.ZERO;
-                        runningTotalAmount = BigDecimal.ZERO;
-                    }
-
                     // A GI history row must retain the WAC used for that outbound movement.
                     // The master may reset to zero after the movement when physical stock is exhausted.
                     BigDecimal historyAverageCost = isGiDecrease ? c : averageCost;
@@ -655,6 +692,7 @@ public class WacMigrationService {
                             detail.put("invHeaderId", headerId);
                             detail.put("headerCode", headerCode);
                             detail.put("headerTransaction", headerTx);
+                            detail.put("headerTransType", headerTransType);
                             detail.put("headerStatus", getLong(row, "header_status"));
                             detail.put("headerCanceled", isHeaderCanceled);
                             detail.put("headerRefType", headerRefType);
@@ -833,6 +871,27 @@ public class WacMigrationService {
                 .filter(Objects::nonNull)
                 .mapToInt(Number::intValue)
                 .sum());
+        String checkedHistoryTable = Objects.toString(replayResult.get("targetHistoryTable"));
+        int storedNegativeDetailLimit = request.getMaxDifferenceDetails() == null
+                || request.getMaxDifferenceDetails() <= 0 ? 100 : request.getMaxDifferenceDetails();
+        Map<String, Object> storedNegativeParams = Map.of(
+                "companyId", context.getCompanyId(), "detailLimit", storedNegativeDetailLimit);
+        result.put("storedNegativeHistoryRows", jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM " + checkedHistoryTable
+                        + " WHERE company_id=:companyId AND status=1 AND COALESCE(available,0)<0",
+                storedNegativeParams, Integer.class));
+        result.put("storedNegativeHistoryDetails", jdbcTemplate.queryForList("""
+                SELECT h.id history_id,h.item_site_id,h.inv_header_id,h.command,h.quantity,h.available,
+                       h.average_cost,h.transaction_ids,
+                       COALESCE(ih.trans_date,h.create_date) movement_date,
+                       ih.code header_code,ih.transaction header_transaction,ih.trans_type header_trans_type
+                FROM %s h
+                LEFT JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                WHERE h.company_id=:companyId AND h.status=1 AND COALESCE(h.available,0)<0
+                ORDER BY COALESCE(ih.trans_date,h.create_date),h.id
+                LIMIT :detailLimit
+                """.formatted(checkedHistoryTable), storedNegativeParams));
         result.put("differences", differences);
         result.put("message", differences.isEmpty()
                 ? "WAC check completed. No differences found."
@@ -885,8 +944,9 @@ public class WacMigrationService {
             int updatedGiTransactions = 0;
             int updatedGiHeaders = 0;
             int updatedGiAccountingTransactions = 0;
+            int affectedGiAccountingRows = 0;
 
-            if (!isCheckOnly) {
+            {
                 // 1. Lấy giá trung bình mới nhất cho từng (site_id, item_id) từ bảng mục tiêu
                 String siteCostSql = String.format("SELECT id, site_id, item_id, average_cost FROM %s WHERE company_id = :companyId", siteTable);
                 List<Map<String, Object>> siteCosts = jdbcTemplate.queryForList(siteCostSql, Map.of("companyId", companyId));
@@ -925,15 +985,35 @@ public class WacMigrationService {
                 // 2. Lấy danh sách inv_transaction của tất cả các loại phiếu Xuất kho GI đã duyệt (status = 1) hoặc chờ duyệt (status = 2)
                 StringBuilder giTxSql = new StringBuilder("""
                     SELECT it.id, it.inv_header_id, it.site_id, it.item_id,
+                           it.quantity AS transaction_quantity,
                            CASE
                                WHEN COALESCE(LOWER(it.unit), '') = COALESCE(LOWER(item_site.unit), '') THEN it.quantity
                                WHEN direct_exchange.rate > 0 THEN it.quantity * direct_exchange.rate
                                WHEN reverse_exchange.rate > 0 THEN it.quantity / reverse_exchange.rate
                                ELSE NULL
                            END AS quantity,
-                           it.unit_cost, ih.status AS header_status
+                           it.unit_cost, ih.status AS header_status,
+                           item.pricing_method,
+                           COALESCE((SELECT SUM(COALESCE(lt.quantity,0))
+                                     FROM scm_inv_service.lot_transaction lt
+                                     WHERE lt.company_id=it.company_id
+                                       AND lt.inv_transaction_id=it.id AND lt.status<>0),0) AS lot_quantity,
+                           COALESCE((SELECT SUM(COALESCE(lt.quantity,0)*COALESCE(lt.unit_cost,0))
+                                     FROM scm_inv_service.lot_transaction lt
+                                     WHERE lt.company_id=it.company_id
+                                       AND lt.inv_transaction_id=it.id AND lt.status<>0),0) AS lot_amount,
+                           (SELECT COUNT(*) FROM scm_inv_service.lot_transaction lt
+                            WHERE lt.company_id=it.company_id
+                              AND lt.inv_transaction_id=it.id AND lt.status<>0) AS lot_count
+                          ,(SELECT COUNT(*) FROM scm_inv_service.lot_transaction lt
+                            WHERE lt.company_id=it.company_id AND lt.inv_transaction_id=it.id
+                              AND lt.status<>0 AND lt.unit_cost IS NULL) AS null_lot_cost_count
+                          ,(SELECT COUNT(*) FROM scm_inv_service.lot_transaction lt
+                            WHERE lt.company_id=it.company_id AND lt.inv_transaction_id=it.id
+                              AND lt.status<>0 AND lt.unit_cost<0) AS negative_lot_cost_count
                     FROM scm_inv_service.inv_transaction it
                     JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
+                    JOIN scm_inv_service.item item ON item.company_id=it.company_id AND item.id=it.item_id
                     JOIN %s item_site ON item_site.company_id = it.company_id
                         AND %s AND item_site.item_id = it.item_id
                     LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
@@ -945,6 +1025,7 @@ public class WacMigrationService {
                           AND LOWER(exchange.from_unit) = LOWER(item_site.unit) AND LOWER(exchange.to_unit) = LOWER(it.unit)
                         ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                     WHERE it.company_id = :companyId
+                      AND it.status <> 0
                       AND (ih.transaction LIKE 'GI%%' OR ih.transaction = 'GI')
                       AND ih.status IN (1, 2)
                     """.formatted(siteTable, itemSiteJoin));
@@ -967,6 +1048,7 @@ public class WacMigrationService {
                 List<MapSqlParameterSource> lotTxUpdates = new ArrayList<>();
                 List<MapSqlParameterSource> accountingUpdates = new ArrayList<>();
                 Set<Long> affectedHeaderIds = new LinkedHashSet<>();
+                Set<Long> affectedTransactionIds = new LinkedHashSet<>();
 
                 for (Map<String, Object> giTx : giTxList) {
                     Long txId = getLong(giTx, "id");
@@ -974,36 +1056,75 @@ public class WacMigrationService {
                     Long sId = getLong(giTx, "site_id");
                     Long iId = getLong(giTx, "item_id");
                     BigDecimal qty = getBigDecimal(giTx, "quantity");
+                    BigDecimal transactionQty = getBigDecimal(giTx, "transaction_quantity");
                     Long headerStatus = getLong(giTx, "header_status");
+                    String pricingMethod = getString(giTx, "pricing_method");
+                    BigDecimal lotQuantity = nvl(getBigDecimal(giTx, "lot_quantity"));
+                    BigDecimal lotAmount = nvl(getBigDecimal(giTx, "lot_amount"));
+                    Long lotCount = getLong(giTx, "lot_count");
+                    Long nullLotCostCount = getLong(giTx, "null_lot_cost_count");
+                    Long negativeLotCostCount = getLong(giTx, "negative_lot_cost_count");
 
                     if (qty == null) {
                         throw new IllegalStateException("Missing unit conversion for GI transaction " + txId);
                     }
 
-                    Long pricingSiteId = companyPricing ? 0L : sId;
-                    String historyKey = hId + "_" + pricingSiteId + "_" + iId;
-                    BigDecimal avgCost = historicalGiCostMap.get(historyKey);
-                    if (avgCost == null && Objects.equals(headerStatus, 2L)) {
-                        avgCost = siteItemAvgCostMap.get(pricingSiteId + "_" + iId);
-                    }
-                    if (avgCost == null) {
-                        log.warn("Skip GI transaction {} because no WAC history exists for header/site/item {}/{}/{}",
-                                txId, hId, sId, iId);
-                        continue;
-                    }
                     BigDecimal q = nvl(qty);
-                    BigDecimal totalAmt = q.multiply(avgCost);
+                    if (lotCount == null || lotCount == 0L) {
+                        throw new IllegalStateException("GI transaction " + txId
+                                + " has no active lot_transaction; export cost cannot be rebuilt safely");
+                    }
+                    if (lotQuantity.compareTo(q) != 0) {
+                        throw new IllegalStateException("GI transaction " + txId + " base quantity=" + q
+                                + " but active lot_transaction quantity=" + lotQuantity);
+                    }
+
+                    boolean averagePricing = ApplicationConstants.PricingMethod.AVERAGE.name()
+                            .equalsIgnoreCase(Objects.toString(pricingMethod, ""));
+                    if (pricingMethod == null || pricingMethod.isBlank()) {
+                        throw new IllegalStateException("Missing pricing method for GI transaction " + txId
+                                + ", item_id=" + iId);
+                    }
+                    if (negativeLotCostCount != null && negativeLotCostCount > 0L) {
+                        throw new IllegalStateException("GI transaction " + txId + " has "
+                                + negativeLotCostCount + " active lot_transaction row(s) with negative unit_cost");
+                    }
+                    BigDecimal totalAmt;
+                    BigDecimal invUnitCost;
+                    if (averagePricing) {
+                        Long pricingSiteId = companyPricing ? 0L : sId;
+                        String historyKey = hId + "_" + pricingSiteId + "_" + iId;
+                        BigDecimal avgCost = historicalGiCostMap.get(historyKey);
+                        if (avgCost == null && Objects.equals(headerStatus, 2L)) {
+                            avgCost = siteItemAvgCostMap.get(pricingSiteId + "_" + iId);
+                        }
+                        if (avgCost == null) {
+                            throw new IllegalStateException("Missing WAC at GI header/site/item "
+                                    + hId + "/" + sId + "/" + iId + " for transaction " + txId);
+                        }
+                        totalAmt = q.multiply(avgCost);
+                        invUnitCost = nvl(transactionQty).signum() == 0 ? BigDecimal.ZERO
+                                : totalAmt.divide(transactionQty.abs(), MathContext.DECIMAL128);
+                        lotTxUpdates.add(new MapSqlParameterSource()
+                                .addValue("invTransactionId", txId)
+                                .addValue("unitCost", avgCost)
+                                .addValue("unitCostAtTime", avgCost)
+                                .addValue("updateBy", requester));
+                    } else {
+                        // LOT/FIFO/LIFO/FEFO: preserve each selected lot's own cost and roll it up.
+                        if (nullLotCostCount != null && nullLotCostCount > 0L) {
+                            throw new IllegalStateException("GI transaction " + txId + " has "
+                                    + nullLotCostCount + " active lot_transaction row(s) without unit_cost");
+                        }
+                        totalAmt = lotAmount;
+                        invUnitCost = nvl(transactionQty).signum() == 0 ? BigDecimal.ZERO
+                                : totalAmt.divide(transactionQty.abs(), MathContext.DECIMAL128);
+                    }
 
                     invTxUpdates.add(new MapSqlParameterSource()
                             .addValue("id", txId)
-                            .addValue("unitCost", avgCost)
+                            .addValue("unitCost", invUnitCost)
                             .addValue("totalAmount", totalAmt)
-                            .addValue("updateBy", requester));
-
-                    lotTxUpdates.add(new MapSqlParameterSource()
-                            .addValue("invTransactionId", txId)
-                            .addValue("unitCost", avgCost)
-                            .addValue("unitCostAtTime", avgCost)
                             .addValue("updateBy", requester));
 
                     accountingUpdates.add(new MapSqlParameterSource()
@@ -1013,11 +1134,22 @@ public class WacMigrationService {
                             .addValue("updateBy", requester));
 
                     affectedHeaderIds.add(hId);
+                    affectedTransactionIds.add(txId);
                     updatedGiTransactions++;
+                }
+                updatedGiAccountingTransactions = accountingUpdates.size();
+                if (!affectedTransactionIds.isEmpty()) {
+                    Integer accountingRowCount = jdbcTemplate.queryForObject("""
+                            SELECT COUNT(*) FROM scm_inv_service.inv_accounting
+                            WHERE company_id=:companyId AND status IN (1,2,5)
+                              AND inv_transaction_id IN (:transactionIds)
+                            """, Map.of("companyId", companyId,
+                                    "transactionIds", affectedTransactionIds), Integer.class);
+                    affectedGiAccountingRows = accountingRowCount == null ? 0 : accountingRowCount;
                 }
 
                 // 3. Cập nhật inv_transaction cho các phiếu xuất kho
-                if (!invTxUpdates.isEmpty()) {
+                if (!isCheckOnly && !invTxUpdates.isEmpty()) {
                     String updateInvTxSql = """
                         UPDATE scm_inv_service.inv_transaction
                         SET unit_cost = :unitCost,
@@ -1031,7 +1163,7 @@ public class WacMigrationService {
                 }
 
                 // 4. Cập nhật lot_transaction cho các phiếu xuất kho
-                if (!lotTxUpdates.isEmpty()) {
+                if (!isCheckOnly && !lotTxUpdates.isEmpty()) {
                     String updateLotTxSql = """
                         UPDATE scm_inv_service.lot_transaction
                         SET unit_cost = :unitCost,
@@ -1040,14 +1172,14 @@ public class WacMigrationService {
                             modified_date = NOW(),
                             version = COALESCE(version, 0) + 1
                         WHERE inv_transaction_id = :invTransactionId
-                          AND status = 5
+                          AND status <> 0
                         """;
                     safeBatchUpdate(updateLotTxSql, lotTxUpdates);
                 }
 
                 // 5. Tổng hợp và Cập nhật total_amount lên inv_header của các phiếu Xuất kho GI%
                 // Keep debit/credit accounting rows aligned with each selected GI transaction.
-                if (!accountingUpdates.isEmpty()) {
+                if (!isCheckOnly && !accountingUpdates.isEmpty()) {
                     String updateAccountingSql = """
                         UPDATE scm_inv_service.inv_accounting
                         SET amount = :amount,
@@ -1059,7 +1191,6 @@ public class WacMigrationService {
                           AND status IN (1, 2, 5)
                         """;
                     safeBatchUpdate(updateAccountingSql, accountingUpdates);
-                    updatedGiAccountingTransactions = accountingUpdates.size();
                 }
 
                 List<MapSqlParameterSource> headerUpdates = new ArrayList<>();
@@ -1070,14 +1201,14 @@ public class WacMigrationService {
                     updatedGiHeaders++;
                 }
 
-                if (!headerUpdates.isEmpty()) {
+                if (!isCheckOnly && !headerUpdates.isEmpty()) {
                     String updateHeaderSql = """
                         UPDATE scm_inv_service.inv_header
                         SET total_amount = COALESCE((
                                 SELECT SUM(COALESCE(it.total_amount, 0))
                                 FROM scm_inv_service.inv_transaction it
                                 WHERE it.inv_header_id = :id
-                                  AND it.status = 1
+                                  AND it.status <> 0
                             ), 0),
                             update_by = :updateBy,
                             modified_date = NOW(),
@@ -1096,6 +1227,7 @@ public class WacMigrationService {
             result.put("pricingScope", companyPricing ? "COMPANY" : "SITE");
             result.put("updatedGiTransactions", updatedGiTransactions);
             result.put("updatedGiAccountingTransactions", updatedGiAccountingTransactions);
+            result.put("affectedGiAccountingRows", affectedGiAccountingRows);
             result.put("updatedGiHeaders", updatedGiHeaders);
             result.put("message", isCheckOnly
                     ? (productionWritesEnabled
@@ -1351,7 +1483,7 @@ public class WacMigrationService {
                             JOIN scm_inv_service.item item ON item.id = it.item_id AND item.company_id = it.company_id
                             LEFT JOIN scm_inv_service.item_site source_site ON source_site.company_id=it.company_id
                               AND source_site.site_id=%s AND source_site.item_id=it.item_id
-                            WHERE ih.status IN (1, 4) AND it.status = 1 AND it.company_id = :companyId
+                            WHERE ih.status = 1 AND it.status <> 0 AND it.company_id = :companyId
                               AND it.site_id IS NOT NULL AND it.item_id IS NOT NULL
                             ORDER BY it.company_id, %s, it.item_id, it.create_date, it.id
                             """.formatted(pricingSiteSql, pricingSiteSql, pricingSiteSql, pricingSiteSql);
@@ -1393,7 +1525,7 @@ public class WacMigrationService {
                                 WHERE exchange.company_id = it.company_id AND exchange.item_id = it.item_id AND exchange.status = 1
                                   AND LOWER(exchange.from_unit) = LOWER(s.unit) AND LOWER(exchange.to_unit) = LOWER(it.unit)
                                 ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
-                            WHERE ih.status IN (1, 4) AND it.status = 1 AND it.company_id = :companyId
+                            WHERE ih.status = 1 AND it.status <> 0 AND it.company_id = :companyId
                               AND COALESCE(LOWER(it.unit), '') <> COALESCE(LOWER(s.unit), '')
                               AND direct_exchange.rate IS NULL AND reverse_exchange.rate IS NULL
                             """.formatted(seedSiteJoin);
@@ -1440,7 +1572,7 @@ public class WacMigrationService {
                                 WHERE exchange.company_id = it.company_id AND exchange.item_id = it.item_id AND exchange.status = 1
                                   AND LOWER(exchange.from_unit) = LOWER(s.unit) AND LOWER(exchange.to_unit) = LOWER(it.unit)
                                 ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
-                            WHERE ih.status IN (1, 4) AND it.status = 1 AND it.company_id = :companyId
+                            WHERE ih.status = 1 AND it.status <> 0 AND it.company_id = :companyId
                               AND (COALESCE(LOWER(it.unit), '') = COALESCE(LOWER(s.unit), '')
                                    OR direct_exchange.rate > 0 OR reverse_exchange.rate > 0)
                             GROUP BY it.company_id, s.id, %s, it.item_id, it.inv_header_id,

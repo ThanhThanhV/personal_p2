@@ -100,8 +100,15 @@ Nếu replay làm `available < 0`, hệ thống dừng và rollback để không
 
 ## 6. Phiếu hủy
 
-- Phiếu gốc đã hủy có thể có `status = 4`.
-- Phiếu hoàn có `ref_type = DOCUMENT-CANCEL` và `ref_code` trỏ tới mã phiếu gốc.
+- Chỉ header đã duyệt `status = 1` được replay. Header `status = 4` là phiếu nháp
+  bị hủy, chưa tác động tồn kho và phải bị loại.
+- Phiếu hủy nghiệp vụ là một header đã duyệt `status = 1`, có
+  `ref_type = DOCUMENT-CANCEL` và `ref_code` trỏ tới mã phiếu gốc.
+- Phiếu gốc được nhận diện thêm bằng `canceled = true`; vẫn thuộc timeline nếu
+  header của nó là `status = 1`.
+- Trạng thái dòng `inv_transaction`, `lot_transaction`, `inv_accounting` chưa
+  đồng nhất; migration chỉ loại dòng `status = 0` và để header quyết định phiếu
+  có được đưa vào nghiệp vụ hay không.
 - GR hủy tạo chiều `DECREASE`.
 - GI hủy tạo chiều `INCREASE`.
 - Chỉ ghép cặp khi `ref_code` khớp chính xác với `code` của phiếu gốc.

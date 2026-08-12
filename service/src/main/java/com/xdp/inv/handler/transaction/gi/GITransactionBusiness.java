@@ -3,6 +3,8 @@ package com.xdp.inv.handler.transaction.gi;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,13 +41,14 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
             String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        /*if (ignoreUpdate) {
-            return;
+        try {
+            itemWarehouseService().validateAndConsumeAvailableInMemory(
+                    refResponse.getItemWarehouseDTOMap(), outputDTO, baseQuantity);
+        } catch (BusinessException e) {
+            com.xdp.inv.utils.ValidateUtils.handleInfoMessages(
+                    showError, infoMessages, outputDTO.getCheckId(), "available",
+                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
         }
-        itemWarehouseService().updateWarehouseQuantity(
-                context, showError, infoMessages, refResponse.getItemWarehouseDTOMap(),
-                outputDTO, baseQuantity, oldQuantity
-        );*/
     }
 
     @Override
