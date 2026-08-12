@@ -174,12 +174,12 @@ public class InvHeaderCustomRepo {
         ps.setObject(2, now, Types.TIMESTAMP);
         ps.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         ps.setObject(4, dto.getStatus());
-        ps.setObject(5, dto.getTransDate());
+        ps.setObject(5, DateUtils.toTimestamp(dto.getTransDate()));
         ps.setObject(6, DbSanitizer.clean(dto.getPeriod()));
         ps.setObject(7, DbSanitizer.clean(dto.getCurrency()));
         ps.setObject(8, dto.getExchangeRate());
         ps.setObject(9, DbSanitizer.clean(dto.getExchangeType()));
-        ps.setObject(10, dto.getExchangeEffectDate());
+        ps.setObject(10, DateUtils.toTimestamp(dto.getExchangeEffectDate()));
         ps.setObject(11, DateUtils.toTimestamp(dto.getDocumentDate()));
         ps.setObject(12, DateUtils.toTimestamp(dto.getExpiredDate()));
         ps.setObject(13, dto.getTotalAmount());

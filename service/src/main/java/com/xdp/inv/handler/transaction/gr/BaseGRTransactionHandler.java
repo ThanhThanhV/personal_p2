@@ -91,12 +91,32 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
 
+        // TX STRATEGY:
+        // - getDataSource() trả về Spring RoutingDataSource (cùng instance với JpaTransactionManager).
+        // - DataSourceUtils.getConnection() sẽ TÁI SỬ DỤNG connection đang bị bind bởi Spring TX hiện tại
+        //   (nếu có), thay vì tạo connection mới.
+        // - isConnectionTransactional() = true  → đang nằm trong Spring TX bên ngoài (caller có @Transactional)
+        //                                         → localTransaction = false → KHÔNG setAutoCommit / commit thủ công,
+        //                                           để Spring TX quản lý commit/rollback cho toàn bộ unit of work.
+        // - isConnectionTransactional() = false → KHÔNG có Spring TX bên ngoài (gọi trực tiếp, không qua proxy)
+        //                                         → localTransaction = true  → tự quản lý commit/rollback thủ công.
+        //
+        // LÝ DO PHẢI LÀM VẬY:
+        // Code cũ hardcode setAutoCommit(false) + connection.commit() → persistAll() luôn commit ngay lập tức,
+        // độc lập với TX bên ngoài. Hậu quả trong luồng BOM (processBomCreate @Transactional):
+        //   B2 (GR TP) gọi persistAll() → commit Spring TX connection ngay → step 1 + step 2 data ra DB thật
+        //   → nếu B3 (GI TP) lỗi sau đó, không thể rollback B1/B2 → dữ liệu kho không nhất quán.
         Connection connection = null;
         DataSource dataSource = null;
+        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
 
             // Xoa du lieu Giao dich
             if (ObjectUtils.isNotEmpty(deleteIds)) {
@@ -123,8 +143,17 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
-            connection.commit();
+            if (localTransaction) {
+                connection.commit();
+            }
         } catch (Exception e) {
+            if (localTransaction && connection != null) {
+                try {
+                    connection.rollback();
+                } catch (Exception rollbackEx) {
+                    log.error("---> {}.persistAll() ---> Rollback failed: {}", BaseGRTransactionHandler.class.getSimpleName(), rollbackEx.getMessage());
+                }
+            }
             log.error("---> {}.persistAll() ---> Catch: {}", BaseGRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {

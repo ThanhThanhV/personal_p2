@@ -156,6 +156,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     boolean existsByCompanyIdAndBillId(Long companyId, String billId);
 
+    boolean existsByCompanyIdAndBillIdAndTransType(Long companyId, String billId, String transType);
+
     Optional<InvHeader> findByCompanyIdAndRefCodeAndRefType(Long companyId, String refCode, String refType);
 
     boolean existsByCompanyIdAndRefCodeAndRefTypeAndStatusNotIn(
@@ -170,12 +172,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             WHERE ih.companyId = :companyId
               AND ih.billId = :billId
               AND ih.transCode = :transCode
+              AND ih.transType = :transType
               AND ih.status = :status
             """)
     Optional<InvHeader> findActiveByCompanyIdAndBillId(
             @Param("companyId") Long companyId,
             @Param("billId") String billId,
             @Param("transCode") String transCode,
+            @Param("transType") String transType,
+            @Param("status") Integer status
+    );
+
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :companyId
+              AND ih.billId = :billId
+              AND ih.transType IN :transTypes
+              AND ih.status = :status
+            """)
+    List<InvHeader> findBomSlipsByBillId(
+            @Param("companyId") Long companyId,
+            @Param("billId") String billId,
+            @Param("transTypes") java.util.Collection<String> transTypes,
             @Param("status") Integer status
     );
 
@@ -1968,10 +1986,15 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :companyId
+            -- FIX: dùng lt.lot_id (lot_transaction) thay vì it.lot_id (inv_transaction).
+            -- Với FIFO/AVG, inv_transaction.lot_id luôn NULL vì 1 phiếu xuất có thể trải qua nhiều lô
+            -- → LATERAL WHERE lot_id = NULL không trả về gì → unit_cost = NULL → hiển thị 0.
+            -- lot_transaction.lot_id luôn có giá trị đúng cho từng lô được xuất,
+            -- và LATERAL chạy theo từng row của lt nên mỗi lô lấy đúng unit_cost của lô đó.
             LEFT JOIN LATERAL (
             SELECT lh1.unit_cost
             FROM scm_inv_service.lot_history lh1
-            WHERE lh1.lot_id = it.lot_id
+            WHERE lh1.lot_id = lt.lot_id
             AND lh1.item_id = it.item_id
             AND lh1.trans_date <= ih.trans_date
             AND lh1.company_id = :companyId
@@ -3008,12 +3031,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                           WHEN lth.command = 'INCREASE' THEN lt.quantity
                       END
                     END AS quantity,
-                lh.average_cost,
-                CASE 
+                COALESCE(lt.unit_cost, lh.average_cost),
+                CASE
                     WHEN lth."action" = 'GI' THEN
                     CASE
-                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
-                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
                     END
                 END AS thanhTien,
                 'Xuất hàng' AS loaiGd,
@@ -3042,6 +3065,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHERE ish.item_id = it.item_id
                   AND ish.company_id = :companyId
                   AND ish.inv_header_id = ih.id
+                  AND ish.site_id = it.site_id
                 ORDER BY ish.create_date DESC
                 LIMIT 1
             ) lh ON true
@@ -3197,12 +3221,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                           WHEN lth.command = 'INCREASE' THEN lt.quantity
                       END
                     END AS quantity,
-                lh.average_cost,
+                COALESCE(lt.unit_cost, lh.average_cost),
                 CASE
                     WHEN lth."action" = 'GI' THEN
                     CASE
-                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
-                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
                     END
                 END AS thanhTien,
                 'Xuất hàng' AS loaiGd,
@@ -3231,6 +3255,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHERE ish.item_id = it.item_id
                   AND ish.company_id = :#{#filter.companyId}
                   AND ish.inv_header_id = ih.id
+                  AND ish.site_id = it.site_id
                 ORDER BY ish.create_date DESC
                 LIMIT 1
             ) lh ON true
@@ -3295,10 +3320,14 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :#{#filter.companyId}
+            -- FIX: dùng lt.lot_id (lot_transaction) thay vì it.lot_id (inv_transaction).
+            -- Với FIFO/AVG, inv_transaction.lot_id luôn NULL vì 1 phiếu xuất có thể trải qua nhiều lô
+            -- → LATERAL WHERE lot_id = NULL không trả về gì → unit_cost = NULL → hiển thị 0.
+            -- lot_transaction.lot_id luôn có giá trị đúng cho từng lô được xuất.
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_id = it.lot_id
+                WHERE lh1.lot_id = lt.lot_id
                   AND lh1.item_id = it.item_id
                   AND lh1.company_id = :#{#filter.companyId}
                 ORDER BY lh1.trans_date DESC

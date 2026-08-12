@@ -20,9 +20,6 @@ import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
 import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
@@ -44,8 +41,6 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Supplier;
 
@@ -80,6 +75,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected WarehouseService warehouseService;
 
     @Autowired
+    protected ItemService itemService;
+
+    @Autowired
+    protected SiteService siteService;
+
+    @Autowired
     protected WarehouseLocationService warehouseLocationService;
 
     @Autowired
@@ -111,15 +112,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Autowired
     protected ConfigService configService;
-
-    @Autowired
-    protected SiteClient siteClient;
-
-    @Autowired
-    protected WarehouseClient warehouseClient;
-
-    @Autowired
-    protected ItemClient itemClient;
 
     @Autowired
     protected TenantManager tenantManager;
@@ -159,10 +151,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
         IdCollector idCollector = collectAllIds(headers);
 
         // Thuc hien xu ly lay du lieu SiteCode tu WarehouseCode neu SiteCode rong
-        resolveSiteFromWarehouse(context, headers, idCollector);
+        Map<String, WarehouseDTO> resolvedWarehouses =
+                resolveSiteFromWarehouse(context, headers, idCollector);
 
-        // 2. Query song song
-        RefTransactionResponse response = loadReferences(context, idCollector);
+        // 2. Query tuan tu de dam bao tenant context va du lieu tham chieu khong bi mat
+        RefTransactionResponse response = loadReferences(context, idCollector, resolvedWarehouses);
 
         // 3. Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
         enrichReferences(context, headers, idCollector, response);
@@ -176,10 +169,15 @@ public abstract class AbstractImportHandler implements ImportHandler {
         // Identifiers are already codes (String type) and are loaded in parallel in loadReferences().
     }
 
-    private void resolveSiteFromWarehouse(RequestContext context, List<InvHeaderDTO> headers, IdCollector idCollector) {
+    private Map<String, WarehouseDTO> resolveSiteFromWarehouse(
+            RequestContext context, List<InvHeaderDTO> headers, IdCollector idCollector
+    ) {
+        Map<String, WarehouseDTO> warehouseMap = new HashMap<>();
         if (ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())) {
             try {
-                Map<String, WarehouseDTO> warehouseMap = warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes());
+                warehouseMap.putAll(loadReferenceMap(context, "warehouseDatabase",
+                        () -> warehouseService.findMapByCodes(
+                                context, idCollector.getWarehouseCodes())));
                 if (ObjectUtils.isNotEmpty(warehouseMap)) {
                     for (InvHeaderDTO header : headers) {
                         if (ObjectUtils.isNotEmpty(getImportRecords(header))) {
@@ -200,6 +198,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 log.error("---> Error resolving site from warehouse codes: ", e);
             }
         }
+        return warehouseMap;
     }
 
     @Override
@@ -376,93 +375,113 @@ public abstract class AbstractImportHandler implements ImportHandler {
         return idCollector;
     }
 
-    // Lay du lieu dung chung trong DB song song
+    // Lay du lieu dung chung trong DB tuan tu
     protected RefTransactionResponse loadReferences(
             RequestContext context,
             IdCollector idCollector
     ) {
+        return loadReferences(context, idCollector, Map.of());
+    }
+
+    private RefTransactionResponse loadReferences(
+            RequestContext context,
+            IdCollector idCollector,
+            Map<String, WarehouseDTO> resolvedWarehouses
+    ) {
         RefTransactionResponse response = new RefTransactionResponse();
 
         try {
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            log.info(
+                    "---> AbstractImportHandler.loadReferences() | companyId={} | dates={} | transCodes={} | itemCodes={} | siteCodes={} | warehouseCodes={}",
+                    context.getCompanyId(), idCollector.getDates(), idCollector.getTransCodes(),
+                    idCollector.getItemCodes(), idCollector.getSiteCodes(), idCollector.getWarehouseCodes());
+
             // Lay danh sach du lieu Unit Info
-            CompletableFuture<UnitInfo> unitInfoF =
-                    loadReferenceAsync(context, "unitInfo",
-                            () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()));
+            UnitInfo unitInfo = loadReference(context, "unitInfo",
+                    () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()));
 
             // Lay danh sach du lieu Ky ngan sach
-            CompletableFuture<Map<String, PeriodDTO>> periodF =
-                    loadReferenceAsync(context, "period",
-                            () -> executeErpMdService.getPeriodByMap(
-                                    context, idCollector.getDates()));
+            Map<String, PeriodDTO> periods = loadReference(context, "period",
+                    () -> executeErpMdService.getPeriodByMap(context, idCollector.getDates()));
 
             // Lay danh sach du lieu check Dong mo Ky ngan sach
-            CompletableFuture<Map<String, CheckPeriodDTO>> checkPeriodF =
-                    loadReferenceAsync(context, "checkPeriod",
-                            () -> executeErpMdService.getCheckPeriodByMap(
-                                    context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
-                            ));
+            Map<String, CheckPeriodDTO> checkPeriods = loadReference(context, "checkPeriod",
+                    () -> executeErpMdService.getCheckPeriodByMap(
+                            context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()));
 
             // Lay danh sach du lieu Loai giao dich
-            CompletableFuture<Map<String, TransactionTypeDTO>> transactionTypeF =
-                    loadReferenceAsync(context, "transactionType",
-                            () -> supportService.getTransactionTypeMap(
-                                    context, idCollector.getTransCodes()));
+            Map<String, TransactionTypeDTO> transactionTypes = loadReference(context, "transactionType",
+                    () -> supportService.getTransactionTypeMap(context, idCollector.getTransCodes()));
 
             // Lay danh sach du lieu Item
             Set<String> filterItemCodes = idCollector.getItemCodes();
-            CompletableFuture<Map<String, ItemDTO>> itemF =
-                    loadReferenceAsync(context, "item",
-                            () -> itemClient.getMapByCodes(context, filterItemCodes));
+            Map<String, ItemDTO> items = loadReferenceMap(context, "itemDatabase",
+                    () -> itemService.findMapByCodes(context, filterItemCodes));
 
             // Lay danh sach du lieu Site
-            CompletableFuture<Map<String, SiteDTO>> siteF =
-                    loadReferenceAsync(context, "site",
-                            () -> siteClient.getMapByCodes(
-                                    context, idCollector.getSiteCodes()));
+            Set<String> siteCodes = idCollector.getSiteCodes();
+            Map<String, SiteDTO> sites = loadReferenceMap(context, "siteDatabase",
+                    () -> siteService.findMapByCodes(context, siteCodes));
 
             // Lay du lieu Item Warehouse
-            CompletableFuture<Map<String, WarehouseDTO>> warehouseF =
-                    ObjectUtils.isNotEmpty(idCollector.getWarehouseCodes())
-                            ? loadReferenceAsync(context, "warehouse",
-                            () -> warehouseClient.getMapByCodes(
-                                    context, idCollector.getWarehouseCodes()))
-                            : CompletableFuture.completedFuture(Map.of());
-
-            // Cho tat ca
-            CompletableFuture.allOf(unitInfoF, periodF, checkPeriodF, transactionTypeF, itemF, siteF, warehouseF).join();
+            Set<String> warehouseCodes = idCollector.getWarehouseCodes();
+            Map<String, WarehouseDTO> warehouses = new HashMap<>(resolvedWarehouses);
+            Set<String> missingWarehouseCodes = new HashSet<>(warehouseCodes);
+            missingWarehouseCodes.removeAll(warehouses.keySet());
+            if (ObjectUtils.isNotEmpty(missingWarehouseCodes)) {
+                warehouses.putAll(loadReferenceMap(context, "warehouseDatabase",
+                        () -> warehouseService.findMapByCodes(context, missingWarehouseCodes)));
+            }
 
             // Result
-            response.setUnitInfo(unitInfoF.join());
-            response.setPeriodDTOMap(periodF.join());
-            response.setCheckPeriodDTOMap(checkPeriodF.join());
-            response.setTransactionTypeDTOMap(transactionTypeF.join());
-            response.setItemDTOMap(itemF.join());
-            response.setSiteDTOMap(siteF.join());
-            response.setWarehouseDTOMap(warehouseF.join());
+            response.setUnitInfo(unitInfo);
+            response.setPeriodDTOMap(periods);
+            response.setCheckPeriodDTOMap(checkPeriods);
+            response.setTransactionTypeDTOMap(transactionTypes);
+            response.setItemDTOMap(items);
+            response.setSiteDTOMap(sites);
+            response.setWarehouseDTOMap(warehouses);
 
             // Cau hinh theo Hang hoa hoac Nha may
             response.setCompany(configService.isCompany(context));
 
             return response;
-        } catch (CompletionException e) {
-            throw new BusinessException("---> Failed to load reference data", e.getCause());
+        } catch (Exception e) {
+            throw new BusinessException("---> Failed to load reference data", e);
         }
     }
 
-    private <T> CompletableFuture<T> loadReferenceAsync(
+    private <T> T loadReference(
             RequestContext context, String referenceName, Supplier<T> supplier
     ) {
-        return CompletableFuture.supplyAsync(() -> {
-            try {
-                tenantManager.setCurrentTenant(context.getCompanyId().toString());
-                return supplier.get();
-            } catch (Exception exception) {
-                log.error(
-                        "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | error={}",
-                        referenceName, context.getCompanyId(), exception.getMessage(), exception);
-                throw new CompletionException(exception);
-            }
-        }, IO_POOL);
+        try {
+            T data = supplier.get();
+            log.info(
+                    "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | data={}",
+                    referenceName, context.getCompanyId(), data);
+            return data;
+        } catch (Exception exception) {
+            log.error(
+                    "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | error={}",
+                    referenceName, context.getCompanyId(), exception.getMessage(), exception);
+            throw exception;
+        }
+    }
+
+    private <T> Map<String, T> loadReferenceMap(
+            RequestContext context,
+            String referenceName,
+            Supplier<Map<String, T>> supplier
+    ) {
+        Map<String, T> data = loadReference(context, referenceName, supplier);
+        if (data == null) {
+            log.error(
+                    "---> AbstractImportHandler.loadReferences() | source={} | companyId={} | error=null response",
+                    referenceName, context.getCompanyId());
+            return Map.of();
+        }
+        return data;
     }
 
     protected void enrichReferences(
@@ -481,47 +500,99 @@ public abstract class AbstractImportHandler implements ImportHandler {
     ) {
         Map<String, WarehouseLocationDTO> locations =
                 new HashMap<>(response.getWarehouseLocationDTOMap());
-        locations.putAll(warehouseLocationService.getByCodes(
-                context, collector.getLocationCodes()));
-        warehouseLocationService.getMapByIds(context, collector.getLocationIds())
-                .values().forEach(location -> locations.put(location.getCode(), location));
+        Set<String> missingLocationCodes = new HashSet<>(collector.getLocationCodes());
+        missingLocationCodes.removeAll(locations.keySet());
+        Map<String, WarehouseLocationDTO> locationsByCode =
+                warehouseLocationService.findMapByCodes(context, missingLocationCodes);
+        if (ObjectUtils.isNotEmpty(locationsByCode)) {
+            locations.putAll(locationsByCode);
+        }
+
+        Set<Long> missingLocationIds = new HashSet<>(collector.getLocationIds());
+        locations.values().stream()
+                .filter(Objects::nonNull)
+                .map(WarehouseLocationDTO::getId)
+                .filter(Objects::nonNull)
+                .forEach(missingLocationIds::remove);
+        Map<Long, WarehouseLocationDTO> locationsById =
+                warehouseLocationService.findMapByIds(context, missingLocationIds);
+        if (ObjectUtils.isNotEmpty(locationsById)) {
+            locationsById.values().stream()
+                    .filter(Objects::nonNull)
+                    .filter(location -> ObjectUtils.isNotEmpty(location.getCode()))
+                    .forEach(location -> locations.put(location.getCode(), location));
+        }
         response.setWarehouseLocationDTOMap(locations);
 
         Set<String> warehouseCodes = new HashSet<>(collector.getWarehouseCodes());
         Set<Long> warehouseIds = new HashSet<>(collector.getWarehouseIds());
-        warehouseCodes.addAll(collector.getLocationCodes());
-        warehouseIds.addAll(collector.getLocationIds());
         locations.values().stream()
+                .filter(Objects::nonNull)
                 .map(WarehouseLocationDTO::getWarehouseCode)
                 .filter(ObjectUtils::isNotEmpty)
                 .forEach(warehouseCodes::add);
         locations.values().stream()
+                .filter(Objects::nonNull)
                 .map(WarehouseLocationDTO::getWarehouseId)
                 .filter(Objects::nonNull)
                 .forEach(warehouseIds::add);
 
         Map<String, WarehouseDTO> warehouses =
                 new HashMap<>(response.getWarehouseDTOMap());
-        warehouses.putAll(warehouseService.getMapByCodes(context, warehouseCodes));
-        warehouseService.getMapByIds(context, warehouseIds)
-                .values().forEach(warehouse -> warehouses.put(warehouse.getCode(), warehouse));
+        warehouseCodes.removeAll(warehouses.keySet());
+        Map<String, WarehouseDTO> warehousesByCode =
+                warehouseService.findMapByCodes(context, warehouseCodes);
+        if (ObjectUtils.isNotEmpty(warehousesByCode)) {
+            warehouses.putAll(warehousesByCode);
+        }
+
+        warehouses.values().stream()
+                .filter(Objects::nonNull)
+                .map(WarehouseDTO::getId)
+                .filter(Objects::nonNull)
+                .forEach(warehouseIds::remove);
+        Map<Long, WarehouseDTO> warehousesById =
+                warehouseService.findMapByIds(context, warehouseIds);
+        if (ObjectUtils.isNotEmpty(warehousesById)) {
+            warehousesById.values().stream()
+                    .filter(Objects::nonNull)
+                    .filter(warehouse -> ObjectUtils.isNotEmpty(warehouse.getCode()))
+                    .forEach(warehouse -> warehouses.put(warehouse.getCode(), warehouse));
+        }
         response.setWarehouseDTOMap(warehouses);
 
         Set<String> siteCodes = new HashSet<>(collector.getSiteCodes());
         Set<Long> siteIds = new HashSet<>(collector.getSiteIds());
         warehouses.values().stream()
+                .filter(Objects::nonNull)
                 .map(WarehouseDTO::getSiteCode)
                 .filter(ObjectUtils::isNotEmpty)
                 .forEach(siteCodes::add);
         warehouses.values().stream()
+                .filter(Objects::nonNull)
                 .map(WarehouseDTO::getSiteId)
                 .filter(Objects::nonNull)
                 .forEach(siteIds::add);
 
         Map<String, SiteDTO> sites = new HashMap<>(response.getSiteDTOMap());
-        sites.putAll(siteClient.getMapByCodes(context, siteCodes));
-        siteClient.getMapByIds(context, siteIds)
-                .values().forEach(site -> sites.put(site.getCode(), site));
+        siteCodes.removeAll(sites.keySet());
+        if (ObjectUtils.isNotEmpty(siteCodes)) {
+            sites.putAll(loadReferenceMap(context, "siteDatabase",
+                    () -> siteService.findMapByCodes(context, siteCodes)));
+        }
+
+        sites.values().stream()
+                .filter(Objects::nonNull)
+                .map(SiteDTO::getId)
+                .filter(Objects::nonNull)
+                .forEach(siteIds::remove);
+        Map<Long, SiteDTO> sitesById = siteService.findMapByIds(context, siteIds);
+        if (ObjectUtils.isNotEmpty(sitesById)) {
+            sitesById.values().stream()
+                    .filter(Objects::nonNull)
+                    .filter(site -> ObjectUtils.isNotEmpty(site.getCode()))
+                    .forEach(site -> sites.put(site.getCode(), site));
+        }
         response.setSiteDTOMap(sites);
     }
 

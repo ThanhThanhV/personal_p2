@@ -221,7 +221,8 @@ class GrMigrationServiceTest {
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("total_amount")), anyMap()))
                 .thenReturn(List.of(Map.of("inv_header_id", 103L, "item_site_id", 20L, "total_qty", new BigDecimal("50.0"), "total_amount", new BigDecimal("500000.0"))));
         Map<String, Object> siteHistAfter = Map.of("id", 1001L, "item_site_id", 20L, "inv_header_id", 103L, "quantity", new BigDecimal("50.0"), "command", "INCREASE");
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("item_site_history") && sql.contains("ORDER BY item_site_id, id ASC")), anyMap()))
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("item_site_history")
+                && sql.contains("COALESCE(ih.trans_date,h.trans_date,h.create_date)")), anyMap()))
                 .thenReturn(List.of(siteHistAfter));
 
         // Thực thi rollback
@@ -294,3 +295,4 @@ class GrMigrationServiceTest {
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.item_site\nSET"), any(SqlParameterSource[].class));
     }
 }
+

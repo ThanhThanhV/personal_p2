@@ -1,0 +1,113 @@
+package com.xdp.inv.handler.sync_calculation.common;
+
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
+import com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO;
+import org.junit.jupiter.api.Test;
+import com.xdp.lib.exceptions.BusinessException;
+
+import java.math.BigDecimal;
+import java.util.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class CalculationBusinessWacTest {
+
+    private static final String KEY = new CalculationBusiness.ItemSiteKey("KG", 500L, 100L).toKey();
+    private final RequestContext context = RequestContext.of(10L, "test-user");
+    private final InvHeaderDTO header = adjustmentHeader();
+
+    @Test
+    void receiptUsesExactWeightedAverageWithoutRounding() {
+        ItemSiteDTO site = site("10", "100");
+        InvTransactionDTO receipt = transaction(1L, "10", "300", "3000");
+
+        CalculationBusiness.processItemSiteForGR(context, header, KEY,
+                new HashMap<>(Map.of(KEY, site)), Map.of(), Map.of(), Map.of(KEY, receipt),
+                List.of(receipt), new ArrayList<>());
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("20");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("200");
+    }
+
+    @Test
+    void normalIssueKeepsAverageCostAndOnlyReducesQuantity() {
+        ItemSiteDTO site = site("20", "200");
+        InvTransactionDTO issue = transaction(2L, "5", "200", "1000");
+
+        CalculationBusiness.processItemSiteForGI(context, KEY, header,
+                new HashMap<>(Map.of(KEY, site)), Map.of(), Map.of(), Map.of(KEY, issue),
+                List.of(issue), new ArrayList<>(), InvTransactionDTO::getQuantity,
+                InvTransactionDTO::getUnitCost, InvTransactionDTO::getStandardCost,
+                InvTransactionDTO::getId);
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("15");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("200");
+    }
+
+    @Test
+    void issueCannotWriteNegativeItemSiteOrHistory() {
+        ItemSiteDTO site = site("2", "200");
+        InvTransactionDTO issue = transaction(22L, "3", "200", "600");
+
+        assertThatThrownBy(() -> CalculationBusiness.processItemSiteForGI(context, KEY, header,
+                new HashMap<>(Map.of(KEY, site)), Map.of(), Map.of(), Map.of(KEY, issue),
+                List.of(issue), new ArrayList<>(), InvTransactionDTO::getQuantity,
+                InvTransactionDTO::getUnitCost, InvTransactionDTO::getStandardCost,
+                InvTransactionDTO::getId))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("2");
+    }
+
+    @Test
+    void quantityAndCostAdjustmentUsesExactInventoryValue() {
+        ItemSiteDTO site = site("20", "200");
+        InvTransactionDTO increase = transaction(3L, "5", "400", "2000");
+        Map<String, ItemSiteDTO> sites = new HashMap<>(Map.of(KEY, site));
+
+        CalculationBusiness.processItemSiteForAdjust(context, header, KEY, sites, Map.of(), Map.of(),
+                Map.of(KEY, increase), List.of(increase), new ArrayList<>(), true,
+                InvTransactionDTO::getQuantity, InvTransactionDTO::getUnitCost,
+                InvTransactionDTO::getTotalAmount, InvTransactionDTO::getStandardCost,
+                InvTransactionDTO::getId);
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("25");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("240");
+
+        InvTransactionDTO decrease = transaction(4L, "5", "240", "1200");
+        CalculationBusiness.processItemSiteForAdjust(context, header, KEY, sites, Map.of(), Map.of(),
+                Map.of(KEY, decrease), List.of(decrease), new ArrayList<>(), false,
+                InvTransactionDTO::getQuantity, InvTransactionDTO::getUnitCost,
+                InvTransactionDTO::getTotalAmount, InvTransactionDTO::getStandardCost,
+                InvTransactionDTO::getId);
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("20");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("240");
+    }
+
+    private ItemSiteDTO site(String available, String averageCost) {
+        ItemSiteDTO site = new ItemSiteDTO();
+        site.setId(20L); site.setItemId(500L); site.setSiteId(100L); site.setUnit("KG");
+        site.setAvailable(new BigDecimal(available)); site.setAverageCost(new BigDecimal(averageCost));
+        site.setStandardCost(new BigDecimal(averageCost));
+        return site;
+    }
+
+    private InvHeaderDTO adjustmentHeader() {
+        InvHeaderDTO value = new InvHeaderDTO();
+        value.setType("DIRECT");
+        return value;
+    }
+
+    private InvTransactionDTO transaction(Long id, String quantity, String unitCost, String totalAmount) {
+        InvTransactionDTO transaction = new InvTransactionDTO();
+        transaction.setId(id); transaction.setItemId(500L); transaction.setSiteId(100L); transaction.setUnit("KG");
+        transaction.setQuantity(new BigDecimal(quantity)); transaction.setUnitCost(new BigDecimal(unitCost));
+        transaction.setStandardCost(new BigDecimal(unitCost)); transaction.setTotalAmount(new BigDecimal(totalAmount));
+        return transaction;
+    }
+}

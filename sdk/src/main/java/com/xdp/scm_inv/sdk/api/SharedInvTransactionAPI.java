@@ -36,7 +36,7 @@ public class SharedInvTransactionAPI extends XDPAbstractApiClient {
                 .path("/inv-transaction/get-quantity-summary")
                 .toUriString();
 
-        return exchange(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchangeList(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }

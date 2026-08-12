@@ -2,10 +2,10 @@ package com.xdp.inv.service.pos;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.scm_inv.sdk.dto.pos.PosEventConstants;
 import com.xdp.scm_inv.sdk.dto.pos.PosEventMessage;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
@@ -17,12 +17,15 @@ import org.springframework.stereotype.Service;
  * → đảm bảo TẤT CẢ service đều nhận được message, kể cả khi restart.
  */
 @Slf4j
-@AllArgsConstructor
+@RequiredArgsConstructor
 @Service
 public class DoProducerService {
 
     private final KafkaTemplate<String, byte[]> kafkaTemplate;
     private final ObjectMapper objectMapper;
+
+    @Value("${nspace.sync-handler.topic-sync.pos.do:erp.pos.do.event}")
+    private String topic;
 
     public void send(PosEventMessage message) throws JsonProcessingException {
         com.xdp.kafka.dto.EventRequest<PosEventMessage> eventRequest = new com.xdp.kafka.dto.EventRequest<>();
@@ -36,7 +39,7 @@ public class DoProducerService {
                 : null;
 
         log.info("---> DoProducerService.send() ---> topic={}, event={}, traceId={}, billId={}",
-                PosEventConstants.TOPIC,
+                topic,
                 eventRequest.getEvent(),
                 message.getTraceId(),
                 key
@@ -44,9 +47,9 @@ public class DoProducerService {
 
         // 4 con service dùng topic này (inv-service, invoice-service, accounting-service, co-service)
         if (key != null) {
-            kafkaTemplate.send(PosEventConstants.TOPIC, key, payload);
+            kafkaTemplate.send(topic, key, payload);
         } else {
-            kafkaTemplate.send(PosEventConstants.TOPIC, payload);
+            kafkaTemplate.send(topic, payload);
         }
     }
 }

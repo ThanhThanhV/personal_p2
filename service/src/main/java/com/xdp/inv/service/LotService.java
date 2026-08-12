@@ -1221,9 +1221,7 @@ public class LotService {
         List<LotMasterDTO> lotMasterDTOsBy = refResponse.getLotMasterDTOs().stream()
                 .filter(lot -> Optional.ofNullable(lot.getQuantity()).orElse(BigDecimal.ZERO)
                         .compareTo(BigDecimal.ZERO) > 0
-                        && Objects.equals(lot.getItemCode(), invTransactionDTO.getItemCode())
-                        && Objects.equals(lot.getSiteCode(), invTransactionDTO.getSiteCode())
-                        && Objects.equals(lot.getWarehouseCode(), invTransactionDTO.getWarehouseCode()))
+                        && matchesStorage(lot, invTransactionDTO))
                 .sorted(getComparatorBy(pricingMethod))
                 .toList();
 
@@ -1272,9 +1270,8 @@ public class LotService {
 
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
 
+            invTransactionDTO.setLotId(lot.getId());
             invTransactionDTO.setLotCode(lot.getCode());
-            invTransactionDTO.setLocationCode(lot.getLocationCode());
-            invTransactionDTO.setLocationType(lot.getLocationType());
 
             BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO);
             totalAmount = totalAmount.add(unitCost.multiply(deduct));
@@ -1349,7 +1346,11 @@ public class LotService {
         BigDecimal baseQty = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
 
         for (LotMasterDTO lotMasterDTO : inputLotMasterDTOs) {
-            LotMasterDTO currentDTO = refResponse.getLotMasterDTOMap().get(lotMasterDTO.getCode());
+            LotMasterDTO currentDTO = refResponse.getLotMasterDTOs().stream()
+                    .filter(lot -> Objects.equals(lot.getCode(), lotMasterDTO.getCode()))
+                    .filter(lot -> matchesStorage(lot, invTransactionDTO))
+                    .findFirst()
+                    .orElse(null);
 
             if (ObjectUtils.isEmpty(currentDTO)) {
                 handleInfoMessages(
@@ -1425,9 +1426,8 @@ public class LotService {
 
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
 
+            invTransactionDTO.setLotId(currentDTO.getId());
             invTransactionDTO.setLotCode(currentDTO.getCode());
-            invTransactionDTO.setLocationCode(currentDTO.getLocationCode());
-            invTransactionDTO.setLocationType(currentDTO.getLocationType());
 
             BigDecimal unitCost = Optional.ofNullable(currentDTO.getUnitCost())
                     .orElse(BigDecimal.ZERO);
@@ -1437,12 +1437,17 @@ public class LotService {
 
         invTransactionDTO.setTotalAmount(totalAmount);
 
-        refResponse.getLotMasterDTOs().forEach(dto -> {
-            LotMasterDTO update = refResponse.getLotMasterDTOMap().get(dto.getCode());
-            if (!ObjectUtils.isEmpty(update)) {
-                dto.updateAvailable(update);
-            }
-        });
+    }
+
+    /**
+     * A lot can only be issued from the exact storage selected on the transaction.
+     * In particular, lots from two locations in the same warehouse are not interchangeable.
+     */
+    static boolean matchesStorage(LotMasterDTO lot, InvTransactionDTO transaction) {
+        return Objects.equals(lot.getItemId(), transaction.getItemId())
+                && Objects.equals(lot.getSiteId(), transaction.getSiteId())
+                && Objects.equals(lot.getWarehouseId(), transaction.getWarehouseId())
+                && Objects.equals(lot.getLocationId(), transaction.getLocationId());
     }
 
     private BigDecimal getPriceCommon(

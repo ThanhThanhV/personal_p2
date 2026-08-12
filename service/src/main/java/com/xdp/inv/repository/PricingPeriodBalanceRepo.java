@@ -23,6 +23,11 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
             Long companyId
     );
 
+    List<PricingPeriodBalance> findByPeriodAndCompanyId(
+            String period,
+            Long companyId
+    );
+
     @Query("""
     SELECT NEW com.xdp.inv.dto.response.PricingBalanceResponse(
         pb.id,

@@ -155,7 +155,6 @@ nspace:
       use-companies: [ ]
       lock:
         wait-time-seconds: 0
-        lease-time-seconds: 1800
         retry-attempts: 3
         retry-delay-ms: 2000
       retry:
@@ -329,7 +328,13 @@ nspace:
       cache:
         expires: 5
         expiresAfter: write
-
+    mrp:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/mrp
+      cache:
+        expires: 5
+        expiresAfter: write
 otel:
   service:
     name: ${APP_NAME}

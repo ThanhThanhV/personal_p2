@@ -23,6 +23,17 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
 
     @Override
     public final void execute(JobRunRequest request, boolean manual, Long manualCompanyId, String uid) {
+        execute(request, manual, manualCompanyId, uid, null);
+    }
+
+    @Override
+    public final void execute(
+            JobRunRequest request,
+            boolean manual,
+            Long manualCompanyId,
+            String uid,
+            String requestedExecutionId
+    ) {
         ScmProperties.JobConfig config = properties.getJob(jobCode());
 
         if (config == null || !config.getEnabled()) {
@@ -40,7 +51,8 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
         }
 
         ApplicationJobContext context = ApplicationJobContext.builder()
-                .executionId(JobUtils.executionId(jobCode()))
+                .executionId(requestedExecutionId == null || requestedExecutionId.isBlank()
+                        ? JobUtils.executionId(jobCode()) : requestedExecutionId)
                 .jobCode(jobCode())
                 .timezone(config.getTimezone())
                 .params(params)

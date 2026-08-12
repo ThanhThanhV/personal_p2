@@ -874,6 +874,7 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum WarehouseMonthlySummaryAction {
         REBUILD_MONTH("REBUILD_MONTH"),
+        REBUILD_RANGE("REBUILD_RANGE"),
         CALCULATE_BALANCE("CALCULATE_BALANCE");
 
         private final String value;
@@ -933,24 +934,9 @@ public class ApplicationConstants extends Constants {
     @Getter
     @AllArgsConstructor
     public enum PartitionTable {
-        ITEM_WAREHOUSE_HISTORY(
-                "item_warehouse_history",
-                "trans_date"
-        ),
-
-        LOT_HISTORY(
-                "lot_history",
-                "trans_date"
-        ),
-
         WAREHOUSE_MONTHLY_SUMMARY(
                 "warehouse_monthly_summary",
                 "month_date"
-        ),
-
-        ITEM_SITE_HISTORY(
-                "item_site_history",
-                "create_date"
         );
 
         private final String table;
@@ -1179,6 +1165,7 @@ public class ApplicationConstants extends Constants {
         transaction_validate_not_blank_quantity("3202", "transaction.validate.not_blank.quantity", "transaction.validate.not_blank.quantity"),
         transaction_validate_not_blank_base_quantity("3203", "transaction.validate.not_blank.base_quantity", "transaction.validate.not_blank.base_quantity"),
         transaction_validate_not_blank_unit_cost("3204", "transaction.validate.not_blank.unit_cost", "transaction.validate.not_blank.unit_cost"),
+        transaction_validate_not_blank_total_amount("3205", "transaction.validate.not_blank.total_amount", "transaction.validate.not_blank.total_amount"),
         transaction_validate_check_value_total_quantity_gi_lot_exceed("3300", "transaction.validate.check_value.total_quantity.gi_lot.exceed", "transaction.validate.check_value.total_quantity.gi_lot.exceed"),
         transaction_validate_check_value_lot_quantity_negative("3301", "transaction.validate.check_value.lot_quantity.negative", "transaction.validate.check_value.lot_quantity.negative"),
         transaction_validate_check_value_gr_quantity_exceed("3302", "transaction.validate.check_value.gr.quantity.exceed", "transaction.validate.check_value.gr.quantity.exceed"),
@@ -1187,6 +1174,9 @@ public class ApplicationConstants extends Constants {
         transaction_validate_check_adjust_unit_cost_bigger_origin("3304", "transaction.validate.check_adjust.unit_cost.bigger.origin", "transaction.validate.check_adjust.unit_cost.bigger.origin"),
         transaction_validate_check_adjust_unit_cost_smaller_origin("3305", "transaction.validate.check_adjust.unit_cost.smaller.origin", "transaction.validate.check_adjust.unit_cost.smaller.origin"),
         transaction_validate_check_duplicate_site_for_header("3306", "transaction.validate.check_duplicate.site_for_header", "transaction.validate.check_duplicate.site_for_header"),
+        transaction_validate_quantity_not_positive("3307", "transaction.validate.quantity.not_positive", "transaction.validate.quantity.not_positive"),
+        transaction_validate_total_amount_mismatch("3308", "transaction.validate.total_amount.mismatch", "transaction.validate.total_amount.mismatch"),
+        transaction_validate_invalid_decimal("3309", "transaction.validate.invalid.decimal", "transaction.validate.invalid.decimal"),
         // Lot Transaction
         lot_transaction_not_blank_item_code("4000", "lot_transaction.validate.not_blank.item_code", "lot_transaction.validate.not_blank.item_code"),
         lot_transaction_not_blank_site_code("4001", "lot_transaction.validate.not_blank.site_code", "lot_transaction.validate.not_blank.site_code"),
@@ -1229,6 +1219,7 @@ public class ApplicationConstants extends Constants {
         item_validate_required_shelf_life("6213", "item.validate.required.shelf_life", "item.validate.required.shelf_life"),
         item_validate_required_attribute("6214", "item.validate.required.attribute", "item.validate.required.attribute"),
         item_validate_not_found("6300", "item.validate.not_found", "item.validate.not_found"),
+        item_validate_not_found_detail("6300", "item.validate.not_found_detail", "item.validate.not_found_detail"),
         item_validate_not_found_group("6301", "item.validate.not_found.group", "item.validate.not_found.group"),
         item_validate_not_found_type("6302", "item.validate.not_found.type", "item.validate.not_found.type"),
         item_validate_not_found_origin("6303", "item.validate.not_found.origin", "item.validate.not_found.origin"),
@@ -1276,11 +1267,13 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_required_warehouse_code("8012", "inv_header.validate.required.warehouse_code", "inv_header.validate.required.warehouse_code"),
         inv_header_validate_required_inv_header_id("8013", "inv_header.validate.required.inv_header_id", "inv_header.validate.required.inv_header_id"),
         inv_header_validate_required_related_ref("8014", "inv_header.validate.required.related_ref", "inv_header.validate.required.related_ref"),
+        inv_header_validate_required_sync_auto("8015", "inv_header.validate.required.sync_auto", "inv_header.validate.required.sync_auto"),
         inv_header_validate_not_found("8100", "inv_header.validate.not_found", "inv_header.validate.not_found"),
         inv_header_validate_not_found_transaction("8101", "inv_header.validate.not_found.transaction", "inv_header.validate.not_found.transaction"),
         inv_header_validate_not_found_transaction_type("8102", "inv_header.validate.not_found.transaction_type", "inv_header.validate.not_found.transaction_type"),
         inv_header_validate_not_found_trans_code("8103", "inv_header.validate.not_found.trans_code", "inv_header.validate.not_found.trans_code"),
         inv_header_validate_not_found_site("8104", "inv_header.validate.not_found.site", "inv_header.validate.not_found.site"),
+        inv_header_validate_not_found_site_detail("8104", "inv_header.validate.not_found.site_detail", "inv_header.validate.not_found.site_detail"),
         inv_header_validate_not_found_period("8105", "inv_header.validate.not_found.period", "inv_header.validate.not_found.period"),
         inv_header_validate_not_found_check_period("8106", "inv_header.validate.not_found.check_period", "inv_header.validate.not_found.check_period"),
         inv_header_validate_not_change_code("8201", "inv_header.validate.not_change.code", "inv_header.validate.not_change.code"),
@@ -1322,6 +1315,7 @@ public class ApplicationConstants extends Constants {
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
         // Warehouse
         warehouse_validate_not_found("11000", "warehouse.validate.not_found", "warehouse.validate.not_found"),
+        warehouse_validate_not_found_detail("11000", "warehouse.validate.not_found_detail", "warehouse.validate.not_found_detail"),
         warehouse_validate_invalid_type("11100", "warehouse.validate.invalid.type", "warehouse.validate.invalid.type"),
         warehouse_validate_invalid_child_type("11101", "warehouse.validate.invalid.child_type", "warehouse.validate.invalid.child_type"),
         warehouse_validate_invalid_type_no_children("11102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),

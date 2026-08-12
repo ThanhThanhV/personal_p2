@@ -37,6 +37,7 @@ public class MigrateDataController {
     final GrPoMigrationService grPoMigrationService;
     final GrMigrationService grMigrationService;
     final GiMigrationService giMigrationService;
+    final WacMigrationService wacMigrationService;
     final ExecutorService asyncSyncExecutor = Executors.newSingleThreadExecutor();
 
     @PreDestroy
@@ -109,6 +110,30 @@ public class MigrateDataController {
         }
     }
 
+    @PostMapping("/gr-po/resync")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Quét và đồng bộ lại các phiếu GR-PO đã chuyển sang Kho",
+            description = "Đối chiếu gr_transaction với inv_transaction theo ref_id/ref_header_code; "
+                    + "cập nhật lại số lượng, đơn giá, tổng tiền và replay toàn bộ lịch sử tồn/WAC phía sau. "
+                    + "Hỗ trợ check=true để chỉ xem chênh lệch.")
+    public ResponseEntity<?> resync(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody(required = false) MigrateRequest.ResyncRequest request
+    ) {
+        try {
+            String key = queryKey != null ? queryKey : request != null ? request.getKey() : null;
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing resync key");
+            }
+            return ResponseUtils.handlerSuccess(
+                    grPoMigrationService.resyncData(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/gr-po/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Rollback (thu hồi) dữ liệu chứng từ đã đồng bộ",
@@ -141,7 +166,6 @@ public class MigrateDataController {
     }
 
     // --- GR Adjustment Endpoints ---
-
     @PostMapping("/gr/scan-used-lots")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Quét các phiếu xuất/điều chuyển đang sử dụng lô hàng (GI, ADJ, ADJ-IN, ADJ-OUT, TRN)",
@@ -217,6 +241,161 @@ public class MigrateDataController {
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(grMigrationService.rollbackGrData(context, request));
         } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/gr/calculate-avg-cost")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Tính giá GR và dựng đầy đủ các cặp tồn kho V2",
+            description = "Tính giá nhập GR, dựng/replay ITEM_SITE, ITEM_WAREHOUSE và LOT sang V2, "
+                    + "ưu tiên kế thừa ID nguồn. check=true chỉ kiểm tra; chỉ useProd=true mới chọn production.")
+    public ResponseEntity<?> calculateGrAvgCost(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RecalculateWacRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for calculate-gr-avg-cost operation.");
+            }
+
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+
+            RequestContext context = RequestContext.of(cid, uid);
+            return ResponseUtils.handlerSuccess(wacMigrationService.calculateGrAvgCost(context, request));
+        } catch (Exception e) {
+            log.error("Failed to execute calculateGrAvgCost: {}", e.getMessage(), e);
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping({"/wac/recalculate-history", "/gr/recalculate-wac"})
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Bước 1: Tính toán lại giá vốn WAC cho toàn bộ lịch sử Nhập GR & Xuất GI (Chỉ ghi item_site & item_site_history)",
+            description = "Thực hiện quét lại toàn bộ dữ liệu lịch sử Nhập GR và Xuất GI đã duyệt (status = 1), tính lại giá vốn trung bình lũy tiến (WAC) di động và tồn khả dụng cho item_site và item_site_history. HOÀN TOÀN KHÔNG ghi đè giá lên các bảng giao dịch GI (lot_transaction, inv_transaction, inv_header), giúp bạn kiểm tra đối soát giá vốn WAC trước.")
+    public ResponseEntity<?> recalculateWacHistory(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RecalculateWacRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for recalculate-wac-history operation.");
+            }
+
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+
+            RequestContext context = RequestContext.of(cid, uid);
+            return ResponseUtils.handlerSuccess(wacMigrationService.recalculateWacHistory(context, request));
+        } catch (Exception e) {
+            log.error("Failed to execute recalculateWacHistory: {}", e.getMessage(), e);
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/wac/check-differences")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Quét item/site đang lệch giá WAC mà không cập nhật dữ liệu",
+            description = "Replay lịch sử WAC bằng cùng thuật toán recalculate-history và trả về giá cũ/mới, "
+                    + "mức chênh lệch cùng history, phiếu và transaction đầu tiên/toàn bộ gây lệch. API luôn chạy read-only.")
+    public ResponseEntity<?> checkWacDifferences(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RecalculateWacRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for check-wac-differences operation.");
+            }
+
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+
+            RequestContext context = RequestContext.of(cid, uid);
+            return ResponseUtils.handlerSuccess(wacMigrationService.checkWacDifferences(context, request));
+        } catch (Exception e) {
+            log.error("Failed to execute checkWacDifferences: {}", e.getMessage(), e);
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/gi/recalculate-cost")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Bước 2: Tính lại giá vốn và tiền cho toàn bộ chuỗi giao dịch GI",
+            description = "Dùng chung engine với /wac/recalculate-all. Item AVERAGE lấy WAC đúng thời điểm phiếu GI "
+                    + "để cập nhật unit_cost và unit_cost_at_time của từng lot_transaction; các phương pháp còn lại "
+                    + "giữ giá thực tế từng lô. Tổng SUM(lot.quantity * lot.unit_cost) cập nhật inv_transaction, "
+                    + "sau đó đồng bộ tất cả inv_accounting của transaction và SUM lên inv_header. check=true chỉ "
+                    + "tính và kiểm tra; các bảng giao dịch nguồn chỉ được ghi khi useProd=true.")
+    public ResponseEntity<?> recalculateGiCost(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RecalculateWacRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for recalculate-cost operation.");
+            }
+
+            String key = queryKey;
+            if (request.getKey() != null) {
+                key = request.getKey();
+            }
+
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+
+            RequestContext context = RequestContext.of(cid, uid);
+            return ResponseUtils.handlerSuccess(wacMigrationService.syncGiExportCost(context, request));
+        } catch (Exception e) {
+            log.error("Failed to execute recalculateGiCost: {}", e.getMessage(), e);
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/wac/recalculate-all")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Tính lại toàn bộ tồn kho và WAC sang các bảng V2",
+            description = "Replay theo thời gian các luồng GR, GI, hủy GR, hủy GI và các movement kho khác. "
+                    + "Có thể chọn ITEM_SITE, ITEM_WAREHOUSE, LOT qua rebuildPairs; để trống chạy cả ba cặp.")
+    public ResponseEntity<?> recalculateWacAll(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RecalculateWacRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for recalculate-all operation.");
+            }
+
+            String key = queryKey;
+            if (request.getKey() != null) {
+                key = request.getKey();
+            }
+
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+
+            RequestContext context = RequestContext.of(cid, uid);
+            return ResponseUtils.handlerSuccess(wacMigrationService.recalculateWac(context, request));
+        } catch (Exception e) {
+            log.error("Failed to execute recalculateWacAll: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);
         }
     }

@@ -87,6 +87,14 @@ public class GiImportHandler extends AbstractImportHandler {
             errors.addTransactionErrors(infoMessages);
         }
 
+        try {
+            itemWarehouseService.validateAndConsumeAvailableInMemory(
+                    response.getItemWarehouseDTOMap(), transaction, baseQuantity);
+        } catch (com.xdp.lib.exceptions.BusinessException e) {
+            errors.addTransaction(checkId, "available",
+                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
+        }
+
         // Co loi thi dung lai
         if (errors.hasError()) {
             return;
@@ -189,16 +197,21 @@ public class GiImportHandler extends AbstractImportHandler {
         Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
         response.setItemSiteDTOMap(new HashMap<>(itemSiteByMap));
 
+        // Import chỉ kiểm tra/trừ tạm available trong response; chưa giữ kho ở DB.
+        response.setItemWarehouseDTOMap(new HashMap<>(
+                itemWarehouseService.getItemWarehouseDTOByMap(
+                        context, siteCodes, warehouseCodes, itemCodes)));
+
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
-            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.getByCodes(context, warehouseCodes).stream()
+            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.findByCodes(context, warehouseCodes).stream()
                     .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (a, b) -> a));
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
 
         // Load WarehouseLocation neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
-            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, locationCodes);
+            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.findMapByCodes(context, locationCodes);
             response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
         }
     }

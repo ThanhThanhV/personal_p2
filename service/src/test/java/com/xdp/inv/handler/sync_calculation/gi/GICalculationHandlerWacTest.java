@@ -1,0 +1,55 @@
+package com.xdp.inv.handler.sync_calculation.gi;
+
+import com.xdp.lib.exceptions.BusinessException;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class GICalculationHandlerWacTest {
+
+    @Test
+    void everyPricingMethodCanRollUpExactLotAmountWithoutRounding() {
+        BigDecimal amount = GICalculationHandler.calculateLotAmount(
+                new BigDecimal("0.123456"), new BigDecimal("987654.321987"));
+
+        assertThat(amount).isEqualByComparingTo("121931.851975227072");
+    }
+
+    @Test
+    void giReturnRemovesOriginalLotValueWithoutRounding() {
+        BigDecimal result = GICalculationHandler.calculateGiReturnAverage(
+                new BigDecimal("20"), new BigDecimal("150"),
+                new BigDecimal("5"), new BigDecimal("1000"), "KG#500#100");
+
+        assertThat(result).isEqualByComparingTo("133.3333333333333333333333333333333");
+    }
+
+    @Test
+    void giReturnAllQuantityRestoresQuantityAndAverageCostToZero() {
+        BigDecimal result = GICalculationHandler.calculateGiReturnAverage(
+                new BigDecimal("10"), new BigDecimal("20000"),
+                new BigDecimal("10"), new BigDecimal("200000"), "KG#500#100");
+
+        assertThat(result).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void giReturnAllClosesInventoryValueExactlyWhenQuantityIsZero() {
+        BigDecimal result = GICalculationHandler.calculateGiReturnAverage(
+                new BigDecimal("10"), new BigDecimal("20000"),
+                new BigDecimal("10"), new BigDecimal("190000"), "KG#500#100");
+
+        assertThat(result).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void giReturnRejectsNegativeRemainingInventoryValueInsteadOfSilentlyWritingZero() {
+        assertThatThrownBy(() -> GICalculationHandler.calculateGiReturnAverage(
+                new BigDecimal("2"), new BigDecimal("100"),
+                new BigDecimal("1"), new BigDecimal("300"), "KG#500#100"))
+                .isInstanceOf(BusinessException.class);
+    }
+}

@@ -1,12 +1,12 @@
 package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
-import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -40,6 +40,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationHandler {
+
+    public static final ThreadLocal<Boolean> SKIP_GL_SYNC = ThreadLocal.withInitial(() -> false);
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
@@ -123,6 +125,10 @@ public abstract class AbstractCalculationHandler {
     @Autowired
     protected IntegrationService integrationService;
 
+    // Spring primary/routing DataSource — cùng instance mà JpaTransactionManager dùng
+    @Autowired
+    private DataSource springDataSource;
+
     // ================== COMMON UTILS ==================
 
     protected String generateCode(RequestContext context, Map<String, Object> request) {
@@ -142,8 +148,12 @@ public abstract class AbstractCalculationHandler {
     public DataSource getDataSource(RequestContext context) {
         try {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
+            // Set tenant context để RoutingDataSource biết route đúng tenant
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            return tenantManager.getCurrentDataSource();
+            // Trả về Spring primary DataSource (RoutingDataSource) — cùng instance với JpaTransactionManager
+            // KHÔNG dùng tenantManager.getCurrentDataSource() vì nó trả về target DS đã resolved (khác instance)
+            // → DataSourceUtils.getConnection(targetDs) sẽ tạo connection mới ngoài TX → data mất sau commit
+            return springDataSource;
         } catch (Exception e) {
             log.error("---> AbstractCalculationStrategy.getDataSource() ---> Error: {}", e.getMessage(), e);
         }
@@ -195,6 +205,16 @@ public abstract class AbstractCalculationHandler {
             CalculationResult rs,
             boolean isSourceOther
     ) {
+        saveBatchAll(context, invHeaderDTO, rs, isSourceOther, true);
+    }
+
+    protected void saveBatchAll(
+            RequestContext context,
+            InvHeaderDTO invHeaderDTO,
+            CalculationResult rs,
+            boolean isSourceOther,
+            boolean syncGL
+    ) {
         log.info("---> [SAVE] payload: itemSites={} itemSiteHistories={} itemWhHistories={} lots={} lotHistories={}",
                 rs.getItemSites() != null ? rs.getItemSites().size() : 0,
                 rs.getItemSiteHistories() != null ? rs.getItemSiteHistories().size() : 0,
@@ -208,6 +228,13 @@ public abstract class AbstractCalculationHandler {
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
+
+            log.info("---> [SAVE][TX] localTransaction={} (true=manual commit, false=Spring TX commit)", localTransaction);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
             localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
 
             if (localTransaction) {
@@ -227,7 +254,7 @@ public abstract class AbstractCalculationHandler {
             itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
 
             // Luu Lo
-            log.info("---> [SAVE][4] lot_master: save {} records", rs.getLots() != null ? rs.getLots().size() : 0);
+            log.info("---> [SAVE][4] lot_master: save {} records", rs.getLots() != null ? rs.getLots().size(): 0);
             lotMasterCustomRepo.processSaveAll(connection, context, rs.getLots());
 
             // Luu lich su Lo
@@ -237,10 +264,11 @@ public abstract class AbstractCalculationHandler {
             // Luu tuy chinh (Neu can)
             saveBatchOptionAll(connection, context, invHeaderDTO, rs, isSourceOther);
 
-            // Gui sang ERP GL truoc khi commit (Neu loi GL se throw exception va rollback toan bo batch)
-            if (invHeaderDTO != null && invHeaderDTO.getId() != null) {
-                integrationService.syncErpGL(context, invHeaderDTO.getId());
-            }
+            // GL sync đã được chuyển sang afterCommit trong processSync/processSyncForPos
+            // để tránh lỗi REQUIRES_NEW đọc uncommitted status. Không gọi trực tiếp ở đây nữa.
+//            if (syncGL && !SKIP_GL_SYNC.get() && invHeaderDTO != null && invHeaderDTO.getId() != null) {
+//                integrationService.syncErpGL(context, invHeaderDTO.getId());
+//            }
 
             if (localTransaction) {
                 connection.commit();
@@ -253,7 +281,6 @@ public abstract class AbstractCalculationHandler {
                     log.error("Khong the rollback batch tinh ton kho: {}", rollbackException.getMessage(), rollbackException);
                 }
             }
-
             log.error("---> {}.calculate() ---> Catch: {}", AbstractCalculationHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {

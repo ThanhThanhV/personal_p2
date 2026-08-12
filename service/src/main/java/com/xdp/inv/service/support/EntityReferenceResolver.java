@@ -107,22 +107,34 @@ public class EntityReferenceResolver {
      * Code always wins. An existing ID is used only when its code is absent.
      */
     public void resolve(InvTransactionDTO transaction, RefTransactionResponse references) {
-        ItemDTO item = null;
-        if (StringUtils.isNotBlank(transaction.getItemCode())) {
-            item = references.getItemDTOMap().get(transaction.getItemCode());
-            transaction.setItemId(item == null ? null : item.getId());
+        ItemDTO item = resolveByCodeThenId(
+                transaction.getItemCode(), transaction.getItemId(),
+                references.getItemDTOMap(), references.getItemDTOByIdMap());
+        if (item != null) {
+            transaction.setItemId(item.getId());
+            transaction.setItemCode(item.getCode());
+        } else {
+            transaction.setItemId(null);
         }
 
-        SiteDTO site = null;
-        if (StringUtils.isNotBlank(transaction.getSiteCode())) {
-            site = references.getSiteDTOMap().get(transaction.getSiteCode());
-            transaction.setSiteId(site == null ? null : site.getId());
+        SiteDTO site = resolveByCodeThenId(
+                transaction.getSiteCode(), transaction.getSiteId(),
+                references.getSiteDTOMap(), references.getSiteDTOByIdMap());
+        if (site != null) {
+            transaction.setSiteId(site.getId());
+            transaction.setSiteCode(site.getCode());
+        } else {
+            transaction.setSiteId(null);
         }
 
-        WarehouseDTO warehouse = null;
-        if (StringUtils.isNotBlank(transaction.getWarehouseCode())) {
-            warehouse = references.getWarehouseDTOMap().get(transaction.getWarehouseCode());
-            transaction.setWarehouseId(warehouse == null ? null : warehouse.getId());
+        WarehouseDTO warehouse = resolveByCodeThenId(
+                transaction.getWarehouseCode(), transaction.getWarehouseId(),
+                references.getWarehouseDTOMap(), references.getWarehouseDTOByIdMap());
+        if (warehouse != null) {
+            transaction.setWarehouseId(warehouse.getId());
+            transaction.setWarehouseCode(warehouse.getCode());
+        } else {
+            transaction.setWarehouseId(null);
         }
 
         validateRequiredReferences(transaction);
@@ -151,7 +163,7 @@ public class EntityReferenceResolver {
             WarehouseDTO warehouse,
             RefTransactionResponse references
     ) {
-        if (StringUtils.isBlank(transaction.getLocationCode())) {
+        if (StringUtils.isBlank(transaction.getLocationCode()) && transaction.getLocationId() == null) {
             return;
         }
         if (warehouse != null
@@ -160,8 +172,19 @@ public class EntityReferenceResolver {
             return;
         }
 
-        WarehouseLocationDTO location =
-                references.getWarehouseLocationDTOMap().get(transaction.getLocationCode());
-        transaction.setLocationId(location == null ? null : location.getId());
+        WarehouseLocationDTO location = resolveByCodeThenId(
+                transaction.getLocationCode(), transaction.getLocationId(),
+                references.getWarehouseLocationDTOMap(), references.getWarehouseLocationDTOByIdMap());
+        if (location != null) {
+            transaction.setLocationId(location.getId());
+            transaction.setLocationCode(location.getCode());
+        }
+    }
+
+    private <T> T resolveByCodeThenId(
+            String code, Long id, java.util.Map<String, T> byCode, java.util.Map<Long, T> byId
+    ) {
+        T result = StringUtils.isNotBlank(code) && byCode != null ? byCode.get(code) : null;
+        return result != null || id == null || byId == null ? result : byId.get(id);
     }
 }

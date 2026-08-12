@@ -107,6 +107,21 @@ public class ReportController {
         }
     }
 
+    // Báo cáo tồn kho nhóm theo site (mỗi site chứa list kho con)
+    @PostMapping("/inventory-report-by-site")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> InventoryReportBySite(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(inventoryReportService.reportBySite(cid, search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     // Báo cáo tuổi hàng tôn kho
     @PostMapping("/inventory-age-report")
     @ActionMapping(action = Permission.VIEW)

@@ -151,7 +151,6 @@ nspace:
       use-companies: [ ]
       lock:
         wait-time-seconds: 0
-        lease-time-seconds: 1800
         retry-attempts: 3
         retry-delay-ms: 2000
       retry:

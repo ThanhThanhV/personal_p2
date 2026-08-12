@@ -71,7 +71,7 @@ public class SharedWarehouseAPI extends XDPAbstractApiClient {
                 .path("/warehouse/find-map-by-ids")
                 .toUriString();
 
-        return exchange(
+        return exchangeMap(
                 url,
                 HttpMethod.POST,
                 ids,
@@ -126,7 +126,7 @@ public class SharedWarehouseAPI extends XDPAbstractApiClient {
                 .path("/warehouse/find-map-by-codes")
                 .toUriString();
 
-        return exchange(
+        return exchangeMap(
                 url,
                 HttpMethod.POST,
                 codes,

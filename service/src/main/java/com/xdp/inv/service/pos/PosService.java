@@ -135,7 +135,6 @@ public class PosService {
             doHeader.setPaymentStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
             doHeader.setBomStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
             doHeader.setState(PosEventConstants.INTEGRATION_STATUS_PENDING);
-            doHeader.setBomErrors("Luồng bom tạm thời pending; ");
             doHeader = doHeaderRepo.save(doHeader);
 
             // Xử lý DoDetails
@@ -484,7 +483,7 @@ public class PosService {
             Long goodsTypeId = item != null ? item.getGoodsTypeId() : null;
 
             if (goodsTypeId == null) {
-                throw new BusinessException("Không tìm thâấy nhóm hàng hóa của itemCode: " + doDetailsDTO.getItemCode());
+                throw new BusinessException("Không tìm thấy nhóm hàng hóa của itemCode: " + doDetailsDTO.getItemCode());
             }
 
             // Loại hàng hóa thuộc 4 loại này  FG001, FG002, TPDU001, TPDV001; => ko tìm check kho
@@ -497,6 +496,10 @@ public class PosService {
                     if (dashIndex > 0) {
                         prefix = billId.substring(0, dashIndex);
                     }
+                }
+
+                if (!(PosEventConstants.MELLOW_SIX.equals(prefix) || PosEventConstants.GIZA_CODE.equals(prefix))) {
+                    throw new BusinessException("Prefix của mã billId phải bằng " + PosEventConstants.MELLOW_SIX + " hoặc " + PosEventConstants.GIZA_CODE);
                 }
 
                 String invOrgCode = "";
@@ -816,19 +819,15 @@ public class PosService {
             }
 
             if (warehouse) {
-                doHeader.setWarehouseStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
                 doHeader.setWarehouseErrors(null);
             }
             if (invoice) {
-                doHeader.setInvoiceStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
                 doHeader.setInvoiceErrors(null);
             }
             if (payment) {
-                doHeader.setPaymentStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
                 doHeader.setPaymentErrors(null);
             }
             if (bom) {
-                doHeader.setBomStatus(PosEventConstants.INTEGRATION_STATUS_PENDING);
                 doHeader.setBomErrors(null);
             }
 

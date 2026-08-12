@@ -13,10 +13,12 @@ import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
 import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -52,6 +54,8 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import io.vertx.core.json.JsonObject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -62,6 +66,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -81,6 +87,9 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeaderService {
+
+    @PersistenceContext
+    EntityManager entityManager;
 
     final InvHeaderRepo repo;
     final InvTransactionRepo invTransactionRepo;
@@ -287,6 +296,16 @@ public class InvHeaderService {
     public InvHeader createInvHeaderForPos(RequestContext context,
                                            InvHeaderDTO headerDTO,
                                            TransactionRequest<InvTransactionDTO> txRequest) {
+        return createInvHeaderForPos(context, headerDTO, txRequest, PosEventConstants.GI_POS_TRANS_TYPE);
+    }
+
+    @Transactional
+    public InvHeader createInvHeaderForPos(RequestContext context,
+                                           InvHeaderDTO headerDTO,
+                                           TransactionRequest<InvTransactionDTO> txRequest,
+                                           String transType) {
+        // Lưu status trước để restore sau — init() sẽ reset về STATUS_NEW
+        Integer callerStatus = headerDTO.getStatus();
         headerDTO.init(context);
 
         // Build entity với code đã được set sẵn (POS-{billId})
@@ -294,6 +313,10 @@ public class InvHeaderService {
         // Giữ nguyên code từ DTO (không generate lại)
         header.setCode(headerDTO.getCode());
         header.setDocumentNo(headerDTO.getDocumentNo());
+        // Restore status mà caller đã set trước init() (InvHeader.of và init() đều hardcode STATUS_NEW)
+        if (callerStatus != null) {
+            header.setStatus(callerStatus);
+        }
 
         // Kiểm tra kỳ kế toán mở
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, header.getTransDate());
@@ -308,7 +331,7 @@ public class InvHeaderService {
         if (ObjectUtils.isNotEmpty(txRequest) && ObjectUtils.isNotEmpty(txRequest.getTransactions())) {
             Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(
                     context,
-                    PosEventConstants.GI_POS_TRANS_TYPE, // "GI-POS"
+                    transType,
                     header,
                     txRequest
             );
@@ -2021,6 +2044,62 @@ public class InvHeaderService {
     @Transactional
     public void processSyncForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
         processSync(context, headerDTO, prevStatus);
+        // flush+clear: đảm bảo JPA L1 cache không stale cho bước cancel tiếp theo (BOM cancel B3→B2→B1)
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    /**
+     * Chỉ chạy calculation (ItemWarehouse, LotMaster...) — KHÔNG gọi syncErpGL.
+     * Dùng cho luồng BOM: GL sync sẽ được fire sau khi toàn bộ TX kho commit (qua BomGLSyncEvent).
+     */
+    @Transactional
+    public void processCalculationOnlyForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
+        String transaction = headerDTO.getTransaction();
+        String refType = headerDTO.getRefType();
+        String code = headerDTO.getCode();
+
+        Instant start = Instant.now();
+        String method = "InvHeaderService.processCalculationOnlyForPos() ---> Type: " + transaction;
+        LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
+        boolean hasError = false;
+        AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
+        try {
+            supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
+
+            boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
+            if (isCancelDocument) {
+                DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
+                handler.approved(context, List.of(headerDTO));
+            } else {
+                getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+            }
+            // flush() đẩy pending JPA SQL xuống DB connection (vẫn trong TX, chưa commit).
+            // clear() xóa JPA L1 cache để bước BOM tiếp theo (B2→B3) đọc lại fresh từ DB,
+            // tránh trường hợp raw JDBC trong saveBatchAll() cập nhật item_warehouse nhưng
+            // JPA vẫn trả entity cũ từ cache → dẫn đến lỗi "not_enough" ở bước GI tiếp theo.
+            entityManager.flush();
+            entityManager.clear();
+        } catch (Exception e) {
+            hasError = true;
+            logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
+            logSyncData.setMessageError(e.getMessage());
+            logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
+            log.error("---> InvHeaderService.processCalculationOnlyForPos() ---> Error: {}", e.getMessage(), e);
+            throw e;
+        } finally {
+            AbstractCalculationHandler.SKIP_GL_SYNC.remove();
+            Instant end = Instant.now();
+            logSyncData.setEndDate(end);
+            logSyncData.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);
+            logSyncData.setModifiedDate(end);
+            logSyncData.setUpdateBy(ObjectUtils.isEmpty(context.getRequester()) ? "system" : context.getRequester());
+            if (!hasError) {
+                logSyncData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+            }
+            getLogSyncDataService().saveLog(logSyncData);
+        }
     }
 
     private void processSync(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
@@ -2044,6 +2123,25 @@ public class InvHeaderService {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
                 handler.approved(context, List.of(headerDTO));
             } else {
+                // Suppress in-batch GL sync — updateStatus chưa commit khi saveBatchAll chạy.
+                // syncErpGL (REQUIRES_NEW) mở connection mới → thấy status cũ → lỗi "chưa được duyệt".
+                // Defer sang afterCommit để GL sync chạy sau khi TX commit thành công.
+                AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
+                try {
+                    getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+                } finally {
+                    AbstractCalculationHandler.SKIP_GL_SYNC.remove();
+                }
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
+                        } catch (Exception e) {
+                            log.error("---> processSync afterCommit GL sync FAILED. headerId={}: {}", id, e.getMessage());
+                        }
+                    }
+                });
                 if (TransactionType.TRN.getValue().equals(transaction)) {
                     InvHeader transferHeader = findByIdInternal(context, id);
                     if (requiresTransferTask(context, transferHeader)
