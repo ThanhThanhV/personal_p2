@@ -2,6 +2,7 @@ package com.xdp.inv.job.controller;
 
 import com.xdp.inv.job.dto.request.CreatePartitionRequest;
 import com.xdp.inv.job.dto.request.JobRunRequest;
+import com.xdp.inv.job.dto.request.JobExecutionSearchRequest;
 import com.xdp.inv.job.dto.response.JobCatalogResponse;
 import com.xdp.inv.job.dto.response.JobExecutionDetailResponse;
 import com.xdp.inv.job.dto.response.JobExecutionResponse;
@@ -27,6 +28,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/jobs")
@@ -34,6 +37,9 @@ import java.util.List;
 @RequiredArgsConstructor
 @Tag(name = "JobController", description = "Job Controller")
 public class JobController {
+
+    private static final Instant MIN_EXECUTION_TIME = Instant.EPOCH;
+    private static final Instant MAX_EXECUTION_TIME = Instant.parse("9999-12-31T23:59:59Z");
 
     JobManagerService jobManagerService;
     JobSubmissionService jobSubmissionService;
@@ -143,8 +149,50 @@ public class JobController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(repo.searchExecutions(
-                    cid, jobCode, status, triggerSource, parentExecutionId,
-                    fromDate, toDate, pageable).map(JobExecutionResponse::from));
+                    cid,
+                    hasText(jobCode), textOrSentinel(jobCode),
+                    status != null, status == null ? -1 : status,
+                    hasText(triggerSource), textOrSentinel(triggerSource),
+                    hasText(parentExecutionId), textOrSentinel(parentExecutionId),
+                    lowerTime(fromDate), upperTime(toDate), pageable).map(JobExecutionResponse::from));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping({"/executions/search", "/search"})
+    @Operation(summary = "Tìm kiếm các lần submit job bằng payload")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchExecutions(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestBody JobExecutionSearchRequest search,
+            Pageable pageable
+    ) {
+        try {
+            if (search == null) {
+                throw new IllegalArgumentException("Search payload is required");
+            }
+            if (search.getFromDate() != null && search.getToDate() != null
+                    && search.getFromDate().isAfter(search.getToDate())) {
+                throw new IllegalArgumentException("fromDate must not be after toDate");
+            }
+            List<String> jobCodes = mergeStrings(search.getJobCode(), search.getJobCodes(), false);
+            List<Integer> statuses = mergeIntegers(search.getStatus(), search.getStatuses());
+            List<String> triggerSources = mergeStrings(
+                    search.getTriggerSource(), search.getTriggerSources(), true);
+            String parentExecutionId = blankToNull(search.getParentExecutionId());
+            String executionId = blankToNull(search.getExecutionId());
+            String runBy = blankToNull(search.getRunBy());
+            return ResponseUtils.handlerSuccess(repo.searchExecutionsByPayload(
+                    cid,
+                    !jobCodes.equals(List.of("__none__")), jobCodes,
+                    !statuses.equals(List.of(-1)), statuses,
+                    !triggerSources.equals(List.of("__none__")), triggerSources,
+                    parentExecutionId != null, textOrSentinel(parentExecutionId),
+                    executionId != null, textOrSentinel(executionId),
+                    runBy != null, textOrSentinel(runBy),
+                    lowerTime(search.getFromDate()), upperTime(search.getToDate()), pageable)
+                    .map(JobExecutionResponse::from));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -205,7 +253,11 @@ public class JobController {
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(repo.search(cid, jobCode, status, fromDate, toDate, pageable));
+            return ResponseUtils.handlerSuccess(repo.search(
+                    cid,
+                    hasText(jobCode), textOrSentinel(jobCode),
+                    status != null, status == null ? -1 : status,
+                    lowerTime(fromDate), upperTime(toDate), pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -223,6 +275,48 @@ public class JobController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
+    }
+
+    private static List<Integer> mergeIntegers(Integer value, List<Integer> values) {
+        java.util.stream.Stream<Integer> stream = java.util.stream.Stream.concat(
+                value == null ? java.util.stream.Stream.empty() : java.util.stream.Stream.of(value),
+                values == null ? java.util.stream.Stream.empty() : values.stream());
+        List<Integer> result = stream.filter(Objects::nonNull).distinct().toList();
+        return result.isEmpty() ? List.of(-1) : result;
+    }
+
+    private static List<String> mergeStrings(String value, List<String> values, boolean uppercase) {
+        java.util.stream.Stream<String> stream = java.util.stream.Stream.concat(
+                value == null ? java.util.stream.Stream.empty() : java.util.stream.Stream.of(value),
+                values == null ? java.util.stream.Stream.empty() : values.stream());
+        List<String> result = stream
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(item -> !item.isEmpty())
+                .map(item -> uppercase ? item.toUpperCase(Locale.ROOT) : item)
+                .distinct()
+                .toList();
+        return result.isEmpty() ? List.of("__none__") : result;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private static String textOrSentinel(String value) {
+        return hasText(value) ? value.trim() : "__none__";
+    }
+
+    private static Instant lowerTime(Instant value) {
+        return value == null ? MIN_EXECUTION_TIME : value;
+    }
+
+    private static Instant upperTime(Instant value) {
+        return value == null ? MAX_EXECUTION_TIME : value;
     }
 
 }
