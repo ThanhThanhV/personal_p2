@@ -50,7 +50,7 @@ public class PeriodicPricingService {
     private final InvHeaderRepo invHeaderRepo;
     private final AverageUpdateHistoryRepo averageUpdateHistoryRepo;
     private static final BigDecimal ZERO = BigDecimal.ZERO;
-    private static final int SCALE = 4;
+    private static final int SCALE = 3;
     private static final RoundingMode RM = RoundingMode.HALF_UP;
 
     public record ItemSiteKey(Long itemId, Long siteId) {
@@ -86,7 +86,7 @@ public class PeriodicPricingService {
             validateTransactions(receiptTransactions, issueTransactions, adjustOutTransactions, level);
             // Load số dư cuối kỳ trước → làm opening balance cho kỳ này
             Map<String, PricingPeriodBalance> previousBalanceByKey = loadPreviousBalance(context,
-                    config,
+                    null,
                     period.minusMonths(1), level);
 
             // Load EXISTING + làm base cho UPDATE
@@ -640,12 +640,21 @@ public class PeriodicPricingService {
             String level
     ) {
 
-        List<PricingPeriodBalance> balances =
-                balanceRepo.findByPricingConfigIdAndPeriodAndCompanyId(
-                        config.getConfig().getId(),
-                        period.toString(),
-                        context.getCompanyId()
-                );
+        List<PricingPeriodBalance> balances = null;
+
+
+        if (config == null){
+            balances = balanceRepo.findByPeriodAndCompanyId(
+                    period.toString(),
+                    context.getCompanyId()
+            );
+        }else {
+            balances = balanceRepo.findByPricingConfigIdAndPeriodAndCompanyId(
+                    config.getConfig().getId(),
+                    period.toString(),
+                    context.getCompanyId()
+            );
+        }
 
         if (balances == null || balances.isEmpty()) {
             return new HashMap<>();
