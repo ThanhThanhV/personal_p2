@@ -300,6 +300,32 @@ public class MigrateRequest {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    @Schema(description = "Request đồng bộ toàn phần các cặp bảng tồn kho từ V2 sang bảng gốc")
+    public static class MergeInventoryV2Request {
+
+        @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "vip.hieuboy")
+        private String key;
+
+        @Schema(description = "Các cặp bảng cần đồng bộ. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE, LOT; để trống là cả ba.",
+                example = "[\"ITEM_SITE\", \"ITEM_WAREHOUSE\", \"LOT\"]")
+        private List<String> pairs;
+
+        @Schema(description = "Chỉ thống kê số bản ghi sẽ insert/update/delete, không ghi bảng gốc",
+                defaultValue = "true", example = "true")
+        @Builder.Default
+        private Boolean check = true;
+
+        @Schema(description = "Cho phép xóa dữ liệu bảng gốc khi cả master và history V2 của cặp đều rỗng. "
+                + "Mặc định false để tránh xóa trắng ngoài ý muốn.", defaultValue = "false", example = "false")
+        @Builder.Default
+        private Boolean allowEmptySource = false;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class ItemSiteTarget {
         private Long itemId;
         private Long siteId;
