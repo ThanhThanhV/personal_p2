@@ -66,6 +66,8 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
             WHERE is.companyId   = :companyId
               AND ('#' IN :siteCodes       OR site.code IN :siteCodes)
               AND ('#' IN :itemCodes       OR i.code IN :itemCodes)
+              AND (-1L IN :siteIds         OR is.siteId IN :siteIds)
+              AND (-1L IN :itemIds         OR is.itemId IN :itemIds)
               AND (-1L IN :goodsGroupIds OR i.goodsGroupId  IN :goodsGroupIds)
               AND (-1L IN :goodsTypeIds  OR i.goodsTypeId   IN :goodsTypeIds)
               AND is.status = 1
@@ -74,6 +76,8 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
             @Param("companyId") Long companyId,
             @Param("siteCodes") Set<String> siteCodes,
             @Param("itemCodes") Set<String> itemCodes,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("itemIds") Set<Long> itemIds,
             @Param("goodsGroupIds") Set<Long> goodsGroupIds,
             @Param("goodsTypeIds") Set<Long> goodsTypeIds
     );
