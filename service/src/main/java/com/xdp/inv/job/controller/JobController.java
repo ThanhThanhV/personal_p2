@@ -134,27 +134,16 @@ public class JobController {
         ));
     }
 
-    @GetMapping("/executions")
+    @PostMapping("/executions")
     @Operation(summary = "Danh sách các lần submit job để hiển thị trên giao diện")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> executions(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @RequestParam(required = false) String jobCode,
-            @RequestParam(required = false) Integer status,
-            @RequestParam(required = false) String triggerSource,
-            @RequestParam(required = false) String parentExecutionId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant fromDate,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant toDate,
+            @RequestBody JobExecutionSearchRequest search,
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(repo.searchExecutions(
-                    cid,
-                    hasText(jobCode), textOrSentinel(jobCode),
-                    status != null, status == null ? -1 : status,
-                    hasText(triggerSource), textOrSentinel(triggerSource),
-                    hasText(parentExecutionId), textOrSentinel(parentExecutionId),
-                    lowerTime(fromDate), upperTime(toDate), pageable).map(JobExecutionResponse::from));
+            return searchExecutions(cid, search, pageable);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
