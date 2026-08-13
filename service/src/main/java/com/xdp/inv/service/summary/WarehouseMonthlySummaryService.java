@@ -419,6 +419,9 @@ public class WarehouseMonthlySummaryService {
         return keys.stream()
                 .map(key -> buildBalance(
                         cid,
+                        fromDate.withDayOfMonth(1),
+                        fromDate,
+                        toDate,
                         key,
                         baseMap.get(key),
                         openingMap.getOrDefault(key, new WarehouseMonthlySummaryDTO()),
@@ -487,6 +490,9 @@ public class WarehouseMonthlySummaryService {
 
     private WarehouseMonthlySummaryRecord buildBalance(
             Long cid,
+            LocalDate monthDate,
+            LocalDate fromDate,
+            LocalDate toDate,
             WarehouseSummaryKey key,
             WarehouseMonthlySummary base,
             WarehouseMonthlySummaryDTO opening,
@@ -527,6 +533,9 @@ public class WarehouseMonthlySummaryService {
 
         return new WarehouseMonthlySummaryRecord(
                 cid,
+                monthDate,
+                fromDate,
+                toDate,
                 key.siteId(),
                 key.warehouseId(),
                 key.locationType(),
