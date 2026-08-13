@@ -9,6 +9,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,10 +42,10 @@ public class InventoryBalanceReportController {
             @Parameter(description = "ID công ty", required = true, example = "8399534749773824")
             @RequestHeader(name = "cid") Long companyId,
             @Parameter(description = "Trang bắt đầu từ 0", example = "0")
-            @RequestParam(name = "page", defaultValue = "0") @jakarta.validation.constraints.Min(0) Integer page,
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) Integer page,
             @Parameter(description = "Số dòng mỗi trang, tối đa 500", example = "50")
             @RequestParam(name = "size", defaultValue = "50")
-            @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(500) Integer size,
+            @Min(1) @Max(500) Integer size,
             @Valid @RequestBody(required = false) InventoryBalanceReportRequest request
     ) {
         try {
