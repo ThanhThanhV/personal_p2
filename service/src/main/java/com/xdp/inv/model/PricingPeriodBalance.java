@@ -95,4 +95,6 @@ public class PricingPeriodBalance extends PersistableEntity<Long> {
     private BigDecimal transferOutQty;
     @Column(precision = 38, scale = 6)
     private BigDecimal transferOutAmount;
+
+    private String level;
 }
