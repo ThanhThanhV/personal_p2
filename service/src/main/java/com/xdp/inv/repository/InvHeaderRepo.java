@@ -3256,7 +3256,10 @@ JOIN scm_inv_service.pricing_period_balance ppb
     AND ppb.item_id = it.item_id
     AND ppb.site_id = it.site_id
     AND ppb.warehouse_id = it.warehouse_id
-    AND ppb.unit = it.unit
+    AND ppb.unit = it.unit 
+    AND ppb.level = 'WAREHOUSE'
+                
+                
                 
             LEFT JOIN LATERAL (
                 SELECT ish.average_cost, ish.create_date
@@ -3341,6 +3344,7 @@ JOIN scm_inv_service.pricing_period_balance ppb
                     AND ppb.site_id = it.site_id
                     AND ppb.warehouse_id = it.warehouse_id
                     AND ppb.unit = it.unit
+                    AND ppb.level = 'WAREHOUSE'
                 
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
@@ -3520,6 +3524,7 @@ JOIN scm_inv_service.pricing_period_balance ppb
                 AND ppb.site_id = source_lt.site_id
                 AND ppb.warehouse_id = source_lt.warehouse_id
                 AND ppb.unit = item.unit
+                AND ppb.level = 'WAREHOUSE'
             
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
