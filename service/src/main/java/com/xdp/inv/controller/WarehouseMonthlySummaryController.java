@@ -108,13 +108,16 @@ public class WarehouseMonthlySummaryController {
     ) {
         try {
             validateSearch(search);
+            LocalDate defaultMonth = LocalDate.now().minusMonths(1).withDayOfMonth(1);
+            LocalDate fromMonth = search.getFromMonth() == null ? defaultMonth : search.getFromMonth();
+            LocalDate toMonth = search.getToMonth() == null ? defaultMonth : search.getToMonth();
             List<Long> siteIds = longValues(search.getSiteIds());
             List<Long> warehouseIds = longValues(search.getWarehouseIds());
             List<String> locationTypes = stringValues(search.getLocationTypes());
             List<Long> locationIds = longValues(search.getLocationIds());
             List<Long> itemIds = longValues(search.getItemIds());
             return ResponseUtils.handlerSuccess(summaryRepo.searchDataByPayload(
-                    cid, lowerMonth(search.getFromMonth()), upperMonth(search.getToMonth()),
+                    cid, lowerMonth(fromMonth), upperMonth(toMonth),
                     hasValues(search.getSiteIds()), siteIds,
                     hasValues(search.getWarehouseIds()), warehouseIds,
                     hasTextValues(search.getLocationTypes()), locationTypes,
