@@ -54,6 +54,19 @@ Kiểm tra toàn bộ phiếu chưa sync:
 
 `showUsed=true` trả thêm thông tin lot/giao dịch đang sử dụng đối với phiếu đã tồn tại trong Kho.
 
+Trạng thái đã đồng bộ được xác định theo dữ liệu thật tại Kho:
+
+```sql
+inv_header.company_id = gr_header.company_id
+AND inv_header.code = gr_header.code
+AND inv_header.application = 'scm-po-service'
+```
+
+`gr_header.is_synced` chỉ là marker phụ. API check không phụ thuộc marker này. Trước khi sync, hệ thống
+tự đối chiếu hai bên: có `inv_header` thì sửa marker thành `true`; marker `true` nhưng thiếu `inv_header`
+thì sửa về `false` và đưa phiếu vào sync lại. Nhờ đó lỗi callback cập nhật PO hoặc rơi message Kafka
+không làm mất phiếu cần đồng bộ.
+
 ### 1.2 Sync GR-PO lần đầu
 
 ```http
