@@ -23,8 +23,21 @@ public class JobManagerService {
 
     JobLockService lockService;
 
-    public void run(String jobCode, JobRunRequest request, boolean manual, Long cid, String uid) {
+    public boolean run(String jobCode, JobRunRequest request, boolean manual, Long cid, String uid) {
+        return run(jobCode, request, manual, cid, uid, null);
+    }
+
+    public boolean run(
+            String jobCode,
+            JobRunRequest request,
+            boolean manual,
+            Long cid,
+            String uid,
+            String executionId
+    ) {
         ApplicationJob job = findJob(jobCode);
+
+        job.validateRequest(request, manual);
 
         ScmProperties.JobConfig config = properties.getJob(jobCode);
 
@@ -34,16 +47,41 @@ public class JobManagerService {
             validateManualCompany(config, cid);
         }
 
-        String lockKey = buildLockKey(jobCode, manual, cid);
+        String lockKey = buildLockKey(jobCode);
 
-        lockService.runWithLock(
+        return lockService.runWithLock(
                 lockKey,
                 safeLong(config.getLock().getWaitTimeSeconds(), 0L),
-                safeLong(config.getLock().getLeaseTimeSeconds(), 1800L),
                 safeInteger(config.getLock().getRetryAttempts(), 1),
                 safeLong(config.getLock().getRetryDelayMs(), 2000L),
-                () -> job.execute(request, manual, cid, uid)
+                () -> job.execute(request, manual, cid, uid, executionId)
         );
+    }
+
+    public void validateSubmission(String jobCode, Long cid) {
+        ApplicationJob job = findJob(jobCode);
+        ScmProperties.JobConfig config = properties.getJob(job.jobCode());
+        validateConfig(jobCode, config);
+        if (!job.isGlobalJob()) {
+            validateManualCompany(config, cid);
+        }
+    }
+
+    public void validateRequest(String jobCode, JobRunRequest request, boolean manual) {
+        findJob(jobCode).validateRequest(request, manual);
+    }
+
+    public void validateScheduledSubmission(String jobCode) {
+        ApplicationJob job = findJob(jobCode);
+        validateConfig(jobCode, properties.getJob(job.jobCode()));
+    }
+
+    public List<ApplicationJob> availableJobs() {
+        return List.copyOf(jobs);
+    }
+
+    public ScmProperties.JobConfig jobConfig(String jobCode) {
+        return properties.getJob(jobCode);
     }
 
     private ApplicationJob findJob(String jobCode) {
@@ -74,10 +112,9 @@ public class JobManagerService {
         }
     }
 
-    private String buildLockKey(String jobCode, boolean manual, Long cid) {
-        if (manual) {
-            return JobUtils.lockKey(jobCode) + ":manual:" + cid;
-        }
+    private String buildLockKey(String jobCode) {
+        // Scheduled, manual và mọi pod phải tranh cùng một khóa. Tách key theo cách gọi
+        // sẽ cho phép hai execution của cùng job chạy chồng và gây duplicate dữ liệu.
         return JobUtils.lockKey(jobCode);
     }
 

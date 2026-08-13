@@ -367,6 +367,9 @@ POST /migrate-data/gr/recalculate-wac
 
 Rebuild toàn bộ V2:
 
+`rebuildFromHeader=true` dùng ngày và movement từ đầu phiếu. Đặt `false` để giữ
+movement hiện có và replay theo `trans_date/create_date` của từng dòng history.
+
 ```json
 {
   "key": "vip.hieuboy",
@@ -565,6 +568,38 @@ CREATE TABLE scm_inv_service.lot_master_v2
 CREATE TABLE scm_inv_service.lot_history_v2
   (LIKE scm_inv_service.lot_history INCLUDING ALL);
 ```
+
+### 3.6 Merge snapshot V2 sang bảng gốc
+
+```http
+POST /migrate-data/wac/merge-v2
+```
+
+Luôn chạy kiểm tra trước (đây cũng là mặc định):
+
+```json
+{
+  "key": "vip.hieuboy",
+  "pairs": ["ITEM_SITE", "ITEM_WAREHOUSE", "LOT"],
+  "check": true,
+  "allowEmptySource": false
+}
+```
+
+Sau khi kiểm tra số lượng `toInsert`, `toUpdate`, `toDelete` và `negativeV2Rows`, đổi
+`check=false` để ghi. Với mỗi cặp, API upsert toàn bộ cột theo ID V2, xóa history rồi master
+của cùng `company_id` nếu ID không còn trong V2, và đối chiếu lại toàn bộ giá trị V1/V2.
+Tất cả cặp chạy trong một transaction và dùng khóa theo company; bất kỳ lỗi nào đều rollback.
+API từ chối ghi nếu V2 có tồn âm, history mồ côi, xung đột ID với company khác hoặc cấu trúc
+cột V1/V2 không giống nhau.
+
+Nếu cả master/history V2 của một cặp đều rỗng nhưng V1 còn dữ liệu, `check=false` bị chặn để
+tránh xóa trắng ngoài ý muốn. Chỉ đặt `allowEmptySource=true` khi việc xóa toàn bộ cặp của company
+là chủ đích.
+
+ID V2 ưu tiên kế thừa ID nguồn. History dựng mới từ header có thể nhận Snowflake ID mới; khi
+merge, snapshot V2 là nguồn chuẩn nên ID mới được thêm vào bảng gốc và ID cũ không còn trong V2
+được xóa.
 
 ---
 

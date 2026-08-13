@@ -100,8 +100,15 @@ Nếu replay làm `available < 0`, hệ thống dừng và rollback để không
 
 ## 6. Phiếu hủy
 
-- Phiếu gốc đã hủy có thể có `status = 4`.
-- Phiếu hoàn có `ref_type = DOCUMENT-CANCEL` và `ref_code` trỏ tới mã phiếu gốc.
+- Chỉ header đã duyệt `status = 1` được replay. Header `status = 4` là phiếu nháp
+  bị hủy, chưa tác động tồn kho và phải bị loại.
+- Phiếu hủy nghiệp vụ là một header đã duyệt `status = 1`, có
+  `ref_type = DOCUMENT-CANCEL` và `ref_code` trỏ tới mã phiếu gốc.
+- Phiếu gốc được nhận diện thêm bằng `canceled = true`; vẫn thuộc timeline nếu
+  header của nó là `status = 1`.
+- Trạng thái dòng `inv_transaction`, `lot_transaction`, `inv_accounting` chưa
+  đồng nhất; migration chỉ loại dòng `status = 0` và để header quyết định phiếu
+  có được đưa vào nghiệp vụ hay không.
 - GR hủy tạo chiều `DECREASE`.
 - GI hủy tạo chiều `INCREASE`.
 - Chỉ ghép cặp khi `ref_code` khớp chính xác với `code` của phiếu gốc.
@@ -109,13 +116,16 @@ Nếu replay làm `available < 0`, hệ thống dừng và rollback để không
 
 ## 7. Audit và version
 
-Đối với `item_site_history`, audit nghiệp vụ lấy theo `inv_header`:
+Đối với `item_site_history` production, audit nghiệp vụ lấy theo `inv_header`:
 
 - `create_by = inv_header.create_by`
 - `create_date = inv_header.create_date`
 - `update_by = inv_header.update_by`
 
 Nếu header thiếu dữ liệu mới fallback về history/transaction cũ.
+
+Riêng `item_site_history_v2`, dữ liệu rebuild/migration luôn ghi `create_by = 'system'` và
+`update_by = 'system'` để phân biệt rõ dữ liệu kiểm thử được hệ thống tái tạo.
 
 Mọi bảng được migration cập nhật đều sử dụng:
 
@@ -126,8 +136,24 @@ Nhờ đó có thể xác định chính xác bản ghi vừa được cập nh�
 
 ## 8. Dry run và rebuild V2
 
+Hai chiến lược replay được tách biệt:
+
+- `rebuildFromHeader = true`: dựng lại movement từ các phiếu hợp lệ (`inv_header`,
+  `inv_transaction`, `lot_transaction`), dùng `inv_header.trans_date` làm trục thời gian.
+- `rebuildFromHeader = false`: giữ nguyên quantity, command và audit time của history;
+  replay theo `history.trans_date`, fallback `history.create_date`.
+- Cả hai chế độ đều tính lại từ đầu timeline liên quan, kiểm tra âm trước khi cập nhật
+  history và master. Khi truyền `months`, các tháng trước vẫn được đọc làm nền số dư,
+  nhưng chỉ history từ tháng nhỏ nhất được yêu cầu trở đi mới được cập nhật.
+
 - `check = true`: chỉ đọc và tính toán, không seed, delete, rebuild hoặc update dữ liệu.
 - `rebuildFromHeader = true`: xóa và dựng lại dữ liệu V2 của đúng `company_id` hiện tại.
+- Khi `rebuildFromHeader = true`, ITEM_SITE luôn được dựng trực tiếp từ `inv_header` và
+  `inv_transaction`; không copy `item_site_history` production sang V2. `available` của history
+  và master V2 được ghi từ số dư replay.
+- Khi `rebuildFromHeader = false`, replay giữ nguyên `available` đã lưu, ngoại trừ history GR
+  `DOCUMENT-CANCEL` có `DECREASE` và `available < 0`: V2 được sửa về số dư replay không âm.
+  Việc ghép phiếu dùng `ref_code`, không phụ thuộc phiếu gốc có ghi được `canceled = true` hay không.
 - Không tác động dữ liệu V2 của tenant khác.
 - Lỗi seed/rebuild không bị bỏ qua; transaction sẽ rollback.
 
