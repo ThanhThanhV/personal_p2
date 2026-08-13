@@ -17,15 +17,17 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
 
     List<PricingPeriodBalance> findByCompanyIdAndPeriod(Long companyId, String period);
 
-    List<PricingPeriodBalance> findByPricingConfigIdAndPeriodAndCompanyId(
+    List<PricingPeriodBalance> findByPricingConfigIdAndPeriodAndCompanyIdAndLevel(
             Long pricingConfigId,
             String period,
-            Long companyId
+            Long companyId,
+            String level
     );
 
-    List<PricingPeriodBalance> findByPeriodAndCompanyId(
+    List<PricingPeriodBalance> findByPeriodAndCompanyIdAndLevel(
             String period,
-            Long companyId
+            Long companyId,
+            String level
     );
 
     @Query("""
@@ -61,6 +63,7 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
     WHERE pb.companyId = :companyId
       AND pb.pricingRunId = :pricingRunId
       AND COALESCE(:#{#filter.itemCode}, item.code) = item.code
+      AND COALESCE(:#{#filter.level}, pb.level) = pb.level
     """)
     Page<PricingBalanceResponse> findByPricingRunIdAndCompanyId(
             @Param("pricingRunId") Long pricingRunId,
