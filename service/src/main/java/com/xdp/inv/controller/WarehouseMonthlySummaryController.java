@@ -2,6 +2,7 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
 import com.xdp.inv.dto.search.WarehouseMonthlySummarySearch;
+import com.xdp.inv.dto.search.WarehouseMonthlyReportSearch;
 import com.xdp.inv.dto.response.WarehouseMonthlySummaryDataResponse;
 import com.xdp.inv.dto.response.WarehouseMonthlyAggregateResponse;
 import com.xdp.inv.job.dto.request.JobRunRequest;
@@ -9,6 +10,7 @@ import com.xdp.inv.job.job.WarehouseMonthlySummaryJob;
 import com.xdp.inv.job.service.core.JobSubmissionService;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.service.summary.WarehouseMonthlySummaryService;
+import com.xdp.inv.service.summary.WarehouseMonthlyReportService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -38,6 +40,7 @@ public class WarehouseMonthlySummaryController {
     private final WarehouseMonthlySummaryService service;
     private final JobSubmissionService jobSubmissionService;
     private final WarehouseMonthlySummaryRepo summaryRepo;
+    private final WarehouseMonthlyReportService reportService;
 
     @PostMapping("/rebuild/submit")
     @Operation(
@@ -179,6 +182,25 @@ public class WarehouseMonthlySummaryController {
                     hasValues(search.getLocationIds()), locationIds,
                     hasValues(search.getItemIds()), itemIds)
                     .stream().map(WarehouseMonthlyAggregateResponse::from).toList());
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/report/search")
+    @Operation(
+            summary = "Báo cáo nhập-xuất-tồn tổng hợp theo các chiều tùy chọn",
+            description = "Nhóm linh hoạt theo MONTH, SITE, WAREHOUSE, LOCATION, ITEM; trả đồng thời số lượng, "
+                    + "giá trị và giá bình quân. Nếu không nhóm theo tháng, đầu kỳ lấy tháng đầu, cuối kỳ lấy tháng cuối."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> report(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestBody WarehouseMonthlyReportSearch search,
+            Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(reportService.search(cid, search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
