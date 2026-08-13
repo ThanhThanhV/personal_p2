@@ -324,6 +324,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
               AND h.trans_date >= :fromDate
               AND h.trans_date < :toDate
               AND h.status = 1
+              AND (movement_header.id IS NULL OR movement_header.status = 1)
               -- GR gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu.
               -- Loại cả hai phía kể cả khi nằm ở hai tháng khác nhau.
               AND NOT (
@@ -385,6 +386,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND lh.company_id = ih.company_id
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND it.status <> 0
+                  AND lh.status <> 0
                   AND ih.transaction = 'GR'
                   AND COALESCE(ih.canceled, FALSE) = FALSE
                   AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
@@ -431,7 +434,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND i.company_id = ih.company_id
                    AND i.pricing_method = 'AVERAGE'
                 JOIN scm_inv_service.lot_history lth
-                    ON lth.inv_transaction_id = lt.id
+                    ON lth.inv_transaction_id = it.id
+                   AND lth.lot_id = lt.lot_id
                    AND lth.action = 'GI'
                    AND lth.company_id = ih.company_id
                 LEFT JOIN LATERAL (
@@ -446,6 +450,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 ) ish ON true
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND it.status <> 0
+                  AND lt.status <> 0
+                  AND lth.status <> 0
                   AND ih.transaction = 'GI'
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
@@ -481,7 +488,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND i.company_id = ih.company_id
                    AND i.pricing_method <> 'AVERAGE'
                 JOIN scm_inv_service.lot_history lth
-                    ON lth.inv_transaction_id = lt.id
+                    ON lth.inv_transaction_id = it.id
+                   AND lth.lot_id = lt.lot_id
                    AND lth.action = 'GI'
                    AND lth.company_id = ih.company_id
                 LEFT JOIN LATERAL (
@@ -495,6 +503,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 ) price ON true
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND it.status <> 0
+                  AND lt.status <> 0
+                  AND lth.status <> 0
                   AND ih.transaction = 'GI'
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
@@ -532,6 +543,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND item.company_id = ih.company_id
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND it.status <> 0
+                  AND (lt.id IS NULL OR lt.status <> 0)
                   AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
@@ -564,6 +577,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND item.company_id = ih.company_id
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND lt.status <> 0
                   AND ih.transaction = 'TRN'
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
@@ -594,6 +608,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND lh.action IN ('SPLIT', 'MERGE')
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND lh.status <> 0
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
             )
