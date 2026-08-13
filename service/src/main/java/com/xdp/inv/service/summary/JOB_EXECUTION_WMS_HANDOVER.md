@@ -170,6 +170,10 @@ trỏ về execution cũ để trace.
 
 ### 5.3. Xem kết quả dữ liệu
 
+Các response danh sách đều phải thể hiện kỳ: `monthDate` là ngày đầu tháng, kèm `fromDate` và `toDate`
+đối với API `CALCULATE_BALANCE` có thể truy vấn một đoạn ngày trong tháng. Các API đọc bảng summary
+(`data`, `data/search`, `months`, `months/search`) lấy trực tiếp `monthDate` đã chốt trong bảng.
+
 Tổng theo tháng:
 
 ```http
