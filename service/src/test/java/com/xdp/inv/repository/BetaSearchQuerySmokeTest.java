@@ -93,6 +93,19 @@ class BetaSearchQuerySmokeTest {
     }
 
     @Test
+    void monthlyReportNativeQueryReturnsPersistedBetaData() {
+        var report = summaryRepo.report(
+                COMPANY_ID, AUGUST_2026, AUGUST_2026,
+                List.of("MONTH", "SITE", "WAREHOUSE", "ITEM"),
+                List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
+                5, 0L
+        );
+
+        assertThat(report).isNotEmpty();
+        assertThat(report.get(0).getTotalRows()).isPositive();
+    }
+
+    @Test
     void emptyJobExecutionSearchRunsWithoutDatabaseBindingError() {
         var page = jobRepo.searchExecutions(
                 COMPANY_ID,

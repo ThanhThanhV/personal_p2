@@ -186,6 +186,12 @@ Drill-down bucket, có phân trang:
 GET /warehouse-monthly-summary/data?fromMonth=2026-08-01&toMonth=2026-08-01&siteId=656148975712000&warehouseId=656250479417088&itemId=1753518093597909&page=0&size=50
 ```
 
+Báo cáo tổng hợp linh hoạt dùng `POST /warehouse-monthly-summary/report/search`, hỗ trợ lọc nhiều
+nhà máy/kho/vị trí/hàng hóa và chọn các chiều `MONTH`, `SITE`, `WAREHOUSE`, `LOCATION`, `ITEM`.
+Kết quả có phân trang và trả đồng thời số lượng, giá trị cùng giá bình quân cuối kỳ.
+Câu báo cáo là native SQL cố định trong `WarehouseMonthlySummaryRepo.report`, dùng window count để
+chỉ truy cập cơ sở dữ liệu một lần và thuận tiện copy sang PostgreSQL kiểm tra kế hoạch thực thi.
+
 Các bộ lọc lưu trữ dùng ID, không dùng code.
 
 ### 5.4. API đồng bộ

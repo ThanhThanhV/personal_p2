@@ -316,6 +316,49 @@ Drill-down có phân trang, toàn bộ bộ lọc dùng ID:
 GET /warehouse-monthly-summary/data?fromMonth=2026-06-01&toMonth=2026-06-01&siteId=656148975712000&warehouseId=656250479417088&itemId=1753518093597909&page=0&size=50
 ```
 
+### 6.0.4. Báo cáo tổng hợp linh hoạt
+
+```http
+POST /warehouse-monthly-summary/report/search?page=0&size=50
+cid: 8399534749773824
+Content-Type: application/json
+```
+
+Theo tháng, nhà máy, kho và hàng hóa:
+
+```json
+{
+  "fromMonth": "2025-12-01",
+  "toMonth": "2026-08-01",
+  "siteIds": [656148975712000],
+  "warehouseIds": [],
+  "locationTypes": [],
+  "locationIds": [],
+  "itemIds": [],
+  "groupBy": ["MONTH", "SITE", "WAREHOUSE", "ITEM"]
+}
+```
+
+Tổng hợp cả giai đoạn theo kho và hàng hóa:
+
+```json
+{
+  "fromMonth": "2025-12-01",
+  "toMonth": "2026-08-01",
+  "groupBy": ["WAREHOUSE", "ITEM"]
+}
+```
+
+Các chiều cho phép: `MONTH`, `SITE`, `WAREHOUSE`, `LOCATION`, `ITEM`. Đơn vị tính luôn là chiều ngầm
+định để không cộng chung KG với EA/CÁI. Khi bỏ `MONTH`, opening lấy từ tháng đầu, nhập/xuất cộng toàn
+khoảng và closing lấy từ tháng cuối; hệ thống không cộng dồn opening/closing qua nhiều tháng. Response
+trả đủ số lượng, giá trị và `averageCost` cuối kỳ.
+
+API này dùng một câu native cố định tại `WarehouseMonthlySummaryRepo.report`. Service không nối chuỗi
+SQL theo payload và không chạy thêm câu count: tổng số dòng được trả bằng `COUNT(*) OVER()` trong cùng
+query. Có thể copy nguyên câu SQL trong annotation sang PostgreSQL, thay các tham số `:...` để chạy
+`EXPLAIN (ANALYZE, BUFFERS)` hoặc đối chiếu trực tiếp.
+
 API cũ `POST /warehouse-monthly-summary` và `POST /jobs/{jobCode}/run` vẫn chạy đồng bộ
 để kiểm thử/quản trị, không nên dùng cho giao diện hoặc rebuild lịch sử dài.
 

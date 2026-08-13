@@ -3,6 +3,7 @@ package com.xdp.inv.repository;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAmountProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyQtyProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAggregateProjection;
+import com.xdp.inv.dto.report.projection.WarehouseMonthlyReportProjection;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,111 @@ import java.util.List;
 
 @Repository
 public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMonthlySummary, Long> {
+
+    /**
+     * Báo cáo native cố định để có thể copy sang PostgreSQL chạy/EXPLAIN trực tiếp.
+     * Hai tầng group bảo đảm khi xem nhiều tháng: opening lấy kỳ đầu, closing lấy kỳ cuối,
+     * còn nhập/xuất cộng toàn khoảng. Unit luôn là chiều nhóm để không cộng khác đơn vị.
+     */
+    @Query(value = """
+            WITH monthly_group AS (
+                SELECT
+                    s.month_date,
+                    CASE WHEN 'SITE' IN (:groupBy) THEN s.site_id END AS site_id,
+                    CASE WHEN 'WAREHOUSE' IN (:groupBy) THEN s.warehouse_id END AS warehouse_id,
+                    CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_type END AS location_type,
+                    CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_id END AS location_id,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN s.item_id END AS item_id,
+                    s.unit,
+                    SUM(s.opening_qty) AS opening_qty,
+                    SUM(s.opening_amount) AS opening_amount,
+                    SUM(s.import_qty) AS import_qty,
+                    SUM(s.import_amount) AS import_amount,
+                    SUM(s.export_qty) AS export_qty,
+                    SUM(s.export_amount) AS export_amount,
+                    SUM(s.closing_qty) AS closing_qty,
+                    SUM(s.closing_amount) AS closing_amount
+                FROM scm_inv_service.warehouse_monthly_summary s
+                WHERE s.company_id = :companyId
+                  AND s.month_date >= :fromMonth
+                  AND s.month_date <= :toMonth
+                  AND s.closed = TRUE
+                  AND (-1 IN (:siteIds) OR s.site_id IN (:siteIds))
+                  AND (-1 IN (:warehouseIds) OR s.warehouse_id IN (:warehouseIds))
+                  AND ('#' IN (:locationTypes) OR LOWER(s.location_type) IN (:locationTypes))
+                  AND (-1 IN (:locationIds) OR s.location_id IN (:locationIds))
+                  AND (-1 IN (:itemIds) OR s.item_id IN (:itemIds))
+                GROUP BY 1, 2, 3, 4, 5, 6, 7
+            ), report_rows AS (
+                SELECT
+                    CASE WHEN 'MONTH' IN (:groupBy) THEN month_date END AS month_date,
+                    site_id,
+                    warehouse_id,
+                    location_type,
+                    location_id,
+                    item_id,
+                    unit,
+                    CASE WHEN 'MONTH' IN (:groupBy)
+                         THEN SUM(opening_qty)
+                         ELSE (ARRAY_AGG(opening_qty ORDER BY month_date))[1]
+                    END AS opening_qty,
+                    CASE WHEN 'MONTH' IN (:groupBy)
+                         THEN SUM(opening_amount)
+                         ELSE (ARRAY_AGG(opening_amount ORDER BY month_date))[1]
+                    END AS opening_amount,
+                    SUM(import_qty) AS import_qty,
+                    SUM(import_amount) AS import_amount,
+                    SUM(export_qty) AS export_qty,
+                    SUM(export_amount) AS export_amount,
+                    CASE WHEN 'MONTH' IN (:groupBy)
+                         THEN SUM(closing_qty)
+                         ELSE (ARRAY_AGG(closing_qty ORDER BY month_date DESC))[1]
+                    END AS closing_qty,
+                    CASE WHEN 'MONTH' IN (:groupBy)
+                         THEN SUM(closing_amount)
+                         ELSE (ARRAY_AGG(closing_amount ORDER BY month_date DESC))[1]
+                    END AS closing_amount
+                FROM monthly_group
+                GROUP BY 1, 2, 3, 4, 5, 6, 7
+            )
+            SELECT
+                month_date AS "monthDate",
+                site_id AS "siteId",
+                warehouse_id AS "warehouseId",
+                location_type AS "locationType",
+                location_id AS "locationId",
+                item_id AS "itemId",
+                unit,
+                opening_qty AS "openingQty",
+                opening_amount AS "openingAmount",
+                import_qty AS "importQty",
+                import_amount AS "importAmount",
+                export_qty AS "exportQty",
+                export_amount AS "exportAmount",
+                closing_qty AS "closingQty",
+                closing_amount AS "closingAmount",
+                CASE WHEN closing_qty = 0 THEN 0
+                     ELSE closing_amount / closing_qty
+                END AS "averageCost",
+                COUNT(*) OVER () AS "totalRows"
+            FROM report_rows
+            ORDER BY month_date NULLS FIRST, site_id NULLS FIRST, warehouse_id NULLS FIRST,
+                     location_type NULLS FIRST, location_id NULLS FIRST, item_id NULLS FIRST, unit
+            LIMIT :limit OFFSET :offset
+            """, nativeQuery = true)
+    List<WarehouseMonthlyReportProjection> report(
+            @Param("companyId") Long companyId,
+            @Param("fromMonth") LocalDate fromMonth,
+            @Param("toMonth") LocalDate toMonth,
+            @Param("groupBy") List<String> groupBy,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("locationTypes") List<String> locationTypes,
+            @Param("locationIds") List<Long> locationIds,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("limit") int limit,
+            @Param("offset") long offset
+    );
 
     @Query("""
             SELECT s
