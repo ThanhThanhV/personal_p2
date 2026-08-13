@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 
 @Repository
@@ -87,5 +88,16 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
         """)
     List<Object[]> countGroupByTransactionId(@Param("companyId") Long companyId,
                                              @Param("transactionIds") List<Long> transactionIds);
+
+    @Query("""
+    SELECT s.serialCode
+    FROM WmsSerial s
+    WHERE s.companyId = :companyId
+      AND s.serialCode IN :serialCodes
+""")
+    Set<String> findExistingSerialCodes(
+            @Param("companyId") Long companyId,
+            @Param("serialCodes") Set<String> serialCodes
+    );
 
 }

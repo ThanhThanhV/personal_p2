@@ -19,6 +19,8 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
 
     List<WmsInvTransactionSerial> findByCompanyIdAndTransactionIdIn(Long companyId, List<Long> transactionIds);
 
+    List<WmsInvTransactionSerial> findByCompanyIdAndHeaderIdAndState(Long companyId, Long headerId, String state);
+
     boolean existsByTransactionIdAndSerialId(Long transactionId, Long serialId);
 
     List<WmsInvTransactionSerial> findAllByTransactionId(Long transactionId);
