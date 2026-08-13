@@ -1,5 +1,7 @@
 package com.xdp.inv.wms.operation.controller;
 
+import com.xdp.inv.handler.import_data.dto.ImportRequest;
+import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.inv.wms.operation.dto.WmsSerialFilter;
 import com.xdp.inv.wms.operation.dto.WmsTaskSearch;
@@ -7,6 +9,7 @@ import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,6 +39,20 @@ public class WmsSerialController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsSerialService.search(RequestContext.of(cid, uid), filter, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/import")
+    @ActionMapping(action = Permission.CREATE)
+    public ResponseEntity<?> importData(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody ImportSerials request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsSerialService.importData(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

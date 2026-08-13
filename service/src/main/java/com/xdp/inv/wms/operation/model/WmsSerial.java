@@ -2,6 +2,7 @@ package com.xdp.inv.wms.operation.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.Item;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -33,8 +34,11 @@ public class WmsSerial extends PersistableEntity<Long> {
     @Column(name = "serial_code")
     private String serialCode;
 
-    @Column(name = "supplier_serial")
-    private String supplierSerial;
+    @Column(name = "source_type")
+    private String sourceType;
+
+/*    @Column(name = "supplier_serial")
+    private String supplierSerial;*/
 
     @Column(name = "source_transaction_id")
     private Long sourceTransactionId;
@@ -47,17 +51,18 @@ public class WmsSerial extends PersistableEntity<Long> {
 
     public static WmsSerial of(RequestContext context,
                                InvTransaction transaction,
-                               String itemCode,
+                               Item item,
                                String serialCode,
                                String state){
         WmsSerial serial = new WmsSerial();
         serial.setId(SnowflakeId.getInstance().nextId());
         serial.setCompanyId(context.getCompanyId());
         serial.setItemId(transaction.getItemId());
-        serial.setItemCode(itemCode);
+        serial.setItemCode(item.getCode());
         serial.setSerialCode(serialCode);
         serial.setSourceTransactionId(transaction.getId());
         serial.setSourceTransactionCode(transaction.getCode());
+        serial.setSourceType(item.getSystemSerial() ? "system" : "supplier");
         serial.setState(state);
         return serial;
     }

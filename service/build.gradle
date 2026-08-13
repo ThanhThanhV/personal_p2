@@ -42,10 +42,6 @@ dependencies {
 
     implementation "org.hibernate.orm:hibernate-envers"
 
-    testImplementation "org.springframework.boot:spring-boot-starter-test"
-    testImplementation "org.springframework.boot:spring-boot-data-jpa-test"
-    testImplementation "org.springframework.boot:spring-boot-jdbc-test"
-
     // OpenAPI
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 

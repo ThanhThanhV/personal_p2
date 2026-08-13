@@ -2161,8 +2161,26 @@ public class InvHeaderService {
                 String calculationType = requestPickingGoodsIssue
                         ? PickingGICalculationHandler.TYPE
                         : transaction;
-                getCalculationHandlerFactory().calculate(
-                        context, calculationType, prevStatus, headerDTO, true);
+                // Suppress in-batch GL sync — updateStatus chưa commit khi saveBatchAll chạy.
+                // syncErpGL (REQUIRES_NEW) mở connection mới → thấy status cũ → lỗi "chưa được duyệt".
+                // Defer sang afterCommit để GL sync chạy sau khi TX commit thành công.
+                AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
+                try {
+                    getCalculationHandlerFactory().calculate(
+                            context, calculationType, prevStatus, headerDTO, true);
+                } finally {
+                    AbstractCalculationHandler.SKIP_GL_SYNC.remove();
+                }
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
+                        } catch (Exception e) {
+                            log.error("---> processSync afterCommit GL sync FAILED. headerId={}: {}", id, e.getMessage());
+                        }
+                    }
+                });
 
                 if (requestPickingGoodsIssue) {
                     // Chỉ nhánh GI từ REQ-GI/Picking dispatch tồn vật lý đã được issue-link claim.
