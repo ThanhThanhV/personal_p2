@@ -20,6 +20,14 @@ import java.util.List;
 @Repository
 public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMonthlySummary, Long> {
 
+    @Query("""
+            SELECT MAX(s.monthDate)
+            FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.closed = true
+            """)
+    LocalDate findLatestClosedMonth(@Param("companyId") Long companyId);
+
     /**
      * Báo cáo native cố định để có thể copy sang PostgreSQL chạy/EXPLAIN trực tiếp.
      * Hai tầng group bảo đảm khi xem nhiều tháng: opening lấy kỳ đầu, closing lấy kỳ cuối,

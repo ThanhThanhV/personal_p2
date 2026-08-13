@@ -35,9 +35,20 @@ public class WarehouseMonthlyReportService {
             throw new IllegalArgumentException("Report payload is required");
         }
 
-        LocalDate defaultMonth = LocalDate.now().minusMonths(1).withDayOfMonth(1);
-        LocalDate fromMonth = monthOr(request.getFromMonth(), defaultMonth);
-        LocalDate toMonth = monthOr(request.getToMonth(), defaultMonth);
+        LocalDate fromMonth = request.getFromMonth();
+        LocalDate toMonth = request.getToMonth();
+        if (fromMonth == null && toMonth == null) {
+            LocalDate latestMonth = repository.findLatestClosedMonth(companyId);
+            fromMonth = latestMonth == null
+                    ? LocalDate.now().minusMonths(1).withDayOfMonth(1) : latestMonth;
+            toMonth = fromMonth;
+        } else if (fromMonth == null) {
+            fromMonth = toMonth;
+        } else if (toMonth == null) {
+            toMonth = fromMonth;
+        }
+        fromMonth = fromMonth.withDayOfMonth(1);
+        toMonth = toMonth.withDayOfMonth(1);
         if (fromMonth.isAfter(toMonth)) {
             throw new IllegalArgumentException("fromMonth must not be after toMonth");
         }
@@ -114,8 +125,7 @@ public class WarehouseMonthlyReportService {
 
     private EnumSet<GroupDimension> dimensions(List<String> values) {
         if (values == null || values.isEmpty()) {
-            return EnumSet.of(GroupDimension.MONTH, GroupDimension.SITE,
-                    GroupDimension.WAREHOUSE, GroupDimension.ITEM);
+            return EnumSet.of(GroupDimension.SITE, GroupDimension.WAREHOUSE, GroupDimension.ITEM);
         }
         EnumSet<GroupDimension> result = EnumSet.noneOf(GroupDimension.class);
         for (String value : values) {
@@ -127,10 +137,6 @@ public class WarehouseMonthlyReportService {
             }
         }
         return result;
-    }
-
-    private LocalDate monthOr(LocalDate value, LocalDate fallback) {
-        return value == null ? fallback : value.withDayOfMonth(1);
     }
 
     private enum GroupDimension { MONTH, SITE, WAREHOUSE, LOCATION, ITEM }

@@ -24,7 +24,7 @@ class WarehouseMonthlyReportServiceTest {
 
         when(repository.report(
                 100L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 1),
-                List.of("MONTH", "SITE", "WAREHOUSE", "ITEM"),
+                List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
                 50, 0L
         )).thenReturn(List.of());
@@ -33,7 +33,32 @@ class WarehouseMonthlyReportServiceTest {
 
         verify(repository).report(
                 100L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 1),
-                List.of("MONTH", "SITE", "WAREHOUSE", "ITEM"),
+                List.of("SITE", "WAREHOUSE", "ITEM"),
+                List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
+                50, 0L
+        );
+    }
+
+    @Test
+    void usesLatestPersistedMonthWhenDateRangeIsEmpty() {
+        WarehouseMonthlySummaryRepo repository = mock(WarehouseMonthlySummaryRepo.class);
+        WarehouseMonthlyReportService service = new WarehouseMonthlyReportService(repository);
+        WarehouseMonthlyReportSearch search = new WarehouseMonthlyReportSearch();
+        LocalDate latestMonth = LocalDate.of(2026, 8, 1);
+        when(repository.findLatestClosedMonth(100L)).thenReturn(latestMonth);
+        when(repository.report(
+                100L, latestMonth, latestMonth,
+                List.of("SITE", "WAREHOUSE", "ITEM"),
+                List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
+                50, 0L
+        )).thenReturn(List.of());
+
+        service.search(100L, search, PageRequest.of(0, 50));
+
+        verify(repository).findLatestClosedMonth(100L);
+        verify(repository).report(
+                100L, latestMonth, latestMonth,
+                List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
                 50, 0L
         );

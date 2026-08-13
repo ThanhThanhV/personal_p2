@@ -354,6 +354,14 @@ Các chiều cho phép: `MONTH`, `SITE`, `WAREHOUSE`, `LOCATION`, `ITEM`. Đơn 
 khoảng và closing lấy từ tháng cuối; hệ thống không cộng dồn opening/closing qua nhiều tháng. Response
 trả đủ số lượng, giá trị và `averageCost` cuối kỳ.
 
+Nếu không truyền `groupBy`, mặc định là `SITE,WAREHOUSE,ITEM`: lọc nhà máy vẫn trả các kho và hàng hóa,
+lọc kho vẫn trả các hàng hóa, còn toàn bộ `fromMonth` đến `toMonth` được tổng hợp thành một kỳ. Chỉ thêm
+`MONTH` khi giao diện cần một dòng riêng cho từng tháng.
+
+Nếu không truyền cả `fromMonth` và `toMonth`, API tự lấy tháng `closed` gần nhất đang có dữ liệu của công ty.
+Nếu chỉ truyền một trong hai trường, API hiểu là xem đúng tháng đó. Muốn xem toàn bộ một giai đoạn thì truyền
+đủ tháng đầu và tháng cuối; không có giá trị chuỗi đặc biệt kiểu `ALL` cho thời gian.
+
 API này dùng một câu native cố định tại `WarehouseMonthlySummaryRepo.report`. Service không nối chuỗi
 SQL theo payload và không chạy thêm câu count: tổng số dòng được trả bằng `COUNT(*) OVER()` trong cùng
 query. Có thể copy nguyên câu SQL trong annotation sang PostgreSQL, thay các tham số `:...` để chạy
