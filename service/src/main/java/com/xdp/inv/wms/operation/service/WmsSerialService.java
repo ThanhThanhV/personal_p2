@@ -25,6 +25,7 @@ import com.xdp.inv.wms.operation.repository.WmsSerialRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.SerialDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -294,19 +295,268 @@ public class WmsSerialService {
         ImportErrors errors = new ImportErrors();
         int successCount = 0;
 
-        InvHeader header = invHeaderRepo.findByCompanyIdAndId(context.getCompanyId(), importSerials.getHeaderId())
+        InvHeader header = invHeaderRepo
+                .findByCompanyIdAndId(
+                        context.getCompanyId(),
+                        importSerials.getHeaderId()
+                )
                 .orElseThrow(() -> new BusinessException("Header not found"));
 
-        String type = header.getTransaction();
-
-        if ("TRN".equals(type)) { // TRN
-
-        }else { // GI, GR
-            List<InvTransaction> transactions = getTransactions(context.getCompanyId(), importSerials.getHeaderId());
-
+        if (!"GR".equals(header.getTransaction())) {
+            throw new BusinessException("Invalid header type, should be GR");
         }
 
-        return ImportResult.success(successCount);
+        if (importSerials.getSerials() == null
+                || importSerials.getSerials().isEmpty()) {
+            return ImportResult.success(0);
+        }
+
+        List<InvTransaction> transactions = getTransactions(context.getCompanyId(), importSerials.getHeaderId());
+
+        /*
+         * Group transaction theo itemId.
+         */
+        Map<Long, List<InvTransaction>> transactionsByItemId = transactions.stream()
+                        .collect(Collectors.groupingBy(
+                                InvTransaction::getItemId
+                        ));
+
+        /*
+         * Cache item theo itemCode để không query lại nhiều lần.
+         */
+        Map<String, Item> itemMap = new HashMap<>();
+
+        /*
+         * Tổng quantity theo item.
+         */
+        Map<Long, BigDecimal> quantityByItemId = transactions.stream().collect(Collectors.groupingBy(
+                                InvTransaction::getItemId,
+                                Collectors.reducing(
+                                        BigDecimal.ZERO,
+                                        InvTransaction::getQuantity,
+                                        BigDecimal::add)));
+
+        /*
+         * Đếm serial DRAFT hiện tại theo item.
+         */
+        Map<Long, Long> currentSerialCountByItemId =
+                transactionSerialRepository
+                        .countDraftSerialByHeaderIdAndCompanyId(
+                                context.getCompanyId(),
+                                importSerials.getHeaderId()
+                        )
+                        .stream()
+                        .collect(Collectors.toMap(
+                                row -> (Long) row[0],
+                                row -> ((Number) row[1]).longValue()
+                        ));
+
+        /*
+         * Detect duplicate trong chính file import.
+         */
+        Set<String> importedSerialCodes = new HashSet<>();
+
+        List<WmsSerial> serialsToSave = new ArrayList<>();
+        List<WmsInvTransactionSerial> transactionSerialsToSave = new ArrayList<>();
+
+        /*for (SerialDTO sd : importSerials.getSerials()) {
+
+            String itemCode = sd.getItemCode();
+            String serialCode = sd.getSerialCode();
+
+            if (itemCode == null || itemCode.isBlank()) {
+                errors.add("Item code is empty");
+                continue;
+            }
+
+            if (serialCode == null || serialCode.isBlank()) {
+                errors.add(
+                        "Serial code is empty for item: " + itemCode
+                );
+                continue;
+            }
+
+            itemCode = itemCode.trim();
+            serialCode = serialCode.trim();
+
+            *//*
+             * Duplicate trong file import.
+             *//*
+            if (!importedSerialCodes.add(serialCode)) {
+                errors.add(
+                        "Duplicate serial in import file: " + serialCode
+                );
+                continue;
+            }
+
+            *//*
+             * Get item.
+             *//*
+            Item item = itemMap.computeIfAbsent(
+                    itemCode,
+                    code -> itemRepo
+                            .findByCompanyIdAndCode(
+                                    context.getCompanyId(),
+                                    code
+                            )
+                            .orElse(null)
+            );
+
+            if (item == null) {
+                errors.add(
+                        "Item not found: " + itemCode
+                );
+                continue;
+            }
+
+            *//*
+             * Item phải require serial.
+             *//*
+            if (!Boolean.TRUE.equals(item.getSerialRequired())) {
+                errors.add(
+                        "Item does not require serial: " + itemCode
+                );
+                continue;
+            }
+
+            *//*
+             * Item phải tồn tại trong phiếu GR.
+             *//*
+            List<InvTransaction> itemTransactions =
+                    transactionsByItemId.get(item.getId());
+
+            if (itemTransactions == null || itemTransactions.isEmpty()) {
+                errors.add(
+                        "Item " + itemCode
+                                + " does not exist in this receipt"
+                );
+                continue;
+            }
+
+            *//*
+             * Serial đã tồn tại trong hệ thống.
+             *//*
+            boolean exists = serialRepository
+                    .existsByCompanyIdAndSerialCode(
+                            context.getCompanyId(),
+                            serialCode
+                    );
+
+            if (exists) {
+                errors.add(
+                        "Serial already exists: " + serialCode
+                );
+                continue;
+            }
+
+            *//*
+             * Quantity của item trong phiếu.
+             *//*
+            BigDecimal itemQuantity =
+                    quantityByItemId.getOrDefault(
+                            item.getId(),
+                            BigDecimal.ZERO
+                    );
+
+            *//*
+             * Số serial đã có trước đó.
+             *//*
+            long currentCount =
+                    currentSerialCountByItemId.getOrDefault(
+                            item.getId(),
+                            0L
+                    );
+
+            *//*
+             * Không được import vượt quantity.
+             *//*
+            if (BigDecimal.valueOf(currentCount)
+                    .compareTo(itemQuantity) >= 0) {
+
+                errors.add(
+                        "Serial quantity exceeds receipt quantity for item: "
+                                + itemCode
+                );
+                continue;
+            }
+
+            *//*
+             * Chọn transaction để gắn serial.
+             *
+             * Nếu một item có nhiều transaction thì phân bổ
+             * serial vào transaction theo quantity còn thiếu.
+             *//*
+            InvTransaction targetTransaction = null;
+
+            for (InvTransaction transaction : itemTransactions) {
+
+                long transactionSerialCount =
+                        transactionSerialRepository
+                                .countByTransactionIdAndState(
+                                        transaction.getId(),
+                                        "DRAFT"
+                                );
+
+                if (BigDecimal.valueOf(transactionSerialCount)
+                        .compareTo(transaction.getQuantity()) < 0) {
+
+                    targetTransaction = transaction;
+                    break;
+                }
+            }
+
+            if (targetTransaction == null) {
+                errors.add(
+                        "No available quantity for item: " + itemCode
+                );
+                continue;
+            }
+
+            *//*
+             * Create WmsSerial.
+             *//*
+            WmsSerial serial = WmsSerial.of(
+                    context,
+                    targetTransaction,
+                    itemCode,
+                    serialCode,
+                    "DRAFT"
+            );
+
+            *//*
+             * Create transaction serial.
+             *//*
+            WmsInvTransactionSerial transactionSerial =
+                    WmsInvTransactionSerial.of(
+                            context,
+                            targetTransaction,
+                            serial,
+                            BigDecimal.ONE,
+                            "DRAFT"
+                    );
+
+            serialsToSave.add(serial);
+            transactionSerialsToSave.add(transactionSerial);
+
+            currentSerialCountByItemId.put(
+                    item.getId(),
+                    currentCount + 1
+            );
+
+            successCount++;
+        }
+
+        *//*
+         * Save sau khi validate toàn bộ.
+         *//*
+        if (!serialsToSave.isEmpty()) {
+            serialRepository.saveAll(serialsToSave);
+            transactionSerialRepository.saveAll(transactionSerialsToSave);
+        }*/
+
+        return ImportResult.success(
+                successCount
+        );
     }
 
     private WmsInvTransactionSerial createTransferTransactionSerial(WmsSerialInventory inventory,

@@ -64,4 +64,18 @@ public interface WmsInvTransactionSerialRepo extends BaseRepo<WmsInvTransactionS
     List<WmsInvTransactionSerial> findTopByTransactionIdOrderByIdDesc(@Param("transactionId") Long transactionId,
                                                                       @Param("limit") int limit);
 
+    @Query("""
+    SELECT wts.itemId AS itemId,
+           COUNT(wts.id) AS count
+    FROM WmsInvTransactionSerial wts
+    WHERE wts.companyId = :companyId
+      AND wts.headerId = :headerId
+      AND wts.state = 'DRAFT'
+    GROUP BY wts.itemId
+""")
+    List<Object[]> countDraftSerialByHeaderIdAndCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("headerId") Long headerId
+    );
+
 }
