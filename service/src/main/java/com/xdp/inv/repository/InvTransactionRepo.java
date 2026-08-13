@@ -954,10 +954,14 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 SELECT new com.xdp.inv.dto.PeriodicCostTransaction(
                     trans.id,
                     warehouse.code,
+                    warehouse.id,
                     lot.code,
+                    lot.id,
                     trans.description,
                     it.code,
+                    it.id,
                     site.code,
+                    site.id,
                     trans.unit,
                     trans.quantity,
                     trans.totalAmount,
@@ -974,7 +978,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 WHERE header.companyId = :companyId
                   AND header.status = 1
                   AND header.transDate >= :fromDate
-                  AND header.transDate <= :toDate
+                  AND header.transDate < :toDate
                   AND header.transaction = :type
                   AND c.itemType = 'item'
                   AND NOT EXISTS (

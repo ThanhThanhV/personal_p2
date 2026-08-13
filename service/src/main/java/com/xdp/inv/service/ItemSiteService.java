@@ -55,6 +55,8 @@ public class ItemSiteService {
                 siteCodes,
                 itemCodes,
                 Set.of(-1L),
+                Set.of(-1L),
+                Set.of(-1L),
                 Set.of(-1L)
         )) {
             return stream
@@ -143,23 +145,25 @@ public class ItemSiteService {
 
     /**
      * Price data source for "nguon du lieu gia": tra ve gia von item_site theo
-     * companyId (tu header) + itemCodes (+ siteCodes neu config_type = SITE).
+     * companyId (tu header) + itemIds (+ siteIds neu config_type = SITE).
      */
     @Transactional(readOnly = true)
     public List<ItemSiteDTO> getItemSiteByContext(RequestContext context, Map<String, Object> data) {
-        Set<String> itemCodes = wildcardStringIfEmpty(extractStringFilter(data, "itemCodes"));
-        Set<String> siteCodes = wildcardStringIfEmpty(extractStringFilter(data, "siteCodes"));
+        Set<Long> itemIds = wildcardIfEmpty(extractLongFilter(data, "itemIds"));
+        Set<Long> siteIds = wildcardIfEmpty(extractLongFilter(data, "siteIds"));
 
         Set<Long> goodsGroupIds = wildcardIfEmpty(extractLongFilter(data, "goodsGroupIds"));
         Set<Long> goodsTypeIds = wildcardIfEmpty(extractLongFilter(data, "goodsTypeIds"));
 
         boolean isCompany = configService.isCompany(context);
-        siteCodes = isCompany ? Set.of("#") : wildcardStringIfEmpty(siteCodes);
+        siteIds = isCompany ? Set.of(-1L) : wildcardIfEmpty(siteIds);
 
         try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(
                 context.getCompanyId(),
-                siteCodes,
-                itemCodes,
+                WILDCARD_STRING,
+                WILDCARD_STRING,
+                siteIds,
+                itemIds,
                 goodsGroupIds,
                 goodsTypeIds)) {
 
@@ -168,17 +172,17 @@ public class ItemSiteService {
     }
 
     /**
-     * Tra ve toan bo item_site cua company (khong filter theo itemCode), ap dung
+     * Tra ve toan bo item_site cua company (khong filter theo item), ap dung
      * cung logic COMPANY/SITE config như getItemSiteByContext.
      */
     @Transactional(readOnly = true)
     public List<ItemSiteDTO> listAll(RequestContext context) {
         boolean isCompany = configService.isCompany(context);
-        Set<String> siteCodes = isCompany ? Set.of("0") : Set.of("#");
-        Set<String> wildcard = Set.of("#");
         Set<Long> wildcardLong = Set.of(-1L);
+        Set<Long> siteIds = isCompany ? Set.of(0L) : wildcardLong;
 
-        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteCodes, wildcard, wildcardLong, wildcardLong)) {
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(
+                context.getCompanyId(), WILDCARD_STRING, WILDCARD_STRING, siteIds, wildcardLong, wildcardLong, wildcardLong)) {
             return stream.filter(Objects::nonNull).collect(Collectors.toList());
         }
     }
@@ -200,9 +204,12 @@ public class ItemSiteService {
     }
 
     private List<ItemSiteDTO> distinctBy(List<ItemSiteDTO> items, Function<ItemSiteDTO, String> keyFn) {
-        return new ArrayList<>(items.stream()
-                .collect(Collectors.toMap(keyFn, Function.identity(), (existing, replacement) -> existing, LinkedHashMap::new))
-                .values());
+        // Collectors.toMap khong cho phep key null; site/item co the khong join duoc (site_id = 0)
+        Map<String, ItemSiteDTO> distinct = new LinkedHashMap<>();
+        for (ItemSiteDTO item : items) {
+            distinct.putIfAbsent(Objects.toString(keyFn.apply(item), ""), item);
+        }
+        return new ArrayList<>(distinct.values());
     }
 
     private Set<Long> toLongSet(Object raw) {
@@ -216,29 +223,8 @@ public class ItemSiteService {
                 .collect(Collectors.toSet());
     }
 
-    private Set<String> toStringSet(Object raw) {
-        if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            return Collections.emptySet();
-        }
-        return list.stream()
-                .filter(Objects::nonNull)
-                .map(Object::toString)
-                .collect(Collectors.toSet());
-    }
-
     private Set<Long> wildcardIfEmpty(Set<Long> ids) {
         return ObjectUtils.isEmpty(ids) ? Set.of(-1L) : ids;
-    }
-
-    private Set<String> wildcardStringIfEmpty(Set<String> codes) {
-        return ObjectUtils.isEmpty(codes) ? WILDCARD_STRING : codes;
-    }
-
-    private Set<String> extractStringFilter(Map<String, Object> data, String key) {
-        if (data == null || !data.containsKey(key)) {
-            return Collections.emptySet();
-        }
-        return toStringSet(data.get(key));
     }
 
     private Set<Long> extractLongFilter(Map<String, Object> data, String key) {

@@ -54,6 +54,19 @@ Kiểm tra toàn bộ phiếu chưa sync:
 
 `showUsed=true` trả thêm thông tin lot/giao dịch đang sử dụng đối với phiếu đã tồn tại trong Kho.
 
+Trạng thái đã đồng bộ được xác định theo dữ liệu thật tại Kho:
+
+```sql
+inv_header.company_id = gr_header.company_id
+AND inv_header.code = gr_header.code
+AND inv_header.application = 'scm-po-service'
+```
+
+`gr_header.is_synced` chỉ là marker phụ. API check không phụ thuộc marker này. Trước khi sync, hệ thống
+tự đối chiếu hai bên: có `inv_header` thì sửa marker thành `true`; marker `true` nhưng thiếu `inv_header`
+thì sửa về `false` và đưa phiếu vào sync lại. Nhờ đó lỗi callback cập nhật PO hoặc rơi message Kafka
+không làm mất phiếu cần đồng bộ.
+
 ### 1.2 Sync GR-PO lần đầu
 
 ```http
@@ -568,6 +581,38 @@ CREATE TABLE scm_inv_service.lot_master_v2
 CREATE TABLE scm_inv_service.lot_history_v2
   (LIKE scm_inv_service.lot_history INCLUDING ALL);
 ```
+
+### 3.6 Merge snapshot V2 sang bảng gốc
+
+```http
+POST /migrate-data/wac/merge-v2
+```
+
+Luôn chạy kiểm tra trước (đây cũng là mặc định):
+
+```json
+{
+  "key": "vip.hieuboy",
+  "pairs": ["ITEM_SITE", "ITEM_WAREHOUSE", "LOT"],
+  "check": true,
+  "allowEmptySource": false
+}
+```
+
+Sau khi kiểm tra số lượng `toInsert`, `toUpdate`, `toDelete` và `negativeV2Rows`, đổi
+`check=false` để ghi. Với mỗi cặp, API upsert toàn bộ cột theo ID V2, xóa history rồi master
+của cùng `company_id` nếu ID không còn trong V2, và đối chiếu lại toàn bộ giá trị V1/V2.
+Tất cả cặp chạy trong một transaction và dùng khóa theo company; bất kỳ lỗi nào đều rollback.
+API từ chối ghi nếu V2 có tồn âm, history mồ côi, xung đột ID với company khác hoặc cấu trúc
+cột V1/V2 không giống nhau.
+
+Nếu cả master/history V2 của một cặp đều rỗng nhưng V1 còn dữ liệu, `check=false` bị chặn để
+tránh xóa trắng ngoài ý muốn. Chỉ đặt `allowEmptySource=true` khi việc xóa toàn bộ cặp của company
+là chủ đích.
+
+ID V2 ưu tiên kế thừa ID nguồn. History dựng mới từ header có thể nhận Snowflake ID mới; khi
+merge, snapshot V2 là nguồn chuẩn nên ID mới được thêm vào bảng gốc và ID cũ không còn trong V2
+được xóa.
 
 ---
 

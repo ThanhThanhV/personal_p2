@@ -64,6 +64,8 @@ public interface ItemSuggestResponse extends CouchDbEntity {
 
     Long getVendorId();
 
+    String getVendorItemCode();
+
     Long getOrgId();
 
     Long getCompanyId();

@@ -483,7 +483,7 @@ public class PosService {
             Long goodsTypeId = item != null ? item.getGoodsTypeId() : null;
 
             if (goodsTypeId == null) {
-                throw new BusinessException("Không tìm thâấy nhóm hàng hóa của itemCode: " + doDetailsDTO.getItemCode());
+                throw new BusinessException("Không tìm thấy nhóm hàng hóa của itemCode: " + doDetailsDTO.getItemCode());
             }
 
             // Loại hàng hóa thuộc 4 loại này  FG001, FG002, TPDU001, TPDV001; => ko tìm check kho
@@ -496,6 +496,10 @@ public class PosService {
                     if (dashIndex > 0) {
                         prefix = billId.substring(0, dashIndex);
                     }
+                }
+
+                if (!(PosEventConstants.MELLOW_SIX.equals(prefix) || PosEventConstants.GIZA_CODE.equals(prefix))) {
+                    throw new BusinessException("Prefix của mã billId phải bằng " + PosEventConstants.MELLOW_SIX + " hoặc " + PosEventConstants.GIZA_CODE);
                 }
 
                 String invOrgCode = "";

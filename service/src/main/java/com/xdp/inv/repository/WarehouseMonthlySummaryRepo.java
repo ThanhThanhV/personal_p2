@@ -3,6 +3,7 @@ package com.xdp.inv.repository;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAmountProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyQtyProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAggregateProjection;
+import com.xdp.inv.dto.report.projection.WarehouseMonthlyReportProjection;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;
@@ -20,6 +21,119 @@ import java.util.List;
 public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMonthlySummary, Long> {
 
     @Query("""
+            SELECT MAX(s.monthDate)
+            FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.closed = true
+            """)
+    LocalDate findLatestClosedMonth(@Param("companyId") Long companyId);
+
+    /**
+     * Báo cáo native cố định để có thể copy sang PostgreSQL chạy/EXPLAIN trực tiếp.
+     * Hai tầng group bảo đảm khi xem nhiều tháng: opening lấy kỳ đầu, closing lấy kỳ cuối,
+     * còn nhập/xuất cộng toàn khoảng. Unit luôn là chiều nhóm để không cộng khác đơn vị.
+     */
+    @Query(value = """
+            WITH monthly_group AS (
+                SELECT
+                    s.month_date,
+                    CASE WHEN 'SITE' IN (:groupBy) THEN s.site_id END AS site_id,
+                    CASE WHEN 'WAREHOUSE' IN (:groupBy) THEN s.warehouse_id END AS warehouse_id,
+                    CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_type END AS location_type,
+                    CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_id END AS location_id,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN s.item_id END AS item_id,
+                    s.unit,
+                    SUM(s.opening_qty) AS opening_qty,
+                    SUM(s.opening_amount) AS opening_amount,
+                    SUM(s.import_qty) AS import_qty,
+                    SUM(s.import_amount) AS import_amount,
+                    SUM(s.export_qty) AS export_qty,
+                    SUM(s.export_amount) AS export_amount,
+                    SUM(s.closing_qty) AS closing_qty,
+                    SUM(s.closing_amount) AS closing_amount
+                FROM scm_inv_service.warehouse_monthly_summary s
+                WHERE s.company_id = :companyId
+                  AND s.month_date >= :fromMonth
+                  AND s.month_date <= :toMonth
+                  AND s.closed = TRUE
+                  AND (-1 IN (:siteIds) OR s.site_id IN (:siteIds))
+                  AND (-1 IN (:warehouseIds) OR s.warehouse_id IN (:warehouseIds))
+                  AND ('#' IN (:locationTypes) OR LOWER(s.location_type) IN (:locationTypes))
+                  AND (-1 IN (:locationIds) OR s.location_id IN (:locationIds))
+                  AND (-1 IN (:itemIds) OR s.item_id IN (:itemIds))
+                GROUP BY 1, 2, 3, 4, 5, 6, 7
+            ), report_rows AS (
+                SELECT
+                    CASE WHEN 'MONTH' IN (:groupBy) THEN month_date END AS month_date,
+                    site_id,
+                    warehouse_id,
+                    location_type,
+                    location_id,
+                    item_id,
+                    unit,
+                    CASE WHEN 'MONTH' IN (:groupBy)
+                         THEN SUM(opening_qty)
+                         ELSE (ARRAY_AGG(opening_qty ORDER BY month_date))[1]
+                    END AS opening_qty,
+                    CASE WHEN 'MONTH' IN (:groupBy)
+                         THEN SUM(opening_amount)
+                         ELSE (ARRAY_AGG(opening_amount ORDER BY month_date))[1]
+                    END AS opening_amount,
+                    SUM(import_qty) AS import_qty,
+                    SUM(import_amount) AS import_amount,
+                    SUM(export_qty) AS export_qty,
+                    SUM(export_amount) AS export_amount,
+                    CASE WHEN 'MONTH' IN (:groupBy)
+                         THEN SUM(closing_qty)
+                         ELSE (ARRAY_AGG(closing_qty ORDER BY month_date DESC))[1]
+                    END AS closing_qty,
+                    CASE WHEN 'MONTH' IN (:groupBy)
+                         THEN SUM(closing_amount)
+                         ELSE (ARRAY_AGG(closing_amount ORDER BY month_date DESC))[1]
+                    END AS closing_amount
+                FROM monthly_group
+                GROUP BY 1, 2, 3, 4, 5, 6, 7
+            )
+            SELECT
+                month_date AS "monthDate",
+                site_id AS "siteId",
+                warehouse_id AS "warehouseId",
+                location_type AS "locationType",
+                location_id AS "locationId",
+                item_id AS "itemId",
+                unit,
+                opening_qty AS "openingQty",
+                opening_amount AS "openingAmount",
+                import_qty AS "importQty",
+                import_amount AS "importAmount",
+                export_qty AS "exportQty",
+                export_amount AS "exportAmount",
+                closing_qty AS "closingQty",
+                closing_amount AS "closingAmount",
+                CASE WHEN closing_qty = 0 THEN 0
+                     ELSE closing_amount / closing_qty
+                END AS "averageCost",
+                COUNT(*) OVER () AS "totalRows"
+            FROM report_rows
+            ORDER BY month_date NULLS FIRST, site_id NULLS FIRST, warehouse_id NULLS FIRST,
+                     location_type NULLS FIRST, location_id NULLS FIRST, item_id NULLS FIRST, unit
+            LIMIT :limit OFFSET :offset
+            """, nativeQuery = true)
+    List<WarehouseMonthlyReportProjection> report(
+            @Param("companyId") Long companyId,
+            @Param("fromMonth") LocalDate fromMonth,
+            @Param("toMonth") LocalDate toMonth,
+            @Param("groupBy") List<String> groupBy,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("locationTypes") List<String> locationTypes,
+            @Param("locationIds") List<Long> locationIds,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("limit") int limit,
+            @Param("offset") long offset
+    );
+
+    @Query("""
             SELECT s
             FROM WarehouseMonthlySummary s
             WHERE s.companyId = :companyId
@@ -33,22 +147,55 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
     @Query("""
             SELECT s FROM WarehouseMonthlySummary s
             WHERE s.companyId = :companyId
-              AND (:fromMonth IS NULL OR s.monthDate >= :fromMonth)
-              AND (:toMonth IS NULL OR s.monthDate <= :toMonth)
-              AND (:siteId IS NULL OR s.siteId = :siteId)
-              AND (:warehouseId IS NULL OR s.warehouseId = :warehouseId)
-              AND (:locationId IS NULL OR s.locationId = :locationId)
-              AND (:itemId IS NULL OR s.itemId = :itemId)
+              AND s.monthDate >= :fromMonth
+              AND s.monthDate <= :toMonth
+              AND (:filterSiteId = false OR s.siteId = :siteId)
+              AND (:filterWarehouseId = false OR s.warehouseId = :warehouseId)
+              AND (:filterLocationId = false OR s.locationId = :locationId)
+              AND (:filterItemId = false OR s.itemId = :itemId)
             ORDER BY s.monthDate DESC, s.siteId, s.warehouseId, s.locationId, s.itemId
             """)
     Page<WarehouseMonthlySummary> searchData(
             @Param("companyId") Long companyId,
             @Param("fromMonth") LocalDate fromMonth,
             @Param("toMonth") LocalDate toMonth,
+            @Param("filterSiteId") boolean filterSiteId,
             @Param("siteId") Long siteId,
+            @Param("filterWarehouseId") boolean filterWarehouseId,
             @Param("warehouseId") Long warehouseId,
+            @Param("filterLocationId") boolean filterLocationId,
             @Param("locationId") Long locationId,
+            @Param("filterItemId") boolean filterItemId,
             @Param("itemId") Long itemId,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT s FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.monthDate >= :fromMonth
+              AND s.monthDate <= :toMonth
+              AND (:filterSiteIds = false OR s.siteId IN :siteIds)
+              AND (:filterWarehouseIds = false OR s.warehouseId IN :warehouseIds)
+              AND (:filterLocationTypes = false OR s.locationType IN :locationTypes)
+              AND (:filterLocationIds = false OR s.locationId IN :locationIds)
+              AND (:filterItemIds = false OR s.itemId IN :itemIds)
+            ORDER BY s.monthDate DESC, s.siteId, s.warehouseId, s.locationId, s.itemId
+            """)
+    Page<WarehouseMonthlySummary> searchDataByPayload(
+            @Param("companyId") Long companyId,
+            @Param("fromMonth") LocalDate fromMonth,
+            @Param("toMonth") LocalDate toMonth,
+            @Param("filterSiteIds") boolean filterSiteIds,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("filterWarehouseIds") boolean filterWarehouseIds,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("filterLocationTypes") boolean filterLocationTypes,
+            @Param("locationTypes") List<String> locationTypes,
+            @Param("filterLocationIds") boolean filterLocationIds,
+            @Param("locationIds") List<Long> locationIds,
+            @Param("filterItemIds") boolean filterItemIds,
+            @Param("itemIds") List<Long> itemIds,
             Pageable pageable
     );
 
@@ -64,13 +211,13 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    SUM(s.closingAmount) AS closingAmount
             FROM WarehouseMonthlySummary s
             WHERE s.companyId = :companyId
-              AND (:fromMonth IS NULL OR s.monthDate >= :fromMonth)
-              AND (:toMonth IS NULL OR s.monthDate <= :toMonth)
-              AND (:siteId IS NULL OR s.siteId = :siteId)
-              AND (:warehouseId IS NULL OR s.warehouseId = :warehouseId)
-              AND (:locationType IS NULL OR s.locationType = :locationType)
-              AND (:locationId IS NULL OR s.locationId = :locationId)
-              AND (:itemId IS NULL OR s.itemId = :itemId)
+              AND s.monthDate >= :fromMonth
+              AND s.monthDate <= :toMonth
+              AND (:filterSiteId = false OR s.siteId = :siteId)
+              AND (:filterWarehouseId = false OR s.warehouseId = :warehouseId)
+              AND (:filterLocationType = false OR s.locationType = :locationType)
+              AND (:filterLocationId = false OR s.locationId = :locationId)
+              AND (:filterItemId = false OR s.itemId = :itemId)
             GROUP BY s.monthDate
             ORDER BY s.monthDate
             """)
@@ -78,11 +225,54 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             @Param("companyId") Long companyId,
             @Param("fromMonth") LocalDate fromMonth,
             @Param("toMonth") LocalDate toMonth,
+            @Param("filterSiteId") boolean filterSiteId,
             @Param("siteId") Long siteId,
+            @Param("filterWarehouseId") boolean filterWarehouseId,
             @Param("warehouseId") Long warehouseId,
+            @Param("filterLocationType") boolean filterLocationType,
             @Param("locationType") String locationType,
+            @Param("filterLocationId") boolean filterLocationId,
             @Param("locationId") Long locationId,
+            @Param("filterItemId") boolean filterItemId,
             @Param("itemId") Long itemId
+    );
+
+    @Query("""
+            SELECT s.monthDate AS monthDate,
+                   SUM(s.openingQty) AS openingQty,
+                   SUM(s.openingAmount) AS openingAmount,
+                   SUM(s.importQty) AS importQty,
+                   SUM(s.importAmount) AS importAmount,
+                   SUM(s.exportQty) AS exportQty,
+                   SUM(s.exportAmount) AS exportAmount,
+                   SUM(s.closingQty) AS closingQty,
+                   SUM(s.closingAmount) AS closingAmount
+            FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.monthDate >= :fromMonth
+              AND s.monthDate <= :toMonth
+              AND (:filterSiteIds = false OR s.siteId IN :siteIds)
+              AND (:filterWarehouseIds = false OR s.warehouseId IN :warehouseIds)
+              AND (:filterLocationTypes = false OR s.locationType IN :locationTypes)
+              AND (:filterLocationIds = false OR s.locationId IN :locationIds)
+              AND (:filterItemIds = false OR s.itemId IN :itemIds)
+            GROUP BY s.monthDate
+            ORDER BY s.monthDate
+            """)
+    List<WarehouseMonthlyAggregateProjection> aggregateByMonthPayload(
+            @Param("companyId") Long companyId,
+            @Param("fromMonth") LocalDate fromMonth,
+            @Param("toMonth") LocalDate toMonth,
+            @Param("filterSiteIds") boolean filterSiteIds,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("filterWarehouseIds") boolean filterWarehouseIds,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("filterLocationTypes") boolean filterLocationTypes,
+            @Param("locationTypes") List<String> locationTypes,
+            @Param("filterLocationIds") boolean filterLocationIds,
+            @Param("locationIds") List<Long> locationIds,
+            @Param("filterItemIds") boolean filterItemIds,
+            @Param("itemIds") List<Long> itemIds
     );
 
     @Query(value = """
@@ -134,6 +324,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
               AND h.trans_date >= :fromDate
               AND h.trans_date < :toDate
               AND h.status = 1
+              AND (movement_header.id IS NULL OR movement_header.status = 1)
               -- GR gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu.
               -- Loại cả hai phía kể cả khi nằm ở hai tháng khác nhau.
               AND NOT (
@@ -195,6 +386,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND lh.company_id = ih.company_id
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND it.status <> 0
+                  AND lh.status <> 0
                   AND ih.transaction = 'GR'
                   AND COALESCE(ih.canceled, FALSE) = FALSE
                   AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
@@ -241,7 +434,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND i.company_id = ih.company_id
                    AND i.pricing_method = 'AVERAGE'
                 JOIN scm_inv_service.lot_history lth
-                    ON lth.inv_transaction_id = lt.id
+                    ON lth.inv_transaction_id = it.id
+                   AND lth.lot_id = lt.lot_id
                    AND lth.action = 'GI'
                    AND lth.company_id = ih.company_id
                 LEFT JOIN LATERAL (
@@ -256,6 +450,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 ) ish ON true
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND it.status <> 0
+                  AND lt.status <> 0
+                  AND lth.status <> 0
                   AND ih.transaction = 'GI'
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
@@ -291,7 +488,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND i.company_id = ih.company_id
                    AND i.pricing_method <> 'AVERAGE'
                 JOIN scm_inv_service.lot_history lth
-                    ON lth.inv_transaction_id = lt.id
+                    ON lth.inv_transaction_id = it.id
+                   AND lth.lot_id = lt.lot_id
                    AND lth.action = 'GI'
                    AND lth.company_id = ih.company_id
                 LEFT JOIN LATERAL (
@@ -305,6 +503,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 ) price ON true
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND it.status <> 0
+                  AND lt.status <> 0
+                  AND lth.status <> 0
                   AND ih.transaction = 'GI'
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
@@ -342,6 +543,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND item.company_id = ih.company_id
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND it.status <> 0
+                  AND (lt.id IS NULL OR lt.status <> 0)
                   AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
@@ -374,6 +577,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND item.company_id = ih.company_id
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND lt.status <> 0
                   AND ih.transaction = 'TRN'
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
@@ -404,6 +608,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND lh.action IN ('SPLIT', 'MERGE')
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
+                  AND lh.status <> 0
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
             )

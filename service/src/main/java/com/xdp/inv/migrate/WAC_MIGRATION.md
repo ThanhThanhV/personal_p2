@@ -116,13 +116,16 @@ Nếu replay làm `available < 0`, hệ thống dừng và rollback để không
 
 ## 7. Audit và version
 
-Đối với `item_site_history`, audit nghiệp vụ lấy theo `inv_header`:
+Đối với `item_site_history` production, audit nghiệp vụ lấy theo `inv_header`:
 
 - `create_by = inv_header.create_by`
 - `create_date = inv_header.create_date`
 - `update_by = inv_header.update_by`
 
 Nếu header thiếu dữ liệu mới fallback về history/transaction cũ.
+
+Riêng `item_site_history_v2`, dữ liệu rebuild/migration luôn ghi `create_by = 'system'` và
+`update_by = 'system'` để phân biệt rõ dữ liệu kiểm thử được hệ thống tái tạo.
 
 Mọi bảng được migration cập nhật đều sử dụng:
 
@@ -145,6 +148,12 @@ Hai chiến lược replay được tách biệt:
 
 - `check = true`: chỉ đọc và tính toán, không seed, delete, rebuild hoặc update dữ liệu.
 - `rebuildFromHeader = true`: xóa và dựng lại dữ liệu V2 của đúng `company_id` hiện tại.
+- Khi `rebuildFromHeader = true`, ITEM_SITE luôn được dựng trực tiếp từ `inv_header` và
+  `inv_transaction`; không copy `item_site_history` production sang V2. `available` của history
+  và master V2 được ghi từ số dư replay.
+- Khi `rebuildFromHeader = false`, replay giữ nguyên `available` đã lưu, ngoại trừ history GR
+  `DOCUMENT-CANCEL` có `DECREASE` và `available < 0`: V2 được sửa về số dư replay không âm.
+  Việc ghép phiếu dùng `ref_code`, không phụ thuộc phiếu gốc có ghi được `canceled = true` hay không.
 - Không tác động dữ liệu V2 của tenant khác.
 - Lỗi seed/rebuild không bị bỏ qua; transaction sẽ rollback.
 

@@ -83,6 +83,7 @@ public class GrPoMigrationService {
             log.info("Successfully executed: {}", sql);
         } catch (Exception e) {
             log.error("Failed to alter PO gr_header table: {}", e.getMessage());
+            throw new IllegalStateException("Cannot prepare PO gr_header.is_synced column", e);
         }
 
     }
@@ -534,7 +535,9 @@ public class GrPoMigrationService {
         long startTime = System.currentTimeMillis();
         syncLock.lock();
         try {
+            ensureIsSyncedColumnExists();
             Long companyId = context.getCompanyId();
+            reconcilePoSyncFlags(companyId, codes, context.getRequester());
 
             // Lấy danh sách phiếu PO chưa sync
             List<Map<String, Object>> grHeaders;
@@ -685,6 +688,7 @@ public class GrPoMigrationService {
         long startTime = System.currentTimeMillis();
         syncLock.lock();
         try {
+            ensureIsSyncedColumnExists();
             Long companyId = context.getCompanyId();
             String requester = context.getRequester();
             Date now = new Date();
@@ -2965,19 +2969,68 @@ public class GrPoMigrationService {
         return queryUnsyncedGrHeaders(companyId, code, null, null);
     }
 
+    /**
+     * Đồng bộ marker phía PO theo dữ liệu thực tế đã tồn tại tại Kho.
+     * inv_header của đúng application mới là nguồn sự thật; is_synced chỉ là cờ hỗ trợ và có thể lệch
+     * khi transaction INV đã commit nhưng bước callback PO lỗi, hoặc message Kafka bị rơi.
+     */
+    private int reconcilePoSyncFlags(Long companyId, List<String> codes, String requester) {
+        String codeFilter = codes == null || codes.isEmpty() ? "" : " AND gh.code IN (:codes)";
+        String sql = """
+                WITH actual_sync AS (
+                    SELECT gh.id,
+                           EXISTS (
+                               SELECT 1
+                               FROM scm_inv_service.inv_header ih
+                               WHERE ih.company_id = gh.company_id
+                                 AND ih.code = gh.code
+                                 AND ih.application = :sourceApplication
+                           ) AS actual_synced
+                    FROM %s.gr_header gh
+                    WHERE gh.company_id = :companyId%s
+                )
+                UPDATE %s.gr_header gh
+                   SET is_synced = actual.actual_synced,
+                       modified_date = NOW(),
+                       update_by = :requester
+                  FROM actual_sync actual
+                 WHERE gh.id = actual.id
+                   AND gh.company_id = :companyId
+                   AND gh.is_synced IS DISTINCT FROM actual.actual_synced
+                """.formatted(poSchema, codeFilter, poSchema);
+
+        Map<String, Object> params = new HashMap<>();
+        params.put("companyId", companyId);
+        params.put("sourceApplication", APP_NAME);
+        params.put("requester", requester == null || requester.isBlank() ? "system" : requester);
+        if (codes != null && !codes.isEmpty()) {
+            params.put("codes", codes);
+        }
+        int updated = jdbcTemplate.update(sql, params);
+        if (updated > 0) {
+            log.info("Reconciled {} PO gr_header.is_synced marker(s) for companyId={}", updated, companyId);
+        }
+        return updated;
+    }
+
     private List<Map<String, Object>> queryUnsyncedGrHeaders(Long companyId, String code, Integer month, Integer year) {
         String sql = "SELECT gh.id, gh.company_id, gh.code, gh.trans_code, gh.trans_type, gh.period, gh.trans_date, " +
                 "gh.currency, gh.exchange_rate, gh.exchange_type, gh.exchange_effect_date, gh.document_date, " +
 
                 "gh.total_amount, gh.description, gh.create_by " +
                 "FROM " + poSchema + ".gr_header gh " +
-                "WHERE gh.company_id = :companyId AND gh.status = 1 AND (gh.is_synced IS NULL OR gh.is_synced = false) " +
+                "WHERE gh.company_id = :companyId AND gh.status = 1 " +
+                "AND NOT EXISTS (SELECT 1 FROM scm_inv_service.inv_header ih " +
+                "                WHERE ih.company_id = gh.company_id " +
+                "                  AND ih.code = gh.code " +
+                "                  AND ih.application = :sourceApplication) " +
                 "AND UPPER(gh.code) NOT LIKE 'RTV%' " +
-                "AND UPPER(gh.transaction) != 'GI' " +
-                "AND UPPER(gh.trans_type) != 'GI-RET'";
+                "AND UPPER(COALESCE(gh.transaction, '')) != 'GI' " +
+                "AND UPPER(COALESCE(gh.trans_type, '')) != 'GI-RET'";
 
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
+        params.put("sourceApplication", APP_NAME);
 
         if (code != null && !code.trim().isEmpty()) {
             sql += " AND gh.code = :code";
@@ -3082,9 +3135,10 @@ public class GrPoMigrationService {
     private Set<String> loadExistingInvHeaders(Long companyId, Set<String> codes) {
         if (codes.isEmpty()) return Collections.emptySet();
         String sql = "SELECT code FROM scm_inv_service.inv_header " +
-                "WHERE company_id = :companyId AND code IN (:codes)";
+                "WHERE company_id = :companyId AND application = :sourceApplication AND code IN (:codes)";
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
+        params.put("sourceApplication", APP_NAME);
         params.put("codes", codes);
 
         List<String> list = jdbcTemplate.queryForList(sql, params, String.class);
@@ -3414,7 +3468,7 @@ public class GrPoMigrationService {
         String sql = "SELECT id, company_id, code, trans_code, trans_type, period, trans_date, " +
                 "currency, exchange_rate, exchange_type, exchange_effect_date, document_date, " +
                 "total_amount, description, create_by " +
-                "FROM " + poSchema + ".gr_header " +
+                "FROM " + poSchema + ".gr_header gh " +
                 "WHERE company_id = :companyId AND status = 1 AND code IN (:codes)";
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
@@ -3428,10 +3482,16 @@ public class GrPoMigrationService {
                 "currency, exchange_rate, exchange_type, exchange_effect_date, document_date, " +
 
                 "total_amount, description, create_by " +
-                "FROM " + poSchema + ".gr_header " +
-                "WHERE company_id = :companyId AND status = 1 AND (is_synced IS NULL OR is_synced = false) AND code IN (:codes)";
+                "FROM " + poSchema + ".gr_header gh " +
+                "WHERE gh.company_id = :companyId AND gh.status = 1 " +
+                "AND gh.code IN (:codes) " +
+                "AND NOT EXISTS (SELECT 1 FROM scm_inv_service.inv_header ih " +
+                "                WHERE ih.company_id = gh.company_id " +
+                "                  AND ih.code = gh.code " +
+                "                  AND ih.application = :sourceApplication)";
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
+        params.put("sourceApplication", APP_NAME);
         params.put("codes", codes);
         return jdbcTemplate.queryForList(sql, params);
     }
@@ -3440,9 +3500,10 @@ public class GrPoMigrationService {
         List<Map<String, Object>> usageDetails = new ArrayList<>();
         try {
             // 1. Query inv_header
-            String headerSql = "SELECT ih.id, (SELECT it.site_id FROM scm_inv_service.inv_transaction it WHERE it.inv_header_id = ih.id LIMIT 1) AS site_id FROM scm_inv_service.inv_header ih WHERE ih.company_id = :companyId AND ih.code = :code LIMIT 1";
+            String headerSql = "SELECT ih.id, (SELECT it.site_id FROM scm_inv_service.inv_transaction it WHERE it.inv_header_id = ih.id LIMIT 1) AS site_id FROM scm_inv_service.inv_header ih WHERE ih.company_id = :companyId AND ih.application = :sourceApplication AND ih.code = :code LIMIT 1";
             Map<String, Object> params = new HashMap<>();
             params.put("companyId", companyId);
+            params.put("sourceApplication", APP_NAME);
             params.put("code", grCode);
             List<Map<String, Object>> headers = jdbcTemplate.queryForList(headerSql, params);
             if (headers.isEmpty()) return usageDetails;
