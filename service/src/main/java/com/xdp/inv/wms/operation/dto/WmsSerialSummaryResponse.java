@@ -7,17 +7,18 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
-
 @Data
 @SuperBuilder
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class WmsSerialDetailResponse extends XDPBaseDTO {
+public class WmsSerialSummaryResponse extends XDPBaseDTO {
 
     private Long id;
 
     private String serialCode;
+
+    private String supplierSerialCode;
 
     private Long itemId;
 
@@ -35,22 +36,6 @@ public class WmsSerialDetailResponse extends XDPBaseDTO {
 
     private String warehouseCode;
 
-    private Long locationId;
-
-    // transfer only
-
-    private Long toSiteId;
-
-    private String toSiteCode;
-
-    private Long toWarehouseId;
-
-    private String toWarehouseCode;
-
-    private Long toLocationId;
-
-    private Long toLotId;
-
-    private String toLotCode;
+    private String state;
 
 }

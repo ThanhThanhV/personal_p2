@@ -34,11 +34,11 @@ public class WmsSerial extends PersistableEntity<Long> {
     @Column(name = "serial_code")
     private String serialCode;
 
+    @Column(name = "supplier_serial_code")
+    private String supplierSerialCode;
+
     @Column(name = "source_type")
     private String sourceType;
-
-/*    @Column(name = "supplier_serial")
-    private String supplierSerial;*/
 
     @Column(name = "source_transaction_id")
     private Long sourceTransactionId;
@@ -53,6 +53,7 @@ public class WmsSerial extends PersistableEntity<Long> {
                                InvTransaction transaction,
                                Item item,
                                String serialCode,
+                               String supplierSerialCode,
                                String state){
         WmsSerial serial = new WmsSerial();
         serial.setId(SnowflakeId.getInstance().nextId());
@@ -60,6 +61,7 @@ public class WmsSerial extends PersistableEntity<Long> {
         serial.setItemId(transaction.getItemId());
         serial.setItemCode(item.getCode());
         serial.setSerialCode(serialCode);
+        serial.setSupplierSerialCode(supplierSerialCode);
         serial.setSourceTransactionId(transaction.getId());
         serial.setSourceTransactionCode(transaction.getCode());
         serial.setSourceType(item.getSystemSerial() ? "system" : "supplier");
