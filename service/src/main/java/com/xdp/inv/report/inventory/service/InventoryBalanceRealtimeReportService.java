@@ -63,6 +63,7 @@ public class InventoryBalanceRealtimeReportService {
     private final WarehouseLocationRepo locationRepo;
     private final ItemRepo itemRepo;
     private final CategoryRepo categoryRepo;
+    private final InventoryBalanceUnitEnricher unitEnricher;
 
     @Transactional(readOnly = true)
     public InventoryBalanceReportResponse search(
@@ -102,7 +103,8 @@ public class InventoryBalanceRealtimeReportService {
             });
         }
 
-        List<InventoryBalanceReportRow> filtered = rows.values().stream()
+        List<InventoryBalanceReportRow> enriched = unitEnricher.enrich(companyId, new ArrayList<>(rows.values()));
+        List<InventoryBalanceReportRow> filtered = enriched.stream()
                 .filter(row -> matches(row, request, stockItemIds))
                 .filter(row -> Boolean.TRUE.equals(request.getIncludeZeroRows()) || !isZero(row))
                 .sorted(comparator(request))
@@ -199,7 +201,7 @@ public class InventoryBalanceRealtimeReportService {
                 row.warehouseName(), row.warehouseType(), row.locationType(), row.locationId(),
                 row.locationCode(), row.locationName(), row.itemId(), row.itemCode(), row.itemName(),
                 row.goodsTypeId(), row.goodsTypeCode(), row.goodsTypeName(), row.goodsGroupId(),
-                row.goodsGroupCode(), row.goodsGroupName(), row.pricingMethod(), row.unit(),
+                row.goodsGroupCode(), row.goodsGroupName(), row.pricingMethod(), row.unit(), row.unitName(),
                 openingQty, openingAmount, divide(openingAmount, openingQty), importQty, importAmount,
                 exportQty, exportAmount, closingQty, closingAmount, divide(closingAmount, closingQty));
     }
@@ -209,8 +211,10 @@ public class InventoryBalanceRealtimeReportService {
         Warehouse warehouse = d.warehouses.get(key.warehouseId);
         WarehouseLocation location = key.locationId == null ? null : d.locations.get(key.locationId);
         Item item = d.items.get(key.itemId);
-        Category goodsType = item == null ? null : d.categories.get(item.getGoodsTypeId());
-        Category goodsGroup = item == null ? null : d.categories.get(item.getGoodsGroupId());
+        Category goodsType = item == null ? null
+                : d.categories.get(categoryKey(item.getGoodsTypeId(), "goods-type"));
+        Category goodsGroup = item == null ? null
+                : d.categories.get(categoryKey(item.getGoodsGroupId(), "goods-group"));
         return new InventoryBalanceReportRow(
                 key.siteId, value(site, Site::getCode), value(site, Site::getName),
                 key.warehouseId, value(warehouse, Warehouse::getCode), value(warehouse, Warehouse::getName),
@@ -220,7 +224,7 @@ public class InventoryBalanceRealtimeReportService {
                 item == null ? null : item.getGoodsTypeId(), value(goodsType, Category::getCode),
                 value(goodsType, Category::getName), item == null ? null : item.getGoodsGroupId(),
                 value(goodsGroup, Category::getCode), value(goodsGroup, Category::getName),
-                value(item, Item::getPricingMethod), item == null ? key.unit : item.getUnit(),
+                value(item, Item::getPricingMethod), item == null ? key.unit : item.getUnit(), null,
                 ZERO, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO, ZERO);
     }
 
@@ -229,7 +233,11 @@ public class InventoryBalanceRealtimeReportService {
                 index(warehouseRepo.findByCompanyId(companyId), Warehouse::getId),
                 index(locationRepo.findByCompanyId(companyId), WarehouseLocation::getId),
                 index(itemRepo.findByCompanyId(companyId), Item::getId),
-                index(categoryRepo.findByCompanyId(companyId), Category::getId));
+                categoryRepo.findByCompanyId(companyId).stream()
+                        .filter(category -> category.getId() != null && category.getType() != null)
+                        .collect(Collectors.toMap(
+                                category -> categoryKey(category.getId(), category.getType()),
+                                Function.identity(), (first, ignored) -> first)));
     }
 
     private boolean matches(
@@ -334,6 +342,10 @@ public class InventoryBalanceRealtimeReportService {
         return object == null ? null : getter.apply(object);
     }
 
+    private static String categoryKey(Long id, String type) {
+        return id == null ? null : id + "|" + type;
+    }
+
     private record BucketKey(Long siteId, Long warehouseId, String locationType, Long locationId,
                              Long itemId, String unit) {
         static BucketKey from(InventoryBalanceReportRow row, InventoryBalanceScope scope) {
@@ -385,6 +397,6 @@ public class InventoryBalanceRealtimeReportService {
 
     private record Dimensions(Map<Long, Site> sites, Map<Long, Warehouse> warehouses,
                               Map<Long, WarehouseLocation> locations, Map<Long, Item> items,
-                              Map<Long, Category> categories) {
+                              Map<String, Category> categories) {
     }
 }

@@ -131,6 +131,8 @@ Response trả:
   chạy lại job WarehouseMonthlySummary trước khi dùng số liệu báo cáo.
 - `total`: tổng toàn bộ dữ liệu sau filter, không phụ thuộc trang hiện tại.
 - `content`: danh sách dòng rộng có đủ số lượng, giá trị và giá bình quân.
+- Mỗi dòng trả `itemCode/itemName`, `goodsTypeId/code/name`, `goodsGroupId/code/name`,
+  `unit` và `unitName`. Nếu master-data đơn vị tạm thời không khả dụng, `unitName` fallback về `unit`.
 - `page`, `size`, `totalElements`, `totalPages`.
 
 `total.mixedUnits=true` nghĩa là kết quả chứa nhiều đơn vị tính. Tổng tiền vẫn có ý nghĩa, nhưng tổng

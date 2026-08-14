@@ -3,7 +3,6 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
 import com.xdp.inv.dto.search.WarehouseMonthlySummarySearch;
 import com.xdp.inv.dto.search.WarehouseMonthlyReportSearch;
-import com.xdp.inv.dto.response.WarehouseMonthlySummaryDataResponse;
 import com.xdp.inv.dto.response.WarehouseMonthlyAggregateResponse;
 import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.job.job.WarehouseMonthlySummaryJob;
@@ -89,13 +88,12 @@ public class WarehouseMonthlySummaryController {
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(summaryRepo.searchData(
+            return ResponseUtils.handlerSuccess(reportService.enrichData(cid, summaryRepo.searchData(
                     cid, lowerMonth(fromMonth), upperMonth(toMonth),
                     siteId != null, idOrSentinel(siteId),
                     warehouseId != null, idOrSentinel(warehouseId),
                     locationId != null, idOrSentinel(locationId),
-                    itemId != null, idOrSentinel(itemId), pageable)
-                    .map(WarehouseMonthlySummaryDataResponse::from));
+                    itemId != null, idOrSentinel(itemId), pageable)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -119,14 +117,14 @@ public class WarehouseMonthlySummaryController {
             List<String> locationTypes = stringValues(search.getLocationTypes());
             List<Long> locationIds = longValues(search.getLocationIds());
             List<Long> itemIds = longValues(search.getItemIds());
-            return ResponseUtils.handlerSuccess(summaryRepo.searchDataByPayload(
+            return ResponseUtils.handlerSuccess(reportService.enrichData(cid, summaryRepo.searchDataByPayload(
                     cid, lowerMonth(fromMonth), upperMonth(toMonth),
                     hasValues(search.getSiteIds()), siteIds,
                     hasValues(search.getWarehouseIds()), warehouseIds,
                     hasTextValues(search.getLocationTypes()), locationTypes,
                     hasValues(search.getLocationIds()), locationIds,
                     hasValues(search.getItemIds()), itemIds,
-                    pageable).map(WarehouseMonthlySummaryDataResponse::from));
+                    pageable)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -326,7 +326,7 @@ public class InventoryBalanceReportCustomRepo {
                 rs.getString("item_code"), rs.getString("item_name"), number(rs, "goods_type_id"),
                 rs.getString("goods_type_code"), rs.getString("goods_type_name"), number(rs, "goods_group_id"),
                 rs.getString("goods_group_code"), rs.getString("goods_group_name"), rs.getString("pricing_method"),
-                rs.getString("unit"), decimal(rs, "opening_qty"), decimal(rs, "opening_amount"),
+                rs.getString("unit"), null, decimal(rs, "opening_qty"), decimal(rs, "opening_amount"),
                 decimal(rs, "opening_average_cost"), decimal(rs, "import_qty"), decimal(rs, "import_amount"),
                 decimal(rs, "export_qty"), decimal(rs, "export_amount"), decimal(rs, "closing_qty"),
                 decimal(rs, "closing_amount"), decimal(rs, "closing_average_cost")

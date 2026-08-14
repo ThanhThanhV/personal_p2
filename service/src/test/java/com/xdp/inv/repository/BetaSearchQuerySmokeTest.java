@@ -104,6 +104,20 @@ class BetaSearchQuerySmokeTest {
         assertThat(report).isNotEmpty();
         assertThat(report.get(0).getTotalRows()).isPositive();
         assertThat(report).allMatch(row -> row.getMonthDate() == null);
+        assertThat(report).allSatisfy(row -> {
+            assertThat(row.getItemId()).isNotNull();
+            assertThat(row.getItemCode()).isNotBlank();
+            assertThat(row.getItemName()).isNotBlank();
+            assertThat(row.getUnit()).isNotBlank();
+            if (row.getGoodsTypeId() != null) {
+                assertThat(row.getGoodsTypeCode()).isNotBlank();
+                assertThat(row.getGoodsTypeName()).isNotBlank();
+            }
+            if (row.getGoodsGroupId() != null) {
+                assertThat(row.getGoodsGroupCode()).isNotBlank();
+                assertThat(row.getGoodsGroupName()).isNotBlank();
+            }
+        });
     }
 
     @Test
