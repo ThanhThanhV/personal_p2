@@ -10,16 +10,9 @@ import java.util.Optional;
 
 @Repository
 public interface WmsSerialInventoryRepo extends BaseRepo<WmsSerialInventory, Long> {
-    Optional<WmsSerialInventory> findBySerialId(Long serialId);
 
-    List<WmsSerialInventory> findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndState(
-            Long companyId,
-            Long itemId,
-            Long lotId,
-            Long siteId,
-            Long warehouseId,
-            String state
-    );
+    Optional<WmsSerialInventory> findByCompanyIdAndSerialId(Long companyId, Long serialId);
+
 
     List<WmsSerialInventory> findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
             Long companyId,

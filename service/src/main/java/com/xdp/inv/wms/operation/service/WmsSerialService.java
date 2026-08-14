@@ -1,8 +1,6 @@
 package com.xdp.inv.wms.operation.service;
 
-import com.xdp.inv.handler.import_data.ImportHandler;
-import com.xdp.inv.handler.import_data.dto.ImportErrors;
-import com.xdp.inv.handler.import_data.dto.ImportRequest;
+
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.import_data.dto.ImportSerials;
 import com.xdp.inv.model.InvHeader;
@@ -14,8 +12,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SequenceService;
-import com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse;
-import com.xdp.inv.wms.operation.dto.WmsSerialFilter;
+import com.xdp.inv.wms.operation.dto.*;
 import com.xdp.inv.wms.operation.model.WmsInvTransactionSerial;
 import com.xdp.inv.wms.operation.model.WmsSerial;
 import com.xdp.inv.wms.operation.model.WmsSerialInventory;
@@ -26,7 +23,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.SerialDTO;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -58,15 +54,38 @@ public class WmsSerialService {
     private final InvTransactionRepo invTransactionRepo;
     private final InvHeaderRepo invHeaderRepo;
 
+
     @Transactional(readOnly = true)
-    public Page<WmsSerialDetailResponse> search(RequestContext context, WmsSerialFilter filter, Pageable pageable) {
+    public Page<WmsSerialSummaryResponse> search(RequestContext context, WmsSerialFilter filter, Pageable pageable) {
 
         return serialRepository.search(
                 context.getCompanyId(),
                 filter.getKeyword(),
-                filter.getTransactionIds(),
-                filter.getTransactionId(),
+                filter.getState(),
                 pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<WmsSerialByHeaderResponse> searchByHeader(RequestContext context, WmsSerialFilter filter, Pageable pageable) {
+
+        return serialRepository.searchByHeader(
+                context.getCompanyId(),
+                filter.getKeyword(),
+                filter.getTransactionIds(),
+                filter.getHeaderId(),
+                pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public WmsSerialDetailsResponse serialDetails(RequestContext context, Long serialId) {
+        WmsSerialDetailsResponse response = new WmsSerialDetailsResponse();
+        WmsSerialInventory inventory = serialInventoryRepository
+                .findByCompanyIdAndSerialId(context.getCompanyId(), serialId).orElse(new WmsSerialInventory());
+        response.setInventory(inventory);
+        List<WmsInvTransactionSerialResponse> transactionSerials = transactionSerialRepository
+                .getTransactionBySerialId(context.getCompanyId(), serialId);
+        response.setTransactionSerials(transactionSerials);
+        return response;
     }
 
     @Transactional
@@ -468,8 +487,7 @@ public class WmsSerialService {
 
             Item item = itemByCode.get(itemCode);
 
-            List<WmsInvTransactionSerial> draftSerials =
-                    serialsByItem.get(item.getId());
+            List<WmsInvTransactionSerial> draftSerials = serialsByItem.get(item.getId());
 
             int index = indexByItem.getOrDefault(item.getId(), 0);
 
@@ -478,19 +496,15 @@ public class WmsSerialService {
                 continue;
             }
 
-            WmsInvTransactionSerial transactionSerial =
-                    draftSerials.get(index);
+            WmsInvTransactionSerial transactionSerial = draftSerials.get(index);
 
-            WmsSerial serial =
-                    serialById.get(transactionSerial.getSerialId());
+            WmsSerial serial = serialById.get(transactionSerial.getSerialId());
 
             if (serial == null) {
-                throw new BusinessException(
-                        "Draft serial not found for item: " + itemCode
-                );
+                throw new BusinessException("Draft serial not found for item: " + itemCode);
             }
 
-            serial.setSerialCode(serialCode);
+            serial.setSupplierSerialCode(serialCode);
 
             indexByItem.put(item.getId(), index + 1);
         }
@@ -955,7 +969,7 @@ public class WmsSerialService {
 
                 // Create serial
                 String serialCode = createSerialCodeDraft(item);
-                WmsSerial serial = WmsSerial.of(context, transaction, item, serialCode, "DRAFT");
+                WmsSerial serial = WmsSerial.of(context, transaction, item, serialCode, null,"DRAFT");
                 wmsSerials.add(serial);
 
                 // Create transaction - serial

@@ -28,6 +28,22 @@ public class WmsSerialController {
 
     private final WmsSerialService wmsSerialService;
 
+    @PostMapping("/search-by-header")
+    @Operation(summary = "Search serial by header")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByHeader(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search payload DTO") @RequestBody(required = false) WmsSerialFilter filter,
+            @Parameter(description = "Pageable configuration") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsSerialService.searchByHeader(RequestContext.of(cid, uid), filter, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/search")
     @Operation(summary = "Search serial")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -39,6 +55,21 @@ public class WmsSerialController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(wmsSerialService.search(RequestContext.of(cid, uid), filter, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/details")
+    @Operation(summary = "Search details")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> details(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Search payload DTO") @RequestParam(required = false) Long serialId
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(wmsSerialService.serialDetails(RequestContext.of(cid, uid), serialId));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

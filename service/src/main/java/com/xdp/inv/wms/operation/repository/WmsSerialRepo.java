@@ -1,6 +1,7 @@
 package com.xdp.inv.wms.operation.repository;
 
-import com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse;
+import com.xdp.inv.wms.operation.dto.WmsSerialByHeaderResponse;
+import com.xdp.inv.wms.operation.dto.WmsSerialSummaryResponse;
 import com.xdp.inv.wms.operation.model.WmsSerial;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
@@ -19,7 +20,49 @@ import java.util.Set;
 public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
 
     @Query("""
-        SELECT NEW com.xdp.inv.wms.operation.dto.WmsSerialDetailResponse(
+        SELECT NEW com.xdp.inv.wms.operation.dto.WmsSerialSummaryResponse(
+            serial.id,
+            serial.serialCode,
+            serial.supplierSerialCode,
+            i.id,
+            i.code,
+            lot.id,
+            lot.code,
+            site.id,
+            site.code,
+            w.id,
+            w.code,
+            serial.state
+        )
+        FROM WmsSerial serial
+        LEFT JOIN WmsSerialInventory inventory ON inventory.serialId = serial.id
+        LEFT JOIN Item i ON i.id = serial.itemId
+        LEFT JOIN Warehouse w ON w.id = inventory.warehouseId
+        LEFT JOIN Site site ON site.id = inventory.siteId
+        LEFT JOIN LotMaster lot ON lot.id = inventory.lotId
+        WHERE serial.companyId = :companyId
+          AND (
+                :keyword = '#'
+                OR LOWER(serial.serialCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(serial.supplierSerialCode) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(i.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(lot.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(site.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(w.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+          )
+          AND (
+                :state = '#'
+                OR LOWER(serial.state) LIKE LOWER(CONCAT('%', :state, '%'))
+          )
+        ORDER BY serial.createDate DESC
+        """)
+    Page<WmsSerialSummaryResponse> search(@Param("companyId") Long companyId,
+                                          @Param("keyword") String keyword,
+                                          @Param("state") String state,
+                                          Pageable pageable);
+
+    @Query("""
+        SELECT NEW com.xdp.inv.wms.operation.dto.WmsSerialByHeaderResponse(
             serial.id,
             serial.serialCode,
             i.id,
@@ -61,11 +104,11 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
           )
         ORDER BY serial.createDate DESC
         """)
-    Page<WmsSerialDetailResponse> search(@Param("companyId") Long companyId,
-                                         @Param("keyword") String keyword,
-                                         @Param("transactionIds") List<Long> transactionIds,
-                                         @Param("headerId") Long headerId,
-                                         Pageable pageable);
+    Page<WmsSerialByHeaderResponse> searchByHeader(@Param("companyId") Long companyId,
+                                                   @Param("keyword") String keyword,
+                                                   @Param("transactionIds") List<Long> transactionIds,
+                                                   @Param("headerId") Long headerId,
+                                                   Pageable pageable);
 
     List<WmsSerial> findByCompanyIdAndSourceTransactionIdAndState(Long companyId, Long transactionId, String state);
 
@@ -105,7 +148,7 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
     SELECT s.serial_code
     FROM scm_inv_service.wms_serial s
     JOIN unnest(CAST(:serialCodes AS text[])) AS x(serial_code)
-        ON x.serial_code = s.serial_code
+        ON x.serial_code = s.supplier_serial_code
     WHERE s.company_id = :companyId
       AND s.state = :state
     """, nativeQuery = true)
