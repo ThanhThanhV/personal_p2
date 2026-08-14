@@ -162,12 +162,12 @@ public class WmsSerialService {
                             "DRAFT");
 
             if (wmsTransactionSerialsDraft.isEmpty()) {
-               throw new BusinessException("transaction - serial not found for transaction " + transaction.getId());
+                throw new BusinessException("transaction - serial not found for transaction " + transaction.getId());
             }
 
             // update serial and create inventory
-            for(WmsSerial serial: serialsDraft){
-                if (item.getSystemSerial()){
+            for (WmsSerial serial : serialsDraft) {
+                if (item.getSystemSerial()) {
                     String serialCode = createSerialCode(context.getCompanyId(), item);
                     serial.setSerialCode(serialCode);
                 }
@@ -292,20 +292,12 @@ public class WmsSerialService {
     }
 
     @Transactional
-    public ImportResult importData(
-            RequestContext context,
-            ImportSerials importSerials
-    ) {
+    public ImportResult importData(RequestContext context, ImportSerials importSerials) {
+
         Long companyId = context.getCompanyId();
         Long headerId = importSerials.getHeaderId();
 
-        InvHeader header = invHeaderRepo
-                .findByCompanyIdAndId(companyId, headerId)
-                .orElseThrow(() -> new BusinessException("Header not found"));
-
-        if (!"GR".equals(header.getTransaction())) {
-            throw new BusinessException("Invalid header type, should be GR");
-        }
+        validateReceiptHeader(companyId, headerId);
 
         List<SerialDTO> imports = importSerials.getSerials();
 
@@ -313,43 +305,75 @@ public class WmsSerialService {
             return ImportResult.success(0);
         }
 
-        // 1. Load transactions
-        List<InvTransaction> transactions =
-                getTransactions(companyId, headerId);
+        List<InvTransaction> transactions = getTransactions(companyId, headerId);
 
-        if (transactions.isEmpty()) {
-            throw new BusinessException("No transaction found for receipt");
+        Map<Long, Item> itemById = loadItems(companyId, transactions);
+        Map<String, Item> itemByCode = mapItemByCode(itemById);
+        Map<Long, Long> itemIdByTransactionId = mapTransactionItem(transactions);
+
+        Map<Long, List<WmsInvTransactionSerial>> serialsByItem = loadDraftSerials(companyId, headerId, itemIdByTransactionId);
+
+        Map<Long, WmsSerial> serialById = loadSerials(companyId, headerId);
+
+        validateImport(imports, itemByCode, serialsByItem);
+
+        checkExistingSerials(companyId, imports);
+
+        validateSerialQuantity(imports, itemByCode, itemById, serialsByItem);
+
+        updateSerials(imports, itemByCode, serialsByItem, serialById);
+
+        return ImportResult.success(imports.size());
+    }
+
+    private void validateReceiptHeader(Long companyId, Long headerId) {
+
+        InvHeader header = invHeaderRepo.findByCompanyIdAndId(companyId, headerId)
+                .orElseThrow(() -> new BusinessException("Header not found"));
+
+        if (!"GR".equals(header.getTransaction())) {
+            throw new BusinessException("Invalid header type, should be GR");
         }
+    }
 
-        // 2. Load tất cả item một lần
+    private Map<Long, Item> loadItems(Long companyId, List<InvTransaction> transactions) {
         Set<Long> itemIds = transactions.stream()
                 .map(InvTransaction::getItemId)
                 .collect(Collectors.toSet());
 
-        Map<Long, Item> itemById = itemRepo
-                .findAllByCompanyIdAndIdIn(companyId, itemIds)
+        return itemRepo.findAllByCompanyIdAndIdIn(companyId, itemIds)
                 .stream()
                 .collect(Collectors.toMap(
                         Item::getId,
                         Function.identity()
                 ));
+    }
 
-        Map<String, Item> itemByCode = itemById.values()
+    private Map<String, Item> mapItemByCode(Map<Long, Item> itemById) {
+
+        return itemById.values()
                 .stream()
                 .collect(Collectors.toMap(
                         Item::getCode,
                         Function.identity()
                 ));
+    }
 
-        // 3. transactionId -> itemId
-        Map<Long, Long> itemIdByTransactionId =
-                transactions.stream()
-                        .collect(Collectors.toMap(
-                                InvTransaction::getId,
-                                InvTransaction::getItemId
-                        ));
+    private Map<Long, Long> mapTransactionItem(
+            List<InvTransaction> transactions
+    ) {
+        return transactions.stream()
+                .collect(Collectors.toMap(
+                        InvTransaction::getId,
+                        InvTransaction::getItemId
+                ));
+    }
 
-        // 4. Load toàn bộ transaction serial DRAFT
+    private Map<Long, List<WmsInvTransactionSerial>> loadDraftSerials(
+            Long companyId,
+            Long headerId,
+            Map<Long, Long> itemIdByTransactionId
+    ) {
         List<WmsInvTransactionSerial> transactionSerials =
                 transactionSerialRepository
                         .findByCompanyIdAndHeaderIdAndState(
@@ -359,66 +383,130 @@ public class WmsSerialService {
                         );
 
         if (transactionSerials.isEmpty()) {
-            throw new BusinessException(
-                    "No draft serial found for receipt"
-            );
+            throw new BusinessException("No draft serial found for receipt");
         }
 
-        // 5. Group draft serial theo item
-        Map<Long, List<WmsInvTransactionSerial>> serialsByItem =
-                transactionSerials.stream()
-                        .sorted(
-                                Comparator.comparing(
-                                        WmsInvTransactionSerial::getId
-                                )
-                        )
-                        .collect(Collectors.groupingBy(
-                                ts -> {
-                                    Long itemId =
-                                            itemIdByTransactionId.get(
-                                                    ts.getTransactionId()
-                                            );
+        return transactionSerials.stream()
+                .sorted(Comparator.comparing(WmsInvTransactionSerial::getId))
+                .collect(Collectors.groupingBy(
+                        ts -> {
+                            Long itemId = itemIdByTransactionId.get(ts.getTransactionId());
 
-                                    if (itemId == null) {
-                                        throw new BusinessException(
-                                                "Transaction not found: "
-                                                        + ts.getTransactionId()
-                                        );
-                                    }
+                            if (itemId == null) {
+                                throw new BusinessException(
+                                        "Transaction not found: " + ts.getTransactionId()
+                                );
+                            }
 
-                                    return itemId;
-                                },
-                                LinkedHashMap::new,
-                                Collectors.toList()
-                        ));
+                            return itemId;
+                        },
+                        LinkedHashMap::new,
+                        Collectors.toList()
+                ));
+    }
 
-        // 6. Load toàn bộ WmsSerial một lần
-        Map<Long, WmsSerial> serialById =
-                serialRepository
-                        .findAllById(
-                                transactionSerials.stream()
-                                        .map(WmsInvTransactionSerial::getSerialId)
-                                        .distinct()
-                                        .toList()
-                        )
-                        .stream()
-                        .collect(Collectors.toMap(
-                                WmsSerial::getId,
-                                Function.identity()
-                        ));
+    private Map<Long, WmsSerial> loadSerials(
+            Long companyId,
+            Long headerId
+    ) {
+        return serialRepository.findSerialsByHeaderId(companyId, headerId)
+                .stream()
+                .collect(Collectors.toMap(
+                        WmsSerial::getId,
+                        Function.identity()
+                ));
+    }
 
-        // 7. Validate duplicate trong file
+    private void validateSerialQuantity(
+            List<SerialDTO> imports,
+            Map<String, Item> itemByCode,
+            Map<Long, Item> itemById,
+            Map<Long, List<WmsInvTransactionSerial>> serialsByItem
+    ) {
+        Map<Long, Long> importCountByItem = imports.stream()
+                .collect(Collectors.groupingBy(
+                        dto -> itemByCode
+                                .get(dto.getItemCode().trim())
+                                .getId(),
+                        Collectors.counting()
+                ));
+
+        for (Map.Entry<Long, List<WmsInvTransactionSerial>> entry
+                : serialsByItem.entrySet()) {
+
+            Long itemId = entry.getKey();
+
+            long required = entry.getValue().size();
+            long imported = importCountByItem.getOrDefault(itemId, 0L);
+
+            if (imported < required) {
+                Item item = itemById.get(itemId);
+
+                throw new BusinessException(String.format(
+                        "Missing %d serial(s) for item [%s]. Required: %d, imported: %d",
+                        required - imported,
+                        item.getCode(),
+                        required,
+                        imported
+                ));
+            }
+        }
+    }
+
+    private void updateSerials(
+            List<SerialDTO> imports,
+            Map<String, Item> itemByCode,
+            Map<Long, List<WmsInvTransactionSerial>> serialsByItem,
+            Map<Long, WmsSerial> serialById
+    ) {
+        Map<Long, Integer> indexByItem = new HashMap<>();
+
+        for (SerialDTO dto : imports) {
+
+            String itemCode = dto.getItemCode().trim();
+            String serialCode = dto.getSerialCode().trim();
+
+            Item item = itemByCode.get(itemCode);
+
+            List<WmsInvTransactionSerial> draftSerials =
+                    serialsByItem.get(item.getId());
+
+            int index = indexByItem.getOrDefault(item.getId(), 0);
+
+            // Đã đủ quantity → bỏ qua serial dư
+            if (index >= draftSerials.size()) {
+                continue;
+            }
+
+            WmsInvTransactionSerial transactionSerial =
+                    draftSerials.get(index);
+
+            WmsSerial serial =
+                    serialById.get(transactionSerial.getSerialId());
+
+            if (serial == null) {
+                throw new BusinessException(
+                        "Draft serial not found for item: " + itemCode
+                );
+            }
+
+            serial.setSerialCode(serialCode);
+
+            indexByItem.put(item.getId(), index + 1);
+        }
+    }
+
+    private void validateImport(
+            List<SerialDTO> imports,
+            Map<String, Item> itemByCode,
+            Map<Long, List<WmsInvTransactionSerial>> serialsByItem
+    ) {
         Set<String> importedCodes = new HashSet<>();
 
         for (SerialDTO dto : imports) {
 
-            String itemCode = dto.getItemCode() == null
-                    ? null
-                    : dto.getItemCode().trim();
-
-            String serialCode = dto.getSerialCode() == null
-                    ? null
-                    : dto.getSerialCode().trim();
+            String itemCode = trim(dto.getItemCode());
+            String serialCode = trim(dto.getSerialCode());
 
             if (itemCode == null || itemCode.isBlank()) {
                 throw new BusinessException("Item code is empty");
@@ -459,8 +547,16 @@ public class WmsSerialService {
                 );
             }
         }
+    }
 
-        // 8. Check toàn bộ serial đã tồn tại trong DB
+    private String trim(String value) {
+        return value == null ? null : value.trim();
+    }
+
+    private void checkExistingSerials(
+            Long companyId,
+            List<SerialDTO> imports
+    ) {
         Set<String> importedSerialCodes = imports.stream()
                 .map(SerialDTO::getSerialCode)
                 .filter(Objects::nonNull)
@@ -468,9 +564,10 @@ public class WmsSerialService {
                 .collect(Collectors.toSet());
 
         Set<String> existingSerialCodes =
-                serialRepository.findExistingSerialCodes(
+                serialRepository.findExistingSerialCodesAndState(
                         companyId,
-                        importedSerialCodes
+                        importedSerialCodes.toArray(String[]::new),
+                        "ACTIVE"
                 );
 
         if (!existingSerialCodes.isEmpty()) {
@@ -479,64 +576,13 @@ public class WmsSerialService {
                             + existingSerialCodes.iterator().next()
             );
         }
-
-        // 9. Update serial draft
-        Map<Long, Integer> indexByItem = new HashMap<>();
-
-        for (SerialDTO dto : imports) {
-
-            String itemCode = dto.getItemCode().trim();
-            String serialCode = dto.getSerialCode().trim();
-
-            Item item = itemByCode.get(itemCode);
-
-            List<WmsInvTransactionSerial> draftSerials =
-                    serialsByItem.get(item.getId());
-
-            int index = indexByItem.getOrDefault(
-                    item.getId(),
-                    0
-            );
-
-            if (index >= draftSerials.size()) {
-                throw new BusinessException(
-                        "Serial quantity exceeds receipt quantity for item: "
-                                + itemCode
-                );
-            }
-
-            WmsInvTransactionSerial transactionSerial =
-                    draftSerials.get(index);
-
-            WmsSerial serial =
-                    serialById.get(transactionSerial.getSerialId());
-
-            if (serial == null) {
-                throw new BusinessException(
-                        "Draft serial not found for item: " + itemCode
-                );
-            }
-
-            serial.setSerialCode(serialCode);
-
-            indexByItem.put(
-                    item.getId(),
-                    index + 1
-            );
-        }
-
-        /*
-         * WmsSerial đang managed trong transaction.
-         * Không cần saveAll(), Hibernate dirty checking sẽ update.
-         */
-        return ImportResult.success(imports.size());
     }
 
     private WmsInvTransactionSerial createTransferTransactionSerial(WmsSerialInventory inventory,
                                                                     LotTransaction source,
                                                                     LotTransaction target,
                                                                     Long headerId,
-                                                                    String state){
+                                                                    String state) {
         WmsInvTransactionSerial transferTransactionSerial = new WmsInvTransactionSerial();
         transferTransactionSerial.setId(SnowflakeId.getInstance().nextId());
         transferTransactionSerial.setState(state);
@@ -559,11 +605,11 @@ public class WmsSerialService {
     }
 
     private List<WmsSerialInventory> getAvailableInventoriesDetail(RequestContext context,
-                                                             int quantity,
-                                                             Long itemId,
-                                                             Long lotId,
-                                                             Long siteId,
-                                                             Long warehouseId) {
+                                                                   int quantity,
+                                                                   Long itemId,
+                                                                   Long lotId,
+                                                                   Long siteId,
+                                                                   Long warehouseId) {
         Pageable pageable = PageRequest.of(0, quantity,
                 Sort.by(Sort.Direction.ASC, "id"));
 
@@ -593,8 +639,8 @@ public class WmsSerialService {
             InvTransaction transaction) {
 
         List<LotTransaction> lotTransactions = lotTransactionRepo.findAllByCompanyIdAndInvTransactionIdIn(
-                        context.getCompanyId(),
-                        Set.of(transaction.getId()));
+                context.getCompanyId(),
+                Set.of(transaction.getId()));
 
         if (lotTransactions.isEmpty()) {
             throw new BusinessException("LotTransaction not found for transaction " + transaction.getId());
@@ -607,21 +653,21 @@ public class WmsSerialService {
         for (LotTransaction lotTransaction : lotTransactions) {
 
             List<WmsSerialInventory> inventoriesByLot = getAvailableInventoriesDetail(
-                                    context,
-                                    lotTransaction.getQuantity().intValueExact(),
-                                    transaction.getItemId(),
-                                    lotTransaction.getLotId(),
-                                    transaction.getSiteId(),
-                                    transaction.getWarehouseId());
+                    context,
+                    lotTransaction.getQuantity().intValueExact(),
+                    transaction.getItemId(),
+                    lotTransaction.getLotId(),
+                    transaction.getSiteId(),
+                    transaction.getWarehouseId());
 
             selectedInventories.addAll(inventoriesByLot);
         }
 
         if (selectedInventories.size() < quantity) {
             throw new BusinessException("Serial inventory not enough for transaction, expected: "
-                            + quantity
-                            + ", actual: "
-                            + selectedInventories.size()
+                    + quantity
+                    + ", actual: "
+                    + selectedInventories.size()
             );
         }
 
@@ -647,7 +693,7 @@ public class WmsSerialService {
         return transactionSerial;
     }
 
-    private WmsInvTransactionSerial createTransactionSerial(InvTransaction transaction, WmsSerial serial){
+    private WmsInvTransactionSerial createTransactionSerial(InvTransaction transaction, WmsSerial serial) {
         WmsInvTransactionSerial transactionSerial = new WmsInvTransactionSerial();
         transactionSerial.setId(SnowflakeId.getInstance().nextId());
         transactionSerial.setItemId(transaction.getItemId());
@@ -692,9 +738,9 @@ public class WmsSerialService {
 
     private String createSerialCodeDraft(Item item) {
         String code;
-        if(item.getSystemSerial()){
+        if (item.getSystemSerial()) {
             code = String.join("", serialPrefix, sequenceDraft);
-        }else {
+        } else {
             code = "Pending import from supplier";
         }
         return code;
@@ -717,7 +763,7 @@ public class WmsSerialService {
         return quantity.intValueExact();
     }
 
-    private List<InvTransaction> getTransactions(Long cid, Long headerId){
+    private List<InvTransaction> getTransactions(Long cid, Long headerId) {
         List<InvTransaction> transactions = transactionRepository
                 .findByCompanyIdAndInvHeaderId(cid, headerId).toList();
 
@@ -728,7 +774,7 @@ public class WmsSerialService {
         return transactions;
     }
 
-    private Item getItem(Long cid, InvTransaction transaction){
+    private Item getItem(Long cid, InvTransaction transaction) {
 
         Long transactionId = transaction.getId();
 
@@ -740,7 +786,7 @@ public class WmsSerialService {
                 .orElseThrow(() -> new BusinessException("Item not found for transaction " + transactionId));
     }
 
-    private Map<Long, Long> getMapCountSerialByTransactionId(RequestContext context, List<Long> transactionIds){
+    private Map<Long, Long> getMapCountSerialByTransactionId(RequestContext context, List<Long> transactionIds) {
 
         List<Object[]> countGroupByTransactionId = serialRepository
                 .countGroupByTransactionId(context.getCompanyId(), transactionIds);
@@ -771,7 +817,7 @@ public class WmsSerialService {
         createSerialsAndTransactions(context, headerId, addTransactions, wmsSerials, wmsTransactionSerials);
     }
 
-    private void processDeleteSerialByTransaction(RequestContext context, Set<Long> deleteIds){
+    private void processDeleteSerialByTransaction(RequestContext context, Set<Long> deleteIds) {
         List<Long> ids = deleteIds.stream().toList();
         // delete serial
         serialRepository.deleteByCompanyIdAndTransactionIdIn(context.getCompanyId(), ids);
@@ -791,15 +837,15 @@ public class WmsSerialService {
         }
 
         List<InvTransaction> updateTransactions = invTransactionRepo.findAllByCompanyIdAndIdIn(
-                        context.getCompanyId(),
-                        existingIds);
+                context.getCompanyId(),
+                existingIds);
 
         Map<Long, Long> countSerialGroup = getMapCountSerialByTransactionId(context, new ArrayList<>(existingIds));
 
         Map<Long, List<WmsInvTransactionSerial>> serialByTransactionId = transactionSerialRepository
-                        .findByCompanyIdAndTransactionIdIn(context.getCompanyId(), new ArrayList<>(existingIds))
-                        .stream()
-                        .collect(Collectors.groupingBy(WmsInvTransactionSerial::getTransactionId));
+                .findByCompanyIdAndTransactionIdIn(context.getCompanyId(), new ArrayList<>(existingIds))
+                .stream()
+                .collect(Collectors.groupingBy(WmsInvTransactionSerial::getTransactionId));
 
         List<InvTransaction> serialTransactionsToCreate = new ArrayList<>();
 
@@ -807,8 +853,8 @@ public class WmsSerialService {
 
             // Kiêm tra thay doi item
             List<WmsInvTransactionSerial> serials = serialByTransactionId.getOrDefault(
-                            transaction.getId(),
-                            Collections.emptyList());
+                    transaction.getId(),
+                    Collections.emptyList());
 
             // item thay đổi -> rebuild toàn bộ serial
             if (!serials.isEmpty()) {
@@ -891,7 +937,7 @@ public class WmsSerialService {
                                               Long headerId,
                                               List<InvTransaction> transactions,
                                               List<WmsSerial> wmsSerials,
-                                              List<WmsInvTransactionSerial> wmsTransactionSerials){
+                                              List<WmsInvTransactionSerial> wmsTransactionSerials) {
 
         log.info("process createSerialsAndTransactions for headerId {}", headerId);
         for (InvTransaction transaction : transactions) {
@@ -961,7 +1007,7 @@ public class WmsSerialService {
             }
 
             if ("ACTIVE".equals(state)) {
-                for (WmsSerialInventory inventory : sourceInventories){
+                for (WmsSerialInventory inventory : sourceInventories) {
                     inventory.setLotId(target.getLotId());
                     inventory.setSiteId(target.getSiteId());
                     inventory.setWarehouseId(target.getWarehouseId());

@@ -90,14 +90,29 @@ public interface WmsSerialRepo extends BaseRepo<WmsSerial, Long> {
                                              @Param("transactionIds") List<Long> transactionIds);
 
     @Query("""
-    SELECT s.serialCode
-    FROM WmsSerial s
-    WHERE s.companyId = :companyId
-      AND s.serialCode IN :serialCodes
+    SELECT s
+    FROM WmsInvTransactionSerial its
+    JOIN WmsSerial s ON s.id = its.serialId
+    WHERE its.companyId = :companyId
+      AND its.headerId = :headerId
 """)
-    Set<String> findExistingSerialCodes(
+    List<WmsSerial> findSerialsByHeaderId(
             @Param("companyId") Long companyId,
-            @Param("serialCodes") Set<String> serialCodes
+            @Param("headerId") Long headerId
+    );
+
+    @Query(value = """
+    SELECT s.serial_code
+    FROM scm_inv_service.wms_serial s
+    JOIN unnest(CAST(:serialCodes AS text[])) AS x(serial_code)
+        ON x.serial_code = s.serial_code
+    WHERE s.company_id = :companyId
+      AND s.state = :state
+    """, nativeQuery = true)
+    Set<String> findExistingSerialCodesAndState(
+            @Param("companyId") Long companyId,
+            @Param("serialCodes") String[] serialCodes,
+            @Param("state") String state
     );
 
 }
