@@ -38,6 +38,7 @@ public class MigrateDataController {
     final GrMigrationService grMigrationService;
     final GiMigrationService giMigrationService;
     final WacMigrationService wacMigrationService;
+    final InventoryV2MergeService inventoryV2MergeService;
     final ExecutorService asyncSyncExecutor = Executors.newSingleThreadExecutor();
 
     @PreDestroy
@@ -247,8 +248,9 @@ public class MigrateDataController {
 
     @PostMapping("/gr/calculate-avg-cost")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Bước 1: Tính toán đơn giá trung bình cho chứng từ Nhập GR & Hủy GR",
-            description = "Quét tất cả phiếu Nhập GR và chứng từ Hủy Nhập GR đã duyệt (status = 1), tính toán giá trị trung bình nhập kho cho từng (inv_header_id, site_id, item_id). Không ghi đè DB.")
+    @Operation(summary = "Tính giá GR và dựng đầy đủ các cặp tồn kho V2",
+            description = "Tính giá nhập GR, dựng/replay ITEM_SITE, ITEM_WAREHOUSE và LOT sang V2, "
+                    + "ưu tiên kế thừa ID nguồn. check=true chỉ kiểm tra; chỉ useProd=true mới chọn production.")
     public ResponseEntity<?> calculateGrAvgCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -332,8 +334,12 @@ public class MigrateDataController {
 
     @PostMapping("/gi/recalculate-cost")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Bước 2: Đồng bộ đơn giá vốn WAC từ item_site sang các bảng giao dịch Xuất kho GI (lot_transaction, inv_transaction, inv_header)",
-            description = "Độc lập hoàn toàn! Lấy đơn giá vốn WAC mới nhất từ item_site (hoặc item_site_v2) để cập nhật unit_cost và unit_cost_at_time cho lot_transaction, nhân ra total_amount trên inv_transaction, và tổng hợp lên inv_header của các phiếu Xuất kho GI đã duyệt (status = 1) hoặc chờ duyệt (status = 2).")
+    @Operation(summary = "Bước 2: Tính lại giá vốn và tiền cho toàn bộ chuỗi giao dịch GI",
+            description = "Dùng chung engine với /wac/recalculate-all. Item AVERAGE lấy WAC đúng thời điểm phiếu GI "
+                    + "để cập nhật unit_cost và unit_cost_at_time của từng lot_transaction; các phương pháp còn lại "
+                    + "giữ giá thực tế từng lô. Tổng SUM(lot.quantity * lot.unit_cost) cập nhật inv_transaction, "
+                    + "sau đó đồng bộ tất cả inv_accounting của transaction và SUM lên inv_header. check=true chỉ "
+                    + "tính và kiểm tra; các bảng giao dịch nguồn chỉ được ghi khi useProd=true.")
     public ResponseEntity<?> recalculateGiCost(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -364,8 +370,9 @@ public class MigrateDataController {
 
     @PostMapping("/wac/recalculate-all")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Tính lại WAC toàn bộ Nhập GR + Đồng bộ tổng tiền phiếu Xuất GI (All-in-One)",
-            description = "Chạy tuần tự 2 bước: 1. Tính toán lại giá vốn WAC cho GR và dọn dẹp lịch sử; 2. Đồng bộ đơn giá vốn xuất GI vào lot_transaction, inv_transaction và inv_header.")
+    @Operation(summary = "Tính lại toàn bộ tồn kho và WAC sang các bảng V2",
+            description = "Replay theo thời gian các luồng GR, GI, hủy GR, hủy GI và các movement kho khác. "
+                    + "Có thể chọn ITEM_SITE, ITEM_WAREHOUSE, LOT qua rebuildPairs; để trống chạy cả ba cặp.")
     public ResponseEntity<?> recalculateWacAll(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -390,6 +397,34 @@ public class MigrateDataController {
             return ResponseUtils.handlerSuccess(wacMigrationService.recalculateWac(context, request));
         } catch (Exception e) {
             log.error("Failed to execute recalculateWacAll: {}", e.getMessage(), e);
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/wac/merge-v2")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Đồng bộ toàn phần các cặp bảng tồn kho V2 sang bảng gốc",
+            description = "Upsert toàn bộ bản ghi V2 theo ID vào bảng gốc và xóa các bản ghi của cùng company_id "
+                    + "không còn trong V2. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE và LOT. Mặc định check=true; "
+                    + "tất cả cặp được chọn được ghi trong cùng một transaction.")
+    public ResponseEntity<?> mergeInventoryV2(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.MergeInventoryV2Request request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for merge-v2 operation.");
+            }
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+            return ResponseUtils.handlerSuccess(
+                    inventoryV2MergeService.merge(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            log.error("Failed to execute mergeInventoryV2: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);
         }
     }

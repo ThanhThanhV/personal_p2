@@ -104,16 +104,19 @@ class WacMigrationServiceTest {
                         "average_cost", new BigDecimal("10000.0")
                 )));
 
-        Map<String, Object> giTxRow = Map.of(
-                "id", 9002L,
-                "inv_header_id", 200L,
-                "site_id", 20L,
-                "item_id", 30L,
-                "quantity", new BigDecimal("5.0"),
-                "unit_cost", BigDecimal.ZERO,
-                "header_status", 1L
-        );
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null && sql.contains("ih.transaction LIKE 'GI%'")), anyMap()))
+        Map<String, Object> giTxRow = Map.ofEntries(
+                Map.entry("id", 9002L), Map.entry("inv_header_id", 200L),
+                Map.entry("site_id", 20L), Map.entry("item_id", 30L),
+                Map.entry("quantity", new BigDecimal("5.0")),
+                Map.entry("transaction_quantity", new BigDecimal("5.0")),
+                Map.entry("unit_cost", BigDecimal.ZERO), Map.entry("header_status", 1L),
+                Map.entry("pricing_method", "AVERAGE"),
+                Map.entry("lot_quantity", new BigDecimal("5.0")),
+                Map.entry("lot_amount", BigDecimal.ZERO), Map.entry("lot_count", 1L),
+                Map.entry("null_lot_cost_count", 0L));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("ih.transaction LIKE 'GI%'")
+                        && sql.contains("it.unit_cost")), anyMap()))
                 .thenReturn(List.of(giTxRow));
 
         Map<String, Object> result = wacMigrationService.recalculateWac(context, request);
@@ -122,27 +125,21 @@ class WacMigrationServiceTest {
         assertThat(result.get("checkOnly")).isEqualTo(false);
         assertThat(result.get("totalSitesProcessed")).isEqualTo(1);
         assertThat(result.get("totalHistoryRowsProcessed")).isEqualTo(1);
+        assertThat(result.get("totalValidationErrors")).isEqualTo(1);
+        assertThat((List<?>) result.get("validationErrors")).hasSize(1);
+        // useProd=false: GI source tables are not written, but dry-run still validates and reports plans.
         assertThat(result.get("updatedGiTransactions")).isEqualTo(1);
         assertThat(result.get("updatedGiHeaders")).isEqualTo(1);
 
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.item_site_v2"), any(SqlParameterSource[].class));
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.item_site_history_v2"), any(SqlParameterSource[].class));
-        verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.inv_transaction"), any(SqlParameterSource[].class));
-        verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.lot_transaction"), any(SqlParameterSource[].class));
-        verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.inv_header"), any(SqlParameterSource[].class));
-        verify(jdbcTemplate).batchUpdate(
-                argThat(sql -> sql.contains("UPDATE scm_inv_service.lot_transaction")
-                        && sql.contains("modified_date = NOW()")
-                        && sql.contains("version = COALESCE(version, 0) + 1")
-                        && sql.contains("status = 5")),
-                any(SqlParameterSource[].class));
-        verify(jdbcTemplate).batchUpdate(contains("UPDATE scm_inv_service.inv_transaction"),
-                argThat((SqlParameterSource[] params) -> new BigDecimal("10000.0").equals(params[0].getValue("unitCost"))
-                        && new BigDecimal("50000.00").compareTo((BigDecimal) params[0].getValue("totalAmount")) == 0));
+        verify(jdbcTemplate, never()).batchUpdate(contains("UPDATE scm_inv_service.inv_transaction"), any(SqlParameterSource[].class));
+        verify(jdbcTemplate, never()).batchUpdate(contains("UPDATE scm_inv_service.lot_transaction"), any(SqlParameterSource[].class));
+        verify(jdbcTemplate, never()).batchUpdate(contains("UPDATE scm_inv_service.inv_header"), any(SqlParameterSource[].class));
         verify(jdbcTemplate).batchUpdate(contains("UPDATE scm_inv_service.item_site_history_v2"),
-                argThat((SqlParameterSource[] params) -> "header-creator".equals(params[0].getValue("createBy"))
+                argThat((SqlParameterSource[] params) -> "system".equals(params[0].getValue("createBy"))
                         && headerCreateDate.equals(params[0].getValue("createDate"))
-                        && "header-updater".equals(params[0].getValue("updateBy"))));
+                        && "system".equals(params[0].getValue("updateBy"))));
     }
 
     @Test
@@ -238,7 +235,8 @@ class WacMigrationServiceTest {
                 .containsEntry("averageCostRecorded", new BigDecimal("90"))
                 .containsEntry("averageCostReplayed", new BigDecimal("100"));
         verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
-        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate, never()).update(anyString(),
+                org.mockito.ArgumentMatchers.<String, Object>anyMap());
     }
 
     @Test
@@ -259,7 +257,166 @@ class WacMigrationServiceTest {
 
         assertThat(result.get("status")).isEqualTo("success");
         assertThat(result.get("checkOnly")).isEqualTo(true);
+        assertThat(result.get("productionWritesEnabled")).isEqualTo(false);
         verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
+    }
+
+    @Test
+    @DisplayName("Replay xếp nhập trước xuất khi chứng từ có cùng ngày nghiệp vụ")
+    void recalculateWac_ordersIncreasesBeforeDecreasesOnSameBusinessDate() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .key("vip.hieuboy").check(true).build();
+
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(Collections.emptyList());
+
+        wacMigrationService.recalculateWac(context, request);
+
+        verify(jdbcTemplate).queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")
+                        && sql.contains("CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 1 ELSE 0 END")
+                        && sql.contains("WHEN UPPER(COALESCE(ish.command,'')) = 'INCREASE' THEN 0 ELSE 1 END ASC")),
+                anyMap());
+    }
+
+    @Test
+    @DisplayName("Replay V2 sửa available âm của GR DOCUMENT-CANCEL dù canceled phiếu gốc bị null")
+    void recalculateWac_repairsNegativeGrCancelAvailableOnlyInV2() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .key("vip.hieuboy").check(false).useProd(false).targetTable("v2").build();
+
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SUM(COALESCE(it.total_amount, 0)) AS total_amount")), anyMap()))
+                .thenReturn(List.of(txCost(1L, "0.5", "50"), txCost(2L, "0.5", "50")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
+                .thenReturn(List.of(txQuantity(11L, 1L, "0.5"), txQuantity(12L, 2L, "0.5")));
+
+        Map<String, Object> original = wacHistory(101L, 1L, "GR", "GR-DR", "INCREASE", "0.5", "100");
+        original.put("recorded_available", new BigDecimal("0.5"));
+        original.put("header_code", "GR-ORIGINAL");
+        original.put("header_canceled", null);
+
+        Map<String, Object> cancellation = wacHistory(102L, 2L, "GR", "GR-DR", "DECREASE", "0.5", "0");
+        cancellation.put("recorded_available", new BigDecimal("-0.5"));
+        cancellation.put("header_code", "REV-GR-ORIGINAL");
+        cancellation.put("header_ref_type", "DOCUMENT-CANCEL");
+        cancellation.put("header_ref_code", "GR-ORIGINAL");
+
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")), anyMap()))
+                .thenReturn(List.of(original, cancellation));
+
+        Map<String, Object> result = wacMigrationService.recalculateWacHistory(context, request);
+
+        assertThat(result.get("totalAvailabilityRepairs")).isEqualTo(1);
+        assertThat(result.get("totalValidationErrors")).isEqualTo(1);
+        verify(jdbcTemplate).batchUpdate(argThat(sql -> sql != null
+                        && sql.contains("UPDATE scm_inv_service.item_site_history_v2")
+                        && sql.contains("available = CASE WHEN :writeAvailable")),
+                argThat((SqlParameterSource[] params) -> params.length == 2
+                        && Boolean.FALSE.equals(params[0].getValue("writeAvailable"))
+                        && Boolean.TRUE.equals(params[1].getValue("writeAvailable"))
+                        && new BigDecimal("0.0").compareTo((BigDecimal) params[1].getValue("available")) == 0));
+    }
+
+    @Test
+    @DisplayName("rebuildFromHeader=true dựng V2 từ header, không copy history production")
+    void recalculateWac_rebuildFromHeaderDoesNotCopyProductionHistory() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(false).useProd(false).rebuildFromHeader(true).build();
+
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForObject(contains("SELECT COUNT(*) FROM scm_inv_service.item_site_history_v2"),
+                anyMap(), eq(Long.class))).thenReturn(4907L);
+        when(jdbcTemplate.queryForObject(contains("SELECT COUNT(*) FROM scm_inv_service.item_site_history WHERE"),
+                anyMap(), eq(Long.class))).thenReturn(4907L);
+        when(jdbcTemplate.queryForObject(argThat(sql -> sql != null
+                        && sql.contains("direct_exchange.rate IS NULL")), anyMap(), eq(Long.class)))
+                .thenReturn(0L);
+
+        wacMigrationService.recalculateWacHistory(context, request);
+
+        verify(jdbcTemplate, never()).update(
+                contains("INSERT INTO scm_inv_service.item_site_history_v2 SELECT * FROM scm_inv_service.item_site_history"),
+                anyMap());
+        verify(jdbcTemplate).queryForList(argThat(sql -> sql != null
+                && sql.contains("FROM scm_inv_service.inv_transaction it")
+                && sql.contains("GROUP BY it.company_id, s.id")), anyMap());
+    }
+
+    @Test
+    @DisplayName("GI_RET trừ giá gốc lô và tính lại WAC, không bị coi như GI xuất theo giá bình quân")
+    void checkWacDifferences_replaysGiReturnAtOriginalLotCost() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .differenceTolerance(new BigDecimal("0.000001")).build();
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SUM(COALESCE(it.total_amount, 0)) AS total_amount")), anyMap()))
+                .thenReturn(List.of(
+                        txCost(1L, "10", "1000"),
+                        txCost(2L, "10", "2000"),
+                        txCost(3L, "5", "1000")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
+                .thenReturn(List.of(txQuantity(11L, 1L, "10"), txQuantity(12L, 2L, "10"),
+                        txQuantity(13L, 3L, "5")));
+
+        List<Map<String, Object>> histories = new ArrayList<>();
+        histories.add(wacHistory(101L, 1L, "GR-PO", null, "INCREASE", "10", "100"));
+        histories.add(wacHistory(102L, 2L, "GR-PO", null, "INCREASE", "10", "150"));
+        histories.add(wacHistory(103L, 3L, "GI", "GI-RET", "DECREASE", "5", "0"));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")), anyMap()))
+                .thenReturn(histories);
+
+        Map<String, Object> result = wacMigrationService.checkWacDifferences(context, request);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> differences = (List<Map<String, Object>>) result.get("differences");
+        assertThat((BigDecimal) differences.getFirst().get("averageCostAfter"))
+                .isEqualByComparingTo("133.3333333333333333333333333333333");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> giReturnDifference = ((List<Map<String, Object>>) differences.getFirst()
+                .get("historyDifferences")).getLast();
+        assertThat(giReturnDifference).containsEntry("headerTransType", "GI-RET")
+                .containsEntry("averageCostBeforeMovement", new BigDecimal("150"));
+        assertThat((BigDecimal) giReturnDifference.get("averageCostReplayed"))
+                .isEqualByComparingTo("133.3333333333333333333333333333333");
+    }
+
+    private Map<String, Object> txCost(Long headerId, String quantity, String amount) {
+        return Map.of("inv_header_id", headerId, "item_site_id", 20L,
+                "total_qty", new BigDecimal(quantity), "total_amount", new BigDecimal(amount));
+    }
+
+    private Map<String, Object> txQuantity(Long id, Long headerId, String quantity) {
+        return Map.of("id", id, "inv_header_id", headerId, "item_site_id", 20L,
+                "converted_quantity", new BigDecimal(quantity));
+    }
+
+    private Map<String, Object> wacHistory(Long id, Long headerId, String transaction,
+                                           String transType, String command, String quantity,
+                                           String recordedAverageCost) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", id); row.put("item_site_id", 20L); row.put("item_id", 30L);
+        row.put("site_id", 40L); row.put("inv_header_id", headerId);
+        row.put("quantity", new BigDecimal(quantity)); row.put("recorded_available", BigDecimal.ZERO);
+        row.put("recorded_average_cost", new BigDecimal(recordedAverageCost)); row.put("command", command);
+        row.put("header_code", "DOC-" + headerId); row.put("header_transaction", transaction);
+        row.put("header_trans_type", transType); row.put("header_status", 1L);
+        row.put("header_canceled", false); row.put("header_create_date", new Date(headerId));
+        return row;
     }
 
     @Test
@@ -297,7 +454,90 @@ class WacMigrationServiceTest {
         Map<String, Object> result = wacMigrationService.calculateGrAvgCost(context, request);
 
         assertThat(result.get("status")).isEqualTo("success");
-        assertThat(result.get("step")).isEqualTo("1_CALCULATE_GR_AVG_COST");
+        assertThat(result.get("step")).isEqualTo("1_CALCULATE_GR_AVG_COST_AND_REBUILD_INVENTORY_V2");
+    }
+
+    @Test
+    void calculateGrAvgCostRebuildsAllRequestedV2Pairs() throws Exception {
+        InventoryV2RebuildService inventoryService = mock(InventoryV2RebuildService.class);
+        java.lang.reflect.Field field = WacMigrationService.class.getDeclaredField("inventoryV2RebuildService");
+        field.setAccessible(true);
+        field.set(wacMigrationService, inventoryService);
+        Set<String> pairs = new LinkedHashSet<>(List.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"));
+        when(inventoryService.resolvePairs(any())).thenReturn(pairs);
+        when(inventoryService.rebuildPhysicalPairs(anyLong(), anyString(), any(), eq(pairs)))
+                .thenReturn(Map.of(
+                        "itemSite", Map.of("histories", 2L),
+                        "itemWarehouse", Map.of("histories", 2L),
+                        "lot", Map.of("histories", 2L)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+
+        Map<String, Object> result = wacMigrationService.calculateGrAvgCost(
+                RequestContext.of(10L, "api-user"),
+                MigrateRequest.RecalculateWacRequest.builder().check(true).build());
+
+        assertThat(result.get("rebuildPairs")).isEqualTo(pairs);
+        verify(inventoryService).rebuildPhysicalPairs(eq(10L), eq("api-user"), any(), eq(pairs));
+    }
+
+    @Test
+    void calculateGrAvgCostLeavesHeaderBasedItemSiteRebuildToWacService() throws Exception {
+        InventoryV2RebuildService inventoryService = mock(InventoryV2RebuildService.class);
+        java.lang.reflect.Field field = WacMigrationService.class.getDeclaredField("inventoryV2RebuildService");
+        field.setAccessible(true);
+        field.set(wacMigrationService, inventoryService);
+        Set<String> pairs = new LinkedHashSet<>(List.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"));
+        Set<String> expectedPhysicalPairs = new LinkedHashSet<>(List.of("ITEM_WAREHOUSE", "LOT"));
+        when(inventoryService.resolvePairs(any())).thenReturn(pairs);
+        when(inventoryService.rebuildPhysicalPairs(anyLong(), anyString(), any(), eq(expectedPhysicalPairs)))
+                .thenReturn(Map.of());
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+
+        wacMigrationService.calculateGrAvgCost(
+                RequestContext.of(10L, "api-user"),
+                MigrateRequest.RecalculateWacRequest.builder()
+                        .check(false).useProd(false).rebuildFromHeader(true).build());
+
+        verify(inventoryService).rebuildPhysicalPairs(eq(10L), eq("api-user"), any(),
+                eq(expectedPhysicalPairs));
+        verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.item_site_history_v2"), anyMap());
+        verify(jdbcTemplate, never()).update(
+                contains("INSERT INTO scm_inv_service.item_site_history_v2 SELECT * FROM scm_inv_service.item_site_history"),
+                anyMap());
+    }
+
+    @Test
+    void recalculateAllLeavesHeaderBasedItemSiteRebuildToWacService() throws Exception {
+        InventoryV2RebuildService inventoryService = mock(InventoryV2RebuildService.class);
+        java.lang.reflect.Field field = WacMigrationService.class.getDeclaredField("inventoryV2RebuildService");
+        field.setAccessible(true);
+        field.set(wacMigrationService, inventoryService);
+        Set<String> pairs = new LinkedHashSet<>(List.of("ITEM_SITE", "ITEM_WAREHOUSE", "LOT"));
+        Set<String> expectedPhysicalPairs = new LinkedHashSet<>(List.of("ITEM_WAREHOUSE", "LOT"));
+        when(inventoryService.resolvePairs(any())).thenReturn(pairs);
+        when(inventoryService.rebuildPhysicalPairs(anyLong(), anyString(), any(), eq(expectedPhysicalPairs)))
+                .thenReturn(Map.of());
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+
+        Map<String, Object> result = wacMigrationService.recalculateWac(
+                RequestContext.of(10L, "api-user"),
+                MigrateRequest.RecalculateWacRequest.builder()
+                        .check(false).useProd(false).rebuildFromHeader(true).build());
+
+        assertThat(result.get("status")).isEqualTo("success");
+        assertThat(result.get("productionWritesEnabled")).isEqualTo(false);
+        verify(inventoryService).rebuildPhysicalPairs(eq(10L), eq("api-user"), any(),
+                eq(expectedPhysicalPairs));
+        verify(jdbcTemplate, never()).batchUpdate(contains("UPDATE scm_inv_service.inv_transaction"),
+                any(SqlParameterSource[].class));
+        verify(jdbcTemplate, never()).batchUpdate(contains("UPDATE scm_inv_service.lot_transaction"),
+                any(SqlParameterSource[].class));
     }
 
     @Test
@@ -317,7 +557,9 @@ class WacMigrationServiceTest {
 
         assertThat(result.get("status")).isEqualTo("success");
         assertThat(result.get("checkOnly")).isEqualTo(true);
-        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate, never()).update(
+                argThat(sql -> sql != null && !sql.startsWith("CREATE TABLE IF NOT EXISTS")),
+                org.mockito.ArgumentMatchers.<String, Object>anyMap());
         verify(jdbcTemplate, never()).queryForObject(anyString(), anyMap(), eq(Long.class));
     }
 
@@ -341,5 +583,20 @@ class WacMigrationServiceTest {
 
         verify(jdbcTemplate).queryForList(argThat(sql -> sql.contains("SELECT it.inv_header_id, 0 AS site_id")
                         && !sql.contains("it.site_id IN (:siteIds)")), anyMap());
+    }
+
+    @Test
+    void targetTableProdCannotSelectProductionWithoutUseProdTrue() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(true).targetTable("prod").useProd(false).build();
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+
+        wacMigrationService.recalculateWacHistory(context, request);
+
+        verify(jdbcTemplate).queryForList(startsWith("SELECT 1 FROM scm_inv_service.item_site_v2"), anyMap());
+        verify(jdbcTemplate, never()).queryForList(startsWith("SELECT 1 FROM scm_inv_service.item_site "), anyMap());
     }
 }

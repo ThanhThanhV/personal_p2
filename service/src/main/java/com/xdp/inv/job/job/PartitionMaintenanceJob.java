@@ -12,6 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -34,17 +36,13 @@ public class PartitionMaintenanceJob extends AbstractApplicationJob {
     }
 
     @Override
-    public boolean enableLogging() {
-        return false;
-    }
-
-    @Override
     protected int doExecute(
             ApplicationJobContext context,
             Long companyId,
             JobRunRequest request
     ) {
-        service.createMonthlyPartitions();
+        // Job này chỉ được phép tác động bảng warehouse_monthly_summary.
+        service.createWarehouseMonthlySummaryPartition(LocalDate.now());
         return 0;
     }
 

@@ -113,6 +113,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
         refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
 
+        // Draft GI phải kiểm tra tồn khả dụng; allocation thật chỉ tạo khi startRequest.
+        refResponse.setItemWarehouseDTOMap(new ConcurrentHashMap<>(
+                itemWarehouseService.getItemWarehouseDTOByMap(
+                        context, siteCodes, warehouseCodes, itemCodes)));
+
         // Load Warehouse
         Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, warehouseCodes);
         refResponse.setWarehouseDTOMap(warehouseDTOMap);

@@ -145,7 +145,7 @@ public class ErpMdModuleService {
 
         UriComponentsBuilder builder = UriComponentsBuilder.fromUriString(baseUrl + "/unit/search")
                 .queryParam("page", 0)
-                .queryParam("size", 50)
+                .queryParam("size", 9999)
                 .queryParam("type", "item_unit");
 
         var responseType = new ParameterizedTypeReference<BaseResponse<PageResult<UnitDTO>>>() {

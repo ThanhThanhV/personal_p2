@@ -874,6 +874,7 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum WarehouseMonthlySummaryAction {
         REBUILD_MONTH("REBUILD_MONTH"),
+        REBUILD_RANGE("REBUILD_RANGE"),
         CALCULATE_BALANCE("CALCULATE_BALANCE");
 
         private final String value;
@@ -933,24 +934,9 @@ public class ApplicationConstants extends Constants {
     @Getter
     @AllArgsConstructor
     public enum PartitionTable {
-        ITEM_WAREHOUSE_HISTORY(
-                "item_warehouse_history",
-                "trans_date"
-        ),
-
-        LOT_HISTORY(
-                "lot_history",
-                "trans_date"
-        ),
-
         WAREHOUSE_MONTHLY_SUMMARY(
                 "warehouse_monthly_summary",
                 "month_date"
-        ),
-
-        ITEM_SITE_HISTORY(
-                "item_site_history",
-                "create_date"
         );
 
         private final String table;
@@ -1620,6 +1606,12 @@ public class ApplicationConstants extends Constants {
         item_packaging_transaction_item_mismatch("12029", "item_packaging.transaction.item.mismatch", "item_packaging.transaction.item.mismatch"),
         item_packaging_transaction_uom_mismatch("12030", "item_packaging.transaction.uom.mismatch", "item_packaging.transaction.uom.mismatch"),
         item_packaging_transaction_barcode_mismatch("12031", "item_packaging.transaction.barcode.mismatch", "item_packaging.transaction.barcode.mismatch"),
+
+        // Warehouse monthly inventory balance report
+        inventory_balance_report_company_required("14001", "inventory_balance_report.company.required", "inventory_balance_report.company.required"),
+        inventory_balance_report_invalid_period("14002", "inventory_balance_report.period.invalid", "inventory_balance_report.period.invalid"),
+        inventory_balance_report_invalid_sort_direction("14003", "inventory_balance_report.sort_direction.invalid", "inventory_balance_report.sort_direction.invalid"),
+        inventory_balance_report_missing_checkpoint("14004", "inventory_balance_report.checkpoint.missing", "inventory_balance_report.checkpoint.missing"),
         ;
 
 

@@ -117,7 +117,6 @@ public class ScmProperties {
     @FieldDefaults(level = AccessLevel.PRIVATE)
     public static class LockConfig {
         Long waitTimeSeconds;
-        Long leaseTimeSeconds;
         Integer retryAttempts;
         Long retryDelayMs;
 
@@ -128,12 +127,6 @@ public class ScmProperties {
                     defaults == null ? null : defaults.waitTimeSeconds,
                     override == null ? null : override.waitTimeSeconds,
                     0L
-            );
-
-            result.leaseTimeSeconds = getValue(
-                    defaults == null ? null : defaults.leaseTimeSeconds,
-                    override == null ? null : override.leaseTimeSeconds,
-                    1800L
             );
 
             result.retryAttempts = getValue(

@@ -56,6 +56,21 @@ public class PartitionMaintenanceService {
     public void createMonthlyPartitions() {
         LocalDate currentMonth = LocalDate.now().withDayOfMonth(1);
 
+        createMonthlyPartitions(currentMonth);
+    }
+
+    /**
+     * Bảo đảm toàn bộ partition phục vụ tính tồn của một tháng đã tồn tại.
+     * Hàm idempotent nên luồng rebuild có thể gọi trước mỗi tháng mà không tạo trùng.
+     */
+    @Transactional
+    public void createMonthlyPartitions(LocalDate monthDate) {
+        if (monthDate == null) {
+            throw new IllegalArgumentException("monthDate is required");
+        }
+
+        LocalDate currentMonth = monthDate.withDayOfMonth(1);
+
         for (ApplicationConstants.PartitionTable partitionTable : ApplicationConstants.PartitionTable.values()) {
             createPartition(
                     dbSchema,
@@ -64,6 +79,26 @@ public class PartitionMaintenanceService {
                     currentMonth
             );
         }
+    }
+
+    /**
+     * Chỉ bảo đảm partition của bảng tổng hợp tồn tháng.
+     * Luồng WarehouseMonthlySummary không được tự ý tác động cấu trúc các bảng lịch sử nghiệp vụ.
+     */
+    @Transactional
+    public void createWarehouseMonthlySummaryPartition(LocalDate monthDate) {
+        if (monthDate == null) {
+            throw new IllegalArgumentException("monthDate is required");
+        }
+
+        ApplicationConstants.PartitionTable summaryTable =
+                ApplicationConstants.PartitionTable.WAREHOUSE_MONTHLY_SUMMARY;
+        createPartition(
+                dbSchema,
+                summaryTable.getTable(),
+                summaryTable.getPartitionColumn(),
+                monthDate.withDayOfMonth(1)
+        );
     }
 
     private void createPartition(
@@ -79,17 +114,20 @@ public class PartitionMaintenanceService {
 
         LocalDate nextMonth = month.plusMonths(1);
 
+        jdbcTemplate.queryForObject(
+                "SELECT 1 FROM pg_advisory_xact_lock(hashtext(?))",
+                Integer.class,
+                "%s.%s:partition-maintenance".formatted(schema, table)
+        );
         ensurePartitioned(schema, table, partitionColumn);
 
+        // Đường chạy lại thông thường chỉ cần kiểm tra metadata, không lấy thêm DB lock.
         if (partitionExists(schema, table, partitionName)) {
-            log.info(
-                    "Partition already exists table={}, partition={}",
-                    table,
-                    partitionName
-            );
+            log.debug("Partition already exists table={}, partition={}", table, partitionName);
             return;
         }
 
+        // Đã giữ advisory lock của bảng cha nên check/create không thể chạy đua giữa các công ty.
         String sql = """
                 CREATE TABLE %s.%s
                 PARTITION OF %s.%s
@@ -171,11 +209,8 @@ public class PartitionMaintenanceService {
                     table
             );
         } catch (EmptyResultDataAccessException e) {
-            throw new IllegalStateException(
-                    "Table %s.%s is not a partitioned table"
-                            .formatted(schema, table),
-                    e
-            );
+            bootstrapEmptyWarehouseMonthlySummary(schema, table, partitionColumn);
+            partKey = jdbcTemplate.queryForObject(sql, String.class, schema, table);
         }
 
         if (partKey == null || !partKey.contains(partitionColumn)) {
@@ -184,6 +219,88 @@ public class PartitionMaintenanceService {
                             .formatted(schema, table, partitionColumn, partKey)
             );
         }
+
+        if ("warehouse_monthly_summary".equals(table)) {
+            // Bucket tồn trực tiếp tại kho không có location, vì vậy location_id phải nullable.
+            // ALTER trên parent được PostgreSQL áp dụng nhất quán cho các partition con.
+            Boolean locationIdNotNull = jdbcTemplate.queryForObject("""
+                    SELECT a.attnotnull
+                    FROM pg_attribute a
+                    JOIN pg_class c ON c.oid = a.attrelid
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = ?
+                      AND c.relname = ?
+                      AND a.attname = 'location_id'
+                      AND NOT a.attisdropped
+                    """, Boolean.class, schema, table);
+            if (Boolean.TRUE.equals(locationIdNotNull)) {
+                jdbcTemplate.execute("ALTER TABLE %s.%s ALTER COLUMN location_id DROP NOT NULL"
+                        .formatted(schema, table));
+            }
+        }
+    }
+
+    /**
+     * PostgreSQL không hỗ trợ ALTER trực tiếp bảng thường thành bảng partitioned.
+     * Chỉ bảng tổng hợp tháng được bootstrap tự động và chỉ khi bảng hoàn toàn rỗng.
+     */
+    private void bootstrapEmptyWarehouseMonthlySummary(
+            String schema,
+            String table,
+            String partitionColumn
+    ) {
+        if (!"warehouse_monthly_summary".equals(table) || !"month_date".equals(partitionColumn)) {
+            throw new IllegalStateException("Table %s.%s is not a partitioned table".formatted(schema, table));
+        }
+
+        jdbcTemplate.execute("LOCK TABLE %s.%s IN ACCESS EXCLUSIVE MODE".formatted(schema, table));
+        Long rowCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM %s.%s".formatted(schema, table), Long.class);
+        if (rowCount != null && rowCount > 0) {
+            throw new IllegalStateException(
+                    "Không thể chuyển %s.%s sang partition vì bảng đang có %d dòng"
+                            .formatted(schema, table, rowCount));
+        }
+
+        String backupTable = table + "_partition_bootstrap";
+        Integer backupExists = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = ? AND c.relname = ?
+                """, Integer.class, schema, backupTable);
+        if (backupExists != null && backupExists > 0) {
+            throw new IllegalStateException("Bảng bootstrap còn tồn tại: %s.%s".formatted(schema, backupTable));
+        }
+
+        jdbcTemplate.execute("ALTER TABLE %s.%s RENAME TO %s".formatted(schema, table, backupTable));
+        jdbcTemplate.execute("""
+                CREATE TABLE %s.%s
+                (LIKE %s.%s INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING STORAGE INCLUDING COMMENTS)
+                PARTITION BY RANGE (%s)
+                """.formatted(schema, table, schema, backupTable, partitionColumn));
+        // Không dùng CASCADE: có phụ thuộc ngoài dự kiến thì toàn bộ transaction phải rollback.
+        jdbcTemplate.execute("DROP TABLE %s.%s".formatted(schema, backupTable));
+
+        jdbcTemplate.execute("""
+                ALTER TABLE %s.%s ADD CONSTRAINT warehouse_monthly_summary_unq
+                UNIQUE (company_id, month_date, site_id, warehouse_id, location_type, location_id, item_id)
+                """.formatted(schema, table));
+        jdbcTemplate.execute("CREATE INDEX warehouse_monthly_summary_idx_id ON %s.%s (id)"
+                .formatted(schema, table));
+        jdbcTemplate.execute("CREATE INDEX warehouse_monthly_summary_idx_item ON %s.%s (company_id, item_id, month_date)"
+                .formatted(schema, table));
+        jdbcTemplate.execute("CREATE INDEX warehouse_monthly_summary_idx_warehouse ON %s.%s (company_id, warehouse_id, month_date)"
+                .formatted(schema, table));
+        jdbcTemplate.execute("CREATE INDEX warehouse_monthly_summary_idx_location ON %s.%s (company_id, warehouse_id, location_id, month_date)"
+                .formatted(schema, table));
+        jdbcTemplate.execute("CREATE INDEX warehouse_monthly_summary_idx_site ON %s.%s (company_id, site_id, month_date)"
+                .formatted(schema, table));
+        jdbcTemplate.execute("CREATE INDEX warehouse_monthly_summary_idx_status ON %s.%s (company_id, status)"
+                .formatted(schema, table));
+
+        log.info("Bootstrapped empty table {}.{} as RANGE partitioned table by {}",
+                schema, table, partitionColumn);
     }
 
 }

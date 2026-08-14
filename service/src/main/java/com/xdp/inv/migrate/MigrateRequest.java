@@ -149,6 +149,10 @@ public class MigrateRequest {
 
         @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
         private String key;
+
+        @Schema(description = "Chỉ kiểm tra và trả dữ liệu sẽ bị tác động, không rollback", defaultValue = "false")
+        @Builder.Default
+        private Boolean check = false;
     }
 
     @Data
@@ -262,6 +266,14 @@ public class MigrateRequest {
         @Schema(description = "Exact item/site pairs to recalculate. When supplied, itemIds/siteIds are ignored.")
         private List<ItemSiteTarget> targets;
 
+        @Schema(description = "Các cặp dữ liệu cần dựng và replay sang V2. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE, LOT; để trống là chạy cả ba.",
+                example = "[\"ITEM_SITE\", \"ITEM_WAREHOUSE\", \"LOT\"]")
+        private List<String> rebuildPairs;
+
+        @Schema(description = "Danh sách tháng chứng từ cần đồng bộ, định dạng yyyy-MM. Để trống là toàn bộ lịch sử.",
+                example = "[\"2026-07\", \"2026-08\"]")
+        private List<String> months;
+
         @Schema(description = "Chỉ kiểm tra mà không cập nhật DB (Dry Run)", defaultValue = "false", example = "false")
         @Builder.Default
         private Boolean check = false;
@@ -282,6 +294,32 @@ public class MigrateRequest {
 
         @Schema(description = "Số history lệch tối đa trả về cho mỗi item/site; null hoặc <= 0 là không giới hạn", example = "100")
         private Integer maxDifferenceDetails;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Schema(description = "Request đồng bộ toàn phần các cặp bảng tồn kho từ V2 sang bảng gốc")
+    public static class MergeInventoryV2Request {
+
+        @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "vip.hieuboy")
+        private String key;
+
+        @Schema(description = "Các cặp bảng cần đồng bộ. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE, LOT; để trống là cả ba.",
+                example = "[\"ITEM_SITE\", \"ITEM_WAREHOUSE\", \"LOT\"]")
+        private List<String> pairs;
+
+        @Schema(description = "Chỉ thống kê số bản ghi sẽ insert/update/delete, không ghi bảng gốc",
+                defaultValue = "true", example = "true")
+        @Builder.Default
+        private Boolean check = true;
+
+        @Schema(description = "Cho phép xóa dữ liệu bảng gốc khi cả master và history V2 của cặp đều rỗng. "
+                + "Mặc định false để tránh xóa trắng ngoài ý muốn.", defaultValue = "false", example = "false")
+        @Builder.Default
+        private Boolean allowEmptySource = false;
     }
 
     @Data
