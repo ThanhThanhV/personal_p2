@@ -210,6 +210,42 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("codes") Set<String> codes
     );
 
+    @Query(value = """
+            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
+                wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
+                wh.updateBy, wh.version, wh.status
+            )
+            FROM Warehouse wh
+            LEFT JOIN Site s ON s.id = wh.siteId
+            WHERE wh.companyId = :companyId
+              AND (-1 = :status OR wh.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (wh.code IN :codes)
+                  OR (wh.id IN :ids)
+              )
+            ORDER BY wh.createDate DESC
+            """,
+            countQuery = """
+            SELECT COUNT(DISTINCT wh.id)
+            FROM Warehouse wh
+            WHERE wh.companyId = :companyId
+              AND (-1 = :status OR wh.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (wh.code IN :codes)
+                  OR (wh.id IN :ids)
+              )
+            """)
+    Page<WarehouseDTO> searchByCodesOrIds(
+            @Param("companyId") Long companyId,
+            @Param("codes") Set<String> codes,
+            @Param("ids") Set<Long> ids,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
                     wh.id, wh.code, wh.name, wh.type, wh.siteId, s.code, wh.maxLocationType, wh.description,
