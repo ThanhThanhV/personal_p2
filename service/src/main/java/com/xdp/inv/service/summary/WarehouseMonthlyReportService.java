@@ -2,8 +2,16 @@ package com.xdp.inv.service.summary;
 
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyReportProjection;
 import com.xdp.inv.dto.response.WarehouseMonthlyReportRow;
+import com.xdp.inv.dto.response.WarehouseMonthlySummaryDataResponse;
 import com.xdp.inv.dto.search.WarehouseMonthlyReportSearch;
+import com.xdp.inv.model.Category;
+import com.xdp.inv.model.Item;
+import com.xdp.inv.model.WarehouseMonthlySummary;
+import com.xdp.inv.repository.CategoryRepo;
+import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
+import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -15,7 +23,11 @@ import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +37,9 @@ public class WarehouseMonthlyReportService {
     private static final List<String> EMPTY_TEXT_FILTER = List.of("#");
 
     private final WarehouseMonthlySummaryRepo repository;
+    private final ItemRepo itemRepo;
+    private final CategoryRepo categoryRepo;
+    private final UnitSharedService unitSharedService;
 
     public Page<WarehouseMonthlyReportRow> search(
             Long companyId,
@@ -74,20 +89,83 @@ public class WarehouseMonthlyReportService {
 
         long total = result.isEmpty() || result.get(0).getTotalRows() == null
                 ? 0L : result.get(0).getTotalRows();
-        List<WarehouseMonthlyReportRow> rows = result.stream().map(this::toRow).toList();
+        Map<String, String> unitNames = unitNames(companyId);
+        List<WarehouseMonthlyReportRow> rows = result.stream()
+                .map(value -> toRow(value, unitNames)).toList();
         return new PageImpl<>(rows, pageable, total);
     }
 
-    private WarehouseMonthlyReportRow toRow(WarehouseMonthlyReportProjection value) {
+    public Page<WarehouseMonthlySummaryDataResponse> enrichData(
+            Long companyId, Page<WarehouseMonthlySummary> page
+    ) {
+        Set<Long> itemIds = page.getContent().stream().map(WarehouseMonthlySummary::getItemId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, Item> items = itemIds.isEmpty() ? Map.of()
+                : itemRepo.findAllByIdInAndCompanyId(itemIds, companyId).stream()
+                .collect(Collectors.toMap(Item::getId, Function.identity(), (first, ignored) -> first));
+        Set<Long> categoryIds = items.values().stream()
+                .flatMap(item -> java.util.stream.Stream.of(item.getGoodsTypeId(), item.getGoodsGroupId()))
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<String, Category> categories = categoryIds.isEmpty() ? Map.of()
+                : categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(
+                        categoryIds, companyId, List.of("goods-type", "goods-group")).stream()
+                .collect(Collectors.toMap(category -> categoryKey(category.getId(), category.getType()),
+                        Function.identity(), (first, ignored) -> first));
+        Map<String, String> unitNames = unitNames(companyId);
+        return page.map(value -> toDataResponse(value, items, categories, unitNames));
+    }
+
+    private WarehouseMonthlySummaryDataResponse toDataResponse(
+            WarehouseMonthlySummary value, Map<Long, Item> items,
+            Map<String, Category> categories, Map<String, String> unitNames
+    ) {
+        Item item = items.get(value.getItemId());
+        Category goodsType = item == null ? null : categoryOf(categories, item.getGoodsTypeId(), "goods-type");
+        Category goodsGroup = item == null ? null : categoryOf(categories, item.getGoodsGroupId(), "goods-group");
+        String unit = value.getUnit() != null ? value.getUnit() : item == null ? null : item.getUnit();
+        return WarehouseMonthlySummaryDataResponse.from(value,
+                item == null ? null : item.getCode(), item == null ? null : item.getName(),
+                item == null ? null : item.getGoodsTypeId(), goodsType == null ? null : goodsType.getCode(),
+                goodsType == null ? null : goodsType.getName(), item == null ? null : item.getGoodsGroupId(),
+                goodsGroup == null ? null : goodsGroup.getCode(), goodsGroup == null ? null : goodsGroup.getName(),
+                unit, unitNames.get(unit));
+    }
+
+    private Category categoryOf(Map<String, Category> categories, Long id, String type) {
+        return id == null ? null : categories.get(categoryKey(id, type));
+    }
+
+    private String categoryKey(Long id, String type) {
+        return id + "|" + type;
+    }
+
+    private WarehouseMonthlyReportRow toRow(
+            WarehouseMonthlyReportProjection value, Map<String, String> unitNames
+    ) {
         return new WarehouseMonthlyReportRow(
                 value.getMonthDate(), value.getSiteId(), value.getWarehouseId(),
-                value.getLocationType(), value.getLocationId(), value.getItemId(), value.getUnit(),
+                value.getLocationType(), value.getLocationId(), value.getItemId(),
+                value.getItemCode(), value.getItemName(), value.getGoodsTypeId(), value.getGoodsTypeCode(),
+                value.getGoodsTypeName(), value.getGoodsGroupId(), value.getGoodsGroupCode(),
+                value.getGoodsGroupName(), value.getUnit(), unitNames.get(value.getUnit()),
                 decimal(value.getOpeningQty()), decimal(value.getOpeningAmount()),
                 decimal(value.getImportQty()), decimal(value.getImportAmount()),
                 decimal(value.getExportQty()), decimal(value.getExportAmount()),
                 decimal(value.getClosingQty()), decimal(value.getClosingAmount()),
                 decimal(value.getAverageCost())
         );
+    }
+
+    private Map<String, String> unitNames(Long companyId) {
+        try {
+            return unitSharedService.getAllUnitInfoByCompany(companyId, "all", 1).stream()
+                    .filter(unit -> unit.getCode() != null)
+                    .collect(Collectors.toMap(UnitInfo::getCode,
+                            unit -> unit.getName() == null ? unit.getCode() : unit.getName(),
+                            (first, ignored) -> first));
+        } catch (Exception exception) {
+            return Map.of();
+        }
     }
 
     private List<Long> normalizeIds(List<Long> values) {

@@ -23,6 +23,7 @@ public class InventoryBalanceReportService {
 
     private final InventoryBalanceReportCustomRepo repository;
     private final InventoryBalanceRealtimeReportService realtimeReportService;
+    private final InventoryBalanceUnitEnricher unitEnricher;
 
     public InventoryBalanceReportResponse search(
             Long companyId, InventoryBalanceReportRequest request, Integer page, Integer size
@@ -50,12 +51,13 @@ public class InventoryBalanceReportService {
         boolean completePeriod = result.includedMonthCount() == requestedMonthCount
                 && period.fromMonth().equals(result.dataFromMonth())
                 && period.toMonth().equals(result.dataToMonth());
+        var enrichedRows = unitEnricher.enrich(companyId, result.rows());
         InventoryBalanceReportResponse response = new InventoryBalanceReportResponse(
                 period.fromMonth(), period.toMonth(),
                 result.dataFromMonth(), result.dataToMonth(), result.includedMonthCount(), completePeriod,
                 result.dataClosedAt(), result.sourceLastModifiedAt(), result.staleData(),
                 false, null,
-                criteria.getScope(), result.total(), result.rows(),
+                criteria.getScope(), result.total(), enrichedRows,
                 criteria.getPage(), criteria.getSize(), result.totalElements(), totalPages);
         log.info("Inventory balance report companyId={}, period={}..{}, scope={}, page={}, size={}, "
                         + "pageRows={}, totalRows={}, completePeriod={}, staleData={}, elapsedMs={}",

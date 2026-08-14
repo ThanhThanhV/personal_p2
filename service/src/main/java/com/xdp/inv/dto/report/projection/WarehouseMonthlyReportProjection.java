@@ -10,6 +10,14 @@ public interface WarehouseMonthlyReportProjection {
     String getLocationType();
     Long getLocationId();
     Long getItemId();
+    String getItemCode();
+    String getItemName();
+    Long getGoodsTypeId();
+    String getGoodsTypeCode();
+    String getGoodsTypeName();
+    Long getGoodsGroupId();
+    String getGoodsGroupCode();
+    String getGoodsGroupName();
     String getUnit();
     BigDecimal getOpeningQty();
     BigDecimal getOpeningAmount();

@@ -42,7 +42,15 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_type END AS location_type,
                     CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_id END AS location_id,
                     CASE WHEN 'ITEM' IN (:groupBy) THEN s.item_id END AS item_id,
-                    s.unit,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN i.code END AS item_code,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN i.name END AS item_name,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN i.goods_type_id END AS goods_type_id,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN gt.code END AS goods_type_code,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN gt.name END AS goods_type_name,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN i.goods_group_id END AS goods_group_id,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN gg.code END AS goods_group_code,
+                    CASE WHEN 'ITEM' IN (:groupBy) THEN gg.name END AS goods_group_name,
+                    COALESCE(s.unit, i.unit) AS unit,
                     SUM(s.opening_qty) AS opening_qty,
                     SUM(s.opening_amount) AS opening_amount,
                     SUM(s.import_qty) AS import_qty,
@@ -52,6 +60,12 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     SUM(s.closing_qty) AS closing_qty,
                     SUM(s.closing_amount) AS closing_amount
                 FROM scm_inv_service.warehouse_monthly_summary s
+                JOIN scm_inv_service.item i
+                  ON i.company_id = s.company_id AND i.id = s.item_id
+                LEFT JOIN scm_inv_service.category gt
+                  ON gt.company_id = i.company_id AND gt.id = i.goods_type_id AND gt.type = 'goods-type'
+                LEFT JOIN scm_inv_service.category gg
+                  ON gg.company_id = i.company_id AND gg.id = i.goods_group_id AND gg.type = 'goods-group'
                 WHERE s.company_id = :companyId
                   AND s.month_date >= :fromMonth
                   AND s.month_date <= :toMonth
@@ -61,7 +75,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   AND ('#' IN (:locationTypes) OR LOWER(s.location_type) IN (:locationTypes))
                   AND (-1 IN (:locationIds) OR s.location_id IN (:locationIds))
                   AND (-1 IN (:itemIds) OR s.item_id IN (:itemIds))
-                GROUP BY 1, 2, 3, 4, 5, 6, 7
+                GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
             ), report_rows AS (
                 SELECT
                     CASE WHEN 'MONTH' IN (:groupBy) THEN month_date END AS month_date,
@@ -70,6 +84,14 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     location_type,
                     location_id,
                     item_id,
+                    item_code,
+                    item_name,
+                    goods_type_id,
+                    goods_type_code,
+                    goods_type_name,
+                    goods_group_id,
+                    goods_group_code,
+                    goods_group_name,
                     unit,
                     CASE WHEN 'MONTH' IN (:groupBy)
                          THEN SUM(opening_qty)
@@ -92,7 +114,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                          ELSE (ARRAY_AGG(closing_amount ORDER BY month_date DESC))[1]
                     END AS closing_amount
                 FROM monthly_group
-                GROUP BY 1, 2, 3, 4, 5, 6, 7
+                GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
             )
             SELECT
                 month_date AS "monthDate",
@@ -101,6 +123,14 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 location_type AS "locationType",
                 location_id AS "locationId",
                 item_id AS "itemId",
+                item_code AS "itemCode",
+                item_name AS "itemName",
+                goods_type_id AS "goodsTypeId",
+                goods_type_code AS "goodsTypeCode",
+                goods_type_name AS "goodsTypeName",
+                goods_group_id AS "goodsGroupId",
+                goods_group_code AS "goodsGroupCode",
+                goods_group_name AS "goodsGroupName",
                 unit,
                 opening_qty AS "openingQty",
                 opening_amount AS "openingAmount",

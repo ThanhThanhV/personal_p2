@@ -80,6 +80,7 @@ class InventoryBalanceReportServiceTest {
     }
 
     private InventoryBalanceReportService service(InventoryBalanceReportCustomRepo repository) {
-        return new InventoryBalanceReportService(repository, mock(InventoryBalanceRealtimeReportService.class));
+        return new InventoryBalanceReportService(repository, mock(InventoryBalanceRealtimeReportService.class),
+                mock(com.xdp.inv.report.inventory.service.InventoryBalanceUnitEnricher.class));
     }
 }
