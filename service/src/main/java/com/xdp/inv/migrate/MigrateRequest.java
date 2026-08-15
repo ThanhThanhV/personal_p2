@@ -82,6 +82,20 @@ public class MigrateRequest {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    @Schema(description = "Request đồng bộ lại nhiều GR độc lập cho màn hình tra soát")
+    public static class RetryBatchRequest {
+        @Schema(description = "Danh sách mã GR được chọn; mỗi mã chạy trong transaction riêng",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        private List<String> codes;
+
+        @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED)
+        private String key;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     @Schema(description = "Request DTO for detecting and resyncing previously migrated GR-PO vouchers")
     public static class ResyncRequest {
         @Schema(description = "Voucher codes to scan. Empty means all synced GR-PO vouchers.", example = "[\"GR_20260714_00002\"]")

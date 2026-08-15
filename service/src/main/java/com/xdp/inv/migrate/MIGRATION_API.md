@@ -28,6 +28,21 @@ API lấy GR đã duyệt trong schema PO làm nguồn chuẩn, đối chiếu t
 `can_sync_again=true` nghĩa là chưa có đầu phiếu INV và có thể đưa mã phiếu vào API `/gr-po/sync`.
 Nếu đã có đầu phiếu INV nhưng log lỗi, API trả `suggested_action=INSPECT_AND_RESYNC` để tránh sync trùng.
 
+### Đồng bộ lại nhiều phiếu từ màn hình tra soát
+
+`POST /migrate-data/gr-po/retry-batch`
+
+```json
+{
+  "codes": ["GR-001", "GR-002", "GR-003"],
+  "key": "vip.hieuboy"
+}
+```
+
+Mỗi mã chạy trong transaction riêng. Nếu một phiếu lỗi, phiếu đó rollback riêng và các phiếu còn lại
+vẫn tiếp tục. Response có `total`, `success`, `failed`, `skipped` và `details` đúng một kết quả cho mỗi
+mã duy nhất được chọn. Lỗi có `messageError`, `stackTrace` và đồng thời được lưu vào `log_sync_data`.
+
 ## Quy ước chung
 
 - Base path: `/migrate-data`

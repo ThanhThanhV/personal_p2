@@ -36,6 +36,7 @@ public class MigrateDataController {
 
     final GrPoMigrationService grPoMigrationService;
     final GrPoSyncAuditService grPoSyncAuditService;
+    final GrPoRetryBatchService grPoRetryBatchService;
     final GrMigrationService grMigrationService;
     final GiMigrationService giMigrationService;
     final WacMigrationService wacMigrationService;
@@ -61,6 +62,29 @@ public class MigrateDataController {
         try {
             return ResponseUtils.handlerSuccess(
                     grPoSyncAuditService.search(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/gr-po/retry-batch")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Đồng bộ lại độc lập các GR được chọn từ màn hình tra soát",
+            description = "Mỗi mã GR chạy trong transaction riêng. Một phiếu lỗi không rollback các phiếu thành công; "
+                    + "response luôn trả kết quả theo từng mã.")
+    public ResponseEntity<?> retryGrPoBatch(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RetryBatchRequest request
+    ) {
+        try {
+            String key = queryKey != null ? queryKey : request != null ? request.getKey() : null;
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing retry key");
+            }
+            return ResponseUtils.handlerSuccess(
+                    grPoRetryBatchService.retry(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
