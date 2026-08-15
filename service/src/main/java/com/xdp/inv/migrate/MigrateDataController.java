@@ -35,6 +35,7 @@ public class MigrateDataController {
     );
 
     final GrPoMigrationService grPoMigrationService;
+    final GrPoSyncAuditService grPoSyncAuditService;
     final GrMigrationService grMigrationService;
     final GiMigrationService giMigrationService;
     final WacMigrationService wacMigrationService;
@@ -47,6 +48,23 @@ public class MigrateDataController {
     }
 
     // --- GR-PO Migration Endpoints ---
+    @PostMapping("/gr-po/sync-audit")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Tra soát GR từ PO chưa sang INV hoặc đồng bộ bị lỗi",
+            description = "Đối chiếu trực tiếp hai schema PO/INV và ghép log_sync_data mới nhất. "
+                    + "Mặc định chỉ trả NOT_IN_INV và SYNC_ERROR; truyền states=[SYNCED] khi cần xem dữ liệu đã sang thành công.")
+    public ResponseEntity<?> auditGrPoSync(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody(required = false) MigrateRequest.GrPoSyncAuditRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    grPoSyncAuditService.search(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PostMapping("/gr-po/check")
     @ActionMapping(action = ApplicationPermission.CREATE)
