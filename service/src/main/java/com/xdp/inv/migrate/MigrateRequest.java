@@ -9,8 +9,39 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public class MigrateRequest {
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Schema(description = "Bộ lọc tra soát việc chuyển GR từ SCM-PO sang SCM-INV")
+    public static class GrPoSyncAuditRequest {
+        @Schema(description = "Danh sách mã GR cần tra soát")
+        private List<String> codes;
+
+        @Schema(description = "Tìm gần đúng theo mã GR hoặc mã giao dịch")
+        private String keyword;
+
+        @Schema(description = "Lọc từ ngày chứng từ PO (bao gồm ngày này)", example = "2026-08-01")
+        private LocalDate fromDate;
+
+        @Schema(description = "Lọc đến ngày chứng từ PO (bao gồm ngày này)", example = "2026-08-31")
+        private LocalDate toDate;
+
+        @Schema(description = "Trạng thái cần xem: NOT_IN_INV, SYNC_ERROR, SYNCED. Trống mặc định chỉ trả dữ liệu có vấn đề")
+        private List<String> states;
+
+        @Schema(description = "Số trang, bắt đầu từ 0", defaultValue = "0")
+        @Builder.Default
+        private Integer page = 0;
+
+        @Schema(description = "Số bản ghi mỗi trang, tối đa 500", defaultValue = "50")
+        @Builder.Default
+        private Integer size = 50;
+    }
 
     @Data
     @Builder
@@ -44,6 +75,20 @@ public class MigrateRequest {
         private Boolean async;
 
         @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
+        private String key;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Schema(description = "Request đồng bộ lại nhiều GR độc lập cho màn hình tra soát")
+    public static class RetryBatchRequest {
+        @Schema(description = "Danh sách mã GR được chọn; mỗi mã chạy trong transaction riêng",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        private List<String> codes;
+
+        @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED)
         private String key;
     }
 
