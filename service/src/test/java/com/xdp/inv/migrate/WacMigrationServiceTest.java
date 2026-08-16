@@ -325,6 +325,77 @@ class WacMigrationServiceTest {
     }
 
     @Test
+    @DisplayName("Replay V2 sửa mọi available âm đã lưu khi timeline tính lại không âm")
+    void recalculateWac_repairsNegativeStoredGiAvailableInV2() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(false).useProd(false).targetTable("v2").build();
+
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SUM(COALESCE(it.total_amount, 0)) AS total_amount")), anyMap()))
+                .thenReturn(List.of(txCost(1L, "10", "1000")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
+                .thenReturn(List.of(txQuantity(11L, 1L, "10"), txQuantity(12L, 2L, "10")));
+
+        Map<String, Object> receipt = wacHistory(101L, 1L, "GR-PO", null,
+                "INCREASE", "10", "100");
+        receipt.put("recorded_available", new BigDecimal("10"));
+        Map<String, Object> issue = wacHistory(102L, 2L, "GI", "GI-OTHER",
+                "DECREASE", "10", "100");
+        issue.put("recorded_available", new BigDecimal("-2"));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")), anyMap()))
+                .thenReturn(List.of(receipt, issue));
+
+        Map<String, Object> result = wacMigrationService.recalculateWacHistory(context, request);
+
+        assertThat(result.get("totalAvailabilityRepairs")).isEqualTo(1);
+        verify(jdbcTemplate).batchUpdate(argThat(sql -> sql != null
+                        && sql.contains("UPDATE scm_inv_service.item_site_history_v2")),
+                argThat((SqlParameterSource[] params) -> params.length == 2
+                        && Boolean.TRUE.equals(params[1].getValue("writeAvailable"))
+                        && BigDecimal.ZERO.compareTo((BigDecimal) params[1].getValue("available")) == 0));
+    }
+
+    @Test
+    @DisplayName("Header rebuild kế thừa ID history gốc khi mapping là duy nhất")
+    void recalculateWac_headerRebuildReusesUniqueSourceHistoryId() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(false).useProd(false).rebuildFromHeader(true).build();
+
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForObject(contains("item_site_history_v2 WHERE company_id"),
+                anyMap(), eq(Long.class))).thenReturn(10L);
+        when(jdbcTemplate.queryForObject(contains("item_site_history WHERE company_id"),
+                anyMap(), eq(Long.class))).thenReturn(10L);
+        when(jdbcTemplate.queryForObject(contains("direct_exchange.rate IS NULL"),
+                anyMap(), eq(Long.class))).thenReturn(0L);
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("CASE WHEN source_history.source_count = 1")), anyMap()))
+                .thenReturn(List.of(Map.ofEntries(
+                        Map.entry("source_id", 7001L), Map.entry("company_id", 10L),
+                        Map.entry("item_site_id", 20L), Map.entry("site_id", 40L),
+                        Map.entry("item_id", 30L), Map.entry("inv_header_id", 100L),
+                        Map.entry("quantity", new BigDecimal("10")), Map.entry("command", "INCREASE"),
+                        Map.entry("action", "GR"), Map.entry("create_by", "system"),
+                        Map.entry("create_date", new Date()), Map.entry("update_by", "system"),
+                        Map.entry("transaction_ids", "[9001]"))));
+
+        wacMigrationService.recalculateWacHistory(context, request);
+
+        verify(jdbcTemplate).batchUpdate(contains("INSERT INTO scm_inv_service.item_site_history_v2"),
+                argThat((SqlParameterSource[] params) -> params.length == 1
+                        && Objects.equals(params[0].getValue("id"), 7001L)));
+    }
+
+    @Test
     @DisplayName("rebuildFromHeader=true dựng V2 từ header, không copy history production")
     void recalculateWac_rebuildFromHeaderDoesNotCopyProductionHistory() {
         RequestContext context = RequestContext.of(10L, "test-user");
