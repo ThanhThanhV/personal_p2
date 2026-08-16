@@ -134,6 +134,38 @@ class InventoryV2RebuildServiceTest {
     }
 
     @Test
+    void monthlyItemSiteRunUsesCreateDateBecauseHistoryHasNoTransDateColumn() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
+        when(jdbc.queryForList(startsWith("SELECT 1 FROM"), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbc.queryForList(contains("FROM scm_inv_service.config"), anyMap()))
+                .thenReturn(List.of(Map.of("pricing_scope", "SITE")));
+        when(jdbc.queryForList(startsWith("SELECT m.* FROM"), anyMap()))
+                .thenReturn(Collections.emptyList());
+        when(jdbc.queryForList(startsWith("SELECT h.* FROM"), anyMap()))
+                .thenReturn(Collections.emptyList());
+        when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
+
+        service.rebuildPhysicalPairs(10L, "tester", MigrateRequest.RecalculateWacRequest.builder()
+                        .months(List.of("2026-08")).rebuildFromHeader(false).build(),
+                Set.of(InventoryV2RebuildService.ITEM_SITE));
+
+        verify(jdbc).update(argThat(sql -> sql.startsWith(
+                        "DELETE FROM scm_inv_service.item_site_history_v2 h")
+                        && sql.contains("TO_CHAR(h.create_date,'YYYY-MM')")
+                        && !sql.contains("h.trans_date")), anyMap());
+        verify(jdbc, atLeastOnce()).queryForList(argThat(sql -> sql.startsWith(
+                        "SELECT m.* FROM scm_inv_service.item_site m")
+                        && !sql.contains("item_site_history sh")
+                        && !sql.contains("sh.trans_date")), anyMap());
+        verify(jdbc, atLeastOnce()).queryForList(argThat(sql -> sql.startsWith(
+                        "SELECT h.* FROM scm_inv_service.item_site_history h")
+                        && sql.contains("TO_CHAR(h.create_date,'YYYY-MM')")
+                        && !sql.contains("h.trans_date")), anyMap());
+    }
+
+    @Test
     void warehouseReplayUsesLotOpeningAndBusinessTimelineForCancellation() {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
