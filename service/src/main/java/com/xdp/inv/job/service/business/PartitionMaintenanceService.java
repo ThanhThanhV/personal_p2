@@ -123,6 +123,7 @@ public class PartitionMaintenanceService {
 
         // Đường chạy lại thông thường chỉ cần kiểm tra metadata, không lấy thêm DB lock.
         if (partitionExists(schema, table, partitionName)) {
+            ensureReplicaIdentity(schema, partitionName);
             log.debug("Partition already exists table={}, partition={}", table, partitionName);
             return;
         }
@@ -142,6 +143,7 @@ public class PartitionMaintenanceService {
         );
 
         jdbcTemplate.execute(sql);
+        ensureReplicaIdentity(schema, partitionName);
 
         log.info(
                 "Created partition table={}, column={}, partition={}, from={}, to={}",
@@ -151,6 +153,11 @@ public class PartitionMaintenanceService {
                 month,
                 nextMonth
         );
+    }
+
+    private void ensureReplicaIdentity(String schema, String partitionName) {
+        jdbcTemplate.execute("ALTER TABLE %s.%s REPLICA IDENTITY FULL"
+                .formatted(schema, partitionName));
     }
 
     private boolean partitionExists(
