@@ -89,8 +89,7 @@ class InventoryBalanceRealtimeBetaSmokeTest {
         InventoryBalanceReportCustomRepo reportRepo = new InventoryBalanceReportCustomRepo(jdbc);
         ReflectionTestUtils.setField(reportRepo, "dbSchema", "scm_inv_service");
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
-                reportRepo, summaryRepo, siteRepo, warehouseRepo, locationRepo, itemRepo, categoryRepo,
-                new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)));
+                reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)));
         InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
         request.setPage(0);
         request.setSize(500);
@@ -98,7 +97,6 @@ class InventoryBalanceRealtimeBetaSmokeTest {
         var response = service.search(companyId, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 1),
                 Instant.parse("2026-08-01T00:00:00Z"), request);
 
-        assertThat(response.realtimeIncluded()).isTrue();
         assertThat(response.totalElements()).isPositive();
         assertThat(response.content()).isNotEmpty();
         assertThat(response.total().importQty().add(response.total().exportQty())).isPositive();
@@ -148,8 +146,7 @@ class InventoryBalanceRealtimeBetaSmokeTest {
         InventoryBalanceReportCustomRepo reportRepo = new InventoryBalanceReportCustomRepo(jdbc);
         ReflectionTestUtils.setField(reportRepo, "dbSchema", "scm_inv_service");
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
-                reportRepo, summaryRepo, siteRepo, warehouseRepo, locationRepo, itemRepo, categoryRepo,
-                new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)));
+                reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)));
         InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
         request.setItemIds(java.util.List.of(itemId));
         request.setPage(0);
