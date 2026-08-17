@@ -300,11 +300,13 @@ public class InventoryV2RebuildService {
         if (!months.isEmpty()) params.put("months", months);
         String filter = buildFilter(request, params, "item_id", "site_id");
         boolean fromHeader = Boolean.TRUE.equals(request.getRebuildFromHeader());
-        String historyTimeline = timelineExpression(fromHeader, "h", "ih");
-        String targetHistoryTimeline = fromHeader
-                ? "COALESCE((SELECT ih.trans_date FROM scm_inv_service.inv_header ih"
-                    + " WHERE ih.company_id=h.company_id AND ih.id=h.inv_header_id),h.trans_date,h.create_date)"
-                : "COALESCE(h.trans_date,h.create_date)";
+        // item_site_history không có cột trans_date; item_warehouse_history và lot_history có.
+        // Không dùng một biểu thức timeline chung có h.trans_date cho ITEM_SITE vì batch theo tháng
+        // sẽ dừng trước khi copy history, sau đó bước đồng bộ GI không thể tìm WAC theo header.
+        boolean historyHasTransDate = !"item_site_history".equals(sourceHistory);
+        String historyTimeline = timelineExpression(fromHeader, "h", "ih", historyHasTransDate);
+        String targetHistoryTimeline = standaloneTimelineExpression(
+                fromHeader, "h", historyHasTransDate);
 
         if (months.isEmpty()) {
             jdbcTemplate.update("DELETE FROM scm_inv_service." + targetHistory
@@ -327,11 +329,6 @@ public class InventoryV2RebuildService {
                     "SELECT m.* FROM scm_inv_service." + sourceMaster + " m"
                             + " WHERE m.company_id = :companyId"
                             + buildFilter(request, pageParams, "m.item_id", "m.site_id")
-                            + (months.isEmpty() ? "" : " AND EXISTS (SELECT 1 FROM scm_inv_service." + sourceHistory
-                            + " sh LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=sh.company_id AND ih.id=sh.inv_header_id"
-                            + " WHERE sh.company_id=m.company_id AND sh." + historyParentColumn + "=m.id"
-                            + " AND TO_CHAR(" + timelineExpression(fromHeader, "sh", "ih")
-                            + ",'YYYY-MM') IN (:months))")
                             + " AND m.id > :afterId ORDER BY m.id LIMIT 2000", pageParams);
             if (masters.isEmpty()) break;
             Map<Long, Long> resolvedMasterIds = resolveTargetIds(targetMaster, companyId, masters);
@@ -843,14 +840,35 @@ public class InventoryV2RebuildService {
     }
 
     private String timelineExpression(boolean rebuildFromHeader, String historyAlias, String headerAlias) {
+        return timelineExpression(rebuildFromHeader, historyAlias, headerAlias, true);
+    }
+
+    private String timelineExpression(boolean rebuildFromHeader, String historyAlias,
+                                      String headerAlias, boolean historyHasTransDate) {
+        String historyTimeline = historyHasTransDate
+                ? historyAlias + ".trans_date," + historyAlias + ".create_date"
+                : historyAlias + ".create_date";
         if (rebuildFromHeader) {
             // Header migrate có thể cùng ngày nghiệp vụ nhưng khác phần giờ (GI thường 00:00).
             // Chỉ dùng ngày làm bucket để các ORDER BY phía gọi áp INCREASE trước DECREASE;
             // create_date/id vẫn là khóa ổn định bên trong cùng nhóm nghiệp vụ.
-            return "CAST(COALESCE(" + headerAlias + ".trans_date," + historyAlias
-                    + ".trans_date," + historyAlias + ".create_date) AS date)";
+            return "CAST(COALESCE(" + headerAlias + ".trans_date," + historyTimeline
+                    + ") AS date)";
         }
-        return "COALESCE(" + historyAlias + ".trans_date," + historyAlias + ".create_date)";
+        return historyHasTransDate ? "COALESCE(" + historyTimeline + ")" : historyTimeline;
+    }
+
+    private String standaloneTimelineExpression(boolean rebuildFromHeader, String historyAlias,
+                                                boolean historyHasTransDate) {
+        String historyTimeline = historyHasTransDate
+                ? historyAlias + ".trans_date," + historyAlias + ".create_date"
+                : historyAlias + ".create_date";
+        if (!rebuildFromHeader) {
+            return historyHasTransDate ? "COALESCE(" + historyTimeline + ")" : historyTimeline;
+        }
+        return "COALESCE((SELECT ih.trans_date FROM scm_inv_service.inv_header ih"
+                + " WHERE ih.company_id=" + historyAlias + ".company_id"
+                + " AND ih.id=" + historyAlias + ".inv_header_id)," + historyTimeline + ")";
     }
 
     private void replayWarehouse(Long companyId, String requester,

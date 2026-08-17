@@ -13,7 +13,26 @@ public record WarehouseMonthlyReportRow(
         String locationType,
         Long locationId,
         Long itemId,
+        @Schema(description = "Mã hàng hóa")
+        String itemCode,
+        @Schema(description = "Tên hàng hóa")
+        String itemName,
+        @Schema(description = "ID loại hàng hóa")
+        Long goodsTypeId,
+        @Schema(description = "Mã loại hàng hóa, category type goods-type")
+        String goodsTypeCode,
+        @Schema(description = "Tên loại hàng hóa")
+        String goodsTypeName,
+        @Schema(description = "ID nhóm hàng hóa")
+        Long goodsGroupId,
+        @Schema(description = "Mã nhóm hàng hóa, category type goods-group")
+        String goodsGroupCode,
+        @Schema(description = "Tên nhóm hàng hóa")
+        String goodsGroupName,
+        @Schema(description = "Mã đơn vị tính")
         String unit,
+        @Schema(description = "Tên đơn vị tính")
+        String unitName,
         BigDecimal openingQty,
         BigDecimal openingAmount,
         BigDecimal importQty,

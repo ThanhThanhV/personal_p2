@@ -20,11 +20,8 @@ public class InventoryBalanceReportRequest {
     @Schema(description = "Tháng cuối kỳ. Chỉ truyền một đầu thì báo cáo đúng tháng đó", example = "2026-08-01")
     private LocalDate toMonth;
 
-    @Schema(description = "Thời điểm chốt dữ liệu realtime của tháng hiện tại. Để trống sẽ dùng thời điểm gọi API")
+    @Schema(description = "Thời điểm cuối lấy dữ liệu phát sinh. Để trống sẽ dùng thời điểm gọi API")
     private Instant asOf;
-
-    @Schema(description = "Ghép phát sinh realtime nếu kỳ kết thúc là tháng hiện tại", defaultValue = "true")
-    private Boolean includeRealtime = Boolean.TRUE;
 
     @Schema(description = "Cấp báo cáo. WAREHOUSE gom tồn trực tiếp tại kho và mọi vị trí con; LOCATION bung từng vị trí", defaultValue = "WAREHOUSE")
     private InventoryBalanceScope scope = InventoryBalanceScope.WAREHOUSE;
