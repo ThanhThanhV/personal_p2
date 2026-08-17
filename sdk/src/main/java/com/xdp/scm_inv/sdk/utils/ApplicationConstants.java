@@ -1475,7 +1475,6 @@ public class ApplicationConstants extends Constants {
         inventory_balance_report_company_required("14001", "inventory_balance_report.company.required", "inventory_balance_report.company.required"),
         inventory_balance_report_invalid_period("14002", "inventory_balance_report.period.invalid", "inventory_balance_report.period.invalid"),
         inventory_balance_report_invalid_sort_direction("14003", "inventory_balance_report.sort_direction.invalid", "inventory_balance_report.sort_direction.invalid"),
-        inventory_balance_report_missing_checkpoint("14004", "inventory_balance_report.checkpoint.missing", "inventory_balance_report.checkpoint.missing"),
         ;
 
 
