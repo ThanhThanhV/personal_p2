@@ -54,19 +54,31 @@ public class WarehouseMonthlySummaryController {
             @Valid @RequestBody WarehouseMonthlySummaryRequest request
     ) {
         try {
-            if (request.getActionEnum() != com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH) {
+            var action = request.getActionEnum();
+            java.util.Map<String, Object> params = new java.util.LinkedHashMap<>();
+            params.put("action", request.getAction());
+            if (action == com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH) {
+                if (request.getYear() == null || request.getMonth() == null
+                        || request.getMonth() < 1 || request.getMonth() > 12) {
+                    throw new IllegalArgumentException("year/month hợp lệ là bắt buộc với REBUILD_MONTH");
+                }
+                params.put("year", request.getYear());
+                params.put("month", request.getMonth());
+            } else if (action == com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_RANGE) {
+                if (request.getFromDate() == null || request.getToDate() == null) {
+                    throw new IllegalArgumentException("fromDate/toDate là bắt buộc với REBUILD_RANGE");
+                }
+                if (request.getFromDate().isAfter(request.getToDate())) {
+                    throw new IllegalArgumentException("fromDate không được sau toDate");
+                }
+                params.put("fromDate", request.getFromDate());
+                params.put("toDate", request.getToDate());
+            } else {
                 throw new IllegalArgumentException(
-                        "warehouse-monthly-summary job chỉ cho phép rebuild toàn bộ một tháng");
-            }
-            if (request.getYear() == null || request.getMonth() == null
-                    || request.getMonth() < 1 || request.getMonth() > 12) {
-                throw new IllegalArgumentException("year/month hợp lệ là bắt buộc");
+                        "Job chỉ hỗ trợ REBUILD_MONTH hoặc REBUILD_RANGE");
             }
             JobRunRequest jobRequest = new JobRunRequest();
-            jobRequest.setParams(java.util.Map.of(
-                    "action", request.getAction(),
-                    "year", request.getYear(),
-                    "month", request.getMonth()));
+            jobRequest.setParams(params);
             return ResponseUtils.handlerSuccess(jobSubmissionService.submit(
                     WarehouseMonthlySummaryJob.JOB_CODE, jobRequest, cid, uid, triggerSource));
         } catch (Exception e) {
