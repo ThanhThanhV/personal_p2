@@ -31,12 +31,16 @@ public class InventoryBalanceReportController {
 
     private final InventoryBalanceReportService service;
 
+    /**
+     * Trả báo cáo theo CID trên header. Payload có thể rỗng; khi đó service tự lấy tháng hiện tại,
+     * scope WAREHOUSE và các giá trị phân trang/sắp xếp mặc định.
+     */
     @PostMapping("/inventory-report")
     @ActionMapping(action = Permission.VIEW)
     @Operation(
             summary = "Tìm báo cáo nhập-xuất-tồn theo kỳ",
             description = "Mặc định xem tháng hiện tại: lấy closing tháng trước làm tồn đầu và quét phát sinh "
-                    + "đã duyệt đến thời điểm gọi API. Truyền includeRealtime=false để chỉ đọc checkpoint đã chốt."
+                    + "đã duyệt đến thời điểm gọi API. Không có tồn đầu kỳ thì mặc định bằng 0."
     )
     public ResponseEntity<?> search(
             @Parameter(description = "ID công ty", required = true, example = "8399534749773824")

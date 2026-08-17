@@ -26,9 +26,7 @@ public record InventoryBalanceReportResponse(
         Instant sourceLastModifiedAt,
         @Schema(description = "True khi tháng cuối là tháng mới nhất nhưng tồn kho đã thay đổi sau lúc chốt; cần rebuild summary")
         boolean staleData,
-        @Schema(description = "True khi kết quả đã ghép giao dịch phát sinh chưa chốt của tháng hiện tại")
-        boolean realtimeIncluded,
-        @Schema(description = "Thời điểm cuối cùng lấy giao dịch realtime; null nếu chỉ đọc kỳ đã chốt")
+        @Schema(description = "Thời điểm cuối cùng lấy dữ liệu phát sinh")
         Instant dataAsOf,
         @Schema(description = "Cấp báo cáo kho hoặc vị trí")
         InventoryBalanceScope scope,

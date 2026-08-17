@@ -108,5 +108,8 @@ chỉ định dạng ở lớp hiển thị.
 | Xem riêng tháng hiện tại | Lấy closing tháng trước làm opening, cộng phát sinh realtime từ đầu tháng đến thời điểm xem |
 | Xem từ tháng cũ đến hiện tại | Đọc summary đến hết tháng trước, sau đó nối duy nhất phần realtime tháng hiện tại |
 
-Nếu thiếu checkpoint tháng liền trước tháng realtime, API phải báo rõ kỳ thiếu; không được mặc định opening bằng 0
-vì có thể tạo tồn âm hoặc sai giá trị.
+Nếu thiếu checkpoint tháng liền trước tháng realtime, API mặc định opening bằng 0 và vẫn tổng hợp các movement trong kỳ.
+Trong trường hợp này tồn cuối hoặc giá trị tồn có thể âm nếu kỳ chỉ có nghiệp vụ xuất.
+
+Dataset báo cáo được lấy bằng một statement SQL duy nhất gồm checkpoint, movement theo tháng, master data và
+toàn bộ điều kiện tìm kiếm. Phần WAC tuần tự và định dạng response được xử lý tại Java.
