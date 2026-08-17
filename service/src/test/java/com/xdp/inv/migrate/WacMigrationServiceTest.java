@@ -23,6 +23,12 @@ class WacMigrationServiceTest {
     void setUp() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         wacMigrationService = new WacMigrationService(jdbcTemplate);
+        when(jdbcTemplate.queryForObject(
+                eq("SELECT to_regclass(:tableName) IS NOT NULL"), anyMap(), eq(Boolean.class)))
+                .thenReturn(true);
+        when(jdbcTemplate.queryForObject(
+                contains("SELECT COUNT(*) FROM scm_inv_service.item_site_history_v2"),
+                anyMap(), eq(Long.class))).thenReturn(1L);
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null
                         && sql.contains("FROM scm_inv_service.config")
                         && sql.contains("type = 'item_site'")), anyMap()))
@@ -491,17 +497,18 @@ class WacMigrationServiceTest {
     }
 
     @Test
-    @DisplayName("Kiểm tra khi chưa tạo bảng v2 thì API trả ra thông báo lỗi kèm câu lệnh SQL khởi tạo")
-    void recalculateWac_returnsError_whenTableNotFound() {
+    @DisplayName("Bảng production bị thiếu vẫn trả thông báo lỗi có cấu trúc")
+    void recalculateWac_returnsError_whenProductionTableNotFound() {
         RequestContext context = RequestContext.of(10L, "test-user");
         MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
                 .key("vip.hieuboy")
                 .check(false)
+                .useProd(true)
                 .build();
 
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
-                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
-                .thenThrow(new RuntimeException("Relation scm_inv_service.item_site_v2 does not exist"));
+        when(jdbcTemplate.queryForObject(
+                eq("SELECT to_regclass(:tableName) IS NOT NULL"), anyMap(), eq(Boolean.class)))
+                .thenReturn(false);
 
         Map<String, Object> result = wacMigrationService.recalculateWac(context, request);
 
@@ -612,8 +619,8 @@ class WacMigrationServiceTest {
     }
 
     @Test
-    @DisplayName("Dry run không seed hoặc rebuild bảng V2 kể cả khi rebuildFromHeader=true")
-    void recalculateWacHistory_dryRunNeverMutatesV2Tables() {
+    @DisplayName("Dry run chỉ kiểm tra bootstrap và không force rebuild V2")
+    void recalculateWacHistory_dryRunDoesNotForceRebuildV2Tables() {
         RequestContext context = RequestContext.of(10L, "test-user");
         MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
                 .check(true)
@@ -631,7 +638,9 @@ class WacMigrationServiceTest {
         verify(jdbcTemplate, never()).update(
                 argThat(sql -> sql != null && !sql.startsWith("CREATE TABLE IF NOT EXISTS")),
                 org.mockito.ArgumentMatchers.<String, Object>anyMap());
-        verify(jdbcTemplate, never()).queryForObject(anyString(), anyMap(), eq(Long.class));
+        verify(jdbcTemplate).queryForObject(
+                contains("SELECT COUNT(*) FROM scm_inv_service.item_site_history_v2"),
+                anyMap(), eq(Long.class));
     }
 
     @Test
@@ -661,13 +670,29 @@ class WacMigrationServiceTest {
         RequestContext context = RequestContext.of(10L, "test-user");
         MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
                 .check(true).targetTable("prod").useProd(false).build();
-        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
-                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
-                .thenReturn(List.of(Map.of("1", 1)));
-
         wacMigrationService.recalculateWacHistory(context, request);
 
-        verify(jdbcTemplate).queryForList(startsWith("SELECT 1 FROM scm_inv_service.item_site_v2"), anyMap());
-        verify(jdbcTemplate, never()).queryForList(startsWith("SELECT 1 FROM scm_inv_service.item_site "), anyMap());
+        verify(jdbcTemplate).queryForObject(eq("SELECT to_regclass(:tableName) IS NOT NULL"),
+                eq(Map.of("tableName", "scm_inv_service.item_site_v2")), eq(Boolean.class));
+        verify(jdbcTemplate, never()).queryForObject(eq("SELECT to_regclass(:tableName) IS NOT NULL"),
+                eq(Map.of("tableName", "scm_inv_service.item_site")), eq(Boolean.class));
+    }
+
+    @Test
+    void checkOnlyCreatesMissingV2Tables() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(true).useProd(false).build();
+        when(jdbcTemplate.queryForObject(
+                eq("SELECT to_regclass(:tableName) IS NOT NULL"), anyMap(), eq(Boolean.class)))
+                .thenReturn(false);
+
+        Map<String, Object> result = wacMigrationService.recalculateWacHistory(context, request);
+
+        assertThat(result.get("status")).isEqualTo("success");
+        verify(jdbcTemplate).update(contains("CREATE TABLE IF NOT EXISTS scm_inv_service.item_site_v2"),
+                eq(Collections.emptyMap()));
+        verify(jdbcTemplate).update(contains("CREATE TABLE IF NOT EXISTS scm_inv_service.item_site_history_v2"),
+                eq(Collections.emptyMap()));
     }
 }
