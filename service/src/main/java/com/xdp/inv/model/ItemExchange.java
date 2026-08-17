@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import jakarta.persistence.*;
@@ -58,6 +59,7 @@ public class ItemExchange extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
                 .itemId(item.getId())
                 .rate(request.getRate())
                 .fromUnit(request.getFromUnit())
@@ -84,6 +86,7 @@ public class ItemExchange extends PersistableEntity<Long> {
         return ItemExchangeDTO.builder()
                 .id(id)
                 .companyId(companyId)
+                .itemId(itemId)
                 .rate(rate)
                 .fromUnit(fromUnit)
                 .toUnit(toUnit)
