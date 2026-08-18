@@ -101,6 +101,10 @@ public class WarehouseMonthlyReportService {
         return new PageImpl<>(rows, pageable, total);
     }
 
+    public List<WarehouseMonthlyReportRow> export(RequestContext context, WarehouseMonthlyReportSearch request) {
+        return search(context, request, Pageable.unpaged()).getContent();
+    }
+
     public Page<WarehouseMonthlySummaryDataResponse> enrichData(
             RequestContext context, Page<WarehouseMonthlySummary> page
     ) {

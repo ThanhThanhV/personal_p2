@@ -7,6 +7,7 @@ import com.xdp.inv.report.inventory.service.InventoryBalanceRealtimeReportServic
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -70,6 +71,25 @@ class InventoryBalanceReportServiceTest {
         invalidSort.setSortDirection("INVALID");
         assertThatThrownBy(() -> service.search(context, invalidSort, 0, 50))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void exportIgnoresPayloadPagingAndRequestsTheWholeFilteredDataset() {
+        InventoryBalanceRealtimeReportService queryService = mock(InventoryBalanceRealtimeReportService.class);
+        InventoryBalanceReportResponse response = emptyResponse();
+        when(queryService.search(any(), any(), any(), any(), any())).thenReturn(response);
+        InventoryBalanceReportService service = new InventoryBalanceReportService(queryService);
+        InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
+        request.setPage(7);
+        request.setSize(10);
+
+        service.export(RequestContext.of(100L, "tester"), request);
+
+        ArgumentCaptor<InventoryBalanceReportRequest> criteria =
+                ArgumentCaptor.forClass(InventoryBalanceReportRequest.class);
+        verify(queryService).search(any(), any(), any(), any(), criteria.capture());
+        assertThat(criteria.getValue().getPage()).isZero();
+        assertThat(criteria.getValue().getSize()).isEqualTo(Integer.MAX_VALUE);
     }
 
     private InventoryBalanceReportResponse emptyResponse() {

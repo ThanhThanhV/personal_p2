@@ -3221,12 +3221,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                           WHEN lth.command = 'INCREASE' THEN lt.quantity
                       END
                     END AS quantity,
-                ppb.average_cost,
+                COALESCE(lt.unit_cost, lh.average_cost),
                 CASE
                     WHEN lth."action" = 'GI' THEN
                     CASE
-                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * ppb.average_cost)
-                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * ppb.average_cost)
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * COALESCE(lt.unit_cost, lh.average_cost))
                     END
                 END AS thanhTien,
                 'Xuất hàng' AS loaiGd,
@@ -3249,18 +3249,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lth.item_id = it.item_id
                 AND lth."action" = 'GI'
                 AND lth.company_id = :#{#filter.companyId}
-
-JOIN scm_inv_service.pricing_period_balance ppb
-    ON ppb.company_id = :#{#filter.companyId}
-    AND ppb.period = TO_CHAR(ih.trans_date, 'YYYY-MM')
-    AND ppb.item_id = it.item_id
-    AND ppb.site_id = it.site_id
-    AND ppb.warehouse_id = it.warehouse_id
-    AND ppb.unit = it.unit 
-    AND ppb.level = 'WAREHOUSE'
-                
-                
-                
             LEFT JOIN LATERAL (
                 SELECT ish.average_cost, ish.create_date
                 FROM scm_inv_service.item_site_history ish
@@ -3308,8 +3296,8 @@ JOIN scm_inv_service.pricing_period_balance ppb
                 CASE
                     WHEN lth."action" = 'GI' THEN
                     CASE
-                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * ppb.average_cost)
-                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * ppb.average_cost)
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
                     END
                 END AS thanhTien,
                 'Xuất hàng' AS loaiGd,
@@ -3336,16 +3324,7 @@ JOIN scm_inv_service.pricing_period_balance ppb
             -- Với FIFO/AVG, inv_transaction.lot_id luôn NULL vì 1 phiếu xuất có thể trải qua nhiều lô
             -- → LATERAL WHERE lot_id = NULL không trả về gì → unit_cost = NULL → hiển thị 0.
             -- lot_transaction.lot_id luôn có giá trị đúng cho từng lô được xuất.
-                
-                JOIN scm_inv_service.pricing_period_balance ppb
-                    ON ppb.company_id = :#{#filter.companyId}
-                    AND ppb.period = TO_CHAR(ih.trans_date, 'YYYY-MM')
-                    AND ppb.item_id = it.item_id
-                    AND ppb.site_id = it.site_id
-                    AND ppb.warehouse_id = it.warehouse_id
-                    AND ppb.unit = it.unit
-                    AND ppb.level = 'WAREHOUSE'
-                
+             
             LEFT JOIN LATERAL (
                 SELECT lh1.unit_cost, lh1.trans_date
                 FROM scm_inv_service.lot_history lh1
@@ -3490,8 +3469,11 @@ JOIN scm_inv_service.pricing_period_balance ppb
                     WHEN lt.ref_type = 'source' THEN lt.quantity
                     WHEN lt.ref_type = 'target' THEN lt.quantity
                 END AS quantity,
-                COALESCE(ppb.average_cost, 0) AS unitCost,
-                lt.quantity * COALESCE(ppb.average_cost, 0) AS totalAmount,
+                COALESCE(lt.unit_cost, 0) AS unitCost,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN (lt.quantity * lt.unit_cost)
+                    WHEN lt.ref_type = 'target' THEN (lt.quantity * lt.unit_cost)
+                END AS totalAmount,
                 CASE
                     WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
                     WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
@@ -3516,15 +3498,6 @@ JOIN scm_inv_service.pricing_period_balance ppb
                 AND source_lt.ref_code = lt.ref_code
                 AND source_lt.ref_type = 'source'
                 AND source_lt.company_id = :#{#filter.companyId}
-            
-            LEFT JOIN scm_inv_service.pricing_period_balance ppb
-                ON ppb.company_id = :#{#filter.companyId}
-                AND ppb.period = TO_CHAR(ih.trans_date, 'YYYY-MM')
-                AND ppb.item_id = source_lt.item_id
-                AND ppb.site_id = source_lt.site_id
-                AND ppb.warehouse_id = source_lt.warehouse_id
-                AND ppb.unit = item.unit
-                AND ppb.level = 'WAREHOUSE'
             
             WHERE ih.company_id = :#{#filter.companyId}
               AND ih.status = 1
