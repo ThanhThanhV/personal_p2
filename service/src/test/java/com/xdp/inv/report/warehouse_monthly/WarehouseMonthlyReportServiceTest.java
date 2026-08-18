@@ -45,7 +45,7 @@ class WarehouseMonthlyReportServiceTest {
                 50, 0L
         )).thenReturn(List.of());
 
-        service.search(100L, search, PageRequest.of(0, 50));
+        service.search(context(), search, PageRequest.of(0, 50));
 
         verify(reportRepository).search(
                 100L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 1),
@@ -70,7 +70,7 @@ class WarehouseMonthlyReportServiceTest {
                 50, 0L
         )).thenReturn(List.of());
 
-        service.search(100L, search, PageRequest.of(0, 50));
+        service.search(context(), search, PageRequest.of(0, 50));
 
         verify(repository).findLatestClosedMonth(100L);
         verify(reportRepository).search(
@@ -107,7 +107,7 @@ class WarehouseMonthlyReportServiceTest {
                 .thenReturn(List.of(goodsType, goodsGroup));
         when(unitService.getAllUnitInfoByCompany(100L, "all", 1)).thenReturn(List.of(unit));
 
-        var result = service.enrichData(100L, new PageImpl<>(List.of(summary)));
+        var result = service.enrichData(context(), new PageImpl<>(List.of(summary)));
 
         assertThat(result.getContent()).singleElement().satisfies(row -> {
             assertThat(row.itemCode()).isEqualTo("ITEM-500");
@@ -129,7 +129,7 @@ class WarehouseMonthlyReportServiceTest {
         WarehouseMonthlySummaryRepo repository = mock(WarehouseMonthlySummaryRepo.class);
         WarehouseMonthlyReportRepository reportRepository = mock(WarehouseMonthlyReportRepository.class);
         ReportScalePolicy policy = mock(ReportScalePolicy.class);
-        when(policy.resolve(100L)).thenReturn(new ReportScalePolicy.Scale(0, 3));
+        when(policy.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(new ReportScalePolicy.Scale(0, 3));
         WarehouseMonthlyReportService service = new WarehouseMonthlyReportService(
                 repository, reportRepository, mock(ItemRepo.class), mock(CategoryRepo.class),
                 mock(UnitSharedService.class), policy);
@@ -151,7 +151,7 @@ class WarehouseMonthlyReportServiceTest {
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt(), anyLong()))
                 .thenReturn(List.of(row));
 
-        var result = service.search(100L, search, PageRequest.of(0, 50));
+        var result = service.search(context(), search, PageRequest.of(0, 50));
 
         assertThat(result.getContent()).singleElement().satisfies(resultRow -> {
             assertThat(resultRow.openingQty()).isEqualByComparingTo("1.235");
@@ -165,7 +165,11 @@ class WarehouseMonthlyReportServiceTest {
 
     private ReportScalePolicy scalePolicy() {
         ReportScalePolicy policy = mock(ReportScalePolicy.class);
-        when(policy.resolve(anyLong())).thenReturn(new ReportScalePolicy.Scale(0, 3));
+        when(policy.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(new ReportScalePolicy.Scale(0, 3));
         return policy;
+    }
+
+    private com.xdp.lib.dto.RequestContext context() {
+        return com.xdp.lib.dto.RequestContext.of(100L, "tester");
     }
 }

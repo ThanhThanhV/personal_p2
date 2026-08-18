@@ -9,6 +9,7 @@ import com.xdp.inv.report.inventory.dto.InventoryBalanceSort;
 import com.xdp.inv.report.inventory.repository.InventoryBalanceReportCustomRepo;
 import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.service.summary.MonthlyWarehouseValuation;
+import com.xdp.lib.dto.RequestContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,11 +53,12 @@ public class InventoryBalanceRealtimeReportService {
      */
     @Transactional(readOnly = true)
     public InventoryBalanceReportResponse search(
-            Long companyId, LocalDate fromMonth, LocalDate toMonth,
+            RequestContext context, LocalDate fromMonth, LocalDate toMonth,
             Instant asOf, InventoryBalanceReportRequest request
     ) {
+        Long cid = context.getCompanyId();
         InventoryBalanceReportCustomRepo.ReportDataset dataset = reportRepo.searchReportDataset(
-                companyId, fromMonth, toMonth, asOf, request);
+                cid, fromMonth, toMonth, asOf, request);
         Map<BucketKey, InventoryBalanceReportRow> rows = new LinkedHashMap<>();
         Set<Long> stockItemIds = dataset.rows().stream().map(row -> row.dimensions().itemId())
                 .filter(Objects::nonNull).collect(Collectors.toSet());
@@ -75,8 +77,8 @@ public class InventoryBalanceRealtimeReportService {
             rows.put(key, appendLive(base, movement, !source.checkpointPresent()));
         }
 
-        ReportScalePolicy.Scale scale = scalePolicy.resolve(companyId);
-        List<InventoryBalanceReportRow> enriched = unitEnricher.enrich(companyId, new ArrayList<>(rows.values()));
+        ReportScalePolicy.Scale scale = scalePolicy.resolve(context);
+        List<InventoryBalanceReportRow> enriched = unitEnricher.enrich(context, new ArrayList<>(rows.values()));
         List<InventoryBalanceReportRow> filtered = enriched.stream()
                 .map(row -> scaleRow(row, scale))
                 .filter(row -> matches(row, request, stockItemIds))

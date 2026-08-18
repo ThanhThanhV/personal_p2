@@ -28,6 +28,7 @@ Các thành phần:
 ```http
 POST /report-v2/inventory?page=0&size=50
 cid: 8399534749773824
+uid: system
 Content-Type: application/json
 ```
 

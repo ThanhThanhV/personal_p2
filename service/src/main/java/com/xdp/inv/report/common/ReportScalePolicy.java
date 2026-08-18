@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import com.xdp.lib.dto.RequestContext;
 
 /** Quy tắc làm tròn dùng chung cho response báo cáo, đọc từ config type=scale của công ty. */
 @Component
@@ -14,8 +15,8 @@ public class ReportScalePolicy {
 
     private final ConfigService configService;
 
-    public Scale resolve(Long companyId) {
-        ConfigService.ScaleConfig config = configService.getScaleConfig(companyId);
+    public Scale resolve(RequestContext context) {
+        ConfigService.ScaleConfig config = configService.getScaleConfig(context.getCompanyId());
         return new Scale(config.amountScale(), config.quantityScale());
     }
 

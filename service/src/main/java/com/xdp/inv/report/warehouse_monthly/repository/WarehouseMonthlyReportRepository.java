@@ -30,12 +30,12 @@ public class WarehouseMonthlyReportRepository {
     private String dbSchema;
 
     public List<Row> search(
-            Long companyId, LocalDate fromMonth, LocalDate toMonth, List<String> groupBy,
+            Long cid, LocalDate fromMonth, LocalDate toMonth, List<String> groupBy,
             List<Long> siteIds, List<Long> warehouseIds, List<String> locationTypes,
             List<Long> locationIds, List<Long> itemIds, int limit, long offset
     ) {
         MapSqlParameterSource parameters = new MapSqlParameterSource()
-                .addValue("companyId", companyId)
+                .addValue("companyId", cid)
                 .addValue("fromMonth", fromMonth)
                 .addValue("toMonth", toMonth)
                 .addValue("groupBy", groupBy)

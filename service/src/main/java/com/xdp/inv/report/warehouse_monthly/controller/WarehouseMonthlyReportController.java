@@ -4,6 +4,7 @@ import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportSearch;
 import com.xdp.inv.report.warehouse_monthly.service.WarehouseMonthlyReportService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,12 +32,14 @@ public class WarehouseMonthlyReportController {
             description = "Nhóm linh hoạt theo MONTH, SITE, WAREHOUSE, LOCATION, ITEM; "
                     + "số lượng dùng config.ex, tiền và đơn giá dùng config.scale.")
     public ResponseEntity<?> search(
-            @RequestHeader(name = "cid") Long companyId,
+            @RequestHeader(name = "cid") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String requester,
             @RequestBody WarehouseMonthlyReportSearch request,
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.search(companyId, request, pageable));
+            return ResponseUtils.handlerSuccess(service.search(
+                    RequestContext.of(cid, requester), request, pageable));
         } catch (Exception exception) {
             return ResponseUtils.handlerException(exception);
         }

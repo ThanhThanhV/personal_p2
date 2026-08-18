@@ -37,21 +37,21 @@ public class ItemHistoryReportCustomRepository {
     private String dbSchema;
 
     /** One invocation and one SQL statement provide rows plus the windowed total count. */
-    public Dataset search(Long companyId, ItemHistoryReportRequest request, int page, int size,
+    public Dataset search(Long cid, ItemHistoryReportRequest request, int page, int size,
                           ItemHistoryReportSort sort, String direction) {
         List<DataRow> rows = jdbcTemplate.query(REPORT_SQL.replace("{schema}", dbSchema),
-                parameters(companyId, request, page, size, sort, direction), this::mapRow);
+                parameters(cid, request, page, size, sort, direction), this::mapRow);
         long total = rows.isEmpty() ? 0 : rows.getFirst().totalElements();
         return new Dataset(rows.stream().map(DataRow::row).toList(), total);
     }
 
-    private MapSqlParameterSource parameters(Long companyId, ItemHistoryReportRequest request, int page, int size,
+    private MapSqlParameterSource parameters(Long cid, ItemHistoryReportRequest request, int page, int size,
                                               ItemHistoryReportSort sort, String direction) {
         ItemHistoryReportRequest filter = request == null ? new ItemHistoryReportRequest() : request;
         String keyword = filter.getKeyword() == null || filter.getKeyword().isBlank()
                 ? "%%" : "%" + filter.getKeyword().trim().toLowerCase(Locale.ROOT) + "%";
         return new MapSqlParameterSource()
-                .addValue("companyId", companyId).addValue("keyword", keyword)
+                .addValue("companyId", cid).addValue("keyword", keyword)
                 .addValue("fromDate", filter.getFromDate()).addValue("toDate", filter.getToDate())
                 .addValue("itemIds", ids(filter.getItemIds())).addValue("siteIds", ids(filter.getSiteIds()))
                 .addValue("warehouseIds", ids(filter.getWarehouseIds()))

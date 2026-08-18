@@ -42,11 +42,11 @@ class InventoryBalanceRealtimeReportServiceTest {
                 new BigDecimal("50"), BigDecimal.ZERO, null, null, false);
         when(reportRepo.searchReportDataset(anyLong(), any(), any(), any(), any()))
                 .thenReturn(new InventoryBalanceReportCustomRepo.ReportDataset(List.of(raw), null, null));
-        when(unitEnricher.enrich(anyLong(), any())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(unitEnricher.enrich(any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
 
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
                 reportRepo, unitEnricher, scalePolicy());
-        var response = service.search(1L, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
+        var response = service.search(com.xdp.lib.dto.RequestContext.of(1L, "tester"), LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
                 Instant.parse("2026-08-15T00:00:00Z"), new InventoryBalanceReportRequest());
 
         assertThat(response.content()).singleElement().satisfies(row -> {
@@ -77,13 +77,13 @@ class InventoryBalanceRealtimeReportServiceTest {
                 new BigDecimal("12.6"), BigDecimal.ZERO, null, null, false);
         when(reportRepo.searchReportDataset(anyLong(), any(), any(), any(), any()))
                 .thenReturn(new InventoryBalanceReportCustomRepo.ReportDataset(List.of(raw), null, null));
-        when(unitEnricher.enrich(anyLong(), any())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(unitEnricher.enrich(any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
         ReportScalePolicy policy = mock(ReportScalePolicy.class);
-        when(policy.resolve(1L)).thenReturn(new ReportScalePolicy.Scale(0, 3));
+        when(policy.resolve(any())).thenReturn(new ReportScalePolicy.Scale(0, 3));
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
                 reportRepo, unitEnricher, policy);
 
-        var response = service.search(1L, LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
+        var response = service.search(com.xdp.lib.dto.RequestContext.of(1L, "tester"), LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 1),
                 Instant.parse("2026-08-15T00:00:00Z"), new InventoryBalanceReportRequest());
 
         assertThat(response.content()).singleElement().satisfies(row -> {
@@ -97,7 +97,7 @@ class InventoryBalanceRealtimeReportServiceTest {
 
     private ReportScalePolicy scalePolicy() {
         ReportScalePolicy policy = mock(ReportScalePolicy.class);
-        when(policy.resolve(anyLong())).thenReturn(new ReportScalePolicy.Scale(0, 3));
+        when(policy.resolve(any())).thenReturn(new ReportScalePolicy.Scale(0, 3));
         return policy;
     }
 

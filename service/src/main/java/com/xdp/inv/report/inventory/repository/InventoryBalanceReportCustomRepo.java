@@ -44,11 +44,11 @@ public class InventoryBalanceReportCustomRepo {
      * Metadata thời điểm chốt/cập nhật được rút ra từ cùng result set, không phát sinh query phụ.</p>
      */
     public ReportDataset searchReportDataset(
-            Long companyId, LocalDate fromMonth, LocalDate toMonth,
+            Long cid, LocalDate fromMonth, LocalDate toMonth,
             java.time.Instant asOf, InventoryBalanceReportRequest request
     ) {
         String sql = reportSql();
-        MapSqlParameterSource values = parameters(companyId, fromMonth, toMonth, request)
+        MapSqlParameterSource values = parameters(cid, fromMonth, toMonth, request)
                 .addValue("checkpointMonth", fromMonth.minusMonths(1))
                 .addValue("asOf", java.sql.Timestamp.from(asOf));
         List<ReportDataRow> rows = jdbcTemplate.query(sql, values, this::mapReportRow);
@@ -82,11 +82,11 @@ public class InventoryBalanceReportCustomRepo {
      * "không lọc", tránh sinh câu SQL khác nhau theo từng tổ hợp request.
      */
     private MapSqlParameterSource parameters(
-            Long companyId, LocalDate fromMonth, LocalDate toMonth, InventoryBalanceReportRequest request
+            Long cid, LocalDate fromMonth, LocalDate toMonth, InventoryBalanceReportRequest request
     ) {
         String keyword = normalizeKeyword(request.getKeyword());
         return new MapSqlParameterSource()
-                .addValue("companyId", companyId)
+                .addValue("companyId", cid)
                 .addValue("fromMonth", fromMonth)
                 .addValue("toMonth", toMonth)
                 .addValue("scope", request.getScope().name())

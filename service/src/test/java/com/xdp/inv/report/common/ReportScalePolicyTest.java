@@ -15,7 +15,8 @@ class ReportScalePolicyTest {
     void readsCompanyScaleOnceAndUsesHalfUp() {
         ConfigService configService = mock(ConfigService.class);
         when(configService.getScaleConfig(100L)).thenReturn(new ConfigService.ScaleConfig(0, 3));
-        ReportScalePolicy.Scale scale = new ReportScalePolicy(configService).resolve(100L);
+        ReportScalePolicy.Scale scale = new ReportScalePolicy(configService)
+                .resolve(com.xdp.lib.dto.RequestContext.of(100L, "tester"));
 
         assertThat(scale.quantity(new BigDecimal("1.2345"))).isEqualByComparingTo("1.235");
         assertThat(scale.amount(new BigDecimal("12.5"))).isEqualByComparingTo("13");

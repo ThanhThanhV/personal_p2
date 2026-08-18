@@ -91,6 +91,7 @@ public class WarehouseMonthlySummaryController {
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> data(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate fromMonth,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate toMonth,
             @RequestParam(required = false) Long siteId,
@@ -100,7 +101,7 @@ public class WarehouseMonthlySummaryController {
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(reportService.enrichData(cid, summaryRepo.searchData(
+            return ResponseUtils.handlerSuccess(reportService.enrichData(RequestContext.of(cid, uid), summaryRepo.searchData(
                     cid, lowerMonth(fromMonth), upperMonth(toMonth),
                     siteId != null, idOrSentinel(siteId),
                     warehouseId != null, idOrSentinel(warehouseId),
@@ -116,6 +117,7 @@ public class WarehouseMonthlySummaryController {
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchData(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestBody WarehouseMonthlySummarySearch search,
             Pageable pageable
     ) {
@@ -129,7 +131,7 @@ public class WarehouseMonthlySummaryController {
             List<String> locationTypes = stringValues(search.getLocationTypes());
             List<Long> locationIds = longValues(search.getLocationIds());
             List<Long> itemIds = longValues(search.getItemIds());
-            return ResponseUtils.handlerSuccess(reportService.enrichData(cid, summaryRepo.searchDataByPayload(
+            return ResponseUtils.handlerSuccess(reportService.enrichData(RequestContext.of(cid, uid), summaryRepo.searchDataByPayload(
                     cid, lowerMonth(fromMonth), upperMonth(toMonth),
                     hasValues(search.getSiteIds()), siteIds,
                     hasValues(search.getWarehouseIds()), warehouseIds,
@@ -206,11 +208,12 @@ public class WarehouseMonthlySummaryController {
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> report(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestBody WarehouseMonthlyReportSearch search,
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(reportService.search(cid, search, pageable));
+            return ResponseUtils.handlerSuccess(reportService.search(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

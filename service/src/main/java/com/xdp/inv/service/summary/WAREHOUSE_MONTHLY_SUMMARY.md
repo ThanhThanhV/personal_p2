@@ -321,6 +321,7 @@ GET /warehouse-monthly-summary/data?fromMonth=2026-06-01&toMonth=2026-06-01&site
 ```http
 POST /warehouse-monthly-summary/report/search?page=0&size=50
 cid: 8399534749773824
+uid: system
 Content-Type: application/json
 ```
 

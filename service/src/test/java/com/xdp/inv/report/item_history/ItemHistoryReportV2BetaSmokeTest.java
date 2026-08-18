@@ -63,8 +63,8 @@ class ItemHistoryReportV2BetaSmokeTest {
                 System.getenv("AUDIT_DB_URL"), System.getenv("AUDIT_DB_USER"), System.getenv("AUDIT_DB_PASSWORD"));
         dataSource.setDriverClassName("org.postgresql.Driver");
         NamedParameterJdbcTemplate jdbc = new NamedParameterJdbcTemplate(dataSource);
-        long companyId = Long.parseLong(System.getenv("AUDIT_CID"));
-        Map<String, Object> params = Map.of("companyId", companyId);
+        long cid = Long.parseLong(System.getenv("AUDIT_CID"));
+        Map<String, Object> params = Map.of("companyId", cid);
 
         System.out.println("ITEM_HISTORY_AUDIT_LOT_ACTIONS=" + jdbc.queryForList("""
                 SELECT action, command, COUNT(*) row_count

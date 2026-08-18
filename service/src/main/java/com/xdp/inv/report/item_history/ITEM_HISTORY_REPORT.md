@@ -57,6 +57,7 @@ POST /report-v2/item-history
 | Header | Kiểu | Bắt buộc | Ý nghĩa |
 |---|---|---:|---|
 | `cid` | `Long` | Có | ID công ty, bắt buộc lớn hơn 0 |
+| `uid` | `String` | Có | Người thực hiện; mặc định `system` |
 
 ### Query parameters
 
