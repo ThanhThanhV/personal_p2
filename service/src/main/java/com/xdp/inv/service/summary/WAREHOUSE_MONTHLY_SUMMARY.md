@@ -321,8 +321,14 @@ GET /warehouse-monthly-summary/data?fromMonth=2026-06-01&toMonth=2026-06-01&site
 ```http
 POST /warehouse-monthly-summary/report/search?page=0&size=50
 cid: 8399534749773824
+uid: system
 Content-Type: application/json
 ```
+
+Endpoint chuẩn V2 tương đương là `POST /report-v2/warehouse-monthly-summary?page=0&size=50`.
+Hai endpoint dùng cùng service trong package `report.warehouse_monthly`. Response đọc cấu hình
+`config(type=scale)`: số lượng dùng `config.ex` (mặc định 3), tiền và đơn giá dùng
+`config.scale` (mặc định 0), làm tròn `HALF_UP` mà không thay đổi checkpoint trong DB.
 
 Theo tháng, nhà máy, kho và hàng hóa:
 
@@ -362,7 +368,9 @@ Nếu không truyền cả `fromMonth` và `toMonth`, API tự lấy tháng `clo
 Nếu chỉ truyền một trong hai trường, API hiểu là xem đúng tháng đó. Muốn xem toàn bộ một giai đoạn thì truyền
 đủ tháng đầu và tháng cuối; không có giá trị chuỗi đặc biệt kiểu `ALL` cho thời gian.
 
-API này dùng một câu native cố định tại `WarehouseMonthlySummaryRepo.report`. Service không nối chuỗi
+API này dùng một câu native cố định tại
+`resources/report/warehouse_monthly/sql/warehouse_monthly_report.sql`, được
+`WarehouseMonthlyReportRepository` nạp từ classpath. Service không nối chuỗi
 SQL theo payload và không chạy thêm câu count: tổng số dòng được trả bằng `COUNT(*) OVER()` trong cùng
 query. Có thể copy nguyên câu SQL trong annotation sang PostgreSQL, thay các tham số `:...` để chạy
 `EXPLAIN (ANALYZE, BUFFERS)` hoặc đối chiếu trực tiếp.

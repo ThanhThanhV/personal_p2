@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.response;
+package com.xdp.inv.report.warehouse_monthly.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
