@@ -48,6 +48,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Tham chiếu liên quan")
     String relatedRef;
 
+    @Schema(description = "Id lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho thành phẩm/BTP từ sản xuất)")
+    Long productionOrderId;
+
     // Ma giao dich
     @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
