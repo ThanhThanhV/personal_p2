@@ -324,6 +324,11 @@ cid: 8399534749773824
 Content-Type: application/json
 ```
 
+Endpoint chuẩn V2 tương đương là `POST /report-v2/warehouse-monthly-summary?page=0&size=50`.
+Hai endpoint dùng cùng service trong package `report.warehouse_monthly`. Response đọc cấu hình
+`config(type=scale)`: số lượng dùng `config.ex` (mặc định 3), tiền và đơn giá dùng
+`config.scale` (mặc định 0), làm tròn `HALF_UP` mà không thay đổi checkpoint trong DB.
+
 Theo tháng, nhà máy, kho và hàng hóa:
 
 ```json

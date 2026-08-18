@@ -26,10 +26,14 @@ Các thành phần:
 ## 2. API
 
 ```http
-POST /report-v2/inventory-report?page=0&size=50
+POST /report-v2/inventory?page=0&size=50
 cid: 8399534749773824
 Content-Type: application/json
 ```
+
+Response áp dụng cấu hình `config` active có `type=scale`: số lượng làm tròn `HALF_UP`
+theo `config.ex` (mặc định 3), tiền và đơn giá theo `config.scale` (mặc định 0).
+Phép tính WAC vẫn giữ độ chính xác đầy đủ; chỉ dòng và total trả về mới được làm tròn.
 
 Không truyền payload hoặc truyền `{}` sẽ xem tháng hiện tại đến thời điểm gọi API, scope `WAREHOUSE`, trang 0,
 50 dòng và sắp theo mã hàng hóa. Nếu không có checkpoint tháng liền trước, tồn đầu kỳ được xem là 0.

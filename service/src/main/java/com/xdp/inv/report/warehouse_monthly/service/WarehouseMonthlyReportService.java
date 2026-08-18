@@ -1,15 +1,16 @@
-package com.xdp.inv.service.summary;
+package com.xdp.inv.report.warehouse_monthly.service;
 
-import com.xdp.inv.dto.report.projection.WarehouseMonthlyReportProjection;
-import com.xdp.inv.dto.response.WarehouseMonthlyReportRow;
+import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportRow;
+import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportSearch;
+import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportProjection;
 import com.xdp.inv.dto.response.WarehouseMonthlySummaryDataResponse;
-import com.xdp.inv.dto.search.WarehouseMonthlyReportSearch;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
+import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ public class WarehouseMonthlyReportService {
     private final ItemRepo itemRepo;
     private final CategoryRepo categoryRepo;
     private final UnitSharedService unitSharedService;
+    private final ReportScalePolicy scalePolicy;
 
     public Page<WarehouseMonthlyReportRow> search(
             Long companyId,
@@ -90,8 +92,9 @@ public class WarehouseMonthlyReportService {
         long total = result.isEmpty() || result.get(0).getTotalRows() == null
                 ? 0L : result.get(0).getTotalRows();
         Map<String, String> unitNames = unitNames(companyId);
+        ReportScalePolicy.Scale scale = scalePolicy.resolve(companyId);
         List<WarehouseMonthlyReportRow> rows = result.stream()
-                .map(value -> toRow(value, unitNames)).toList();
+                .map(value -> toRow(value, unitNames, scale)).toList();
         return new PageImpl<>(rows, pageable, total);
     }
 
@@ -112,7 +115,9 @@ public class WarehouseMonthlyReportService {
                 .collect(Collectors.toMap(category -> categoryKey(category.getId(), category.getType()),
                         Function.identity(), (first, ignored) -> first));
         Map<String, String> unitNames = unitNames(companyId);
-        return page.map(value -> toDataResponse(value, items, categories, unitNames));
+        ReportScalePolicy.Scale scale = scalePolicy.resolve(companyId);
+        return page.map(value -> scaleDataResponse(
+                toDataResponse(value, items, categories, unitNames), scale));
     }
 
     private WarehouseMonthlySummaryDataResponse toDataResponse(
@@ -131,6 +136,21 @@ public class WarehouseMonthlyReportService {
                 unit, unitNames.get(unit));
     }
 
+    private WarehouseMonthlySummaryDataResponse scaleDataResponse(
+            WarehouseMonthlySummaryDataResponse value, ReportScalePolicy.Scale scale
+    ) {
+        return new WarehouseMonthlySummaryDataResponse(
+                value.id(), value.companyId(), value.monthDate(), value.siteId(), value.warehouseId(),
+                value.locationType(), value.locationId(), value.itemId(), value.itemCode(), value.itemName(),
+                value.goodsTypeId(), value.goodsTypeCode(), value.goodsTypeName(), value.goodsGroupId(),
+                value.goodsGroupCode(), value.goodsGroupName(), value.unit(), value.unitName(),
+                scale.quantity(value.openingQty()), scale.amount(value.openingAmount()),
+                scale.quantity(value.importQty()), scale.amount(value.importAmount()),
+                scale.quantity(value.exportQty()), scale.amount(value.exportAmount()),
+                scale.quantity(value.closingQty()), scale.amount(value.closingAmount()),
+                scale.amount(value.averageCost()), value.closed(), value.closedDate());
+    }
+
     private Category categoryOf(Map<String, Category> categories, Long id, String type) {
         return id == null ? null : categories.get(categoryKey(id, type));
     }
@@ -140,7 +160,8 @@ public class WarehouseMonthlyReportService {
     }
 
     private WarehouseMonthlyReportRow toRow(
-            WarehouseMonthlyReportProjection value, Map<String, String> unitNames
+            WarehouseMonthlyReportProjection value, Map<String, String> unitNames,
+            ReportScalePolicy.Scale scale
     ) {
         return new WarehouseMonthlyReportRow(
                 value.getMonthDate(), value.getSiteId(), value.getWarehouseId(),
@@ -148,11 +169,11 @@ public class WarehouseMonthlyReportService {
                 value.getItemCode(), value.getItemName(), value.getGoodsTypeId(), value.getGoodsTypeCode(),
                 value.getGoodsTypeName(), value.getGoodsGroupId(), value.getGoodsGroupCode(),
                 value.getGoodsGroupName(), value.getUnit(), unitNames.get(value.getUnit()),
-                decimal(value.getOpeningQty()), decimal(value.getOpeningAmount()),
-                decimal(value.getImportQty()), decimal(value.getImportAmount()),
-                decimal(value.getExportQty()), decimal(value.getExportAmount()),
-                decimal(value.getClosingQty()), decimal(value.getClosingAmount()),
-                decimal(value.getAverageCost())
+                scale.quantity(decimal(value.getOpeningQty())), scale.amount(decimal(value.getOpeningAmount())),
+                scale.quantity(decimal(value.getImportQty())), scale.amount(decimal(value.getImportAmount())),
+                scale.quantity(decimal(value.getExportQty())), scale.amount(decimal(value.getExportAmount())),
+                scale.quantity(decimal(value.getClosingQty())), scale.amount(decimal(value.getClosingAmount())),
+                scale.amount(decimal(value.getAverageCost()))
         );
     }
 

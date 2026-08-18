@@ -7,6 +7,7 @@ import com.xdp.inv.report.inventory.dto.InventoryBalanceReportTotal;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceScope;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceSort;
 import com.xdp.inv.report.inventory.repository.InventoryBalanceReportCustomRepo;
+import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.service.summary.MonthlyWarehouseValuation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -40,6 +41,7 @@ public class InventoryBalanceRealtimeReportService {
 
     private final InventoryBalanceReportCustomRepo reportRepo;
     private final InventoryBalanceUnitEnricher unitEnricher;
+    private final ReportScalePolicy scalePolicy;
 
     /**
      * Biến dataset bucket-tháng từ SQL thành response nhập-xuất-tồn.
@@ -73,8 +75,10 @@ public class InventoryBalanceRealtimeReportService {
             rows.put(key, appendLive(base, movement, !source.checkpointPresent()));
         }
 
+        ReportScalePolicy.Scale scale = scalePolicy.resolve(companyId);
         List<InventoryBalanceReportRow> enriched = unitEnricher.enrich(companyId, new ArrayList<>(rows.values()));
         List<InventoryBalanceReportRow> filtered = enriched.stream()
+                .map(row -> scaleRow(row, scale))
                 .filter(row -> matches(row, request, stockItemIds))
                 .filter(row -> Boolean.TRUE.equals(request.getIncludeZeroRows()) || !isZero(row))
                 .sorted(comparator(request))
@@ -146,6 +150,22 @@ public class InventoryBalanceRealtimeReportService {
                 row.goodsGroupCode(), row.goodsGroupName(), row.pricingMethod(), row.unit(), row.unitName(),
                 openingQty, openingAmount, divide(openingAmount, openingQty), importQty, importAmount,
                 exportQty, exportAmount, closingQty, closingAmount, divide(closingAmount, closingQty));
+    }
+
+    private InventoryBalanceReportRow scaleRow(
+            InventoryBalanceReportRow row, ReportScalePolicy.Scale scale
+    ) {
+        return new InventoryBalanceReportRow(
+                row.siteId(), row.siteCode(), row.siteName(), row.warehouseId(), row.warehouseCode(),
+                row.warehouseName(), row.warehouseType(), row.locationType(), row.locationId(),
+                row.locationCode(), row.locationName(), row.itemId(), row.itemCode(), row.itemName(),
+                row.goodsTypeId(), row.goodsTypeCode(), row.goodsTypeName(), row.goodsGroupId(),
+                row.goodsGroupCode(), row.goodsGroupName(), row.pricingMethod(), row.unit(), row.unitName(),
+                scale.quantity(row.openingQty()), scale.amount(row.openingAmount()),
+                scale.amount(row.openingAverageCost()), scale.quantity(row.importQty()),
+                scale.amount(row.importAmount()), scale.quantity(row.exportQty()),
+                scale.amount(row.exportAmount()), scale.quantity(row.closingQty()),
+                scale.amount(row.closingAmount()), scale.amount(row.closingAverageCost()));
     }
 
     /**

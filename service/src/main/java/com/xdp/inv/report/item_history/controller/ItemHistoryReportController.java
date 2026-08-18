@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ItemHistoryReportController {
     private final ItemHistoryReportServiceV2 service;
 
-    @PostMapping("/item-history-report")
+    @PostMapping("/item-history")
     @ActionMapping(action = Permission.VIEW)
     @Operation(summary = "Tìm lịch sử giao dịch hàng hóa",
             description = "Tổng hợp nhập, xuất, điều chỉnh, kiểm kê, điều chuyển, tách và gộp lô. "

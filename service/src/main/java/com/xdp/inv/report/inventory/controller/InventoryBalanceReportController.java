@@ -35,7 +35,7 @@ public class InventoryBalanceReportController {
      * Trả báo cáo theo CID trên header. Payload có thể rỗng; khi đó service tự lấy tháng hiện tại,
      * scope WAREHOUSE và các giá trị phân trang/sắp xếp mặc định.
      */
-    @PostMapping("/inventory-report")
+    @PostMapping("/inventory")
     @ActionMapping(action = Permission.VIEW)
     @Operation(
             summary = "Tìm báo cáo nhập-xuất-tồn theo kỳ",

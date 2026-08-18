@@ -3,6 +3,7 @@ package com.xdp.inv.report.inventory;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
 import com.xdp.inv.report.inventory.repository.InventoryBalanceReportCustomRepo;
 import com.xdp.inv.report.inventory.service.InventoryBalanceRealtimeReportService;
+import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.inventory.service.InventoryBalanceUnitEnricher;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.repository.ItemRepo;
@@ -89,7 +90,8 @@ class InventoryBalanceRealtimeBetaSmokeTest {
         InventoryBalanceReportCustomRepo reportRepo = new InventoryBalanceReportCustomRepo(jdbc);
         ReflectionTestUtils.setField(reportRepo, "dbSchema", "scm_inv_service");
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
-                reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)));
+                reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)),
+                scalePolicy());
         InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
         request.setPage(0);
         request.setSize(500);
@@ -146,7 +148,8 @@ class InventoryBalanceRealtimeBetaSmokeTest {
         InventoryBalanceReportCustomRepo reportRepo = new InventoryBalanceReportCustomRepo(jdbc);
         ReflectionTestUtils.setField(reportRepo, "dbSchema", "scm_inv_service");
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
-                reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)));
+                reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)),
+                scalePolicy());
         InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
         request.setItemIds(java.util.List.of(itemId));
         request.setPage(0);
@@ -184,5 +187,12 @@ class InventoryBalanceRealtimeBetaSmokeTest {
         assertThat(v2.total().importAmount()).isEqualByComparingTo(monthlyTotal[3]);
         assertThat(v2.total().exportAmount()).isEqualByComparingTo(monthlyTotal[5]);
         assertThat(v2.total().closingAmount()).isEqualByComparingTo(monthlyTotal[7]);
+    }
+
+    private ReportScalePolicy scalePolicy() {
+        ReportScalePolicy policy = org.mockito.Mockito.mock(ReportScalePolicy.class);
+        org.mockito.Mockito.when(policy.resolve(org.mockito.ArgumentMatchers.anyLong()))
+                .thenReturn(new ReportScalePolicy.Scale(0, 3));
+        return policy;
     }
 }

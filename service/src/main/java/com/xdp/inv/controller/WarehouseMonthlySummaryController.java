@@ -2,14 +2,14 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
 import com.xdp.inv.dto.search.WarehouseMonthlySummarySearch;
-import com.xdp.inv.dto.search.WarehouseMonthlyReportSearch;
+import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportSearch;
 import com.xdp.inv.dto.response.WarehouseMonthlyAggregateResponse;
 import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.job.job.WarehouseMonthlySummaryJob;
 import com.xdp.inv.job.service.core.JobSubmissionService;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.service.summary.WarehouseMonthlySummaryService;
-import com.xdp.inv.service.summary.WarehouseMonthlyReportService;
+import com.xdp.inv.report.warehouse_monthly.service.WarehouseMonthlyReportService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;

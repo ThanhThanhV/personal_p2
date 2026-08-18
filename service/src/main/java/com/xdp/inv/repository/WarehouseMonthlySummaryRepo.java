@@ -3,7 +3,7 @@ package com.xdp.inv.repository;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAmountProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyQtyProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAggregateProjection;
-import com.xdp.inv.dto.report.projection.WarehouseMonthlyReportProjection;
+import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportProjection;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;

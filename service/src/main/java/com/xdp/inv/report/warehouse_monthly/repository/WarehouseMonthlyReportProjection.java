@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.report.projection;
+package com.xdp.inv.report.warehouse_monthly.repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

@@ -49,7 +49,7 @@ service/src/main/resources/sql/item_history_report.sql
 ## 3. API
 
 ```http
-POST /report-v2/item-history-report
+POST /report-v2/item-history
 ```
 
 ### Header
