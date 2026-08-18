@@ -1,4 +1,4 @@
--- Báo cáo nhập-xuất-tồn: một statement PostgreSQL duy nhất.
+-- Báo cáo nhập-xuất-tồn V2: một statement PostgreSQL duy nhất.
 -- Khi chạy trực tiếp trên DBeaver, thay {schema} và bind các named parameter :companyId, :fromMonth,
 -- :toMonth, :checkpointMonth, :asOf, :scope cùng các danh sách filter. Danh sách không lọc dùng (-1) hoặc ('#').
             WITH report_params AS (

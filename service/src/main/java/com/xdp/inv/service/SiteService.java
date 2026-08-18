@@ -259,7 +259,13 @@ public class SiteService {
     }
 
     /**
-     * Tìm kiếm site (tổng kho/nhà máy) theo mảng mã site codes hoặc mảng IDs.
+     * Tìm kiếm site (nhà máy/chi nhánh) phân trang theo mảng mã site (keyWord/codes/siteCodes) hoặc mảng IDs.
+     * <p>
+     * Contract & Filter Rules:
+     * - IDs hợp lệ: id != null && id > 0 (tự động loại bỏ sentinel -1L hoặc <= 0 nếu bị trộn lẫn).
+     * - Mã site hợp lệ: không null, không rỗng, không phải "#" (tự động loại bỏ "#").
+     * - Nếu cả codes và ids đều rỗng sau khi lọc -> trả về toàn bộ site theo status.
+     * - Nếu có codes và/hoặc ids hợp lệ -> lọc các site có code thuộc codes HOẶC id thuộc ids.
      */
     @Transactional(readOnly = true)
     public List<SiteDTO> searchByCodesOrIds(RequestContext context, BasicSearch request) {

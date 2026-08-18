@@ -333,7 +333,13 @@ public class CategoryService {
     }
 
     /**
-     * Tìm kiếm danh mục theo loại (type), theo mảng mã danh mục codes hoặc mảng IDs.
+     * Tìm kiếm danh mục theo loại (type), phân trang theo mảng mã danh mục (keyWord/codes) hoặc mảng IDs.
+     * <p>
+     * Contract & Filter Rules:
+     * - IDs hợp lệ: id != null && id > 0 (tự động loại bỏ sentinel -1L hoặc <= 0 nếu bị trộn lẫn).
+     * - Mã danh mục hợp lệ: không null, không rỗng, không phải "#" (tự động loại bỏ "#").
+     * - Nếu cả codes và ids đều rỗng sau khi lọc -> trả về toàn bộ danh mục của type theo status.
+     * - Nếu có codes và/hoặc ids hợp lệ -> lọc các danh mục có code thuộc codes HOẶC id thuộc ids.
      */
     @Transactional(readOnly = true)
     public List<Category> searchByCodesOrIdsAndType(RequestContext context, String type, BasicSearch request) {

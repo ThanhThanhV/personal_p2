@@ -5,6 +5,7 @@ import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import com.xdp.lib.dto.RequestContext;
 
 import java.util.List;
 import java.util.Map;
@@ -16,14 +17,14 @@ public class InventoryBalanceUnitEnricher {
 
     private final UnitSharedService unitSharedService;
 
-    public List<InventoryBalanceReportRow> enrich(Long companyId, List<InventoryBalanceReportRow> rows) {
-        Map<String, String> names = unitNames(companyId);
+    public List<InventoryBalanceReportRow> enrich(RequestContext context, List<InventoryBalanceReportRow> rows) {
+        Map<String, String> names = unitNames(context.getCompanyId());
         return rows.stream().map(row -> copy(row, names.getOrDefault(row.unit(), row.unit()))).toList();
     }
 
-    private Map<String, String> unitNames(Long companyId) {
+    private Map<String, String> unitNames(Long cid) {
         try {
-            return unitSharedService.getAllUnitInfoByCompany(companyId, "all", 1).stream()
+            return unitSharedService.getAllUnitInfoByCompany(cid, "all", 1).stream()
                     .filter(unit -> unit.getCode() != null)
                     .collect(Collectors.toMap(UnitInfo::getCode,
                             unit -> unit.getName() == null ? unit.getCode() : unit.getName(),

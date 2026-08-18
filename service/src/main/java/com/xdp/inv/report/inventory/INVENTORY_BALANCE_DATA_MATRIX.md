@@ -18,8 +18,9 @@ Báo cáo V2 phải ghép hai nguồn và tuyệt đối không cộng lại gia
 Endpoint thống nhất cho giao diện:
 
 ```http
-POST /report-v2/inventory-report?page=0&size=50
+POST /report-v2/inventory?page=0&size=50
 cid: <companyId>
+uid: <requester>
 Content-Type: application/json
 ```
 
