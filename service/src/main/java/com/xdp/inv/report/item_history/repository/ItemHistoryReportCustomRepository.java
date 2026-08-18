@@ -1,8 +1,12 @@
 package com.xdp.inv.report.item_history.repository;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRequest;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRow;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportSort;
+import com.xdp.inv.report.item_history.dto.ItemUnitExchange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -26,6 +30,7 @@ public class ItemHistoryReportCustomRepository {
     private static final String REPORT_SQL = loadSql();
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper;
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
@@ -67,8 +72,17 @@ public class ItemHistoryReportCustomRepository {
                 date == null ? null : date.toLocalDateTime(), rs.getBigDecimal("quantity"),
                 rs.getBigDecimal("unit_cost"), rs.getBigDecimal("amount"), rs.getObject("canceled", Boolean.class),
                 rs.getString("ref_code"), rs.getString("ref_type"), rs.getString("base_unit"),
-                rs.getString("exchange_unit"));
+                rs.getString("exchange_unit"), exchanges(rs.getString("unit_exchanges")));
         return new DataRow(row, rs.getLong("total_elements"));
+    }
+
+    private List<ItemUnitExchange> exchanges(String json) throws SQLException {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (JsonProcessingException exception) {
+            throw new SQLException("Cannot map item unit exchanges", exception);
+        }
     }
 
     private Long nullableLong(ResultSet rs, String column) throws SQLException {

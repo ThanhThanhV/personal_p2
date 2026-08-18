@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Schema(description = "Một dòng lịch sử giao dịch hàng hóa đã được khử trùng và tổng hợp")
 public record ItemHistoryReportRow(
@@ -29,5 +30,7 @@ public record ItemHistoryReportRow(
         @Schema(description = "Mã tham chiếu") String refCode,
         @Schema(description = "Loại tham chiếu") String refType,
         @Schema(description = "Đơn vị cơ sở") String baseUnit,
-        @Schema(description = "Đơn vị quy đổi trên giao dịch") String exchangeUnit
+        @Schema(description = "Đơn vị quy đổi được sử dụng trên giao dịch") String exchangeUnit,
+        @Schema(description = "Toàn bộ quy tắc quy đổi đơn vị active của hàng hóa")
+        List<ItemUnitExchange> unitExchanges
 ) {}
