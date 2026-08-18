@@ -129,6 +129,30 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
     )
     Stream<SiteDTO> getByCodes(@Param("cid") Long cid, @Param("codes") Set<String> codes);
 
+    @Query(value = """
+            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
+                s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
+                s.lotRequired, s.isLocation,
+                s.companyId, s.createDate, s.createBy, s.modifiedDate,
+                s.updateBy, s.version, s.status
+            )
+            FROM Site s
+            WHERE s.companyId = :companyId
+              AND (-1 = :status OR s.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (s.code IN :codes)
+                  OR (s.id IN :ids)
+              )
+            ORDER BY s.createDate DESC
+            """)
+    List<SiteDTO> searchByCodesOrIds(
+            @Param("companyId") Long companyId,
+            @Param("codes") Set<String> codes,
+            @Param("ids") Set<Long> ids,
+            @Param("status") Integer status
+    );
+
     List<Site> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
 
     List<Site> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);

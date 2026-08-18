@@ -257,6 +257,40 @@ public class SiteService {
         return repo.search(context.getCompanyId(), context.getRequester(), search.getKeyword(), search.getStatus(), search.isPermission(), pageable);
     }
 
+    /**
+     * Tìm kiếm site (nhà máy/chi nhánh) phân trang theo mảng mã site (keyWord/codes/siteCodes) hoặc mảng IDs.
+     * <p>
+     * Contract & Filter Rules:
+     * - IDs hợp lệ: id != null && id > 0 (tự động loại bỏ sentinel -1L hoặc <= 0 nếu bị trộn lẫn).
+     * - Mã site hợp lệ: không null, không rỗng, không phải "#" (tự động loại bỏ "#").
+     * - Nếu cả codes và ids đều rỗng sau khi lọc -> trả về toàn bộ site theo status.
+     * - Nếu có codes và/hoặc ids hợp lệ -> lọc các site có code thuộc codes HOẶC id thuộc ids.
+     */
+    @Transactional(readOnly = true)
+    public List<SiteDTO> searchByCodesOrIds(RequestContext context, BasicSearch request) {
+        Set<String> validCodes = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getCodes())) {
+            validCodes = request.getCodes().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+
+        Set<Long> validIds = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getIds())) {
+            validIds = request.getIds().stream()
+                    .filter(id -> id != null && id > 0)
+                    .collect(Collectors.toSet());
+        }
+
+        Set<String> codes = validCodes.isEmpty() ? Set.of("#") : validCodes;
+        Set<Long> ids = validIds.isEmpty() ? Set.of(-1L) : validIds;
+
+        Integer status = (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
+
+        return repo.searchByCodesOrIds(context.getCompanyId(), codes, ids, status);
+    }
+
     @Transactional(readOnly = true)
     public Page<Site> siteSearch(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
