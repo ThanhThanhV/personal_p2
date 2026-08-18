@@ -101,7 +101,7 @@ public class WarehouseMonthlySummaryController {
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(reportService.enrichData(RequestContext.of(cid, uid), summaryRepo.searchData(
+            return ResponseUtils.handlerSuccess(reportService.enrichData(RequestContext.of(cid, uid), summaryRepo.searchDataWithReferences(
                     cid, lowerMonth(fromMonth), upperMonth(toMonth),
                     siteId != null, idOrSentinel(siteId),
                     warehouseId != null, idOrSentinel(warehouseId),
@@ -131,7 +131,7 @@ public class WarehouseMonthlySummaryController {
             List<String> locationTypes = stringValues(search.getLocationTypes());
             List<Long> locationIds = longValues(search.getLocationIds());
             List<Long> itemIds = longValues(search.getItemIds());
-            return ResponseUtils.handlerSuccess(reportService.enrichData(RequestContext.of(cid, uid), summaryRepo.searchDataByPayload(
+            return ResponseUtils.handlerSuccess(reportService.enrichData(RequestContext.of(cid, uid), summaryRepo.searchDataByPayloadWithReferences(
                     cid, lowerMonth(fromMonth), upperMonth(toMonth),
                     hasValues(search.getSiteIds()), siteIds,
                     hasValues(search.getWarehouseIds()), warehouseIds,
@@ -139,6 +139,38 @@ public class WarehouseMonthlySummaryController {
                     hasValues(search.getLocationIds()), locationIds,
                     hasValues(search.getItemIds()), itemIds,
                     pageable)));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping({"/data/export", "/search/export", "/export"})
+    @Operation(summary = "Xuất toàn bộ dữ liệu tổng hợp theo payload và nhiều điều kiện")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> exportData(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody WarehouseMonthlySummarySearch search
+    ) {
+        try {
+            validateSearch(search);
+            LocalDate defaultMonth = LocalDate.now().minusMonths(1).withDayOfMonth(1);
+            LocalDate fromMonth = search.getFromMonth() == null ? defaultMonth : search.getFromMonth();
+            LocalDate toMonth = search.getToMonth() == null ? defaultMonth : search.getToMonth();
+            List<Long> siteIds = longValues(search.getSiteIds());
+            List<Long> warehouseIds = longValues(search.getWarehouseIds());
+            List<String> locationTypes = stringValues(search.getLocationTypes());
+            List<Long> locationIds = longValues(search.getLocationIds());
+            List<Long> itemIds = longValues(search.getItemIds());
+            return ResponseUtils.handlerSuccess(reportService.enrichData(
+                    RequestContext.of(cid, uid), summaryRepo.searchDataByPayloadWithReferences(
+                            cid, lowerMonth(fromMonth), upperMonth(toMonth),
+                            hasValues(search.getSiteIds()), siteIds,
+                            hasValues(search.getWarehouseIds()), warehouseIds,
+                            hasTextValues(search.getLocationTypes()), locationTypes,
+                            hasValues(search.getLocationIds()), locationIds,
+                            hasValues(search.getItemIds()), itemIds,
+                            Pageable.unpaged())).getContent());
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
