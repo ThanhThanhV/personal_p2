@@ -7,6 +7,21 @@ WITH scale_config AS (
     ORDER BY create_date DESC
     LIMIT 1
 ),
+item_exchange_units AS (
+    SELECT exchange.item_id,
+           JSONB_AGG(
+               JSONB_BUILD_OBJECT(
+                   'id', exchange.id,
+                   'fromUnit', exchange.from_unit,
+                   'toUnit', exchange.to_unit,
+                   'rate', exchange.rate,
+                   'locked', COALESCE(exchange.lock, FALSE)
+               ) ORDER BY exchange.from_unit, exchange.to_unit, exchange.id
+           ) unit_exchanges
+    FROM {schema}.item_exchange exchange
+    WHERE exchange.company_id = :companyId AND exchange.status = 1
+    GROUP BY exchange.item_id
+),
 raw_transactions AS (
     -- 1. Goods receipt
     SELECT item.id item_id, ih.code transaction_code, ih.document_no, ih.trans_date transaction_date,
@@ -162,12 +177,14 @@ grouped AS (
 filtered AS (
     SELECT grouped.*, item.code item_code, item.name item_name, item.unit base_unit,
            site.code site_code, site.name site_name,
-           warehouse.code warehouse_code, warehouse.name warehouse_name, lot.code batch_number
+           warehouse.code warehouse_code, warehouse.name warehouse_name, lot.code batch_number,
+           COALESCE(exchange_units.unit_exchanges, '[]'::jsonb) unit_exchanges
     FROM grouped
     JOIN {schema}.item item ON item.id = grouped.item_id AND item.company_id = :companyId
     JOIN {schema}.site site ON site.id = grouped.site_id AND site.company_id = :companyId
     JOIN {schema}.warehouse warehouse ON warehouse.id = grouped.warehouse_id AND warehouse.company_id = :companyId
     LEFT JOIN {schema}.lot_master lot ON lot.id = grouped.lot_id AND lot.company_id = :companyId
+    LEFT JOIN item_exchange_units exchange_units ON exchange_units.item_id = grouped.item_id
     WHERE (CAST(:fromDate AS timestamp) IS NULL OR grouped.transaction_date >= CAST(:fromDate AS timestamp))
       AND (CAST(:toDate AS timestamp) IS NULL OR grouped.transaction_date <= CAST(:toDate AS timestamp))
       AND (-1 IN (:itemIds) OR grouped.item_id IN (:itemIds))
@@ -186,7 +203,7 @@ SELECT item_id, item_code, item_name, site_id, site_code, site_name,
        ROUND(grouped.quantity, COALESCE(scale_config.quantity_scale, 3)) quantity,
        ROUND(grouped.unit_cost, COALESCE(scale_config.amount_scale, 0)) unit_cost,
        ROUND(grouped.amount, COALESCE(scale_config.amount_scale, 0)) amount,
-       canceled, ref_code, ref_type, base_unit, exchange_unit,
+       canceled, ref_code, ref_type, base_unit, exchange_unit, unit_exchanges,
        COUNT(*) OVER () total_elements
 FROM filtered grouped
 LEFT JOIN scale_config ON TRUE

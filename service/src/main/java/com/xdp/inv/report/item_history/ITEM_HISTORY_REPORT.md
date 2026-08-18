@@ -31,7 +31,8 @@ item_history/
 │   ├── ItemHistoryReportRequest.java
 │   ├── ItemHistoryReportResponse.java
 │   ├── ItemHistoryReportRow.java
-│   └── ItemHistoryReportSort.java
+│   ├── ItemHistoryReportSort.java
+│   └── ItemUnitExchange.java
 ├── repository/
 │   └── ItemHistoryReportCustomRepository.java
 ├── service/
@@ -134,7 +135,16 @@ Body không bắt buộc. Khi body rỗng, báo cáo lấy toàn bộ dữ liệ
       "refCode": null,
       "refType": null,
       "baseUnit": "PCS",
-      "exchangeUnit": "PCS"
+      "exchangeUnit": "BOX",
+      "unitExchanges": [
+        {
+          "id": 102,
+          "fromUnit": "BOX",
+          "toUnit": "PCS",
+          "rate": 12,
+          "locked": false
+        }
+      ]
     }
   ],
   "page": 0,
@@ -162,6 +172,9 @@ HTTP request
 
 Repository lấy `totalElements` bằng `COUNT(*) OVER ()` trong cùng result set, vì vậy không có count query riêng.
 Scale số lượng và tiền cũng được đọc từ `config` trong cùng statement, không gọi `ConfigService`.
+Danh sách quy đổi được aggregate theo item từ `item_exchange` trong CTE `item_exchange_units`, nên không có
+query phụ và không làm nhân số dòng giao dịch. `baseUnit` là `item.unit`; `exchangeUnit` là đơn vị được dùng
+trên giao dịch; `unitExchanges` là toàn bộ quy tắc quy đổi active của item.
 
 ## 5. Nguồn dữ liệu và quy tắc dấu
 

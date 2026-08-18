@@ -1,5 +1,6 @@
 package com.xdp.inv.report.item_history;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRequest;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportSort;
 import com.xdp.inv.report.item_history.repository.ItemHistoryReportCustomRepository;
@@ -21,7 +22,7 @@ class ItemHistoryReportV2BetaSmokeTest {
                 System.getenv("AUDIT_DB_URL"), System.getenv("AUDIT_DB_USER"), System.getenv("AUDIT_DB_PASSWORD"));
         dataSource.setDriverClassName("org.postgresql.Driver");
         ItemHistoryReportCustomRepository repository = new ItemHistoryReportCustomRepository(
-                new NamedParameterJdbcTemplate(dataSource));
+                new NamedParameterJdbcTemplate(dataSource), new ObjectMapper());
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
 
         var result = repository.search(Long.parseLong(System.getenv("AUDIT_CID")), new ItemHistoryReportRequest(),
@@ -35,6 +36,8 @@ class ItemHistoryReportV2BetaSmokeTest {
             assertThat(row.warehouseName()).isNotBlank();
             assertThat(row.quantity()).isNotNull();
             assertThat(row.amount()).isNotNull();
+            assertThat(row.baseUnit()).isNotBlank();
+            assertThat(row.unitExchanges()).isNotNull();
         });
         System.out.println("ITEM_HISTORY_REPORT_V2_BETA pageRows=" + result.rows().size()
                 + ", totalElements=" + result.totalElements());
@@ -49,6 +52,8 @@ class ItemHistoryReportV2BetaSmokeTest {
                         + ", quantity=" + row.quantity()
                         + ", unitCost=" + row.unitCost()
                         + ", amount=" + row.amount()
+                        + ", baseUnit=" + row.baseUnit()
+                        + ", unitExchanges=" + row.unitExchanges()
                         + ", canceled=" + row.canceled()));
     }
 
