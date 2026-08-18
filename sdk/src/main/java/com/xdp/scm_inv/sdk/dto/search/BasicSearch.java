@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.search;
 
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -71,6 +72,12 @@ public class BasicSearch {
     @Builder.Default
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode = DEFAULT_STRING;
+
+    @Builder.Default
+    @Schema(description = "Mảng từ khóa / mã (tự động loại bỏ giá trị sentinel '#', null hoặc rỗng nếu bị trộn lẫn)")
+    @JsonProperty("codes")
+    @JsonAlias({"codes"})
+    Set<String> codes = DEFAULT_STRING_SET;
 
     @Builder.Default
     @Schema(description = "Mã kho")

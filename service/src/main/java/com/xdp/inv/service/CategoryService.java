@@ -332,6 +332,34 @@ public class CategoryService {
         return repo.findByCompanyIdAndType(context.getCompanyId(), type, keyword, status, pageable);
     }
 
+    /**
+     * Tìm kiếm danh mục theo loại (type), theo mảng mã danh mục codes hoặc mảng IDs.
+     */
+    @Transactional(readOnly = true)
+    public List<Category> searchByCodesOrIdsAndType(RequestContext context, String type, BasicSearch request) {
+        Set<String> validCodes = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getCodes())) {
+            validCodes = request.getCodes().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+
+        Set<Long> validIds = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getIds())) {
+            validIds = request.getIds().stream()
+                    .filter(id -> id != null && id > 0)
+                    .collect(Collectors.toSet());
+        }
+
+        Set<String> codes = validCodes.isEmpty() ? Set.of("#") : validCodes;
+        Set<Long> ids = validIds.isEmpty() ? Set.of(-1L) : validIds;
+
+        Integer status = (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
+
+        return repo.searchByCodesOrIdsAndType(context.getCompanyId(), type, codes, ids, status);
+    }
+
     @Transactional(readOnly = true)
     public Page<Category> searchByType(RequestContext context, String type, Map<String, Object> payload, Pageable pageable) {
         JsonObject search = new JsonObject(payload);
