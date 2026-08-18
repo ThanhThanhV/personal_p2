@@ -14,6 +14,8 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Locale;
+import java.util.List;
+import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRow;
 
 @Service
 @RequiredArgsConstructor
@@ -49,6 +51,10 @@ public class InventoryBalanceReportService {
                 criteria.getPage(), criteria.getSize(), response.content().size(), response.totalElements(),
                 (System.nanoTime() - startedAt) / 1_000_000);
         return response;
+    }
+
+    public List<InventoryBalanceReportRow> export(RequestContext context, InventoryBalanceReportRequest request) {
+        return search(context, request, 0, Integer.MAX_VALUE).content();
     }
 
     /**

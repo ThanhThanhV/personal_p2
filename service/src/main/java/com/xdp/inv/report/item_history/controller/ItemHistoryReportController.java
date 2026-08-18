@@ -68,4 +68,19 @@ public class ItemHistoryReportController {
             return ResponseUtils.handlerException(exception);
         }
     }
+
+    @PostMapping("/item-history/export")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(summary = "Lấy toàn bộ lịch sử hàng hóa theo bộ lọc")
+    public ResponseEntity<?> export(@RequestHeader(name = "cid") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(name = "sort", defaultValue = "TRANSACTION_DATE") ItemHistoryReportSort sort,
+            @RequestParam(name = "direction", defaultValue = "DESC") String direction,
+            @Valid @RequestBody(required = false) ItemHistoryReportRequest request) {
+        try {
+            return ResponseUtils.handlerSuccess(service.export(RequestContext.of(cid, uid), request, sort, direction));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
+        }
+    }
 }

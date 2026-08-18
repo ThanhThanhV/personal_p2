@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
+import java.util.List;
+import com.xdp.inv.report.item_history.dto.ItemHistoryReportRow;
 
 @Service
 @RequiredArgsConstructor
@@ -38,5 +40,10 @@ public class ItemHistoryReportServiceV2 {
         var dataset = repository.search(cid, request, page, size, normalizedSort, normalizedDirection);
         long totalPages = dataset.totalElements() == 0 ? 0 : (dataset.totalElements() + size - 1) / size;
         return new ItemHistoryReportResponse(dataset.rows(), page, size, dataset.totalElements(), totalPages);
+    }
+
+    public List<ItemHistoryReportRow> export(RequestContext context, ItemHistoryReportRequest request,
+                                             ItemHistoryReportSort sort, String direction) {
+        return search(context, request, 0, Integer.MAX_VALUE, sort, direction).content();
     }
 }
