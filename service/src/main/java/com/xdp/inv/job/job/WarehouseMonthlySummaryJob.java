@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -23,6 +24,7 @@ import java.util.List;
 public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
 
     public static final String JOB_CODE = ApplicationConstants.JobSchedule.WAREHOUSE_MONTHLY_SUMMARY.getValue();
+    private static final Set<String> ALLOWED_MANUAL_PARAMS = Set.of("action", "year", "month");
 
     WarehouseMonthlySummaryService service;
     ObjectMapper objectMapper;
@@ -30,6 +32,19 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
     @Override
     public String jobCode() {
         return JOB_CODE;
+    }
+
+    @Override
+    public void validateRequest(JobRunRequest request, boolean manual) {
+        // Scheduled executions may omit params and default to the previous complete month.
+        if (request == null || request.getParams() == null || request.getParams().isEmpty()) {
+            if (manual) {
+                throw new IllegalArgumentException(
+                        "warehouse-monthly-summary manual execution requires year/month");
+            }
+            return;
+        }
+        resolveRequest(request);
     }
 
     @Override
@@ -58,7 +73,36 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
 
     private WarehouseMonthlySummaryRequest resolveRequest(JobRunRequest jobRunRequest) {
         if (jobRunRequest != null && jobRunRequest.getParams() != null && !jobRunRequest.getParams().isEmpty()) {
-            return objectMapper.convertValue(jobRunRequest.getParams(), WarehouseMonthlySummaryRequest.class);
+            Set<String> unsupportedParams = jobRunRequest.getParams().entrySet().stream()
+                    .filter(entry -> entry.getValue() != null)
+                    .map(java.util.Map.Entry::getKey)
+                    .filter(key -> !ALLOWED_MANUAL_PARAMS.contains(key))
+                    .collect(java.util.stream.Collectors.toSet());
+            if (!unsupportedParams.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "warehouse-monthly-summary only accepts year/month; unsupported params: " + unsupportedParams);
+            }
+            java.util.Map<String, Object> monthParams = new java.util.HashMap<>();
+            ALLOWED_MANUAL_PARAMS.forEach(key -> {
+                if (jobRunRequest.getParams().containsKey(key)) {
+                    monthParams.put(key, jobRunRequest.getParams().get(key));
+                }
+            });
+            WarehouseMonthlySummaryRequest request = objectMapper.convertValue(
+                    monthParams, WarehouseMonthlySummaryRequest.class);
+            if (request.getAction() == null || request.getAction().isBlank()) {
+                request.setAction(ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH.getValue());
+            }
+            if (request.getActionEnum() != ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH) {
+                throw new IllegalArgumentException(
+                        "warehouse-monthly-summary job only supports rebuilding one complete month");
+            }
+            if (request.getYear() == null || request.getMonth() == null
+                    || request.getMonth() < 1 || request.getMonth() > 12) {
+                throw new IllegalArgumentException(
+                        "warehouse-monthly-summary job requires a valid year/month");
+            }
+            return request;
         }
         LocalDate previousMonth = LocalDate.now(DateUtils.DEFAULT_ZONE_ID).minusMonths(1);
         return WarehouseMonthlySummaryRequest.builder()

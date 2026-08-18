@@ -21,9 +21,7 @@ dependencies {
     implementation "com.xdp:scm-po-sdk"
     implementation "com.xdp:scm-so-sdk"
     implementation "com.xdp:scm-invoice-sdk"
-    implementation("com.xdp.erp:accounting-share-v2") {
-        exclude group: 'org.hibernate', module: 'hibernate-envers'
-    }
+    implementation "com.xdp.erp:accounting-share-v2"
     //
     implementation project(":sdk")
 
@@ -41,6 +39,10 @@ dependencies {
     implementation "io.hypersistence:hypersistence-utils-hibernate-73"
 
     implementation "org.hibernate.orm:hibernate-envers"
+
+    testImplementation "org.springframework.boot:spring-boot-starter-test"
+    testImplementation "org.springframework.boot:spring-boot-data-jpa-test"
+    testImplementation "org.springframework.boot:spring-boot-jdbc-test"
 
     // OpenAPI
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'

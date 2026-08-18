@@ -47,6 +47,7 @@ class InventoryV2RebuildServiceTest {
         Map<String, Object> master = new LinkedHashMap<>();
         master.put("id", 100L); master.put("company_id", 10L); master.put("item_id", 20L);
         master.put("site_id", 30L); master.put("warehouse_id", 40L); master.put("available", BigDecimal.ZERO);
+        master.put("unit", "BOX");
         when(jdbc.queryForList(contains("SELECT m.* FROM scm_inv_service.item_warehouse m"), anyMap()))
                 .thenReturn(List.of(master), Collections.emptyList());
 
@@ -54,12 +55,17 @@ class InventoryV2RebuildServiceTest {
         history.put("id", 200L); history.put("company_id", 10L); history.put("item_warehouse_id", 100L);
         history.put("inv_header_id", 300L);
         history.put("item_id", 20L); history.put("site_id", 30L); history.put("warehouse_id", 40L);
+        history.put("unit", "BOX"); history.put("quantity", new BigDecimal("2"));
         when(jdbc.queryForList(contains("SELECT h.* FROM scm_inv_service.item_warehouse_history h"), anyMap()))
                 .thenReturn(List.of(history), Collections.emptyList());
         when(jdbc.queryForList(contains("FROM scm_inv_service.lot_transaction lt"), anyMap()))
                 .thenReturn(Collections.emptyList());
+        when(jdbc.queryForList(contains("SELECT item.id item_id,item.unit base_unit"), anyMap()))
+                .thenReturn(List.of(new LinkedHashMap<>(Map.of(
+                        "item_id", 20L, "base_unit", "EA", "from_unit", "BOX",
+                        "to_unit", "EA", "rate", new BigDecimal("10")))));
         java.sql.Timestamp transDate = java.sql.Timestamp.valueOf("2026-08-01 09:30:00");
-        when(jdbc.queryForList(contains("SELECT id,trans_date,create_by FROM scm_inv_service.inv_header"), anyMap()))
+        when(jdbc.queryForList(contains("SELECT id,trans_date FROM scm_inv_service.inv_header"), anyMap()))
                 .thenReturn(List.of(Map.of("id", 300L, "trans_date", transDate, "create_by", "header-user")));
         when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
 
@@ -76,8 +82,10 @@ class InventoryV2RebuildServiceTest {
                 argThat((SqlParameterSource[] batch) -> batch.length == 1
                         && Objects.equals(batch[0].getValue("id"), 200L)
                         && Objects.equals(batch[0].getValue("item_warehouse_id"), 100L)
+                        && Objects.equals(batch[0].getValue("unit"), "EA")
+                        && new BigDecimal("20").compareTo((BigDecimal) batch[0].getValue("quantity")) == 0
                         && Objects.equals(batch[0].getValue("create_date"), transDate)
-                        && Objects.equals(batch[0].getValue("create_by"), "header-user")
+                        && Objects.equals(batch[0].getValue("create_by"), "tester")
                         && Objects.equals(batch[0].getValue("update_by"), "tester")));
     }
 
@@ -134,6 +142,38 @@ class InventoryV2RebuildServiceTest {
     }
 
     @Test
+    void monthlyItemSiteRunUsesCreateDateBecauseHistoryHasNoTransDateColumn() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
+        when(jdbc.queryForList(startsWith("SELECT 1 FROM"), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbc.queryForList(contains("FROM scm_inv_service.config"), anyMap()))
+                .thenReturn(List.of(Map.of("pricing_scope", "SITE")));
+        when(jdbc.queryForList(startsWith("SELECT m.* FROM"), anyMap()))
+                .thenReturn(Collections.emptyList());
+        when(jdbc.queryForList(startsWith("SELECT h.* FROM"), anyMap()))
+                .thenReturn(Collections.emptyList());
+        when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
+
+        service.rebuildPhysicalPairs(10L, "tester", MigrateRequest.RecalculateWacRequest.builder()
+                        .months(List.of("2026-08")).rebuildFromHeader(false).build(),
+                Set.of(InventoryV2RebuildService.ITEM_SITE));
+
+        verify(jdbc).update(argThat(sql -> sql.startsWith(
+                        "DELETE FROM scm_inv_service.item_site_history_v2 h")
+                        && sql.contains("TO_CHAR(h.create_date,'YYYY-MM')")
+                        && !sql.contains("h.trans_date")), anyMap());
+        verify(jdbc, atLeastOnce()).queryForList(argThat(sql -> sql.startsWith(
+                        "SELECT m.* FROM scm_inv_service.item_site m")
+                        && !sql.contains("item_site_history sh")
+                        && !sql.contains("sh.trans_date")), anyMap());
+        verify(jdbc, atLeastOnce()).queryForList(argThat(sql -> sql.startsWith(
+                        "SELECT h.* FROM scm_inv_service.item_site_history h")
+                        && sql.contains("TO_CHAR(h.create_date,'YYYY-MM')")
+                        && !sql.contains("h.trans_date")), anyMap());
+    }
+
+    @Test
     void warehouseReplayUsesLotOpeningAndBusinessTimelineForCancellation() {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
@@ -149,8 +189,10 @@ class InventoryV2RebuildServiceTest {
         verify(jdbc, atLeastOnce()).update(argThat(sql -> sql.contains("source_lot_opening")
                         && sql.contains("FIRST_VALUE(COALESCE(h.available,0)")
                         && sql.contains("COALESCE(ih.trans_date,h.trans_date,h.create_date)")
-                        && sql.contains("WHEN h.command='INCREASE' THEN 0 ELSE 1 END")),
-                anyMap());
+                        && sql.contains("WHEN h.command='INCREASE' THEN 0 ELSE 1 END")
+                        && sql.contains(":replayAllMonths OR")),
+                argThat((Map<String, ?> params) -> Boolean.TRUE.equals(params.get("replayAllMonths"))
+                        && "".equals(params.get("replayFromMonth"))));
     }
 
     @Test
@@ -178,14 +220,17 @@ class InventoryV2RebuildServiceTest {
         InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
         when(jdbc.queryForList(startsWith("SELECT 1 FROM"), anyMap())).thenReturn(List.of(Map.of("1", 1)));
         Map<String, Object> master1 = new LinkedHashMap<>(Map.of(
-                "id", 100L, "company_id", 10L, "item_id", 20L, "site_id", 30L, "warehouse_id", 40L));
+                "id", 100L, "company_id", 10L, "item_id", 20L, "site_id", 30L,
+                "warehouse_id", 40L, "unit", "EA"));
         Map<String, Object> master2 = new LinkedHashMap<>(Map.of(
-                "id", 101L, "company_id", 10L, "item_id", 20L, "site_id", 30L, "warehouse_id", 40L));
+                "id", 101L, "company_id", 10L, "item_id", 20L, "site_id", 30L,
+                "warehouse_id", 40L, "unit", "EA"));
         when(jdbc.queryForList(contains("SELECT m.* FROM scm_inv_service.lot_master m"), anyMap()))
                 .thenReturn(List.of(master1, master2), Collections.emptyList());
         Map<String, Object> history = new LinkedHashMap<>(Map.of(
                 "id", 200L, "company_id", 10L, "lot_id", 100L, "inv_header_id", 300L,
-                "inv_transaction_id", 400L, "item_id", 20L, "site_id", 30L, "warehouse_id", 40L));
+                "inv_transaction_id", 400L, "item_id", 20L, "site_id", 30L,
+                "warehouse_id", 40L, "unit", "EA"));
         when(jdbc.queryForList(contains("SELECT h.* FROM scm_inv_service.lot_history h"), anyMap()))
                 .thenReturn(List.of(history), Collections.emptyList());
         when(jdbc.queryForList(contains("FROM scm_inv_service.lot_master lm"), anyMap()))
@@ -194,6 +239,8 @@ class InventoryV2RebuildServiceTest {
                         "item_id", 20L, "site_id", 30L, "warehouse_id", 40L,
                         "lot_quantity", new BigDecimal("3"), "transaction_quantity", new BigDecimal("10"),
                         "lot_count", 2L, "allocated_quantity", new BigDecimal("9")))));
+        when(jdbc.queryForList(contains("SELECT item.id item_id,item.unit base_unit"), anyMap()))
+                .thenReturn(List.of(Map.of("item_id", 20L, "base_unit", "EA")));
         when(jdbc.queryForObject(anyString(), anyMap(), eq(Integer.class))).thenReturn(0);
 
         assertThatThrownBy(() -> service.rebuildPhysicalPairs(10L, "tester",
@@ -201,5 +248,28 @@ class InventoryV2RebuildServiceTest {
                 Set.of(InventoryV2RebuildService.LOT)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Explicit per-lot quantities are required");
+        verify(jdbc).queryForList(argThat(sql -> sql.contains("FROM scm_inv_service.lot_master lm")
+                        && sql.contains("EXISTS (")
+                        && sql.contains("source_history.lot_id=lm.id")
+                        && sql.contains("source_history.status=1")),
+                anyMap());
+    }
+
+    @Test
+    void rejectsTransactionUnitThatIsNotConvertibleToItemBaseUnit() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
+        when(jdbc.queryForList(contains("SELECT transaction_table,transaction_id"), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "transaction_table", "lot_transaction", "transaction_id", 99L,
+                        "inv_header_id", 88L, "item_id", 20L,
+                        "transaction_unit", "PALLET", "item_unit", "EA")));
+
+        assertThatThrownBy(() -> service.rebuildPhysicalPairs(10L, "tester",
+                MigrateRequest.RecalculateWacRequest.builder().build(),
+                Set.of(InventoryV2RebuildService.LOT)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("lot_transaction")
+                .hasMessageContaining("PALLET");
     }
 }

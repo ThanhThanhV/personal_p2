@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.*;
 
 @Slf4j
@@ -21,6 +22,12 @@ public class InventoryV2RebuildService {
     public static final String ITEM_WAREHOUSE = "ITEM_WAREHOUSE";
     public static final String LOT = "LOT";
     private static final Set<String> SUPPORTED = Set.of(ITEM_SITE, ITEM_WAREHOUSE, LOT);
+    private static final MathContext UNIT_MATH = MathContext.DECIMAL128;
+    private static final List<String> QUANTITY_COLUMNS = List.of(
+            "quantity", "available", "on_hand", "allocated", "allocated_so", "allocated_gi",
+            "quantity_po", "quantity_pp");
+    private static final List<String> COST_COLUMNS = List.of(
+            "unit_cost", "last_cost", "average_cost", "standard_cost");
     private static final Map<String, String> V2_SOURCE_TABLES = Map.of(
             "item_site_v2", "item_site",
             "item_site_history_v2", "item_site_history",
@@ -65,6 +72,7 @@ public class InventoryV2RebuildService {
             result.put("skipped", true);
             return result;
         }
+        validateTransactionUnits(companyId, request);
         if (pairs.contains(ITEM_WAREHOUSE) || pairs.contains(LOT)) {
             validateTransferAllocations(companyId, request);
         }
@@ -166,20 +174,27 @@ public class InventoryV2RebuildService {
         params.put("tolerance", request.getDifferenceTolerance() == null
                 ? new java.math.BigDecimal("0.000001") : request.getDifferenceTolerance().abs());
         params.put("detailLimit", detailLimit(request));
+        String checkTimeline = timelineExpression(
+                Boolean.TRUE.equals(request.getRebuildFromHeader()), "h", "ih");
         if (pairs.contains(ITEM_WAREHOUSE)) {
             assertTables("item_warehouse_v2", "item_warehouse_history_v2");
             Integer negative = countNegativeMovements("item_warehouse_history", "item_warehouse_id",
                     companyId, request);
             Integer mismatch = jdbcTemplate.queryForObject("""
                     WITH latest AS (
-                      SELECT DISTINCT ON (item_warehouse_id) item_warehouse_id,on_hand,available
-                      FROM scm_inv_service.item_warehouse_history_v2 WHERE company_id=:companyId AND status=1
-                      ORDER BY item_warehouse_id,COALESCE(trans_date,create_date) DESC,create_date DESC,id DESC)
+                      SELECT DISTINCT ON (h.item_warehouse_id) h.item_warehouse_id,h.on_hand,h.available
+                      FROM scm_inv_service.item_warehouse_history_v2 h
+                      LEFT JOIN scm_inv_service.inv_header ih
+                        ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                      WHERE h.company_id=:companyId AND h.status=1
+                        AND (h.inv_header_id IS NULL OR ih.status=1)
+                      ORDER BY h.item_warehouse_id,%s DESC,
+                               CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
                     SELECT COUNT(*) FROM scm_inv_service.item_warehouse_v2 w JOIN latest l ON l.item_warehouse_id=w.id
                     WHERE w.company_id=:companyId AND
                       (ABS(COALESCE(w.on_hand,0)-COALESCE(l.on_hand,0))>:tolerance OR
                        ABS(COALESCE(w.available,0)-COALESCE(l.available,0))>:tolerance)
-                    """, params, Integer.class);
+                    """.formatted(checkTimeline), params, Integer.class);
             result.put("itemWarehouseNegativeMovements", negative);
             result.put("itemWarehouseSourceStoredNegativeRows", jdbcTemplate.queryForObject("""
                     SELECT COUNT(*) FROM scm_inv_service.item_warehouse_history
@@ -209,11 +224,15 @@ public class InventoryV2RebuildService {
             result.put("itemWarehouseMasterDifferences", mismatch);
             result.put("itemWarehouseMasterDifferenceDetails", jdbcTemplate.queryForList("""
                     WITH latest AS (
-                      SELECT DISTINCT ON (item_warehouse_id) id history_id,item_warehouse_id,
-                             inv_header_id,inv_transaction_id,on_hand,available,trans_date,create_date
-                      FROM scm_inv_service.item_warehouse_history_v2
-                      WHERE company_id=:companyId AND status=1
-                      ORDER BY item_warehouse_id,COALESCE(trans_date,create_date) DESC,create_date DESC,id DESC)
+                      SELECT DISTINCT ON (h.item_warehouse_id) h.id history_id,h.item_warehouse_id,
+                             h.inv_header_id,h.inv_transaction_id,h.on_hand,h.available,h.trans_date,h.create_date
+                      FROM scm_inv_service.item_warehouse_history_v2 h
+                      LEFT JOIN scm_inv_service.inv_header ih
+                        ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                      WHERE h.company_id=:companyId AND h.status=1
+                        AND (h.inv_header_id IS NULL OR ih.status=1)
+                      ORDER BY h.item_warehouse_id,%s DESC,
+                               CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
                     SELECT w.id item_warehouse_id,w.item_id,w.site_id,w.warehouse_id,w.location_id,
                            l.history_id,l.inv_header_id,l.inv_transaction_id,
                            w.on_hand master_on_hand,l.on_hand history_on_hand,
@@ -225,21 +244,26 @@ public class InventoryV2RebuildService {
                        ABS(COALESCE(w.available,0)-COALESCE(l.available,0))>:tolerance)
                     ORDER BY w.item_id,w.site_id,w.warehouse_id,w.location_id NULLS FIRST
                     LIMIT :detailLimit
-                    """, params));
+                    """.formatted(checkTimeline), params));
         }
         if (pairs.contains(LOT)) {
             assertTables("lot_master_v2", "lot_history_v2");
             Integer negative = countNegativeMovements("lot_history", "lot_id", companyId, request);
             Integer mismatch = jdbcTemplate.queryForObject("""
                     WITH latest AS (
-                      SELECT DISTINCT ON (lot_id) lot_id,available
-                      FROM scm_inv_service.lot_history_v2 WHERE company_id=:companyId AND status=1
-                      ORDER BY lot_id,COALESCE(trans_date,create_date) DESC,create_date DESC,id DESC)
+                      SELECT DISTINCT ON (h.lot_id) h.lot_id,h.available
+                      FROM scm_inv_service.lot_history_v2 h
+                      LEFT JOIN scm_inv_service.inv_header ih
+                        ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                      WHERE h.company_id=:companyId AND h.status=1
+                        AND (h.inv_header_id IS NULL OR ih.status=1)
+                      ORDER BY h.lot_id,%s DESC,
+                               CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
                     SELECT COUNT(*) FROM scm_inv_service.lot_master_v2 l JOIN latest x ON x.lot_id=l.id
                     WHERE l.company_id=:companyId AND
                       (ABS(COALESCE(l.available,0)-COALESCE(x.available,0))>:tolerance OR
                        ABS(COALESCE(l.total_amount,0)-COALESCE(l.unit_cost,0)*COALESCE(l.available,0))>:tolerance)
-                    """, params, Integer.class);
+                    """.formatted(checkTimeline), params, Integer.class);
             result.put("lotNegativeMovements", negative);
             result.put("lotSourceStoredNegativeRows", jdbcTemplate.queryForObject("""
                     SELECT COUNT(*) FROM scm_inv_service.lot_history
@@ -266,10 +290,15 @@ public class InventoryV2RebuildService {
             result.put("lotMasterDifferences", mismatch);
             result.put("lotMasterDifferenceDetails", jdbcTemplate.queryForList("""
                     WITH latest AS (
-                      SELECT DISTINCT ON (lot_id) id history_id,lot_id,inv_header_id,
-                             inv_transaction_id,available,unit_cost,trans_date,create_date
-                      FROM scm_inv_service.lot_history_v2 WHERE company_id=:companyId AND status=1
-                      ORDER BY lot_id,COALESCE(trans_date,create_date) DESC,create_date DESC,id DESC)
+                      SELECT DISTINCT ON (h.lot_id) h.id history_id,h.lot_id,h.inv_header_id,
+                             h.inv_transaction_id,h.available,h.unit_cost,h.trans_date,h.create_date
+                      FROM scm_inv_service.lot_history_v2 h
+                      LEFT JOIN scm_inv_service.inv_header ih
+                        ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                      WHERE h.company_id=:companyId AND h.status=1
+                        AND (h.inv_header_id IS NULL OR ih.status=1)
+                      ORDER BY h.lot_id,%s DESC,
+                               CASE WHEN h.command='INCREASE' THEN 0 ELSE 1 END DESC,h.create_date DESC,h.id DESC)
                     SELECT l.id lot_id,l.item_id,l.site_id,l.warehouse_id,l.location_id,
                            x.history_id,x.inv_header_id,x.inv_transaction_id,
                            l.available master_available,x.available history_available,
@@ -283,7 +312,7 @@ public class InventoryV2RebuildService {
                        ABS(COALESCE(l.total_amount,0)-COALESCE(l.unit_cost,0)*COALESCE(l.available,0))>:tolerance)
                     ORDER BY l.item_id,l.site_id,l.warehouse_id,l.location_id NULLS FIRST,l.id
                     LIMIT :detailLimit
-                    """, params));
+                    """.formatted(checkTimeline), params));
         }
         result.put("checkOnly", true);
         return result;
@@ -300,11 +329,13 @@ public class InventoryV2RebuildService {
         if (!months.isEmpty()) params.put("months", months);
         String filter = buildFilter(request, params, "item_id", "site_id");
         boolean fromHeader = Boolean.TRUE.equals(request.getRebuildFromHeader());
-        String historyTimeline = timelineExpression(fromHeader, "h", "ih");
-        String targetHistoryTimeline = fromHeader
-                ? "COALESCE((SELECT ih.trans_date FROM scm_inv_service.inv_header ih"
-                    + " WHERE ih.company_id=h.company_id AND ih.id=h.inv_header_id),h.trans_date,h.create_date)"
-                : "COALESCE(h.trans_date,h.create_date)";
+        // item_site_history không có cột trans_date; item_warehouse_history và lot_history có.
+        // Không dùng một biểu thức timeline chung có h.trans_date cho ITEM_SITE vì batch theo tháng
+        // sẽ dừng trước khi copy history, sau đó bước đồng bộ GI không thể tìm WAC theo header.
+        boolean historyHasTransDate = !"item_site_history".equals(sourceHistory);
+        String historyTimeline = timelineExpression(fromHeader, "h", "ih", historyHasTransDate);
+        String targetHistoryTimeline = standaloneTimelineExpression(
+                fromHeader, "h", historyHasTransDate);
 
         if (months.isEmpty()) {
             jdbcTemplate.update("DELETE FROM scm_inv_service." + targetHistory
@@ -327,11 +358,6 @@ public class InventoryV2RebuildService {
                     "SELECT m.* FROM scm_inv_service." + sourceMaster + " m"
                             + " WHERE m.company_id = :companyId"
                             + buildFilter(request, pageParams, "m.item_id", "m.site_id")
-                            + (months.isEmpty() ? "" : " AND EXISTS (SELECT 1 FROM scm_inv_service." + sourceHistory
-                            + " sh LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=sh.company_id AND ih.id=sh.inv_header_id"
-                            + " WHERE sh.company_id=m.company_id AND sh." + historyParentColumn + "=m.id"
-                            + " AND TO_CHAR(" + timelineExpression(fromHeader, "sh", "ih")
-                            + ",'YYYY-MM') IN (:months))")
                             + " AND m.id > :afterId ORDER BY m.id LIMIT 2000", pageParams);
             if (masters.isEmpty()) break;
             Map<Long, Long> resolvedMasterIds = resolveTargetIds(targetMaster, companyId, masters);
@@ -344,6 +370,7 @@ public class InventoryV2RebuildService {
                 row.put("update_by", requester);
                 row.put("modified_date", new java.sql.Timestamp(System.currentTimeMillis()));
             }
+            normalizeInventoryUnits(companyId, sourceMaster, masters);
             batchUpsert(targetMaster, masters);
             masterCount += masters.size();
         }
@@ -356,6 +383,9 @@ public class InventoryV2RebuildService {
             List<Map<String, Object>> histories = jdbcTemplate.queryForList(
                     "SELECT h.* FROM scm_inv_service." + sourceHistory + " h"
                             + " LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id"
+                            + " JOIN scm_inv_service." + sourceMaster + " source_parent"
+                            + " ON source_parent.company_id=h.company_id"
+                            + " AND source_parent.id=h." + historyParentColumn
                             + " WHERE h.company_id = :companyId"
                             + buildFilter(request, pageParams, "h.item_id", "h.site_id")
                             + (months.isEmpty() ? "" : " AND TO_CHAR(" + historyTimeline
@@ -363,6 +393,7 @@ public class InventoryV2RebuildService {
                             + " AND h.id > :afterId ORDER BY h.id LIMIT 2000", pageParams);
             if (histories.isEmpty()) break;
             afterId = longValue(histories.get(histories.size() - 1).get("id"));
+            normalizeInventoryUnits(companyId, sourceHistory, histories);
             if (!"item_site_history".equals(sourceHistory)) {
                 if (Boolean.TRUE.equals(request.getRebuildFromHeader())) {
                     refreshGrReceiptQuantities(companyId, sourceHistory, histories);
@@ -405,7 +436,11 @@ public class InventoryV2RebuildService {
             List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                     SELECT lm.inv_header_id,lm.inv_transaction_id,lm.id lot_id,lm.item_id,lm.site_id,
                            lm.warehouse_id,lm.location_id,lm.quantity lot_quantity,
-                           COALESCE(it.base_quantity,it.quantity,0) transaction_quantity,
+                           CASE
+                             WHEN LOWER(COALESCE(it.unit,''))=LOWER(COALESCE(item.unit,'')) THEN COALESCE(it.quantity,0)
+                             WHEN direct_exchange.rate>0 THEN COALESCE(it.quantity,0)*direct_exchange.rate
+                             WHEN reverse_exchange.rate>0 THEN COALESCE(it.quantity,0)/reverse_exchange.rate
+                           END transaction_quantity,
                            COUNT(*) OVER (PARTITION BY lm.inv_transaction_id) lot_count,
                            SUM(COALESCE(lm.quantity,0)) OVER (PARTITION BY lm.inv_transaction_id) allocated_quantity
                     FROM scm_inv_service.lot_master lm
@@ -413,12 +448,32 @@ public class InventoryV2RebuildService {
                       ON it.company_id=lm.company_id AND it.id=lm.inv_transaction_id
                     JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=it.company_id AND ih.id=it.inv_header_id
+                    JOIN scm_inv_service.item item
+                      ON item.company_id=it.company_id AND item.id=it.item_id
+                    LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
+                      WHERE exchange.company_id=it.company_id AND exchange.item_id=it.item_id AND exchange.status=1
+                        AND LOWER(exchange.from_unit)=LOWER(it.unit) AND LOWER(exchange.to_unit)=LOWER(item.unit)
+                      ORDER BY exchange.modified_date DESC NULLS LAST,exchange.id DESC LIMIT 1) direct_exchange ON TRUE
+                    LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
+                      WHERE exchange.company_id=it.company_id AND exchange.item_id=it.item_id AND exchange.status=1
+                        AND LOWER(exchange.from_unit)=LOWER(item.unit) AND LOWER(exchange.to_unit)=LOWER(it.unit)
+                      ORDER BY exchange.modified_date DESC NULLS LAST,exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                     WHERE lm.company_id=:companyId AND lm.status IN (0,1) AND it.status<>0
                       AND lm.inv_header_id IN (:headerIds) AND ih.status=1
                       AND (ih.transaction LIKE 'GR%%' OR ih.transaction='GR')
                       AND COALESCE(ih.ref_type,'')<>'DOCUMENT-CANCEL'
+                      AND EXISTS (
+                          SELECT 1 FROM scm_inv_service.lot_history source_history
+                          WHERE source_history.company_id=lm.company_id
+                            AND source_history.lot_id=lm.id
+                            AND source_history.inv_transaction_id=lm.inv_transaction_id
+                            AND source_history.status=1)
                     """, params);
             for (Map<String, Object> row : rows) {
+                if (row.get("transaction_quantity") == null) {
+                    throw new IllegalStateException("Missing unit conversion for GR inv_transaction_id="
+                            + row.get("inv_transaction_id"));
+                }
                 BigDecimal transactionQuantity = decimalValue(row.get("transaction_quantity")).abs();
                 BigDecimal allocatedQuantity = decimalValue(row.get("allocated_quantity")).abs();
                 long lotCount = Optional.ofNullable(longValue(row.get("lot_count"))).orElse(0L);
@@ -436,15 +491,35 @@ public class InventoryV2RebuildService {
             List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                     SELECT it.inv_header_id,it.id inv_transaction_id,it.item_id,it.site_id,
                            it.warehouse_id,it.location_id,NULL::bigint lot_transaction_id,
-                           ABS(COALESCE(it.base_quantity,it.quantity,0)) movement_quantity
+                           ABS(CASE
+                             WHEN LOWER(COALESCE(it.unit,''))=LOWER(COALESCE(item.unit,'')) THEN COALESCE(it.quantity,0)
+                             WHEN direct_exchange.rate>0 THEN COALESCE(it.quantity,0)*direct_exchange.rate
+                             WHEN reverse_exchange.rate>0 THEN COALESCE(it.quantity,0)/reverse_exchange.rate
+                           END) movement_quantity
                     FROM scm_inv_service.inv_transaction it
                     JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=it.company_id AND ih.id=it.inv_header_id
+                    JOIN scm_inv_service.item item
+                      ON item.company_id=it.company_id AND item.id=it.item_id
+                    LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
+                      WHERE exchange.company_id=it.company_id AND exchange.item_id=it.item_id AND exchange.status=1
+                        AND LOWER(exchange.from_unit)=LOWER(it.unit) AND LOWER(exchange.to_unit)=LOWER(item.unit)
+                      ORDER BY exchange.modified_date DESC NULLS LAST,exchange.id DESC LIMIT 1) direct_exchange ON TRUE
+                    LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
+                      WHERE exchange.company_id=it.company_id AND exchange.item_id=it.item_id AND exchange.status=1
+                        AND LOWER(exchange.from_unit)=LOWER(item.unit) AND LOWER(exchange.to_unit)=LOWER(it.unit)
+                      ORDER BY exchange.modified_date DESC NULLS LAST,exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                     WHERE it.company_id=:companyId AND it.status<>0 AND ih.status=1
                       AND it.inv_header_id IN (:headerIds)
                       AND (ih.transaction LIKE 'GR%%' OR ih.transaction='GR')
                     """, params);
-            rows.forEach(row -> receipts.put(movementKey(row, false), row));
+            for (Map<String, Object> row : rows) {
+                if (row.get("movement_quantity") == null) {
+                    throw new IllegalStateException("Missing unit conversion for GR inv_transaction_id="
+                            + row.get("inv_transaction_id"));
+                }
+                receipts.put(movementKey(row, false), row);
+            }
         }
         for (Map<String, Object> history : histories) {
             Map<String, Object> receipt = receipts.get(movementKey(history, lotHistory));
@@ -476,11 +551,36 @@ public class InventoryV2RebuildService {
         String lotSelect = lotHistory ? ", lt.lot_id" : ", lt.id AS lot_transaction_id";
         String lotGroup = lotHistory ? ", lt.lot_id" : ", lt.id";
         List<Map<String, Object>> movements = jdbcTemplate.queryForList("""
+                WITH normalized AS (
+                  SELECT lt.*, item.unit AS base_unit,
+                         CASE
+                           WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,'')) THEN COALESCE(lt.quantity,0)
+                           WHEN direct_exchange.rate>0 THEN COALESCE(lt.quantity,0)*direct_exchange.rate
+                           WHEN reverse_exchange.rate>0 THEN COALESCE(lt.quantity,0)/reverse_exchange.rate
+                         END AS normalized_quantity,
+                         CASE
+                           WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,'')) THEN COALESCE(lt.unit_cost,0)
+                           WHEN direct_exchange.rate>0 THEN COALESCE(lt.unit_cost,0)/direct_exchange.rate
+                           WHEN reverse_exchange.rate>0 THEN COALESCE(lt.unit_cost,0)*reverse_exchange.rate
+                         END AS base_unit_cost
+                  FROM scm_inv_service.lot_transaction lt
+                  JOIN scm_inv_service.item item
+                    ON item.company_id=lt.company_id AND item.id=lt.item_id
+                  LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
+                    WHERE exchange.company_id=lt.company_id AND exchange.item_id=lt.item_id AND exchange.status=1
+                      AND LOWER(exchange.from_unit)=LOWER(lt.unit) AND LOWER(exchange.to_unit)=LOWER(item.unit)
+                    ORDER BY exchange.modified_date DESC NULLS LAST,exchange.id DESC LIMIT 1) direct_exchange ON TRUE
+                  LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
+                    WHERE exchange.company_id=lt.company_id AND exchange.item_id=lt.item_id AND exchange.status=1
+                      AND LOWER(exchange.from_unit)=LOWER(item.unit) AND LOWER(exchange.to_unit)=LOWER(lt.unit)
+                    ORDER BY exchange.modified_date DESC NULLS LAST,exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
+                  WHERE lt.company_id=:companyId AND lt.status<>0
+                )
                 SELECT lt.inv_header_id, lt.inv_transaction_id, lt.item_id, lt.site_id,
                        lt.warehouse_id, lt.location_id%s,
-                       SUM(COALESCE(lt.quantity,0)) AS movement_quantity,
-                       SUM(COALESCE(lt.quantity,0)*COALESCE(lt.unit_cost,0))
-                         / NULLIF(SUM(COALESCE(lt.quantity,0)),0) AS movement_unit_cost,
+                       SUM(lt.normalized_quantity) AS movement_quantity,
+                       SUM(lt.normalized_quantity*lt.base_unit_cost)
+                         / NULLIF(SUM(lt.normalized_quantity),0) AS movement_unit_cost,
                        CASE
                          WHEN (ih.transaction LIKE 'GI%%' OR ih.transaction='GI')
                            THEN CASE WHEN ih.ref_type='DOCUMENT-CANCEL' THEN 'INCREASE' ELSE 'DECREASE' END
@@ -490,10 +590,10 @@ public class InventoryV2RebuildService {
                            THEN CASE WHEN LOWER(COALESCE(lt.ref_type,''))='source' THEN 'DECREASE'
                                      WHEN LOWER(COALESCE(lt.ref_type,''))='target' THEN 'INCREASE' END
                        END AS movement_command
-                FROM scm_inv_service.lot_transaction lt
+                FROM normalized lt
                 JOIN scm_inv_service.inv_header ih
                   ON ih.company_id=lt.company_id AND ih.id=lt.inv_header_id
-                WHERE lt.company_id=:companyId AND lt.status<>0 AND ih.status=1
+                WHERE ih.status=1
                   AND lt.inv_header_id IN (:headerIds)
                   AND ((ih.transaction LIKE 'GI%%' OR ih.transaction='GI')
                     OR ih.transaction LIKE 'ADJ%%'
@@ -529,6 +629,136 @@ public class InventoryV2RebuildService {
                 }
             }
         }
+    }
+
+    private void validateTransactionUnits(Long companyId,
+                                          MigrateRequest.RecalculateWacRequest request) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("companyId", companyId);
+        String invFilter = buildFilter(request, params, "tx.item_id", "tx.site_id");
+        String lotFilter = buildFilter(request, params, "tx.item_id", "tx.site_id");
+        List<Map<String, Object>> invalid = jdbcTemplate.queryForList("""
+                SELECT transaction_table,transaction_id,inv_header_id,item_id,transaction_unit,item_unit
+                FROM (
+                  SELECT 'inv_transaction' transaction_table,tx.id transaction_id,tx.inv_header_id,
+                         tx.item_id,tx.unit transaction_unit,item.unit item_unit
+                  FROM scm_inv_service.inv_transaction tx
+                  JOIN scm_inv_service.inv_header ih
+                    ON ih.company_id=tx.company_id AND ih.id=tx.inv_header_id AND ih.status=1
+                  LEFT JOIN scm_inv_service.item item
+                    ON item.company_id=tx.company_id AND item.id=tx.item_id
+                  WHERE tx.company_id=:companyId AND tx.status<>0%s
+                    AND (item.id IS NULL OR NULLIF(TRIM(tx.unit),'') IS NULL
+                      OR NULLIF(TRIM(item.unit),'') IS NULL
+                      OR (LOWER(tx.unit)<>LOWER(item.unit) AND NOT EXISTS (
+                        SELECT 1 FROM scm_inv_service.item_exchange exchange
+                        WHERE exchange.company_id=tx.company_id AND exchange.item_id=tx.item_id
+                          AND exchange.status=1 AND exchange.rate>0
+                          AND ((LOWER(exchange.from_unit)=LOWER(tx.unit)
+                                AND LOWER(exchange.to_unit)=LOWER(item.unit))
+                            OR (LOWER(exchange.from_unit)=LOWER(item.unit)
+                                AND LOWER(exchange.to_unit)=LOWER(tx.unit))))))
+                  UNION ALL
+                  SELECT 'lot_transaction',tx.id,tx.inv_header_id,tx.item_id,tx.unit,item.unit
+                  FROM scm_inv_service.lot_transaction tx
+                  JOIN scm_inv_service.inv_header ih
+                    ON ih.company_id=tx.company_id AND ih.id=tx.inv_header_id AND ih.status=1
+                  LEFT JOIN scm_inv_service.item item
+                    ON item.company_id=tx.company_id AND item.id=tx.item_id
+                  WHERE tx.company_id=:companyId AND tx.status<>0%s
+                    AND (item.id IS NULL OR NULLIF(TRIM(tx.unit),'') IS NULL
+                      OR NULLIF(TRIM(item.unit),'') IS NULL
+                      OR (LOWER(tx.unit)<>LOWER(item.unit) AND NOT EXISTS (
+                        SELECT 1 FROM scm_inv_service.item_exchange exchange
+                        WHERE exchange.company_id=tx.company_id AND exchange.item_id=tx.item_id
+                          AND exchange.status=1 AND exchange.rate>0
+                          AND ((LOWER(exchange.from_unit)=LOWER(tx.unit)
+                                AND LOWER(exchange.to_unit)=LOWER(item.unit))
+                            OR (LOWER(exchange.from_unit)=LOWER(item.unit)
+                                AND LOWER(exchange.to_unit)=LOWER(tx.unit))))))
+                ) invalid_units
+                ORDER BY transaction_table,transaction_id LIMIT 20
+                """.formatted(invFilter, lotFilter), params);
+        if (!invalid.isEmpty()) {
+            throw new IllegalStateException("Cannot rebuild inventory: transaction unit is not valid "
+                    + "for the item or has no active positive conversion to item.unit. Details=" + invalid);
+        }
+    }
+
+    private void normalizeInventoryUnits(Long companyId, String table,
+                                         List<Map<String, Object>> rows) {
+        if (rows.isEmpty()) return;
+        Set<Long> itemIds = new LinkedHashSet<>();
+        for (Map<String, Object> row : rows) {
+            Long itemId = longValue(row.get("item_id"));
+            if (itemId != null) itemIds.add(itemId);
+        }
+        if (itemIds.isEmpty()) return;
+        List<Map<String, Object>> definitions = jdbcTemplate.queryForList("""
+                SELECT item.id item_id,item.unit base_unit,exchange.from_unit,exchange.to_unit,exchange.rate
+                FROM scm_inv_service.item item
+                LEFT JOIN scm_inv_service.item_exchange exchange
+                  ON exchange.company_id=item.company_id AND exchange.item_id=item.id
+                 AND exchange.status=1 AND exchange.rate>0
+                WHERE item.company_id=:companyId AND item.id IN (:itemIds)
+                ORDER BY item.id,exchange.modified_date DESC NULLS LAST,exchange.id DESC
+                """, Map.of("companyId", companyId, "itemIds", itemIds));
+        Map<Long, String> baseUnits = new HashMap<>();
+        Map<String, BigDecimal> factors = new HashMap<>();
+        for (Map<String, Object> definition : definitions) {
+            Long itemId = longValue(definition.get("item_id"));
+            String baseUnit = trimmed(definition.get("base_unit"));
+            if (itemId == null || baseUnit == null) continue;
+            baseUnits.put(itemId, baseUnit);
+            String fromUnit = trimmed(definition.get("from_unit"));
+            String toUnit = trimmed(definition.get("to_unit"));
+            BigDecimal rate = definition.get("rate") == null ? null : decimalValue(definition.get("rate"));
+            if (fromUnit == null || toUnit == null || rate == null || rate.signum() <= 0) continue;
+            if (toUnit.equalsIgnoreCase(baseUnit)) {
+                factors.putIfAbsent(unitKey(itemId, fromUnit), rate);
+            }
+            if (fromUnit.equalsIgnoreCase(baseUnit)) {
+                factors.putIfAbsent(unitKey(itemId, toUnit), BigDecimal.ONE.divide(rate, UNIT_MATH));
+            }
+        }
+        for (Map<String, Object> row : rows) {
+            Long itemId = longValue(row.get("item_id"));
+            String baseUnit = baseUnits.get(itemId);
+            String sourceUnit = trimmed(row.get("unit"));
+            if (baseUnit == null || sourceUnit == null) {
+                throw new IllegalStateException("Cannot normalize " + table + " id=" + row.get("id")
+                        + ": item or unit is missing for item_id=" + itemId);
+            }
+            BigDecimal factor = sourceUnit.equalsIgnoreCase(baseUnit)
+                    ? BigDecimal.ONE : factors.get(unitKey(itemId, sourceUnit));
+            if (factor == null || factor.signum() <= 0) {
+                throw new IllegalStateException("Cannot normalize " + table + " id=" + row.get("id")
+                        + ": unit " + sourceUnit + " has no active positive conversion to item.unit "
+                        + baseUnit + " for item_id=" + itemId);
+            }
+            if (factor.compareTo(BigDecimal.ONE) != 0) {
+                for (String column : QUANTITY_COLUMNS) multiplyIfPresent(row, column, factor);
+                for (String column : COST_COLUMNS) divideIfPresent(row, column, factor);
+            }
+            row.put("unit", baseUnit);
+        }
+    }
+
+    private void multiplyIfPresent(Map<String, Object> row, String column, BigDecimal factor) {
+        if (row.get(column) != null) row.put(column, decimalValue(row.get(column)).multiply(factor, UNIT_MATH));
+    }
+
+    private void divideIfPresent(Map<String, Object> row, String column, BigDecimal factor) {
+        if (row.get(column) != null) row.put(column, decimalValue(row.get(column)).divide(factor, UNIT_MATH));
+    }
+
+    private String unitKey(Long itemId, String unit) {
+        return itemId + "|" + unit.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String trimmed(Object value) {
+        String result = value == null ? null : value.toString().trim();
+        return result == null || result.isEmpty() ? null : result;
     }
 
     private String movementKey(Map<String, Object> row, boolean includeLot) {
@@ -624,6 +854,7 @@ public class InventoryV2RebuildService {
         java.sql.Timestamp now = new java.sql.Timestamp(System.currentTimeMillis());
         if (!rebuildFromHeader) {
             for (Map<String, Object> history : histories) {
+                history.put("create_by", requester);
                 history.put("update_by", requester);
                 history.put("modified_date", now);
             }
@@ -637,7 +868,7 @@ public class InventoryV2RebuildService {
         Map<Long, Map<String, Object>> headers = new HashMap<>();
         if (!headerIds.isEmpty()) {
             for (Map<String, Object> header : jdbcTemplate.queryForList(
-                    "SELECT id,trans_date,create_by FROM scm_inv_service.inv_header"
+                    "SELECT id,trans_date FROM scm_inv_service.inv_header"
                             + " WHERE company_id=:companyId AND id IN (:headerIds)",
                     Map.of("companyId", companyId, "headerIds", headerIds))) {
                 headers.put(longValue(header.get("id")), header);
@@ -651,9 +882,8 @@ public class InventoryV2RebuildService {
                     history.put("create_date", transDate);
                     if (history.containsKey("trans_date")) history.put("trans_date", transDate);
                 }
-                String headerCreateBy = Objects.toString(header.get("create_by"), "").trim();
-                if (!headerCreateBy.isEmpty()) history.put("create_by", headerCreateBy);
             }
+            history.put("create_by", requester);
             history.put("update_by", requester);
             history.put("modified_date", now);
         }
@@ -688,7 +918,8 @@ public class InventoryV2RebuildService {
         params.put("companyId", companyId);
         params.put("requester", requester);
         List<String> months = validateMonths(request.getMonths());
-        params.put("replayFromMonth", months.isEmpty() ? null : Collections.min(months));
+        params.put("replayAllMonths", months.isEmpty());
+        params.put("replayFromMonth", months.isEmpty() ? "" : Collections.min(months));
         return params;
     }
 
@@ -836,14 +1067,35 @@ public class InventoryV2RebuildService {
     }
 
     private String timelineExpression(boolean rebuildFromHeader, String historyAlias, String headerAlias) {
+        return timelineExpression(rebuildFromHeader, historyAlias, headerAlias, true);
+    }
+
+    private String timelineExpression(boolean rebuildFromHeader, String historyAlias,
+                                      String headerAlias, boolean historyHasTransDate) {
+        String historyTimeline = historyHasTransDate
+                ? historyAlias + ".trans_date," + historyAlias + ".create_date"
+                : historyAlias + ".create_date";
         if (rebuildFromHeader) {
             // Header migrate có thể cùng ngày nghiệp vụ nhưng khác phần giờ (GI thường 00:00).
             // Chỉ dùng ngày làm bucket để các ORDER BY phía gọi áp INCREASE trước DECREASE;
             // create_date/id vẫn là khóa ổn định bên trong cùng nhóm nghiệp vụ.
-            return "CAST(COALESCE(" + headerAlias + ".trans_date," + historyAlias
-                    + ".trans_date," + historyAlias + ".create_date) AS date)";
+            return "CAST(COALESCE(" + headerAlias + ".trans_date," + historyTimeline
+                    + ") AS date)";
         }
-        return "COALESCE(" + historyAlias + ".trans_date," + historyAlias + ".create_date)";
+        return historyHasTransDate ? "COALESCE(" + historyTimeline + ")" : historyTimeline;
+    }
+
+    private String standaloneTimelineExpression(boolean rebuildFromHeader, String historyAlias,
+                                                boolean historyHasTransDate) {
+        String historyTimeline = historyHasTransDate
+                ? historyAlias + ".trans_date," + historyAlias + ".create_date"
+                : historyAlias + ".create_date";
+        if (!rebuildFromHeader) {
+            return historyHasTransDate ? "COALESCE(" + historyTimeline + ")" : historyTimeline;
+        }
+        return "COALESCE((SELECT ih.trans_date FROM scm_inv_service.inv_header ih"
+                + " WHERE ih.company_id=" + historyAlias + ".company_id"
+                + " AND ih.id=" + historyAlias + ".inv_header_id)," + historyTimeline + ")";
     }
 
     private void replayWarehouse(Long companyId, String requester,
@@ -879,7 +1131,7 @@ public class InventoryV2RebuildService {
                 SET on_hand=r.new_on_hand,
                     available=r.new_on_hand-COALESCE(h.allocated,0), update_by=:requester, modified_date=NOW()
                 FROM replay r WHERE h.id=r.id
-                  AND (:replayFromMonth IS NULL OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
+                  AND (:replayAllMonths OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
                 """.formatted(openingCte(true, fromHeader), timeline, timeline), params);
         jdbcTemplate.update("""
                 WITH receipts AS (
@@ -947,7 +1199,7 @@ public class InventoryV2RebuildService {
                 SET available=r.new_available, total_amount=COALESCE(h.unit_cost,0)*COALESCE(h.quantity,0),
                     update_by=:requester, modified_date=NOW()
                 FROM replay r WHERE h.id=r.id
-                  AND (:replayFromMonth IS NULL OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
+                  AND (:replayAllMonths OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
                 """.formatted(openingCte(false, fromHeader), timeline, timeline), params);
         jdbcTemplate.update("""
                 WITH latest AS (

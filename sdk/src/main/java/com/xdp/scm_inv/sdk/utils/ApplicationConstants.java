@@ -1598,6 +1598,16 @@ public class ApplicationConstants extends Constants {
         item_packaging_transaction_item_mismatch("12029", "item_packaging.transaction.item.mismatch", "item_packaging.transaction.item.mismatch"),
         item_packaging_transaction_uom_mismatch("12030", "item_packaging.transaction.uom.mismatch", "item_packaging.transaction.uom.mismatch"),
         item_packaging_transaction_barcode_mismatch("12031", "item_packaging.transaction.barcode.mismatch", "item_packaging.transaction.barcode.mismatch"),
+
+        // Warehouse monthly inventory balance report
+        inventory_balance_report_company_required("14001", "inventory_balance_report.company.required", "inventory_balance_report.company.required"),
+        inventory_balance_report_invalid_period("14002", "inventory_balance_report.period.invalid", "inventory_balance_report.period.invalid"),
+        inventory_balance_report_invalid_sort_direction("14003", "inventory_balance_report.sort_direction.invalid", "inventory_balance_report.sort_direction.invalid"),
+
+        // Item history report V2
+        item_history_report_company_required("14004", "item_history_report.company.required", "item_history_report.company.required"),
+        item_history_report_invalid_period("14005", "item_history_report.period.invalid", "item_history_report.period.invalid"),
+        item_history_report_invalid_sort_direction("14006", "item_history_report.sort_direction.invalid", "item_history_report.sort_direction.invalid"),
         ;
 
 

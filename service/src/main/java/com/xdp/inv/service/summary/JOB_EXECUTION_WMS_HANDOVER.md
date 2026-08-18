@@ -170,6 +170,10 @@ trỏ về execution cũ để trace.
 
 ### 5.3. Xem kết quả dữ liệu
 
+Các response danh sách đều phải thể hiện kỳ: `monthDate` là ngày đầu tháng, kèm `fromDate` và `toDate`
+đối với API `CALCULATE_BALANCE` có thể truy vấn một đoạn ngày trong tháng. Các API đọc bảng summary
+(`data`, `data/search`, `months`, `months/search`) lấy trực tiếp `monthDate` đã chốt trong bảng.
+
 Tổng theo tháng:
 
 ```http
@@ -181,6 +185,12 @@ Drill-down bucket, có phân trang:
 ```http
 GET /warehouse-monthly-summary/data?fromMonth=2026-08-01&toMonth=2026-08-01&siteId=656148975712000&warehouseId=656250479417088&itemId=1753518093597909&page=0&size=50
 ```
+
+Báo cáo tổng hợp linh hoạt dùng `POST /warehouse-monthly-summary/report/search`, hỗ trợ lọc nhiều
+nhà máy/kho/vị trí/hàng hóa và chọn các chiều `MONTH`, `SITE`, `WAREHOUSE`, `LOCATION`, `ITEM`.
+Kết quả có phân trang và trả đồng thời số lượng, giá trị cùng giá bình quân cuối kỳ.
+Câu báo cáo là native SQL cố định trong `WarehouseMonthlySummaryRepo.report`, dùng window count để
+chỉ truy cập cơ sở dữ liệu một lần và thuận tiện copy sang PostgreSQL kiểm tra kế hoạch thực thi.
 
 Các bộ lọc lưu trữ dùng ID, không dùng code.
 

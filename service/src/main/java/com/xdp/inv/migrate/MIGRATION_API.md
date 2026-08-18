@@ -2,6 +2,47 @@
 
 Tài liệu sử dụng các API trong `MigrateDataController`.
 
+## Tra soát GR PO chưa sang INV / sync lỗi
+
+`POST /migrate-data/gr-po/sync-audit`
+
+API lấy GR đã duyệt trong schema PO làm nguồn chuẩn, đối chiếu trực tiếp với `inv_header` và bản ghi
+`log_sync_data` mới nhất. Mặc định API chỉ trả các phiếu có vấn đề:
+
+- `NOT_IN_INV`: PO đã có phiếu nhưng INV chưa có `inv_header` (bao gồm trường hợp Kafka không đến).
+- `SYNC_ERROR`: log xử lý mới nhất là `ERROR`/`FAILED`; response có `message_error`, `stack_trace` và
+  thông tin lần chạy lỗi.
+- `SYNCED`: đã có `inv_header` và log mới nhất không lỗi; chỉ hiển thị khi truyền state này.
+
+```json
+{
+  "keyword": "GR_202608",
+  "fromDate": "2026-08-01",
+  "toDate": "2026-08-31",
+  "states": ["NOT_IN_INV", "SYNC_ERROR"],
+  "page": 0,
+  "size": 50
+}
+```
+
+`can_sync_again=true` nghĩa là chưa có đầu phiếu INV và có thể đưa mã phiếu vào API `/gr-po/sync`.
+Nếu đã có đầu phiếu INV nhưng log lỗi, API trả `suggested_action=INSPECT_AND_RESYNC` để tránh sync trùng.
+
+### Đồng bộ lại nhiều phiếu từ màn hình tra soát
+
+`POST /migrate-data/gr-po/retry-batch`
+
+```json
+{
+  "codes": ["GR-001", "GR-002", "GR-003"],
+  "key": "vip.hieuboy"
+}
+```
+
+Mỗi mã chạy trong transaction riêng. Nếu một phiếu lỗi, phiếu đó rollback riêng và các phiếu còn lại
+vẫn tiếp tục. Response có `total`, `success`, `failed`, `skipped` và `details` đúng một kết quả cho mỗi
+mã duy nhất được chọn. Lỗi có `messageError`, `stackTrace` và đồng thời được lưu vào `log_sync_data`.
+
 ## Quy ước chung
 
 - Base path: `/migrate-data`
@@ -53,6 +94,19 @@ Kiểm tra toàn bộ phiếu chưa sync:
 ```
 
 `showUsed=true` trả thêm thông tin lot/giao dịch đang sử dụng đối với phiếu đã tồn tại trong Kho.
+
+Trạng thái đã đồng bộ được xác định theo dữ liệu thật tại Kho:
+
+```sql
+inv_header.company_id = gr_header.company_id
+AND inv_header.code = gr_header.code
+AND inv_header.application = 'scm-po-service'
+```
+
+`gr_header.is_synced` chỉ là marker phụ. API check không phụ thuộc marker này. Trước khi sync, hệ thống
+tự đối chiếu hai bên: có `inv_header` thì sửa marker thành `true`; marker `true` nhưng thiếu `inv_header`
+thì sửa về `false` và đưa phiếu vào sync lại. Nhờ đó lỗi callback cập nhật PO hoặc rơi message Kafka
+không làm mất phiếu cần đồng bộ.
 
 ### 1.2 Sync GR-PO lần đầu
 
@@ -568,6 +622,38 @@ CREATE TABLE scm_inv_service.lot_master_v2
 CREATE TABLE scm_inv_service.lot_history_v2
   (LIKE scm_inv_service.lot_history INCLUDING ALL);
 ```
+
+### 3.6 Merge snapshot V2 sang bảng gốc
+
+```http
+POST /migrate-data/wac/merge-v2
+```
+
+Luôn chạy kiểm tra trước (đây cũng là mặc định):
+
+```json
+{
+  "key": "vip.hieuboy",
+  "pairs": ["ITEM_SITE", "ITEM_WAREHOUSE", "LOT"],
+  "check": true,
+  "allowEmptySource": false
+}
+```
+
+Sau khi kiểm tra số lượng `toInsert`, `toUpdate`, `toDelete` và `negativeV2Rows`, đổi
+`check=false` để ghi. Với mỗi cặp, API upsert toàn bộ cột theo ID V2, xóa history rồi master
+của cùng `company_id` nếu ID không còn trong V2, và đối chiếu lại toàn bộ giá trị V1/V2.
+Tất cả cặp chạy trong một transaction và dùng khóa theo company; bất kỳ lỗi nào đều rollback.
+API từ chối ghi nếu V2 có tồn âm, history mồ côi, xung đột ID với company khác hoặc cấu trúc
+cột V1/V2 không giống nhau.
+
+Nếu cả master/history V2 của một cặp đều rỗng nhưng V1 còn dữ liệu, `check=false` bị chặn để
+tránh xóa trắng ngoài ý muốn. Chỉ đặt `allowEmptySource=true` khi việc xóa toàn bộ cặp của company
+là chủ đích.
+
+ID V2 ưu tiên kế thừa ID nguồn. History dựng mới từ header có thể nhận Snowflake ID mới; khi
+merge, snapshot V2 là nguồn chuẩn nên ID mới được thêm vào bảng gốc và ID cũ không còn trong V2
+được xóa.
 
 ---
 

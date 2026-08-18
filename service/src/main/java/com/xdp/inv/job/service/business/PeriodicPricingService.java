@@ -21,6 +21,7 @@ import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,54 +64,68 @@ public class PeriodicPricingService {
 
     //Tồn cuối kỳ = Tồn đầu kỳ + Nhập - Xuất
 
+    @Async
     @Transactional
     public void calculate(RequestContext context, YearMonth period, String triggerType) {
 
         long totalTransactions = 0;
         PricingConfigData config = getConfig(context, period);
-        String level = config.getConfig().getConfigType();
+        //String level = config.getConfig().getConfigType();
+        List<String> levels = List.of("COMPANY", "SITE", "WAREHOUSE");
 
         PricingRun run = pricingRunService.getRun(context, config.getConfig().getId(), period, triggerType);
 
         try {
-            Instant fromDate = period.atDay(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
-            Instant toDate = period.atEndOfMonth().atTime(LocalTime.MAX).atZone(DateUtils.DEFAULT_ZONE_ID).toInstant();
+            Instant fromDate = period
+                    .atDay(1)
+                    .atStartOfDay(DateUtils.DEFAULT_ZONE_ID)
+                    .toInstant();
+
+            Instant toDate = period
+                    .plusMonths(1)
+                    .atDay(1)
+                    .atStartOfDay(DateUtils.DEFAULT_ZONE_ID)
+                    .toInstant();
 
             List<PeriodicCostTransaction> receiptTransactions = loadReceiptTransactions(context, fromDate, toDate);
             List<PeriodicCostTransaction> issueTransactions = loadIssueTransactions(context, fromDate, toDate);
             List<PeriodicCostTransaction> adjustOutTransactions = loadAdjustOutTransactions(context, fromDate, toDate);
-            List<TransferEdge> transferTransactions = loadTransferTransactions(context, fromDate, toDate, level);
 
-            totalTransactions = receiptTransactions.size() + issueTransactions.size() + adjustOutTransactions.size();
-            // Validate
-            validateTransactions(receiptTransactions, issueTransactions, adjustOutTransactions, level);
-            // Load số dư cuối kỳ trước → làm opening balance cho kỳ này
-            Map<String, PricingPeriodBalance> previousBalanceByKey = loadPreviousBalance(context,
-                    null,
-                    period.minusMonths(1), level);
+            for (String level : levels){
+                List<TransferEdge> transferTransactions = loadTransferTransactions(context, fromDate, toDate, level);
 
-            // Load EXISTING + làm base cho UPDATE
-            Map<String, PricingPeriodBalance> balanceByKey = loadCurrentBalance(context, config, period, level);
-            // Load balance không phát sinh kỳ này
-            carryForwardBalances(context, config, balanceByKey, previousBalanceByKey, period);
-            // reset số liệu kỳ này (KHÔNG reset opening)
-            resetBalances(balanceByKey.values());
-            // Tổng hợp nhập
-            processReceipt(context, config, balanceByKey, previousBalanceByKey, period, receiptTransactions);
-            // Tổng hợp xuất
-            processIssue(context, config, balanceByKey, previousBalanceByKey, period, issueTransactions);
-            // Tổng hợp điều chỉnh giảm
-            processAdjustOut(context, config, balanceByKey, previousBalanceByKey, period, adjustOutTransactions);
-            //Tổng hợp điều chuyển
-            processTransfer(context, config, balanceByKey, previousBalanceByKey, period, transferTransactions);
-            // Xác định giá bình quân
-            // Xử lý phụ thuộc giá vốn phát sinh từ các giao dịch điều chuyển
-            Map<String, BigDecimal> avgCostByKey = determineAverageCost(balanceByKey, transferTransactions);
-            //Tính giá trị xuất kho, điều chuyển và tồn cuối kỳ dựa trên giá bình quân đã xác định
-            calculateClosing(context, balanceByKey, transferTransactions, avgCostByKey, run);
-            balanceRepo.saveAll(new ArrayList<>(balanceByKey.values()));
-            // run history
-            pricingRunService.markSuccess(run.getId(), totalTransactions);
+                totalTransactions = receiptTransactions.size() + issueTransactions.size() + adjustOutTransactions.size();
+                // Validate
+                validateTransactions(receiptTransactions, issueTransactions, adjustOutTransactions, level);
+                // Load số dư cuối kỳ trước → làm opening balance cho kỳ này
+                Map<String, PricingPeriodBalance> previousBalanceByKey = loadPreviousBalance(context,
+                        null,
+                        period.minusMonths(1), level);
+
+                // Load EXISTING + làm base cho UPDATE
+                Map<String, PricingPeriodBalance> balanceByKey = loadCurrentBalance(context, config, period, level);
+                // Load balance không phát sinh kỳ này
+                carryForwardBalances(context, config, balanceByKey, previousBalanceByKey, period);
+                // reset số liệu kỳ này (KHÔNG reset opening)
+                resetBalances(balanceByKey.values());
+                // Tổng hợp nhập
+                processReceipt(context, config, level, balanceByKey, previousBalanceByKey, period, receiptTransactions);
+                // Tổng hợp xuất
+                processIssue(context, config, level, balanceByKey, previousBalanceByKey, period, issueTransactions);
+                // Tổng hợp điều chỉnh giảm
+                processAdjustOut(context, config, level, balanceByKey, previousBalanceByKey, period, adjustOutTransactions);
+                //Tổng hợp điều chuyển
+                processTransfer(context, config, level, balanceByKey, previousBalanceByKey, period, transferTransactions);
+                // Xác định giá bình quân
+                // Xử lý phụ thuộc giá vốn phát sinh từ các giao dịch điều chuyển
+                Map<String, BigDecimal> avgCostByKey = determineAverageCost(balanceByKey, transferTransactions);
+                //Tính giá trị xuất kho, điều chuyển và tồn cuối kỳ dựa trên giá bình quân đã xác định
+                calculateClosing(context, balanceByKey, transferTransactions, avgCostByKey, run);
+                balanceRepo.saveAll(new ArrayList<>(balanceByKey.values()));
+                // run history
+                pricingRunService.markSuccess(run.getId(), totalTransactions);
+            }
+
         } catch (PricingValidationException ex) {
             // Loi nghiep vu
             pricingRunService.markValidationFailed(run.getId(), totalTransactions, ex.getErrors());
@@ -383,12 +398,13 @@ public class PeriodicPricingService {
     private void processReceipt(
             RequestContext context,
             PricingConfigData config,
+            String level,
             Map<String, PricingPeriodBalance> balanceByKey,
             Map<String, PricingPeriodBalance> previousBalanceByKey,
             YearMonth period,
             List<PeriodicCostTransaction> receiptTransactions
     ) {
-        String level = resolveLevel(config);
+        //String level = resolveLevel(config);
 
         for (PeriodicCostTransaction tx : receiptTransactions) {
 
@@ -401,19 +417,21 @@ public class PeriodicPricingService {
 
             balance.setReceiptQty(Optional.ofNullable(balance.getReceiptQty()).orElse(ZERO).add(tx.getQuantity()));
             balance.setReceiptAmount(Optional.ofNullable(balance.getReceiptAmount()).orElse(ZERO).add(tx.getAmount()));
+            balance.setLevel(level);
         }
     }
 
     private void processIssue(
             RequestContext context,
             PricingConfigData config,
+            String level,
             Map<String, PricingPeriodBalance> balanceByKey,
             Map<String, PricingPeriodBalance> previousBalanceByKey,
             YearMonth period,
             List<PeriodicCostTransaction> issueTransactions
     ) {
 
-        String level = resolveLevel(config);
+        //String level = resolveLevel(config);
 
         for (PeriodicCostTransaction tx : issueTransactions) {
 
@@ -425,18 +443,20 @@ public class PeriodicPricingService {
             });
 
             balance.setIssueQty(Optional.ofNullable(balance.getIssueQty()).orElse(ZERO).add(tx.getQuantity()));
+            balance.setLevel(level);
         }
     }
 
     private void processAdjustOut(
             RequestContext context,
             PricingConfigData config,
+            String level,
             Map<String, PricingPeriodBalance> balanceByKey,
             Map<String, PricingPeriodBalance> previousBalanceByKey,
             YearMonth period,
             List<PeriodicCostTransaction> adjustOutTransactions
     ) {
-        String level = resolveLevel(config);
+        //String level = resolveLevel(config);
 
         for (PeriodicCostTransaction tx : adjustOutTransactions) {
 
@@ -448,6 +468,7 @@ public class PeriodicPricingService {
             });
 
             balance.setIssueQty(Optional.ofNullable(balance.getIssueQty()).orElse(ZERO).add(tx.getQuantity()));
+            balance.setLevel(level);
         }
     }
 
@@ -603,6 +624,7 @@ public class PeriodicPricingService {
 
         balance.setCreateBy(context.getRequester());
         balance.setCompanyId(context.getCompanyId());
+        balance.setLevel(level);
 
         normalizedIds(level, tx, balance);
 
@@ -640,19 +662,21 @@ public class PeriodicPricingService {
             String level
     ) {
 
-        List<PricingPeriodBalance> balances = null;
+        List<PricingPeriodBalance> balances;
 
 
         if (config == null){
-            balances = balanceRepo.findByPeriodAndCompanyId(
+            balances = balanceRepo.findByPeriodAndCompanyIdAndLevel(
                     period.toString(),
-                    context.getCompanyId()
+                    context.getCompanyId(),
+                    level
             );
         }else {
-            balances = balanceRepo.findByPricingConfigIdAndPeriodAndCompanyId(
+            balances = balanceRepo.findByPricingConfigIdAndPeriodAndCompanyIdAndLevel(
                     config.getConfig().getId(),
                     period.toString(),
-                    context.getCompanyId()
+                    context.getCompanyId(),
+                    level
             );
         }
 
@@ -970,13 +994,14 @@ public class PeriodicPricingService {
     private void processTransfer(
             RequestContext context,
             PricingConfigData config,
+            String level,
             Map<String, PricingPeriodBalance> balanceByKey,
             Map<String, PricingPeriodBalance> previousBalanceByKey,
             YearMonth period,
             List<TransferEdge> transfers
     ) {
 
-        String level = resolveLevel(config);
+        //String level = resolveLevel(config);
 
         for (TransferEdge edge : transfers) {
             // Duyệt từng giao dịch điều chuyển từ source → target
@@ -1323,6 +1348,7 @@ public class PeriodicPricingService {
 
             balance.setCreateBy(context.getRequester());
             balance.setCompanyId(context.getCompanyId());
+            balance.setLevel(previous.getLevel());
 
             balanceByKey.put(key, balance);
         }

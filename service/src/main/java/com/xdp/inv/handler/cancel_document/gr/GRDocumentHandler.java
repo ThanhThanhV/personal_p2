@@ -586,7 +586,6 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         ItemSiteHistoryDTO.buildHistoryCancelGR(cancelHeader, current, old);
 
                 history.setQuantity(cancelQty);
-                history.setAvailable(history.getAvailable().subtract(cancelQty));
 
                 history.setTransactionIds(
                         transactionDTOs.stream()

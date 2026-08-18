@@ -35,9 +35,12 @@ public class MigrateDataController {
     );
 
     final GrPoMigrationService grPoMigrationService;
+    final GrPoSyncAuditService grPoSyncAuditService;
+    final GrPoRetryBatchService grPoRetryBatchService;
     final GrMigrationService grMigrationService;
     final GiMigrationService giMigrationService;
     final WacMigrationService wacMigrationService;
+    final InventoryV2MergeService inventoryV2MergeService;
     final ExecutorService asyncSyncExecutor = Executors.newSingleThreadExecutor();
 
     @PreDestroy
@@ -46,6 +49,46 @@ public class MigrateDataController {
     }
 
     // --- GR-PO Migration Endpoints ---
+    @PostMapping("/gr-po/sync-audit")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Tra soát GR từ PO chưa sang INV hoặc đồng bộ bị lỗi",
+            description = "Đối chiếu trực tiếp hai schema PO/INV và ghép log_sync_data mới nhất. "
+                    + "Mặc định chỉ trả NOT_IN_INV và SYNC_ERROR; truyền states=[SYNCED] khi cần xem dữ liệu đã sang thành công.")
+    public ResponseEntity<?> auditGrPoSync(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody(required = false) MigrateRequest.GrPoSyncAuditRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    grPoSyncAuditService.search(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/gr-po/retry-batch")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Đồng bộ lại độc lập các GR được chọn từ màn hình tra soát",
+            description = "Mỗi mã GR chạy trong transaction riêng. Một phiếu lỗi không rollback các phiếu thành công; "
+                    + "response luôn trả kết quả theo từng mã.")
+    public ResponseEntity<?> retryGrPoBatch(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RetryBatchRequest request
+    ) {
+        try {
+            String key = queryKey != null ? queryKey : request != null ? request.getKey() : null;
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing retry key");
+            }
+            return ResponseUtils.handlerSuccess(
+                    grPoRetryBatchService.retry(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PostMapping("/gr-po/check")
     @ActionMapping(action = ApplicationPermission.CREATE)
@@ -396,6 +439,34 @@ public class MigrateDataController {
             return ResponseUtils.handlerSuccess(wacMigrationService.recalculateWac(context, request));
         } catch (Exception e) {
             log.error("Failed to execute recalculateWacAll: {}", e.getMessage(), e);
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/wac/merge-v2")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Đồng bộ toàn phần các cặp bảng tồn kho V2 sang bảng gốc",
+            description = "Upsert toàn bộ bản ghi V2 theo ID vào bảng gốc và xóa các bản ghi của cùng company_id "
+                    + "không còn trong V2. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE và LOT. Mặc định check=true; "
+                    + "tất cả cặp được chọn được ghi trong cùng một transaction.")
+    public ResponseEntity<?> mergeInventoryV2(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.MergeInventoryV2Request request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for merge-v2 operation.");
+            }
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+            return ResponseUtils.handlerSuccess(
+                    inventoryV2MergeService.merge(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            log.error("Failed to execute mergeInventoryV2: {}", e.getMessage(), e);
             return ResponseUtils.handlerException(e);
         }
     }

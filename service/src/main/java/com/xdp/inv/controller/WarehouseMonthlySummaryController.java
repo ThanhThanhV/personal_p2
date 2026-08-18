@@ -1,15 +1,15 @@
 package com.xdp.inv.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
-import com.xdp.inv.dto.response.WarehouseMonthlySummaryDataResponse;
+import com.xdp.inv.dto.search.WarehouseMonthlySummarySearch;
+import com.xdp.inv.dto.search.WarehouseMonthlyReportSearch;
 import com.xdp.inv.dto.response.WarehouseMonthlyAggregateResponse;
 import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.job.job.WarehouseMonthlySummaryJob;
 import com.xdp.inv.job.service.core.JobSubmissionService;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.service.summary.WarehouseMonthlySummaryService;
+import com.xdp.inv.service.summary.WarehouseMonthlyReportService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -23,15 +23,23 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+
 @RestController
 @RequestMapping("/warehouse-monthly-summary")
 @RequiredArgsConstructor
 public class WarehouseMonthlySummaryController {
 
+    private static final LocalDate MIN_MONTH = LocalDate.of(1900, 1, 1);
+    private static final LocalDate MAX_MONTH = LocalDate.of(9999, 12, 1);
+
     private final WarehouseMonthlySummaryService service;
     private final JobSubmissionService jobSubmissionService;
     private final WarehouseMonthlySummaryRepo summaryRepo;
-    private final ObjectMapper objectMapper;
+    private final WarehouseMonthlyReportService reportService;
 
     @PostMapping("/rebuild/submit")
     @Operation(
@@ -46,12 +54,19 @@ public class WarehouseMonthlySummaryController {
             @Valid @RequestBody WarehouseMonthlySummaryRequest request
     ) {
         try {
-            if (request.getActionEnum() == com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseMonthlySummaryAction.CALCULATE_BALANCE) {
-                throw new IllegalArgumentException("CALCULATE_BALANCE là thao tác đọc; hãy dùng API báo cáo thay vì submit rebuild");
+            if (request.getActionEnum() != com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH) {
+                throw new IllegalArgumentException(
+                        "warehouse-monthly-summary job chỉ cho phép rebuild toàn bộ một tháng");
+            }
+            if (request.getYear() == null || request.getMonth() == null
+                    || request.getMonth() < 1 || request.getMonth() > 12) {
+                throw new IllegalArgumentException("year/month hợp lệ là bắt buộc");
             }
             JobRunRequest jobRequest = new JobRunRequest();
-            jobRequest.setParams(objectMapper.convertValue(
-                    request, new TypeReference<java.util.Map<String, Object>>() {}));
+            jobRequest.setParams(java.util.Map.of(
+                    "action", request.getAction(),
+                    "year", request.getYear(),
+                    "month", request.getMonth()));
             return ResponseUtils.handlerSuccess(jobSubmissionService.submit(
                     WarehouseMonthlySummaryJob.JOB_CODE, jobRequest, cid, uid, triggerSource));
         } catch (Exception e) {
@@ -73,9 +88,43 @@ public class WarehouseMonthlySummaryController {
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(summaryRepo.searchData(
-                    cid, fromMonth, toMonth, siteId, warehouseId, locationId, itemId, pageable)
-                    .map(WarehouseMonthlySummaryDataResponse::from));
+            return ResponseUtils.handlerSuccess(reportService.enrichData(cid, summaryRepo.searchData(
+                    cid, lowerMonth(fromMonth), upperMonth(toMonth),
+                    siteId != null, idOrSentinel(siteId),
+                    warehouseId != null, idOrSentinel(warehouseId),
+                    locationId != null, idOrSentinel(locationId),
+                    itemId != null, idOrSentinel(itemId), pageable)));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping({"/data/search", "/search"})
+    @Operation(summary = "Tra cứu dữ liệu tổng hợp theo payload và nhiều điều kiện")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchData(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestBody WarehouseMonthlySummarySearch search,
+            Pageable pageable
+    ) {
+        try {
+            validateSearch(search);
+            LocalDate defaultMonth = LocalDate.now().minusMonths(1).withDayOfMonth(1);
+            LocalDate fromMonth = search.getFromMonth() == null ? defaultMonth : search.getFromMonth();
+            LocalDate toMonth = search.getToMonth() == null ? defaultMonth : search.getToMonth();
+            List<Long> siteIds = longValues(search.getSiteIds());
+            List<Long> warehouseIds = longValues(search.getWarehouseIds());
+            List<String> locationTypes = stringValues(search.getLocationTypes());
+            List<Long> locationIds = longValues(search.getLocationIds());
+            List<Long> itemIds = longValues(search.getItemIds());
+            return ResponseUtils.handlerSuccess(reportService.enrichData(cid, summaryRepo.searchDataByPayload(
+                    cid, lowerMonth(fromMonth), upperMonth(toMonth),
+                    hasValues(search.getSiteIds()), siteIds,
+                    hasValues(search.getWarehouseIds()), warehouseIds,
+                    hasTextValues(search.getLocationTypes()), locationTypes,
+                    hasValues(search.getLocationIds()), locationIds,
+                    hasValues(search.getItemIds()), itemIds,
+                    pageable)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -96,8 +145,60 @@ public class WarehouseMonthlySummaryController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(summaryRepo.aggregateByMonth(
-                    cid, fromMonth, toMonth, siteId, warehouseId, locationType, locationId, itemId)
+                    cid, lowerMonth(fromMonth), upperMonth(toMonth),
+                    siteId != null, idOrSentinel(siteId),
+                    warehouseId != null, idOrSentinel(warehouseId),
+                    locationType != null && !locationType.isBlank(),
+                    locationType == null ? "__none__" : locationType.trim().toLowerCase(Locale.ROOT),
+                    locationId != null, idOrSentinel(locationId),
+                    itemId != null, idOrSentinel(itemId))
                     .stream().map(WarehouseMonthlyAggregateResponse::from).toList());
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/months/search")
+    @Operation(summary = "Tổng hợp nhập-xuất-tồn theo tháng bằng payload nhiều điều kiện")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchMonths(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestBody WarehouseMonthlySummarySearch search
+    ) {
+        try {
+            validateSearch(search);
+            List<Long> siteIds = longValues(search.getSiteIds());
+            List<Long> warehouseIds = longValues(search.getWarehouseIds());
+            List<String> locationTypes = stringValues(search.getLocationTypes());
+            List<Long> locationIds = longValues(search.getLocationIds());
+            List<Long> itemIds = longValues(search.getItemIds());
+            return ResponseUtils.handlerSuccess(summaryRepo.aggregateByMonthPayload(
+                    cid, lowerMonth(search.getFromMonth()), upperMonth(search.getToMonth()),
+                    hasValues(search.getSiteIds()), siteIds,
+                    hasValues(search.getWarehouseIds()), warehouseIds,
+                    hasTextValues(search.getLocationTypes()), locationTypes,
+                    hasValues(search.getLocationIds()), locationIds,
+                    hasValues(search.getItemIds()), itemIds)
+                    .stream().map(WarehouseMonthlyAggregateResponse::from).toList());
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/report/search")
+    @Operation(
+            summary = "Báo cáo nhập-xuất-tồn tổng hợp theo các chiều tùy chọn",
+            description = "Nhóm linh hoạt theo MONTH, SITE, WAREHOUSE, LOCATION, ITEM; trả đồng thời số lượng, "
+                    + "giá trị và giá bình quân. Nếu không nhóm theo tháng, đầu kỳ lấy tháng đầu, cuối kỳ lấy tháng cuối."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> report(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestBody WarehouseMonthlyReportSearch search,
+            Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(reportService.search(cid, search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -121,6 +222,58 @@ public class WarehouseMonthlySummaryController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
+    }
+
+    private static void validateSearch(WarehouseMonthlySummarySearch search) {
+        if (search == null) {
+            throw new IllegalArgumentException("Search payload is required");
+        }
+        LocalDate fromMonth = firstDay(search.getFromMonth());
+        LocalDate toMonth = firstDay(search.getToMonth());
+        if (fromMonth != null && toMonth != null && fromMonth.isAfter(toMonth)) {
+            throw new IllegalArgumentException("fromMonth must not be after toMonth");
+        }
+    }
+
+    private static LocalDate firstDay(LocalDate value) {
+        return value == null ? null : value.withDayOfMonth(1);
+    }
+
+    private static LocalDate lowerMonth(LocalDate value) {
+        return value == null ? MIN_MONTH : value.withDayOfMonth(1);
+    }
+
+    private static LocalDate upperMonth(LocalDate value) {
+        return value == null ? MAX_MONTH : value.withDayOfMonth(1);
+    }
+
+    private static Long idOrSentinel(Long value) {
+        return value == null ? -1L : value;
+    }
+
+    private static boolean hasValues(List<?> values) {
+        return values != null && values.stream().anyMatch(Objects::nonNull);
+    }
+
+    private static boolean hasTextValues(List<String> values) {
+        return values != null && values.stream().filter(Objects::nonNull).anyMatch(value -> !value.isBlank());
+    }
+
+    private static List<Long> longValues(List<Long> values) {
+        if (!hasValues(values)) return List.of(-1L);
+        return values.stream().filter(Objects::nonNull).distinct().toList();
+    }
+
+    private static List<String> stringValues(List<String> values) {
+        if (values == null) return List.of("__none__");
+        List<String> result = values.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .map(value -> value.toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+        return result.isEmpty() ? List.of("__none__") : result;
     }
 
 }
