@@ -200,6 +200,24 @@ public class SiteController {
         }
     }
 
+    @PostMapping({"/search-by-codes-or-ids"})
+    @Operation(
+            summary = "Search sites by codes or ids with paging",
+            description = "Tìm kiếm phân trang nhà máy/chi nhánh theo mảng mã site codes hoặc mảng IDs. Nhận thông qua payload RequestBody. Tự động loại bỏ các giá trị sentinel (-1L, #, null, <=0) nếu bị trộn lẫn."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByCodesOrIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search (codes, ids)") @RequestBody(required = false) BasicSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.searchByCodesOrIds(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/list/search")
     @Operation(summary = "Get all sites with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
