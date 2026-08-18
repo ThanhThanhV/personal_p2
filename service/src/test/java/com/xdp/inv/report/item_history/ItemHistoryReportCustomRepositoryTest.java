@@ -1,5 +1,6 @@
 package com.xdp.inv.report.item_history;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRequest;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportSort;
 import com.xdp.inv.report.item_history.repository.ItemHistoryReportCustomRepository;
@@ -25,7 +26,7 @@ class ItemHistoryReportCustomRepositoryTest {
     void searchUsesExactlyOneDatabaseStatement() {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class))).thenReturn(List.of());
-        ItemHistoryReportCustomRepository repository = new ItemHistoryReportCustomRepository(jdbc);
+        ItemHistoryReportCustomRepository repository = new ItemHistoryReportCustomRepository(jdbc, new ObjectMapper());
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
 
         var result = repository.search(8399534749773824L, new ItemHistoryReportRequest(),
