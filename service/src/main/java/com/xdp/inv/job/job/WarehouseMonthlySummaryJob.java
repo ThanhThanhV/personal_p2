@@ -24,7 +24,8 @@ import java.util.Set;
 public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
 
     public static final String JOB_CODE = ApplicationConstants.JobSchedule.WAREHOUSE_MONTHLY_SUMMARY.getValue();
-    private static final Set<String> ALLOWED_MANUAL_PARAMS = Set.of("action", "year", "month");
+    private static final Set<String> ALLOWED_MANUAL_PARAMS = Set.of(
+            "action", "year", "month", "fromDate", "toDate");
 
     WarehouseMonthlySummaryService service;
     ObjectMapper objectMapper;
@@ -40,7 +41,7 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
         if (request == null || request.getParams() == null || request.getParams().isEmpty()) {
             if (manual) {
                 throw new IllegalArgumentException(
-                        "warehouse-monthly-summary manual execution requires year/month");
+                        "warehouse-monthly-summary manual execution requires REBUILD_MONTH or REBUILD_RANGE params");
             }
             return;
         }
@@ -80,7 +81,8 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
                     .collect(java.util.stream.Collectors.toSet());
             if (!unsupportedParams.isEmpty()) {
                 throw new IllegalArgumentException(
-                        "warehouse-monthly-summary only accepts year/month; unsupported params: " + unsupportedParams);
+                        "warehouse-monthly-summary only accepts action/year/month/fromDate/toDate; unsupported params: "
+                                + unsupportedParams);
             }
             java.util.Map<String, Object> monthParams = new java.util.HashMap<>();
             ALLOWED_MANUAL_PARAMS.forEach(key -> {
@@ -93,14 +95,24 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
             if (request.getAction() == null || request.getAction().isBlank()) {
                 request.setAction(ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH.getValue());
             }
-            if (request.getActionEnum() != ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH) {
+            var action = request.getActionEnum();
+            if (action == ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH) {
+                if (request.getYear() == null || request.getMonth() == null
+                        || request.getMonth() < 1 || request.getMonth() > 12) {
+                    throw new IllegalArgumentException(
+                            "warehouse-monthly-summary REBUILD_MONTH requires a valid year/month");
+                }
+            } else if (action == ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_RANGE) {
+                if (request.getFromDate() == null || request.getToDate() == null) {
+                    throw new IllegalArgumentException(
+                            "warehouse-monthly-summary REBUILD_RANGE requires fromDate/toDate");
+                }
+                if (request.getFromDate().isAfter(request.getToDate())) {
+                    throw new IllegalArgumentException("fromDate must not be after toDate");
+                }
+            } else {
                 throw new IllegalArgumentException(
-                        "warehouse-monthly-summary job only supports rebuilding one complete month");
-            }
-            if (request.getYear() == null || request.getMonth() == null
-                    || request.getMonth() < 1 || request.getMonth() > 12) {
-                throw new IllegalArgumentException(
-                        "warehouse-monthly-summary job requires a valid year/month");
+                        "warehouse-monthly-summary job only supports REBUILD_MONTH or REBUILD_RANGE");
             }
             return request;
         }
