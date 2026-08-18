@@ -367,7 +367,9 @@ Nếu không truyền cả `fromMonth` và `toMonth`, API tự lấy tháng `clo
 Nếu chỉ truyền một trong hai trường, API hiểu là xem đúng tháng đó. Muốn xem toàn bộ một giai đoạn thì truyền
 đủ tháng đầu và tháng cuối; không có giá trị chuỗi đặc biệt kiểu `ALL` cho thời gian.
 
-API này dùng một câu native cố định tại `WarehouseMonthlySummaryRepo.report`. Service không nối chuỗi
+API này dùng một câu native cố định tại
+`resources/report/warehouse_monthly/sql/warehouse_monthly_report.sql`, được
+`WarehouseMonthlyReportRepository` nạp từ classpath. Service không nối chuỗi
 SQL theo payload và không chạy thêm câu count: tổng số dòng được trả bằng `COUNT(*) OVER()` trong cùng
 query. Có thể copy nguyên câu SQL trong annotation sang PostgreSQL, thay các tham số `:...` để chạy
 `EXPLAIN (ANALYZE, BUFFERS)` hoặc đối chiếu trực tiếp.

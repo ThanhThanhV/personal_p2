@@ -3,7 +3,7 @@ package com.xdp.inv.report.warehouse_monthly;
 import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportSearch;
 import com.xdp.inv.report.warehouse_monthly.service.WarehouseMonthlyReportService;
-import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportProjection;
+import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.CategoryRepo;
@@ -25,8 +25,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class WarehouseMonthlyReportServiceTest {
@@ -34,12 +32,13 @@ class WarehouseMonthlyReportServiceTest {
     @Test
     void usesRepositorySentinelsWhenFiltersAreEmpty() {
         WarehouseMonthlySummaryRepo repository = mock(WarehouseMonthlySummaryRepo.class);
-        WarehouseMonthlyReportService service = service(repository);
+        WarehouseMonthlyReportRepository reportRepository = mock(WarehouseMonthlyReportRepository.class);
+        WarehouseMonthlyReportService service = service(repository, reportRepository);
         WarehouseMonthlyReportSearch search = new WarehouseMonthlyReportSearch();
         search.setFromMonth(LocalDate.of(2026, 1, 15));
         search.setToMonth(LocalDate.of(2026, 6, 30));
 
-        when(repository.report(
+        when(reportRepository.search(
                 100L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 1),
                 List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
@@ -48,7 +47,7 @@ class WarehouseMonthlyReportServiceTest {
 
         service.search(100L, search, PageRequest.of(0, 50));
 
-        verify(repository).report(
+        verify(reportRepository).search(
                 100L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 6, 1),
                 List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
@@ -59,11 +58,12 @@ class WarehouseMonthlyReportServiceTest {
     @Test
     void usesLatestPersistedMonthWhenDateRangeIsEmpty() {
         WarehouseMonthlySummaryRepo repository = mock(WarehouseMonthlySummaryRepo.class);
-        WarehouseMonthlyReportService service = service(repository);
+        WarehouseMonthlyReportRepository reportRepository = mock(WarehouseMonthlyReportRepository.class);
+        WarehouseMonthlyReportService service = service(repository, reportRepository);
         WarehouseMonthlyReportSearch search = new WarehouseMonthlyReportSearch();
         LocalDate latestMonth = LocalDate.of(2026, 8, 1);
         when(repository.findLatestClosedMonth(100L)).thenReturn(latestMonth);
-        when(repository.report(
+        when(reportRepository.search(
                 100L, latestMonth, latestMonth,
                 List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
@@ -73,7 +73,7 @@ class WarehouseMonthlyReportServiceTest {
         service.search(100L, search, PageRequest.of(0, 50));
 
         verify(repository).findLatestClosedMonth(100L);
-        verify(repository).report(
+        verify(reportRepository).search(
                 100L, latestMonth, latestMonth,
                 List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
@@ -88,7 +88,8 @@ class WarehouseMonthlyReportServiceTest {
         CategoryRepo categoryRepo = mock(CategoryRepo.class);
         UnitSharedService unitService = mock(UnitSharedService.class);
         WarehouseMonthlyReportService service = new WarehouseMonthlyReportService(
-                repository, itemRepo, categoryRepo, unitService, scalePolicy());
+                repository, mock(WarehouseMonthlyReportRepository.class), itemRepo, categoryRepo,
+                unitService, scalePolicy());
         WarehouseMonthlySummary summary = WarehouseMonthlySummary.builder()
                 .id(1L).companyId(100L).itemId(500L).unit("KG").build();
         Item item = Item.builder().id(500L).code("ITEM-500").name("Hàng 500")
@@ -117,45 +118,48 @@ class WarehouseMonthlyReportServiceTest {
         });
     }
 
-    private WarehouseMonthlyReportService service(WarehouseMonthlySummaryRepo repository) {
-        return new WarehouseMonthlyReportService(repository, mock(ItemRepo.class),
+    private WarehouseMonthlyReportService service(
+            WarehouseMonthlySummaryRepo repository, WarehouseMonthlyReportRepository reportRepository) {
+        return new WarehouseMonthlyReportService(repository, reportRepository, mock(ItemRepo.class),
                 mock(CategoryRepo.class), mock(UnitSharedService.class), scalePolicy());
     }
 
     @Test
     void roundsMonthlyReportQuantitiesAmountsAndAverageCost() {
         WarehouseMonthlySummaryRepo repository = mock(WarehouseMonthlySummaryRepo.class);
+        WarehouseMonthlyReportRepository reportRepository = mock(WarehouseMonthlyReportRepository.class);
         ReportScalePolicy policy = mock(ReportScalePolicy.class);
         when(policy.resolve(100L)).thenReturn(new ReportScalePolicy.Scale(0, 3));
         WarehouseMonthlyReportService service = new WarehouseMonthlyReportService(
-                repository, mock(ItemRepo.class), mock(CategoryRepo.class),
+                repository, reportRepository, mock(ItemRepo.class), mock(CategoryRepo.class),
                 mock(UnitSharedService.class), policy);
         WarehouseMonthlyReportSearch search = new WarehouseMonthlyReportSearch();
         search.setFromMonth(LocalDate.of(2026, 8, 1));
         search.setToMonth(LocalDate.of(2026, 8, 1));
-        WarehouseMonthlyReportProjection projection = mock(WarehouseMonthlyReportProjection.class);
-        when(projection.getTotalRows()).thenReturn(1L);
-        when(projection.getOpeningQty()).thenReturn(new BigDecimal("1.23456"));
-        when(projection.getOpeningAmount()).thenReturn(new BigDecimal("12.6"));
-        when(projection.getImportQty()).thenReturn(new BigDecimal("2.34567"));
-        when(projection.getImportAmount()).thenReturn(new BigDecimal("23.5"));
-        when(projection.getExportQty()).thenReturn(new BigDecimal("0.00051"));
-        when(projection.getExportAmount()).thenReturn(new BigDecimal("0.5"));
-        when(projection.getClosingQty()).thenReturn(new BigDecimal("3.57972"));
-        when(projection.getClosingAmount()).thenReturn(new BigDecimal("35.6"));
-        when(projection.getAverageCost()).thenReturn(new BigDecimal("9.945"));
-        when(repository.report(anyLong(), any(), any(), any(), any(), any(), any(), any(), any(),
-                anyInt(), anyLong())).thenReturn(List.of(projection));
+        WarehouseMonthlyReportRepository.Row row = new WarehouseMonthlyReportRepository.Row(
+                LocalDate.of(2026, 8, 1), null, null, null, null, null,
+                null, null, null, null, null, null, null, null, "EA",
+                new BigDecimal("1.23456"), new BigDecimal("12.6"),
+                new BigDecimal("2.34567"), new BigDecimal("23.5"),
+                new BigDecimal("0.00051"), new BigDecimal("0.5"),
+                new BigDecimal("3.57972"), new BigDecimal("35.6"),
+                new BigDecimal("9.945"), 1L);
+        when(reportRepository.search(anyLong(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt(), anyLong()))
+                .thenReturn(List.of(row));
 
         var result = service.search(100L, search, PageRequest.of(0, 50));
 
-        assertThat(result.getContent()).singleElement().satisfies(row -> {
-            assertThat(row.openingQty()).isEqualByComparingTo("1.235");
-            assertThat(row.openingAmount()).isEqualByComparingTo("13");
-            assertThat(row.importQty()).isEqualByComparingTo("2.346");
-            assertThat(row.exportQty()).isEqualByComparingTo("0.001");
-            assertThat(row.closingAmount()).isEqualByComparingTo("36");
-            assertThat(row.averageCost()).isEqualByComparingTo("10");
+        assertThat(result.getContent()).singleElement().satisfies(resultRow -> {
+            assertThat(resultRow.openingQty()).isEqualByComparingTo("1.235");
+            assertThat(resultRow.openingAmount()).isEqualByComparingTo("13");
+            assertThat(resultRow.importQty()).isEqualByComparingTo("2.346");
+            assertThat(resultRow.exportQty()).isEqualByComparingTo("0.001");
+            assertThat(resultRow.closingAmount()).isEqualByComparingTo("36");
+            assertThat(resultRow.averageCost()).isEqualByComparingTo("10");
         });
     }
 

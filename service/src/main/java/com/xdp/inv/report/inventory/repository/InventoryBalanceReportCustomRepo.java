@@ -23,6 +23,8 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class InventoryBalanceReportCustomRepo {
 
+    public static final String SQL_RESOURCE = "report/inventory/sql/inventory_balance_report.sql";
+
     private static final List<Long> ALL_IDS = List.of(-1L);
     private static final List<String> ALL_TEXT = List.of("#");
 
@@ -68,7 +70,7 @@ public class InventoryBalanceReportCustomRepo {
      */
     private static String loadReportSql() {
         try {
-            return new ClassPathResource("sql/inventory_balance_report.sql")
+            return new ClassPathResource(SQL_RESOURCE)
                     .getContentAsString(StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new ExceptionInInitializerError(exception);

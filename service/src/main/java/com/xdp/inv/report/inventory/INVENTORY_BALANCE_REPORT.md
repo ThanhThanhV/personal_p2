@@ -12,7 +12,7 @@ Luồng báo cáo thực hiện đúng một statement SQL. Statement dùng CTE/
 tổng hợp số lượng và giá trị của toàn bộ movement, gom scope, join master data và áp dụng các bộ lọc. Java chỉ
 chạy valuation WAC tuần tự, enrichment tên đơn vị, tính total, sắp xếp và phân trang trên dataset đã lọc.
 Không phát sinh query riêng theo từng tháng hoặc query riêng để tải site/kho/vị trí/hàng hóa/category.
-SQL hoàn chỉnh nằm tại `service/src/main/resources/sql/inventory_balance_report.sql`. File này không có query
+SQL hoàn chỉnh nằm tại `service/src/main/resources/report/inventory/sql/inventory_balance_report.sql`. File này không có query
 thành phần được ghép động; có thể copy nguyên file sang DBeaver, thay `{schema}` và bind các named parameter.
 
 Các thành phần:

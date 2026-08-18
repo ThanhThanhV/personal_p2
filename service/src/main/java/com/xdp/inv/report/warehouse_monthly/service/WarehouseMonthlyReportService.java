@@ -2,7 +2,7 @@ package com.xdp.inv.report.warehouse_monthly.service;
 
 import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportRow;
 import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportSearch;
-import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportProjection;
+import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
 import com.xdp.inv.dto.response.WarehouseMonthlySummaryDataResponse;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
@@ -38,6 +38,7 @@ public class WarehouseMonthlyReportService {
     private static final List<String> EMPTY_TEXT_FILTER = List.of("#");
 
     private final WarehouseMonthlySummaryRepo repository;
+    private final WarehouseMonthlyReportRepository reportRepository;
     private final ItemRepo itemRepo;
     private final CategoryRepo categoryRepo;
     private final UnitSharedService unitSharedService;
@@ -77,7 +78,7 @@ public class WarehouseMonthlyReportService {
         List<Long> locationIds = normalizeIds(request.getLocationIds());
         List<Long> itemIds = normalizeIds(request.getItemIds());
 
-        List<WarehouseMonthlyReportProjection> result = repository.report(
+        List<WarehouseMonthlyReportRepository.Row> result = reportRepository.search(
                 companyId, fromMonth, toMonth,
                 dimensions.stream().map(Enum::name).toList(),
                 valuesOrSentinel(siteIds),
@@ -89,8 +90,8 @@ public class WarehouseMonthlyReportService {
                 pageable.isPaged() ? pageable.getOffset() : 0L
         );
 
-        long total = result.isEmpty() || result.get(0).getTotalRows() == null
-                ? 0L : result.get(0).getTotalRows();
+        long total = result.isEmpty() || result.get(0).totalRows() == null
+                ? 0L : result.get(0).totalRows();
         Map<String, String> unitNames = unitNames(companyId);
         ReportScalePolicy.Scale scale = scalePolicy.resolve(companyId);
         List<WarehouseMonthlyReportRow> rows = result.stream()
@@ -160,20 +161,20 @@ public class WarehouseMonthlyReportService {
     }
 
     private WarehouseMonthlyReportRow toRow(
-            WarehouseMonthlyReportProjection value, Map<String, String> unitNames,
+            WarehouseMonthlyReportRepository.Row value, Map<String, String> unitNames,
             ReportScalePolicy.Scale scale
     ) {
         return new WarehouseMonthlyReportRow(
-                value.getMonthDate(), value.getSiteId(), value.getWarehouseId(),
-                value.getLocationType(), value.getLocationId(), value.getItemId(),
-                value.getItemCode(), value.getItemName(), value.getGoodsTypeId(), value.getGoodsTypeCode(),
-                value.getGoodsTypeName(), value.getGoodsGroupId(), value.getGoodsGroupCode(),
-                value.getGoodsGroupName(), value.getUnit(), unitNames.get(value.getUnit()),
-                scale.quantity(decimal(value.getOpeningQty())), scale.amount(decimal(value.getOpeningAmount())),
-                scale.quantity(decimal(value.getImportQty())), scale.amount(decimal(value.getImportAmount())),
-                scale.quantity(decimal(value.getExportQty())), scale.amount(decimal(value.getExportAmount())),
-                scale.quantity(decimal(value.getClosingQty())), scale.amount(decimal(value.getClosingAmount())),
-                scale.amount(decimal(value.getAverageCost()))
+                value.monthDate(), value.siteId(), value.warehouseId(),
+                value.locationType(), value.locationId(), value.itemId(),
+                value.itemCode(), value.itemName(), value.goodsTypeId(), value.goodsTypeCode(),
+                value.goodsTypeName(), value.goodsGroupId(), value.goodsGroupCode(),
+                value.goodsGroupName(), value.unit(), unitNames.get(value.unit()),
+                scale.quantity(decimal(value.openingQty())), scale.amount(decimal(value.openingAmount())),
+                scale.quantity(decimal(value.importQty())), scale.amount(decimal(value.importAmount())),
+                scale.quantity(decimal(value.exportQty())), scale.amount(decimal(value.exportAmount())),
+                scale.quantity(decimal(value.closingQty())), scale.amount(decimal(value.closingAmount())),
+                scale.amount(decimal(value.averageCost()))
         );
     }
 

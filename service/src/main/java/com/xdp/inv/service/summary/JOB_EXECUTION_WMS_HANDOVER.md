@@ -189,7 +189,9 @@ GET /warehouse-monthly-summary/data?fromMonth=2026-08-01&toMonth=2026-08-01&site
 Báo cáo tổng hợp linh hoạt dùng `POST /warehouse-monthly-summary/report/search`, hỗ trợ lọc nhiều
 nhà máy/kho/vị trí/hàng hóa và chọn các chiều `MONTH`, `SITE`, `WAREHOUSE`, `LOCATION`, `ITEM`.
 Kết quả có phân trang và trả đồng thời số lượng, giá trị cùng giá bình quân cuối kỳ.
-Câu báo cáo là native SQL cố định trong `WarehouseMonthlySummaryRepo.report`, dùng window count để
+Câu báo cáo là native SQL cố định tại
+`resources/report/warehouse_monthly/sql/warehouse_monthly_report.sql`, do
+`WarehouseMonthlyReportRepository` thực thi và dùng window count để
 chỉ truy cập cơ sở dữ liệu một lần và thuận tiện copy sang PostgreSQL kiểm tra kế hoạch thực thi.
 
 Các bộ lọc lưu trữ dùng ID, không dùng code.

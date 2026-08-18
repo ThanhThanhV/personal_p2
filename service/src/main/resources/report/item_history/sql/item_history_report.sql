@@ -1,3 +1,4 @@
+-- Báo cáo lịch sử hàng hóa V2; repository load trực tiếp resource này.
 WITH scale_config AS (
     SELECT
         COALESCE(NULLIF(config::jsonb ->> 'scale', '')::integer, 0) AS amount_scale,

@@ -43,7 +43,7 @@ item_history/
 SQL hoàn chỉnh nằm tại:
 
 ```text
-service/src/main/resources/sql/item_history_report.sql
+service/src/main/resources/report/item_history/sql/item_history_report.sql
 ```
 
 ## 3. API

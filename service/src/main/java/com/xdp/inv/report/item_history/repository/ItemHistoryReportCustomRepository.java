@@ -25,6 +25,7 @@ import java.util.Objects;
 @Repository
 @RequiredArgsConstructor
 public class ItemHistoryReportCustomRepository {
+    public static final String SQL_RESOURCE = "report/item_history/sql/item_history_report.sql";
     private static final List<Long> ALL_IDS = List.of(-1L);
     private static final List<String> ALL_TEXT = List.of("#");
     private static final String REPORT_SQL = loadSql();
@@ -105,7 +106,7 @@ public class ItemHistoryReportCustomRepository {
 
     private static String loadSql() {
         try {
-            return new ClassPathResource("sql/item_history_report.sql").getContentAsString(StandardCharsets.UTF_8);
+            return new ClassPathResource(SQL_RESOURCE).getContentAsString(StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new ExceptionInInitializerError(exception);
         }

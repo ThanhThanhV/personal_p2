@@ -4,6 +4,7 @@ import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
 import com.xdp.inv.report.inventory.repository.InventoryBalanceReportCustomRepo;
 import com.xdp.inv.report.inventory.service.InventoryBalanceRealtimeReportService;
 import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
 import com.xdp.inv.report.inventory.service.InventoryBalanceUnitEnricher;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.repository.ItemRepo;
@@ -140,7 +141,9 @@ class InventoryBalanceRealtimeBetaSmokeTest {
                     WHERE company_id=:companyId AND item_id=:itemId AND closed=true
                       AND month_date BETWEEN '2025-08-01' AND '2026-08-01') AS summary_rows
                 """, java.util.Map.of("companyId", companyId, "itemId", itemId)));
-        var monthly = summaryRepo.report(
+        WarehouseMonthlyReportRepository monthlyRepository = new WarehouseMonthlyReportRepository(jdbc);
+        ReflectionTestUtils.setField(monthlyRepository, "dbSchema", "scm_inv_service");
+        var monthly = monthlyRepository.search(
                 companyId, LocalDate.of(2025, 8, 1), LocalDate.of(2026, 8, 1),
                 java.util.List.of("SITE", "WAREHOUSE", "ITEM"), java.util.List.of(-1L),
                 java.util.List.of(-1L), java.util.List.of("#"), java.util.List.of(-1L),
@@ -157,9 +160,9 @@ class InventoryBalanceRealtimeBetaSmokeTest {
         var v2 = service.search(companyId, LocalDate.of(2025, 8, 1), LocalDate.of(2026, 8, 1),
                 Instant.parse("2026-09-01T00:00:00Z"), request);
         var monthlyTotal = monthly.stream().collect(java.util.stream.Collectors.toMap(
-                row -> "total", row -> new java.math.BigDecimal[]{row.getOpeningQty(), row.getOpeningAmount(),
-                        row.getImportQty(), row.getImportAmount(), row.getExportQty(), row.getExportAmount(),
-                        row.getClosingQty(), row.getClosingAmount()},
+                row -> "total", row -> new java.math.BigDecimal[]{row.openingQty(), row.openingAmount(),
+                        row.importQty(), row.importAmount(), row.exportQty(), row.exportAmount(),
+                        row.closingQty(), row.closingAmount()},
                 (left, right) -> { for (int i = 0; i < left.length; i++) left[i] = left[i].add(right[i]); return left; }
         )).get("total");
         System.out.println("INVENTORY_BALANCE_MONTHLY_TOTAL=" + java.util.Arrays.toString(monthlyTotal));
