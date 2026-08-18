@@ -5,6 +5,7 @@ import com.xdp.inv.report.inventory.dto.InventoryBalanceReportResponse;
 import com.xdp.inv.report.inventory.service.InventoryBalanceReportService;
 import com.xdp.inv.report.inventory.service.InventoryBalanceRealtimeReportService;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -27,10 +28,11 @@ class InventoryBalanceReportServiceTest {
         when(queryService.search(any(), any(), any(), any(), any())).thenReturn(response);
         InventoryBalanceReportService service = new InventoryBalanceReportService(queryService);
 
-        service.search(100L, new InventoryBalanceReportRequest(), 0, 50);
+        RequestContext context = RequestContext.of(100L, "tester");
+        service.search(context, new InventoryBalanceReportRequest(), 0, 50);
 
         LocalDate currentMonth = LocalDate.now().withDayOfMonth(1);
-        verify(queryService).search(eq(100L), eq(currentMonth), eq(currentMonth), any(), any());
+        verify(queryService).search(eq(context), eq(currentMonth), eq(currentMonth), any(), any());
     }
 
     @Test
@@ -43,9 +45,10 @@ class InventoryBalanceReportServiceTest {
         request.setFromMonth(LocalDate.of(2026, 1, 18));
         request.setToMonth(LocalDate.of(2026, 6, 30));
 
-        service.search(100L, request, 0, 50);
+        RequestContext context = RequestContext.of(100L, "tester");
+        service.search(context, request, 0, 50);
 
-        verify(queryService).search(eq(100L), eq(LocalDate.of(2026, 1, 1)),
+        verify(queryService).search(eq(context), eq(LocalDate.of(2026, 1, 1)),
                 eq(LocalDate.of(2026, 6, 1)), any(), eq(request));
         assertThat(request.getPage()).isZero();
         assertThat(request.getSize()).isEqualTo(50);
@@ -58,13 +61,14 @@ class InventoryBalanceReportServiceTest {
         InventoryBalanceReportRequest invalidPeriod = new InventoryBalanceReportRequest();
         invalidPeriod.setFromMonth(LocalDate.of(2026, 8, 1));
         invalidPeriod.setToMonth(LocalDate.of(2026, 1, 1));
-        assertThatThrownBy(() -> service.search(100L, invalidPeriod, 0, 50))
+        RequestContext context = RequestContext.of(100L, "tester");
+        assertThatThrownBy(() -> service.search(context, invalidPeriod, 0, 50))
                 .isInstanceOf(BusinessException.class);
 
         InventoryBalanceReportRequest invalidSort = new InventoryBalanceReportRequest();
         invalidSort.setFromMonth(LocalDate.of(2026, 8, 1));
         invalidSort.setSortDirection("INVALID");
-        assertThatThrownBy(() -> service.search(100L, invalidSort, 0, 50))
+        assertThatThrownBy(() -> service.search(context, invalidSort, 0, 50))
                 .isInstanceOf(BusinessException.class);
     }
 

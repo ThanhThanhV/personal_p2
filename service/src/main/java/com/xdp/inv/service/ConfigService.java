@@ -45,17 +45,22 @@ public class ConfigService {
     }
 
     public int getScale(Long cid) {
-        Config config = repo.findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
-                cid, SCALE, ApplicationConstants.STATUS_ACTIVE).orElse(null);
-        Map<String, Object> configParams = config != null ? config.getConfig() : null;
-        return ConfigUtils.getInt(configParams, "scale", 0);
+        return getScaleConfig(cid).amountScale();
     }
 
     public int getExScale(Long cid) {
+        return getScaleConfig(cid).quantityScale();
+    }
+
+    public ScaleConfig getScaleConfig(Long cid) {
         Config config = repo.findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
                 cid, SCALE, ApplicationConstants.STATUS_ACTIVE).orElse(null);
         Map<String, Object> configParams = config != null ? config.getConfig() : null;
-        return ConfigUtils.getInt(configParams, "ex", 3);
+        return new ScaleConfig(
+                Math.max(0, ConfigUtils.getInt(configParams, "scale", 0)),
+                Math.max(0, ConfigUtils.getInt(configParams, "ex", 3)));
     }
+
+    public record ScaleConfig(int amountScale, int quantityScale) {}
 
 }
