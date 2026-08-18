@@ -20,11 +20,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
-import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
@@ -40,7 +36,6 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Instant;
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static com.xdp.inv.utils.ValidateUtils.addMessage;
 
@@ -126,7 +121,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
 
         header.setId(SnowflakeId.getInstance().nextId());
         header.setCode(isKeepCode ? header.getCode() : generateCode(context, header));
-        header.setDocumentNo(generateDocumentNo(context, header.getTransDate()));
+        header.setDocumentNo(generateDocumentNo(context, header.getTransDate(), header.getTransaction()));
         header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
         header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? BigDecimal.ONE : header.getExchangeRate());
         header.setNew(true);
@@ -239,12 +234,12 @@ public abstract class BaseSyncHandler implements SyncHandler {
         );
     }
 
-    private String generateDocumentNo(RequestContext context, Instant transDate) {
+    private String generateDocumentNo(RequestContext context, Instant transDate, String transaction) {
         return supportService.generateCodeDate(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 "document_no",
-                null,
+                Map.of(ApplicationConstants.GenCodeType.INV.getValue(), Optional.ofNullable(transaction).orElse(ApplicationConstants.GenCodeType.INV.getValue())),
                 transDate
         );
     }
