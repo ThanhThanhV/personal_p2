@@ -203,7 +203,10 @@ public class ItemService {
         if (itemExchanges != null && !itemExchanges.isEmpty()) {
             itemDTO = existingItem.toItemDto(itemExchanges);
         } else {
-            itemDTO = existingItem.toItemDto();
+            itemDTO = getExchange(context, existingItem);
+            if (itemDTO == null) {
+                itemDTO = existingItem.toItemDto();
+            }
         }
 
         // Gan du lieu cho DTO
@@ -984,10 +987,7 @@ public class ItemService {
                             Objects.equals(ex.getFromUnit(), exReq.getFromUnit()) &&
                                     Objects.equals(ex.getToUnit(), exReq.getToUnit()));
                     if (!alreadyExists) {
-                        Item tempItem = new Item();
-                        tempItem.setCode(code);
-                        tempItem.setCompanyId(context.getCompanyId());
-                        ItemExchange newExchange = ItemExchange.of(context, tempItem, exReq);
+                        ItemExchange newExchange = ItemExchange.of(context, item, exReq);
                         exchangeList.add(newExchange);
                     }
                 }
