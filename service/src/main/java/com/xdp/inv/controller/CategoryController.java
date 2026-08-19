@@ -217,6 +217,25 @@ public class CategoryController {
         }
     }
 
+    @PostMapping({"/search-by-codes-or-ids/{type}"})
+    @Operation(
+            summary = "Search categories by type and keyWord (codes) or ids with paging",
+            description = "Tìm kiếm phân trang theo loại danh mục (vd: goods-group, unit...) theo mảng mã danh mục (keyWord/codes) hoặc mảng IDs. Nhận thông qua payload RequestBody. Tự động loại bỏ các giá trị sentinel (-1L, #, null, <=0) nếu bị trộn lẫn."
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByCodesOrIdsAndType(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Type (vd: goods-group, goods-type, ...)") @PathVariable("type") String type,
+            @Parameter(description = "Payload Search (keyWord, ids)") @RequestBody(required = false) BasicSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(categoryService.searchByCodesOrIdsAndType(RequestContext.of(cid, uid), type, search));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
     @PostMapping("/list/search")
     @Operation(summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)

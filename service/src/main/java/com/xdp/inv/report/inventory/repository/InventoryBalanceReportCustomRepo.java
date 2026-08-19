@@ -23,6 +23,8 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class InventoryBalanceReportCustomRepo {
 
+    public static final String SQL_RESOURCE = "report/inventory/sql/inventory_balance_report.sql";
+
     private static final List<Long> ALL_IDS = List.of(-1L);
     private static final List<String> ALL_TEXT = List.of("#");
 
@@ -42,11 +44,11 @@ public class InventoryBalanceReportCustomRepo {
      * Metadata thời điểm chốt/cập nhật được rút ra từ cùng result set, không phát sinh query phụ.</p>
      */
     public ReportDataset searchReportDataset(
-            Long companyId, LocalDate fromMonth, LocalDate toMonth,
+            Long cid, LocalDate fromMonth, LocalDate toMonth,
             java.time.Instant asOf, InventoryBalanceReportRequest request
     ) {
         String sql = reportSql();
-        MapSqlParameterSource values = parameters(companyId, fromMonth, toMonth, request)
+        MapSqlParameterSource values = parameters(cid, fromMonth, toMonth, request)
                 .addValue("checkpointMonth", fromMonth.minusMonths(1))
                 .addValue("asOf", java.sql.Timestamp.from(asOf));
         List<ReportDataRow> rows = jdbcTemplate.query(sql, values, this::mapReportRow);
@@ -68,7 +70,7 @@ public class InventoryBalanceReportCustomRepo {
      */
     private static String loadReportSql() {
         try {
-            return new ClassPathResource("sql/inventory_balance_report.sql")
+            return new ClassPathResource(SQL_RESOURCE)
                     .getContentAsString(StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new ExceptionInInitializerError(exception);
@@ -80,11 +82,11 @@ public class InventoryBalanceReportCustomRepo {
      * "không lọc", tránh sinh câu SQL khác nhau theo từng tổ hợp request.
      */
     private MapSqlParameterSource parameters(
-            Long companyId, LocalDate fromMonth, LocalDate toMonth, InventoryBalanceReportRequest request
+            Long cid, LocalDate fromMonth, LocalDate toMonth, InventoryBalanceReportRequest request
     ) {
         String keyword = normalizeKeyword(request.getKeyword());
         return new MapSqlParameterSource()
-                .addValue("companyId", companyId)
+                .addValue("companyId", cid)
                 .addValue("fromMonth", fromMonth)
                 .addValue("toMonth", toMonth)
                 .addValue("scope", request.getScope().name())

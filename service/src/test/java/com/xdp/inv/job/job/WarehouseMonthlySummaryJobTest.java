@@ -5,6 +5,7 @@ import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.service.summary.WarehouseMonthlySummaryService;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,10 +14,10 @@ import static org.mockito.Mockito.mock;
 class WarehouseMonthlySummaryJobTest {
 
     private final WarehouseMonthlySummaryJob job = new WarehouseMonthlySummaryJob(
-            mock(WarehouseMonthlySummaryService.class), new ObjectMapper());
+            mock(WarehouseMonthlySummaryService.class), new ObjectMapper().findAndRegisterModules());
 
     @Test
-    void acceptsOnlyOneCompleteMonthForManualExecution() {
+    void acceptsOneCompleteMonthForManualExecution() {
         JobRunRequest request = request(Map.of("year", 2026, "month", 8));
 
         job.validateRequest(request, true);
@@ -34,17 +35,25 @@ class WarehouseMonthlySummaryJobTest {
     }
 
     @Test
-    void rejectsRangeAndMissingMonthForManualExecution() {
+    void acceptsRangeForManualExecution() {
+        job.validateRequest(request(Map.of(
+                "action", "REBUILD_RANGE",
+                "fromDate", LocalDate.of(2025, 1, 1),
+                "toDate", LocalDate.of(2026, 8, 31))), true);
+    }
+
+    @Test
+    void rejectsInvalidRangeAndMissingManualParams() {
         assertThatThrownBy(() -> job.validateRequest(request(Map.of(
                 "action", "REBUILD_RANGE",
-                "year", 2026,
-                "month", 8)), true))
+                "fromDate", LocalDate.of(2026, 9, 1),
+                "toDate", LocalDate.of(2026, 8, 31))), true))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("one complete month");
+                .hasMessageContaining("fromDate");
 
         assertThatThrownBy(() -> job.validateRequest(new JobRunRequest(), true))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("requires year/month");
+                .hasMessageContaining("REBUILD_MONTH or REBUILD_RANGE");
     }
 
     @Test
