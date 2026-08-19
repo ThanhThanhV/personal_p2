@@ -25,6 +25,8 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     Stream<WarehouseLocation> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
+    List<WarehouseLocation> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
+
     List<WarehouseLocation> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
 
     List<WarehouseLocation> findByCompanyId(Long companyId);
