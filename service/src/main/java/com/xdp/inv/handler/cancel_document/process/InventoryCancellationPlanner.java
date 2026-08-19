@@ -1,0 +1,384 @@
+package com.xdp.inv.handler.cancel_document.process;
+
+import com.xdp.inv.handler.cancel_document.DocumentResult;
+import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.*;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.sql.Connection;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Tính lại toàn bộ chuỗi lịch sử sau khi chèn nghiệp vụ hủy mà không ghi database.
+ *
+ * <p>Planner trộn lịch sử hủy mới vào đúng thứ tự ngày chứng từ/ngày tạo/ID, rồi
+ * tính lại mọi bản ghi phía sau. Nếu bất kỳ số dư nào âm, toàn bộ thao tác bị dừng
+ * trước khi writer gọi repository lần đầu.</p>
+ */
+@Service
+public class InventoryCancellationPlanner {
+    private static final int QUERY_CHUNK_SIZE = 3_500;
+
+    /**
+     * Lập kế hoạch warehouse, lot và site/WAC trên cùng snapshot của connection.
+     */
+    public CancellationPlan prepare(Connection connection, RequestContext context, DocumentResult result) {
+        NamedParameterJdbcTemplate jdbc = CancellationSql.jdbc(connection);
+        List<CancellationPlan.Batch> batches = new ArrayList<>();
+        Map<Long, HeaderTime> headerTimes = loadHeaderTimes(jdbc, context, result);
+        planWarehouses(jdbc, context, result, headerTimes, batches);
+        planLots(jdbc, context, result, headerTimes, batches);
+        planSites(jdbc, context, result, headerTimes, batches);
+        return new CancellationPlan(List.copyOf(batches));
+    }
+
+    private void planWarehouses(NamedParameterJdbcTemplate jdbc, RequestContext context,
+                                DocumentResult result, Map<Long, HeaderTime> headerTimes,
+                                List<CancellationPlan.Batch> batches) {
+        // Dựng lại available/onHand theo từng movement; allocated được giữ từ master hiện tại.
+        Map<Long, ItemWarehouseDTO> masters = result.getItemWarehouses().stream()
+                .collect(Collectors.toMap(ItemWarehouseDTO::getId, Function.identity()));
+        if (masters.isEmpty()) return;
+        List<Map<String, Object>> existing = queryByIds(jdbc, """
+                SELECT h.id,h.item_warehouse_id,h.quantity,h.command,h.create_date,
+                       COALESCE(ih.trans_date,h.trans_date,h.create_date) movement_date
+                FROM scm_inv_service.item_warehouse_history h
+                JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                WHERE h.company_id=:companyId AND h.status=1 AND ih.status=1
+                  AND h.item_warehouse_id IN (:ids)
+                ORDER BY h.item_warehouse_id,movement_date,h.create_date,h.id
+                """, context.getCompanyId(), masters.keySet());
+        Map<Long, List<Row>> rows = rows(existing, "item_warehouse_id");
+        Map<Long, ItemWarehouseHistoryDTO> newById = result.getItemWarehouseHistories().stream()
+                .collect(Collectors.toMap(ItemWarehouseHistoryDTO::getId, Function.identity()));
+        result.getItemWarehouseHistories().forEach(history -> rows
+                .computeIfAbsent(history.getItemWarehouseId(), ignored -> new ArrayList<>())
+                .add(Row.newRow(history.getId(), history.getQuantity(), history.getCommand(),
+                        history.getTransDate(), history.getCreateDate(),
+                        headerTimes.get(history.getInvHeaderId()))));
+        List<MapSqlParameterSource> updates = new ArrayList<>();
+        for (Map.Entry<Long, ItemWarehouseDTO> entry : masters.entrySet()) {
+            BigDecimal available = BigDecimal.ZERO;
+            BigDecimal onHand = BigDecimal.ZERO;
+            List<Row> timeline = rows.getOrDefault(entry.getKey(), new ArrayList<>());
+            timeline.sort(Row.ORDER);
+            for (Row row : timeline) {
+                Map<String, Object> oldData = warehouseOld(entry.getKey(), available, onHand,
+                        safe(entry.getValue().getAllocated()));
+                BigDecimal sign = increase(row.command) ? BigDecimal.ONE : BigDecimal.ONE.negate();
+                available = available.add(row.quantity.multiply(sign));
+                onHand = onHand.add(row.quantity.multiply(sign));
+                nonNegative("warehouse", entry.getKey(), available, onHand);
+                ItemWarehouseHistoryDTO fresh = newById.get(row.id);
+                if (fresh != null) {
+                    fresh.setAvailable(available);
+                    fresh.setOnHand(onHand);
+                    fresh.setOldData(oldData);
+                } else updates.add(params("id", row.id, "available", available,
+                        "onHand", onHand, "oldData", CancellationSql.json(oldData)));
+            }
+            ItemWarehouseDTO master = entry.getValue();
+            master.setOnHand(onHand);
+            master.setAvailable(available.subtract(safe(master.getAllocated())));
+            nonNegative("warehouse available", entry.getKey(), master.getAvailable());
+        }
+        add(batches, "UPDATE scm_inv_service.item_warehouse_history SET available=:available,on_hand=:onHand,old_data=CAST(:oldData AS jsonb),modified_date=NOW() WHERE id=:id", updates);
+    }
+
+    private void planLots(NamedParameterJdbcTemplate jdbc, RequestContext context,
+                          DocumentResult result, Map<Long, HeaderTime> headerTimes,
+                          List<CancellationPlan.Batch> batches) {
+        // Available chạy theo lịch sử; quantity chỉ giảm khi hoàn tác chính giao dịch nhập GR.
+        Map<Long, LotMasterDTO> masters = result.getLotMasters().stream()
+                .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity()));
+        if (masters.isEmpty()) return;
+        List<Map<String, Object>> existing = queryByIds(jdbc, """
+                SELECT h.id,h.lot_id,h.quantity,h.command,h.create_date,
+                       COALESCE(ih.trans_date,h.trans_date,h.create_date) movement_date
+                FROM scm_inv_service.lot_history h
+                JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                WHERE h.company_id=:companyId AND h.status=1 AND ih.status=1
+                  AND h.lot_id IN (:ids)
+                ORDER BY h.lot_id,movement_date,h.create_date,h.id
+                """, context.getCompanyId(), masters.keySet());
+        Map<Long, List<Row>> rows = rows(existing, "lot_id");
+        Map<Long, LotHistoryDTO> newById = result.getLotHistories().stream()
+                .collect(Collectors.toMap(LotHistoryDTO::getId, Function.identity()));
+        Map<Long, BigDecimal> receiptCancelByLot = result.getLotHistories().stream()
+                .filter(history -> "GR".equalsIgnoreCase(history.getAction()))
+                .filter(history -> !increase(history.getCommand()))
+                .collect(Collectors.groupingBy(LotHistoryDTO::getLotId,
+                        Collectors.reducing(BigDecimal.ZERO, LotHistoryDTO::getQuantity,
+                                (left, right) -> safe(left).add(safe(right)))));
+        result.getLotHistories().forEach(history -> rows.computeIfAbsent(history.getLotId(), ignored -> new ArrayList<>())
+                .add(Row.newRow(history.getId(), history.getQuantity(), history.getCommand(),
+                        history.getTransDate(), history.getCreateDate(),
+                        headerTimes.get(history.getInvHeaderId()))));
+        List<MapSqlParameterSource> updates = new ArrayList<>();
+        for (Map.Entry<Long, LotMasterDTO> entry : masters.entrySet()) {
+            BigDecimal available = BigDecimal.ZERO;
+            List<Row> timeline = rows.getOrDefault(entry.getKey(), new ArrayList<>());
+            timeline.sort(Row.ORDER);
+            for (Row row : timeline) {
+                BigDecimal sign = increase(row.command) ? BigDecimal.ONE : BigDecimal.ONE.negate();
+                available = available.add(row.quantity.multiply(sign));
+                nonNegative("lot", entry.getKey(), available);
+                LotHistoryDTO fresh = newById.get(row.id);
+                if (fresh != null) fresh.setAvailable(available);
+                else updates.add(params("id", row.id, "available", available));
+            }
+            entry.getValue().setAvailable(available);
+            BigDecimal receiptCancelQuantity = receiptCancelByLot.getOrDefault(
+                    entry.getKey(), BigDecimal.ZERO);
+            entry.getValue().setQuantity(safe(entry.getValue().getQuantity())
+                    .subtract(receiptCancelQuantity));
+            nonNegative("lot original quantity", entry.getKey(), entry.getValue().getQuantity());
+            entry.getValue().setStatus(available.signum() > 0 ? 1 : 0);
+            entry.getValue().setTotalAmount(available.multiply(safe(entry.getValue().getUnitCost())));
+        }
+        add(batches, "UPDATE scm_inv_service.lot_history SET available=:available,modified_date=NOW() WHERE id=:id", updates);
+    }
+
+    private void planSites(NamedParameterJdbcTemplate jdbc, RequestContext context,
+                           DocumentResult result, Map<Long, HeaderTime> headerTimes,
+                           List<CancellationPlan.Batch> batches) {
+        // Tính lại số lượng và giá bình quân di động (WAC) cho cả các lịch sử phía sau.
+        Map<Long, ItemSiteDTO> masters = result.getItemSites().stream()
+                .collect(Collectors.toMap(ItemSiteDTO::getId, Function.identity()));
+        if (masters.isEmpty()) return;
+        Map<String, BigDecimal> costs = new HashMap<>();
+        queryByIds(jdbc, """
+                SELECT tx.inv_header_id,s.id item_site_id,SUM(COALESCE(tx.base_quantity,tx.quantity)) qty,
+                       SUM(COALESCE(tx.total_amount,0)) amount
+                FROM scm_inv_service.inv_transaction tx JOIN scm_inv_service.item_site s
+                  ON s.company_id=tx.company_id AND s.item_id=tx.item_id AND s.site_id=tx.site_id
+                 AND LOWER(s.unit)=LOWER(COALESCE(tx.base_unit,tx.unit))
+                WHERE tx.company_id=:companyId AND s.id IN (:ids)
+                GROUP BY tx.inv_header_id,s.id
+                """, context.getCompanyId(), masters.keySet()).forEach(row -> {
+            BigDecimal qty = decimal(row.get("qty"));
+            costs.put(longValue(row.get("inv_header_id")) + "_" + longValue(row.get("item_site_id")),
+                    qty.signum() == 0 ? BigDecimal.ZERO : decimal(row.get("amount")).divide(qty, MathContext.DECIMAL128));
+        });
+        List<Map<String, Object>> existing = queryByIds(jdbc, """
+                SELECT h.id,h.item_site_id,h.inv_header_id,h.quantity,h.command,h.create_date,
+                       COALESCE(ih.trans_date,h.create_date) movement_date,ih.transaction,ih.trans_type
+                FROM scm_inv_service.item_site_history h
+                JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
+                WHERE h.company_id=:companyId AND h.status=1 AND ih.status=1 AND h.item_site_id IN (:ids)
+                ORDER BY h.item_site_id,movement_date,h.create_date,h.id
+                """, context.getCompanyId(), masters.keySet());
+        Map<Long, List<SiteRow>> rows = new HashMap<>();
+        existing.forEach(row -> rows.computeIfAbsent(longValue(row.get("item_site_id")), ignored -> new ArrayList<>())
+                .add(SiteRow.existing(row)));
+        Map<Long, ItemSiteHistoryDTO> newById = result.getItemSiteHistories().stream()
+                .collect(Collectors.toMap(ItemSiteHistoryDTO::getId, Function.identity()));
+        result.getItemSiteHistories().forEach(history -> rows
+                .computeIfAbsent(history.getItemSiteId(), ignored -> new ArrayList<>())
+                .add(SiteRow.fresh(history, headerTimes.get(history.getInvHeaderId()))));
+        List<MapSqlParameterSource> updates = new ArrayList<>();
+        for (Map.Entry<Long, ItemSiteDTO> entry : masters.entrySet()) {
+            WacCalculator.State state = new WacCalculator.State(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+            BigDecimal last = BigDecimal.ZERO, standard = BigDecimal.ZERO;
+            List<SiteRow> timeline = rows.getOrDefault(entry.getKey(), new ArrayList<>());
+            timeline.sort(SiteRow.ORDER);
+            for (SiteRow row : timeline) {
+                Map<String, Object> old = siteOld(entry.getKey(), state, last, standard);
+                BigDecimal cost = costs.getOrDefault(row.headerId + "_" + entry.getKey(), BigDecimal.ZERO);
+                if (increase(row.command)) {
+                    state = WacCalculator.increase(state, row.quantity, cost);
+                    last = cost;
+                    standard = cost;
+                } else {
+                    BigDecimal outbound = row.transaction != null && row.transaction.startsWith("GI")
+                            && !"GI-RET".equals(row.transType) ? state.averageCost() : cost;
+                    state = WacCalculator.decrease(state, row.quantity, outbound);
+                }
+                ItemSiteHistoryDTO fresh = newById.get(row.id);
+                if (fresh != null) {
+                    fresh.setAvailable(state.quantity());
+                    fresh.setAverageCost(state.averageCost());
+                    fresh.setLastCost(last);
+                    fresh.setStandardCost(standard);
+                    fresh.setOldData(old);
+                } else updates.add(params("id", row.id, "available", state.quantity(),
+                        "averageCost", state.averageCost(), "lastCost", last,
+                        "standardCost", standard, "oldData", CancellationSql.json(old)));
+            }
+            ItemSiteDTO master = entry.getValue();
+            master.setAvailable(state.quantity());
+            master.setAverageCost(state.averageCost());
+            master.setLastCost(last);
+            master.setStandardCost(standard);
+        }
+        add(batches, "UPDATE scm_inv_service.item_site_history SET available=:available,average_cost=:averageCost,last_cost=:lastCost,standard_cost=:standardCost,old_data=CAST(:oldData AS jsonb),modified_date=NOW() WHERE id=:id", updates);
+    }
+
+    private Map<Long, List<Row>> rows(List<Map<String, Object>> data, String groupKey) {
+        Map<Long, List<Row>> result = new HashMap<>();
+        data.forEach(row -> result.computeIfAbsent(longValue(row.get(groupKey)), ignored -> new ArrayList<>())
+                .add(Row.existing(row)));
+        return result;
+    }
+
+    /** Nạp thời gian header mới đúng một lần để warehouse, lot và site có cùng thứ tự. */
+    private Map<Long, HeaderTime> loadHeaderTimes(NamedParameterJdbcTemplate jdbc,
+                                                   RequestContext context, DocumentResult result) {
+        Set<Long> ids = java.util.stream.Stream.of(
+                        result.getItemWarehouseHistories().stream()
+                                .map(ItemWarehouseHistoryDTO::getInvHeaderId),
+                        result.getLotHistories().stream().map(LotHistoryDTO::getInvHeaderId),
+                        result.getItemSiteHistories().stream().map(ItemSiteHistoryDTO::getInvHeaderId))
+                .flatMap(Function.identity()).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, HeaderTime> times = new HashMap<>();
+        queryByIds(jdbc, """
+                SELECT id,trans_date,create_date,transaction,trans_type
+                FROM scm_inv_service.inv_header
+                WHERE company_id=:companyId AND id IN (:ids)
+                """, context.getCompanyId(), ids).forEach(row ->
+                times.put(longValue(row.get("id")), new HeaderTime(
+                        Row.instant(row.get("trans_date")), Row.instant(row.get("create_date")),
+                        Objects.toString(row.get("transaction"), null),
+                        Objects.toString(row.get("trans_type"), null))));
+        return times;
+    }
+
+    /**
+     * Query theo chunk để không tạo câu SQL chứa hàng chục nghìn bind parameter.
+     */
+    private List<Map<String, Object>> queryByIds(NamedParameterJdbcTemplate jdbc, String sql,
+                                                 Long companyId, Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        List<Long> sorted = ids.stream().sorted().toList();
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (int from = 0; from < sorted.size(); from += QUERY_CHUNK_SIZE) {
+            int to = Math.min(from + QUERY_CHUNK_SIZE, sorted.size());
+            result.addAll(jdbc.queryForList(sql, Map.of("companyId", companyId,
+                    "ids", sorted.subList(from, to))));
+        }
+        return result;
+    }
+
+    private void add(List<CancellationPlan.Batch> batches, String sql, List<MapSqlParameterSource> rows) {
+        if (!rows.isEmpty()) batches.add(new CancellationPlan.Batch(sql, List.copyOf(rows)));
+    }
+
+    private MapSqlParameterSource params(Object... pairs) {
+        MapSqlParameterSource result = new MapSqlParameterSource();
+        for (int i = 0; i < pairs.length; i += 2) result.addValue((String) pairs[i], pairs[i + 1]);
+        return result;
+    }
+
+    private Map<String, Object> warehouseOld(Long id, BigDecimal available, BigDecimal onHand, BigDecimal allocated) {
+        Map<String, Object> old = new LinkedHashMap<>();
+        old.put("id", id);
+        old.put("available", available);
+        old.put("onHand", onHand);
+        old.put("allocated", allocated);
+        old.put("allocatedSo", BigDecimal.ZERO);
+        old.put("allocatedGi", BigDecimal.ZERO);
+        old.put("quantityPo", BigDecimal.ZERO);
+        old.put("quantityPp", BigDecimal.ZERO);
+        return old;
+    }
+
+    private Map<String, Object> siteOld(Long id, WacCalculator.State state, BigDecimal last, BigDecimal standard) {
+        Map<String, Object> old = new LinkedHashMap<>();
+        old.put("id", id);
+        old.put("available", state.quantity());
+        old.put("averageCost", state.averageCost());
+        old.put("lastCost", last);
+        old.put("standardCost", standard);
+        return old;
+    }
+
+    private boolean increase(String command) {
+        return "INCREASE".equalsIgnoreCase(command);
+    }
+
+    private BigDecimal safe(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private BigDecimal decimal(Object value) {
+        return value == null ? BigDecimal.ZERO : value instanceof BigDecimal b ? b : new BigDecimal(value.toString());
+    }
+
+    private Long longValue(Object value) {
+        return value == null ? null : ((Number) value).longValue();
+    }
+
+    private void nonNegative(String type, Long id, BigDecimal... values) {
+        if (Arrays.stream(values).anyMatch(value -> value.signum() < 0))
+            throw new IllegalArgumentException("Cannot cancel: " + type + " " + id + " becomes negative");
+    }
+
+    private record Row(Long id, BigDecimal quantity, String command, Instant date, Instant created) {
+        private static final Comparator<Row> ORDER = Comparator.comparing(Row::date,
+                Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Row::created,
+                Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Row::id);
+
+        static Row existing(Map<String, Object> row) {
+            return new Row(longOf(row.get("id")), dec(row.get("quantity")),
+                    Objects.toString(row.get("command"), ""), instant(row.get("movement_date")), instant(row.get("create_date")));
+        }
+
+        static Row newRow(Long id, BigDecimal qty, String command, Instant date,
+                          Instant created, HeaderTime time) {
+            return new Row(id, dec(qty), command, time == null ? date : time.date,
+                    created == null ? (time == null ? Instant.MAX : time.created) : created);
+        }
+
+        private static Long longOf(Object value) {
+            return ((Number) value).longValue();
+        }
+
+        private static BigDecimal dec(Object value) {
+            return value == null ? BigDecimal.ZERO : value instanceof BigDecimal b ? b : new BigDecimal(value.toString());
+        }
+
+        private static Instant instant(Object value) {
+            if (value == null) return null;
+            if (value instanceof Instant i) return i;
+            if (value instanceof Timestamp t) return t.toInstant();
+            if (value instanceof Date d) return d.toInstant();
+            return Instant.parse(value.toString());
+        }
+    }
+
+    private record SiteRow(Long id, Long headerId, BigDecimal quantity, String command, Instant date,
+                           Instant created, String transaction, String transType) {
+        private static final Comparator<SiteRow> ORDER = Comparator.comparing(SiteRow::date,
+                Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(SiteRow::created,
+                Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(SiteRow::id);
+
+        static SiteRow existing(Map<String, Object> row) {
+            return new SiteRow(((Number) row.get("id")).longValue(),
+                    ((Number) row.get("inv_header_id")).longValue(), Row.dec(row.get("quantity")), Objects.toString(row.get("command"), ""),
+                    Row.instant(row.get("movement_date")), Row.instant(row.get("create_date")), Objects.toString(row.get("transaction"), null), Objects.toString(row.get("trans_type"), null));
+        }
+
+        static SiteRow fresh(ItemSiteHistoryDTO row, HeaderTime time) {
+            return new SiteRow(row.getId(), row.getInvHeaderId(), safeStatic(row.getQuantity()), row.getCommand(),
+                    time == null ? Instant.MAX : time.date,
+                    row.getCreateDate() == null ? (time == null ? Instant.MAX : time.created) : row.getCreateDate(),
+                    time == null ? row.getAction() : time.transaction, time == null ? row.getType() : time.transType);
+        }
+
+        private static BigDecimal safeStatic(BigDecimal value) {
+            return value == null ? BigDecimal.ZERO : value;
+        }
+    }
+
+    private record HeaderTime(Instant date, Instant created, String transaction, String transType) {
+    }
+}
