@@ -169,16 +169,6 @@
                                        AND lth.lot_id = lt.lot_id
                                        AND lth.action = 'GI'
                                        AND lth.company_id = ih.company_id
-                                    LEFT JOIN LATERAL (
-                                        SELECT h.average_cost
-                                        FROM {schema}.item_site_history h
-                                        WHERE h.company_id = ih.company_id
-                                          AND h.site_id = lt.site_id
-                                          AND h.item_id = it.item_id
-                                          AND h.inv_header_id = ih.id
-                                        ORDER BY h.create_date DESC
-                                        LIMIT 1
-                                    ) ish ON true
                                     WHERE ih.company_id = :companyId
                                       AND ih.status = 1
                                       AND it.status <> 0
@@ -202,9 +192,9 @@
                                         TRUE AS fixed_export,
                                         CASE
                                             WHEN lth.command = 'DECREASE'
-                                                THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(price.unit_cost, 0))
+                                                THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
                                             WHEN lth.command = 'INCREASE'
-                                                THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(price.unit_cost, 0))
+                                                THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
                                             ELSE 0
                                         END AS amount
                                     FROM {schema}.inv_header ih
@@ -223,15 +213,6 @@
                                        AND lth.lot_id = lt.lot_id
                                        AND lth.action = 'GI'
                                        AND lth.company_id = ih.company_id
-                                    LEFT JOIN LATERAL (
-                                        SELECT lh1.unit_cost
-                                        FROM {schema}.lot_history lh1
-                                        WHERE lh1.company_id = ih.company_id
-                                          AND lh1.lot_id = lt.lot_id
-                                          AND lh1.item_id = it.item_id
-                                        ORDER BY lh1.trans_date DESC
-                                        LIMIT 1
-                                    ) price ON true
                                     WHERE ih.company_id = :companyId
                                       AND ih.status = 1
                                       AND it.status <> 0
