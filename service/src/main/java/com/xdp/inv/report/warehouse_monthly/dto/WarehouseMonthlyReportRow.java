@@ -9,9 +9,16 @@ import java.time.LocalDate;
 public record WarehouseMonthlyReportRow(
         LocalDate monthDate,
         Long siteId,
+        String siteCode,
+        String siteName,
         Long warehouseId,
+        String warehouseCode,
+        String warehouseName,
+        String warehouseType,
         String locationType,
         Long locationId,
+        String locationCode,
+        String locationName,
         Long itemId,
         @Schema(description = "Mã hàng hóa")
         String itemCode,
