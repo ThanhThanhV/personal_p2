@@ -203,6 +203,38 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO(
+                ih.id, ih.code, ih.transType, ih.status, ih.transDate, ih.documentDate,
+                ih.productionOrderId,
+                it.itemId, i.code, i.name, it.quantity, it.unit, it.siteId, it.warehouseId
+            )
+            FROM InvHeader ih
+            JOIN InvTransaction it ON it.invHeaderId = ih.id AND it.companyId = ih.companyId
+            LEFT JOIN Item i ON i.id = it.itemId AND i.companyId = ih.companyId
+            WHERE ih.companyId = :companyId
+              AND ih.transType = 'GR-PROD'
+              AND ih.transDate >= :fromDate
+              AND ih.transDate <= :toDate
+              AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+            ORDER BY ih.transDate ASC, ih.code ASC
+            """)
+    List<com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO> findGrProdReceiptLines(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate
+    );
+
+    /** Tap ma phieu (trong danh sach truyen vao) co ton tai chung tu huy tro toi - dung tinh cot "canceled". */
+    @Query("""
+            SELECT c.refCode
+            FROM InvHeader c
+            WHERE c.companyId = :companyId
+              AND c.refType = 'DOCUMENT-CANCEL'
+              AND c.refCode IN :grCodes
+            """)
+    Set<String> findCanceledGrCodes(@Param("companyId") Long companyId, @Param("grCodes") Set<String> grCodes);
+
     @Query(value = """
             SELECT
                 ih.id AS id,
