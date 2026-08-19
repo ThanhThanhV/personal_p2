@@ -524,6 +524,7 @@ public class WacMigrationService {
                 List<Map<String, Object>> availabilityRepairs = new ArrayList<>();
                 int availabilityRepairCount = 0;
                 boolean rebuildSiteAvailable = false;
+                long lastHistoryCreateMillis = Long.MIN_VALUE;
 
                 for (Map<String, Object> row : rows) {
                     Long histId = getLong(row, "id");
@@ -568,6 +569,14 @@ public class WacMigrationService {
                     if (origCreateDateObj == null) origCreateDateObj = row.get("header_create_date");
                     if (origCreateDateObj == null) origCreateDateObj = row.get("ish_create_date");
                     if (origCreateDateObj == null) origCreateDateObj = new Date();
+                    long preferredCreateMillis = origCreateDateObj instanceof Date createDate
+                            ? createDate.getTime()
+                            : System.currentTimeMillis();
+                    long normalizedCreateMillis = lastHistoryCreateMillis == Long.MIN_VALUE
+                            ? preferredCreateMillis
+                            : Math.max(preferredCreateMillis, lastHistoryCreateMillis + 1);
+                    lastHistoryCreateMillis = normalizedCreateMillis;
+                    origCreateDateObj = new java.sql.Timestamp(normalizedCreateMillis);
 
                     String origUpdateBy = v2Target ? "system" : requester;
 
