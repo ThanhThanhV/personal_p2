@@ -142,6 +142,29 @@ class GrPoMigrationServiceTest {
     }
 
     @Test
+    void assignsStrictlyIncreasingAuditTimeToHistoryRowsInOneBatch() throws Exception {
+        Class<?> batchClass = Class.forName(
+                GrPoMigrationService.class.getName() + "$BatchParameterSources");
+        var constructor = batchClass.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Object batch = constructor.newInstance();
+        Method nextHistoryAuditTime = batchClass.getDeclaredMethod(
+                "nextHistoryAuditTime", Instant.class);
+        nextHistoryAuditTime.setAccessible(true);
+        Instant requestTime = Instant.parse("2026-08-19T01:02:03Z");
+
+        Instant first = (Instant) nextHistoryAuditTime.invoke(batch, requestTime);
+        Instant second = (Instant) nextHistoryAuditTime.invoke(batch, requestTime);
+        Instant third = (Instant) nextHistoryAuditTime.invoke(batch, requestTime);
+
+        assertEquals(requestTime, first);
+        assertEquals(requestTime.plusMillis(1), second);
+        assertEquals(requestTime.plusMillis(2), third);
+        assertTrue(first.isBefore(second));
+        assertTrue(second.isBefore(third));
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void loadsMaximumSequenceFromNewAndLegacyDocumentNumbers() throws Exception {
         when(jdbcTemplate.queryForList(contains("SELECT document_no"), anyMap()))
