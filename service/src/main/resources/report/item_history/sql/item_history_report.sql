@@ -5,7 +5,7 @@ WITH scale_config AS (
         COALESCE(NULLIF(config::jsonb ->> 'ex', '')::integer, 3) AS quantity_scale
     FROM {schema}.config
     WHERE company_id = :companyId AND type = 'scale' AND status = 1
-    ORDER BY create_date DESC
+    ORDER BY create_date DESC, id DESC
     LIMIT 1
 ),
 item_exchange_units AS (
@@ -46,21 +46,16 @@ raw_transactions AS (
     -- 2. Goods issue, average-cost items
     SELECT item.id, ih.code, ih.document_no, ih.trans_date, lot.id, site.id, warehouse.id,
            CASE WHEN lth.command = 'DECREASE' THEN -lt.quantity ELSE lt.quantity END,
-           COALESCE(cost.average_cost, 0),
-           CASE WHEN lth.command = 'DECREASE' THEN -(lt.quantity * cost.average_cost)
-                ELSE lt.quantity * cost.average_cost END,
+           COALESCE(lt.unit_cost, 0),
+           CASE WHEN lth.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, 0))
+                ELSE lt.quantity * COALESCE(lt.unit_cost, 0) END,
            'Xuất hàng', ih.canceled, ih.ref_code, ih.ref_type, it.unit
     FROM {schema}.inv_header ih
     JOIN {schema}.inv_transaction it ON it.inv_header_id = ih.id AND it.company_id = :companyId
     LEFT JOIN {schema}.lot_transaction lt ON lt.inv_transaction_id = it.id AND lt.company_id = :companyId
     JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId AND item.pricing_method = 'AVERAGE'
-    JOIN {schema}.lot_history lth ON lth.inv_header_id = ih.id AND lth.item_id = it.item_id
+    JOIN {schema}.lot_history lth ON lth.inv_transaction_id = it.id AND lth.lot_id = lt.lot_id
         AND lth.action = 'GI' AND lth.company_id = :companyId
-    LEFT JOIN LATERAL (
-        SELECT ish.average_cost FROM {schema}.item_site_history ish
-        WHERE ish.item_id = it.item_id AND ish.company_id = :companyId AND ish.inv_header_id = ih.id
-        ORDER BY ish.create_date DESC LIMIT 1
-    ) cost ON TRUE
     LEFT JOIN {schema}.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = :companyId
     JOIN {schema}.site site ON site.id = lt.site_id AND site.company_id = :companyId
     JOIN {schema}.warehouse warehouse ON warehouse.id = lt.warehouse_id AND warehouse.company_id = :companyId
@@ -71,22 +66,16 @@ raw_transactions AS (
     -- 3. Goods issue, lot-cost items
     SELECT item.id, ih.code, ih.document_no, ih.trans_date, lot.id, site.id, warehouse.id,
            CASE WHEN lth.command = 'DECREASE' THEN -lt.quantity ELSE lt.quantity END,
-           COALESCE(cost.unit_cost, 0),
-           CASE WHEN lth.command = 'DECREASE' THEN -(lt.quantity * cost.unit_cost)
-                ELSE lt.quantity * cost.unit_cost END,
+           COALESCE(lt.unit_cost, 0),
+           CASE WHEN lth.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, 0))
+                ELSE lt.quantity * COALESCE(lt.unit_cost, 0) END,
            'Xuất hàng', ih.canceled, ih.ref_code, ih.ref_type, it.unit
     FROM {schema}.inv_header ih
     JOIN {schema}.inv_transaction it ON it.inv_header_id = ih.id AND it.company_id = :companyId
     LEFT JOIN {schema}.lot_transaction lt ON lt.inv_transaction_id = it.id AND lt.company_id = :companyId
     JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId AND item.pricing_method <> 'AVERAGE'
-    JOIN {schema}.lot_history lth ON lth.inv_header_id = ih.id AND lth.item_id = it.item_id
+    JOIN {schema}.lot_history lth ON lth.inv_transaction_id = it.id AND lth.lot_id = lt.lot_id
         AND lth.action = 'GI' AND lth.company_id = :companyId
-    LEFT JOIN LATERAL (
-        SELECT history.unit_cost FROM {schema}.lot_history history
-        WHERE history.lot_id = lt.lot_id AND history.item_id = it.item_id
-          AND history.trans_date <= ih.trans_date AND history.company_id = :companyId
-        ORDER BY history.trans_date DESC LIMIT 1
-    ) cost ON TRUE
     LEFT JOIN {schema}.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = :companyId
     JOIN {schema}.site site ON site.id = lt.site_id AND site.company_id = :companyId
     JOIN {schema}.warehouse warehouse ON warehouse.id = lt.warehouse_id AND warehouse.company_id = :companyId
