@@ -18,6 +18,7 @@ import org.redisson.api.RedissonClient;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.TimeUnit;
 
@@ -50,11 +51,19 @@ public class WacMigrationService {
     @Autowired(required = false)
     private RedissonClient redissonClient;
     private final ReentrantLock syncLock = new ReentrantLock();
+    private final AtomicLong lastHistoryModifiedMillis = new AtomicLong();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Autowired
     public WacMigrationService(NamedParameterJdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    private java.sql.Timestamp nextHistoryModifiedDate() {
+        long currentMillis = System.currentTimeMillis();
+        long nextMillis = lastHistoryModifiedMillis.updateAndGet(
+                previous -> Math.max(currentMillis, previous + 1));
+        return new java.sql.Timestamp(nextMillis);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -482,7 +491,7 @@ public class WacMigrationService {
                         create_by = :createBy,
                         create_date = :createDate,
                         update_by = :updateBy,
-                        modified_date = NOW(),
+                        modified_date = :modifiedDate,
                         version = COALESCE(version, 0) + 1
                     WHERE id = :id
                     """, historyTable);
@@ -780,7 +789,8 @@ public class WacMigrationService {
                              .addValue("transactionIds", origTxIds)
                              .addValue("createBy", origCreateBy)
                              .addValue("createDate", origCreateDateObj)
-                             .addValue("updateBy", origUpdateBy));
+                             .addValue("updateBy", origUpdateBy)
+                             .addValue("modifiedDate", nextHistoryModifiedDate()));
                         totalProcessedRows++;
 
                         if (!isCheckOnly && siteHistoryRecalcUpdates.size() >= 1000) {
@@ -1730,7 +1740,7 @@ public class WacMigrationService {
                                 update_by, modified_date, transaction_ids)
                             VALUES (:id, :companyId, :itemSiteId, :siteId, :itemId, :invHeaderId,
                                     :quantity, :command, :action, 1, :createBy, :createDate,
-                                    :updateBy, NOW(), :transactionIds)
+                                    :updateBy, :modifiedDate, :transactionIds)
                             ON CONFLICT DO NOTHING
                             """;
                         SqlParameterSource[] historyParams = historyCandidates.stream()
@@ -1748,6 +1758,7 @@ public class WacMigrationService {
                                         .addValue("createBy", getString(row, "create_by"))
                                         .addValue("createDate", row.get("create_date"))
                                         .addValue("updateBy", requester)
+                                        .addValue("modifiedDate", nextHistoryModifiedDate())
                                         .addValue("transactionIds", getString(row, "transaction_ids")))
                                 .toArray(SqlParameterSource[]::new);
                         if (historyParams.length > 0) {
