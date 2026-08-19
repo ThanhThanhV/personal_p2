@@ -53,8 +53,10 @@ public class WarehouseMonthlyReportRepository {
         java.sql.Date monthDate = rs.getDate("month_date");
         return new Row(
                 monthDate == null ? null : monthDate.toLocalDate(), nullableLong(rs, "site_id"),
-                nullableLong(rs, "warehouse_id"), rs.getString("location_type"),
-                nullableLong(rs, "location_id"), nullableLong(rs, "item_id"),
+                rs.getString("site_code"), rs.getString("site_name"), nullableLong(rs, "warehouse_id"),
+                rs.getString("warehouse_code"), rs.getString("warehouse_name"), rs.getString("warehouse_type"),
+                rs.getString("location_type"), nullableLong(rs, "location_id"),
+                rs.getString("location_code"), rs.getString("location_name"), nullableLong(rs, "item_id"),
                 rs.getString("item_code"), rs.getString("item_name"),
                 nullableLong(rs, "goods_type_id"), rs.getString("goods_type_code"),
                 rs.getString("goods_type_name"), nullableLong(rs, "goods_group_id"),
@@ -85,7 +87,9 @@ public class WarehouseMonthlyReportRepository {
     }
 
     public record Row(
-            LocalDate monthDate, Long siteId, Long warehouseId, String locationType, Long locationId,
+            LocalDate monthDate, Long siteId, String siteCode, String siteName,
+            Long warehouseId, String warehouseCode, String warehouseName, String warehouseType,
+            String locationType, Long locationId, String locationCode, String locationName,
             Long itemId, String itemCode, String itemName,
             Long goodsTypeId, String goodsTypeCode, String goodsTypeName,
             Long goodsGroupId, String goodsGroupCode, String goodsGroupName, String unit,
