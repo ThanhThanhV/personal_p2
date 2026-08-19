@@ -134,6 +134,58 @@ public class InventoryReportService {
     }
 
     /**
+     * Trả về FullDataRequest (sl/gt tồn đầu, nhập, xuất, cuối) dựa trên filter.
+     * Dùng cho các service khác cần tái sử dụng logic tính toán mà không cần unpivot.
+     * - startDate/endDate null → lấy toàn bộ (startDate = EPOCH, endDate = now)
+     */
+    public List<FullDataRequest> computeFullData(Long companyId, InventoryReportFilter search) {
+        Instant startInstant = search.getStartDate() != null ? search.getStartDate() : Instant.EPOCH;
+        Instant endInstant = search.getEndDate() != null ? search.getEndDate() : Instant.now();
+
+        InvHeaderFilter openingFilter = InvHeaderFilter.builder()
+                .companyId(companyId)
+                .itemIdList(search.getItemIdList())
+                .itemNameList(search.getItemNameList())
+                .siteIdList(search.getSiteIdList())
+                .warehouseIdList(search.getWarehouseIdList())
+                .startDate(null)
+                .endDate(startInstant)
+                .build();
+
+        InvHeaderFilter periodFilter = InvHeaderFilter.builder()
+                .companyId(companyId)
+                .itemIdList(search.getItemIdList())
+                .itemNameList(search.getItemNameList())
+                .siteIdList(search.getSiteIdList())
+                .warehouseIdList(search.getWarehouseIdList())
+                .startDate(startInstant)
+                .endDate(endInstant)
+                .build();
+
+        List<TransactionRequest> beforeStart = loadAllTransactionsByFilter(openingFilter);
+        List<TransactionRequest> afterStart = loadAllTransactionsByFilter(periodFilter);
+
+        Map<ItemSiteWarehouseKey, OpeningBalanceRequest> openingMap = calculateOpeningBalance(beforeStart);
+        Map<ItemSiteWarehouseKey, BigDecimal> openingOnHandMap = fetchOpeningOnHand(
+                companyId, startInstant, search.getItemIdList(), search.getSiteIdList(), search.getWarehouseIdList());
+        Map<PeriodKey, PeriodTransactionRequest> periodMap = calculatePeriodTransactions(afterStart, openingMap);
+        openingOnHandMap.keySet().forEach(key -> periodMap.computeIfAbsent(
+                new PeriodKey(key.itemId(), key.siteId(), key.warehouseId()),
+                ignored -> PeriodTransactionRequest.builder()
+                        .itemId(key.itemId()).siteId(key.siteId()).warehouseId(key.warehouseId()).build()
+        ));
+
+        Map<Long, String> siteNameMap = fetchSiteNameMap(companyId);
+        Map<Long, String> warehouseNameMap = fetchWarehouseNameMap(companyId);
+        Map<Long, ItemInfo> itemInfoMap = fetchItemInfoMap(companyId);
+        Map<ItemSiteKey, BigDecimal> openingAverageCostMap = fetchOpeningAverageCosts(
+                companyId, startInstant, search.getItemIdList(), search.getSiteIdList());
+
+        return buildFullData(periodMap, openingMap, itemInfoMap, siteNameMap, warehouseNameMap,
+                openingOnHandMap, openingAverageCostMap, companyId);
+    }
+
+    /**
      * Báo cáo tồn kho nhóm theo site.
      * Mỗi row ngoài = tổng của tất cả kho thuộc site đó (itemTypeTotalValue = sum),
      * danh sách kho con được đặt vào field warehouses.

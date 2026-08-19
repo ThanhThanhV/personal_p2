@@ -42,7 +42,7 @@ public class ReportController {
             @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseInventoryService.report(cid, search));
+            return ResponseUtils.handlerSuccess(warehouseInventoryService.reportV2(cid, search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
