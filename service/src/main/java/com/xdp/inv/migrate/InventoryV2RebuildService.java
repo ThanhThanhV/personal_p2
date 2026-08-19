@@ -386,6 +386,7 @@ public class InventoryV2RebuildService {
 
         long historyCount = 0;
         afterId = Long.MIN_VALUE;
+        Map<Long, Long> lastCreateMillisByParent = new HashMap<>();
         while (true) {
             Map<String, Object> pageParams = new HashMap<>(params);
             pageParams.put("afterId", afterId);
@@ -423,7 +424,8 @@ public class InventoryV2RebuildService {
                 row.put("modified_date", new java.sql.Timestamp(System.currentTimeMillis()));
             }
             applyHistoryAudit(companyId, requester, histories,
-                    Boolean.TRUE.equals(request.getRebuildFromHeader()));
+                    Boolean.TRUE.equals(request.getRebuildFromHeader()), historyParentColumn,
+                    lastCreateMillisByParent);
             batchUpsert(targetHistory, histories);
             historyCount += histories.size();
         }
@@ -859,11 +861,15 @@ public class InventoryV2RebuildService {
     }
 
     private void applyHistoryAudit(Long companyId, String requester, List<Map<String, Object>> histories,
-                                   boolean rebuildFromHeader) {
+                                   boolean rebuildFromHeader, String historyParentColumn,
+                                   Map<Long, Long> lastCreateMillisByParent) {
         if (!rebuildFromHeader) {
             for (Map<String, Object> history : histories) {
                 history.put("create_by", requester);
                 history.put("update_by", requester);
+                history.put("create_date", nextHistoryCreateDate(
+                        history.get("create_date"), longValue(history.get(historyParentColumn)),
+                        lastCreateMillisByParent));
                 history.put("modified_date", nextHistoryModifiedDate());
             }
             return;
@@ -893,8 +899,24 @@ public class InventoryV2RebuildService {
             }
             history.put("create_by", requester);
             history.put("update_by", requester);
+            history.put("create_date", nextHistoryCreateDate(
+                    history.get("create_date"), longValue(history.get(historyParentColumn)),
+                    lastCreateMillisByParent));
             history.put("modified_date", nextHistoryModifiedDate());
         }
+    }
+
+    private java.sql.Timestamp nextHistoryCreateDate(Object preferredDate, Long parentId,
+                                                      Map<Long, Long> lastCreateMillisByParent) {
+        long preferredMillis = preferredDate instanceof Date date
+                ? date.getTime()
+                : System.currentTimeMillis();
+        long previousMillis = lastCreateMillisByParent.getOrDefault(parentId, Long.MIN_VALUE);
+        long nextMillis = previousMillis == Long.MIN_VALUE
+                ? preferredMillis
+                : Math.max(preferredMillis, previousMillis + 1);
+        lastCreateMillisByParent.put(parentId, nextMillis);
+        return new java.sql.Timestamp(nextMillis);
     }
 
     private void batchUpsert(String table, List<Map<String, Object>> rows) {
