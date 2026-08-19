@@ -15,6 +15,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -43,6 +46,9 @@ class BetaSearchQuerySmokeTest {
 
     @Autowired
     JobExecutionLogRepo jobRepo;
+
+    @Autowired
+    NamedParameterJdbcTemplate jdbcTemplate;
 
     @SpringBootConfiguration
     @EnableAutoConfiguration
@@ -94,7 +100,7 @@ class BetaSearchQuerySmokeTest {
 
     @Test
     void monthlyReportNativeQueryReturnsPersistedBetaData() {
-        var report = summaryRepo.report(
+        var report = reportRepository().search(
                 COMPANY_ID, LocalDate.of(2025, 12, 1), AUGUST_2026,
                 List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
@@ -102,8 +108,22 @@ class BetaSearchQuerySmokeTest {
         );
 
         assertThat(report).isNotEmpty();
-        assertThat(report.get(0).getTotalRows()).isPositive();
-        assertThat(report).allMatch(row -> row.getMonthDate() == null);
+        assertThat(report.get(0).totalRows()).isPositive();
+        assertThat(report).allMatch(row -> row.monthDate() == null);
+        assertThat(report).allSatisfy(row -> {
+            assertThat(row.itemId()).isNotNull();
+            assertThat(row.itemCode()).isNotBlank();
+            assertThat(row.itemName()).isNotBlank();
+            assertThat(row.unit()).isNotBlank();
+            if (row.goodsTypeId() != null) {
+                assertThat(row.goodsTypeCode()).isNotBlank();
+                assertThat(row.goodsTypeName()).isNotBlank();
+            }
+            if (row.goodsGroupId() != null) {
+                assertThat(row.goodsGroupCode()).isNotBlank();
+                assertThat(row.goodsGroupName()).isNotBlank();
+            }
+        });
     }
 
     @Test
@@ -111,7 +131,7 @@ class BetaSearchQuerySmokeTest {
         LocalDate latestMonth = summaryRepo.findLatestClosedMonth(COMPANY_ID);
         assertThat(latestMonth).isNotNull();
 
-        var report = summaryRepo.report(
+        var report = reportRepository().search(
                 COMPANY_ID, latestMonth, latestMonth,
                 List.of("SITE", "WAREHOUSE", "ITEM"),
                 List.of(-1L), List.of(-1L), List.of("#"), List.of(-1L), List.of(-1L),
@@ -119,6 +139,12 @@ class BetaSearchQuerySmokeTest {
         );
 
         assertThat(report).isNotEmpty();
+    }
+
+    private WarehouseMonthlyReportRepository reportRepository() {
+        WarehouseMonthlyReportRepository repository = new WarehouseMonthlyReportRepository(jdbcTemplate);
+        ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
+        return repository;
     }
 
     @Test

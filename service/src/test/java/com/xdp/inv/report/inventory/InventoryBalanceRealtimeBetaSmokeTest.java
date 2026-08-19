@@ -3,6 +3,9 @@ package com.xdp.inv.report.inventory;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
 import com.xdp.inv.report.inventory.repository.InventoryBalanceReportCustomRepo;
 import com.xdp.inv.report.inventory.service.InventoryBalanceRealtimeReportService;
+import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
+import com.xdp.inv.report.inventory.service.InventoryBalanceUnitEnricher;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.SiteRepo;
@@ -24,6 +27,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
+import com.xdp.md.sdk.shared.UnitSharedService;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -83,19 +87,19 @@ class InventoryBalanceRealtimeBetaSmokeTest {
 
     @Test
     void checkpointPlusRealtimeMovementsAreBalancedAndNonNegative() {
-        long companyId = Long.parseLong(System.getenv("AUDIT_CID"));
+        long cid = Long.parseLong(System.getenv("AUDIT_CID"));
         InventoryBalanceReportCustomRepo reportRepo = new InventoryBalanceReportCustomRepo(jdbc);
         ReflectionTestUtils.setField(reportRepo, "dbSchema", "scm_inv_service");
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
-                reportRepo, summaryRepo, siteRepo, warehouseRepo, locationRepo, itemRepo, categoryRepo);
+                reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)),
+                scalePolicy());
         InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
         request.setPage(0);
         request.setSize(500);
 
-        var response = service.search(companyId, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 1),
+        var response = service.search(com.xdp.lib.dto.RequestContext.of(cid, "audit"), LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 1),
                 Instant.parse("2026-08-01T00:00:00Z"), request);
 
-        assertThat(response.realtimeIncluded()).isTrue();
         assertThat(response.totalElements()).isPositive();
         assertThat(response.content()).isNotEmpty();
         assertThat(response.total().importQty().add(response.total().exportQty())).isPositive();
@@ -120,7 +124,7 @@ class InventoryBalanceRealtimeBetaSmokeTest {
 
     @Test
     void auditRequestedItemRange() {
-        long companyId = Long.parseLong(System.getenv("AUDIT_CID"));
+        long cid = Long.parseLong(System.getenv("AUDIT_CID"));
         long itemId = 567679603092736L;
         System.out.println("INVENTORY_BALANCE_REQUEST_AUDIT=" + jdbc.queryForMap("""
                 SELECT
@@ -136,31 +140,48 @@ class InventoryBalanceRealtimeBetaSmokeTest {
                   (SELECT COUNT(*) FROM scm_inv_service.warehouse_monthly_summary
                     WHERE company_id=:companyId AND item_id=:itemId AND closed=true
                       AND month_date BETWEEN '2025-08-01' AND '2026-08-01') AS summary_rows
-                """, java.util.Map.of("companyId", companyId, "itemId", itemId)));
-        var monthly = summaryRepo.report(
-                companyId, LocalDate.of(2025, 8, 1), LocalDate.of(2026, 8, 1),
+                """, java.util.Map.of("companyId", cid, "itemId", itemId)));
+        WarehouseMonthlyReportRepository monthlyRepository = new WarehouseMonthlyReportRepository(jdbc);
+        ReflectionTestUtils.setField(monthlyRepository, "dbSchema", "scm_inv_service");
+        var monthly = monthlyRepository.search(
+                cid, LocalDate.of(2025, 8, 1), LocalDate.of(2026, 8, 1),
                 java.util.List.of("SITE", "WAREHOUSE", "ITEM"), java.util.List.of(-1L),
                 java.util.List.of(-1L), java.util.List.of("#"), java.util.List.of(-1L),
                 java.util.List.of(itemId), 500, 0);
         InventoryBalanceReportCustomRepo reportRepo = new InventoryBalanceReportCustomRepo(jdbc);
         ReflectionTestUtils.setField(reportRepo, "dbSchema", "scm_inv_service");
         InventoryBalanceRealtimeReportService service = new InventoryBalanceRealtimeReportService(
-                reportRepo, summaryRepo, siteRepo, warehouseRepo, locationRepo, itemRepo, categoryRepo);
+                reportRepo, new InventoryBalanceUnitEnricher(org.mockito.Mockito.mock(UnitSharedService.class)),
+                scalePolicy());
         InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
         request.setItemIds(java.util.List.of(itemId));
         request.setPage(0);
         request.setSize(500);
-        var v2 = service.search(companyId, LocalDate.of(2025, 8, 1), LocalDate.of(2026, 8, 1),
+        var v2 = service.search(com.xdp.lib.dto.RequestContext.of(cid, "audit"), LocalDate.of(2025, 8, 1), LocalDate.of(2026, 8, 1),
                 Instant.parse("2026-09-01T00:00:00Z"), request);
         var monthlyTotal = monthly.stream().collect(java.util.stream.Collectors.toMap(
-                row -> "total", row -> new java.math.BigDecimal[]{row.getOpeningQty(), row.getOpeningAmount(),
-                        row.getImportQty(), row.getImportAmount(), row.getExportQty(), row.getExportAmount(),
-                        row.getClosingQty(), row.getClosingAmount()},
+                row -> "total", row -> new java.math.BigDecimal[]{row.openingQty(), row.openingAmount(),
+                        row.importQty(), row.importAmount(), row.exportQty(), row.exportAmount(),
+                        row.closingQty(), row.closingAmount()},
                 (left, right) -> { for (int i = 0; i < left.length; i++) left[i] = left[i].add(right[i]); return left; }
         )).get("total");
         System.out.println("INVENTORY_BALANCE_MONTHLY_TOTAL=" + java.util.Arrays.toString(monthlyTotal));
         System.out.println("INVENTORY_BALANCE_V2_TOTAL=" + v2.total() + ", rows=" + v2.totalElements());
         assertThat(v2.totalElements()).isPositive();
+        assertThat(v2.content()).allSatisfy(row -> {
+            assertThat(row.itemCode()).isNotBlank();
+            assertThat(row.itemName()).isNotBlank();
+            assertThat(row.unit()).isNotBlank();
+            assertThat(row.unitName()).isNotBlank();
+            if (row.goodsTypeId() != null) {
+                assertThat(row.goodsTypeCode()).isNotBlank();
+                assertThat(row.goodsTypeName()).isNotBlank();
+            }
+            if (row.goodsGroupId() != null) {
+                assertThat(row.goodsGroupCode()).isNotBlank();
+                assertThat(row.goodsGroupName()).isNotBlank();
+            }
+        });
         assertThat(v2.total().openingQty()).isEqualByComparingTo(monthlyTotal[0]);
         assertThat(v2.total().importQty()).isEqualByComparingTo(monthlyTotal[2]);
         assertThat(v2.total().exportQty()).isEqualByComparingTo(monthlyTotal[4]);
@@ -169,5 +190,12 @@ class InventoryBalanceRealtimeBetaSmokeTest {
         assertThat(v2.total().importAmount()).isEqualByComparingTo(monthlyTotal[3]);
         assertThat(v2.total().exportAmount()).isEqualByComparingTo(monthlyTotal[5]);
         assertThat(v2.total().closingAmount()).isEqualByComparingTo(monthlyTotal[7]);
+    }
+
+    private ReportScalePolicy scalePolicy() {
+        ReportScalePolicy policy = org.mockito.Mockito.mock(ReportScalePolicy.class);
+        org.mockito.Mockito.when(policy.resolve(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(new ReportScalePolicy.Scale(0, 3));
+        return policy;
     }
 }

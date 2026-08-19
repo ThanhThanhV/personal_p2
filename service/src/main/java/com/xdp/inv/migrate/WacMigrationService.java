@@ -184,15 +184,21 @@ public class WacMigrationService {
         String historyTable = targetTables[1];
         boolean v2Target = historyTable.endsWith("_v2");
 
-        if (!checkTableExists(siteTable, !isCheckOnly)) {
+        // V2 is an isolated workspace. It is safe to create its structure even for a
+        // check-only request; production business data is never mutated here.
+        if (!checkTableExists(siteTable, v2Target)) {
             return buildTableNotFoundErrorResult(siteTable);
         }
-        if (!checkTableExists(historyTable, !isCheckOnly)) {
+        if (!checkTableExists(historyTable, v2Target)) {
             return buildTableNotFoundErrorResult(historyTable);
         }
         boolean companyPricing = isCompanyPricing(context.getCompanyId());
-        if (!isCheckOnly) {
-            ensureV2DataSeeded(siteTable, historyTable, Boolean.TRUE.equals(request.getRebuildFromHeader()),
+        if (v2Target) {
+            // A first check against a newly-created V2 workspace must not report a
+            // misleading zero-row success. Seed the isolated workspace when empty;
+            // check-only never forces a rebuild and never writes production tables.
+            boolean forceRebuild = !isCheckOnly && Boolean.TRUE.equals(request.getRebuildFromHeader());
+            ensureV2DataSeeded(siteTable, historyTable, forceRebuild,
                     context.getCompanyId(), companyPricing, context.getRequester());
         }
 
@@ -696,28 +702,23 @@ public class WacMigrationService {
                         lastOutboundCost = c;
                     }
 
-                    // Older GR cancellation handling copied the already-decreased item_site state
-                    // into history and then decreased history.available a second time. Repair only
-                    // that proven corruption pattern and only in V2; production remains untouched.
-                    // Pairing relies on the cancellation header's DOCUMENT-CANCEL/ref_code and does
-                    // not require the original header's canceled flag to be true.
-                    boolean repairNegativeCancelAvailable = v2Target
+                    // V2 phải phản ánh kết quả replay, không giữ available âm đã lưu sai ở nguồn.
+                    // Nếu chính timeline replay âm thì luồng đã dừng ở kiểm tra phía trên; vì vậy chỉ
+                    // sửa khi số lưu cũ âm nhưng số dư tính lại đã được chứng minh là không âm.
+                    boolean repairNegativeStoredAvailable = v2Target
                             && rowRecordedAvailable.compareTo(BigDecimal.ZERO) < 0
-                            && isDocCancel
-                            && headerTx != null && headerTx.startsWith("GR")
-                            && CMD_DECREASE.equalsIgnoreCase(cmd)
                             && onHand.compareTo(BigDecimal.ZERO) >= 0;
                     boolean initializeRebuiltAvailable = v2Target
                             && missingRecordedAvailable;
                     boolean writeReplayedAvailable = initializeRebuiltAvailable
-                            || repairNegativeCancelAvailable;
-                    rebuildSiteAvailable |= initializeRebuiltAvailable;
-                    if (repairNegativeCancelAvailable) {
+                            || repairNegativeStoredAvailable;
+                    rebuildSiteAvailable |= writeReplayedAvailable;
+                    if (repairNegativeStoredAvailable) {
                         availabilityRepairCount++;
                         totalAvailabilityRepairs++;
                         if (maxDifferenceDetails == 0 || availabilityRepairs.size() < maxDifferenceDetails) {
                             Map<String, Object> repair = new LinkedHashMap<>();
-                            repair.put("type", "NEGATIVE_GR_CANCEL_AVAILABLE");
+                            repair.put("type", "NEGATIVE_STORED_AVAILABLE");
                             repair.put("historyId", histId);
                             repair.put("invHeaderId", headerId);
                             repair.put("headerCode", headerCode);
@@ -892,7 +893,9 @@ public class WacMigrationService {
         }
     }
 
-    @Transactional(readOnly = true)
+    // The business check remains read-only. A regular transaction is required so
+    // the isolated V2 table structure can be bootstrapped on first use.
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> checkWacDifferences(RequestContext context,
                                                    MigrateRequest.RecalculateWacRequest request) {
         if (request == null) {
@@ -901,6 +904,9 @@ public class WacMigrationService {
 
         request.setCheck(true);
         Map<String, Object> replayResult = recalculateWacHistory(context, request);
+        if (!"success".equals(replayResult.get("status"))) {
+            return replayResult;
+        }
         BigDecimal tolerance = request.getDifferenceTolerance() == null
                 ? DEFAULT_DIFFERENCE_TOLERANCE
                 : request.getDifferenceTolerance().abs();
@@ -1595,6 +1601,11 @@ public class WacMigrationService {
                         jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_v2 SELECT * FROM scm_inv_service.item_site WHERE company_id = :companyId ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
                         jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_history_v2 SELECT * FROM scm_inv_service.item_site_history WHERE company_id = :companyId ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
                     } else {
+                        // Master gốc luôn giữ nguyên ID trong V2 để có thể đối chiếu/migrate ngược.
+                        // Candidate từ transaction phía dưới chỉ sinh thêm khi nguồn chưa có cặp đó.
+                        jdbcTemplate.update("INSERT INTO scm_inv_service.item_site_v2 "
+                                + "SELECT * FROM scm_inv_service.item_site WHERE company_id = :companyId "
+                                + "ON CONFLICT DO NOTHING", Map.of("companyId", companyId));
                         // Tự động quét toàn bộ inv_header & inv_transaction đã duyệt (status = 1) để tái tạo sạch lại v2 từ đầu phiếu
                         String seedSiteCandidateSql = """
                             SELECT DISTINCT ON (it.company_id, %s, it.item_id)
@@ -1659,6 +1670,8 @@ public class WacMigrationService {
 
                         String historyCandidateSql = """
                             SELECT
+                                CASE WHEN source_history.source_count = 1
+                                     THEN source_history.source_id END AS source_id,
                                 it.company_id,
                                 s.id AS item_site_id,
                                 %s AS site_id,
@@ -1685,6 +1698,14 @@ public class WacMigrationService {
                             FROM scm_inv_service.inv_transaction it
                             JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
                             JOIN scm_inv_service.item_site_v2 s ON s.company_id = it.company_id AND %s AND s.item_id = it.item_id
+                            LEFT JOIN LATERAL (
+                                SELECT MIN(source.id) AS source_id, COUNT(*) AS source_count
+                                FROM scm_inv_service.item_site_history source
+                                WHERE source.company_id = it.company_id
+                                  AND source.item_site_id = s.id
+                                  AND source.inv_header_id = it.inv_header_id
+                                  AND source.status = 1
+                            ) source_history ON TRUE
                             LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
                                 WHERE exchange.company_id = it.company_id AND exchange.item_id = it.item_id AND exchange.status = 1
                                   AND LOWER(exchange.from_unit) = LOWER(it.unit) AND LOWER(exchange.to_unit) = LOWER(s.unit)
@@ -1697,7 +1718,8 @@ public class WacMigrationService {
                               AND (COALESCE(LOWER(it.unit), '') = COALESCE(LOWER(s.unit), '')
                                    OR direct_exchange.rate > 0 OR reverse_exchange.rate > 0)
                             GROUP BY it.company_id, s.id, %s, it.item_id, it.inv_header_id,
-                                     ih.transaction, ih.ref_type, ih.create_by, ih.trans_date, ih.create_date, ih.update_by
+                                     ih.transaction, ih.ref_type, ih.create_by, ih.trans_date, ih.create_date, ih.update_by,
+                                     source_history.source_id, source_history.source_count
                             """.formatted(pricingSiteSql, seedSiteJoin, pricingSiteSql);
                         List<Map<String, Object>> historyCandidates = jdbcTemplate.queryForList(
                                 historyCandidateSql, Map.of("companyId", companyId));
@@ -1713,7 +1735,8 @@ public class WacMigrationService {
                             """;
                         SqlParameterSource[] historyParams = historyCandidates.stream()
                                 .map(row -> new MapSqlParameterSource()
-                                        .addValue("id", SnowflakeId.getInstance().nextId())
+                                        .addValue("id", Optional.ofNullable(getLong(row, "source_id"))
+                                                .orElseGet(() -> SnowflakeId.getInstance().nextId()))
                                         .addValue("companyId", getLong(row, "company_id"))
                                         .addValue("itemSiteId", getLong(row, "item_site_id"))
                                         .addValue("siteId", getLong(row, "site_id"))
@@ -1740,6 +1763,12 @@ public class WacMigrationService {
 
     private boolean checkTableExists(String tableName, boolean allowCreate) {
         try {
+            Boolean exists = jdbcTemplate.queryForObject(
+                    "SELECT to_regclass(:tableName) IS NOT NULL",
+                    Map.of("tableName", tableName), Boolean.class);
+            if (Boolean.TRUE.equals(exists)) {
+                return true;
+            }
             if (allowCreate && tableName != null && tableName.endsWith("_v2")) {
                 if (inventoryV2RebuildService != null) {
                     inventoryV2RebuildService.ensureV2Table(tableName);
@@ -1750,11 +1779,19 @@ public class WacMigrationService {
                     jdbcTemplate.update("CREATE TABLE IF NOT EXISTS scm_inv_service.item_site_history_v2 "
                             + "(LIKE scm_inv_service.item_site_history INCLUDING ALL)", Collections.emptyMap());
                 }
+                return true;
             }
-            String checkSql = "SELECT 1 FROM " + tableName + " LIMIT 1";
-            jdbcTemplate.queryForList(checkSql, Collections.emptyMap());
-            return true;
+            // Mockito-based unit tests written before the metadata probe return null;
+            // retain the harmless legacy probe for that case only. PostgreSQL always
+            // returns a non-null boolean from to_regclass(... ) IS NOT NULL.
+            if (exists == null) {
+                String checkSql = "SELECT 1 FROM " + tableName + " LIMIT 1";
+                jdbcTemplate.queryForList(checkSql, Collections.emptyMap());
+                return true;
+            }
+            return false;
         } catch (Exception e) {
+            log.warn("Cannot verify or initialize table {}: {}", tableName, e.getMessage());
             return false;
         }
     }

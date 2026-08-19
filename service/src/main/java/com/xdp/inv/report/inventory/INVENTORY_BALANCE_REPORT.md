@@ -8,37 +8,39 @@ checkpoint `warehouse_monthly_summary` và các movement đã duyệt trong hist
 tồn đầu kỳ từ `closing` của tháng liền trước; nhập/xuất trong khoảng báo cáo luôn được quét từ dữ liệu nghiệp vụ.
 Các bảng `site`, `warehouse`, `warehouse_location`, `item` và `category` cung cấp thông tin hiển thị và lọc.
 
+Luồng báo cáo thực hiện đúng một statement SQL. Statement dùng CTE/lateral để tạo dãy tháng, đọc checkpoint,
+tổng hợp số lượng và giá trị của toàn bộ movement, gom scope, join master data và áp dụng các bộ lọc. Java chỉ
+chạy valuation WAC tuần tự, enrichment tên đơn vị, tính total, sắp xếp và phân trang trên dataset đã lọc.
+Không phát sinh query riêng theo từng tháng hoặc query riêng để tải site/kho/vị trí/hàng hóa/category.
+SQL hoàn chỉnh nằm tại `service/src/main/resources/report/inventory/sql/inventory_balance_report.sql`. File này không có query
+thành phần được ghép động; có thể copy nguyên file sang DBeaver, thay `{schema}` và bind các named parameter.
+
 Các thành phần:
 
 - `InventoryBalanceReportController`: API và Swagger.
 - `InventoryBalanceReportRequest`: toàn bộ bộ lọc, phân trang và sắp xếp.
 - `InventoryBalanceReportResponse`, `InventoryBalanceReportRow`, `InventoryBalanceReportTotal`: kết quả.
 - `InventoryBalanceReportService`: validation, kỳ mặc định và metadata phân trang.
-- `InventoryBalanceReportCustomRepo`: native SQL, tổng hợp, lọc, sort và paging.
+- `InventoryBalanceReportCustomRepo`: statement SQL duy nhất để lấy checkpoint, movement, master data và lọc.
 
 ## 2. API
 
 ```http
-POST /report-v2/inventory-report?page=0&size=50
+POST /report-v2/inventory?page=0&size=50
 cid: 8399534749773824
+uid: system
 Content-Type: application/json
 ```
 
+Response áp dụng cấu hình `config` active có `type=scale`: số lượng làm tròn `HALF_UP`
+theo `config.ex` (mặc định 3), tiền và đơn giá theo `config.scale` (mặc định 0).
+Phép tính WAC vẫn giữ độ chính xác đầy đủ; chỉ dòng và total trả về mới được làm tròn.
+
 Không truyền payload hoặc truyền `{}` sẽ xem tháng hiện tại đến thời điểm gọi API, scope `WAREHOUSE`, trang 0,
-50 dòng và sắp theo mã hàng hóa. API yêu cầu có checkpoint tháng liền trước.
+50 dòng và sắp theo mã hàng hóa. Nếu không có checkpoint tháng liền trước, tồn đầu kỳ được xem là 0.
 
 ```json
 {}
-```
-
-Chỉ đọc dữ liệu đã chốt, không ghép phát sinh realtime:
-
-```json
-{
-  "fromMonth": "2026-07-01",
-  "toMonth": "2026-07-01",
-  "includeRealtime": false
-}
 ```
 
 Tìm toàn bộ một khoảng theo nhà máy, kho và hàng hóa:
@@ -96,7 +98,7 @@ Payload không cần tự truyền hai giá trị này.
 Với mỗi bucket nhà máy-kho-hàng hóa-đơn vị (và vị trí nếu `scope=LOCATION`):
 
 ```text
-openingQty/Amount = closing checkpoint của tháng liền trước fromMonth
+openingQty/Amount = closing checkpoint của tháng liền trước fromMonth; bucket không có checkpoint thì bằng 0
 importQty/Amount  = tổng movement tăng đã duyệt trong khoảng
 exportQty/Amount  = tổng movement giảm đã duyệt trong khoảng
 closingQty/Amount = tính tuần tự từng tháng từ opening và movement
@@ -131,6 +133,8 @@ Response trả:
   chạy lại job WarehouseMonthlySummary trước khi dùng số liệu báo cáo.
 - `total`: tổng toàn bộ dữ liệu sau filter, không phụ thuộc trang hiện tại.
 - `content`: danh sách dòng rộng có đủ số lượng, giá trị và giá bình quân.
+- Mỗi dòng trả `itemCode/itemName`, `goodsTypeId/code/name`, `goodsGroupId/code/name`,
+  `unit` và `unitName`. Nếu master-data đơn vị tạm thời không khả dụng, `unitName` fallback về `unit`.
 - `page`, `size`, `totalElements`, `totalPages`.
 
 `total.mixedUnits=true` nghĩa là kết quả chứa nhiều đơn vị tính. Tổng tiền vẫn có ý nghĩa, nhưng tổng

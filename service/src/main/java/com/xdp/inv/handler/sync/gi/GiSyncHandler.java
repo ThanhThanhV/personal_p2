@@ -58,6 +58,10 @@ public class GiSyncHandler extends BaseSyncHandler {
 
         // [B3a] Tạo InvHeader
         log.info("---> [B3-GI] [B3a] copyHeader() → tạo InvHeader (giữ code, gán Snowflake id)");
+
+        if (ObjectUtils.isEmpty(headerDTO.getTransaction())) {
+            headerDTO.setTransaction(ApplicationConstants.TransactionType.GI.getValue());
+        }
         copyHeader(context, headerDTO, true);
         log.info("---> [B3-GI] [B3a] → id={} code={} status={} application={}",
                 headerDTO.getId(), headerDTO.getCode(), headerDTO.getStatus(), headerDTO.getApplication());

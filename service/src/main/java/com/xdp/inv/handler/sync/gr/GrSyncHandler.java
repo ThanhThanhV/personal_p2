@@ -59,6 +59,10 @@ public class GrSyncHandler extends BaseSyncHandler {
             headerDTO.setTransDate(headerDTO.getDocumentDate());
         }
         log.info("---> [B3-GR] [B3a] copyHeader() → tạo InvHeader (giữ code, gán Snowflake id)");
+
+        if (ObjectUtils.isEmpty(headerDTO.getTransaction())) {
+            headerDTO.setTransaction(ApplicationConstants.TransactionType.GR.getValue());
+        }
         copyHeader(context, headerDTO, true);
         log.info("---> [B3-GR] [B3a] → id={} code={} status={} application={}",
                 headerDTO.getId(), headerDTO.getCode(), headerDTO.getStatus(), headerDTO.getApplication());

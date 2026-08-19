@@ -17,7 +17,9 @@ public class WmsSerialFilter {
 
     private String keyword;
 
-    private Long transactionId;
+    private String state;
+
+    private Long headerId;
 
     private List<Long> transactionIds;
 
@@ -25,8 +27,8 @@ public class WmsSerialFilter {
         return StringUtils.isNotEmpty(keyword) ? keyword.trim() : "#";
     }
 
-    public Long getTransactionId() {
-        return transactionId != null ? transactionId : -1L;
+    public Long getHeaderId() {
+        return headerId != null ? headerId : -1L;
     }
 
     public List<Long> getTransactionIds() {
@@ -34,5 +36,10 @@ public class WmsSerialFilter {
                 ? transactionIds
                 : List.of(-1L);
     }
+
+    public String getState() {
+        return StringUtils.isNotEmpty(state) ? state.trim() : "#";
+    }
+
 
 }

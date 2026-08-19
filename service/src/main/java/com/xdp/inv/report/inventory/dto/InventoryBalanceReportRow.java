@@ -50,6 +50,8 @@ public record InventoryBalanceReportRow(
         String pricingMethod,
         @Schema(description = "Đơn vị tính cơ sở")
         String unit,
+        @Schema(description = "Tên đơn vị tính; fallback về mã nếu master-data không khả dụng")
+        String unitName,
         @Schema(description = "Số lượng tồn đầu kỳ")
         BigDecimal openingQty,
         @Schema(description = "Giá trị tồn đầu kỳ")
