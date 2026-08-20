@@ -114,6 +114,19 @@ public class PartitionMaintenanceService {
 
         LocalDate nextMonth = month.plusMonths(1);
 
+        // Fast path for normal rebuilds. Do not take an advisory lock or execute
+        // ALTER TABLE when the partition is already ready; both are unnecessary
+        // and repeated DDL can block concurrent inventory traffic.
+        if (partitionExists(schema, table, partitionName)) {
+            ensureReplicaIdentity(schema, partitionName);
+            log.debug("Partition already exists table={}, partition={}", table, partitionName);
+            return;
+        }
+
+        // Missing partitions require DDL and therefore strong PostgreSQL locks.
+        // Fail with a clear lock-timeout error instead of making the rebuild and
+        // concurrent inventory requests wait indefinitely.
+        jdbcTemplate.execute("SET LOCAL lock_timeout = '10s'");
         jdbcTemplate.queryForObject(
                 "SELECT 1 FROM pg_advisory_xact_lock(hashtext(?))",
                 Integer.class,
@@ -156,6 +169,16 @@ public class PartitionMaintenanceService {
     }
 
     private void ensureReplicaIdentity(String schema, String partitionName) {
+        Boolean replicaIdentityFull = jdbcTemplate.queryForObject("""
+                SELECT c.relreplident = 'f'
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = ?
+                  AND c.relname = ?
+                """, Boolean.class, schema, partitionName);
+        if (Boolean.TRUE.equals(replicaIdentityFull)) {
+            return;
+        }
         jdbcTemplate.execute("ALTER TABLE %s.%s REPLICA IDENTITY FULL"
                 .formatted(schema, partitionName));
     }
