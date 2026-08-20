@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+@SuppressWarnings({"deprecation", "removal"})
 class CancelDocumentInventoryTest {
 
     private static final RequestContext CONTEXT = RequestContext.of(1L, "test");

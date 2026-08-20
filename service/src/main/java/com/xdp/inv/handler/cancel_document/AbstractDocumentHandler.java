@@ -41,7 +41,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+/**
+ * @deprecated Luồng hủy cũ tổng hợp dữ liệu theo code qua {@code BasicInfoResponse}
+ * và tự ghi/cập nhật snapshot. Dùng {@link com.xdp.inv.handler.cancel_document.process.AbstractDocumentHandlerV2}.
+ */
 @Slf4j
+@Deprecated
 public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     @Autowired
@@ -397,7 +402,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.request_required);
         }
 
-        if(!"repost".equalsIgnoreCase(action)){
+        if (!"repost".equalsIgnoreCase(action)) {
             boolean exists = invHeaderRepo.existsAllByCompanyIdAndRefCodeInAndStatusIn(
                     context.getCompanyId(), codes, ApplicationConstants.ALLOW_STATUS
             );
