@@ -1,6 +1,7 @@
 package com.xdp.inv.report.slow_moving.service;
 
 import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.report.common.ReportPaging;
 import com.xdp.inv.report.slow_moving.dto.SlowMovingItemsRequest;
 import com.xdp.inv.report.slow_moving.dto.SlowMovingItemsResponse;
 import com.xdp.inv.report.slow_moving.dto.SlowMovingItemsRow;
@@ -17,7 +18,6 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,8 +36,8 @@ public class SlowMovingItemsService {
     public SlowMovingItemsResponse search(RequestContext context, SlowMovingItemsRequest request,
                                                int page, int size) {
         validate(context, request);
-        int normalizedPage = Math.max(0, page);
-        int normalizedSize = Math.max(1, size);
+        int normalizedPage = ReportPaging.page(page);
+        int normalizedSize = ReportPaging.size(size);
         LocalDate toDate = request.getToDate();
         LocalDate reportMonth = toDate.withDayOfMonth(1);
         LocalDate checkpointMonth = repository.latestClosedCheckpoint(context.getCompanyId(), reportMonth);
@@ -55,7 +55,7 @@ public class SlowMovingItemsService {
         List<SlowMovingItemsRow> rows = toRows(states, request, scalePolicy.resolve(context));
         List<SlowMovingItemsRow> content = page(rows, normalizedPage, normalizedSize);
         return new SlowMovingItemsResponse(content, rows.size(), normalizedPage, normalizedSize,
-                totalPages(rows.size(), normalizedSize));
+                ReportPaging.totalPages(rows.size(), normalizedSize));
     }
 
     public List<SlowMovingItemsRow> export(RequestContext context, SlowMovingItemsRequest request) {
@@ -154,19 +154,10 @@ public class SlowMovingItemsService {
     }
 
     private List<SlowMovingItemsRow> page(List<SlowMovingItemsRow> rows, int page, int size) {
-        int from = (int) Math.min((long) page * size, rows.size());
-        int to = Math.min(from + size, rows.size());
-        List<SlowMovingItemsRow> result = new ArrayList<>(to - from);
-        for (int index = from; index < to; index++) {
-            SlowMovingItemsRow row = rows.get(index);
-            result.add(new SlowMovingItemsRow(index + 1, row.itemId(), row.itemCode(), row.itemName(),
-                    row.lastOutboundDate(), row.slowDays(), row.unit(), row.quantity(), row.amount(), row.status()));
-        }
-        return result;
-    }
-
-    private int totalPages(int totalElements, int size) {
-        return totalElements == 0 ? 0 : (totalElements + size - 1) / size;
+        return ReportPaging.pageWithSequence(rows, page, size, (row, sequence) ->
+                new SlowMovingItemsRow(sequence, row.itemId(), row.itemCode(), row.itemName(),
+                        row.lastOutboundDate(), row.slowDays(), row.unit(), row.quantity(),
+                        row.amount(), row.status()));
     }
 
     private record ItemUnitKey(Long itemId, String unit) { }

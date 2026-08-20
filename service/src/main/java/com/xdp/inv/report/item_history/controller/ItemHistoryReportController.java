@@ -11,6 +11,7 @@ import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -72,10 +73,18 @@ public class ItemHistoryReportController {
     @PostMapping("/item-history/export")
     @ActionMapping(action = Permission.VIEW)
     @Operation(summary = "Lấy toàn bộ lịch sử hàng hóa theo bộ lọc")
-    public ResponseEntity<?> export(@RequestHeader(name = "cid") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestParam(name = "sort", defaultValue = "TRANSACTION_DATE") ItemHistoryReportSort sort,
-            @RequestParam(name = "direction", defaultValue = "DESC") String direction,
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Xuất thành công",
+                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = com.xdp.inv.report.item_history.dto.ItemHistoryReportRow.class)))),
+            @ApiResponse(responseCode = "400", description = "Tham số lọc hoặc sắp xếp không hợp lệ"),
+            @ApiResponse(responseCode = "500", description = "Lỗi xử lý báo cáo")
+    })
+    public ResponseEntity<?> export(
+            @Parameter(description = "ID công ty", required = true, example = "8399534749773824") @RequestHeader(name = "cid") Long cid,
+            @Parameter(description = "Người thực hiện", example = "system") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Cột sắp xếp", example = "TRANSACTION_DATE") @RequestParam(name = "sort", defaultValue = "TRANSACTION_DATE") ItemHistoryReportSort sort,
+            @Parameter(description = "Chiều sắp xếp", example = "DESC", schema = @Schema(allowableValues = {"ASC", "DESC"})) @RequestParam(name = "direction", defaultValue = "DESC") String direction,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false, description = "Bộ lọc thời gian và hàng hóa")
             @Valid @RequestBody(required = false) ItemHistoryReportRequest request) {
         try {
             return ResponseUtils.handlerSuccess(service.export(RequestContext.of(cid, uid), request, sort, direction));

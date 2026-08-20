@@ -43,6 +43,10 @@ import java.util.*;
                         columnList = "companyId, lotId, transDate"
                 ),
                 @Index(
+                        name = "lot_history_idx_latest_lot",
+                        columnList = "companyId, lotId, transDate, id"
+                ),
+                @Index(
                         name = "lot_history_idx_stock_key",
                         columnList = "companyId, itemId, siteId, warehouseId, locationId"
                 ),

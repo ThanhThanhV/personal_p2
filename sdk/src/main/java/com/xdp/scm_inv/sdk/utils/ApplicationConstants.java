@@ -1622,6 +1622,11 @@ public class ApplicationConstants extends Constants {
         slow_moving_inventory_report_to_date_required("14008", "slow_moving_inventory_report.to_date.required", "slow_moving_inventory_report.to_date.required"),
         slow_moving_inventory_report_days_invalid("14009", "slow_moving_inventory_report.days.invalid", "slow_moving_inventory_report.days.invalid"),
         slow_moving_inventory_report_checkpoint_not_found("14010", "slow_moving_inventory_report.checkpoint.not_found", "slow_moving_inventory_report.checkpoint.not_found"),
+
+        // Material inventory alert report V2
+        inventory_alert_report_company_required("14011", "inventory_alert_report.company.required", "inventory_alert_report.company.required"),
+        inventory_alert_report_period_required("14012", "inventory_alert_report.period.required", "inventory_alert_report.period.required"),
+        inventory_alert_report_period_invalid("14013", "inventory_alert_report.period.invalid", "inventory_alert_report.period.invalid"),
         ;
 
 

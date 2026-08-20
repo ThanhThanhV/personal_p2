@@ -1,5 +1,7 @@
 package com.xdp.inv.report.slow_moving.repository;
 
+import com.xdp.inv.report.common.ReportFilterUtils;
+import com.xdp.inv.report.common.ReportNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -16,9 +18,6 @@ import java.util.List;
 @Repository
 @RequiredArgsConstructor
 public class SlowMovingItemsRepository {
-
-    private static final List<Long> ALL_ITEMS = List.of(-1L);
-    private static final List<String> ALL_UNITS = List.of("#");
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -52,8 +51,8 @@ public class SlowMovingItemsRepository {
         return jdbc.query(sql, filters(companyId, itemIds, units)
                 .addValue("month", Date.valueOf(month)), (rs, row) -> new Checkpoint(
                 rs.getLong("item_id"), rs.getString("item_code"), rs.getString("item_name"),
-                rs.getString("unit"), rs.getString("pricing_method"), decimal(rs.getBigDecimal("quantity")),
-                decimal(rs.getBigDecimal("amount"))));
+                rs.getString("unit"), rs.getString("pricing_method"), ReportNumbers.decimal(rs.getBigDecimal("quantity")),
+                ReportNumbers.decimal(rs.getBigDecimal("amount"))));
     }
 
     public List<Movement> movements(Long companyId, Instant fromInclusive, Instant toExclusive,
@@ -103,8 +102,8 @@ public class SlowMovingItemsRepository {
                 .addValue("fromInclusive", Timestamp.from(fromInclusive))
                 .addValue("toExclusive", Timestamp.from(toExclusive)), (rs, row) -> new Movement(
                 rs.getLong("id"), rs.getLong("item_id"), rs.getString("unit"),
-                rs.getTimestamp("trans_date").toInstant(), decimal(rs.getBigDecimal("quantity")),
-                decimal(rs.getBigDecimal("unit_cost")), decimal(rs.getBigDecimal("stored_amount")),
+                rs.getTimestamp("trans_date").toInstant(), ReportNumbers.decimal(rs.getBigDecimal("quantity")),
+                ReportNumbers.decimal(rs.getBigDecimal("unit_cost")), ReportNumbers.decimal(rs.getBigDecimal("stored_amount")),
                 rs.getString("command"), rs.getString("transaction"), rs.getString("trans_type"),
                 rs.getString("ref_type"),
                 rs.getString("pricing_method"), rs.getString("item_code"), rs.getString("item_name")));
@@ -133,17 +132,13 @@ public class SlowMovingItemsRepository {
     }
 
     private MapSqlParameterSource filters(Long companyId, List<Long> itemIds, List<String> units) {
-        List<Long> normalizedItems = itemIds == null || itemIds.isEmpty() ? ALL_ITEMS : itemIds;
-        List<String> normalizedUnits = units == null || units.isEmpty() ? ALL_UNITS
-                : units.stream().map(String::trim).filter(value -> !value.isEmpty())
-                .map(String::toUpperCase).distinct().toList();
-        boolean allUnits = units == null || units.isEmpty() || normalizedUnits.isEmpty();
+        List<Long> normalizedItems = ReportFilterUtils.ids(itemIds);
+        List<String> normalizedUnits = ReportFilterUtils.upperText(units);
+        boolean allUnits = units == null || units.isEmpty() || normalizedUnits == ReportFilterUtils.ALL_TEXT;
         return new MapSqlParameterSource().addValue("companyId", companyId)
                 .addValue("allItems", itemIds == null || itemIds.isEmpty()).addValue("itemIds", normalizedItems)
-                .addValue("allUnits", allUnits).addValue("units", allUnits ? ALL_UNITS : normalizedUnits);
+                .addValue("allUnits", allUnits).addValue("units", allUnits ? ReportFilterUtils.ALL_TEXT : normalizedUnits);
     }
-
-    private static BigDecimal decimal(BigDecimal value) { return value == null ? BigDecimal.ZERO : value; }
 
     public record Checkpoint(Long itemId,String itemCode,String itemName,String unit,String pricingMethod,
                              BigDecimal quantity,BigDecimal amount) {}

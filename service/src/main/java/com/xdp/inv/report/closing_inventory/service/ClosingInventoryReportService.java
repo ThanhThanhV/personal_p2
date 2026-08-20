@@ -7,6 +7,7 @@ import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportTotal;
 import com.xdp.inv.report.closing_inventory.repository.ClosingInventoryReportRepository;
 import com.xdp.inv.report.closing_inventory.repository.ClosingInventoryReportRepository.Row;
 import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.report.common.ReportPaging;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceSort;
 import com.xdp.lib.dto.RequestContext;
@@ -41,8 +42,8 @@ public class ClosingInventoryReportService {
                                                  Integer page, Integer size) {
         if (context == null || context.getCompanyId() == null) throw new IllegalArgumentException("cid is required");
         ClosingInventoryReportRequest request = input == null ? new ClosingInventoryReportRequest() : input;
-        int normalizedPage = page == null ? 0 : Math.max(0, page);
-        int normalizedSize = size == null ? 50 : Math.max(1, size);
+        int normalizedPage = ReportPaging.page(page);
+        int normalizedSize = ReportPaging.size(size);
         PeriodEnd periodEnd = resolvePeriodEnd(context.getCompanyId(), request);
         if (periodEnd == null) return empty(null, normalizedPage, normalizedSize);
 
@@ -59,7 +60,7 @@ public class ClosingInventoryReportService {
                 .filter(row -> matches(row, request))
                 .sorted(comparator(request)).toList();
         long totalElements = filtered.size();
-        int totalPages = totalElements == 0 ? 0 : (int) ((totalElements + normalizedSize - 1) / normalizedSize);
+        int totalPages = ReportPaging.totalPages((int) totalElements, normalizedSize);
         int from = (int) Math.min((long) normalizedPage * normalizedSize, totalElements);
         int to = Math.min(from + normalizedSize, filtered.size());
         return new ClosingInventoryReportResponse(periodEnd.dataAsOf(),
