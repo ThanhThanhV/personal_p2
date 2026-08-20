@@ -9,13 +9,15 @@ import java.time.LocalDate;
 public record SlowMovingItemsRow(
         @Schema(description = "Số thứ tự dòng báo cáo")
         Integer no,
-        Long itemId, String itemCode, String itemName,
-        LocalDate lastOutboundDate,
-        Integer slowDays,
-        String unit,
-        BigDecimal quantity,
-        BigDecimal amount,
-        String status
+        @Schema(description = "ID hàng hóa/vật tư") Long itemId,
+        @Schema(description = "Mã hàng hóa/vật tư") String itemCode,
+        @Schema(description = "Tên hàng hóa/vật tư") String itemName,
+        @Schema(description = "Ngày xuất kho gần nhất; null nếu chưa từng xuất") LocalDate lastOutboundDate,
+        @Schema(description = "Số ngày từ lần xuất gần nhất đến ngày báo cáo; null nếu chưa từng xuất") Integer slowDays,
+        @Schema(description = "Đơn vị tính") String unit,
+        @Schema(description = "Số lượng tồn cuối ngày báo cáo") BigDecimal quantity,
+        @Schema(description = "Giá trị tồn cuối ngày báo cáo") BigDecimal amount,
+        @Schema(description = "Trạng thái: NEVER_ISSUED hoặc SLOW_MOVING") String status
 ) {
 }
 
