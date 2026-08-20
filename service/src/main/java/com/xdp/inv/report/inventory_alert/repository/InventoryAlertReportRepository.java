@@ -55,7 +55,7 @@ public class InventoryAlertReportRepository {
                   AND (-1 IN (:goodsGroupIds) OR i.goods_group_id IN (:goodsGroupIds))
                   AND ('#' IN (:goodsGroupCodes) OR UPPER(gg.code) IN (:goodsGroupCodes))
                   AND ('#' IN (:units) OR UPPER(COALESCE(s.unit, i.unit)) IN (:units))
-                GROUP BY s.item_id, COALESCE(s.unit, i.unit), i.code, i.name,
+                GROUP BY s.item_id, i.id, COALESCE(s.unit, i.unit), i.code, i.name,
                          i.min_on_hand, i.max_on_hand
                 ORDER BY UPPER(i.code), i.id, UPPER(COALESCE(s.unit, i.unit))
                 """.formatted(schema, schema, schema);
@@ -132,7 +132,7 @@ public class InventoryAlertReportRepository {
                 SELECT g.item_id, i.code AS item_code, i.name AS item_name,
                        g.unit, g.quantity,
                        CASE WHEN g.lot_present IS NOT NULL THEN g.lot_amount
-                            ELSE g.quantity * COALESCE(i.average_cost, i.last_cost, i.standard_cost, 0)
+                            ELSE g.quantity * COALESCE(i.last_cost, i.standard_cost, 0)
                        END AS amount,
                        i.min_on_hand, i.max_on_hand
                 FROM grouped g
