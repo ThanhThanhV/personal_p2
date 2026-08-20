@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -51,7 +52,8 @@ public class ItemHistoryReportCustomRepository {
                 ? "%%" : "%" + filter.getKeyword().trim().toLowerCase(Locale.ROOT) + "%";
         return new MapSqlParameterSource()
                 .addValue("companyId", cid).addValue("keyword", keyword)
-                .addValue("fromDate", filter.getFromDate()).addValue("toDate", filter.getToDate())
+                .addValue("fromDate", filter.getFromDate() == null ? null : Timestamp.from(filter.getFromDate()))
+                .addValue("toDate", filter.getToDate() == null ? null : Timestamp.from(filter.getToDate()))
                 .addValue("itemIds", ReportFilterUtils.ids(filter.getItemIds())).addValue("siteIds", ReportFilterUtils.ids(filter.getSiteIds()))
                 .addValue("warehouseIds", ReportFilterUtils.ids(filter.getWarehouseIds()))
                 .addValue("transactionTypes", ReportFilterUtils.text(filter.getTransactionTypes()))
