@@ -188,7 +188,9 @@ public class WarehouseInventoryService {
         List<String> periods = search.getPeriods();
         List<FullDataRequest> fullDataList = new ArrayList<>();
 
-        if (periods == null || periods.isEmpty()) {
+        if (periods != null && periods.isEmpty()) return Collections.emptyList();
+
+        if (periods == null) {
             InventoryReportFilter filter = buildReportFilter(search, itemIds, warehouseIds, null, null);
             fullDataList.addAll(inventoryReportService.computeFullData(companyId, filter));
         } else {
@@ -201,7 +203,19 @@ public class WarehouseInventoryService {
             }
         }
 
+        enrichCodes(companyId, fullDataList);
         return aggregateToTransactionResponse(fullDataList);
+    }
+
+    private void enrichCodes(Long companyId, List<FullDataRequest> list) {
+        Map<Long, String> warehouseCodeMap = warehouseRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getCode, (a, b) -> a));
+        Map<Long, String> siteCodeMap = siteRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
+        for (FullDataRequest d : list) {
+            if (d.getWarehouseId() != null) d.setWarehouseCode(warehouseCodeMap.get(d.getWarehouseId()));
+            if (d.getSiteId() != null) d.setSiteCode(siteCodeMap.get(d.getSiteId()));
+        }
     }
 
     private List<Long> resolveWarehouseCodes(Long companyId, List<String> codes) {
