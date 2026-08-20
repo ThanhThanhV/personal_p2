@@ -12,13 +12,17 @@ import lombok.experimental.SuperBuilder;
 import java.math.BigDecimal;
 import java.util.*;
 
+/**
+ * @deprecated Mô hình gom dữ liệu theo code của luồng hủy cũ, không bảo đảm định danh
+ * chính xác location/lot. Luồng V2 dùng {@code CancellationSourceData} theo ID.
+ */
 @Setter
 @Getter
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-// Thong tin du lieu chung
+@Deprecated
 public class BasicInfoResponse {
 
     @Builder.Default
