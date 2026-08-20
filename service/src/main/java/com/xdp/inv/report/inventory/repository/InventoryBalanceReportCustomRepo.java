@@ -2,6 +2,8 @@ package com.xdp.inv.report.inventory.repository;
 
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRow;
+import com.xdp.inv.report.common.ReportFilterUtils;
+import com.xdp.inv.report.common.ReportNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -25,8 +27,6 @@ public class InventoryBalanceReportCustomRepo {
 
     public static final String SQL_RESOURCE = "report/inventory/sql/inventory_balance_report.sql";
 
-    private static final List<Long> ALL_IDS = List.of(-1L);
-    private static final List<String> ALL_TEXT = List.of("#");
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
@@ -92,23 +92,23 @@ public class InventoryBalanceReportCustomRepo {
                 .addValue("scope", request.getScope().name())
                 .addValue("keyword", keyword)
                 .addValue("keywordPattern", "#".equals(keyword) ? "%%" : "%" + keyword.toLowerCase(Locale.ROOT) + "%")
-                .addValue("siteIds", ids(request.getSiteIds()))
-                .addValue("siteCodes", upper(request.getSiteCodes()))
-                .addValue("warehouseIds", ids(request.getWarehouseIds()))
-                .addValue("warehouseCodes", upper(request.getWarehouseCodes()))
-                .addValue("warehouseTypes", upper(request.getWarehouseTypes()))
-                .addValue("locationIds", ids(request.getLocationIds()))
-                .addValue("locationCodes", upper(request.getLocationCodes()))
-                .addValue("locationTypes", lower(request.getLocationTypes()))
-                .addValue("itemIds", ids(request.getItemIds()))
-                .addValue("itemCodes", upper(request.getItemCodes()))
-                .addValue("itemNames", upper(request.getItemNames()))
-                .addValue("goodsTypeIds", ids(request.getGoodsTypeIds()))
-                .addValue("goodsTypeCodes", upper(request.getGoodsTypeCodes()))
-                .addValue("goodsGroupIds", ids(request.getGoodsGroupIds()))
-                .addValue("goodsGroupCodes", upper(request.getGoodsGroupCodes()))
-                .addValue("pricingMethods", upper(request.getPricingMethods()))
-                .addValue("units", upper(request.getUnits()))
+                .addValue("siteIds", ReportFilterUtils.ids(request.getSiteIds()))
+                .addValue("siteCodes", ReportFilterUtils.upperText(request.getSiteCodes()))
+                .addValue("warehouseIds", ReportFilterUtils.ids(request.getWarehouseIds()))
+                .addValue("warehouseCodes", ReportFilterUtils.upperText(request.getWarehouseCodes()))
+                .addValue("warehouseTypes", ReportFilterUtils.upperText(request.getWarehouseTypes()))
+                .addValue("locationIds", ReportFilterUtils.ids(request.getLocationIds()))
+                .addValue("locationCodes", ReportFilterUtils.upperText(request.getLocationCodes()))
+                .addValue("locationTypes", ReportFilterUtils.text(request.getLocationTypes()).stream().map(String::toLowerCase).toList())
+                .addValue("itemIds", ReportFilterUtils.ids(request.getItemIds()))
+                .addValue("itemCodes", ReportFilterUtils.upperText(request.getItemCodes()))
+                .addValue("itemNames", ReportFilterUtils.upperText(request.getItemNames()))
+                .addValue("goodsTypeIds", ReportFilterUtils.ids(request.getGoodsTypeIds()))
+                .addValue("goodsTypeCodes", ReportFilterUtils.upperText(request.getGoodsTypeCodes()))
+                .addValue("goodsGroupIds", ReportFilterUtils.ids(request.getGoodsGroupIds()))
+                .addValue("goodsGroupCodes", ReportFilterUtils.upperText(request.getGoodsGroupCodes()))
+                .addValue("pricingMethods", ReportFilterUtils.upperText(request.getPricingMethods()))
+                .addValue("units", ReportFilterUtils.upperText(request.getUnits()))
                 .addValue("stockOnly", Boolean.TRUE.equals(request.getStockOnly()))
                 .addValue("includeZeroRows", Boolean.TRUE.equals(request.getIncludeZeroRows()))
                 .addValue("limit", request.getSize())
@@ -132,40 +132,14 @@ public class InventoryBalanceReportCustomRepo {
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         return new ReportDataRow(rs.getObject("month_date", LocalDate.class), dimensions,
-                decimal(rs, "opening_qty"), decimal(rs, "opening_amount"),
-                decimal(rs, "import_qty"), decimal(rs, "wac_export_qty"),
-                decimal(rs, "fixed_export_qty"), decimal(rs, "import_amount"),
-                decimal(rs, "fixed_export_amount"), instant(rs, "data_closed_at"),
+                ReportNumbers.decimal(rs, "opening_qty"), ReportNumbers.decimal(rs, "opening_amount"),
+                ReportNumbers.decimal(rs, "import_qty"), ReportNumbers.decimal(rs, "wac_export_qty"),
+                ReportNumbers.decimal(rs, "fixed_export_qty"), ReportNumbers.decimal(rs, "import_amount"),
+                ReportNumbers.decimal(rs, "fixed_export_amount"), instant(rs, "data_closed_at"),
                 instant(rs, "source_last_modified_at"), rs.getBoolean("checkpoint_present"));
     }
 
     /** Chuẩn hóa danh sách ID; {@code [-1]} có nghĩa là không giới hạn ID trong SQL. */
-    private List<Long> ids(List<Long> values) {
-        if (values == null) return ALL_IDS;
-        List<Long> normalized = values.stream().filter(Objects::nonNull).distinct().toList();
-        return normalized.isEmpty() ? ALL_IDS : normalized;
-    }
-
-    /** Chuẩn hóa danh sách chuỗi về chữ hoa để so sánh mã/loại không phân biệt hoa thường. */
-    private List<String> upper(List<String> values) {
-        return text(values, true);
-    }
-
-    /** Chuẩn hóa danh sách chuỗi về chữ thường, chủ yếu dùng cho location type. */
-    private List<String> lower(List<String> values) {
-        return text(values, false);
-    }
-
-    /** Loại null/rỗng/trùng và trả sentinel {@code ["#"]} khi người dùng không truyền bộ lọc. */
-    private List<String> text(List<String> values, boolean uppercase) {
-        if (values == null) return ALL_TEXT;
-        List<String> normalized = values.stream().filter(Objects::nonNull).map(String::trim)
-                .filter(value -> !value.isEmpty())
-                .map(value -> uppercase ? value.toUpperCase(Locale.ROOT) : value.toLowerCase(Locale.ROOT))
-                .distinct().toList();
-        return normalized.isEmpty() ? ALL_TEXT : normalized;
-    }
-
     /** Keyword rỗng được đổi thành sentinel {@code #}; SQL sẽ bỏ qua điều kiện LIKE tương ứng. */
     private String normalizeKeyword(String value) {
         return value == null || value.isBlank() ? "#" : value.trim();
@@ -178,11 +152,6 @@ public class InventoryBalanceReportCustomRepo {
     }
 
     /** Đọc số tiền/số lượng với độ chính xác BigDecimal và quy null về 0. */
-    private BigDecimal decimal(ResultSet rs, String column) throws SQLException {
-        BigDecimal value = rs.getBigDecimal(column);
-        return value == null ? BigDecimal.ZERO : value;
-    }
-
     /** Chuyển timestamp PostgreSQL sang Instant dùng chung trong response. */
     private java.time.Instant instant(ResultSet rs, String column) throws SQLException {
         java.sql.Timestamp value = rs.getTimestamp(column);

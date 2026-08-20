@@ -13,20 +13,15 @@ public record WarehouseMonthlySummaryDataResponse(
         Long companyId,
         LocalDate monthDate,
         Long siteId,
-        @Schema(description = "Mã nhà máy")
         String siteCode,
-        @Schema(description = "Tên nhà máy")
         String siteName,
         Long warehouseId,
-        @Schema(description = "Mã kho")
         String warehouseCode,
-        @Schema(description = "Tên kho")
         String warehouseName,
+        String warehouseType,
         String locationType,
         Long locationId,
-        @Schema(description = "Mã vị trí kho")
         String locationCode,
-        @Schema(description = "Tên vị trí kho")
         String locationName,
         Long itemId,
         @Schema(description = "Mã hàng hóa")
@@ -67,6 +62,7 @@ public record WarehouseMonthlySummaryDataResponse(
             String siteName,
             String warehouseCode,
             String warehouseName,
+            String warehouseType,
             String locationCode,
             String locationName,
             String itemCode,
@@ -82,7 +78,7 @@ public record WarehouseMonthlySummaryDataResponse(
     ) {
         return new WarehouseMonthlySummaryDataResponse(
                 value.getId(), value.getCompanyId(), value.getMonthDate(), value.getSiteId(),
-                siteCode, siteName, value.getWarehouseId(), warehouseCode, warehouseName,
+                siteCode, siteName, value.getWarehouseId(), warehouseCode, warehouseName, warehouseType,
                 value.getLocationType(), value.getLocationId(), locationCode, locationName, value.getItemId(),
                 itemCode, itemName, goodsTypeId, goodsTypeCode, goodsTypeName,
                 goodsGroupId, goodsGroupCode, goodsGroupName, unit, unitName,

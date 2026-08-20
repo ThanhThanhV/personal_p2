@@ -3,7 +3,7 @@ package com.xdp.inv.report.item_history.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 @Schema(description = "Một dòng lịch sử giao dịch hàng hóa đã được khử trùng và tổng hợp")
@@ -22,7 +22,7 @@ public record ItemHistoryReportRow(
         @Schema(description = "Mã/số lô") String batchNumber,
         @Schema(description = "Mã giao dịch") String transactionCode,
         @Schema(description = "Số chứng từ") String documentNumber,
-        @Schema(description = "Thời điểm giao dịch") LocalDateTime transactionDate,
+        @Schema(description = "Thời điểm giao dịch UTC") Instant transactionDate,
         @Schema(description = "Tổng số lượng có dấu; nhập dương, xuất âm") BigDecimal quantity,
         @Schema(description = "Tổng đơn giá theo quy tắc tương thích báo cáo cũ") BigDecimal unitCost,
         @Schema(description = "Tổng thành tiền có dấu") BigDecimal amount,

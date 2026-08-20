@@ -1,5 +1,6 @@
 package com.xdp.inv.report.warehouse_monthly.repository;
 
+import com.xdp.inv.report.common.ReportNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -54,28 +55,23 @@ public class WarehouseMonthlyReportRepository {
         return new Row(
                 monthDate == null ? null : monthDate.toLocalDate(), nullableLong(rs, "site_id"),
                 rs.getString("site_code"), rs.getString("site_name"), nullableLong(rs, "warehouse_id"),
-                rs.getString("warehouse_code"), rs.getString("warehouse_name"), rs.getString("location_type"),
-                nullableLong(rs, "location_id"), rs.getString("location_code"), rs.getString("location_name"),
-                nullableLong(rs, "item_id"),
+                rs.getString("warehouse_code"), rs.getString("warehouse_name"), rs.getString("warehouse_type"),
+                rs.getString("location_type"), nullableLong(rs, "location_id"),
+                rs.getString("location_code"), rs.getString("location_name"), nullableLong(rs, "item_id"),
                 rs.getString("item_code"), rs.getString("item_name"),
                 nullableLong(rs, "goods_type_id"), rs.getString("goods_type_code"),
                 rs.getString("goods_type_name"), nullableLong(rs, "goods_group_id"),
                 rs.getString("goods_group_code"), rs.getString("goods_group_name"), rs.getString("unit"),
-                decimal(rs, "opening_qty"), decimal(rs, "opening_amount"),
-                decimal(rs, "import_qty"), decimal(rs, "import_amount"),
-                decimal(rs, "export_qty"), decimal(rs, "export_amount"),
-                decimal(rs, "closing_qty"), decimal(rs, "closing_amount"),
-                decimal(rs, "average_cost"), rs.getLong("total_rows"));
+                ReportNumbers.decimal(rs, "opening_qty"), ReportNumbers.decimal(rs, "opening_amount"),
+                ReportNumbers.decimal(rs, "import_qty"), ReportNumbers.decimal(rs, "import_amount"),
+                ReportNumbers.decimal(rs, "export_qty"), ReportNumbers.decimal(rs, "export_amount"),
+                ReportNumbers.decimal(rs, "closing_qty"), ReportNumbers.decimal(rs, "closing_amount"),
+                ReportNumbers.decimal(rs, "average_cost"), rs.getLong("total_rows"));
     }
 
     private Long nullableLong(ResultSet rs, String column) throws SQLException {
         long value = rs.getLong(column);
         return rs.wasNull() ? null : value;
-    }
-
-    private BigDecimal decimal(ResultSet rs, String column) throws SQLException {
-        BigDecimal value = rs.getBigDecimal(column);
-        return value == null ? BigDecimal.ZERO : value;
     }
 
     private static String loadSql() {
@@ -88,7 +84,7 @@ public class WarehouseMonthlyReportRepository {
 
     public record Row(
             LocalDate monthDate, Long siteId, String siteCode, String siteName,
-            Long warehouseId, String warehouseCode, String warehouseName,
+            Long warehouseId, String warehouseCode, String warehouseName, String warehouseType,
             String locationType, Long locationId, String locationCode, String locationName,
             Long itemId, String itemCode, String itemName,
             Long goodsTypeId, String goodsTypeCode, String goodsTypeName,

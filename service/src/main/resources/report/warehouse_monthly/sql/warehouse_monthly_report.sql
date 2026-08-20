@@ -4,15 +4,16 @@ WITH monthly_group AS (
     SELECT
         s.month_date,
         CASE WHEN 'SITE' IN (:groupBy) THEN s.site_id END AS site_id,
-        CASE WHEN 'SITE' IN (:groupBy) THEN site.code END AS site_code,
-        CASE WHEN 'SITE' IN (:groupBy) THEN site.name END AS site_name,
+        CASE WHEN 'SITE' IN (:groupBy) THEN st.code END AS site_code,
+        CASE WHEN 'SITE' IN (:groupBy) THEN st.name END AS site_name,
         CASE WHEN 'WAREHOUSE' IN (:groupBy) THEN s.warehouse_id END AS warehouse_id,
-        CASE WHEN 'WAREHOUSE' IN (:groupBy) THEN warehouse.code END AS warehouse_code,
-        CASE WHEN 'WAREHOUSE' IN (:groupBy) THEN warehouse.name END AS warehouse_name,
+        CASE WHEN 'WAREHOUSE' IN (:groupBy) THEN w.code END AS warehouse_code,
+        CASE WHEN 'WAREHOUSE' IN (:groupBy) THEN w.name END AS warehouse_name,
+        CASE WHEN 'WAREHOUSE' IN (:groupBy) THEN w.type END AS warehouse_type,
         CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_type END AS location_type,
         CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_id END AS location_id,
-        CASE WHEN 'LOCATION' IN (:groupBy) THEN location.code END AS location_code,
-        CASE WHEN 'LOCATION' IN (:groupBy) THEN location.name END AS location_name,
+        CASE WHEN 'LOCATION' IN (:groupBy) THEN wl.code END AS location_code,
+        CASE WHEN 'LOCATION' IN (:groupBy) THEN wl.name END AS location_name,
         CASE WHEN 'ITEM' IN (:groupBy) THEN s.item_id END AS item_id,
         CASE WHEN 'ITEM' IN (:groupBy) THEN i.code END AS item_code,
         CASE WHEN 'ITEM' IN (:groupBy) THEN i.name END AS item_name,
@@ -32,12 +33,10 @@ WITH monthly_group AS (
         SUM(s.closing_qty) AS closing_qty,
         SUM(s.closing_amount) AS closing_amount
     FROM {schema}.warehouse_monthly_summary s
-    JOIN {schema}.site site ON site.company_id = s.company_id AND site.id = s.site_id
-    JOIN {schema}.warehouse warehouse
-      ON warehouse.company_id = s.company_id AND warehouse.id = s.warehouse_id
-    LEFT JOIN {schema}.warehouse_location location
-      ON location.company_id = s.company_id AND location.id = s.location_id
     JOIN {schema}.item i ON i.company_id = s.company_id AND i.id = s.item_id
+    LEFT JOIN {schema}.site st ON st.company_id = s.company_id AND st.id = s.site_id
+    LEFT JOIN {schema}.warehouse w ON w.company_id = s.company_id AND w.id = s.warehouse_id
+    LEFT JOIN {schema}.warehouse_location wl ON wl.company_id = s.company_id AND wl.id = s.location_id
     LEFT JOIN {schema}.category gt
       ON gt.company_id = i.company_id AND gt.id = i.goods_type_id AND gt.type = 'goods-type'
     LEFT JOIN {schema}.category gg
@@ -51,11 +50,12 @@ WITH monthly_group AS (
       AND ('#' IN (:locationTypes) OR LOWER(s.location_type) IN (:locationTypes))
       AND (-1 IN (:locationIds) OR s.location_id IN (:locationIds))
       AND (-1 IN (:itemIds) OR s.item_id IN (:itemIds))
-    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21
+    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
 ), report_rows AS (
     SELECT
         CASE WHEN 'MONTH' IN (:groupBy) THEN month_date END AS month_date,
-        site_id, site_code, site_name, warehouse_id, warehouse_code, warehouse_name,
+        site_id, site_code, site_name,
+        warehouse_id, warehouse_code, warehouse_name, warehouse_type,
         location_type, location_id, location_code, location_name, item_id, item_code, item_name,
         goods_type_id, goods_type_code, goods_type_name,
         goods_group_id, goods_group_code, goods_group_name, unit,
@@ -80,10 +80,11 @@ WITH monthly_group AS (
              ELSE (ARRAY_AGG(closing_amount ORDER BY month_date DESC))[1]
         END AS closing_amount
     FROM monthly_group
-    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21
+    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
 )
 SELECT
-    month_date, site_id, site_code, site_name, warehouse_id, warehouse_code, warehouse_name,
+    month_date, site_id, site_code, site_name,
+    warehouse_id, warehouse_code, warehouse_name, warehouse_type,
     location_type, location_id, location_code, location_name, item_id,
     item_code, item_name, goods_type_id, goods_type_code, goods_type_name,
     goods_group_id, goods_group_code, goods_group_name, unit,

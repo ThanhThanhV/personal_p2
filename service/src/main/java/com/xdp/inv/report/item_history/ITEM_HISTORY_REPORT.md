@@ -83,8 +83,8 @@ Body không bắt buộc. Khi body rỗng, báo cáo lấy toàn bộ dữ liệ
 ```json
 {
   "keyword": "GR_20260806",
-  "fromDate": "2026-08-01T00:00:00",
-  "toDate": "2026-08-31T23:59:59",
+  "fromDate": "2026-08-01T00:00:00+07:00",
+  "toDate": "2026-08-31T23:59:59+07:00",
   "itemIds": [567679603092736],
   "siteIds": [123456789],
   "warehouseIds": [987654321],

@@ -36,6 +36,10 @@ import java.util.Map;
                         columnList = "companyId, itemId, transDate"
                 ),
                 @Index(
+                        name = "item_warehouse_history_idx_latest_stock",
+                        columnList = "companyId, itemWarehouseId, transDate, id"
+                ),
+                @Index(
                         name = "item_warehouse_history_idx_warehouse",
                         columnList = "companyId, warehouseId, transDate"
                 ),
