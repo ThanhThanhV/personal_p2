@@ -1616,6 +1616,12 @@ public class ApplicationConstants extends Constants {
         item_history_report_company_required("14004", "item_history_report.company.required", "item_history_report.company.required"),
         item_history_report_invalid_period("14005", "item_history_report.period.invalid", "item_history_report.period.invalid"),
         item_history_report_invalid_sort_direction("14006", "item_history_report.sort_direction.invalid", "item_history_report.sort_direction.invalid"),
+
+        // Slow-moving inventory report V2
+        slow_moving_inventory_report_company_required("14007", "slow_moving_inventory_report.company.required", "slow_moving_inventory_report.company.required"),
+        slow_moving_inventory_report_to_date_required("14008", "slow_moving_inventory_report.to_date.required", "slow_moving_inventory_report.to_date.required"),
+        slow_moving_inventory_report_days_invalid("14009", "slow_moving_inventory_report.days.invalid", "slow_moving_inventory_report.days.invalid"),
+        slow_moving_inventory_report_checkpoint_not_found("14010", "slow_moving_inventory_report.checkpoint.not_found", "slow_moving_inventory_report.checkpoint.not_found"),
         ;
 
 
