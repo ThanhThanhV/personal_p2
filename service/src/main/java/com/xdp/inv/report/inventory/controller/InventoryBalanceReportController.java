@@ -1,6 +1,8 @@
 package com.xdp.inv.report.inventory.controller;
 
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
+import com.xdp.inv.report.inventory.dto.InventoryBalanceReportResponse;
+import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRow;
 import com.xdp.inv.report.inventory.service.InventoryBalanceReportService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
@@ -8,6 +10,11 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -43,6 +50,12 @@ public class InventoryBalanceReportController {
             description = "Mặc định xem tháng hiện tại: lấy closing tháng trước làm tồn đầu và quét phát sinh "
                     + "đã duyệt đến thời điểm gọi API. Không có tồn đầu kỳ thì mặc định bằng 0."
     )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Truy vấn thành công",
+                    content = @Content(schema = @Schema(implementation = InventoryBalanceReportResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Tham số lọc hoặc phân trang không hợp lệ"),
+            @ApiResponse(responseCode = "500", description = "Lỗi xử lý báo cáo")
+    })
     public ResponseEntity<?> search(
             @Parameter(description = "ID công ty", required = true, example = "8399534749773824")
             @RequestHeader(name = "cid") Long cid,
@@ -53,6 +66,7 @@ public class InventoryBalanceReportController {
             @Parameter(description = "Số dòng mỗi trang, tối đa 500", example = "50")
             @RequestParam(name = "size", defaultValue = "50")
             @Min(1) @Max(500) Integer size,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false, description = "Bộ lọc kỳ, hàng hóa, kho và nhóm hàng")
             @Valid @RequestBody(required = false) InventoryBalanceReportRequest request
     ) {
         try {
@@ -66,8 +80,15 @@ public class InventoryBalanceReportController {
     @PostMapping("/inventory/export")
     @ActionMapping(action = Permission.VIEW)
     @Operation(summary = "Lấy toàn bộ báo cáo nhập-xuất-tồn theo bộ lọc")
-    public ResponseEntity<?> export(@RequestHeader(name = "cid") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Xuất thành công",
+                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = InventoryBalanceReportRow.class)))),
+            @ApiResponse(responseCode = "400", description = "Tham số lọc không hợp lệ"),
+            @ApiResponse(responseCode = "500", description = "Lỗi xử lý báo cáo")
+    })
+    public ResponseEntity<?> export(@Parameter(description = "ID công ty", required = true, example = "8399534749773824") @RequestHeader(name = "cid") Long cid,
+            @Parameter(description = "Người thực hiện", example = "system") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false, description = "Bộ lọc kỳ, hàng hóa, kho và nhóm hàng")
             @Valid @RequestBody(required = false) InventoryBalanceReportRequest request) {
         try {
             return ResponseUtils.handlerSuccess(service.export(RequestContext.of(cid, uid), request));

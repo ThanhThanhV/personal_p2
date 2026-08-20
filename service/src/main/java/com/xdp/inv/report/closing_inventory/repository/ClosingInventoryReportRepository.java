@@ -1,6 +1,7 @@
 package com.xdp.inv.report.closing_inventory.repository;
 
 import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportRequest;
+import com.xdp.inv.report.common.ReportNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -78,18 +79,13 @@ public class ClosingInventoryReportRepository {
                 rs.getString("goods_type_name"), nullableLong(rs, "goods_group_id"),
                 rs.getString("goods_group_code"), rs.getString("goods_group_name"),
                 rs.getString("pricing_method"), rs.getBoolean("stock"), rs.getString("unit"),
-                decimal(rs, "raw_closing_qty"), decimal(rs, "raw_closing_amount"),
-                decimal(rs, "site_closing_qty"), decimal(rs, "site_closing_amount"));
+                ReportNumbers.decimal(rs, "raw_closing_qty"), ReportNumbers.decimal(rs, "raw_closing_amount"),
+                ReportNumbers.decimal(rs, "site_closing_qty"), ReportNumbers.decimal(rs, "site_closing_amount"));
     }
 
     private Long nullableLong(ResultSet rs, String column) throws SQLException {
         long value = rs.getLong(column);
         return rs.wasNull() ? null : value;
-    }
-
-    private BigDecimal decimal(ResultSet rs, String column) throws SQLException {
-        BigDecimal value = rs.getBigDecimal(column);
-        return value == null ? BigDecimal.ZERO : value;
     }
 
     private static String loadSql() {
