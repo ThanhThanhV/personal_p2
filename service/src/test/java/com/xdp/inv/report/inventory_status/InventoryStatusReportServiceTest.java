@@ -59,6 +59,26 @@ class InventoryStatusReportServiceTest {
         });
     }
 
+    @Test
+    void exportUsesAllInventoryRowsAndForcesWarehouseScope() {
+        InventoryBalanceReportService inventoryService = mock(InventoryBalanceReportService.class);
+        RequestContext context = RequestContext.of(100L, "tester");
+        when(inventoryService.export(eq(context), any())).thenReturn(
+                List.of(row("1", "2", "0.5", "2.5")));
+        InventoryStatusReportService service = new InventoryStatusReportService(inventoryService);
+        InventoryBalanceReportRequest request = new InventoryBalanceReportRequest();
+        request.setScope(InventoryBalanceScope.LOCATION);
+
+        var result = service.export(context, request);
+
+        ArgumentCaptor<InventoryBalanceReportRequest> criteria =
+                ArgumentCaptor.forClass(InventoryBalanceReportRequest.class);
+        verify(inventoryService).export(eq(context), criteria.capture());
+        assertThat(criteria.getValue().getScope()).isEqualTo(InventoryBalanceScope.WAREHOUSE);
+        assertThat(result).singleElement().satisfies(row ->
+                assertThat(row.endingInventory()).isEqualByComparingTo("2.5"));
+    }
+
     private InventoryBalanceReportRow row(String opening, String inbound, String outbound, String ending) {
         return new InventoryBalanceReportRow(
                 1L, "S1", "Site", 2L, "W1", "Warehouse", "warehouse",

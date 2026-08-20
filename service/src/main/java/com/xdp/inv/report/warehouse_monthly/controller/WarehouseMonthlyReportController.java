@@ -44,4 +44,17 @@ public class WarehouseMonthlyReportController {
             return ResponseUtils.handlerException(exception);
         }
     }
+
+    @PostMapping("/warehouse-monthly-summary/export")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(summary = "Lấy toàn bộ báo cáo tổng hợp tháng theo bộ lọc")
+    public ResponseEntity<?> export(@RequestHeader(name = "cid") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestBody WarehouseMonthlyReportSearch request) {
+        try {
+            return ResponseUtils.handlerSuccess(service.export(RequestContext.of(cid, uid), request));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
+        }
+    }
 }

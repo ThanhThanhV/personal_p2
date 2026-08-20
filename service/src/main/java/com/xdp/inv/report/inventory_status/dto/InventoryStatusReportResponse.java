@@ -15,3 +15,4 @@ public record InventoryStatusReportResponse(
         long totalElements,
         int totalPages
 ) {}
+

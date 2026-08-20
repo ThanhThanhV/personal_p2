@@ -49,4 +49,17 @@ public class InventoryStatusReportController {
             return ResponseUtils.handlerException(exception);
         }
     }
+
+    @PostMapping("/inventory-status/export")
+    @ActionMapping(action = Permission.VIEW)
+    @Operation(summary = "Lấy toàn bộ trạng thái tồn theo bộ lọc")
+    public ResponseEntity<?> export(@RequestHeader(name = "cid") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody(required = false) InventoryBalanceReportRequest request) {
+        try {
+            return ResponseUtils.handlerSuccess(service.export(RequestContext.of(cid, uid), request));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
+        }
+    }
 }

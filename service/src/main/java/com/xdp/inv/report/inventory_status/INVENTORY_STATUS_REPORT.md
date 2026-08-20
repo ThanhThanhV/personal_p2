@@ -25,3 +25,4 @@ endingInventory = openingStock + inboundDuringPeriod - outboundDuringPeriod
 
 Không sử dụng các query phân mảnh của `WarehouseInventoryService` cũ. Số lượng được làm tròn
 `HALF_UP` theo `config(type=scale).ex` sau khi toàn bộ phép tính hoàn tất.
+

@@ -17,3 +17,4 @@ public record InventoryStatusReportRow(
         BigDecimal outboundDuringPeriod,
         BigDecimal endingInventory
 ) {}
+

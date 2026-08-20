@@ -1,0 +1,227 @@
+package com.xdp.inv.report.closing_inventory.service;
+
+import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportResponse;
+import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportRequest;
+import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportRow;
+import com.xdp.inv.report.closing_inventory.dto.ClosingInventoryReportTotal;
+import com.xdp.inv.report.closing_inventory.repository.ClosingInventoryReportRepository;
+import com.xdp.inv.report.closing_inventory.repository.ClosingInventoryReportRepository.Row;
+import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
+import com.xdp.inv.report.inventory.dto.InventoryBalanceSort;
+import com.xdp.lib.dto.RequestContext;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class ClosingInventoryReportService {
+
+    private static final BigDecimal ZERO = BigDecimal.ZERO;
+    private static final MathContext MATH = MathContext.DECIMAL128;
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    private final ClosingInventoryReportRepository repository;
+    private final ReportScalePolicy scalePolicy;
+
+    public ClosingInventoryReportResponse search(RequestContext context, ClosingInventoryReportRequest input,
+                                                 Integer page, Integer size) {
+        if (context == null || context.getCompanyId() == null) throw new IllegalArgumentException("cid is required");
+        ClosingInventoryReportRequest request = input == null ? new ClosingInventoryReportRequest() : input;
+        int normalizedPage = page == null ? 0 : Math.max(0, page);
+        int normalizedSize = size == null ? 50 : Math.max(1, size);
+        PeriodEnd periodEnd = resolvePeriodEnd(context.getCompanyId(), request);
+        if (periodEnd == null) return empty(null, normalizedPage, normalizedSize);
+
+        ReportScalePolicy.Scale scale = scalePolicy.resolve(context);
+        // Luôn lấy toàn bộ kho trước. Không đẩy bộ lọc kho xuống SQL vì giá vốn của một kho
+        // phải được tính từ số liệu của tất cả kho cùng nhà máy, mặt hàng và đơn vị tính.
+        List<Row> source = repository.findClosing(context.getCompanyId(), periodEnd.toExclusive(), request).stream()
+                .filter(row -> !Boolean.TRUE.equals(request.getStockOnly()) || row.stock()).toList();
+        List<ClosingInventoryReportRow> allocated = allocate(source, scale);
+
+        // Chỉ lọc theo nhà máy/kho/hàng hóa sau khi đã hoàn tất phân bổ giá trị toàn nhà máy.
+        // Nhờ vậy tìm riêng Kho A vẫn dùng đúng giá vốn có tính cả Kho B, Kho C liên quan.
+        List<ClosingInventoryReportRow> filtered = allocated.stream()
+                .filter(row -> matches(row, request))
+                .sorted(comparator(request)).toList();
+        long totalElements = filtered.size();
+        int totalPages = totalElements == 0 ? 0 : (int) ((totalElements + normalizedSize - 1) / normalizedSize);
+        int from = (int) Math.min((long) normalizedPage * normalizedSize, totalElements);
+        int to = Math.min(from + normalizedSize, filtered.size());
+        return new ClosingInventoryReportResponse(periodEnd.dataAsOf(),
+                total(filtered, scale), filtered.subList(from, to), normalizedPage, normalizedSize,
+                totalElements, totalPages);
+    }
+
+    public List<ClosingInventoryReportRow> export(RequestContext context, ClosingInventoryReportRequest request) {
+        return search(context, request, 0, Integer.MAX_VALUE).content();
+    }
+
+    private PeriodEnd resolvePeriodEnd(Long cid, ClosingInventoryReportRequest request) {
+        // Báo cáo chỉ trả tồn cuối nên fromDate không tham gia công thức; trường này dùng để
+        // kiểm tra kỳ hợp lệ. Con số tồn được xác định tại thời điểm cuối của toDate.
+        if (request.getFromDate() != null && request.getToDate() != null
+                && request.getFromDate().isAfter(request.getToDate())) {
+            throw new IllegalArgumentException("fromDate must not be after toDate");
+        }
+        Instant inclusive;
+        if (request.getToDate() != null) {
+            // Người dùng truyền ngày nên tự mở rộng đến nano cuối cùng của ngày theo giờ Việt Nam.
+            inclusive = request.getToDate().plusDays(1).atStartOfDay(BUSINESS_ZONE).minusNanos(1).toInstant();
+        } else if (request.getAsOf() != null) {
+            inclusive = request.getAsOf();
+        } else {
+            java.time.LocalDate selected = request.getToMonth() != null ? request.getToMonth() : request.getFromMonth();
+            if (selected == null) selected = repository.latestClosedMonth(cid);
+            if (selected == null) return null;
+            inclusive = selected.withDayOfMonth(1).plusMonths(1).atStartOfDay(BUSINESS_ZONE).minusNanos(1).toInstant();
+        }
+        // SQL dùng điều kiện "< toExclusive" để tránh sai số ở biên và vẫn bao gồm đúng toDate.
+        return new PeriodEnd(inclusive, inclusive.plusNanos(1));
+    }
+
+    private List<ClosingInventoryReportRow> allocate(List<Row> rows, ReportScalePolicy.Scale scale) {
+        List<ClosingInventoryReportRow> result = new ArrayList<>();
+        // Giá vốn được quản lý ở cấp nhà máy, vì vậy nhóm định giá bắt buộc là:
+        // site + item + unit. Không được đưa warehouse vào khóa nhóm này.
+        rows.stream().collect(Collectors.groupingBy(row -> new SiteItemUnitKey(row.siteId(), row.itemId(), row.unit()),
+                LinkedHashMap::new, Collectors.toList())).values()
+                .forEach(group -> allocateGroup(group, scale, result));
+        return result;
+    }
+
+    private void allocateGroup(List<Row> group, ReportScalePolicy.Scale scale,
+                               List<ClosingInventoryReportRow> result) {
+        Row first = group.get(0);
+        boolean average = "AVERAGE".equalsIgnoreCase(first.pricingMethod());
+        BigDecimal siteQty = first.siteClosingQty();
+        BigDecimal siteAmount = scale.amount(siteQty.signum() == 0 ? ZERO : first.siteClosingAmount());
+        // Tồn âm là lỗi dữ liệu nguồn. Không tự ép về 0 vì sẽ che giấu sai lệch nghiệp vụ.
+        if (siteQty.signum() < 0) throw new IllegalStateException("Negative site closing quantity: siteId="
+                + first.siteId() + ", itemId=" + first.itemId());
+        BigDecimal siteAverage = siteQty.signum() == 0 ? ZERO : first.siteClosingAmount().divide(siteQty, MATH);
+        List<Pending> pending = new ArrayList<>();
+        for (Row row : group) {
+            if (row.rawClosingQty().signum() < 0) throw new IllegalStateException(
+                    "Negative warehouse closing quantity: warehouseId=" + row.warehouseId() + ", itemId=" + row.itemId());
+            BigDecimal amount = row.rawClosingQty().signum() == 0 ? ZERO
+                    : scale.amount(average ? row.rawClosingQty().multiply(siteAverage, MATH) : row.rawClosingAmount());
+            pending.add(new Pending(row, amount));
+        }
+        if (average) {
+            // Công thức WAC theo nhà máy: giá trị kho = số lượng kho * giá bình quân nhà máy.
+            // Kho hết hàng luôn có giá trị 0, không giữ lại chênh lệch nhập - xuất riêng của kho.
+            BigDecimal allocated = pending.stream().map(Pending::amount).reduce(ZERO, BigDecimal::add);
+            BigDecimal remainder = siteAmount.subtract(allocated);
+
+            // Làm tròn từng kho có thể sinh phần dư. Dồn phần dư vào kho còn tồn lớn nhất để:
+            // SUM(giá trị các kho) = giá trị nhà máy một cách tuyệt đối.
+            pending.stream().filter(value -> value.row().rawClosingQty().signum() > 0)
+                    .max(Comparator.comparing(value -> value.row().rawClosingQty()))
+                    .ifPresent(value -> value.amount(value.amount().add(remainder)));
+        }
+        pending.forEach(value -> result.add(toRow(value.row(), value.amount(), scale)));
+    }
+
+    private ClosingInventoryReportRow toRow(Row row, BigDecimal amount, ReportScalePolicy.Scale scale) {
+        BigDecimal qty = scale.quantity(row.rawClosingQty());
+        BigDecimal rawAmount = scale.amount(row.rawClosingAmount());
+        return new ClosingInventoryReportRow(row.siteId(), row.siteCode(), row.siteName(), row.warehouseId(),
+                row.warehouseCode(), row.warehouseName(), row.warehouseType(), row.itemId(), row.itemCode(),
+                row.itemName(), row.goodsTypeId(), row.goodsTypeCode(), row.goodsTypeName(), row.goodsGroupId(),
+                row.goodsGroupCode(), row.goodsGroupName(), row.pricingMethod(), row.unit(), row.unit(), qty,
+                amount, qty.signum() == 0 ? ZERO : scale.amount(amount.divide(qty, MATH)), rawAmount,
+                amount.subtract(rawAmount));
+    }
+
+    private boolean matches(ClosingInventoryReportRow row, InventoryBalanceReportRequest request) {
+        return contains(request.getSiteIds(), row.siteId()) && containsText(request.getSiteCodes(), row.siteCode())
+                && contains(request.getWarehouseIds(), row.warehouseId())
+                && containsText(request.getWarehouseCodes(), row.warehouseCode())
+                && containsText(request.getWarehouseTypes(), row.warehouseType())
+                && contains(request.getItemIds(), row.itemId()) && containsText(request.getItemCodes(), row.itemCode())
+                && containsText(request.getItemNames(), row.itemName())
+                && contains(request.getGoodsTypeIds(), row.goodsTypeId())
+                && containsText(request.getGoodsTypeCodes(), row.goodsTypeCode())
+                && contains(request.getGoodsGroupIds(), row.goodsGroupId())
+                && containsText(request.getGoodsGroupCodes(), row.goodsGroupCode())
+                && containsText(request.getPricingMethods(), row.pricingMethod())
+                && containsText(request.getUnits(), row.unit())
+                && keyword(row, request.getKeyword());
+    }
+
+    private boolean keyword(ClosingInventoryReportRow row, String keyword) {
+        if (keyword == null || keyword.isBlank()) return true;
+        String value = keyword.toLowerCase(Locale.ROOT);
+        return java.util.stream.Stream.of(row.siteCode(), row.siteName(), row.warehouseCode(), row.warehouseName(),
+                        row.itemCode(), row.itemName(), row.goodsTypeCode(), row.goodsTypeName(),
+                        row.goodsGroupCode(), row.goodsGroupName())
+                .filter(Objects::nonNull).anyMatch(text -> text.toLowerCase(Locale.ROOT).contains(value));
+    }
+
+    private boolean contains(List<Long> values, Long value) {
+        return values == null || values.isEmpty() || values.contains(value);
+    }
+
+    private boolean containsText(List<String> values, String value) {
+        return values == null || values.isEmpty() || values.stream().filter(Objects::nonNull)
+                .anyMatch(expected -> expected.equalsIgnoreCase(value));
+    }
+
+    private Comparator<ClosingInventoryReportRow> comparator(InventoryBalanceReportRequest request) {
+        InventoryBalanceSort sort = request.getSortBy() == null ? InventoryBalanceSort.ITEM_CODE : request.getSortBy();
+        Comparator<ClosingInventoryReportRow> result = switch (sort) {
+            case SITE -> Comparator.comparing(row -> safe(row.siteCode()));
+            case WAREHOUSE -> Comparator.comparing(row -> safe(row.warehouseCode()));
+            case ITEM_NAME -> Comparator.comparing(row -> safe(row.itemName()));
+            case CLOSING_QTY -> Comparator.comparing(ClosingInventoryReportRow::closingQty);
+            case CLOSING_AMOUNT -> Comparator.comparing(ClosingInventoryReportRow::closingAmount);
+            default -> Comparator.comparing(row -> safe(row.itemCode()));
+        };
+        result = result.thenComparing(row -> safe(row.warehouseCode()));
+        return "DESC".equalsIgnoreCase(request.getSortDirection()) ? result.reversed() : result;
+    }
+
+    private String safe(String value) { return value == null ? "" : value; }
+
+    private ClosingInventoryReportTotal total(List<ClosingInventoryReportRow> rows, ReportScalePolicy.Scale scale) {
+        BigDecimal qty = rows.stream().map(ClosingInventoryReportRow::closingQty).reduce(ZERO, BigDecimal::add);
+        BigDecimal amount = rows.stream().map(ClosingInventoryReportRow::closingAmount).reduce(ZERO, BigDecimal::add);
+        Set<String> units = rows.stream().map(ClosingInventoryReportRow::unit).filter(Objects::nonNull).collect(Collectors.toSet());
+        return new ClosingInventoryReportTotal(scale.quantity(qty), scale.amount(amount),
+                units.size() == 1 && qty.signum() != 0 ? scale.amount(amount.divide(qty, MATH)) : null,
+                units.size() > 1);
+    }
+
+    private ClosingInventoryReportResponse empty(java.time.Instant asOf, int page, int size) {
+        return new ClosingInventoryReportResponse(asOf, new ClosingInventoryReportTotal(ZERO, ZERO, null, false),
+                List.of(), page, size, 0, 0);
+    }
+
+    private record SiteItemUnitKey(Long siteId, Long itemId, String unit) {}
+
+    private record PeriodEnd(Instant dataAsOf, Instant toExclusive) {}
+
+    private static final class Pending {
+        private final Row row;
+        private BigDecimal amount;
+        Pending(Row row, BigDecimal amount) { this.row = row; this.amount = amount; }
+        Row row() { return row; }
+        BigDecimal amount() { return amount; }
+        void amount(BigDecimal amount) { this.amount = amount; }
+    }
+}

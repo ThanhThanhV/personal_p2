@@ -12,6 +12,8 @@ import com.xdp.lib.dto.RequestContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class InventoryStatusReportService {
@@ -31,6 +33,12 @@ public class InventoryStatusReportService {
                         source.total().closingQty(), source.total().mixedUnits()),
                 source.content().stream().map(this::toRow).toList(), source.page(), source.size(),
                 source.totalElements(), source.totalPages());
+    }
+
+    public List<InventoryStatusReportRow> export(RequestContext context, InventoryBalanceReportRequest request) {
+        InventoryBalanceReportRequest criteria = request == null ? new InventoryBalanceReportRequest() : request;
+        criteria.setScope(InventoryBalanceScope.WAREHOUSE);
+        return inventoryReportService.export(context, criteria).stream().map(this::toRow).toList();
     }
 
     private InventoryStatusReportRow toRow(InventoryBalanceReportRow row) {

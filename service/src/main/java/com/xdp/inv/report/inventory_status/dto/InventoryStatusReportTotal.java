@@ -9,3 +9,4 @@ public record InventoryStatusReportTotal(
         BigDecimal endingInventory,
         boolean mixedUnits
 ) {}
+
