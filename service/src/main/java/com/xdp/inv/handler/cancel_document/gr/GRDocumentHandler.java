@@ -16,7 +16,6 @@ import com.xdp.scm_inv.sdk.dto.response.RefUsageProjection;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
-import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -30,8 +29,11 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-@Component
+/**
+ * @deprecated Luồng hủy GR cũ tính theo snapshot/code. Dùng {@link GRDocumentHandlerV2}.
+ */
 @Slf4j
+@Deprecated
 public class GRDocumentHandler extends AbstractDocumentHandler {
 
     @Autowired
