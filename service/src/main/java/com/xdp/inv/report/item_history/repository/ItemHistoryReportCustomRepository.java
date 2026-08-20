@@ -3,6 +3,7 @@ package com.xdp.inv.report.item_history.repository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.report.common.ReportFilterUtils;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRequest;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRow;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportSort;
@@ -26,8 +27,6 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class ItemHistoryReportCustomRepository {
     public static final String SQL_RESOURCE = "report/item_history/sql/item_history_report.sql";
-    private static final List<Long> ALL_IDS = List.of(-1L);
-    private static final List<String> ALL_TEXT = List.of("#");
     private static final String REPORT_SQL = loadSql();
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -53,11 +52,11 @@ public class ItemHistoryReportCustomRepository {
         return new MapSqlParameterSource()
                 .addValue("companyId", cid).addValue("keyword", keyword)
                 .addValue("fromDate", filter.getFromDate()).addValue("toDate", filter.getToDate())
-                .addValue("itemIds", ids(filter.getItemIds())).addValue("siteIds", ids(filter.getSiteIds()))
-                .addValue("warehouseIds", ids(filter.getWarehouseIds()))
-                .addValue("transactionTypes", text(filter.getTransactionTypes()))
-                .addValue("transactionCodes", text(filter.getTransactionCodes()))
-                .addValue("batchNumbers", text(filter.getBatchNumbers()))
+                .addValue("itemIds", ReportFilterUtils.ids(filter.getItemIds())).addValue("siteIds", ReportFilterUtils.ids(filter.getSiteIds()))
+                .addValue("warehouseIds", ReportFilterUtils.ids(filter.getWarehouseIds()))
+                .addValue("transactionTypes", ReportFilterUtils.text(filter.getTransactionTypes()))
+                .addValue("transactionCodes", ReportFilterUtils.text(filter.getTransactionCodes()))
+                .addValue("batchNumbers", ReportFilterUtils.text(filter.getBatchNumbers()))
                 .addValue("canceled", filter.getCanceled()).addValue("sort", sort.name())
                 .addValue("direction", direction).addValue("limit", size).addValue("offset", (long) page * size);
     }
@@ -89,19 +88,6 @@ public class ItemHistoryReportCustomRepository {
     private Long nullableLong(ResultSet rs, String column) throws SQLException {
         long value = rs.getLong(column);
         return rs.wasNull() ? null : value;
-    }
-
-    private List<Long> ids(List<Long> values) {
-        if (values == null) return ALL_IDS;
-        List<Long> result = values.stream().filter(Objects::nonNull).distinct().toList();
-        return result.isEmpty() ? ALL_IDS : result;
-    }
-
-    private List<String> text(List<String> values) {
-        if (values == null) return ALL_TEXT;
-        List<String> result = values.stream().filter(Objects::nonNull).map(String::trim)
-                .filter(value -> !value.isEmpty()).distinct().toList();
-        return result.isEmpty() ? ALL_TEXT : result;
     }
 
     private static String loadSql() {

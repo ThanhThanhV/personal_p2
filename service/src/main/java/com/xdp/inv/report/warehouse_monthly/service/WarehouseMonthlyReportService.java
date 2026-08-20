@@ -17,6 +17,7 @@ import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.report.common.ReportScalePolicy;
+import com.xdp.inv.report.common.ReportNumbers;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.lib.dto.RequestContext;
@@ -212,11 +213,11 @@ public class WarehouseMonthlyReportService {
                 value.itemCode(), value.itemName(), value.goodsTypeId(), value.goodsTypeCode(),
                 value.goodsTypeName(), value.goodsGroupId(), value.goodsGroupCode(),
                 value.goodsGroupName(), value.unit(), unitNames.get(value.unit()),
-                scale.quantity(decimal(value.openingQty())), scale.amount(decimal(value.openingAmount())),
-                scale.quantity(decimal(value.importQty())), scale.amount(decimal(value.importAmount())),
-                scale.quantity(decimal(value.exportQty())), scale.amount(decimal(value.exportAmount())),
-                scale.quantity(decimal(value.closingQty())), scale.amount(decimal(value.closingAmount())),
-                scale.amount(decimal(value.averageCost()))
+                scale.quantity(ReportNumbers.decimal(value.openingQty())), scale.amount(ReportNumbers.decimal(value.openingAmount())),
+                scale.quantity(ReportNumbers.decimal(value.importQty())), scale.amount(ReportNumbers.decimal(value.importAmount())),
+                scale.quantity(ReportNumbers.decimal(value.exportQty())), scale.amount(ReportNumbers.decimal(value.exportAmount())),
+                scale.quantity(ReportNumbers.decimal(value.closingQty())), scale.amount(ReportNumbers.decimal(value.closingAmount())),
+                scale.amount(ReportNumbers.decimal(value.averageCost()))
         );
     }
 
@@ -259,10 +260,6 @@ public class WarehouseMonthlyReportService {
 
     private List<String> textValuesOrSentinel(List<String> values) {
         return values.isEmpty() ? EMPTY_TEXT_FILTER : values;
-    }
-
-    private BigDecimal decimal(BigDecimal value) {
-        return value == null ? BigDecimal.ZERO : value;
     }
 
     private EnumSet<GroupDimension> dimensions(List<String> values) {
