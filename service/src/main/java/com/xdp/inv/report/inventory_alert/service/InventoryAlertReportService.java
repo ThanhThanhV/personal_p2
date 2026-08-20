@@ -9,6 +9,7 @@ import com.xdp.inv.report.common.ReportPaging;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,7 +35,7 @@ public class InventoryAlertReportService {
         validate(context, request);
         int normalizedPage = ReportPaging.page(page);
         int normalizedSize = ReportPaging.size(size);
-        Instant dataAsOf = request.getToDate().plusDays(1).atStartOfDay(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+        Instant dataAsOf = request.getToDate().plusDays(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
         List<InventoryAlertSourceRow> sourceRows = repository.snapshot(context.getCompanyId(), dataAsOf, request);
         List<InventoryAlertReportRow> rows = alertRows(sourceRows);
 

@@ -6,6 +6,7 @@ import com.xdp.inv.report.inventory.dto.InventoryBalanceScope;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceSort;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -65,7 +66,7 @@ public class InventoryBalanceReportService {
         LocalDate fromMonth = requestedFrom;
         LocalDate toMonth = requestedTo;
         if (fromMonth == null && toMonth == null) {
-            LocalDate currentMonth = LocalDate.now().withDayOfMonth(1);
+            LocalDate currentMonth = LocalDate.now(DateUtils.DEFAULT_ZONE_ID).withDayOfMonth(1);
             return new Period(currentMonth, currentMonth);
         } else if (fromMonth == null) {
             fromMonth = toMonth;

@@ -18,6 +18,7 @@ import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.repository.WarehouseLocationRepo;
 import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.common.ReportNumbers;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.lib.dto.RequestContext;
@@ -70,7 +71,7 @@ public class WarehouseMonthlyReportService {
         if (fromMonth == null && toMonth == null) {
             LocalDate latestMonth = repository.findLatestClosedMonth(cid);
             fromMonth = latestMonth == null
-                    ? LocalDate.now().minusMonths(1).withDayOfMonth(1) : latestMonth;
+                    ? LocalDate.now(DateUtils.DEFAULT_ZONE_ID).minusMonths(1).withDayOfMonth(1) : latestMonth;
             toMonth = fromMonth;
         } else if (fromMonth == null) {
             fromMonth = toMonth;

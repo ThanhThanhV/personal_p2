@@ -69,7 +69,7 @@ public class ItemHistoryReportCustomRepository {
                 nullableLong(rs, "warehouse_id"), rs.getString("warehouse_code"), rs.getString("warehouse_name"),
                 rs.getString("transaction_type"), nullableLong(rs, "lot_id"), rs.getString("batch_number"),
                 rs.getString("transaction_code"), rs.getString("document_number"),
-                date == null ? null : date.toLocalDateTime(), rs.getBigDecimal("quantity"),
+                date == null ? null : date.toInstant(), rs.getBigDecimal("quantity"),
                 rs.getBigDecimal("unit_cost"), rs.getBigDecimal("amount"), rs.getObject("canceled", Boolean.class),
                 rs.getString("ref_code"), rs.getString("ref_type"), rs.getString("base_unit"),
                 rs.getString("exchange_unit"), exchanges(rs.getString("unit_exchanges")));
