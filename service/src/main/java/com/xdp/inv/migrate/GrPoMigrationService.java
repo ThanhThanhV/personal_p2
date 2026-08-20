@@ -24,6 +24,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.math.BigDecimal;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -55,6 +57,9 @@ public class GrPoMigrationService {
     private static final String ACC_TYPE_CREDIT = "CREDIT";
     private static final String DEFAULT_CREDIT_ACC = "331";
     private static final String DEFAULT_DEBIT_ACC = "156";
+    private static final String DOCUMENT_NO_PREFIX = "GR-";
+    private static final DateTimeFormatter DOCUMENT_DATE_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyyMMdd").withZone(DateUtils.DEFAULT_ZONE_ID);
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
 
@@ -182,6 +187,8 @@ public class GrPoMigrationService {
     }
 
     private static class BatchParameterSources {
+        private long historyAuditOffsetMillis;
+
         final List<MapSqlParameterSource> headerInserts = new ArrayList<>();
         final List<MapSqlParameterSource> txInserts = new ArrayList<>();
         final List<MapSqlParameterSource> warehouseInserts = new ArrayList<>();
@@ -198,6 +205,15 @@ public class GrPoMigrationService {
         final List<MapSqlParameterSource> poHeaderUpdates = new ArrayList<>();
         final List<MapSqlParameterSource> logSyncInserts = new ArrayList<>();
         final List<MapSqlParameterSource> refUsageInserts = new ArrayList<>();
+
+        /**
+         * Mỗi dòng history trong cùng batch phải có một mốc audit xác định và tăng dần.
+         * Không dùng Instant.now() trong vòng lặp vì đồng hồ hệ điều hành vẫn có thể trả về
+         * cùng một giá trị khi batch chạy nhanh; requestTime + sequence giúp kết quả ổn định.
+         */
+        Instant nextHistoryAuditTime(Instant requestTime) {
+            return requestTime.plusMillis(historyAuditOffsetMillis++);
+        }
     }
 
     private void executeBatchWrites(BatchParameterSources bp) {
@@ -250,13 +266,9 @@ public class GrPoMigrationService {
         meta.lotStateMap = loadLotMasters(companyId, itemIds);
 
         Set<String> dates = new HashSet<>();
-        SimpleDateFormat dateDf = new SimpleDateFormat("yyyy-MM-dd");
+        Date fallbackDate = new Date();
         for (Map<String, Object> h : grHeaders) {
-            Date transDate = (Date) h.get("trans_date");
-
-            if (transDate != null) {
-                dates.add(dateDf.format(transDate));
-            }
+            dates.add(formatDocumentDate(resolveReceiverDate(h, fallbackDate)));
         }
         meta.docSeqMap = loadMaxDocSequences(companyId, dates);
 
@@ -1960,13 +1972,7 @@ public class GrPoMigrationService {
             creator = context.getRequester();
         }
 
-        Date receiverDate = (Date) headerRow.get("document_date");
-        if (receiverDate == null) {
-            receiverDate = (Date) headerRow.get("trans_date");
-        }
-        if (receiverDate == null) {
-            receiverDate = now;
-        }
+        Date receiverDate = resolveReceiverDate(headerRow, now);
 
         // Maps to aggregate item_site_history by site, item, unit
         Map<String, List<Long>> siteHistTxIds = new LinkedHashMap<>();
@@ -2187,7 +2193,10 @@ public class GrPoMigrationService {
             buildTransactionParameters(batchParams.txInserts, invTxId, companyId, creator, context, invHeaderId, itemId, item, siteId, tx, grCode, convertedQty, convertedCost, txTotalAmount, creditAccountId, coaId, sobId, lotIdToUse);
 
             // Ghi nhận lịch sử kho
-            buildWarehouseHistoryParameters(batchParams.warehouseHistoryInserts, companyId, creator, context, meta.warehouseStateMap.get(iwKey), tx, siteId, itemId, invHeaderId, invTxId, item, convertedQty, receiverDate, toJson(oldWarehouseData));
+            buildWarehouseHistoryParameters(batchParams.warehouseHistoryInserts, companyId, creator,
+                    batchParams.nextHistoryAuditTime(context.getRequestTime()),
+                    meta.warehouseStateMap.get(iwKey), tx, siteId, itemId, invHeaderId, invTxId,
+                    item, convertedQty, receiverDate, toJson(oldWarehouseData));
 
             // Lưu trữ thông tin gom nhóm để ghi nhận lịch sử giá vốn nhà máy sau vòng lặp
             String sHistKey = mappedSiteId + "_" + itemId + "_" + unitKey;
@@ -2203,7 +2212,11 @@ public class GrPoMigrationService {
             }
 
             // Ghi nhận Lot History
-            buildLotHistoryParameters(batchParams.lotHistoryInserts, companyId, creator, context, lotIdToUse, tx, siteId, itemId, invHeaderId, invTxId, item, convertedQty, receiverDate, transCode, getString(headerRow, "trans_type"), grCode, convertedCost, txTotalAmount);
+            buildLotHistoryParameters(batchParams.lotHistoryInserts, companyId, creator,
+                    batchParams.nextHistoryAuditTime(context.getRequestTime()),
+                    lotIdToUse, tx, siteId, itemId, invHeaderId, invTxId, item, convertedQty,
+                    receiverDate, transCode, getString(headerRow, "trans_type"), grCode,
+                    convertedCost, txTotalAmount);
 
             // Ghi nhận Lot Transaction
             buildLotTransactionParameters(batchParams.lotTxInserts, companyId, creator, context,
@@ -2226,15 +2239,17 @@ public class GrPoMigrationService {
             ItemSiteState is = siteHistState.get(key);
             ItemMeta item = siteHistItem.get(key);
 
-            buildSiteHistoryParameters(batchParams.siteHistoryInserts, companyId, creator, context, is, is.siteId, is.itemId, invHeaderId, lastCost, totalQty, item, txIds, toJson(siteOldDataMap.get(key)));
+            buildSiteHistoryParameters(batchParams.siteHistoryInserts, companyId, creator,
+                    batchParams.nextHistoryAuditTime(context.getRequestTime()),
+                    is, is.siteId, is.itemId, invHeaderId, lastCost, totalQty, item, txIds,
+                    toJson(siteOldDataMap.get(key)));
         }
 
         // 6. Ghi nhận phiếu nhập kho Header
-        SimpleDateFormat docNoDf = new SimpleDateFormat("yyyy-MM-dd");
-        String docDateStr = docNoDf.format(receiverDate);
+        String docDateStr = formatDocumentDate(receiverDate);
         int docSeq = meta.docSeqMap.getOrDefault(docDateStr, 0) + 1;
         meta.docSeqMap.put(docDateStr, docSeq);
-        String documentNo = docDateStr + "-" + String.format("%05d", docSeq);
+        String documentNo = buildDocumentNo(receiverDate, docSeq);
         log.info("Generated documentNo: {} from date: {} for voucher code: {}", documentNo, receiverDate, grCode);
 
         buildHeaderParameters(batchParams.headerInserts, invHeaderId, companyId, creator, context, headerRow, transCode, totalAmountCalculated, coaId, sobId, documentNo, receiverDate);
@@ -2296,7 +2311,7 @@ public class GrPoMigrationService {
     }
 
     private void buildWarehouseHistoryParameters(
-            List<MapSqlParameterSource> warehouseHistoryInserts, Long companyId, String creator, RequestContext context,
+            List<MapSqlParameterSource> warehouseHistoryInserts, Long companyId, String creator, Instant historyAuditTime,
             ItemWarehouseState iw, Map<String, Object> tx, Long siteId, Long itemId, Long invHeaderId, Long invTxId, ItemMeta item, BigDecimal convertedQty, Date receiverDate, String oldDataJson
     ) {
         warehouseHistoryInserts.add(new MapSqlParameterSource()
@@ -2304,8 +2319,8 @@ public class GrPoMigrationService {
                 .addValue("companyId", companyId)
                 .addValue("createBy", creator)
                 .addValue("updateBy", creator)
-                .addValue("createDate", context.getRequestTime())
-                .addValue("modifiedDate", context.getRequestTime())
+                .addValue("createDate", historyAuditTime)
+                .addValue("modifiedDate", historyAuditTime)
                 .addValue("status", 1)
                 .addValue("itemWarehouseId", iw.id)
                 .addValue("type", TYPE_AVAILABLE)
@@ -2332,7 +2347,7 @@ public class GrPoMigrationService {
     }
 
     private void buildSiteHistoryParameters(
-            List<MapSqlParameterSource> siteHistoryInserts, Long companyId, String creator, RequestContext context,
+            List<MapSqlParameterSource> siteHistoryInserts, Long companyId, String creator, Instant historyAuditTime,
             ItemSiteState is, Long mappedSiteId, Long itemId, Long invHeaderId, BigDecimal convertedCost, BigDecimal convertedQty, ItemMeta item, List<Long> txIds, String oldDataJson
     ) {
         siteHistoryInserts.add(new MapSqlParameterSource()
@@ -2340,8 +2355,8 @@ public class GrPoMigrationService {
                 .addValue("companyId", companyId)
                 .addValue("createBy", creator)
                 .addValue("updateBy", creator)
-                .addValue("createDate", context.getRequestTime())
-                .addValue("modifiedDate", context.getRequestTime())
+                .addValue("createDate", historyAuditTime)
+                .addValue("modifiedDate", historyAuditTime)
                 .addValue("status", 1)
                 .addValue("itemSiteId", is.id)
                 .addValue("type", TYPE_AVAILABLE)
@@ -2417,7 +2432,7 @@ public class GrPoMigrationService {
     }
 
     private void buildLotHistoryParameters(
-            List<MapSqlParameterSource> lotHistoryInserts, Long companyId, String creator, RequestContext context,
+            List<MapSqlParameterSource> lotHistoryInserts, Long companyId, String creator, Instant historyAuditTime,
             Long lotId, Map<String, Object> tx, Long siteId, Long itemId, Long invHeaderId, Long invTxId, ItemMeta item,
             BigDecimal convertedQty, Date receiverDate, String transCode, String transType, String grCode, BigDecimal convertedCost, BigDecimal txTotalAmount
     ) {
@@ -2426,8 +2441,8 @@ public class GrPoMigrationService {
                 .addValue("companyId", companyId)
                 .addValue("createBy", creator)
                 .addValue("updateBy", creator)
-                .addValue("createDate", context.getRequestTime())
-                .addValue("modifiedDate", context.getRequestTime())
+                .addValue("createDate", historyAuditTime)
+                .addValue("modifiedDate", historyAuditTime)
                 .addValue("status", 1)
                 .addValue("lotMasterId", lotId)
                 .addValue("warehouseId", getLong(tx, "warehouse_id"))
@@ -3222,7 +3237,9 @@ public class GrPoMigrationService {
     private Map<String, Integer> loadMaxDocSequences(Long companyId, Set<String> dates) {
         if (dates.isEmpty()) return new HashMap<>();
         String sql = "SELECT document_no FROM scm_inv_service.inv_header " +
-                "WHERE company_id = :companyId AND SUBSTRING(document_no, 1, 10) IN (:dates)";
+                "WHERE company_id = :companyId AND (" +
+                "(document_no LIKE 'GR-%' AND SUBSTRING(document_no, 4, 8) IN (:dates)) " +
+                "OR REPLACE(SUBSTRING(document_no, 1, 10), '-', '') IN (:dates))";
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
         params.put("dates", dates);
@@ -3232,9 +3249,18 @@ public class GrPoMigrationService {
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, params);
             for (Map<String, Object> row : rows) {
                 String docNo = getString(row, "document_no");
-                if (docNo == null || docNo.length() < 16) continue;
-                String dateStr = docNo.substring(0, 10);
-                String seqStr = docNo.substring(11);
+                if (docNo == null) continue;
+                String dateStr;
+                String seqStr;
+                if (docNo.matches("GR-\\d{8}-\\d+")) {
+                    dateStr = docNo.substring(3, 11);
+                    seqStr = docNo.substring(12);
+                } else if (docNo.matches("\\d{4}-\\d{2}-\\d{2}-\\d+")) {
+                    dateStr = docNo.substring(0, 10).replace("-", "");
+                    seqStr = docNo.substring(11);
+                } else {
+                    continue;
+                }
                 try {
                     int seq = Integer.parseInt(seqStr);
                     map.merge(dateStr, seq, Math::max);
@@ -3245,6 +3271,29 @@ public class GrPoMigrationService {
             log.warn("Failed to load max document sequences: {}", e.getMessage());
         }
         return map;
+    }
+
+    String buildDocumentNo(Date receiverDate, int sequence) {
+        if (receiverDate == null) {
+            throw new IllegalArgumentException("receiverDate is required to generate documentNo");
+        }
+        if (sequence < 1 || sequence > 99_999) {
+            throw new IllegalStateException("GR documentNo sequence must be between 00001 and 99999");
+        }
+        return DOCUMENT_NO_PREFIX + formatDocumentDate(receiverDate) + "-"
+                + String.format(Locale.ROOT, "%05d", sequence);
+    }
+
+    private String formatDocumentDate(Date receiverDate) {
+        return DOCUMENT_DATE_FORMATTER.format(receiverDate.toInstant());
+    }
+
+    private Date resolveReceiverDate(Map<String, Object> headerRow, Date fallback) {
+        Object documentDate = headerRow.get("document_date");
+        if (documentDate instanceof Date date) return date;
+        Object transDate = headerRow.get("trans_date");
+        if (transDate instanceof Date date) return date;
+        return fallback;
     }
 
     private Map<String, ItemWarehouseState> loadItemWarehouses(

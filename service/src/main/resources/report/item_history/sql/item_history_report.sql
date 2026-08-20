@@ -1,11 +1,27 @@
+-- Báo cáo lịch sử hàng hóa V2; repository load trực tiếp resource này.
 WITH scale_config AS (
     SELECT
         COALESCE(NULLIF(config::jsonb ->> 'scale', '')::integer, 0) AS amount_scale,
         COALESCE(NULLIF(config::jsonb ->> 'ex', '')::integer, 3) AS quantity_scale
     FROM {schema}.config
     WHERE company_id = :companyId AND type = 'scale' AND status = 1
-    ORDER BY create_date DESC
+    ORDER BY create_date DESC, id DESC
     LIMIT 1
+),
+item_exchange_units AS (
+    SELECT exchange.item_id,
+           JSONB_AGG(
+               JSONB_BUILD_OBJECT(
+                   'id', exchange.id,
+                   'fromUnit', exchange.from_unit,
+                   'toUnit', exchange.to_unit,
+                   'rate', exchange.rate,
+                   'locked', COALESCE(exchange.lock, FALSE)
+               ) ORDER BY exchange.from_unit, exchange.to_unit, exchange.id
+           ) unit_exchanges
+    FROM {schema}.item_exchange exchange
+    WHERE exchange.company_id = :companyId AND exchange.status = 1
+    GROUP BY exchange.item_id
 ),
 raw_transactions AS (
     -- 1. Goods receipt
@@ -30,21 +46,16 @@ raw_transactions AS (
     -- 2. Goods issue, average-cost items
     SELECT item.id, ih.code, ih.document_no, ih.trans_date, lot.id, site.id, warehouse.id,
            CASE WHEN lth.command = 'DECREASE' THEN -lt.quantity ELSE lt.quantity END,
-           COALESCE(cost.average_cost, 0),
-           CASE WHEN lth.command = 'DECREASE' THEN -(lt.quantity * cost.average_cost)
-                ELSE lt.quantity * cost.average_cost END,
+           COALESCE(lt.unit_cost, 0),
+           CASE WHEN lth.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, 0))
+                ELSE lt.quantity * COALESCE(lt.unit_cost, 0) END,
            'Xuất hàng', ih.canceled, ih.ref_code, ih.ref_type, it.unit
     FROM {schema}.inv_header ih
     JOIN {schema}.inv_transaction it ON it.inv_header_id = ih.id AND it.company_id = :companyId
     LEFT JOIN {schema}.lot_transaction lt ON lt.inv_transaction_id = it.id AND lt.company_id = :companyId
     JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId AND item.pricing_method = 'AVERAGE'
-    JOIN {schema}.lot_history lth ON lth.inv_header_id = ih.id AND lth.item_id = it.item_id
+    JOIN {schema}.lot_history lth ON lth.inv_transaction_id = it.id AND lth.lot_id = lt.lot_id
         AND lth.action = 'GI' AND lth.company_id = :companyId
-    LEFT JOIN LATERAL (
-        SELECT ish.average_cost FROM {schema}.item_site_history ish
-        WHERE ish.item_id = it.item_id AND ish.company_id = :companyId AND ish.inv_header_id = ih.id
-        ORDER BY ish.create_date DESC LIMIT 1
-    ) cost ON TRUE
     LEFT JOIN {schema}.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = :companyId
     JOIN {schema}.site site ON site.id = lt.site_id AND site.company_id = :companyId
     JOIN {schema}.warehouse warehouse ON warehouse.id = lt.warehouse_id AND warehouse.company_id = :companyId
@@ -55,22 +66,16 @@ raw_transactions AS (
     -- 3. Goods issue, lot-cost items
     SELECT item.id, ih.code, ih.document_no, ih.trans_date, lot.id, site.id, warehouse.id,
            CASE WHEN lth.command = 'DECREASE' THEN -lt.quantity ELSE lt.quantity END,
-           COALESCE(cost.unit_cost, 0),
-           CASE WHEN lth.command = 'DECREASE' THEN -(lt.quantity * cost.unit_cost)
-                ELSE lt.quantity * cost.unit_cost END,
+           COALESCE(lt.unit_cost, 0),
+           CASE WHEN lth.command = 'DECREASE' THEN -(lt.quantity * COALESCE(lt.unit_cost, 0))
+                ELSE lt.quantity * COALESCE(lt.unit_cost, 0) END,
            'Xuất hàng', ih.canceled, ih.ref_code, ih.ref_type, it.unit
     FROM {schema}.inv_header ih
     JOIN {schema}.inv_transaction it ON it.inv_header_id = ih.id AND it.company_id = :companyId
     LEFT JOIN {schema}.lot_transaction lt ON lt.inv_transaction_id = it.id AND lt.company_id = :companyId
     JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId AND item.pricing_method <> 'AVERAGE'
-    JOIN {schema}.lot_history lth ON lth.inv_header_id = ih.id AND lth.item_id = it.item_id
+    JOIN {schema}.lot_history lth ON lth.inv_transaction_id = it.id AND lth.lot_id = lt.lot_id
         AND lth.action = 'GI' AND lth.company_id = :companyId
-    LEFT JOIN LATERAL (
-        SELECT history.unit_cost FROM {schema}.lot_history history
-        WHERE history.lot_id = lt.lot_id AND history.item_id = it.item_id
-          AND history.trans_date <= ih.trans_date AND history.company_id = :companyId
-        ORDER BY history.trans_date DESC LIMIT 1
-    ) cost ON TRUE
     LEFT JOIN {schema}.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = :companyId
     JOIN {schema}.site site ON site.id = lt.site_id AND site.company_id = :companyId
     JOIN {schema}.warehouse warehouse ON warehouse.id = lt.warehouse_id AND warehouse.company_id = :companyId
@@ -162,12 +167,14 @@ grouped AS (
 filtered AS (
     SELECT grouped.*, item.code item_code, item.name item_name, item.unit base_unit,
            site.code site_code, site.name site_name,
-           warehouse.code warehouse_code, warehouse.name warehouse_name, lot.code batch_number
+           warehouse.code warehouse_code, warehouse.name warehouse_name, lot.code batch_number,
+           COALESCE(exchange_units.unit_exchanges, '[]'::jsonb) unit_exchanges
     FROM grouped
     JOIN {schema}.item item ON item.id = grouped.item_id AND item.company_id = :companyId
     JOIN {schema}.site site ON site.id = grouped.site_id AND site.company_id = :companyId
     JOIN {schema}.warehouse warehouse ON warehouse.id = grouped.warehouse_id AND warehouse.company_id = :companyId
     LEFT JOIN {schema}.lot_master lot ON lot.id = grouped.lot_id AND lot.company_id = :companyId
+    LEFT JOIN item_exchange_units exchange_units ON exchange_units.item_id = grouped.item_id
     WHERE (CAST(:fromDate AS timestamp) IS NULL OR grouped.transaction_date >= CAST(:fromDate AS timestamp))
       AND (CAST(:toDate AS timestamp) IS NULL OR grouped.transaction_date <= CAST(:toDate AS timestamp))
       AND (-1 IN (:itemIds) OR grouped.item_id IN (:itemIds))
@@ -186,7 +193,7 @@ SELECT item_id, item_code, item_name, site_id, site_code, site_name,
        ROUND(grouped.quantity, COALESCE(scale_config.quantity_scale, 3)) quantity,
        ROUND(grouped.unit_cost, COALESCE(scale_config.amount_scale, 0)) unit_cost,
        ROUND(grouped.amount, COALESCE(scale_config.amount_scale, 0)) amount,
-       canceled, ref_code, ref_type, base_unit, exchange_unit,
+       canceled, ref_code, ref_type, base_unit, exchange_unit, unit_exchanges,
        COUNT(*) OVER () total_elements
 FROM filtered grouped
 LEFT JOIN scale_config ON TRUE

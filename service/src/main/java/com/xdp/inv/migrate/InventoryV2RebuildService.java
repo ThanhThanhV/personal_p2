@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
 @Service
@@ -37,6 +38,14 @@ public class InventoryV2RebuildService {
             "lot_history_v2", "lot_history");
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final AtomicLong lastHistoryModifiedMillis = new AtomicLong();
+
+    private java.sql.Timestamp nextHistoryModifiedDate() {
+        long currentMillis = System.currentTimeMillis();
+        long nextMillis = lastHistoryModifiedMillis.updateAndGet(
+                previous -> Math.max(currentMillis, previous + 1));
+        return new java.sql.Timestamp(nextMillis);
+    }
 
     public Set<String> resolvePairs(List<String> requested) {
         if (requested == null || requested.isEmpty()) return new LinkedHashSet<>(SUPPORTED);
@@ -377,6 +386,7 @@ public class InventoryV2RebuildService {
 
         long historyCount = 0;
         afterId = Long.MIN_VALUE;
+        Map<Long, Long> lastCreateMillisByParent = new HashMap<>();
         while (true) {
             Map<String, Object> pageParams = new HashMap<>(params);
             pageParams.put("afterId", afterId);
@@ -414,7 +424,8 @@ public class InventoryV2RebuildService {
                 row.put("modified_date", new java.sql.Timestamp(System.currentTimeMillis()));
             }
             applyHistoryAudit(companyId, requester, histories,
-                    Boolean.TRUE.equals(request.getRebuildFromHeader()));
+                    Boolean.TRUE.equals(request.getRebuildFromHeader()), historyParentColumn,
+                    lastCreateMillisByParent);
             batchUpsert(targetHistory, histories);
             historyCount += histories.size();
         }
@@ -850,13 +861,16 @@ public class InventoryV2RebuildService {
     }
 
     private void applyHistoryAudit(Long companyId, String requester, List<Map<String, Object>> histories,
-                                   boolean rebuildFromHeader) {
-        java.sql.Timestamp now = new java.sql.Timestamp(System.currentTimeMillis());
+                                   boolean rebuildFromHeader, String historyParentColumn,
+                                   Map<Long, Long> lastCreateMillisByParent) {
         if (!rebuildFromHeader) {
             for (Map<String, Object> history : histories) {
                 history.put("create_by", requester);
                 history.put("update_by", requester);
-                history.put("modified_date", now);
+                history.put("create_date", nextHistoryCreateDate(
+                        history.get("create_date"), longValue(history.get(historyParentColumn)),
+                        lastCreateMillisByParent));
+                history.put("modified_date", nextHistoryModifiedDate());
             }
             return;
         }
@@ -885,8 +899,24 @@ public class InventoryV2RebuildService {
             }
             history.put("create_by", requester);
             history.put("update_by", requester);
-            history.put("modified_date", now);
+            history.put("create_date", nextHistoryCreateDate(
+                    history.get("create_date"), longValue(history.get(historyParentColumn)),
+                    lastCreateMillisByParent));
+            history.put("modified_date", nextHistoryModifiedDate());
         }
+    }
+
+    private java.sql.Timestamp nextHistoryCreateDate(Object preferredDate, Long parentId,
+                                                      Map<Long, Long> lastCreateMillisByParent) {
+        long preferredMillis = preferredDate instanceof Date date
+                ? date.getTime()
+                : System.currentTimeMillis();
+        long previousMillis = lastCreateMillisByParent.getOrDefault(parentId, Long.MIN_VALUE);
+        long nextMillis = previousMillis == Long.MIN_VALUE
+                ? preferredMillis
+                : Math.max(preferredMillis, previousMillis + 1);
+        lastCreateMillisByParent.put(parentId, nextMillis);
+        return new java.sql.Timestamp(nextMillis);
     }
 
     private void batchUpsert(String table, List<Map<String, Object>> rows) {
@@ -1117,6 +1147,7 @@ public class InventoryV2RebuildService {
                 WITH %s,
                 replay AS (
                     SELECT h.id,%s movement_date,
+                           ROW_NUMBER() OVER (ORDER BY h.id) audit_sequence,
                            COALESCE(o.balance,0)+SUM(CASE WHEN h.command='INCREASE' THEN COALESCE(h.quantity,0)
                                     WHEN h.command='DECREASE' THEN -COALESCE(h.quantity,0) ELSE 0 END)
                            OVER (PARTITION BY h.item_warehouse_id
@@ -1129,7 +1160,8 @@ public class InventoryV2RebuildService {
                       AND (h.inv_header_id IS NULL OR ih.status=1))
                 UPDATE scm_inv_service.item_warehouse_history_v2 h
                 SET on_hand=r.new_on_hand,
-                    available=r.new_on_hand-COALESCE(h.allocated,0), update_by=:requester, modified_date=NOW()
+                    available=r.new_on_hand-COALESCE(h.allocated,0), update_by=:requester,
+                    modified_date=statement_timestamp() + r.audit_sequence * INTERVAL '1 millisecond'
                 FROM replay r WHERE h.id=r.id
                   AND (:replayAllMonths OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
                 """.formatted(openingCte(true, fromHeader), timeline, timeline), params);
@@ -1186,6 +1218,7 @@ public class InventoryV2RebuildService {
                 WITH %s,
                 replay AS (
                     SELECT h.id,%s movement_date,
+                           ROW_NUMBER() OVER (ORDER BY h.id) audit_sequence,
                            COALESCE(o.balance,0)+SUM(CASE WHEN h.command='INCREASE' THEN COALESCE(h.quantity,0)
                                     WHEN h.command='DECREASE' THEN -COALESCE(h.quantity,0) ELSE 0 END)
                            OVER (PARTITION BY h.lot_id
@@ -1197,7 +1230,8 @@ public class InventoryV2RebuildService {
                       AND (h.inv_header_id IS NULL OR ih.status=1))
                 UPDATE scm_inv_service.lot_history_v2 h
                 SET available=r.new_available, total_amount=COALESCE(h.unit_cost,0)*COALESCE(h.quantity,0),
-                    update_by=:requester, modified_date=NOW()
+                    update_by=:requester,
+                    modified_date=statement_timestamp() + r.audit_sequence * INTERVAL '1 millisecond'
                 FROM replay r WHERE h.id=r.id
                   AND (:replayAllMonths OR TO_CHAR(r.movement_date,'YYYY-MM')>=:replayFromMonth)
                 """.formatted(openingCte(false, fromHeader), timeline, timeline), params);

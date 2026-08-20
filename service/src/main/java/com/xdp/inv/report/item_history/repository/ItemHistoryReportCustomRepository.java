@@ -1,8 +1,12 @@
 package com.xdp.inv.report.item_history.repository;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRequest;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportRow;
 import com.xdp.inv.report.item_history.dto.ItemHistoryReportSort;
+import com.xdp.inv.report.item_history.dto.ItemUnitExchange;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -21,31 +25,33 @@ import java.util.Objects;
 @Repository
 @RequiredArgsConstructor
 public class ItemHistoryReportCustomRepository {
+    public static final String SQL_RESOURCE = "report/item_history/sql/item_history_report.sql";
     private static final List<Long> ALL_IDS = List.of(-1L);
     private static final List<String> ALL_TEXT = List.of("#");
     private static final String REPORT_SQL = loadSql();
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper;
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
     /** One invocation and one SQL statement provide rows plus the windowed total count. */
-    public Dataset search(Long companyId, ItemHistoryReportRequest request, int page, int size,
+    public Dataset search(Long cid, ItemHistoryReportRequest request, int page, int size,
                           ItemHistoryReportSort sort, String direction) {
         List<DataRow> rows = jdbcTemplate.query(REPORT_SQL.replace("{schema}", dbSchema),
-                parameters(companyId, request, page, size, sort, direction), this::mapRow);
+                parameters(cid, request, page, size, sort, direction), this::mapRow);
         long total = rows.isEmpty() ? 0 : rows.getFirst().totalElements();
         return new Dataset(rows.stream().map(DataRow::row).toList(), total);
     }
 
-    private MapSqlParameterSource parameters(Long companyId, ItemHistoryReportRequest request, int page, int size,
+    private MapSqlParameterSource parameters(Long cid, ItemHistoryReportRequest request, int page, int size,
                                               ItemHistoryReportSort sort, String direction) {
         ItemHistoryReportRequest filter = request == null ? new ItemHistoryReportRequest() : request;
         String keyword = filter.getKeyword() == null || filter.getKeyword().isBlank()
                 ? "%%" : "%" + filter.getKeyword().trim().toLowerCase(Locale.ROOT) + "%";
         return new MapSqlParameterSource()
-                .addValue("companyId", companyId).addValue("keyword", keyword)
+                .addValue("companyId", cid).addValue("keyword", keyword)
                 .addValue("fromDate", filter.getFromDate()).addValue("toDate", filter.getToDate())
                 .addValue("itemIds", ids(filter.getItemIds())).addValue("siteIds", ids(filter.getSiteIds()))
                 .addValue("warehouseIds", ids(filter.getWarehouseIds()))
@@ -67,8 +73,17 @@ public class ItemHistoryReportCustomRepository {
                 date == null ? null : date.toLocalDateTime(), rs.getBigDecimal("quantity"),
                 rs.getBigDecimal("unit_cost"), rs.getBigDecimal("amount"), rs.getObject("canceled", Boolean.class),
                 rs.getString("ref_code"), rs.getString("ref_type"), rs.getString("base_unit"),
-                rs.getString("exchange_unit"));
+                rs.getString("exchange_unit"), exchanges(rs.getString("unit_exchanges")));
         return new DataRow(row, rs.getLong("total_elements"));
+    }
+
+    private List<ItemUnitExchange> exchanges(String json) throws SQLException {
+        if (json == null || json.isBlank()) return List.of();
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (JsonProcessingException exception) {
+            throw new SQLException("Cannot map item unit exchanges", exception);
+        }
     }
 
     private Long nullableLong(ResultSet rs, String column) throws SQLException {
@@ -91,7 +106,7 @@ public class ItemHistoryReportCustomRepository {
 
     private static String loadSql() {
         try {
-            return new ClassPathResource("sql/item_history_report.sql").getContentAsString(StandardCharsets.UTF_8);
+            return new ClassPathResource(SQL_RESOURCE).getContentAsString(StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new ExceptionInInitializerError(exception);
         }

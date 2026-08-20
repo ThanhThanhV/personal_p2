@@ -117,6 +117,26 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             Pageable pageable
     );
 
+    @Query(value = """
+            SELECT c FROM Category c
+            WHERE c.companyId = :companyId
+              AND c.type = :type
+              AND (-1 = :status OR c.status = :status)
+              AND (
+                  ('#' IN :codes AND -1L IN :ids)
+                  OR (c.code IN :codes)
+                  OR (c.id IN :ids)
+              )
+            ORDER BY c.createDate DESC
+            """)
+    List<Category> searchByCodesOrIdsAndType(
+            @Param("companyId") Long companyId,
+            @Param("type") String type,
+            @Param("codes") Set<String> codes,
+            @Param("ids") Set<Long> ids,
+            @Param("status") Integer status
+    );
+
     Stream<Category> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     List<Category> findByCompanyIdAndType(Long cid, String type);

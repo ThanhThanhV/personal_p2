@@ -2,14 +2,14 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.WarehouseMonthlySummaryRequest;
 import com.xdp.inv.dto.search.WarehouseMonthlySummarySearch;
-import com.xdp.inv.dto.search.WarehouseMonthlyReportSearch;
+import com.xdp.inv.report.warehouse_monthly.dto.WarehouseMonthlyReportSearch;
 import com.xdp.inv.dto.response.WarehouseMonthlyAggregateResponse;
 import com.xdp.inv.job.dto.request.JobRunRequest;
 import com.xdp.inv.job.job.WarehouseMonthlySummaryJob;
 import com.xdp.inv.job.service.core.JobSubmissionService;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.service.summary.WarehouseMonthlySummaryService;
-import com.xdp.inv.service.summary.WarehouseMonthlyReportService;
+import com.xdp.inv.report.warehouse_monthly.service.WarehouseMonthlyReportService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -54,19 +54,31 @@ public class WarehouseMonthlySummaryController {
             @Valid @RequestBody WarehouseMonthlySummaryRequest request
     ) {
         try {
-            if (request.getActionEnum() != com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH) {
+            var action = request.getActionEnum();
+            java.util.Map<String, Object> params = new java.util.LinkedHashMap<>();
+            params.put("action", request.getAction());
+            if (action == com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH) {
+                if (request.getYear() == null || request.getMonth() == null
+                        || request.getMonth() < 1 || request.getMonth() > 12) {
+                    throw new IllegalArgumentException("year/month hợp lệ là bắt buộc với REBUILD_MONTH");
+                }
+                params.put("year", request.getYear());
+                params.put("month", request.getMonth());
+            } else if (action == com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_RANGE) {
+                if (request.getFromDate() == null || request.getToDate() == null) {
+                    throw new IllegalArgumentException("fromDate/toDate là bắt buộc với REBUILD_RANGE");
+                }
+                if (request.getFromDate().isAfter(request.getToDate())) {
+                    throw new IllegalArgumentException("fromDate không được sau toDate");
+                }
+                params.put("fromDate", request.getFromDate());
+                params.put("toDate", request.getToDate());
+            } else {
                 throw new IllegalArgumentException(
-                        "warehouse-monthly-summary job chỉ cho phép rebuild toàn bộ một tháng");
-            }
-            if (request.getYear() == null || request.getMonth() == null
-                    || request.getMonth() < 1 || request.getMonth() > 12) {
-                throw new IllegalArgumentException("year/month hợp lệ là bắt buộc");
+                        "Job chỉ hỗ trợ REBUILD_MONTH hoặc REBUILD_RANGE");
             }
             JobRunRequest jobRequest = new JobRunRequest();
-            jobRequest.setParams(java.util.Map.of(
-                    "action", request.getAction(),
-                    "year", request.getYear(),
-                    "month", request.getMonth()));
+            jobRequest.setParams(params);
             return ResponseUtils.handlerSuccess(jobSubmissionService.submit(
                     WarehouseMonthlySummaryJob.JOB_CODE, jobRequest, cid, uid, triggerSource));
         } catch (Exception e) {
@@ -79,6 +91,7 @@ public class WarehouseMonthlySummaryController {
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> data(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate fromMonth,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate toMonth,
             @RequestParam(required = false) Long siteId,
@@ -88,7 +101,7 @@ public class WarehouseMonthlySummaryController {
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(reportService.enrichData(cid, summaryRepo.searchData(
+            return ResponseUtils.handlerSuccess(reportService.enrichData(RequestContext.of(cid, uid), summaryRepo.searchData(
                     cid, lowerMonth(fromMonth), upperMonth(toMonth),
                     siteId != null, idOrSentinel(siteId),
                     warehouseId != null, idOrSentinel(warehouseId),
@@ -104,6 +117,7 @@ public class WarehouseMonthlySummaryController {
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchData(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestBody WarehouseMonthlySummarySearch search,
             Pageable pageable
     ) {
@@ -117,7 +131,7 @@ public class WarehouseMonthlySummaryController {
             List<String> locationTypes = stringValues(search.getLocationTypes());
             List<Long> locationIds = longValues(search.getLocationIds());
             List<Long> itemIds = longValues(search.getItemIds());
-            return ResponseUtils.handlerSuccess(reportService.enrichData(cid, summaryRepo.searchDataByPayload(
+            return ResponseUtils.handlerSuccess(reportService.enrichData(RequestContext.of(cid, uid), summaryRepo.searchDataByPayload(
                     cid, lowerMonth(fromMonth), upperMonth(toMonth),
                     hasValues(search.getSiteIds()), siteIds,
                     hasValues(search.getWarehouseIds()), warehouseIds,
@@ -194,11 +208,12 @@ public class WarehouseMonthlySummaryController {
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> report(
             @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @RequestBody WarehouseMonthlyReportSearch search,
             Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(reportService.search(cid, search, pageable));
+            return ResponseUtils.handlerSuccess(reportService.search(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

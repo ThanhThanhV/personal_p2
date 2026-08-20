@@ -13,9 +13,16 @@ public record WarehouseMonthlySummaryDataResponse(
         Long companyId,
         LocalDate monthDate,
         Long siteId,
+        String siteCode,
+        String siteName,
         Long warehouseId,
+        String warehouseCode,
+        String warehouseName,
+        String warehouseType,
         String locationType,
         Long locationId,
+        String locationCode,
+        String locationName,
         Long itemId,
         @Schema(description = "Mã hàng hóa")
         String itemCode,
@@ -51,6 +58,13 @@ public record WarehouseMonthlySummaryDataResponse(
 ) {
     public static WarehouseMonthlySummaryDataResponse from(
             WarehouseMonthlySummary value,
+            String siteCode,
+            String siteName,
+            String warehouseCode,
+            String warehouseName,
+            String warehouseType,
+            String locationCode,
+            String locationName,
             String itemCode,
             String itemName,
             Long goodsTypeId,
@@ -64,7 +78,8 @@ public record WarehouseMonthlySummaryDataResponse(
     ) {
         return new WarehouseMonthlySummaryDataResponse(
                 value.getId(), value.getCompanyId(), value.getMonthDate(), value.getSiteId(),
-                value.getWarehouseId(), value.getLocationType(), value.getLocationId(), value.getItemId(),
+                siteCode, siteName, value.getWarehouseId(), warehouseCode, warehouseName, warehouseType,
+                value.getLocationType(), value.getLocationId(), locationCode, locationName, value.getItemId(),
                 itemCode, itemName, goodsTypeId, goodsTypeCode, goodsTypeName,
                 goodsGroupId, goodsGroupCode, goodsGroupName, unit, unitName,
                 value.getOpeningQty(), value.getOpeningAmount(), value.getImportQty(),
