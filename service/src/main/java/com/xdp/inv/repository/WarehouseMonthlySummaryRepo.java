@@ -3,7 +3,6 @@ package com.xdp.inv.repository;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAmountProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyQtyProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAggregateProjection;
-import com.xdp.inv.dto.report.projection.WarehouseMonthlySummaryDataProjection;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;
@@ -39,29 +38,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             @Param("monthDate") LocalDate monthDate
     );
 
-    @Query(value = """
-            SELECT s AS summary,
-                   site.code AS siteCode, site.name AS siteName,
-                   warehouse.code AS warehouseCode, warehouse.name AS warehouseName,
-                   location.code AS locationCode, location.name AS locationName,
-                   item.code AS itemCode, item.name AS itemName,
-                   item.goodsTypeId AS goodsTypeId,
-                   goodsType.code AS goodsTypeCode, goodsType.name AS goodsTypeName,
-                   item.goodsGroupId AS goodsGroupId,
-                   goodsGroup.code AS goodsGroupCode, goodsGroup.name AS goodsGroupName,
-                   COALESCE(s.unit, item.unit) AS unit
-            FROM WarehouseMonthlySummary s
-            JOIN Site site ON site.companyId = s.companyId AND site.id = s.siteId
-            JOIN Warehouse warehouse ON warehouse.companyId = s.companyId AND warehouse.id = s.warehouseId
-            LEFT JOIN WarehouseLocation location
-              ON location.companyId = s.companyId AND location.id = s.locationId
-            JOIN Item item ON item.companyId = s.companyId AND item.id = s.itemId
-            LEFT JOIN Category goodsType
-              ON goodsType.companyId = s.companyId AND goodsType.id = item.goodsTypeId
-             AND goodsType.type = 'goods-type'
-            LEFT JOIN Category goodsGroup
-              ON goodsGroup.companyId = s.companyId AND goodsGroup.id = item.goodsGroupId
-             AND goodsGroup.type = 'goods-group'
+    @Query("""
+            SELECT s FROM WarehouseMonthlySummary s
             WHERE s.companyId = :companyId
               AND s.monthDate >= :fromMonth
               AND s.monthDate <= :toMonth
@@ -70,18 +48,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
               AND (:filterLocationId = false OR s.locationId = :locationId)
               AND (:filterItemId = false OR s.itemId = :itemId)
             ORDER BY s.monthDate DESC, s.siteId, s.warehouseId, s.locationId, s.itemId
-            """, countQuery = """
-            SELECT COUNT(s)
-            FROM WarehouseMonthlySummary s
-            WHERE s.companyId = :companyId
-              AND s.monthDate >= :fromMonth
-              AND s.monthDate <= :toMonth
-              AND (:filterSiteId = false OR s.siteId = :siteId)
-              AND (:filterWarehouseId = false OR s.warehouseId = :warehouseId)
-              AND (:filterLocationId = false OR s.locationId = :locationId)
-              AND (:filterItemId = false OR s.itemId = :itemId)
             """)
-    Page<WarehouseMonthlySummaryDataProjection> searchDataWithReferences(
+    Page<WarehouseMonthlySummary> searchData(
             @Param("companyId") Long companyId,
             @Param("fromMonth") LocalDate fromMonth,
             @Param("toMonth") LocalDate toMonth,
@@ -96,29 +64,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             Pageable pageable
     );
 
-    @Query(value = """
-            SELECT s AS summary,
-                   site.code AS siteCode, site.name AS siteName,
-                   warehouse.code AS warehouseCode, warehouse.name AS warehouseName,
-                   location.code AS locationCode, location.name AS locationName,
-                   item.code AS itemCode, item.name AS itemName,
-                   item.goodsTypeId AS goodsTypeId,
-                   goodsType.code AS goodsTypeCode, goodsType.name AS goodsTypeName,
-                   item.goodsGroupId AS goodsGroupId,
-                   goodsGroup.code AS goodsGroupCode, goodsGroup.name AS goodsGroupName,
-                   COALESCE(s.unit, item.unit) AS unit
-            FROM WarehouseMonthlySummary s
-            JOIN Site site ON site.companyId = s.companyId AND site.id = s.siteId
-            JOIN Warehouse warehouse ON warehouse.companyId = s.companyId AND warehouse.id = s.warehouseId
-            LEFT JOIN WarehouseLocation location
-              ON location.companyId = s.companyId AND location.id = s.locationId
-            JOIN Item item ON item.companyId = s.companyId AND item.id = s.itemId
-            LEFT JOIN Category goodsType
-              ON goodsType.companyId = s.companyId AND goodsType.id = item.goodsTypeId
-             AND goodsType.type = 'goods-type'
-            LEFT JOIN Category goodsGroup
-              ON goodsGroup.companyId = s.companyId AND goodsGroup.id = item.goodsGroupId
-             AND goodsGroup.type = 'goods-group'
+    @Query("""
+            SELECT s FROM WarehouseMonthlySummary s
             WHERE s.companyId = :companyId
               AND s.monthDate >= :fromMonth
               AND s.monthDate <= :toMonth
@@ -128,19 +75,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
               AND (:filterLocationIds = false OR s.locationId IN :locationIds)
               AND (:filterItemIds = false OR s.itemId IN :itemIds)
             ORDER BY s.monthDate DESC, s.siteId, s.warehouseId, s.locationId, s.itemId
-            """, countQuery = """
-            SELECT COUNT(s)
-            FROM WarehouseMonthlySummary s
-            WHERE s.companyId = :companyId
-              AND s.monthDate >= :fromMonth
-              AND s.monthDate <= :toMonth
-              AND (:filterSiteIds = false OR s.siteId IN :siteIds)
-              AND (:filterWarehouseIds = false OR s.warehouseId IN :warehouseIds)
-              AND (:filterLocationTypes = false OR s.locationType IN :locationTypes)
-              AND (:filterLocationIds = false OR s.locationId IN :locationIds)
-              AND (:filterItemIds = false OR s.itemId IN :itemIds)
             """)
-    Page<WarehouseMonthlySummaryDataProjection> searchDataByPayloadWithReferences(
+    Page<WarehouseMonthlySummary> searchDataByPayload(
             @Param("companyId") Long companyId,
             @Param("fromMonth") LocalDate fromMonth,
             @Param("toMonth") LocalDate toMonth,

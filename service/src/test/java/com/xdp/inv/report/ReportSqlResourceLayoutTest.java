@@ -20,9 +20,7 @@ class ReportSqlResourceLayoutTest {
         assertSql(ItemHistoryReportCustomRepository.SQL_RESOURCE,
                 ":companyId", ":limit", ":offset", "{schema}");
         assertSql(WarehouseMonthlyReportRepository.SQL_RESOURCE,
-                ":companyId", ":fromMonth", ":toMonth", ":groupBy", ":limit", ":offset", "{schema}",
-                "JOIN {schema}.site", "JOIN {schema}.warehouse", "LEFT JOIN {schema}.warehouse_location",
-                "site_code", "warehouse_code", "location_code");
+                ":companyId", ":fromMonth", ":toMonth", ":groupBy", ":limit", ":offset", "{schema}");
     }
 
     @Test

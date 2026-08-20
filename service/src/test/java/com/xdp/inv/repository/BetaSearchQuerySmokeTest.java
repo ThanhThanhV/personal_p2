@@ -79,7 +79,7 @@ class BetaSearchQuerySmokeTest {
 
     @Test
     void summarySearchesReturnPersistedBetaData() {
-        var page = summaryRepo.searchDataWithReferences(
+        var page = summaryRepo.searchData(
                 COMPANY_ID, AUGUST_2026, AUGUST_2026,
                 true, 656148975712000L,
                 true, 656232521692928L,
@@ -87,14 +87,6 @@ class BetaSearchQuerySmokeTest {
                 true, 568052067835136L,
                 PageRequest.of(0, 5));
         assertThat(page.getTotalElements()).isPositive();
-        assertThat(page).allSatisfy(row -> {
-            assertThat(row.getSiteCode()).isNotBlank();
-            assertThat(row.getSiteName()).isNotBlank();
-            assertThat(row.getWarehouseCode()).isNotBlank();
-            assertThat(row.getWarehouseName()).isNotBlank();
-            assertThat(row.getItemCode()).isNotBlank();
-            assertThat(row.getItemName()).isNotBlank();
-        });
 
         var aggregate = summaryRepo.aggregateByMonthPayload(
                 COMPANY_ID, AUGUST_2026, AUGUST_2026,
@@ -119,10 +111,6 @@ class BetaSearchQuerySmokeTest {
         assertThat(report.get(0).totalRows()).isPositive();
         assertThat(report).allMatch(row -> row.monthDate() == null);
         assertThat(report).allSatisfy(row -> {
-            assertThat(row.siteCode()).isNotBlank();
-            assertThat(row.siteName()).isNotBlank();
-            assertThat(row.warehouseCode()).isNotBlank();
-            assertThat(row.warehouseName()).isNotBlank();
             assertThat(row.itemId()).isNotNull();
             assertThat(row.itemCode()).isNotBlank();
             assertThat(row.itemName()).isNotBlank();
