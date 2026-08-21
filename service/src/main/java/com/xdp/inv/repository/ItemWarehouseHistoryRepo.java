@@ -111,4 +111,30 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("units") Set<String> units
     );
 
+    @Query(value = """
+            SELECT
+                iwh.item_id,
+                iwh.site_id,
+                iwh.warehouse_id,
+                SUM(CASE WHEN iwh.command = 'INCREASE' THEN COALESCE(iwh.quantity, 0)
+                         ELSE -COALESCE(iwh.quantity, 0) END) AS net_qty
+            FROM scm_inv_service.item_warehouse_history iwh
+            WHERE iwh.company_id = :companyId
+              AND iwh.status = 1
+              AND iwh.trans_date >= :fromDate
+              AND iwh.trans_date < :toDate
+              AND (:itemIdsEmpty = true OR iwh.item_id IN (:itemIds))
+              AND (:warehouseIdsEmpty = true OR iwh.warehouse_id IN (:warehouseIds))
+            GROUP BY iwh.item_id, iwh.site_id, iwh.warehouse_id
+            """, nativeQuery = true)
+    List<Object[]> findNetQtyInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
+    );
+
 }
