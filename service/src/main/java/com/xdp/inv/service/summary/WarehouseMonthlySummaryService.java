@@ -170,8 +170,8 @@ public class WarehouseMonthlySummaryService {
                     .year(current.getYear())
                     .month(current.getMonthValue())
                     .build();
-            // Chốt từng tháng trong một transaction riêng để giảm thời gian giữ DB transaction,
-            // nhưng Redis lock vẫn được giữ xuyên suốt toàn dải tháng.
+            // Chốt từng tháng trong transaction riêng để giảm thời gian giữ transaction DB.
+            // Redis lock vẫn giữ xuyên suốt dải tháng, tránh hai tiến trình cùng rebuild một công ty.
             transactionTemplate.executeWithoutResult(status -> rebuildMonth(context, monthlyRequest));
             rebuiltMonths++;
             progressReporter.update(rebuiltMonths, totalMonths, "Đã commit tháng " + current);
@@ -299,8 +299,8 @@ public class WarehouseMonthlySummaryService {
 
             BigDecimal importAmount = nvl(movement == null ? null : movement.getImportAmount());
             BigDecimal fixedExportAmount = nvl(movement == null ? null : movement.getFixedExportAmount());
-            // Bình quân kỳ luôn đưa toàn bộ tăng vào trước rồi mới định giá phần giảm AVERAGE.
-            // Cách này tránh âm giả khi nhiều chứng từ cùng ngày có trans_date = 00:00:00.
+            // Với hàng AVERAGE, đưa toàn bộ lượng/giá trị tăng trong kỳ vào trước rồi mới
+            // định giá phần giảm. Cách này tránh âm giả khi nhiều chứng từ cùng ngày có cùng mốc giờ.
             MonthlyWarehouseValuation.Result valuation;
             try {
                 valuation = MonthlyWarehouseValuation.calculate(
@@ -310,6 +310,8 @@ public class WarehouseMonthlySummaryService {
                 BigDecimal decreaseQty = exportQty.add(fixedExportQty);
                 BigDecimal availableQty = openingQty.add(importQty);
                 BigDecimal shortageQty = decreaseQty.subtract(availableQty);
+                // Không tự ép số âm về 0. Báo lỗi kèm đúng kho, item và danh sách phiếu để
+                // người dùng sửa thứ tự ngày hoặc dữ liệu tồn trước khi rebuild lại.
                 throw new BusinessException(String.format(
                         "Không thể rebuild tồn kho tháng %s vì xuất vượt tồn. %s; "
                                 + "openingQty=%s, importQty=%s, decreaseQty=%s, availableQty=%s, shortageQty=%s; "
@@ -597,9 +599,9 @@ public class WarehouseMonthlySummaryService {
     }
 
     /**
-     * Builds a human-readable master-data label only when a rebuild fails. This
-     * keeps the normal rebuild path free of extra queries while making the
-     * business error actionable for support and data correction.
+     * Chỉ tra mã/tên site, kho, item khi rebuild thất bại để thông báo dễ đọc.
+     * Luồng thành công không phát sinh query phụ; nếu có lỗi thì thông tin này giúp
+     * xác định đúng dữ liệu cần sửa.
      */
     private String describeShortage(
             Long companyId,
@@ -607,12 +609,20 @@ public class WarehouseMonthlySummaryService {
             Instant fromDate,
             Instant toDate
     ) {
+        // LinkedHashMap cho phép locationType/locationId là null; Map.of sẽ ném NPE.
+        Map<String, Object> descriptionParams = new LinkedHashMap<>();
+        descriptionParams.put("companyId", companyId);
+        descriptionParams.put("siteId", key.siteId());
+        descriptionParams.put("warehouseId", key.warehouseId());
+        descriptionParams.put("itemId", key.itemId());
+        descriptionParams.put("locationType", key.locationType());
+        descriptionParams.put("locationId", key.locationId());
         String description = jdbcTemplate.query("""
                 SELECT CONCAT(
                     'site=', COALESCE(s.code, CAST(:siteId AS text)), ' (', COALESCE(s.name, 'unknown'), ')',
                     ', warehouse=', COALESCE(w.code, CAST(:warehouseId AS text)), ' (', COALESCE(w.name, 'unknown'), ')',
                     ', item=', COALESCE(i.code, CAST(:itemId AS text)), ' (', COALESCE(i.name, 'unknown'), ')',
-                    ', locationType=', :locationType,
+                    ', locationType=', CAST(:locationType AS text),
                     ', locationId=', COALESCE(CAST(:locationId AS text), 'null')
                 )
                 FROM (SELECT 1) one
@@ -622,14 +632,7 @@ public class WarehouseMonthlySummaryService {
                   ON w.company_id = :companyId AND w.id = :warehouseId
                 LEFT JOIN scm_inv_service.item i
                   ON i.company_id = :companyId AND i.id = :itemId
-                """, Map.of(
-                "companyId", companyId,
-                "siteId", key.siteId(),
-                "warehouseId", key.warehouseId(),
-                "itemId", key.itemId(),
-                "locationType", key.locationType(),
-                "locationId", key.locationId() == null ? "null" : key.locationId().toString()
-        ), resultSet -> resultSet.next() ? resultSet.getString(1) : "siteId=" + key.siteId()
+                """, descriptionParams, resultSet -> resultSet.next() ? resultSet.getString(1) : "siteId=" + key.siteId()
         );
         return description == null ? "siteId=" + key.siteId()
                 + ", warehouseId=" + key.warehouseId() + ", itemId=" + key.itemId() : description;
@@ -641,6 +644,8 @@ public class WarehouseMonthlySummaryService {
             Instant fromDate,
             Instant toDate
     ) {
+        // Truy vấn các history DECREASE trong đúng tháng và đúng stock key gây thiếu tồn.
+        // location_id dùng IS NOT DISTINCT FROM để xử lý chính xác cả trường hợp NULL.
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("companyId", companyId);
         params.put("siteId", key.siteId());
