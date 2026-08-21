@@ -39,7 +39,8 @@ public class InventoryAlertReportController {
     @ActionMapping(action = Permission.VIEW)
     @Operation(summary = "Báo cáo cảnh báo số lượng tồn kho",
             description = "Chỉ trả hàng hóa có số lượng tồn cuối ngày thấp hơn mức tối thiểu hoặc cao hơn mức tối đa. "
-                    + "Ngày được hiểu theo múi giờ nghiệp vụ Asia/Ho_Chi_Minh; tháng đã chốt dùng warehouse_monthly_summary.")
+                    + "Ngày được hiểu theo múi giờ nghiệp vụ Asia/Ho_Chi_Minh. Báo cáo dùng checkpoint "
+                    + "warehouse_monthly_summary gần nhất, chỉ đọc phát sinh sau checkpoint và phân trang tại database.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Kết quả phân trang",
                     content = @Content(schema = @Schema(implementation = com.xdp.inv.report.inventory_alert.dto.InventoryAlertReportResponse.class))),
