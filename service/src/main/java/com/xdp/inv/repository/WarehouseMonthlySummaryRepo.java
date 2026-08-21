@@ -219,6 +219,24 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
               AND h.trans_date < :toDate
               AND h.status = 1
               AND (movement_header.id IS NULL OR movement_header.status = 1)
+              -- GI gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu; không
+              -- để chúng biến thành nhập/xuất giả trong báo cáo, kể cả khác tháng.
+              AND NOT (
+                    COALESCE(movement_header.transaction, '') = 'GI'
+                AND (
+                       COALESCE(movement_header.canceled, FALSE) = TRUE
+                    OR COALESCE(movement_header.ref_type, '') = 'DOCUMENT-CANCEL'
+                    OR EXISTS (
+                        SELECT 1
+                        FROM scm_inv_service.inv_header cancel_pair
+                        WHERE cancel_pair.company_id = movement_header.company_id
+                          AND cancel_pair.status = 1
+                          AND cancel_pair.transaction = 'GI'
+                          AND cancel_pair.ref_type = 'DOCUMENT-CANCEL'
+                          AND cancel_pair.ref_code = movement_header.code
+                    )
+                )
+              )
               -- GR gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu.
               -- Loại cả hai phía kể cả khi nằm ở hai tháng khác nhau.
               AND NOT (
@@ -348,6 +366,19 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   AND lt.status <> 0
                   AND lth.status <> 0
                   AND ih.transaction = 'GI'
+                  AND NOT (
+                        COALESCE(ih.canceled, FALSE) = TRUE
+                     OR COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL'
+                     OR EXISTS (
+                         SELECT 1
+                         FROM scm_inv_service.inv_header cancel_pair
+                         WHERE cancel_pair.company_id = ih.company_id
+                           AND cancel_pair.status = 1
+                           AND cancel_pair.transaction = 'GI'
+                           AND cancel_pair.ref_type = 'DOCUMENT-CANCEL'
+                           AND cancel_pair.ref_code = ih.code
+                     )
+                  )
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
             
@@ -401,6 +432,19 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   AND lt.status <> 0
                   AND lth.status <> 0
                   AND ih.transaction = 'GI'
+                  AND NOT (
+                        COALESCE(ih.canceled, FALSE) = TRUE
+                     OR COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL'
+                     OR EXISTS (
+                         SELECT 1
+                         FROM scm_inv_service.inv_header cancel_pair
+                         WHERE cancel_pair.company_id = ih.company_id
+                           AND cancel_pair.status = 1
+                           AND cancel_pair.transaction = 'GI'
+                           AND cancel_pair.ref_type = 'DOCUMENT-CANCEL'
+                           AND cancel_pair.ref_code = ih.code
+                     )
+                  )
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
             
