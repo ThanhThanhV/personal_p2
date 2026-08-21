@@ -3,7 +3,6 @@ package com.xdp.inv.repository;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAmountProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyQtyProjection;
 import com.xdp.inv.dto.report.projection.WarehouseMonthlyAggregateProjection;
-import com.xdp.inv.dto.report.projection.WarehouseMonthlyReportProjection;
 import com.xdp.inv.model.WarehouseMonthlySummary;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Page;
@@ -27,141 +26,6 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
               AND s.closed = true
             """)
     LocalDate findLatestClosedMonth(@Param("companyId") Long companyId);
-
-    /**
-     * Báo cáo native cố định để có thể copy sang PostgreSQL chạy/EXPLAIN trực tiếp.
-     * Hai tầng group bảo đảm khi xem nhiều tháng: opening lấy kỳ đầu, closing lấy kỳ cuối,
-     * còn nhập/xuất cộng toàn khoảng. Unit luôn là chiều nhóm để không cộng khác đơn vị.
-     */
-    @Query(value = """
-            WITH monthly_group AS (
-                SELECT
-                    s.month_date,
-                    CASE WHEN 'SITE' IN (:groupBy) THEN s.site_id END AS site_id,
-                    CASE WHEN 'WAREHOUSE' IN (:groupBy) THEN s.warehouse_id END AS warehouse_id,
-                    CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_type END AS location_type,
-                    CASE WHEN 'LOCATION' IN (:groupBy) THEN s.location_id END AS location_id,
-                    CASE WHEN 'ITEM' IN (:groupBy) THEN s.item_id END AS item_id,
-                    CASE WHEN 'ITEM' IN (:groupBy) THEN i.code END AS item_code,
-                    CASE WHEN 'ITEM' IN (:groupBy) THEN i.name END AS item_name,
-                    CASE WHEN 'ITEM' IN (:groupBy) THEN i.goods_type_id END AS goods_type_id,
-                    CASE WHEN 'ITEM' IN (:groupBy) THEN gt.code END AS goods_type_code,
-                    CASE WHEN 'ITEM' IN (:groupBy) THEN gt.name END AS goods_type_name,
-                    CASE WHEN 'ITEM' IN (:groupBy) THEN i.goods_group_id END AS goods_group_id,
-                    CASE WHEN 'ITEM' IN (:groupBy) THEN gg.code END AS goods_group_code,
-                    CASE WHEN 'ITEM' IN (:groupBy) THEN gg.name END AS goods_group_name,
-                    COALESCE(s.unit, i.unit) AS unit,
-                    SUM(s.opening_qty) AS opening_qty,
-                    SUM(s.opening_amount) AS opening_amount,
-                    SUM(s.import_qty) AS import_qty,
-                    SUM(s.import_amount) AS import_amount,
-                    SUM(s.export_qty) AS export_qty,
-                    SUM(s.export_amount) AS export_amount,
-                    SUM(s.closing_qty) AS closing_qty,
-                    SUM(s.closing_amount) AS closing_amount
-                FROM scm_inv_service.warehouse_monthly_summary s
-                JOIN scm_inv_service.item i
-                  ON i.company_id = s.company_id AND i.id = s.item_id
-                LEFT JOIN scm_inv_service.category gt
-                  ON gt.company_id = i.company_id AND gt.id = i.goods_type_id AND gt.type = 'goods-type'
-                LEFT JOIN scm_inv_service.category gg
-                  ON gg.company_id = i.company_id AND gg.id = i.goods_group_id AND gg.type = 'goods-group'
-                WHERE s.company_id = :companyId
-                  AND s.month_date >= :fromMonth
-                  AND s.month_date <= :toMonth
-                  AND s.closed = TRUE
-                  AND (-1 IN (:siteIds) OR s.site_id IN (:siteIds))
-                  AND (-1 IN (:warehouseIds) OR s.warehouse_id IN (:warehouseIds))
-                  AND ('#' IN (:locationTypes) OR LOWER(s.location_type) IN (:locationTypes))
-                  AND (-1 IN (:locationIds) OR s.location_id IN (:locationIds))
-                  AND (-1 IN (:itemIds) OR s.item_id IN (:itemIds))
-                GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
-            ), report_rows AS (
-                SELECT
-                    CASE WHEN 'MONTH' IN (:groupBy) THEN month_date END AS month_date,
-                    site_id,
-                    warehouse_id,
-                    location_type,
-                    location_id,
-                    item_id,
-                    item_code,
-                    item_name,
-                    goods_type_id,
-                    goods_type_code,
-                    goods_type_name,
-                    goods_group_id,
-                    goods_group_code,
-                    goods_group_name,
-                    unit,
-                    CASE WHEN 'MONTH' IN (:groupBy)
-                         THEN SUM(opening_qty)
-                         ELSE (ARRAY_AGG(opening_qty ORDER BY month_date))[1]
-                    END AS opening_qty,
-                    CASE WHEN 'MONTH' IN (:groupBy)
-                         THEN SUM(opening_amount)
-                         ELSE (ARRAY_AGG(opening_amount ORDER BY month_date))[1]
-                    END AS opening_amount,
-                    SUM(import_qty) AS import_qty,
-                    SUM(import_amount) AS import_amount,
-                    SUM(export_qty) AS export_qty,
-                    SUM(export_amount) AS export_amount,
-                    CASE WHEN 'MONTH' IN (:groupBy)
-                         THEN SUM(closing_qty)
-                         ELSE (ARRAY_AGG(closing_qty ORDER BY month_date DESC))[1]
-                    END AS closing_qty,
-                    CASE WHEN 'MONTH' IN (:groupBy)
-                         THEN SUM(closing_amount)
-                         ELSE (ARRAY_AGG(closing_amount ORDER BY month_date DESC))[1]
-                    END AS closing_amount
-                FROM monthly_group
-                GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
-            )
-            SELECT
-                month_date AS "monthDate",
-                site_id AS "siteId",
-                warehouse_id AS "warehouseId",
-                location_type AS "locationType",
-                location_id AS "locationId",
-                item_id AS "itemId",
-                item_code AS "itemCode",
-                item_name AS "itemName",
-                goods_type_id AS "goodsTypeId",
-                goods_type_code AS "goodsTypeCode",
-                goods_type_name AS "goodsTypeName",
-                goods_group_id AS "goodsGroupId",
-                goods_group_code AS "goodsGroupCode",
-                goods_group_name AS "goodsGroupName",
-                unit,
-                opening_qty AS "openingQty",
-                opening_amount AS "openingAmount",
-                import_qty AS "importQty",
-                import_amount AS "importAmount",
-                export_qty AS "exportQty",
-                export_amount AS "exportAmount",
-                closing_qty AS "closingQty",
-                closing_amount AS "closingAmount",
-                CASE WHEN closing_qty = 0 THEN 0
-                     ELSE closing_amount / closing_qty
-                END AS "averageCost",
-                COUNT(*) OVER () AS "totalRows"
-            FROM report_rows
-            ORDER BY month_date NULLS FIRST, site_id NULLS FIRST, warehouse_id NULLS FIRST,
-                     location_type NULLS FIRST, location_id NULLS FIRST, item_id NULLS FIRST, unit
-            LIMIT :limit OFFSET :offset
-            """, nativeQuery = true)
-    List<WarehouseMonthlyReportProjection> report(
-            @Param("companyId") Long companyId,
-            @Param("fromMonth") LocalDate fromMonth,
-            @Param("toMonth") LocalDate toMonth,
-            @Param("groupBy") List<String> groupBy,
-            @Param("siteIds") List<Long> siteIds,
-            @Param("warehouseIds") List<Long> warehouseIds,
-            @Param("locationTypes") List<String> locationTypes,
-            @Param("locationIds") List<Long> locationIds,
-            @Param("itemIds") List<Long> itemIds,
-            @Param("limit") int limit,
-            @Param("offset") long offset
-    );
 
     @Query("""
             SELECT s
@@ -355,6 +219,24 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
               AND h.trans_date < :toDate
               AND h.status = 1
               AND (movement_header.id IS NULL OR movement_header.status = 1)
+              -- GI gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu; không
+              -- để chúng biến thành nhập/xuất giả trong báo cáo, kể cả khác tháng.
+              AND NOT (
+                    COALESCE(movement_header.transaction, '') = 'GI'
+                AND (
+                       COALESCE(movement_header.canceled, FALSE) = TRUE
+                    OR COALESCE(movement_header.ref_type, '') = 'DOCUMENT-CANCEL'
+                    OR EXISTS (
+                        SELECT 1
+                        FROM scm_inv_service.inv_header cancel_pair
+                        WHERE cancel_pair.company_id = movement_header.company_id
+                          AND cancel_pair.status = 1
+                          AND cancel_pair.transaction = 'GI'
+                          AND cancel_pair.ref_type = 'DOCUMENT-CANCEL'
+                          AND cancel_pair.ref_code = movement_header.code
+                    )
+                )
+              )
               -- GR gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu.
               -- Loại cả hai phía kể cả khi nằm ở hai tháng khác nhau.
               AND NOT (
@@ -484,6 +366,19 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   AND lt.status <> 0
                   AND lth.status <> 0
                   AND ih.transaction = 'GI'
+                  AND NOT (
+                        COALESCE(ih.canceled, FALSE) = TRUE
+                     OR COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL'
+                     OR EXISTS (
+                         SELECT 1
+                         FROM scm_inv_service.inv_header cancel_pair
+                         WHERE cancel_pair.company_id = ih.company_id
+                           AND cancel_pair.status = 1
+                           AND cancel_pair.transaction = 'GI'
+                           AND cancel_pair.ref_type = 'DOCUMENT-CANCEL'
+                           AND cancel_pair.ref_code = ih.code
+                     )
+                  )
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
             
@@ -537,6 +432,19 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                   AND lt.status <> 0
                   AND lth.status <> 0
                   AND ih.transaction = 'GI'
+                  AND NOT (
+                        COALESCE(ih.canceled, FALSE) = TRUE
+                     OR COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL'
+                     OR EXISTS (
+                         SELECT 1
+                         FROM scm_inv_service.inv_header cancel_pair
+                         WHERE cancel_pair.company_id = ih.company_id
+                           AND cancel_pair.status = 1
+                           AND cancel_pair.transaction = 'GI'
+                           AND cancel_pair.ref_type = 'DOCUMENT-CANCEL'
+                           AND cancel_pair.ref_code = ih.code
+                     )
+                  )
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
             
@@ -689,6 +597,35 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             @Param("companyId") Long companyId,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate
+    );
+
+    @Query("""
+            SELECT MAX(s.monthDate)
+            FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.closed = true
+              AND s.monthDate < :beforeDate
+            """)
+    LocalDate findLatestClosedMonthBefore(
+            @Param("companyId") Long companyId,
+            @Param("beforeDate") LocalDate beforeDate
+    );
+
+    @Query("""
+            SELECT s FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.monthDate = :monthDate
+              AND s.closed = true
+              AND (:warehouseIdsEmpty = true OR s.warehouseId IN :warehouseIds)
+              AND (:itemIdsEmpty = true OR s.itemId IN :itemIds)
+            """)
+    List<WarehouseMonthlySummary> findClosingByMonthWithFilters(
+            @Param("companyId") Long companyId,
+            @Param("monthDate") LocalDate monthDate,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty
     );
 
 }

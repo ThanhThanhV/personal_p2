@@ -18,6 +18,7 @@ import org.redisson.api.RedissonClient;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.TimeUnit;
 
@@ -50,11 +51,19 @@ public class WacMigrationService {
     @Autowired(required = false)
     private RedissonClient redissonClient;
     private final ReentrantLock syncLock = new ReentrantLock();
+    private final AtomicLong lastHistoryModifiedMillis = new AtomicLong();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Autowired
     public WacMigrationService(NamedParameterJdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    private java.sql.Timestamp nextHistoryModifiedDate() {
+        long currentMillis = System.currentTimeMillis();
+        long nextMillis = lastHistoryModifiedMillis.updateAndGet(
+                previous -> Math.max(currentMillis, previous + 1));
+        return new java.sql.Timestamp(nextMillis);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -432,14 +441,16 @@ public class WacMigrationService {
             // Trong cùng một ngày phải nạp toàn bộ chuyển động tăng trước chuyển động giảm;
             // nhờ đó phiếu xuất cuối ngày nhìn thấy đủ các phiếu nhập của chính ngày đó.
             historySql.append(" ORDER BY ish.item_site_id, "
-                    + "CAST(COALESCE(ih.trans_date, ish.create_date, ih.create_date) AS date) ASC, "
+                    + "CASE WHEN ih.trans_date IS NOT NULL AND ish.create_date > ih.trans_date + INTERVAL '1 day' "
+                    + "THEN ish.create_date ELSE CAST(COALESCE(ih.trans_date, ish.create_date) AS date) END ASC, "
                     + "CASE "
                     + "WHEN (ih.transaction LIKE 'GR%' OR ih.transaction = 'GR') "
                     + "  THEN CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 1 ELSE 0 END "
                     + "WHEN (ih.transaction LIKE 'GI%' OR ih.transaction = 'GI') "
                     + "  THEN CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 0 ELSE 1 END "
                     + "WHEN UPPER(COALESCE(ish.command,'')) = 'INCREASE' THEN 0 ELSE 1 END ASC, "
-                    + "COALESCE(ih.trans_date, ish.create_date, ih.create_date) ASC, "
+                    + "CASE WHEN ih.trans_date IS NOT NULL AND ish.create_date > ih.trans_date + INTERVAL '1 day' "
+                    + "THEN ish.create_date ELSE COALESCE(ih.trans_date, ish.create_date) END ASC, "
                     + "COALESCE(ih.create_date, ish.create_date) ASC, ih.id ASC, ish.id ASC");
             List<Map<String, Object>> histories = jdbcTemplate.queryForList(historySql.toString(), histParams);
 
@@ -482,7 +493,7 @@ public class WacMigrationService {
                         create_by = :createBy,
                         create_date = :createDate,
                         update_by = :updateBy,
-                        modified_date = NOW(),
+                        modified_date = :modifiedDate,
                         version = COALESCE(version, 0) + 1
                     WHERE id = :id
                     """, historyTable);
@@ -515,6 +526,7 @@ public class WacMigrationService {
                 List<Map<String, Object>> availabilityRepairs = new ArrayList<>();
                 int availabilityRepairCount = 0;
                 boolean rebuildSiteAvailable = false;
+                long lastHistoryCreateMillis = Long.MIN_VALUE;
 
                 for (Map<String, Object> row : rows) {
                     Long histId = getLong(row, "id");
@@ -559,6 +571,14 @@ public class WacMigrationService {
                     if (origCreateDateObj == null) origCreateDateObj = row.get("header_create_date");
                     if (origCreateDateObj == null) origCreateDateObj = row.get("ish_create_date");
                     if (origCreateDateObj == null) origCreateDateObj = new Date();
+                    long preferredCreateMillis = origCreateDateObj instanceof Date createDate
+                            ? createDate.getTime()
+                            : System.currentTimeMillis();
+                    long normalizedCreateMillis = lastHistoryCreateMillis == Long.MIN_VALUE
+                            ? preferredCreateMillis
+                            : Math.max(preferredCreateMillis, lastHistoryCreateMillis + 1);
+                    lastHistoryCreateMillis = normalizedCreateMillis;
+                    origCreateDateObj = new java.sql.Timestamp(normalizedCreateMillis);
 
                     String origUpdateBy = v2Target ? "system" : requester;
 
@@ -780,7 +800,8 @@ public class WacMigrationService {
                              .addValue("transactionIds", origTxIds)
                              .addValue("createBy", origCreateBy)
                              .addValue("createDate", origCreateDateObj)
-                             .addValue("updateBy", origUpdateBy));
+                             .addValue("updateBy", origUpdateBy)
+                             .addValue("modifiedDate", nextHistoryModifiedDate()));
                         totalProcessedRows++;
 
                         if (!isCheckOnly && siteHistoryRecalcUpdates.size() >= 1000) {
@@ -1730,7 +1751,7 @@ public class WacMigrationService {
                                 update_by, modified_date, transaction_ids)
                             VALUES (:id, :companyId, :itemSiteId, :siteId, :itemId, :invHeaderId,
                                     :quantity, :command, :action, 1, :createBy, :createDate,
-                                    :updateBy, NOW(), :transactionIds)
+                                    :updateBy, :modifiedDate, :transactionIds)
                             ON CONFLICT DO NOTHING
                             """;
                         SqlParameterSource[] historyParams = historyCandidates.stream()
@@ -1748,6 +1769,7 @@ public class WacMigrationService {
                                         .addValue("createBy", getString(row, "create_by"))
                                         .addValue("createDate", row.get("create_date"))
                                         .addValue("updateBy", requester)
+                                        .addValue("modifiedDate", nextHistoryModifiedDate())
                                         .addValue("transactionIds", getString(row, "transaction_ids")))
                                 .toArray(SqlParameterSource[]::new);
                         if (historyParams.length > 0) {

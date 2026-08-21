@@ -43,13 +43,13 @@ item_history/
 SQL hoàn chỉnh nằm tại:
 
 ```text
-service/src/main/resources/sql/item_history_report.sql
+service/src/main/resources/report/item_history/sql/item_history_report.sql
 ```
 
 ## 3. API
 
 ```http
-POST /report-v2/item-history-report
+POST /report-v2/item-history
 ```
 
 ### Header
@@ -57,6 +57,7 @@ POST /report-v2/item-history-report
 | Header | Kiểu | Bắt buộc | Ý nghĩa |
 |---|---|---:|---|
 | `cid` | `Long` | Có | ID công ty, bắt buộc lớn hơn 0 |
+| `uid` | `String` | Có | Người thực hiện; mặc định `system` |
 
 ### Query parameters
 
@@ -82,8 +83,8 @@ Body không bắt buộc. Khi body rỗng, báo cáo lấy toàn bộ dữ liệ
 ```json
 {
   "keyword": "GR_20260806",
-  "fromDate": "2026-08-01T00:00:00",
-  "toDate": "2026-08-31T23:59:59",
+  "fromDate": "2026-08-01T00:00:00+07:00",
+  "toDate": "2026-08-31T23:59:59+07:00",
   "itemIds": [567679603092736],
   "siteIds": [123456789],
   "warehouseIds": [987654321],

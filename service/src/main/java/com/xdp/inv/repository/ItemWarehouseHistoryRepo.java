@@ -16,29 +16,20 @@ import java.time.Instant;
 public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory, Long> {
 
     @Query(value = """
-            WITH latest_location AS (
-                SELECT DISTINCT ON (
-                    iwh.item_id, iwh.site_id, iwh.warehouse_id, COALESCE(iwh.location_id, 0)
-                )
-                    iwh.item_id,
-                    iwh.site_id,
-                    iwh.warehouse_id,
-                    iwh.location_id,
-                    COALESCE(iwh.on_hand, 0) AS on_hand
-                FROM scm_inv_service.item_warehouse_history iwh
-                WHERE iwh.company_id = :companyId
-                  AND iwh.status = 1
-                  AND iwh.trans_date < :asOf
-                  AND (:itemIdsEmpty = true OR iwh.item_id IN (:itemIds))
-                  AND (:siteIdsEmpty = true OR iwh.site_id IN (:siteIds))
-                  AND (:warehouseIdsEmpty = true OR iwh.warehouse_id IN (:warehouseIds))
-                ORDER BY
-                    iwh.item_id, iwh.site_id, iwh.warehouse_id, COALESCE(iwh.location_id, 0),
-                    iwh.trans_date DESC, iwh.create_date DESC, iwh.id DESC
-            )
-            SELECT item_id, site_id, warehouse_id, SUM(on_hand)
-            FROM latest_location
-            GROUP BY item_id, site_id, warehouse_id
+            SELECT
+                iwh.item_id,
+                iwh.site_id,
+                iwh.warehouse_id,
+                SUM(CASE WHEN iwh.command = 'INCREASE' THEN COALESCE(iwh.quantity, 0)
+                         ELSE -COALESCE(iwh.quantity, 0) END) AS on_hand
+            FROM scm_inv_service.item_warehouse_history iwh
+            WHERE iwh.company_id = :companyId
+              AND iwh.status = 1
+              AND iwh.trans_date < :asOf
+              AND (:itemIdsEmpty = true OR iwh.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR iwh.site_id IN (:siteIds))
+              AND (:warehouseIdsEmpty = true OR iwh.warehouse_id IN (:warehouseIds))
+            GROUP BY iwh.item_id, iwh.site_id, iwh.warehouse_id
             """, nativeQuery = true)
     List<Object[]> findOnHandSnapshotBefore(
             @Param("companyId") Long companyId,
@@ -118,6 +109,64 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("warehouseCodes") Set<String> warehouseCodes,
             @Param("itemCodes") Set<String> itemCodes,
             @Param("units") Set<String> units
+    );
+
+    @Query(value = """
+            SELECT
+                iwh.item_id,
+                iwh.site_id,
+                iwh.warehouse_id,
+                SUM(CASE WHEN iwh.command = 'INCREASE' THEN COALESCE(iwh.quantity, 0)
+                         ELSE -COALESCE(iwh.quantity, 0) END) AS net_qty
+            FROM scm_inv_service.item_warehouse_history iwh
+            WHERE iwh.company_id = :companyId
+              AND iwh.status = 1
+              AND iwh.trans_date >= :fromDate
+              AND iwh.trans_date < :toDate
+              AND (:itemIdsEmpty = true OR iwh.item_id IN (:itemIds))
+              AND (:warehouseIdsEmpty = true OR iwh.warehouse_id IN (:warehouseIds))
+            GROUP BY iwh.item_id, iwh.site_id, iwh.warehouse_id
+            """, nativeQuery = true)
+    List<Object[]> findNetQtyInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
+    );
+
+    /**
+     * Tính net amount (nhập - xuất) từ đầu đến toDate dựa trên lot_history.total_amount.
+     * Dùng cho FIFO items: giá trị tồn cuối = SUM(INCREASE) - SUM(DECREASE).
+     * command INCREASE → cộng, DECREASE → trừ (lot_history ghi đúng chiều theo từng action GR/GI/ADJ/TRN/SPLIT/MERGE).
+     * TODO: xác nhận action code của ADJ-IN, ADJ-OUT, TRN, SPLIT, MERGE với team nếu cần lọc theo action cụ thể.
+     */
+    @Query(value = """
+            SELECT
+                lh.item_id,
+                lh.site_id,
+                lh.warehouse_id,
+                SUM(CASE WHEN lh.command = 'INCREASE' THEN COALESCE(lh.total_amount, 0)
+                         ELSE -COALESCE(lh.total_amount, 0) END) AS net_amount
+            FROM scm_inv_service.lot_history lh
+            JOIN scm_inv_service.inv_header ih ON ih.id = lh.inv_header_id
+            WHERE lh.company_id = :companyId
+              AND lh.status = 1
+              AND ih.status = 1
+              AND ih.trans_date < :toDate
+              AND (:itemIdsEmpty = true OR lh.item_id IN (:itemIds))
+              AND (:warehouseIdsEmpty = true OR lh.warehouse_id IN (:warehouseIds))
+            GROUP BY lh.item_id, lh.site_id, lh.warehouse_id
+            """, nativeQuery = true)
+    List<Object[]> findNetAmountUpTo(
+            @Param("companyId") Long companyId,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
     );
 
 }

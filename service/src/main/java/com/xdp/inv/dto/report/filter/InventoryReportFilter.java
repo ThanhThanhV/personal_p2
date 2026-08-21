@@ -44,4 +44,10 @@ public class InventoryReportFilter {
     private List<Long> siteIdList;
     @Schema(description = "Danh sách tên vật tư / hàng hóa")
     private List<String> itemNameList;
+
+    @Schema(description = "Danh sách mã kho hàng")
+    private List<String> warehouseCodes;
+
+    @Schema(description = "Danh sách kỳ báo cáo (yyyyMM, ví dụ: 2026-07)")
+    private List<String> periods;
 }

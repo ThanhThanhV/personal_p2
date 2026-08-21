@@ -6,6 +6,8 @@ import com.xdp.inv.report.inventory.dto.InventoryBalanceScope;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceSort;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
+import com.xdp.lib.dto.RequestContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -13,6 +15,8 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Locale;
+import java.util.List;
+import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRow;
 
 @Service
 @RequiredArgsConstructor
@@ -29,10 +33,11 @@ public class InventoryBalanceReportService {
      * không còn chế độ closed/realtime tách biệt.</p>
      */
     public InventoryBalanceReportResponse search(
-            Long companyId, InventoryBalanceReportRequest request, Integer page, Integer size
+            RequestContext context, InventoryBalanceReportRequest request, Integer page, Integer size
     ) {
+        Long cid = context == null ? null : context.getCompanyId();
         long startedAt = System.nanoTime();
-        validateCompany(companyId);
+        validateCompany(cid);
         InventoryBalanceReportRequest criteria = request == null ? new InventoryBalanceReportRequest() : request;
         criteria.setPage(page == null ? 0 : page);
         criteria.setSize(size == null ? 50 : size);
@@ -40,13 +45,17 @@ public class InventoryBalanceReportService {
         Period period = resolvePeriod(criteria.getFromMonth(), criteria.getToMonth());
         Instant asOf = criteria.getAsOf() == null ? Instant.now() : criteria.getAsOf();
         InventoryBalanceReportResponse response = realtimeReportService.search(
-                companyId, period.fromMonth(), period.toMonth(), asOf, criteria);
+                context, period.fromMonth(), period.toMonth(), asOf, criteria);
         log.info("Inventory balance report companyId={}, period={}..{}, scope={}, page={}, size={}, "
                         + "pageRows={}, totalRows={}, elapsedMs={}",
-                companyId, period.fromMonth(), period.toMonth(), criteria.getScope(),
+                cid, period.fromMonth(), period.toMonth(), criteria.getScope(),
                 criteria.getPage(), criteria.getSize(), response.content().size(), response.totalElements(),
                 (System.nanoTime() - startedAt) / 1_000_000);
         return response;
+    }
+
+    public List<InventoryBalanceReportRow> export(RequestContext context, InventoryBalanceReportRequest request) {
+        return search(context, request, 0, Integer.MAX_VALUE).content();
     }
 
     /**
@@ -57,7 +66,7 @@ public class InventoryBalanceReportService {
         LocalDate fromMonth = requestedFrom;
         LocalDate toMonth = requestedTo;
         if (fromMonth == null && toMonth == null) {
-            LocalDate currentMonth = LocalDate.now().withDayOfMonth(1);
+            LocalDate currentMonth = LocalDate.now(DateUtils.DEFAULT_ZONE_ID).withDayOfMonth(1);
             return new Period(currentMonth, currentMonth);
         } else if (fromMonth == null) {
             fromMonth = toMonth;
@@ -94,8 +103,8 @@ public class InventoryBalanceReportService {
     }
 
     /** Bảo đảm mọi query báo cáo luôn bị giới hạn bởi một công ty hợp lệ. */
-    private void validateCompany(Long companyId) {
-        if (companyId == null || companyId <= 0) {
+    private void validateCompany(Long cid) {
+        if (cid == null || cid <= 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inventory_balance_report_company_required);
         }
     }

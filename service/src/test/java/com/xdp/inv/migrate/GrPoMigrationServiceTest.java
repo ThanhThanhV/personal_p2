@@ -9,6 +9,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -121,6 +123,63 @@ class GrPoMigrationServiceTest {
                 BigDecimal.ZERO);
 
         assertEquals(0, new BigDecimal("66.66666666666666666666666666666667").compareTo(averageCost));
+    }
+
+    @Test
+    void generatesGrDocumentNoWithCompactDateAndFiveDigitSequence() {
+        String documentNo = service.buildDocumentNo(
+                Date.from(Instant.parse("2026-08-18T00:00:00Z")), 42);
+
+        assertEquals("GR-20260818-00042", documentNo);
+    }
+
+    @Test
+    void rejectsDocumentNoSequenceBeyondFiveDigits() {
+        Date receiverDate = Date.from(Instant.parse("2026-08-18T00:00:00Z"));
+
+        assertThrows(IllegalStateException.class,
+                () -> service.buildDocumentNo(receiverDate, 100_000));
+    }
+
+    @Test
+    void assignsStrictlyIncreasingAuditTimeToHistoryRowsInOneBatch() throws Exception {
+        Class<?> batchClass = Class.forName(
+                GrPoMigrationService.class.getName() + "$BatchParameterSources");
+        var constructor = batchClass.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Object batch = constructor.newInstance();
+        Method nextHistoryAuditTime = batchClass.getDeclaredMethod(
+                "nextHistoryAuditTime", Instant.class);
+        nextHistoryAuditTime.setAccessible(true);
+        Instant requestTime = Instant.parse("2026-08-19T01:02:03Z");
+
+        Instant first = (Instant) nextHistoryAuditTime.invoke(batch, requestTime);
+        Instant second = (Instant) nextHistoryAuditTime.invoke(batch, requestTime);
+        Instant third = (Instant) nextHistoryAuditTime.invoke(batch, requestTime);
+
+        assertEquals(requestTime, first);
+        assertEquals(requestTime.plusMillis(1), second);
+        assertEquals(requestTime.plusMillis(2), third);
+        assertTrue(first.isBefore(second));
+        assertTrue(second.isBefore(third));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void loadsMaximumSequenceFromNewAndLegacyDocumentNumbers() throws Exception {
+        when(jdbcTemplate.queryForList(contains("SELECT document_no"), anyMap()))
+                .thenReturn(List.of(
+                        Map.of("document_no", "GR-20260818-00012"),
+                        Map.of("document_no", "2026-08-18-00009"),
+                        Map.of("document_no", "GR-20260818-00042")));
+        Method method = GrPoMigrationService.class.getDeclaredMethod(
+                "loadMaxDocSequences", Long.class, Set.class);
+        method.setAccessible(true);
+
+        Map<String, Integer> sequences = (Map<String, Integer>) method.invoke(
+                service, 1L, Set.of("20260818"));
+
+        assertEquals(42, sequences.get("20260818"));
     }
 
     @Test

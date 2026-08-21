@@ -85,12 +85,13 @@ public class WarehouseMonthlySummaryService {
     private Object executeRebuild(
             RequestContext context, WarehouseMonthlySummaryRequest request, JobProgressReporter progressReporter
     ) {
+        YearMonth requestedMonth = YearMonth.of(request.getYear(), request.getMonth());
+        YearMonth rebuildFrom = resolveEarliestCancelledGrMonth(
+                context.getCompanyId(), requestedMonth, requestedMonth)
+                .filter(month -> month.isBefore(requestedMonth))
+                .orElse(requestedMonth);
+        ensureSummaryPartitions(rebuildFrom, requestedMonth, progressReporter);
         return executeWithCompanyLock(context.getCompanyId(), () -> {
-            YearMonth requestedMonth = YearMonth.of(request.getYear(), request.getMonth());
-            YearMonth rebuildFrom = resolveEarliestCancelledGrMonth(
-                    context.getCompanyId(), requestedMonth, requestedMonth)
-                    .filter(month -> month.isBefore(requestedMonth))
-                    .orElse(requestedMonth);
             int rebuiltMonths = rebuildMonths(context, rebuildFrom, requestedMonth, progressReporter);
             return Map.of(
                     "success", true,
@@ -119,22 +120,38 @@ public class WarehouseMonthlySummaryService {
     private Object executeRebuildRange(
             RequestContext context, WarehouseMonthlySummaryRequest request, JobProgressReporter progressReporter
     ) {
+        YearMonth requestedFrom = YearMonth.from(request.getFromDate());
+        YearMonth last = YearMonth.from(request.getToDate());
+        YearMonth rebuildFrom = resolveEarliestCancelledGrMonth(context.getCompanyId(), requestedFrom, last)
+                .filter(month -> month.isBefore(requestedFrom))
+                .orElse(requestedFrom);
+        ensureSummaryPartitions(rebuildFrom, last, progressReporter);
         return executeWithCompanyLock(context.getCompanyId(), () -> {
-            YearMonth current = YearMonth.from(request.getFromDate());
-            YearMonth last = YearMonth.from(request.getToDate());
-            YearMonth requestedFrom = current;
-            current = resolveEarliestCancelledGrMonth(context.getCompanyId(), current, last)
-                    .filter(month -> month.isBefore(requestedFrom))
-                    .orElse(current);
-            int rebuiltMonths = rebuildMonths(context, current, last, progressReporter);
+            int rebuiltMonths = rebuildMonths(context, rebuildFrom, last, progressReporter);
             return Map.of(
                     "success", true,
                     "requestedFromMonth", requestedFrom.toString(),
-                    "rebuiltFromMonth", current.toString(),
+                    "rebuiltFromMonth", rebuildFrom.toString(),
                     "toMonth", last.toString(),
                     "rebuiltMonths", rebuiltMonths
             );
         });
+    }
+
+    private void ensureSummaryPartitions(
+            YearMonth first,
+            YearMonth last,
+            JobProgressReporter progressReporter
+    ) {
+        long totalMonths = java.time.temporal.ChronoUnit.MONTHS.between(first, last) + 1;
+        progressReporter.update(0, totalMonths, "Kiểm tra partition từ " + first + " đến " + last);
+        YearMonth current = first;
+        while (!current.isAfter(last)) {
+            partitionMaintenanceService.createWarehouseMonthlySummaryPartition(current.atDay(1));
+            progressReporter.update(
+                    0, totalMonths, "Partition tháng " + current + " đã sẵn sàng");
+            current = current.plusMonths(1);
+        }
     }
 
     private int rebuildMonths(
@@ -148,16 +165,13 @@ public class WarehouseMonthlySummaryService {
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
         while (!current.isAfter(last)) {
             long monthStartedAt = System.nanoTime();
-            // DDL chạy trước transaction tính toán. Nếu partition tháng đã có thì đây chỉ là
-            // một lần kiểm tra metadata; nếu chưa có, service sẽ tạo đúng một lần an toàn.
-            partitionMaintenanceService.createWarehouseMonthlySummaryPartition(current.atDay(1));
             WarehouseMonthlySummaryRequest monthlyRequest = WarehouseMonthlySummaryRequest.builder()
                     .action(ApplicationConstants.WarehouseMonthlySummaryAction.REBUILD_MONTH.getValue())
                     .year(current.getYear())
                     .month(current.getMonthValue())
                     .build();
-            // Chốt từng tháng trong một transaction riêng để giảm thời gian giữ DB transaction,
-            // nhưng Redis lock vẫn được giữ xuyên suốt toàn dải tháng.
+            // Chốt từng tháng trong transaction riêng để giảm thời gian giữ transaction DB.
+            // Redis lock vẫn giữ xuyên suốt dải tháng, tránh hai tiến trình cùng rebuild một công ty.
             transactionTemplate.executeWithoutResult(status -> rebuildMonth(context, monthlyRequest));
             rebuiltMonths++;
             progressReporter.update(rebuiltMonths, totalMonths, "Đã commit tháng " + current);
@@ -285,19 +299,32 @@ public class WarehouseMonthlySummaryService {
 
             BigDecimal importAmount = nvl(movement == null ? null : movement.getImportAmount());
             BigDecimal fixedExportAmount = nvl(movement == null ? null : movement.getFixedExportAmount());
-            // Bình quân kỳ luôn đưa toàn bộ tăng vào trước rồi mới định giá phần giảm AVERAGE.
-            // Cách này tránh âm giả khi nhiều chứng từ cùng ngày có trans_date = 00:00:00.
+            // Với hàng AVERAGE, đưa toàn bộ lượng/giá trị tăng trong kỳ vào trước rồi mới
+            // định giá phần giảm. Cách này tránh âm giả khi nhiều chứng từ cùng ngày có cùng mốc giờ.
             MonthlyWarehouseValuation.Result valuation;
             try {
                 valuation = MonthlyWarehouseValuation.calculate(
                         openingQty, openingAmount, importQty, importAmount,
                         exportQty, fixedExportQty, fixedExportAmount);
             } catch (IllegalArgumentException exception) {
+                BigDecimal decreaseQty = exportQty.add(fixedExportQty);
+                BigDecimal availableQty = openingQty.add(importQty);
+                BigDecimal shortageQty = decreaseQty.subtract(availableQty);
+                // Không tự ép số âm về 0. Báo lỗi kèm đúng kho, item và danh sách phiếu để
+                // người dùng sửa thứ tự ngày hoặc dữ liệu tồn trước khi rebuild lại.
                 throw new BusinessException(String.format(
-                        "Cannot rebuild warehouse monthly summary for month=%s, siteId=%s, warehouseId=%s, "
-                                + "locationType=%s, locationId=%s, itemId=%s: %s",
-                        monthDate, key.siteId(), key.warehouseId(), key.locationType(),
-                        key.locationId(), key.itemId(), exception.getMessage()));
+                        "Không thể rebuild tồn kho tháng %s vì xuất vượt tồn. %s; "
+                                + "openingQty=%s, importQty=%s, decreaseQty=%s, availableQty=%s, shortageQty=%s; "
+                                + "các phiếu giảm trong tháng: %s; nguyên nhân kỹ thuật: %s",
+                        monthDate,
+                        describeShortage(context.getCompanyId(), key, fromDate, toDate),
+                        openingQty.stripTrailingZeros().toPlainString(),
+                        importQty.stripTrailingZeros().toPlainString(),
+                        decreaseQty.stripTrailingZeros().toPlainString(),
+                        availableQty.stripTrailingZeros().toPlainString(),
+                        shortageQty.stripTrailingZeros().toPlainString(),
+                        describeDecreaseDocuments(context.getCompanyId(), key, fromDate, toDate),
+                        exception.getMessage()));
             }
 
             BigDecimal exportAmount = valuation.decreaseAmount();
@@ -569,6 +596,93 @@ public class WarehouseMonthlySummaryService {
                     (a, b) -> a
             ));
         }
+    }
+
+    /**
+     * Chỉ tra mã/tên site, kho, item khi rebuild thất bại để thông báo dễ đọc.
+     * Luồng thành công không phát sinh query phụ; nếu có lỗi thì thông tin này giúp
+     * xác định đúng dữ liệu cần sửa.
+     */
+    private String describeShortage(
+            Long companyId,
+            WarehouseSummaryKey key,
+            Instant fromDate,
+            Instant toDate
+    ) {
+        // LinkedHashMap cho phép locationType/locationId là null; Map.of sẽ ném NPE.
+        Map<String, Object> descriptionParams = new LinkedHashMap<>();
+        descriptionParams.put("companyId", companyId);
+        descriptionParams.put("siteId", key.siteId());
+        descriptionParams.put("warehouseId", key.warehouseId());
+        descriptionParams.put("itemId", key.itemId());
+        descriptionParams.put("locationType", key.locationType());
+        descriptionParams.put("locationId", key.locationId());
+        String description = jdbcTemplate.query("""
+                SELECT CONCAT(
+                    'site=', COALESCE(s.code, CAST(:siteId AS text)), ' (', COALESCE(s.name, 'unknown'), ')',
+                    ', warehouse=', COALESCE(w.code, CAST(:warehouseId AS text)), ' (', COALESCE(w.name, 'unknown'), ')',
+                    ', item=', COALESCE(i.code, CAST(:itemId AS text)), ' (', COALESCE(i.name, 'unknown'), ')',
+                    ', locationType=', CAST(:locationType AS text),
+                    ', locationId=', COALESCE(CAST(:locationId AS text), 'null')
+                )
+                FROM (SELECT 1) one
+                LEFT JOIN scm_inv_service.site s
+                  ON s.company_id = :companyId AND s.id = :siteId
+                LEFT JOIN scm_inv_service.warehouse w
+                  ON w.company_id = :companyId AND w.id = :warehouseId
+                LEFT JOIN scm_inv_service.item i
+                  ON i.company_id = :companyId AND i.id = :itemId
+                """, descriptionParams, resultSet -> resultSet.next() ? resultSet.getString(1) : "siteId=" + key.siteId()
+        );
+        return description == null ? "siteId=" + key.siteId()
+                + ", warehouseId=" + key.warehouseId() + ", itemId=" + key.itemId() : description;
+    }
+
+    private String describeDecreaseDocuments(
+            Long companyId,
+            WarehouseSummaryKey key,
+            Instant fromDate,
+            Instant toDate
+    ) {
+        // Truy vấn các history DECREASE trong đúng tháng và đúng stock key gây thiếu tồn.
+        // location_id dùng IS NOT DISTINCT FROM để xử lý chính xác cả trường hợp NULL.
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("companyId", companyId);
+        params.put("siteId", key.siteId());
+        params.put("warehouseId", key.warehouseId());
+        params.put("itemId", key.itemId());
+        params.put("locationType", key.locationType());
+        params.put("locationId", key.locationId());
+        params.put("fromDate", Timestamp.from(fromDate));
+        params.put("toDate", Timestamp.from(toDate));
+        String documents = jdbcTemplate.query("""
+                SELECT COALESCE(
+                    STRING_AGG(
+                        FORMAT('%s [headerId=%s, historyId=%s, transDate=%s, qty=%s]',
+                               ih.code, ih.id, h.id,
+                               TO_CHAR(ih.trans_date AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI'),
+                               ABS(COALESCE(h.quantity, 0))),
+                        ', ' ORDER BY ih.trans_date, ih.code, h.id),
+                    'none')
+                FROM scm_inv_service.item_warehouse_history h
+                JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id = h.company_id AND ih.id = h.inv_header_id
+                WHERE h.company_id = :companyId
+                  AND h.site_id = :siteId
+                  AND h.warehouse_id = :warehouseId
+                  AND h.item_id = :itemId
+                  AND COALESCE(NULLIF(LOWER(h.location_type), ''),
+                               CASE WHEN h.location_id IS NULL THEN 'warehouse' ELSE 'location' END)
+                      = :locationType
+                  AND h.location_id IS NOT DISTINCT FROM :locationId
+                  AND h.trans_date >= :fromDate
+                  AND h.trans_date < :toDate
+                  AND h.command = 'DECREASE'
+                  AND h.status = 1
+                  AND ih.status = 1
+                """, params, resultSet -> resultSet.next() ? resultSet.getString(1) : "none"
+        );
+        return documents == null ? "none" : documents;
     }
 
     private String resolveUnit(
