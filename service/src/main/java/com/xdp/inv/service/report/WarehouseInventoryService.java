@@ -4,6 +4,7 @@ import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import com.xdp.inv.dto.report.request.TransactionRequest;
 import com.xdp.inv.dto.report.response.TransactionResponse;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
+import com.xdp.inv.dto.request.FullDataRequest;
 import com.xdp.inv.dto.response.InputItemsResponse;
 import com.xdp.inv.dto.response.InputReportsByAccountResponse;
 import com.xdp.inv.dto.response.InputWarehouseResponse;
@@ -25,8 +26,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.function.BinaryOperator;
 import java.util.stream.Collector;
@@ -45,8 +49,10 @@ public class WarehouseInventoryService {
     private final UnitSharedService unitSharedService;
     private final CategoryRepo categoryRepo;
     private final ConfigService configService;
+    private final InventoryReportService inventoryReportService;
 
     private static final BigDecimal ZERO = BigDecimal.ZERO;
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @Transactional(readOnly = true)
     public List<TransactionResponse> report(Long companyId, InventoryReportFilter search) {
@@ -170,6 +176,108 @@ public class WarehouseInventoryService {
 
         log.info("Số dòng sau gộp: {}", result.size());
         return result;
+    }
+
+    // ===================== INVENTORY STATUS V2 =====================
+
+    @Transactional(readOnly = true)
+    public List<TransactionResponse> reportV2(Long companyId, InventoryReportFilter search) {
+        List<Long> warehouseIds = resolveWarehouseCodes(companyId, search.getWarehouseCodes());
+        List<Long> itemIds = resolveItemCodes(companyId, search.getItemCodes());
+
+        List<String> periods = search.getPeriods();
+        List<FullDataRequest> fullDataList = new ArrayList<>();
+
+        if (periods != null && periods.isEmpty()) return Collections.emptyList();
+
+        if (periods == null) {
+            InventoryReportFilter filter = buildReportFilter(search, itemIds, warehouseIds, null, null);
+            fullDataList.addAll(inventoryReportService.computeFullData(companyId, filter));
+        } else {
+            for (String period : periods) {
+                YearMonth ym = YearMonth.parse(period);
+                Instant startInstant = ym.atDay(1).atStartOfDay(VN_ZONE).toInstant();
+                Instant endInstant = ym.plusMonths(1).atDay(1).atStartOfDay(VN_ZONE).toInstant();
+                InventoryReportFilter filter = buildReportFilter(search, itemIds, warehouseIds, startInstant, endInstant);
+                fullDataList.addAll(inventoryReportService.computeFullData(companyId, filter));
+            }
+        }
+
+        enrichCodes(companyId, fullDataList);
+        return aggregateToTransactionResponse(fullDataList);
+    }
+
+    private void enrichCodes(Long companyId, List<FullDataRequest> list) {
+        Map<Long, String> warehouseCodeMap = warehouseRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getCode, (a, b) -> a));
+        Map<Long, String> siteCodeMap = siteRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
+        for (FullDataRequest d : list) {
+            if (d.getWarehouseId() != null) d.setWarehouseCode(warehouseCodeMap.get(d.getWarehouseId()));
+            if (d.getSiteId() != null) d.setSiteCode(siteCodeMap.get(d.getSiteId()));
+        }
+    }
+
+    private List<Long> resolveWarehouseCodes(Long companyId, List<String> codes) {
+        if (codes == null || codes.isEmpty()) return Collections.emptyList();
+        try (Stream<Warehouse> stream = warehouseRepo.findByCompanyIdAndCodeIn(companyId, new HashSet<>(codes))) {
+            return stream.map(Warehouse::getId).collect(Collectors.toList());
+        }
+    }
+
+    private List<Long> resolveItemCodes(Long companyId, List<String> codes) {
+        if (codes == null || codes.isEmpty()) return Collections.emptyList();
+        return itemRepo.findByCompanyIdAndCodeIn(companyId, new HashSet<>(codes))
+                .stream().map(Item::getId).collect(Collectors.toList());
+    }
+
+    private InventoryReportFilter buildReportFilter(InventoryReportFilter search,
+                                                    List<Long> itemIds,
+                                                    List<Long> warehouseIds,
+                                                    Instant startDate,
+                                                    Instant endDate) {
+        InventoryReportFilter filter = new InventoryReportFilter();
+        filter.setItemIdList(itemIds.isEmpty() ? null : itemIds);
+        filter.setWarehouseIdList(warehouseIds.isEmpty() ? null : warehouseIds);
+        filter.setStartDate(startDate);
+        filter.setEndDate(endDate);
+        return filter;
+    }
+
+    private List<TransactionResponse> aggregateToTransactionResponse(List<FullDataRequest> fullDataList) {
+        Map<String, TransactionResponse> grouped = new LinkedHashMap<>();
+        for (FullDataRequest d : fullDataList) {
+            String key = d.getItemCode() + "|" + d.getUnitName() + "|" + d.getWarehouseCode() + "|" + d.getPeriod();
+            grouped.merge(key, mapFullDataToResponse(d), (old, neu) -> {
+                old.setOpeningStock(old.getOpeningStock().add(neu.getOpeningStock()));
+                old.setInboundDuringPeriod(old.getInboundDuringPeriod().add(neu.getInboundDuringPeriod()));
+                old.setOutboundDuringPeriod(old.getOutboundDuringPeriod().add(neu.getOutboundDuringPeriod()));
+                old.setEndingInventory(old.getOpeningStock()
+                        .add(old.getInboundDuringPeriod())
+                        .subtract(old.getOutboundDuringPeriod()));
+                return old;
+            });
+        }
+        return new ArrayList<>(grouped.values());
+    }
+
+    private TransactionResponse mapFullDataToResponse(FullDataRequest d) {
+        TransactionResponse r = new TransactionResponse();
+        r.setItemCode(d.getItemCode());
+        r.setItemName(d.getItemName());
+        r.setUnitName(d.getUnitName());
+        r.setItemGroup(d.getItemGroup());
+        r.setItemType(d.getItemType());
+        r.setSiteCode(d.getSiteCode());
+        r.setSiteName(d.getSiteName());
+        r.setWarehouseCode(d.getWarehouseCode());
+        r.setWarehouseName(d.getWarehouseName());
+        r.setPeriod(d.getPeriod());
+        r.setOpeningStock(d.getSlTonDau() != null ? d.getSlTonDau() : ZERO);
+        r.setInboundDuringPeriod(d.getSlNhapTk() != null ? d.getSlNhapTk() : ZERO);
+        r.setOutboundDuringPeriod(d.getSlXuatTk() != null ? d.getSlXuatTk() : ZERO);
+        r.setEndingInventory(d.getSlTonCuoi() != null ? d.getSlTonCuoi() : ZERO);
+        return r;
     }
 
     // ===================== LOAD GIAO DỊCH =====================
