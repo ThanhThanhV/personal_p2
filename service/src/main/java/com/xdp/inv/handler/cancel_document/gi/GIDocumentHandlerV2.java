@@ -45,13 +45,21 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
             for (InvTransactionDTO tx : entry.getValue()) {
                 if (ObjectUtils.isEmpty(tx.getLotTransactions()))
                     throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
+                boolean hasPositiveMovement = false;
+                BigDecimal lotQuantity = BigDecimal.ZERO;
                 for (LotTransactionDTO movement : tx.getLotTransactions()) {
                     LotMasterDTO lot = source.lotsById().get(movement.getLotId());
                     if (lot == null) throw new BusinessException(ValidationCode.lot_not_found);
-                    if (movement.getQuantity() == null || movement.getQuantity().signum() <= 0)
+                    // Lot transaction quantity bằng 0 là dòng phân bổ cũ đã hết,
+                    // không tạo ra biến động nên bỏ qua khi hoàn GI. Chỉ quantity âm
+                    // hoặc toàn bộ transaction không có dòng dương mới là dữ liệu lỗi.
+                    if (movement.getQuantity() == null || movement.getQuantity().signum() < 0)
                         throw new BusinessException(
                                 ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity,
                                 lot.getCode());
+                    if (movement.getQuantity().signum() == 0) continue;
+                    hasPositiveMovement = true;
+                    lotQuantity = lotQuantity.add(movement.getQuantity());
                     if (!source.warehousesByIdentity().containsKey(
                             CancellationSourceData.warehouseKey(movement)))
                         throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
@@ -66,6 +74,17 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
                                 ValidationCode.inv_transaction_validate_not_found_check_row_has_invoice_ap,
                                 1, invoiceKey);
                 }
+                if (!hasPositiveMovement)
+                    throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
+                BigDecimal sourceQuantity = tx.getQuantity() == null ? BigDecimal.ZERO : tx.getQuantity();
+                if (sourceQuantity.subtract(lotQuantity).abs().compareTo(new BigDecimal("0.000001")) > 0) {
+                    throw new BusinessException("9003", String.format(
+                            "Không thể hủy GI vì số lượng phiếu gốc không khớp tổng lot | "
+                                    + "headerId=%s; transactionId=%s; item=%s; lotTổng=%s; "
+                                    + "phiếuGốc=%s; chênhLệch=%s",
+                            header.getId(), tx.getId(), tx.getItemCode(), lotQuantity,
+                            sourceQuantity, lotQuantity.subtract(sourceQuantity)));
+                }
             }
         }
     }
@@ -79,6 +98,7 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
                                         DocumentResult creation) {
         for (LotTransactionDTO movement : Optional.ofNullable(sourceTransaction.getLotTransactions())
                 .orElse(List.of())) {
+            if (movement.getQuantity() == null || movement.getQuantity().signum() <= 0) continue;
             creation.getLotTransactions().add(LotTransaction.ofDocumentCancel(
                     context, cancelHeader, cancelTransaction, movement));
         }
@@ -102,6 +122,7 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
             List<LotTransactionDTO> allMovements = new ArrayList<>();
             for (InvTransactionDTO tx : entry.getValue()) {
                 for (LotTransactionDTO movement : tx.getLotTransactions()) {
+                    if (movement.getQuantity() == null || movement.getQuantity().signum() <= 0) continue;
                     allMovements.add(movement);
                     BigDecimal quantity = movement.getQuantity();
                     LotMasterDTO lot = lots.get(movement.getLotId());
