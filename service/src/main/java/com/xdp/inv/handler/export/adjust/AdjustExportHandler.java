@@ -71,7 +71,7 @@ public class AdjustExportHandler extends AbstractExportHandler<InvHeaderDTO, Inv
         // Lay du lieu Giao dich
         Map<Long, List<InvTransactionDTO>> transactionByHeaderId = invTransactionRepo
                 .findByHeaderIds(context.getCompanyId(), ids)
-                .collect(Collectors.groupingBy(InvTransactionDTO::getHeaderId));
+                .collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
 
         return invHeaderRepo.getByIds(context.getCompanyId(), ids)
                 .peek(header -> header.setTransactions(transactionByHeaderId.getOrDefault(header.getId(), Collections.emptyList())))
