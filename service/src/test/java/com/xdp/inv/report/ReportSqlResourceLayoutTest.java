@@ -1,6 +1,7 @@
 package com.xdp.inv.report;
 
 import com.xdp.inv.report.inventory.repository.InventoryBalanceReportCustomRepo;
+import com.xdp.inv.report.goods_receipt.repository.GoodsReceiptReportRepository;
 import com.xdp.inv.report.item_history.repository.ItemHistoryReportCustomRepository;
 import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,8 @@ class ReportSqlResourceLayoutTest {
                 ":companyId", ":limit", ":offset", "{schema}");
         assertSql(WarehouseMonthlyReportRepository.SQL_RESOURCE,
                 ":companyId", ":fromMonth", ":toMonth", ":groupBy", ":limit", ":offset", "{schema}");
+        assertSql(GoodsReceiptReportRepository.SQL_RESOURCE,
+                ":companyId", ":fromDocumentDate", ":toDocumentDate", ":limit", ":offset", "{schema}");
     }
 
     @Test
