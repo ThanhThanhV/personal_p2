@@ -70,14 +70,29 @@ public class InventoryCancellationPlanner {
             BigDecimal available = BigDecimal.ZERO;
             BigDecimal onHand = BigDecimal.ZERO;
             List<Row> timeline = rows.getOrDefault(entry.getKey(), new ArrayList<>());
-            timeline.sort(Row.ORDER);
+            timeline.sort(needsCorrectionOrder(timeline) ? Row.CORRECTION_ORDER : Row.ORDER);
             for (Row row : timeline) {
+                BigDecimal availableBefore = available;
+                BigDecimal onHandBefore = onHand;
                 Map<String, Object> oldData = warehouseOld(entry.getKey(), available, onHand,
                         safe(entry.getValue().getAllocated()));
                 BigDecimal sign = increase(row.command) ? BigDecimal.ONE : BigDecimal.ONE.negate();
                 available = available.add(row.quantity.multiply(sign));
                 onHand = onHand.add(row.quantity.multiply(sign));
-                nonNegative("warehouse", entry.getKey(), available, onHand);
+                if (available.signum() < 0 || onHand.signum() < 0) {
+                    throw new IllegalArgumentException("Hủy chứng từ bị dừng vì tồn kho âm | "
+                            + "itemWarehouseId=" + entry.getKey()
+                            + "; historyId=" + row.id()
+                            + "; ngày hiệu lực=" + row.date()
+                            + "; ngày tạo history=" + row.created()
+                            + "; chiều=" + row.command()
+                            + "; số lượng=" + row.quantity()
+                            + "; available trước=" + availableBefore
+                            + "; available sau=" + available
+                            + "; onHand trước=" + onHandBefore
+                            + "; onHand sau=" + onHand
+                            + ". Cần kiểm tra thứ tự ngày và phiếu nguồn của history này.");
+                }
                 ItemWarehouseHistoryDTO fresh = newById.get(row.id);
                 if (fresh != null) {
                     fresh.setAvailable(available);
@@ -127,11 +142,16 @@ public class InventoryCancellationPlanner {
         for (Map.Entry<Long, LotMasterDTO> entry : masters.entrySet()) {
             BigDecimal available = BigDecimal.ZERO;
             List<Row> timeline = rows.getOrDefault(entry.getKey(), new ArrayList<>());
-            timeline.sort(Row.ORDER);
+            timeline.sort(needsCorrectionOrder(timeline) ? Row.CORRECTION_ORDER : Row.ORDER);
             for (Row row : timeline) {
                 BigDecimal sign = increase(row.command) ? BigDecimal.ONE : BigDecimal.ONE.negate();
                 available = available.add(row.quantity.multiply(sign));
-                nonNegative("lot", entry.getKey(), available);
+                if (available.signum() < 0) {
+                    throw new IllegalArgumentException("Hủy chứng từ bị dừng vì tồn lô âm | lotId="
+                            + entry.getKey() + "; historyId=" + row.id()
+                            + "; ngày hiệu lực=" + row.date() + "; chiều=" + row.command()
+                            + "; số lượng=" + row.quantity() + "; available sau=" + available);
+                }
                 LotHistoryDTO fresh = newById.get(row.id);
                 if (fresh != null) fresh.setAvailable(available);
                 else updates.add(params("id", row.id, "available", available));
@@ -141,7 +161,10 @@ public class InventoryCancellationPlanner {
                     entry.getKey(), BigDecimal.ZERO);
             entry.getValue().setQuantity(safe(entry.getValue().getQuantity())
                     .subtract(receiptCancelQuantity));
-            nonNegative("lot original quantity", entry.getKey(), entry.getValue().getQuantity());
+            if (safe(entry.getValue().getQuantity()).signum() < 0) {
+                throw new IllegalArgumentException("Hủy chứng từ bị dừng vì số lượng gốc của lô âm | lotId="
+                        + entry.getKey() + "; quantity sau=" + entry.getValue().getQuantity());
+            }
             entry.getValue().setStatus(available.signum() > 0 ? 1 : 0);
             entry.getValue().setTotalAmount(available.multiply(safe(entry.getValue().getUnitCost())));
         }
@@ -190,7 +213,7 @@ public class InventoryCancellationPlanner {
             WacCalculator.State state = new WacCalculator.State(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
             BigDecimal last = BigDecimal.ZERO, standard = BigDecimal.ZERO;
             List<SiteRow> timeline = rows.getOrDefault(entry.getKey(), new ArrayList<>());
-            timeline.sort(SiteRow.ORDER);
+            timeline.sort(needsCorrectionOrder(timeline) ? SiteRow.CORRECTION_ORDER : SiteRow.ORDER);
             for (SiteRow row : timeline) {
                 Map<String, Object> old = siteOld(entry.getKey(), state, last, standard);
                 BigDecimal cost = costs.getOrDefault(row.headerId + "_" + entry.getKey(), BigDecimal.ZERO);
@@ -241,12 +264,17 @@ public class InventoryCancellationPlanner {
                 .flatMap(Function.identity()).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, HeaderTime> times = new HashMap<>();
         queryByIds(jdbc, """
-                SELECT id,trans_date,create_date,transaction,trans_type
-                FROM scm_inv_service.inv_header
-                WHERE company_id=:companyId AND id IN (:ids)
+                SELECT h.id,
+                       CASE WHEN h.ref_type='DOCUMENT-CANCEL' AND source.trans_date IS NOT NULL
+                            THEN source.trans_date ELSE h.trans_date END AS effective_date,
+                       h.create_date,h.transaction,h.trans_type
+                FROM scm_inv_service.inv_header h
+                LEFT JOIN scm_inv_service.inv_header source
+                  ON source.company_id=h.company_id AND source.code=h.ref_code
+                WHERE h.company_id=:companyId AND h.id IN (:ids)
                 """, context.getCompanyId(), ids).forEach(row ->
                 times.put(longValue(row.get("id")), new HeaderTime(
-                        Row.instant(row.get("trans_date")), Row.instant(row.get("create_date")),
+                        Row.instant(row.get("effective_date")), Row.instant(row.get("create_date")),
                         Objects.toString(row.get("transaction"), null),
                         Objects.toString(row.get("trans_type"), null))));
         return times;
@@ -309,6 +337,16 @@ public class InventoryCancellationPlanner {
         return value == null ? BigDecimal.ZERO : value;
     }
 
+    /**
+     * Nhận diện chuỗi backdate bất thường: ngày hiệu lực cách ngày tạo history
+     * quá một ngày. Chỉ chuỗi như vậy mới dùng correction-order để không làm
+     * thay đổi thứ tự của các giao dịch hợp lệ.
+     */
+    private boolean needsCorrectionOrder(List<? extends TimelineRow> rows) {
+        return rows.stream().anyMatch(row -> row.date() != null && row.created() != null
+                && row.created().isAfter(row.date().plusSeconds(24 * 60 * 60L)));
+    }
+
     private BigDecimal decimal(Object value) {
         return value == null ? BigDecimal.ZERO : value instanceof BigDecimal b ? b : new BigDecimal(value.toString());
     }
@@ -319,23 +357,46 @@ public class InventoryCancellationPlanner {
 
     private void nonNegative(String type, Long id, BigDecimal... values) {
         if (Arrays.stream(values).anyMatch(value -> value.signum() < 0))
-            throw new IllegalArgumentException("Cannot cancel: " + type + " " + id + " becomes negative");
+            throw new IllegalArgumentException("Hủy chứng từ bị dừng vì " + type + " âm | id=" + id
+                    + "; số dư=" + Arrays.toString(values));
     }
 
-    private record Row(Long id, BigDecimal quantity, String command, Instant date, Instant created) {
+    private interface TimelineRow {
+        Instant date();
+        Instant created();
+    }
+
+    private record Row(Long id, BigDecimal quantity, String command, Instant date, Instant created, boolean fresh)
+            implements TimelineRow {
         private static final Comparator<Row> ORDER = Comparator.comparing(Row::date,
-                Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Row::created,
+                Comparator.nullsLast(Comparator.naturalOrder()))
+                // Khi chỉ có ngày hiệu lực (không có thứ tự giờ nghiệp vụ đáng tin cậy),
+                // phải dựng lại toàn bộ giao dịch INCREASE trước DECREASE trong cùng ngày.
+                // Nhờ vậy GR đến muộn trong ngày không tạo ra âm giả; đồng thời cặp
+                // GI nguồn và history hủy GI (INCREASE) được replay như một cặp triệt tiêu.
+                .thenComparingInt(Row::cancellationPriority)
+                .thenComparing(Row::created,
                 Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(Row::id);
+
+        private static final Comparator<Row> CORRECTION_ORDER = Comparator.comparing(Row::created,
+                Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(Row::date, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(Row::cancellationPriority).thenComparing(Row::id);
 
         static Row existing(Map<String, Object> row) {
             return new Row(longOf(row.get("id")), dec(row.get("quantity")),
-                    Objects.toString(row.get("command"), ""), instant(row.get("movement_date")), instant(row.get("create_date")));
+                    Objects.toString(row.get("command"), ""), instant(row.get("movement_date")),
+                    instant(row.get("create_date")), false);
         }
 
         static Row newRow(Long id, BigDecimal qty, String command, Instant date,
                           Instant created, HeaderTime time) {
             return new Row(id, dec(qty), command, time == null ? date : time.date,
-                    created == null ? (time == null ? Instant.MAX : time.created) : created);
+                    created == null ? (time == null ? Instant.MAX : time.created) : created, true);
+        }
+
+        private int cancellationPriority() {
+            return "INCREASE".equalsIgnoreCase(command) ? 0 : 1;
         }
 
         private static Long longOf(Object value) {
@@ -356,22 +417,36 @@ public class InventoryCancellationPlanner {
     }
 
     private record SiteRow(Long id, Long headerId, BigDecimal quantity, String command, Instant date,
-                           Instant created, String transaction, String transType) {
+                           Instant created, String transaction, String transType, boolean fresh)
+            implements TimelineRow {
         private static final Comparator<SiteRow> ORDER = Comparator.comparing(SiteRow::date,
-                Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(SiteRow::created,
+                Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(SiteRow::cancellationPriority)
+                .thenComparing(SiteRow::created,
                 Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(SiteRow::id);
+
+        private static final Comparator<SiteRow> CORRECTION_ORDER = Comparator.comparing(SiteRow::created,
+                Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(SiteRow::date, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(SiteRow::cancellationPriority).thenComparing(SiteRow::id);
 
         static SiteRow existing(Map<String, Object> row) {
             return new SiteRow(((Number) row.get("id")).longValue(),
                     ((Number) row.get("inv_header_id")).longValue(), Row.dec(row.get("quantity")), Objects.toString(row.get("command"), ""),
-                    Row.instant(row.get("movement_date")), Row.instant(row.get("create_date")), Objects.toString(row.get("transaction"), null), Objects.toString(row.get("trans_type"), null));
+                    Row.instant(row.get("movement_date")), Row.instant(row.get("create_date")),
+                    Objects.toString(row.get("transaction"), null), Objects.toString(row.get("trans_type"), null), false);
         }
 
         static SiteRow fresh(ItemSiteHistoryDTO row, HeaderTime time) {
             return new SiteRow(row.getId(), row.getInvHeaderId(), safeStatic(row.getQuantity()), row.getCommand(),
                     time == null ? Instant.MAX : time.date,
                     row.getCreateDate() == null ? (time == null ? Instant.MAX : time.created) : row.getCreateDate(),
-                    time == null ? row.getAction() : time.transaction, time == null ? row.getType() : time.transType);
+                    time == null ? row.getAction() : time.transaction, time == null ? row.getType() : time.transType,
+                    true);
+        }
+
+        private int cancellationPriority() {
+            return "INCREASE".equalsIgnoreCase(command) ? 0 : 1;
         }
 
         private static BigDecimal safeStatic(BigDecimal value) {
