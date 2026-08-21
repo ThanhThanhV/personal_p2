@@ -9,15 +9,24 @@ import java.util.List;
 
 @Getter
 @Setter
-@Schema(description = "Bộ lọc báo cáo báo động tồn kho vật tư")
+@Schema(description = "Bộ lọc báo cáo cảnh báo số lượng tồn kho")
 public class InventoryAlertReportRequest {
 
-    @Schema(description = "Từ ngày", requiredMode = Schema.RequiredMode.REQUIRED, example = "2026-08-01")
-    private LocalDate fromDate;
-
-    @Schema(description = "Đến ngày, bao gồm toàn bộ giao dịch trong ngày",
+    @Schema(description = "Ngày chốt tồn, bao gồm toàn bộ giao dịch trong ngày",
             requiredMode = Schema.RequiredMode.REQUIRED, example = "2026-08-20")
     private LocalDate toDate;
+
+    @Schema(description = "Danh sách ID nhà máy")
+    private List<Long> siteIds;
+
+    @Schema(description = "Danh sách mã nhà máy")
+    private List<String> siteCodes;
+
+    @Schema(description = "Danh sách ID kho")
+    private List<Long> warehouseIds;
+
+    @Schema(description = "Danh sách mã kho")
+    private List<String> warehouseCodes;
 
     @Schema(description = "Danh sách ID hàng hóa/vật tư")
     private List<Long> itemIds;

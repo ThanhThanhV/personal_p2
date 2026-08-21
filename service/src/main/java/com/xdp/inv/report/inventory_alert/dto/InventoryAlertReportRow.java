@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 
-@Schema(description = "Một dòng báo động tồn kho vật tư")
+@Schema(description = "Một dòng cảnh báo số lượng tồn kho")
 public record InventoryAlertReportRow(
         @Schema(description = "Số thứ tự") Integer no,
         @Schema(description = "ID vật tư") Long itemId,
