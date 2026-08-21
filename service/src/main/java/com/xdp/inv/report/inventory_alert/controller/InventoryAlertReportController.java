@@ -29,21 +29,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/report-v2")
-@Tag(name = "Báo động tồn kho vật tư V2",
-        description = "Báo cáo cảnh báo vật tư có tồn cuối ngày thấp hơn mức tối thiểu hoặc vượt mức tối đa")
+@Tag(name = "Cảnh báo số lượng tồn kho V2",
+        description = "Báo cáo hàng hóa có số lượng tồn cuối ngày thấp hơn mức tối thiểu hoặc vượt mức tối đa")
 public class InventoryAlertReportController {
 
     private final InventoryAlertReportService service;
 
     @PostMapping("/inventory-alert")
     @ActionMapping(action = Permission.VIEW)
-    @Operation(summary = "Báo cáo báo động tồn kho vật tư",
-            description = "Chỉ trả vật tư có tồn cuối ngày thấp hơn mức tối thiểu hoặc cao hơn mức tối đa. "
+    @Operation(summary = "Báo cáo cảnh báo số lượng tồn kho",
+            description = "Chỉ trả hàng hóa có số lượng tồn cuối ngày thấp hơn mức tối thiểu hoặc cao hơn mức tối đa. "
                     + "Ngày được hiểu theo múi giờ nghiệp vụ Asia/Ho_Chi_Minh; tháng đã chốt dùng warehouse_monthly_summary.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Kết quả phân trang",
                     content = @Content(schema = @Schema(implementation = com.xdp.inv.report.inventory_alert.dto.InventoryAlertReportResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Bộ lọc hoặc khoảng ngày không hợp lệ"),
+            @ApiResponse(responseCode = "400", description = "Bộ lọc hoặc ngày chốt tồn không hợp lệ"),
             @ApiResponse(responseCode = "403", description = "Không có quyền xem báo cáo")
     })
     public ResponseEntity<?> search(
@@ -56,7 +56,7 @@ public class InventoryAlertReportController {
             @Parameter(description = "Số dòng mỗi trang, tối đa 500", example = "50", schema = @Schema(minimum = "1", maximum = "500"))
             @RequestParam(name = "size", defaultValue = "50") @Min(1) @Max(500) Integer size,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    required = true, description = "Bộ lọc vật tư, nhóm hàng, đơn vị tính và khoảng ngày")
+                    required = true, description = "Bộ lọc hàng hóa, nhóm hàng, đơn vị tính và ngày chốt tồn")
             @Valid @RequestBody InventoryAlertReportRequest request) {
         try {
             return ResponseUtils.handlerSuccess(
@@ -68,13 +68,13 @@ public class InventoryAlertReportController {
 
     @PostMapping("/inventory-alert/export")
     @ActionMapping(action = Permission.VIEW)
-    @Operation(summary = "Xuất toàn bộ báo động tồn kho vật tư theo bộ lọc",
+    @Operation(summary = "Xuất toàn bộ cảnh báo số lượng tồn kho theo bộ lọc",
             description = "Không phân trang; trả toàn bộ các dòng cảnh báo phù hợp bộ lọc.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Danh sách cảnh báo",
                     content = @Content(array = @ArraySchema(schema = @Schema(
                             implementation = com.xdp.inv.report.inventory_alert.dto.InventoryAlertReportRow.class)))),
-            @ApiResponse(responseCode = "400", description = "Bộ lọc hoặc khoảng ngày không hợp lệ"),
+            @ApiResponse(responseCode = "400", description = "Bộ lọc hoặc ngày chốt tồn không hợp lệ"),
             @ApiResponse(responseCode = "403", description = "Không có quyền xem báo cáo")
     })
     public ResponseEntity<?> export(
@@ -83,7 +83,7 @@ public class InventoryAlertReportController {
             @Parameter(description = "ID người dùng gọi API", example = "system")
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    required = true, description = "Bộ lọc vật tư, nhóm hàng, đơn vị tính và khoảng ngày")
+                    required = true, description = "Bộ lọc hàng hóa, nhóm hàng, đơn vị tính và ngày chốt tồn")
             @Valid @RequestBody InventoryAlertReportRequest request) {
         try {
             return ResponseUtils.handlerSuccess(service.export(RequestContext.of(cid, uid), request));
