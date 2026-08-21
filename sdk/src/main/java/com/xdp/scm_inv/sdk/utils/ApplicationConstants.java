@@ -1489,8 +1489,7 @@ public class ApplicationConstants extends Constants {
 
         // Material inventory alert report V2
         inventory_alert_report_company_required("14011", "inventory_alert_report.company.required", "inventory_alert_report.company.required"),
-        inventory_alert_report_period_required("14012", "inventory_alert_report.period.required", "inventory_alert_report.period.required"),
-        inventory_alert_report_period_invalid("14013", "inventory_alert_report.period.invalid", "inventory_alert_report.period.invalid"),
+        inventory_alert_report_to_date_required("14012", "inventory_alert_report.to_date.required", "inventory_alert_report.to_date.required"),
         ;
 
 
