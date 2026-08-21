@@ -169,4 +169,68 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
     );
 
+    // --- Site-level queries (no warehouse grouping) ---
+
+    @Query(value = """
+            SELECT iwh.item_id, iwh.site_id,
+              SUM(CASE WHEN iwh.command = 'INCREASE' THEN COALESCE(iwh.quantity, 0)
+                       ELSE -COALESCE(iwh.quantity, 0) END) AS net_qty
+            FROM scm_inv_service.item_warehouse_history iwh
+            WHERE iwh.company_id = :companyId AND iwh.status = 1
+              AND iwh.trans_date >= :fromDate AND iwh.trans_date < :toDate
+              AND (:itemIdsEmpty = true OR iwh.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR iwh.site_id IN (:siteIds))
+            GROUP BY iwh.item_id, iwh.site_id
+            """, nativeQuery = true)
+    List<Object[]> findNetQtyBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty
+    );
+
+    @Query(value = """
+            SELECT iwh.item_id, iwh.site_id,
+              SUM(CASE WHEN iwh.command = 'INCREASE' THEN COALESCE(iwh.quantity, 0) ELSE 0 END) AS inbound_qty,
+              SUM(CASE WHEN iwh.command = 'DECREASE' THEN COALESCE(iwh.quantity, 0) ELSE 0 END) AS outbound_qty
+            FROM scm_inv_service.item_warehouse_history iwh
+            WHERE iwh.company_id = :companyId AND iwh.status = 1
+              AND iwh.trans_date >= :fromDate AND iwh.trans_date < :toDate
+              AND (:itemIdsEmpty = true OR iwh.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR iwh.site_id IN (:siteIds))
+            GROUP BY iwh.item_id, iwh.site_id
+            """, nativeQuery = true)
+    List<Object[]> findInboundOutboundQtyBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty
+    );
+
+    @Query(value = """
+            SELECT iwh.item_id, iwh.site_id,
+              SUM(CASE WHEN iwh.command = 'INCREASE' THEN COALESCE(iwh.quantity, 0)
+                       ELSE -COALESCE(iwh.quantity, 0) END) AS net_qty
+            FROM scm_inv_service.item_warehouse_history iwh
+            WHERE iwh.company_id = :companyId AND iwh.status = 1
+              AND iwh.trans_date < :asOf
+              AND (:itemIdsEmpty = true OR iwh.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR iwh.site_id IN (:siteIds))
+            GROUP BY iwh.item_id, iwh.site_id
+            """, nativeQuery = true)
+    List<Object[]> findNetQtyBySiteBefore(
+            @Param("companyId") Long companyId,
+            @Param("asOf") Instant asOf,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty
+    );
+
 }
