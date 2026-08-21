@@ -555,4 +555,33 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             @Param("toDate") Instant toDate
     );
 
+    @Query("""
+            SELECT MAX(s.monthDate)
+            FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.closed = true
+              AND s.monthDate < :beforeDate
+            """)
+    LocalDate findLatestClosedMonthBefore(
+            @Param("companyId") Long companyId,
+            @Param("beforeDate") LocalDate beforeDate
+    );
+
+    @Query("""
+            SELECT s FROM WarehouseMonthlySummary s
+            WHERE s.companyId = :companyId
+              AND s.monthDate = :monthDate
+              AND s.closed = true
+              AND (:warehouseIdsEmpty = true OR s.warehouseId IN :warehouseIds)
+              AND (:itemIdsEmpty = true OR s.itemId IN :itemIds)
+            """)
+    List<WarehouseMonthlySummary> findClosingByMonthWithFilters(
+            @Param("companyId") Long companyId,
+            @Param("monthDate") LocalDate monthDate,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty
+    );
+
 }
