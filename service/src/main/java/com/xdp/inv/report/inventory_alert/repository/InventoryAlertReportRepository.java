@@ -121,36 +121,17 @@ public class InventoryAlertReportRepository {
                     JOIN filtered_items i ON i.company_id=h.company_id AND i.id=h.item_id
                     WHERE h.rn=1 AND h.status=1 AND COALESCE(h.available, 0) > 0
                     GROUP BY h.item_id, COALESCE(h.unit, i.unit)
-                ), site_history_ranked AS (
-                    SELECT h.*, ROW_NUMBER() OVER (
-                        PARTITION BY h.item_site_id
-                        ORDER BY h.create_date DESC NULLS LAST, h.id DESC) AS rn
-                    FROM %s.item_site_history h
-                    JOIN filtered_items i ON i.company_id=h.company_id AND i.id=h.item_id
-                    WHERE h.company_id=:companyId AND h.create_date < :asOf
-                ), average_value AS (
-                    SELECT h.item_id, COALESCE(h.unit, i.unit) AS unit,
-                           SUM(COALESCE(h.available, 0) * COALESCE(h.average_cost, 0)) AS amount
-                    FROM site_history_ranked h
-                    JOIN filtered_items i ON i.company_id=h.company_id AND i.id=h.item_id
-                    WHERE h.rn=1 AND h.status=1
-                    GROUP BY h.item_id, COALESCE(h.unit, i.unit)
                 ), grouped AS (
                     SELECT q.item_id, q.unit, SUM(q.quantity) AS quantity,
                            COALESCE(MAX(v.amount), 0) AS lot_amount,
-                           MAX(v.item_id) AS lot_present,
-                           COALESCE(MAX(a.amount), 0) AS average_amount,
-                           MAX(a.item_id) AS average_present
+                           MAX(v.item_id) AS lot_present
                     FROM quantity_source q
                     LEFT JOIN lot_value v ON v.item_id=q.item_id AND UPPER(v.unit)=UPPER(q.unit)
-                    LEFT JOIN average_value a ON a.item_id=q.item_id AND UPPER(a.unit)=UPPER(q.unit)
                     GROUP BY q.item_id, q.unit
                 )
                 SELECT g.item_id, i.code AS item_code, i.name AS item_name,
                        g.unit, g.quantity,
-                       CASE WHEN UPPER(COALESCE(i.pricing_method,''))='AVERAGE'
-                                  AND g.average_present IS NOT NULL THEN g.average_amount
-                            WHEN g.lot_present IS NOT NULL THEN g.lot_amount
+                       CASE WHEN g.lot_present IS NOT NULL THEN g.lot_amount
                             ELSE g.quantity * COALESCE(i.last_cost, i.standard_cost, 0)
                        END AS amount,
                        i.min_on_hand, i.max_on_hand
@@ -158,7 +139,7 @@ public class InventoryAlertReportRepository {
                 JOIN filtered_items i ON i.company_id=:companyId AND i.id=g.item_id
                 WHERE ('#' IN (:units) OR UPPER(g.unit) IN (:units))
                 ORDER BY UPPER(i.code), i.id, UPPER(g.unit)
-                """.formatted(schema, schema, schema, schema, schema, schema);
+                """.formatted(schema, schema, schema, schema, schema);
 
         MapSqlParameterSource params = filterParams(companyId, request)
                 .addValue("asOf", Timestamp.from(asOf));
