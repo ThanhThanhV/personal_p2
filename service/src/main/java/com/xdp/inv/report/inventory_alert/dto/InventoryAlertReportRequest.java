@@ -19,6 +19,18 @@ public class InventoryAlertReportRequest {
             requiredMode = Schema.RequiredMode.REQUIRED, example = "2026-08-20")
     private LocalDate toDate;
 
+    @Schema(description = "Danh sách ID nhà máy")
+    private List<Long> siteIds;
+
+    @Schema(description = "Danh sách mã nhà máy")
+    private List<String> siteCodes;
+
+    @Schema(description = "Danh sách ID kho")
+    private List<Long> warehouseIds;
+
+    @Schema(description = "Danh sách mã kho")
+    private List<String> warehouseCodes;
+
     @Schema(description = "Danh sách ID hàng hóa/vật tư")
     private List<Long> itemIds;
 
