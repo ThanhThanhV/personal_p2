@@ -8,8 +8,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-@Schema(description = "Kết quả phân trang báo cáo cảnh báo số lượng tồn kho")
+@Schema(description = "Kết quả phân trang báo cáo báo động tồn kho vật tư")
 public record InventoryAlertReportResponse(
+        @Schema(description = "Ngày bắt đầu bộ lọc", example = "2026-08-01") LocalDate fromDate,
         @Schema(description = "Ngày chốt tồn, bao gồm toàn bộ ngày", example = "2026-08-20") LocalDate toDate,
         @Schema(description = "Thời điểm cuối lấy dữ liệu phát sinh") Instant dataAsOf,
         @Schema(description = "Tổng số lượng của các dòng cảnh báo") BigDecimal totalQuantity,

@@ -6,7 +6,6 @@ import com.xdp.inv.report.inventory_alert.dto.InventoryAlertReportRow;
 import com.xdp.inv.report.inventory_alert.repository.InventoryAlertReportRepository;
 import com.xdp.inv.report.inventory_alert.repository.InventoryAlertReportRepository.InventoryAlertSourceRow;
 import com.xdp.inv.report.common.ReportPaging;
-import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -30,27 +29,23 @@ public class InventoryAlertReportService {
     private static final BigDecimal ZERO = BigDecimal.ZERO;
 
     private final InventoryAlertReportRepository repository;
-    private final ReportScalePolicy scalePolicy;
 
     public InventoryAlertReportResponse search(RequestContext context, InventoryAlertReportRequest request,
                                                int page, int size) {
         validate(context, request);
         int normalizedPage = ReportPaging.page(page);
         int normalizedSize = ReportPaging.size(size);
-        Instant dataAsOf = DateUtils.toDate(request.getToDate().plusDays(1));
+        Instant dataAsOf = request.getToDate().plusDays(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
         List<InventoryAlertSourceRow> sourceRows = repository.snapshot(context.getCompanyId(), dataAsOf, request);
         List<InventoryAlertReportRow> rows = alertRows(sourceRows);
 
-        BigDecimal rawTotalQuantity = rows.stream().map(InventoryAlertReportRow::quantity)
+        BigDecimal totalQuantity = rows.stream().map(InventoryAlertReportRow::quantity)
                 .reduce(ZERO, BigDecimal::add);
-        BigDecimal rawTotalAmount = rows.stream().map(InventoryAlertReportRow::amount)
+        BigDecimal totalAmount = rows.stream().map(InventoryAlertReportRow::amount)
                 .reduce(ZERO, BigDecimal::add);
-        ReportScalePolicy.Scale scale = scalePolicy.resolve(context);
-        rows = rows.stream().map(row -> round(row, scale)).toList();
         List<InventoryAlertReportRow> content = page(rows, normalizedPage, normalizedSize);
-        return new InventoryAlertReportResponse(request.getToDate(), dataAsOf,
-                scale.quantity(rawTotalQuantity), scale.amount(rawTotalAmount), content,
-                rows.size(), normalizedPage, normalizedSize,
+        return new InventoryAlertReportResponse(request.getFromDate(), request.getToDate(), dataAsOf,
+                totalQuantity, totalAmount, content, rows.size(), normalizedPage, normalizedSize,
                 ReportPaging.totalPages(rows.size(), normalizedSize));
     }
 
@@ -63,17 +58,14 @@ public class InventoryAlertReportService {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.inventory_alert_report_company_required);
         }
-        if (request == null || request.getToDate() == null) {
+        if (request == null || request.getFromDate() == null || request.getToDate() == null) {
             throw new BusinessException(
-                    ApplicationConstants.ValidationCode.inventory_alert_report_to_date_required);
+                    ApplicationConstants.ValidationCode.inventory_alert_report_period_required);
         }
-    }
-
-    private InventoryAlertReportRow round(InventoryAlertReportRow row, ReportScalePolicy.Scale scale) {
-        return new InventoryAlertReportRow(row.no(), row.itemId(), row.itemCode(), row.itemName(),
-                row.unit(), row.unitName(), scale.quantity(row.quantity()),
-                scale.quantity(row.minimumQuantity()), scale.quantity(row.maximumQuantity()),
-                scale.amount(row.amount()));
+        if (request.getFromDate().isAfter(request.getToDate())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.inventory_alert_report_period_invalid);
+        }
     }
 
     private List<InventoryAlertReportRow> alertRows(List<InventoryAlertSourceRow> sourceRows) {
@@ -85,21 +77,22 @@ public class InventoryAlertReportService {
         return aggregates.values().stream()
                 .filter(Aggregate::isAlert)
                 .sorted(Comparator.comparing(Aggregate::itemCode,
-                                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
                         .thenComparing(Aggregate::itemId))
                 .map(Aggregate::toRow)
                 .toList();
     }
 
     private List<InventoryAlertReportRow> page(List<InventoryAlertReportRow> rows, int page, int size) {
+        int from = (int) Math.min((long) page * size, rows.size());
+        int to = Math.min(from + size, rows.size());
         return ReportPaging.pageWithSequence(rows, page, size, (row, sequence) ->
                 new InventoryAlertReportRow(sequence, row.itemId(), row.itemCode(), row.itemName(),
                         row.unit(), row.unitName(), row.quantity(), row.minimumQuantity(),
                         row.maximumQuantity(), row.amount()));
     }
 
-    private record ItemUnitKey(Long itemId, String unit) {
-    }
+    private record ItemUnitKey(Long itemId, String unit) { }
 
     private static final class Aggregate {
         private final Long itemId;
@@ -132,13 +125,8 @@ public class InventoryAlertReportService {
                     || maximumQuantity != null && quantity.compareTo(maximumQuantity) > 0;
         }
 
-        private Long itemId() {
-            return itemId;
-        }
-
-        private String itemCode() {
-            return itemCode;
-        }
+        private Long itemId() { return itemId; }
+        private String itemCode() { return itemCode; }
 
         private InventoryAlertReportRow toRow() {
             return new InventoryAlertReportRow(0, itemId, itemCode, itemName, unit, unitName,

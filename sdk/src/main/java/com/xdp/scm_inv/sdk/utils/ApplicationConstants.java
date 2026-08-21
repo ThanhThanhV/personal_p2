@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.apache.commons.lang3.StringUtils;
 
 import com.xdp.lib.exceptions.BusinessException;
@@ -15,7 +16,6 @@ import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.MessageContext;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
@@ -1625,7 +1625,8 @@ public class ApplicationConstants extends Constants {
 
         // Material inventory alert report V2
         inventory_alert_report_company_required("14011", "inventory_alert_report.company.required", "inventory_alert_report.company.required"),
-        inventory_alert_report_to_date_required("14012", "inventory_alert_report.to_date.required", "inventory_alert_report.to_date.required"),
+        inventory_alert_report_period_required("14012", "inventory_alert_report.period.required", "inventory_alert_report.period.required"),
+        inventory_alert_report_period_invalid("14013", "inventory_alert_report.period.invalid", "inventory_alert_report.period.invalid"),
         ;
 
 
