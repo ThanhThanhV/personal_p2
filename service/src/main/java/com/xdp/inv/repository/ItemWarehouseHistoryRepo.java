@@ -233,4 +233,60 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("siteIdsEmpty") boolean siteIdsEmpty
     );
 
+    /**
+     * Lấy toàn bộ giao dịch trong kỳ [fromDate, toDate) kèm amount từ lot_history.
+     * Kết quả: (item_id, site_id, action, command, qty, amount, header_id, code, description, trans_date)
+     * Filter ngày được đẩy vào trong CTE để DB dùng index trên trans_date trước, tránh full scan.
+     */
+    @Query(value = """
+            WITH tx_qty AS (
+                SELECT iwh.inv_header_id, iwh.item_id, iwh.site_id,
+                       iwh.action, iwh.command,
+                       SUM(iwh.quantity) AS qty,
+                       ih.code, ih.description, ih.trans_date
+                FROM scm_inv_service.item_warehouse_history iwh
+                JOIN scm_inv_service.inv_header ih
+                     ON ih.id = iwh.inv_header_id
+                    AND ih.company_id = :companyId AND ih.status = 1
+                    AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                WHERE iwh.company_id = :companyId AND iwh.status = 1
+                  AND (:itemIdsEmpty = true OR iwh.item_id IN (:itemIds))
+                  AND (:siteIdsEmpty = true OR iwh.site_id IN (:siteIds))
+                GROUP BY iwh.inv_header_id, iwh.item_id, iwh.site_id, iwh.action, iwh.command,
+                         ih.code, ih.description, ih.trans_date
+            ),
+            tx_amt AS (
+                SELECT lh.inv_header_id, lh.item_id, lh.site_id,
+                       lh.command,
+                       SUM(COALESCE(lh.total_amount, 0)) AS amount
+                FROM scm_inv_service.lot_history lh
+                JOIN scm_inv_service.inv_header ih
+                     ON ih.id = lh.inv_header_id
+                    AND ih.company_id = :companyId AND ih.status = 1
+                    AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                WHERE lh.company_id = :companyId AND lh.status = 1
+                  AND (:itemIdsEmpty = true OR lh.item_id IN (:itemIds))
+                  AND (:siteIdsEmpty = true OR lh.site_id IN (:siteIds))
+                GROUP BY lh.inv_header_id, lh.item_id, lh.site_id, lh.command
+            )
+            SELECT q.item_id, q.site_id, q.action, q.command,
+                   q.qty, COALESCE(a.amount, 0) AS amount,
+                   q.inv_header_id AS header_id, q.code, q.description, q.trans_date
+            FROM tx_qty q
+            LEFT JOIN tx_amt a
+                 ON a.inv_header_id = q.inv_header_id
+                AND a.item_id = q.item_id AND a.site_id = q.site_id
+                AND a.command = q.command
+            ORDER BY q.item_id ASC, q.site_id ASC, q.trans_date ASC, q.inv_header_id ASC
+            """, nativeQuery = true)
+    List<Object[]> findTransactionsBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty
+    );
+
 }
