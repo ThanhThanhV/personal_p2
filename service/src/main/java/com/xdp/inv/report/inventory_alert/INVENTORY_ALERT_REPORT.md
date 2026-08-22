@@ -1,4 +1,4 @@
-# Báo cáo báo động tồn kho vật tư V2
+# Báo cáo cảnh báo số lượng tồn kho V2
 
 ## API
 
@@ -11,7 +11,6 @@ Content-Type: application/json
 
 ```json
 {
-  "fromDate": "2026-08-01",
   "toDate": "2026-08-20",
   "itemIds": [1001],
   "goodsGroupIds": [10],
@@ -29,4 +28,5 @@ Endpoint xuất toàn bộ dữ liệu: `POST /report-v2/inventory-alert/export`
 - Dữ liệu được gom theo vật tư và đơn vị tính trên tất cả kho.
 - Chỉ hiển thị khi `quantity < minimumQuantity` hoặc `quantity > maximumQuantity`.
 - Vật tư không cấu hình cả mức tối thiểu lẫn tối đa không tạo cảnh báo.
-- `fromDate` và `toDate` là khoảng ngày của báo cáo; `toDate` là ngày chốt tồn và phải lớn hơn hoặc bằng `fromDate`.
+- Đây là báo cáo snapshot tại `toDate`, không phải báo cáo biến động theo khoảng ngày.
+- Số lượng và giá trị chỉ được làm tròn ở response theo cấu hình scale của công ty.

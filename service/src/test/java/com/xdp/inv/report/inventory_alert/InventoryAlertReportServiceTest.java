@@ -1,8 +1,9 @@
 package com.xdp.inv.report.inventory_alert;
 
+import com.xdp.inv.report.common.ReportScalePolicy;
 import com.xdp.inv.report.inventory_alert.dto.InventoryAlertReportRequest;
+import com.xdp.inv.report.inventory_alert.dto.InventoryAlertReportRow;
 import com.xdp.inv.report.inventory_alert.repository.InventoryAlertReportRepository;
-import com.xdp.inv.report.inventory_alert.repository.InventoryAlertReportRepository.InventoryAlertSourceRow;
 import com.xdp.inv.report.inventory_alert.service.InventoryAlertReportService;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
@@ -22,92 +23,76 @@ import static org.mockito.Mockito.when;
 class InventoryAlertReportServiceTest {
 
     @Test
-    void aggregatesWarehousesAndKeepsOnlyValuesOutsideConfiguredLimits() {
+    void usesClosedCheckpointAndKeepsDatabasePagingMetadata() {
         InventoryAlertReportRepository repository = mock(InventoryAlertReportRepository.class);
-        RequestContext context = RequestContext.of(10L, "tester");
-        when(repository.snapshot(eq(10L), any(), any())).thenReturn(List.of(
-                row(1L, "VT01", "Vật tư 1", "3", "30", 10, 20),
-                row(1L, "VT01", "Vật tư 1", "4", "40", 10, 20),
-                row(2L, "VT02", "Vật tư 2", "15", "150", 10, 20)));
-        InventoryAlertReportService service = new InventoryAlertReportService(repository);
-        InventoryAlertReportRequest request = request();
-        request.setGoodsGroupIds(List.of(5L));
-        request.setUnits(List.of("KG"));
+        ReportScalePolicy scalePolicy = scalePolicy();
+        InventoryAlertReportService service = new InventoryAlertReportService(repository, scalePolicy);
+        InventoryAlertReportRequest request = request(LocalDate.of(2026, 8, 21));
+        LocalDate checkpoint = LocalDate.of(2026, 7, 1);
+        when(repository.latestClosedCheckpoint(10L, LocalDate.of(2026, 8, 1), false))
+                .thenReturn(checkpoint);
+        when(repository.search(eq(10L), eq(checkpoint), any(), any(), eq(request), eq(1), eq(20)))
+                .thenReturn(new InventoryAlertReportRepository.AlertPage(List.of(row()), 41,
+                        new BigDecimal("7.123"), new BigDecimal("70.129")));
 
-        var result = service.search(context, request, 0, 50);
+        var result = service.search(RequestContext.of(10L, "tester"), request, 1, 20);
 
-        assertThat(result.content()).singleElement().satisfies(alert -> {
-            assertThat(alert.no()).isEqualTo(1);
-            assertThat(alert.itemCode()).isEqualTo("VT01");
-            assertThat(alert.quantity()).isEqualByComparingTo("7");
-            assertThat(alert.minimumQuantity()).isEqualByComparingTo("10");
-            assertThat(alert.maximumQuantity()).isEqualByComparingTo("20");
-            assertThat(alert.amount()).isEqualByComparingTo("70");
+        assertThat(result.content()).singleElement().satisfies(value -> {
+            assertThat(value.no()).isEqualTo(21);
+            assertThat(value.quantity()).isEqualByComparingTo("7.12");
+            assertThat(value.amount()).isEqualByComparingTo("70.13");
         });
-        assertThat(result.totalQuantity()).isEqualByComparingTo("7");
-        assertThat(result.totalAmount()).isEqualByComparingTo("70");
-
-        verify(repository).snapshot(eq(10L), any(), eq(request));
+        assertThat(result.totalElements()).isEqualTo(41);
+        assertThat(result.totalPages()).isEqualTo(3);
+        verify(repository).search(eq(10L), eq(checkpoint), any(), any(), eq(request), eq(1), eq(20));
     }
 
     @Test
-    void returnsAboveMaximumAsAlertAndAssignsPageSequence() {
+    void allowsCurrentMonthCheckpointOnlyForItsLastDay() {
         InventoryAlertReportRepository repository = mock(InventoryAlertReportRepository.class);
-        RequestContext context = RequestContext.of(10L, "tester");
-        when(repository.snapshot(eq(10L), any(), any())).thenReturn(List.of(
-                row(1L, "A", "A", "25", "250", 10, 20),
-                row(2L, "B", "B", "5", "50", 10, 20)));
-        InventoryAlertReportService service = new InventoryAlertReportService(repository);
+        InventoryAlertReportService service = new InventoryAlertReportService(repository, scalePolicy());
+        InventoryAlertReportRequest request = request(LocalDate.of(2026, 8, 31));
+        when(repository.latestClosedCheckpoint(10L, LocalDate.of(2026, 8, 1), true))
+                .thenReturn(LocalDate.of(2026, 8, 1));
+        when(repository.search(eq(10L), eq(LocalDate.of(2026, 8, 1)), any(), any(), eq(request), eq(0), eq(50)))
+                .thenReturn(new InventoryAlertReportRepository.AlertPage(List.of(), 0,
+                        BigDecimal.ZERO, BigDecimal.ZERO));
 
-        var result = service.search(context, request(), 1, 1);
-
-        assertThat(result.totalElements()).isEqualTo(2);
-        assertThat(result.totalPages()).isEqualTo(2);
-        assertThat(result.content()).singleElement().satisfies(alert -> {
-            assertThat(alert.no()).isEqualTo(2);
-            assertThat(alert.itemCode()).isEqualTo("B");
-        });
-    }
-
-    @Test
-    void doesNotAlertAtBoundaryOrWhenBothLimitsAreMissing() {
-        InventoryAlertReportRepository repository = mock(InventoryAlertReportRepository.class);
-        when(repository.snapshot(eq(10L), any(), any())).thenReturn(List.of(
-                row(1L, "BOUNDARY", "Boundary", "10", "100", 10, 20),
-                row(2L, "NO-LIMIT", "No limit", "0", "0", null, null)));
-
-        var result = new InventoryAlertReportService(repository)
-                .search(RequestContext.of(10L, "tester"), request(), 0, 50);
+        var result = service.search(RequestContext.of(10L, "tester"), request, 0, 50);
 
         assertThat(result.content()).isEmpty();
-        assertThat(result.totalElements()).isZero();
+        verify(repository).latestClosedCheckpoint(10L, LocalDate.of(2026, 8, 1), true);
     }
 
     @Test
-    void rejectsMissingOrReversedPeriod() {
+    void rejectsMissingDateOrMissingCheckpoint() {
         InventoryAlertReportRepository repository = mock(InventoryAlertReportRepository.class);
-        InventoryAlertReportService service = new InventoryAlertReportService(repository);
-        InventoryAlertReportRequest missing = new InventoryAlertReportRequest();
+        InventoryAlertReportService service = new InventoryAlertReportService(repository, scalePolicy());
 
-        assertThatThrownBy(() -> service.search(RequestContext.of(10L, "tester"), missing, 0, 50))
-                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> service.search(RequestContext.of(10L, "tester"),
+                new InventoryAlertReportRequest(), 0, 50)).isInstanceOf(RuntimeException.class);
 
-        InventoryAlertReportRequest reversed = request();
-        reversed.setFromDate(LocalDate.of(2026, 8, 21));
-        assertThatThrownBy(() -> service.search(RequestContext.of(10L, "tester"), reversed, 0, 50))
+        InventoryAlertReportRequest request = request(LocalDate.of(2026, 8, 21));
+        when(repository.latestClosedCheckpoint(10L, LocalDate.of(2026, 8, 1), false)).thenReturn(null);
+        assertThatThrownBy(() -> service.search(RequestContext.of(10L, "tester"), request, 0, 50))
                 .isInstanceOf(RuntimeException.class);
     }
 
-    private InventoryAlertReportRequest request() {
+    private ReportScalePolicy scalePolicy() {
+        ReportScalePolicy policy = mock(ReportScalePolicy.class);
+        when(policy.resolve(any())).thenReturn(new ReportScalePolicy.Scale(2, 2));
+        return policy;
+    }
+
+    private InventoryAlertReportRequest request(LocalDate toDate) {
         InventoryAlertReportRequest request = new InventoryAlertReportRequest();
-        request.setFromDate(LocalDate.of(2026, 8, 1));
-        request.setToDate(LocalDate.of(2026, 8, 20));
+        request.setToDate(toDate);
         return request;
     }
 
-    private InventoryAlertSourceRow row(Long itemId, String itemCode, String itemName,
-                                        String quantity, String amount, Integer minimum, Integer maximum) {
-        return new InventoryAlertSourceRow(itemId, itemCode, itemName, "KG",
-                new BigDecimal(quantity), new BigDecimal(amount), minimum, maximum);
+    private InventoryAlertReportRow row() {
+        return new InventoryAlertReportRow(21, 1L, "VT01", "Vật tư 1", "KG", "KG",
+                new BigDecimal("7.123"), BigDecimal.TEN, new BigDecimal("20"),
+                new BigDecimal("70.129"));
     }
 }

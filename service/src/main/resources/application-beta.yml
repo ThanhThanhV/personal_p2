@@ -152,7 +152,7 @@ nspace:
     defaults:
       enabled: true
       timezone: Asia/Ho_Chi_Minh
-      use-companies: [ ]
+      use-companies: [ 8399534749773824, 3812515317493760 ]
       lock:
         wait-time-seconds: 0
         retry-attempts: 3

@@ -1102,17 +1102,21 @@ public class InventoryV2RebuildService {
 
     private String timelineExpression(boolean rebuildFromHeader, String historyAlias,
                                       String headerAlias, boolean historyHasTransDate) {
+        // Backdate bất thường: nếu ngày hiệu lực cách ngày tạo history quá 24 giờ,
+        // dùng create_date làm trục correction; giao dịch bình thường vẫn dùng trans_date.
         String historyTimeline = historyHasTransDate
-                ? historyAlias + ".trans_date," + historyAlias + ".create_date"
+                ? "CASE WHEN " + headerAlias + ".trans_date IS NOT NULL AND "
+                + historyAlias + ".create_date > " + headerAlias + ".trans_date + INTERVAL '1 day' "
+                + "THEN " + historyAlias + ".create_date ELSE COALESCE(" + headerAlias + ".trans_date,"
+                + historyAlias + ".trans_date," + historyAlias + ".create_date) END"
                 : historyAlias + ".create_date";
         if (rebuildFromHeader) {
             // Header migrate có thể cùng ngày nghiệp vụ nhưng khác phần giờ (GI thường 00:00).
             // Chỉ dùng ngày làm bucket để các ORDER BY phía gọi áp INCREASE trước DECREASE;
             // create_date/id vẫn là khóa ổn định bên trong cùng nhóm nghiệp vụ.
-            return "CAST(COALESCE(" + headerAlias + ".trans_date," + historyTimeline
-                    + ") AS date)";
+            return "CAST(" + historyTimeline + " AS date)";
         }
-        return historyHasTransDate ? "COALESCE(" + historyTimeline + ")" : historyTimeline;
+        return historyTimeline;
     }
 
     private String standaloneTimelineExpression(boolean rebuildFromHeader, String historyAlias,
