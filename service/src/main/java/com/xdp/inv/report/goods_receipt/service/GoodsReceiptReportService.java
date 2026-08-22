@@ -2,6 +2,7 @@ package com.xdp.inv.report.goods_receipt.service;
 
 import com.xdp.inv.report.goods_receipt.dto.GoodsReceiptReportRequest;
 import com.xdp.inv.report.goods_receipt.dto.GoodsReceiptReportResponse;
+import com.xdp.inv.report.goods_receipt.dto.GoodsReceiptReportHeader;
 import com.xdp.inv.report.goods_receipt.repository.GoodsReceiptReportRepository;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -33,6 +34,14 @@ public class GoodsReceiptReportService {
         var dataset = repository.searchHeaders(cid, criteria, page, size);
         long totalPages = dataset.totalElements() == 0 ? 0 : (dataset.totalElements() + size - 1) / size;
         return new GoodsReceiptReportResponse(dataset.rows(), page, size, dataset.totalElements(), totalPages);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GoodsReceiptReportHeader> export(RequestContext context, GoodsReceiptReportRequest request) {
+        Long cid = companyId(context);
+        GoodsReceiptReportRequest criteria = normalize(request);
+        validatePeriod(criteria);
+        return repository.searchHeaders(cid, criteria, 0, Integer.MAX_VALUE).rows();
     }
 
     private GoodsReceiptReportRequest normalize(GoodsReceiptReportRequest request) {

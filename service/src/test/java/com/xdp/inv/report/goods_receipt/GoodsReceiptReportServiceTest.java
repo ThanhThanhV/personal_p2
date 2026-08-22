@@ -57,4 +57,19 @@ class GoodsReceiptReportServiceTest {
         assertThatThrownBy(() -> service.search(RequestContext.of(100L, "tester"), null, 0, 51))
                 .isInstanceOf(BusinessException.class);
     }
+
+    @Test
+    void exportReturnsAllHeadersWithoutPagingLimit() {
+        GoodsReceiptReportRepository repository = mock(GoodsReceiptReportRepository.class);
+        when(repository.searchHeaders(eq(100L), any(), eq(0), eq(Integer.MAX_VALUE)))
+                .thenReturn(new GoodsReceiptReportRepository.HeaderDataset(List.of(), 0));
+        GoodsReceiptReportService service = new GoodsReceiptReportService(repository);
+
+        assertThat(service.export(RequestContext.of(100L, "tester"), null)).isEmpty();
+
+        ArgumentCaptor<GoodsReceiptReportRequest> criteria =
+                ArgumentCaptor.forClass(GoodsReceiptReportRequest.class);
+        verify(repository).searchHeaders(eq(100L), criteria.capture(), eq(0), eq(Integer.MAX_VALUE));
+        assertThat(criteria.getValue().getTransactions()).containsExactly("GR", "ADJ-IN", "TRN");
+    }
 }

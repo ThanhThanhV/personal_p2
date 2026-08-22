@@ -3,6 +3,8 @@ package com.xdp.inv.report.goods_issue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.goods_issue.dto.GoodsIssueReportRequest;
 import com.xdp.inv.report.goods_issue.repository.GoodsIssueReportRepository;
+import com.xdp.inv.report.goods_issue.service.GoodsIssueReportService;
+import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -109,6 +111,9 @@ class GoodsIssueReportBetaSmokeTest {
                     });
                 });
             });
+            assertThat(new GoodsIssueReportService(repository).export(
+                    RequestContext.of(((Number) canceledHeader.get("company_id")).longValue(), "beta-test"),
+                    cancelRequest)).hasSize(1);
         }
     }
 
