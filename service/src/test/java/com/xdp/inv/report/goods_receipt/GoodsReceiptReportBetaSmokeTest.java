@@ -3,6 +3,8 @@ package com.xdp.inv.report.goods_receipt;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.goods_receipt.dto.GoodsReceiptReportRequest;
 import com.xdp.inv.report.goods_receipt.repository.GoodsReceiptReportRepository;
+import com.xdp.inv.report.goods_receipt.service.GoodsReceiptReportService;
+import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.core.io.ClassPathResource;
@@ -54,6 +56,9 @@ class GoodsReceiptReportBetaSmokeTest {
                     assertThat(detail.amount()).isNotPositive();
                 });
             });
+            assertThat(new GoodsReceiptReportService(repository).export(
+                    RequestContext.of(((Number) canceled.get("company_id")).longValue(), "beta-test"),
+                    canceledRequest)).hasSize(1);
 
             Map<String, Object> mixed = jdbc.queryForMap("""
                     SELECT ih.company_id, ih.code

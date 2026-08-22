@@ -1,5 +1,11 @@
 # Bảng kê phiếu nhập
 
+## API
+
+- Tìm kiếm phân trang: `POST /report-v2/goods-receipts?page=0&size=10`.
+- Export toàn bộ theo cùng bộ lọc: `POST /report-v2/goods-receipts/export`.
+- API export trả `List<GoodsReceiptReportHeader>` và không nhận `page`, `size`.
+
 ## Cấu trúc dữ liệu trả về
 
 API phân trang theo phiếu (`header`). Mỗi phiếu chứa toàn bộ `details` là các giao dịch/lô
@@ -87,6 +93,7 @@ tham chiếu khác. Chỉ bổ sung DTO/query sau khi có mapping bảng và quy
   chứng từ của công ty.
 - Query luôn trả đúng `totalElements`, kể cả khi client yêu cầu một trang nằm sau trang cuối.
 - Khi không truyền `keyword`, query bỏ qua biểu thức tìm kiếm ghép chuỗi để giảm CPU.
+- Endpoint export không phân trang; với khoảng ngày rộng, client nên truyền bộ lọc ngày để tránh response quá lớn.
 - Dòng dùng để lọc header là `NOT MATERIALIZED`; sau khi phân trang, query chỉ nạp detail của các
   header trong trang vào một CTE `MATERIALIZED` và tái sử dụng cho tổng phiếu, tài khoản và output.
   Nhờ vậy tập giao dịch lớn không bị đọc lại nhiều lần ở các nhánh sau phân trang.
