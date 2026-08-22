@@ -8,6 +8,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
@@ -19,11 +20,14 @@ import java.util.Set;
 public class GoodsReceiptReportService {
 
     private static final Set<String> RECEIPT_TRANSACTIONS = Set.of("GR", "ADJ-IN", "TRN");
+    private static final int MAX_PAGE_SIZE = 50;
     private final GoodsReceiptReportRepository repository;
 
+    @Transactional(readOnly = true)
     public GoodsReceiptReportResponse search(RequestContext context, GoodsReceiptReportRequest request,
-                                             int page, int size) {
+                                              int page, int size) {
         Long cid = companyId(context);
+        validatePaging(page, size);
         GoodsReceiptReportRequest criteria = normalize(request);
         validatePeriod(criteria);
         var dataset = repository.searchHeaders(cid, criteria, page, size);
@@ -51,6 +55,12 @@ public class GoodsReceiptReportService {
     private void validatePeriod(GoodsReceiptReportRequest request) {
         if (request.getFromDocumentDate() != null && request.getToDocumentDate() != null
                 && request.getFromDocumentDate().isAfter(request.getToDocumentDate())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+    }
+
+    private void validatePaging(int page, int size) {
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
         }
     }

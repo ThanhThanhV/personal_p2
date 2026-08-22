@@ -51,5 +51,10 @@ class GoodsReceiptReportServiceTest {
         transaction.setTransactions(List.of("GI"));
         assertThatThrownBy(() -> service.search(RequestContext.of(100L, "tester"), transaction, 0, 50))
                 .isInstanceOf(BusinessException.class);
+
+        assertThatThrownBy(() -> service.search(RequestContext.of(100L, "tester"), null, -1, 10))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.search(RequestContext.of(100L, "tester"), null, 0, 51))
+                .isInstanceOf(BusinessException.class);
     }
 }
