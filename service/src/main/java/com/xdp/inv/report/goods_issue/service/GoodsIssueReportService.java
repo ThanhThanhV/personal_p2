@@ -2,6 +2,7 @@ package com.xdp.inv.report.goods_issue.service;
 
 import com.xdp.inv.report.goods_issue.dto.GoodsIssueReportRequest;
 import com.xdp.inv.report.goods_issue.dto.GoodsIssueReportResponse;
+import com.xdp.inv.report.goods_issue.dto.GoodsIssueReportHeader;
 import com.xdp.inv.report.goods_issue.repository.GoodsIssueReportRepository;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -32,6 +33,14 @@ public class GoodsIssueReportService {
         var dataset = repository.searchHeaders(companyId, criteria, page, size);
         long totalPages = dataset.totalElements() == 0 ? 0 : (dataset.totalElements() + size - 1) / size;
         return new GoodsIssueReportResponse(dataset.rows(), page, size, dataset.totalElements(), totalPages);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GoodsIssueReportHeader> export(RequestContext context, GoodsIssueReportRequest request) {
+        Long companyId = companyId(context);
+        GoodsIssueReportRequest criteria = normalize(request);
+        validatePeriod(criteria);
+        return repository.searchHeaders(companyId, criteria, 0, Integer.MAX_VALUE).rows();
     }
 
     private GoodsIssueReportRequest normalize(GoodsIssueReportRequest request) {
