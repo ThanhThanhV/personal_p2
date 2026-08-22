@@ -5,8 +5,10 @@ import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
 import com.xdp.inv.handler.export.ExportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
+import com.xdp.inv.service.GiProdIssueQueryService;
 import com.xdp.inv.service.GrProdReceiptQueryService;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.SoldQuantityQueryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -15,7 +17,9 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
+import com.xdp.scm_inv.sdk.dto.search.GiProdIssueSearch;
 import com.xdp.scm_inv.sdk.dto.search.GrProdReceiptSearch;
+import com.xdp.scm_inv.sdk.dto.search.SoldQuantitySearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +44,8 @@ public class InvHeaderController {
 
     final InvHeaderService invHeaderService;
     final GrProdReceiptQueryService grProdReceiptQueryService;
+    final GiProdIssueQueryService giProdIssueQueryService;
+    final SoldQuantityQueryService soldQuantityQueryService;
 
     private ExportHandlerFactory getExportHandlerFactory() {
         return StaticContextAccessor.getBean(ExportHandlerFactory.class);
@@ -209,6 +215,36 @@ public class InvHeaderController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(grProdReceiptQueryService.search(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/gi-prod-issues")
+    @Operation(summary = "Danh sach dong xuat kho NVL cho san xuat (GI-PROD) trong ky - dung cho cum Gia thanh mrp-service (RPT-04)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getGiProdIssues(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @Valid @RequestBody GiProdIssueSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(giProdIssueQueryService.search(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/sold-quantities")
+    @Operation(summary = "SL da xuat ban (GI-SO) trong ky, gom theo item - dung cho cum Gia thanh mrp-service (B11a)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getSoldQuantities(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @Valid @RequestBody SoldQuantitySearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(soldQuantityQueryService.search(RequestContext.of(cid, uid), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

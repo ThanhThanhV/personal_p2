@@ -1,8 +1,12 @@
 package com.xdp.scm_inv.sdk.api;
 
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.GiProdIssueLineDTO;
 import com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO;
+import com.xdp.scm_inv.sdk.dto.SoldQuantityLineDTO;
+import com.xdp.scm_inv.sdk.dto.search.GiProdIssueSearch;
 import com.xdp.scm_inv.sdk.dto.search.GrProdReceiptSearch;
+import com.xdp.scm_inv.sdk.dto.search.SoldQuantitySearch;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -35,6 +39,28 @@ public class SharedInvHeaderAPI extends XDPAbstractApiClient {
         String url = UriComponentsBuilder
                 .fromUriString(this.scmInvServiceURL)
                 .path("/inv-header/gr-prod-receipts")
+                .toUriString();
+
+        return exchangeList(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public List<GiProdIssueLineDTO> getGiProdIssues(RequestContext context, GiProdIssueSearch search) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/inv-header/gi-prod-issues")
+                .toUriString();
+
+        return exchangeList(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public List<SoldQuantityLineDTO> getSoldQuantities(RequestContext context, SoldQuantitySearch search) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/inv-header/sold-quantities")
                 .toUriString();
 
         return exchangeList(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {

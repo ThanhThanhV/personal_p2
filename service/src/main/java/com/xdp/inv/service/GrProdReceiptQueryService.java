@@ -28,7 +28,7 @@ public class GrProdReceiptQueryService {
         }
 
         Set<String> grCodes = lines.stream().map(GrProdReceiptLineDTO::getGrCode).collect(Collectors.toSet());
-        Set<String> canceledCodes = invHeaderRepo.findCanceledGrCodes(context.getCompanyId(), grCodes);
+        Set<String> canceledCodes = invHeaderRepo.findCanceledDocumentCodes(context.getCompanyId(), grCodes);
         if (CollectionUtils.isEmpty(canceledCodes)) {
             return lines;
         }
