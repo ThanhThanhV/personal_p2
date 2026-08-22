@@ -16,12 +16,17 @@ WITH candidate_headers AS (
       AND (CAST(:canceled AS boolean) IS NULL
            OR COALESCE(ih.canceled, FALSE) = CAST(:canceled AS boolean))
 ),
-receipt_lines AS (
+filter_lines AS NOT MATERIALIZED (
     SELECT ih.id header_id, ih.transaction, it.id movement_id, it.id inv_transaction_id,
            it.item_id, it.site_id, it.warehouse_id, it.location_id,
            NULL::bigint transfer_warehouse_id, it.lot_id,
-           it.unit, it.quantity, it.unit_cost,
-           COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0)) amount,
+           it.unit,
+           CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                THEN -COALESCE(it.quantity, 0) ELSE it.quantity END quantity,
+           it.unit_cost,
+           CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                THEN -COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0))
+                ELSE COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0)) END amount,
            it.description
     FROM candidate_headers ih
     JOIN {schema}.inv_transaction it
@@ -32,18 +37,23 @@ receipt_lines AS (
 
     SELECT ih.id, ih.transaction, target.id, NULL::bigint, target.item_id, target.site_id,
            target.warehouse_id, target.location_id, source.warehouse_id, target.lot_id, target.unit,
-           target.quantity, target.unit_cost,
-           COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0), target.reason
+           CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                THEN -COALESCE(target.quantity, 0) ELSE target.quantity END,
+           target.unit_cost,
+           CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                THEN -(COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0))
+                ELSE COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0) END,
+           target.reason
     FROM candidate_headers ih
     JOIN {schema}.lot_transaction target
       ON target.inv_header_id = ih.id AND target.company_id = :companyId
-     AND target.status = 1 AND LOWER(target.ref_type) = 'target'
+     AND target.status IN (1, 5) AND target.ref_type = 'target'
     LEFT JOIN LATERAL (
         SELECT candidate.warehouse_id
         FROM {schema}.lot_transaction candidate
         WHERE candidate.inv_header_id = target.inv_header_id AND candidate.company_id = :companyId
-          AND candidate.status = 1 AND candidate.ref_code = target.ref_code
-          AND LOWER(candidate.ref_type) = 'source'
+          AND candidate.status IN (1, 5) AND candidate.ref_code = target.ref_code
+          AND candidate.ref_type = 'source'
         ORDER BY candidate.id
         LIMIT 1
     ) source ON TRUE
@@ -52,7 +62,7 @@ receipt_lines AS (
 matching_headers AS (
     SELECT DISTINCT ih.id, ih.document_date, ih.code
     FROM candidate_headers ih
-    JOIN receipt_lines line ON line.header_id = ih.id
+    JOIN filter_lines line ON line.header_id = ih.id
     JOIN {schema}.item item ON item.id = line.item_id AND item.company_id = :companyId
     LEFT JOIN {schema}.lot_master lot ON lot.id = line.lot_id AND lot.company_id = :companyId
     JOIN {schema}.warehouse warehouse
@@ -82,22 +92,70 @@ matching_headers AS (
             AND account.ref_type IS NULL AND account.type = 'CREDIT'
             AND account.accounting IN (:counterpartAccounts)
       ))
-      AND LOWER(CONCAT_WS(' ', ih.code, ih.document_no, ih.invoice_no, ih.description,
-                          item.code, item.name, lot.code, warehouse.code, warehouse.name,
-                          transfer_warehouse.code, transfer_warehouse.name)) LIKE :keyword
+      AND (:allKeywords OR LOWER(CONCAT_WS(' ', ih.code, ih.document_no, ih.invoice_no, ih.description,
+                                           item.code, item.name, lot.code, warehouse.code, warehouse.name,
+                                           transfer_warehouse.code, transfer_warehouse.name)) LIKE :keyword)
+),
+report_totals AS (
+    SELECT COUNT(*) total_elements
+    FROM matching_headers
 ),
 page_header_ids AS (
-    SELECT matched.id header_id, COUNT(*) OVER () total_elements
+    SELECT matched.id header_id
     FROM matching_headers matched
     ORDER BY matched.document_date DESC, matched.code DESC, matched.id DESC
     LIMIT :limit OFFSET :offset
 ),
+receipt_lines AS MATERIALIZED (
+    SELECT ih.id header_id, ih.transaction, it.id movement_id, it.id inv_transaction_id,
+           it.item_id, it.site_id, it.warehouse_id, it.location_id,
+           NULL::bigint transfer_warehouse_id, it.lot_id,
+           it.unit,
+           CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                THEN -COALESCE(it.quantity, 0) ELSE it.quantity END quantity,
+           it.unit_cost,
+           CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                THEN -COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0))
+                ELSE COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0)) END amount,
+           it.description
+    FROM page_header_ids page
+    JOIN candidate_headers ih ON ih.id = page.header_id AND ih.transaction IN ('GR', 'ADJ-IN')
+    JOIN {schema}.inv_transaction it
+      ON it.inv_header_id = ih.id AND it.company_id = :companyId AND it.status = 1
+
+    UNION ALL
+
+    SELECT ih.id, ih.transaction, target.id, NULL::bigint, target.item_id, target.site_id,
+           target.warehouse_id, target.location_id, source.warehouse_id, target.lot_id, target.unit,
+           CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                THEN -COALESCE(target.quantity, 0) ELSE target.quantity END,
+           target.unit_cost,
+           CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                THEN -(COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0))
+                ELSE COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0) END,
+           target.reason
+    FROM page_header_ids page
+    JOIN candidate_headers ih ON ih.id = page.header_id AND ih.transaction = 'TRN'
+    JOIN {schema}.lot_transaction target
+      ON target.inv_header_id = ih.id AND target.company_id = :companyId
+     AND target.status IN (1, 5) AND target.ref_type = 'target'
+    LEFT JOIN LATERAL (
+        SELECT candidate.warehouse_id
+        FROM {schema}.lot_transaction candidate
+        WHERE candidate.inv_header_id = target.inv_header_id AND candidate.company_id = :companyId
+          AND candidate.status IN (1, 5) AND candidate.ref_code = target.ref_code
+          AND candidate.ref_type = 'source'
+        ORDER BY candidate.id
+        LIMIT 1
+    ) source ON TRUE
+),
 header_totals AS (
     SELECT line.header_id, COUNT(*) detail_count,
-           SUM(COALESCE(quantity, 0)) total_quantity,
+           CASE WHEN COUNT(DISTINCT COALESCE(NULLIF(UPPER(TRIM(unit)), ''), '#')) = 1
+                THEN SUM(COALESCE(quantity, 0)) ELSE NULL END total_quantity,
+           COUNT(DISTINCT COALESCE(NULLIF(UPPER(TRIM(unit)), ''), '#')) > 1 mixed_units,
            SUM(COALESCE(amount, 0)) total_amount
     FROM receipt_lines line
-    JOIN page_header_ids page ON page.header_id = line.header_id
     GROUP BY line.header_id
 ),
 page_headers AS (
@@ -107,8 +165,7 @@ page_headers AS (
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN TRUE ELSE FALSE END cancellation_document,
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN ih.ref_code ELSE NULL END canceled_document_code,
            COALESCE(ih.canceled, FALSE) canceled,
-           totals.detail_count, totals.total_quantity, totals.total_amount,
-           page.total_elements
+           totals.detail_count, totals.total_quantity, totals.mixed_units, totals.total_amount
     FROM page_header_ids page
     JOIN candidate_headers ih ON ih.id = page.header_id
     JOIN header_totals totals ON totals.header_id = ih.id
@@ -118,12 +175,11 @@ account_by_code AS (
            accounting.type account_type, SUM(COALESCE(accounting.amount, 0)) amount
     FROM {schema}.inv_accounting accounting
     JOIN receipt_lines line ON line.inv_transaction_id = accounting.inv_transaction_id
-    JOIN page_header_ids page ON page.header_id = line.header_id
     WHERE accounting.company_id = :companyId AND accounting.status = 1
       AND accounting.ref_type IS NULL AND accounting.type IN ('DEBIT', 'CREDIT')
     GROUP BY accounting.inv_transaction_id, accounting.accounting, accounting.type
 ),
-account_summary AS (
+account_summary AS MATERIALIZED (
     SELECT inv_transaction_id,
            COALESCE(JSONB_AGG(JSONB_BUILD_OBJECT('accountCode', account_code, 'amount', amount)
                     ORDER BY account_code) FILTER (WHERE account_type = 'DEBIT'), '[]'::jsonb)::text
@@ -137,7 +193,8 @@ account_summary AS (
            COALESCE(SUM(amount) FILTER (WHERE account_type = 'CREDIT'), 0) credit_total
     FROM account_by_code
     GROUP BY inv_transaction_id
-)
+),
+result_rows AS (
 SELECT header.*,
        line.movement_id, line.inv_transaction_id,
        item.id item_id, item.code item_code, item.name item_name,
@@ -180,5 +237,9 @@ LEFT JOIN {schema}.warehouse_location location
 LEFT JOIN {schema}.warehouse transfer_warehouse
   ON transfer_warehouse.id = line.transfer_warehouse_id AND transfer_warehouse.company_id = :companyId
 LEFT JOIN account_summary account ON account.inv_transaction_id = line.inv_transaction_id
-ORDER BY header.document_date DESC, header.document_code DESC, header.header_id DESC,
-         item.code, line.movement_id
+)
+SELECT result.*, totals.total_elements
+FROM report_totals totals
+LEFT JOIN result_rows result ON TRUE
+ORDER BY result.document_date DESC, result.document_code DESC, result.header_id DESC,
+         result.item_code, result.movement_id

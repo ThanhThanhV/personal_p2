@@ -32,6 +32,8 @@ public record GoodsReceiptReportHeader(
         long detailCount,
         @Schema(description = "Tổng số lượng toàn phiếu")
         BigDecimal totalQuantity,
+        @Schema(description = "True khi phiếu có nhiều đơn vị; khi đó totalQuantity là null")
+        boolean mixedUnits,
         @Schema(description = "Tổng giá trị toàn phiếu")
         BigDecimal totalAmount,
         @Schema(description = "Toàn bộ giao dịch/lô/tài khoản; không phân trang riêng")
