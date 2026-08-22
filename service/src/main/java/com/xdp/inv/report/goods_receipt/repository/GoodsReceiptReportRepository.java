@@ -50,6 +50,7 @@ public class GoodsReceiptReportRepository {
         Map<Long, GoodsReceiptReportHeader> headers = new LinkedHashMap<>();
         Map<Long, List<GoodsReceiptReportDetail>> details = new LinkedHashMap<>();
         rows.forEach(row -> {
+            if (row.header() == null) return;
             headers.putIfAbsent(row.header().headerId(), row.header());
             details.computeIfAbsent(row.header().headerId(), ignored -> new ArrayList<>()).add(row.detail());
         });
@@ -61,10 +62,11 @@ public class GoodsReceiptReportRepository {
 
     private MapSqlParameterSource parameters(Long cid, GoodsReceiptReportRequest request) {
         GoodsReceiptReportRequest filter = request == null ? new GoodsReceiptReportRequest() : request;
-        String keyword = filter.getKeyword() == null || filter.getKeyword().isBlank()
+        boolean allKeywords = filter.getKeyword() == null || filter.getKeyword().isBlank();
+        String keyword = allKeywords
                 ? "%%" : "%" + filter.getKeyword().trim().toLowerCase(Locale.ROOT) + "%";
         return new MapSqlParameterSource()
-                .addValue("companyId", cid).addValue("keyword", keyword)
+                .addValue("companyId", cid).addValue("allKeywords", allKeywords).addValue("keyword", keyword)
                 .addValue("fromDocumentDate", timestamp(filter.getFromDocumentDate()))
                 .addValue("toDocumentDate", timestamp(filter.getToDocumentDate()))
                 .addValue("documentNumbers", ReportFilterUtils.text(filter.getDocumentNumbers()))
@@ -86,14 +88,18 @@ public class GoodsReceiptReportRepository {
     }
 
     private ReportRow mapRow(ResultSet rs, int rowNum) throws SQLException {
+        long totalElements = rs.getLong("total_elements");
+        Long headerId = nullableLong(rs, "header_id");
+        if (headerId == null) return new ReportRow(null, null, totalElements);
         Timestamp date = rs.getTimestamp("document_date");
         GoodsReceiptReportHeader header = new GoodsReceiptReportHeader(
-                nullableLong(rs, "header_id"), rs.getString("transaction"),
+                headerId, rs.getString("transaction"),
                 rs.getString("document_code"), rs.getString("document_number"), rs.getString("gl_document_number"),
                 date == null ? null : date.toInstant(), rs.getString("header_description"),
                 rs.getObject("cancellation_document", Boolean.class), rs.getString("canceled_document_code"),
                 rs.getObject("canceled", Boolean.class), rs.getLong("detail_count"),
-                rs.getBigDecimal("total_quantity"), rs.getBigDecimal("total_amount"), List.of());
+                rs.getBigDecimal("total_quantity"), rs.getBoolean("mixed_units"),
+                rs.getBigDecimal("total_amount"), List.of());
         GoodsReceiptReportDetail detail = new GoodsReceiptReportDetail(
                 nullableLong(rs, "movement_id"), nullableLong(rs, "inv_transaction_id"),
                 nullableLong(rs, "item_id"), rs.getString("item_code"), rs.getString("item_name"),
@@ -109,7 +115,7 @@ public class GoodsReceiptReportRepository {
                 accounts(rs.getString("material_accounts")), accounts(rs.getString("counterpart_accounts")),
                 GoodsReceiptAccountingStatus.valueOf(rs.getString("accounting_status")),
                 rs.getBoolean("accounting_balanced"));
-        return new ReportRow(header, detail, rs.getLong("total_elements"));
+        return new ReportRow(header, detail, totalElements);
     }
 
     private List<GoodsReceiptAccountEntry> accounts(String json) throws SQLException {
@@ -126,7 +132,8 @@ public class GoodsReceiptReportRepository {
         return new GoodsReceiptReportHeader(header.headerId(), header.transaction(),
                 header.documentCode(), header.documentNumber(), header.glDocumentNumber(), header.documentDate(),
                 header.description(), header.cancellationDocument(), header.canceledDocumentCode(), header.canceled(),
-                header.detailCount(), header.totalQuantity(), header.totalAmount(), List.copyOf(details));
+                header.detailCount(), header.totalQuantity(), header.mixedUnits(), header.totalAmount(),
+                List.copyOf(details));
     }
 
     private Timestamp timestamp(java.time.Instant value) { return value == null ? null : Timestamp.from(value); }
