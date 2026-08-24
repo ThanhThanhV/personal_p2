@@ -164,7 +164,6 @@ public class CalculationBusiness {
         // Xu ly phuong thuc khong tinh gia
         if (isNoCost(pricingMethodByMap, itemKey)) {
             itemSiteDTO.setStandardCost(BigDecimal.ZERO);
-            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
         }
 
         // Gan Last cost neu co
@@ -381,7 +380,6 @@ public class CalculationBusiness {
         // Xu ly phuong thuc khong tinh gia
         if (isNoCost(pricingMethodByMap, itemKey)) {
             itemSiteDTO.setStandardCost(BigDecimal.ZERO);
-            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
         }
 
         // Gan Last cost neu cc

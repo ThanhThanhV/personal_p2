@@ -756,7 +756,6 @@ public class SyncInvoiceService {
         }
 
         if (isNoCost(pricingMethodByMap, itemKey)) {
-            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
             itemSiteDTO.setStandardCost(BigDecimal.ZERO);
         }
 

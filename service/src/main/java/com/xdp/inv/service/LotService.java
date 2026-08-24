@@ -1083,10 +1083,21 @@ public class LotService {
 
         BigDecimal remainQuantity = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
 
+        if (ApplicationConstants.PricingMethod.LOT.name().equalsIgnoreCase(pricingMethod)
+                && invTransaction.getLotId() == null
+                && ObjectUtils.isEmpty(invTransaction.getLotCode())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
+        }
+
+        boolean useOriginalLotCost = usesOriginalLotCost(invHeader.getTransType());
+        // Chỉ LOT mới bị khóa vào lô người dùng chọn. FIFO/LIFO/FEFO phải được phép
+        // phân bổ tiếp qua nhiều lô theo đúng thứ tự khi lô đầu không đủ số lượng.
+        boolean explicitlySelectedLot = restrictToSelectedLot(pricingMethod);
+
         List<LotMasterDTO> lotMasterDTOsBy = lotMasterDTOs.stream()
                 .filter(lot -> Optional.ofNullable(lot.getQuantity()).orElse(BigDecimal.ZERO)
                         .compareTo(BigDecimal.ZERO) > 0
-                        && (invTransaction.getLotId() == null || Objects.equals(lot.getId(), invTransaction.getLotId()))
+                        && (!explicitlySelectedLot || matchesSelectedLot(lot, invTransaction))
                         && matchesStorage(lot, invTransaction))
                 .sorted(issueComparator(pricingMethod))
                 .toList();
@@ -1104,7 +1115,7 @@ public class LotService {
             }
 
             BigDecimal itemPrice = Optional.ofNullable(
-                    getPriceCommon(isCompany, lot, pricingMethod, itemSiteDTOByMap, true)
+                    getPriceCommon(isCompany, lot, pricingMethod, itemSiteDTOByMap, useOriginalLotCost)
             ).orElse(BigDecimal.ZERO);
 
             BigDecimal currentAvailable = Optional.ofNullable(lot.getAvailable())
@@ -1171,7 +1182,8 @@ public class LotService {
     ) {
         return baseProcessUpdateLot(
                 context, showError, infoMessages, invTransactionDTO, pricingMethod,
-                baseQuantity, invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(), refResponse
+                baseQuantity, invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(),
+                invHeader.getTransType(), refResponse
         );
     }
 
@@ -1187,7 +1199,8 @@ public class LotService {
     ) {
         return baseProcessUpdateLot(
                 context, showError, infoMessages, invTransactionDTO, pricingMethod,
-                baseQuantity, invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(), refResponse
+                baseQuantity, invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(),
+                invHeader.getTransType(), refResponse
         );
     }
 
@@ -1201,6 +1214,7 @@ public class LotService {
             Long headerId,
             String transCode,
             String transaction,
+            String transType,
             RefTransactionResponse refResponse
     ) {
         BigDecimal remainQuantity = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
@@ -1230,7 +1244,10 @@ public class LotService {
             }
 
             BigDecimal itemPrice = Optional.ofNullable(
-                    getPriceCommon(refResponse.isCompany(), lot, pricingMethod, refResponse.getItemSiteDTOMap(), false)
+                    getPriceCommon(
+                            refResponse.isCompany(), lot, pricingMethod,
+                            refResponse.getItemSiteDTOMap(), usesOriginalLotCost(transType)
+                    )
             ).orElse(BigDecimal.ZERO);
 
             BigDecimal currentAvailable = Optional.ofNullable(lot.getAvailable())
@@ -1438,6 +1455,16 @@ public class LotService {
                 && Objects.equals(lot.getLocationId(), transaction.getLocationId());
     }
 
+    static boolean matchesSelectedLot(LotMasterDTO lot, InvTransactionDTO transaction) {
+        return (transaction.getLotId() == null || Objects.equals(lot.getId(), transaction.getLotId()))
+                && (ObjectUtils.isEmpty(transaction.getLotCode())
+                || StringUtils.equalsIgnoreCase(lot.getCode(), transaction.getLotCode()));
+    }
+
+    static boolean restrictToSelectedLot(String pricingMethod) {
+        return ApplicationConstants.PricingMethod.LOT.name().equalsIgnoreCase(pricingMethod);
+    }
+
     private BigDecimal getPriceCommon(
             boolean isCompany,
             LotMasterDTO lot,
@@ -1487,6 +1514,10 @@ public class LotService {
             case SC -> itemSite.getStandardCost();
             case AVERAGE, PERIODIC_AVERAGE, FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
         };
+    }
+
+    static boolean usesOriginalLotCost(String transType) {
+        return ApplicationConstants.TransactionType.GI_RET.getValue().equalsIgnoreCase(transType);
     }
 
     // Comparator FEFO / FIFO / LIFO

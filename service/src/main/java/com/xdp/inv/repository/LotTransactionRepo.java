@@ -88,7 +88,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                      lt.id, lt.invHeaderId, lt.invTransactionId,
                      lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
-                     it.code, it.name, it.pricingMethod, it.unit,
+                     it.code, it.name, COALESCE(invt.pricingMethod, it.pricingMethod), it.unit,
                      site.code, warehouse.code,
                      COALESCE(location.code, lotLocation.code),
                      COALESCE(lt.locationType, lm.locationType),

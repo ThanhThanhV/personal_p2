@@ -42,6 +42,31 @@ class LotServiceStorageMatchTest {
     }
 
     @Test
+    void selectedLotMustMatchBothIdAndCodeWhenProvided() {
+        InvTransactionDTO transaction = transaction(10L);
+        transaction.setLotId(100L);
+        transaction.setLotCode("LOT-A");
+
+        LotMasterDTO selected = lot(10L);
+        selected.setId(100L);
+        selected.setCode("lot-a");
+        LotMasterDTO wrongId = lot(10L);
+        wrongId.setId(200L);
+        wrongId.setCode("LOT-A");
+        LotMasterDTO wrongCode = lot(10L);
+        wrongCode.setId(100L);
+        wrongCode.setCode("LOT-B");
+
+        assertTrue(LotService.matchesSelectedLot(selected, transaction));
+        assertFalse(LotService.matchesSelectedLot(wrongId, transaction));
+        assertFalse(LotService.matchesSelectedLot(wrongCode, transaction));
+        assertTrue(LotService.restrictToSelectedLot("LOT"));
+        assertFalse(LotService.restrictToSelectedLot("FIFO"));
+        assertFalse(LotService.restrictToSelectedLot("LIFO"));
+        assertFalse(LotService.restrictToSelectedLot("FEFO"));
+    }
+
+    @Test
     void noCostAndZeroStandardCostNeverFallBackToLotCost() {
         LotMasterDTO lot = lot(10L);
         lot.setUnitCost(new BigDecimal("125"));
@@ -57,6 +82,45 @@ class LotServiceStorageMatchTest {
                 .isEqualByComparingTo(BigDecimal.ZERO);
         org.assertj.core.api.Assertions.assertThat(lot.getUnitCost())
                 .isEqualByComparingTo("125");
+    }
+
+    @Test
+    void averageUsesSiteCostForNormalIssueAndOriginalLotCostForReturn() {
+        LotMasterDTO lot = lot(10L);
+        lot.setUnitCost(new BigDecimal("15.25"));
+        ItemSiteDTO site = new ItemSiteDTO();
+        site.setAverageCost(new BigDecimal("12.50"));
+
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.getPriceForNormal(lot, site, "AVERAGE"))
+                .isEqualByComparingTo("12.50");
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.getPriceForReturn(lot, site, "AVERAGE"))
+                .isEqualByComparingTo("15.25");
+        assertTrue(LotService.usesOriginalLotCost("GI-RET"));
+        assertFalse(LotService.usesOriginalLotCost("GI-SO"));
+        assertFalse(LotService.usesOriginalLotCost("SI"));
+    }
+
+    @Test
+    void normalIssueUsesTheConfiguredCostSourceForEveryOldMethod() {
+        LotMasterDTO lot = lot(10L);
+        lot.setUnitCost(new BigDecimal("15"));
+        ItemSiteDTO site = new ItemSiteDTO();
+        site.setAverageCost(new BigDecimal("12"));
+        site.setStandardCost(new BigDecimal("20"));
+
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "AVERAGE"))
+                .isEqualByComparingTo("12");
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "SC"))
+                .isEqualByComparingTo("20");
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "NO_COST"))
+                .isEqualByComparingTo("0");
+        for (String method : List.of("FIFO", "LIFO", "FEFO", "LOT")) {
+            org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, method))
+                    .as(method)
+                    .isEqualByComparingTo("15");
+        }
     }
 
     @Test
