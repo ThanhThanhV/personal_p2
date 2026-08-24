@@ -98,7 +98,7 @@ public class SlowMovingItemsService {
     private void applyMovement(InventoryState state, SlowMovingItemsRepository.Movement movement) {
         BigDecimal quantity = movement.quantity();
         boolean inbound = isInbound(movement);
-        boolean averagePricing = "AVERAGE".equalsIgnoreCase(movement.pricingMethod());
+        boolean averagePricing = ApplicationConstants.PricingMethod.isAverage(movement.pricingMethod());
         boolean fixedCostOutbound = isFixedCostOutbound(movement);
         BigDecimal eventAmount = averagePricing && !fixedCostOutbound
                 ? quantity.multiply(inbound ? movement.unitCost() : state.averageCost)

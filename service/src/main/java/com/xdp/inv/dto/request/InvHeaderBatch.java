@@ -140,6 +140,7 @@ public class InvHeaderBatch implements Serializable {
                 .refHeaderCode(response.getRefHeaderCode())
                 .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
+                .pricingMethod(response.getItemPricingMethod())
                 .siteId(response.getSiteId())
                 .siteCode(response.getSiteCode())
                 .warehouseId(response.getWarehouseId())

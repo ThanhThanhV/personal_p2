@@ -264,7 +264,8 @@ public class GRCalculationHandler
             // Thong tin hang hoa
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
             String unitBase = itemDTO.getUnit();
-            String pricingMethod = itemDTO.getPricingMethod();
+            String pricingMethod = resolvePricingMethod(tranDTO, itemDTO);
+            tranDTO.setPricingMethod(pricingMethod);
 
             if (ObjectUtils.isEmpty(unitBase)) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_unit_base, isThrow);
@@ -418,6 +419,12 @@ public class GRCalculationHandler
         result.setLotTransactions(processLotTransactions);
         result.setInvTransactions(invTransactions);
         result.setRefHeaderCodes(refHeaderCodes);
+    }
+
+    static String resolvePricingMethod(InvTransactionDTO transaction, ItemDTO item) {
+        return ObjectUtils.isNotEmpty(transaction.getPricingMethod())
+                ? transaction.getPricingMethod()
+                : item.getPricingMethod();
     }
 
     private void processQuantityGRPO(

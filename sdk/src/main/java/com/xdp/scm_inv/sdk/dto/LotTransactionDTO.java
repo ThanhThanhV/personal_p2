@@ -273,6 +273,7 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                 .locationCode(lotMasterDTO.getLocationCode())
                 .locationType(lotMasterDTO.getLocationType())
                 .lotCode(lotMasterDTO.getCode())
+                .pricingMethod(invTransaction.getPricingMethod())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(unitCost)
                 .unitCostAtTime(unitCost)

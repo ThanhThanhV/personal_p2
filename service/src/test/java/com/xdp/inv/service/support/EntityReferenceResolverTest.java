@@ -26,6 +26,7 @@ class EntityReferenceResolverTest {
         resolver.resolve(transaction, references);
 
         assertEquals("ITEM-01", transaction.getItemCode());
+        assertEquals("FIFO", transaction.getPricingMethod());
         assertEquals("SITE-01", transaction.getSiteCode());
         assertEquals("WH-01", transaction.getWarehouseCode());
     }
@@ -52,6 +53,7 @@ class EntityReferenceResolverTest {
         ItemDTO item = new ItemDTO();
         item.setId(11L);
         item.setCode("ITEM-01");
+        item.setPricingMethod("FIFO");
 
         SiteDTO site = new SiteDTO();
         site.setId(21L);

@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ItemSyncTest {
 
     @Test
-    void updatesEverySupportedFieldButKeepsIdentityAndPricingMethod() {
+    void updatesEverySupportedFieldButKeepsIdentity() {
         Item item = existingItem();
         ItemSyncRequest request = ItemSyncRequest.builder()
                 .code("MD-CHANGED-CODE")
@@ -43,7 +43,7 @@ class ItemSyncTest {
         assertThat(item.getGoodsTypeId()).isNull();
         assertThat(item.getGoodsGroupId()).isNull();
         assertThat(item.getStock()).isFalse();
-        assertThat(item.getPricingMethod()).isEqualTo("FIFO");
+        assertThat(item.getPricingMethod()).isEqualTo("LIFO");
         assertThat(item.getNetWeight()).isEqualTo(99D);
         assertThat(item.getStatus()).isZero();
     }

@@ -11,6 +11,26 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class GICalculationHandlerWacTest {
 
     @Test
+    void movingAverageIssueUsesSameRealtimeItemSiteCostAsAverage() {
+        BigDecimal lotCost = new BigDecimal("100");
+        BigDecimal siteAverageCost = new BigDecimal("125.75");
+
+        assertThat(GICalculationHandler.resolveIssueUnitCost(
+                "AVERAGE", false, lotCost, siteAverageCost))
+                .isEqualByComparingTo(siteAverageCost);
+        assertThat(GICalculationHandler.resolveIssueUnitCost(
+                "MOVING_AVERAGE", false, lotCost, siteAverageCost))
+                .isEqualByComparingTo(siteAverageCost);
+    }
+
+    @Test
+    void movingAverageReturnRestoresOriginalLotCost() {
+        assertThat(GICalculationHandler.resolveIssueUnitCost(
+                "MOVING_AVERAGE", true, new BigDecimal("100"), new BigDecimal("125.75")))
+                .isEqualByComparingTo("100");
+    }
+
+    @Test
     void everyPricingMethodCanRollUpExactLotAmountWithoutRounding() {
         BigDecimal amount = GICalculationHandler.calculateLotAmount(
                 new BigDecimal("0.123456"), new BigDecimal("987654.321987"));
