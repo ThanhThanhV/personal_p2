@@ -92,6 +92,7 @@ public class ItemService {
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
     private final EntityReferenceResolver entityReferenceResolver;
+    private final ItemPricingMethodHistoryService itemPricingMethodHistoryService;
     private final UnitSharedService unitSharedService;
 
     private final ItemClient itemClient;
@@ -122,6 +123,8 @@ public class ItemService {
         // Create and save item
         Item item = Item.of(context, request);
         Item savedItem = itemRepo.save(item);
+        itemPricingMethodHistoryService.recordCurrentMethod(
+                context, savedItem, ItemPricingMethodHistoryService.ITEM_CREATE);
         // Process ItemAttribute
         itemAttributeService.processCreate(context, savedItem.getId(), request.getGoodsGroupId(), request.getAttributes());
         // Send event notification
@@ -191,6 +194,8 @@ public class ItemService {
         // Update item properties
         existingItem.update(context, request);
         itemRepo.save(existingItem);
+        itemPricingMethodHistoryService.recordCurrentMethod(
+                context, existingItem, ItemPricingMethodHistoryService.ITEM_UPDATE);
         // Send event notification
         sendItemEvent(context, existingItem, ApplicationConstants.CMD_UPDATE);
 
@@ -551,6 +556,8 @@ public class ItemService {
                 itemSyncRequest.setPricingMethod(
                         CodeValidator.validateAndNormalizePricingMethod(itemSyncRequest.getPricingMethod())
                 );
+                CodeValidator.validatePricingMethodNotChanged(
+                        item.get().getPricingMethod(), itemSyncRequest.getPricingMethod());
             }
             if (syncFields.contains("goodsTypeId") || syncFields.contains("goodsGroupId")) {
                 validateCategories(context, itemSyncRequest);
@@ -573,6 +580,8 @@ public class ItemService {
         }
 
         Item savedItem = itemRepo.save(item.get());
+        itemPricingMethodHistoryService.recordCurrentMethod(
+                context, savedItem, ItemPricingMethodHistoryService.ITEM_SYNC);
         ItemDTO cacheItem = savedItem.toItemDto();
         afterCommit(() -> cacheSyncedItem(context, cacheItem));
     }
@@ -1010,6 +1019,13 @@ public class ItemService {
         if (ObjectUtils.isNotEmpty(insertList)) {
             itemRepo.saveAll(insertList);
         }
+
+        // Lịch sử nằm cùng transaction với dữ liệu item để không sinh trạng thái lệch nhau.
+        updateList.forEach(item -> itemPricingMethodHistoryService.recordCurrentMethod(
+                context, item, ItemPricingMethodHistoryService.ITEM_IMPORT_UPDATE));
+        insertList.forEach(item -> itemPricingMethodHistoryService.recordCurrentMethod(
+                context, item, ItemPricingMethodHistoryService.ITEM_IMPORT_CREATE));
+
         // Insert/Update ItemExchange
         if (ObjectUtils.isNotEmpty(exchangeList)) {
             exchangeRepo.saveAll(exchangeList);
@@ -1097,6 +1113,16 @@ public class ItemService {
         validateCategory(item, categoryMap, error);
 
         validateBusiness(item, error);
+
+        String code = StringUtils.trimToNull(item.getCode());
+        Item existingItem = code == null ? null : existItems.get(code);
+        if (update && existingItem != null && !error.containsKey("pricingMethod")) {
+            String pricingMethodChangeMessage = CodeValidator.checkPricingMethodNotChanged(
+                    existingItem.getPricingMethod(), item.getPricingMethod());
+            if (pricingMethodChangeMessage != null) {
+                error.put("pricingMethod", pricingMethodChangeMessage);
+            }
+        }
 
         validateUnit(item, unitMap, error);
 
@@ -1381,6 +1407,11 @@ public class ItemService {
     }
 
     private void validate(RequestContext context, ItemRequest request, Item entity) {
+        // Không gửi pricingMethod nghĩa là giữ nguyên, không phải tự chuyển về phương pháp mặc định.
+        if (entity != null && request.getPricingMethod() == null) {
+            request.setPricingMethod(entity.getPricingMethod());
+        }
+
         validateCategories(context, request);
         validateBase(request);
 
@@ -1391,6 +1422,8 @@ public class ItemService {
             if (!Objects.equals(entity.getUnit(), request.getUnit())) {
                 throw new BusinessException(ValidationCode.item_validate_not_change_unit);
             }
+            CodeValidator.validatePricingMethodNotChanged(
+                    entity.getPricingMethod(), request.getPricingMethod());
         }
     }
 

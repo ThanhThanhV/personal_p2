@@ -5,6 +5,7 @@ import com.xdp.lib.utils.MessageContext;
 
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Objects;
 
 public class CodeValidator {
 
@@ -171,6 +172,54 @@ public class CodeValidator {
 
     public static String normalizePricingMethod(String pricingMethod) {
         return pricingMethod == null ? null : pricingMethod.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Chặn đổi phương pháp tính giá trong luồng trực tiếp (API, sync).
+     * Luồng chốt tồn kho chuyên biệt sau này sẽ quản lý quyền thay đổi riêng.
+     */
+    public static void validatePricingMethodNotChanged(
+            String currentMethod,
+            String requestedMethod
+    ) {
+        if (hasPricingMethodChanged(currentMethod, requestedMethod)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.item_validate_not_change_pricing_method
+            );
+        }
+    }
+
+    /**
+     * Kiểm tra đổi phương pháp tính giá cho import/batch cần trả message theo từng row.
+     *
+     * @return message đã translate nếu bị chặn; {@code null} nếu không thay đổi
+     */
+    public static String checkPricingMethodNotChanged(
+            String currentMethod,
+            String requestedMethod
+    ) {
+        if (!hasPricingMethodChanged(currentMethod, requestedMethod)) {
+            return null;
+        }
+
+        return MessageContext.getMessage(
+                ApplicationConstants.ValidationCode.item_validate_not_change_pricing_method.getMsg()
+        );
+    }
+
+    private static boolean hasPricingMethodChanged(
+            String currentMethod,
+            String requestedMethod
+    ) {
+        // Cho phép khởi tạo Item cũ chưa có phương pháp; đây chưa được xem là thay đổi.
+        if (currentMethod == null || currentMethod.trim().isEmpty()) {
+            return false;
+        }
+
+        return !Objects.equals(
+                normalizePricingMethod(currentMethod),
+                normalizePricingMethod(requestedMethod)
+        );
     }
 
     private static boolean isSupportedPricingMethod(String pricingMethod) {

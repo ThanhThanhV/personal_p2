@@ -5,6 +5,7 @@ import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CodeValidatorUnitTest {
@@ -65,5 +66,25 @@ class CodeValidatorUnitTest {
         assertThat(CodeValidator.checkValidatePricingMethod("A B")).isNotBlank();
         assertThat(CodeValidator.checkValidatePricingMethod("UNKNOWN_METHOD")).isNotBlank();
         assertThat(CodeValidator.checkValidatePricingMethod("   ")).isNotBlank();
+    }
+
+    @Test
+    void shouldBlockPricingMethodChangeForDirectAndRowValidation() {
+        assertThatThrownBy(() ->
+                CodeValidator.validatePricingMethodNotChanged("FIFO", "AVERAGE"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(CodeValidator.checkPricingMethodNotChanged("FIFO", "AVERAGE"))
+                .isNotBlank();
+    }
+
+    @Test
+    void shouldAllowSameNormalizedMethodAndLegacyInitialization() {
+        assertThatCode(() ->
+                CodeValidator.validatePricingMethodNotChanged("FIFO", " fifo "))
+                .doesNotThrowAnyException();
+        assertThat(CodeValidator.checkPricingMethodNotChanged("FIFO", " fifo "))
+                .isNull();
+        assertThat(CodeValidator.checkPricingMethodNotChanged(null, "AVERAGE"))
+                .isNull();
     }
 }

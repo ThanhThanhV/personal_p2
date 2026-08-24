@@ -1254,6 +1254,7 @@ public class ApplicationConstants extends Constants {
         item_validate_not_found_attribute("6308", "item.validate.not_found.attribute", "item.validate.not_found.attribute"),
         item_validate_not_change_code("6400", "item.validate.not_change.code", "item.validate.not_change.code"),
         item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
+        item_validate_not_change_pricing_method("6402", "item.validate.not_change.pricing_method", "item.validate.not_change.pricing_method"),
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
         item_validate_check_with_stock("6502", "item.validate.check_with.stock", "item.validate.check_with.stock"),
