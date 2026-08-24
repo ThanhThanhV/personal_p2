@@ -15,6 +15,7 @@ import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.service.report.InventoryReportService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,10 +51,14 @@ public class StockCardService {
 
     @Transactional(readOnly = true)
     public List<StockCardResponse> search(RequestContext ctx, StockCardRequest request) {
+        if (request == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.stock_card_report_request_required);
+        if (request.getFromDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.stock_card_report_from_date_required);
+        if (request.getToDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.stock_card_report_to_date_required);
+
         Long companyId = ctx.getCompanyId();
-        // fix tam tạm mấy item để test
-        List<String> itemCodes = Arrays.asList("BEV00032","BEV00599","BEV00601");
-        request.setItemCodes(itemCodes);
 
         Instant fromInstant = request.getFromDate();
         Instant toInstant = request.getToDate();

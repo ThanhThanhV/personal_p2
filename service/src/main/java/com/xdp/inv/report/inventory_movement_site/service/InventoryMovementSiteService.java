@@ -16,6 +16,7 @@ import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.service.report.InventoryReportService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +50,13 @@ public class InventoryMovementSiteService {
 
     @Transactional(readOnly = true)
     public List<InventoryMovementSiteResponse> search(RequestContext ctx, InventoryMovementSiteRequest request) {
+        if (request == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.inventory_movement_site_report_request_required);
+        if (request.getFromDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.inventory_movement_site_report_from_date_required);
+        if (request.getToDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.inventory_movement_site_report_to_date_required);
+
         Long companyId = ctx.getCompanyId();
         Instant fromInstant = request.getFromDate();
         Instant toInstant = request.getToDate();
@@ -262,6 +270,13 @@ public class InventoryMovementSiteService {
      * khi siteCodes không được truyền lên từ request.
      */
     public List<InventoryMovementSummaryResponse> summarize(RequestContext ctx, InventoryMovementSummaryRequest request) {
+        if (request == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.inventory_movement_summary_report_request_required);
+        if (request.getFromDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.inventory_movement_summary_report_from_date_required);
+        if (request.getToDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.inventory_movement_summary_report_to_date_required);
+
         Long companyId = ctx.getCompanyId();
 
         // Lấy tất cả site codes của company, truyền vào search() thay cho siteCodes từ request
