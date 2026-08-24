@@ -147,14 +147,18 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     @Override
     protected void bindInfoBusinessTransaction(RequestContext context, Map<String, Object> data, InvHeaderDTO header, InvTransactionDTO transaction, ExportResponse<InvHeaderDTO> response) {
         // Tai khoan ghi no
-        AccountRefDTO debitDTO = safeGet(response.getAccountDTOMap(), transaction.getDebit(), AccountRefDTO::new);
+        AccountRefDTO debitDTO = safeGet(response.getAccountDTOMap(), transaction.getDebit(), () -> null);
         data.put("accountDebitNo", transaction.getDebit());
-        data.put("accountDebitName", debitDTO != null ? String.format("%s - %s", debitDTO.getAccountCode(), debitDTO.getAccountName()) : null);
+        data.put("accountDebitName", debitDTO != null && ObjectUtils.isNotEmpty(debitDTO.getAccountName())
+                ? String.format("%s - %s", debitDTO.getAccountCode(), debitDTO.getAccountName())
+                : (debitDTO != null ? debitDTO.getAccountCode() : null));
 
         // Tai khoan ghi co
-        AccountRefDTO creditDTO = safeGet(response.getAccountDTOMap(), transaction.getCredit(), AccountRefDTO::new);
+        AccountRefDTO creditDTO = safeGet(response.getAccountDTOMap(), transaction.getCredit(), () -> null);
         data.put("accountCreditNo", transaction.getCredit());
-        data.put("accountCreditName", creditDTO != null ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName()) : null);
+        data.put("accountCreditName", creditDTO != null && ObjectUtils.isNotEmpty(creditDTO.getAccountName())
+                ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName())
+                : (creditDTO != null ? creditDTO.getAccountCode() : null));
 
         // Tham chieu
         GrTransactionDTO grTransactionDTO = safeGet(
@@ -191,10 +195,10 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         response.setAccountDTOMap(executeErpMdService.getAccountByMap(context, idCollector.getAccountCodes()));
 
         // WAREHOUSE
-        response.setWarehousePathMap(referenceLoader.getWarehousePathMap(context, idCollector));
+        response.setWarehousePathMap(getWarehousePathMap(context, idCollector));
 
         // REF TRANSACTION GR-PO
-        response.setGrTransactionDTOMap(referenceLoader.getGrTransactionMap(context, idCollector));
+        response.setGrTransactionDTOMap(getGrTransactionMap(context, idCollector));
     }
 
 }
