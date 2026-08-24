@@ -70,8 +70,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -1663,10 +1661,6 @@ public class InvHeaderService {
 
     private void finishRequestInTransaction(RequestContext context, Integer status, Long id) {
         InvHeaderDTO headerDTO = getByIdInternal(context, id);
-        log.info("---> InvHeaderService.finishRequest() ---> Callback | companyId={} headerId={} headerCode={} " +
-                        "transaction={} refType={} currentStatus={} requestedStatus={}",
-                context.getCompanyId(), id, headerDTO.getCode(), headerDTO.getTransaction(),
-                headerDTO.getRefType(), headerDTO.getStatus(), status);
 
         if (ApplicationConstants.STATUS_APPROVED.equals(status)) {
             InvHeader transfer = findByIdInternal(context, id);

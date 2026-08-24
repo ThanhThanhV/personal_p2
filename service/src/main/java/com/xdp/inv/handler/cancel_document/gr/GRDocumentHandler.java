@@ -183,6 +183,9 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 result.getItemSites().size(), result.getLotHistories().size(),
                 result.getItemWarehouseHistories().size(), result.getItemSiteHistories().size());
 
+        // Chỉ tác động workflow/vị trí sau khi toàn bộ nghiệp vụ hủy GR đã validate thành công.
+        prepareWarehouseLogisticsCancellation(context, headers, resp);
+
         // Xu ly luu
         saveBatchAll(context, resp.getHeaderIds(), headers, result);
 
