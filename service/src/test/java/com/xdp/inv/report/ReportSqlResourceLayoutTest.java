@@ -48,6 +48,18 @@ class ReportSqlResourceLayoutTest {
                 .contains("ORDER BY create_date DESC, id DESC");
     }
 
+    @Test
+    void movingAverageUsesTheSameBranchesAsAverageInNewReportSql() throws Exception {
+        assertThat(readSql(InventoryBalanceReportCustomRepo.SQL_RESOURCE))
+                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+        assertThat(readSql(ItemHistoryReportCustomRepository.SQL_RESOURCE))
+                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+        assertThat(readSql(InventoryAlertReportRepository.SQL_RESOURCE))
+                .contains("'AVERAGE', 'MOVING_AVERAGE', 'PERIODIC_AVERAGE'");
+        assertThat(readSql("report/closing_inventory/sql/closing_inventory_report.sql"))
+                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+    }
+
     private void assertSql(String path, String... requiredTokens) throws Exception {
         String sql = readSql(path);
         assertThat(sql).isNotBlank();

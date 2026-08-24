@@ -1161,8 +1161,33 @@ public class GiMigrationService {
                 safeBatchUpdate(updateAccSql, accUpdates);
             }
             if (!lotTxUpdates.isEmpty()) {
-                String updateLotTxSql = "UPDATE scm_inv_service.lot_transaction SET quantity = :quantity, unit_cost = :unitCost, lot_id = :lotId, update_by = :requester, modified_date = NOW() WHERE inv_transaction_id = :invTransactionId";
-                safeBatchUpdate(updateLotTxSql, lotTxUpdates);
+                String updateLotTxSql = """
+                        UPDATE scm_inv_service.lot_transaction lt
+                        SET inv_header_id = it.inv_header_id,
+                            lot_id = COALESCE(:lotId, it.lot_id, lt.lot_id),
+                            item_id = it.item_id,
+                            site_id = it.site_id,
+                            warehouse_id = it.warehouse_id,
+                            location_id = COALESCE(it.location_id, lt.location_id),
+                            location_type = COALESCE(it.location_type, lt.location_type),
+                            quantity = :quantity,
+                            unit = COALESCE(it.base_unit, it.unit, item.unit),
+                            unit_cost = :unitCost,
+                            unit_cost_at_time = :unitCost,
+                            trans_code = header.trans_code,
+                            update_by = :requester, modified_date = NOW()
+                        FROM scm_inv_service.inv_transaction it
+                        JOIN scm_inv_service.inv_header header
+                          ON header.company_id = it.company_id AND header.id = it.inv_header_id
+                        JOIN scm_inv_service.item item
+                          ON item.company_id = it.company_id AND item.id = it.item_id
+                        WHERE lt.company_id = :companyId
+                          AND lt.inv_transaction_id = it.id
+                          AND it.id = :invTransactionId
+                        """;
+                safeBatchUpdate(updateLotTxSql, lotTxUpdates.stream()
+                        .map(params -> params.addValue("companyId", companyId))
+                        .toList());
             }
             if (!lotHistoryUpdates.isEmpty()) {
                 String updateLotHistSql = "UPDATE scm_inv_service.lot_history SET quantity = :quantity, unit_cost = :unitCost, total_amount = :totalAmount, lot_id = :lotId, update_by = :requester, modified_date = NOW() WHERE inv_transaction_id = :invTransactionId";

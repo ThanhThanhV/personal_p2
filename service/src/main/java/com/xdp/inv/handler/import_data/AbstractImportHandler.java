@@ -779,6 +779,8 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "item", ValidationCode.item_validate_check_with_stock);
             return;
         }
+        // Import thường chỉ truyền mã hàng; phải snapshot ID đã resolve trước khi sinh lot_transaction.
+        transaction.setItemId(itemDTO.getId());
         transaction.setItemCode(itemDTO.getCode());
         transaction.setPricingMethod(itemDTO.getPricingMethod());
         transaction.setUnitBase(itemDTO.getUnit());

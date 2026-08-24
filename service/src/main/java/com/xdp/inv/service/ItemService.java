@@ -547,6 +547,13 @@ public class ItemService {
 
         boolean changed;
         if (item.isPresent()) {
+            if (syncFields.contains("pricingMethod")) {
+                itemSyncRequest.setPricingMethod(
+                        CodeValidator.validateAndNormalizePricingMethod(itemSyncRequest.getPricingMethod())
+                );
+                CodeValidator.validatePricingMethodNotChanged(
+                        item.get().getPricingMethod(), itemSyncRequest.getPricingMethod());
+            }
             if (syncFields.contains("goodsTypeId") || syncFields.contains("goodsGroupId")) {
                 validateCategories(context, itemSyncRequest);
                 if (syncFields.contains("goodsTypeId")) {
@@ -606,6 +613,9 @@ public class ItemService {
         if (StringUtils.isBlank(request.getUnit())) {
             throw new BusinessException(ValidationCode.item_unit_required);
         }
+        request.setPricingMethod(
+                CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
+        );
     }
 
     private void cacheSyncedItem(RequestContext context, ItemDTO item) {
@@ -1002,6 +1012,7 @@ public class ItemService {
         if (ObjectUtils.isNotEmpty(insertList)) {
             itemRepo.saveAll(insertList);
         }
+
         // Insert/Update ItemExchange
         if (ObjectUtils.isNotEmpty(exchangeList)) {
             exchangeRepo.saveAll(exchangeList);
@@ -1090,6 +1101,16 @@ public class ItemService {
 
         validateBusiness(item, error);
 
+        String code = StringUtils.trimToNull(item.getCode());
+        Item existingItem = code == null ? null : existItems.get(code);
+        if (update && existingItem != null && !error.containsKey("pricingMethod")) {
+            String pricingMethodChangeMessage = CodeValidator.checkPricingMethodNotChanged(
+                    existingItem.getPricingMethod(), item.getPricingMethod());
+            if (pricingMethodChangeMessage != null) {
+                error.put("pricingMethod", pricingMethodChangeMessage);
+            }
+        }
+
         validateUnit(item, unitMap, error);
 
         return error;
@@ -1146,8 +1167,11 @@ public class ItemService {
     }
 
     private void validateBusiness(ItemRequest item, Map<String, Object> error) {
-        if (item.getPricingMethod() == null) {
-            error.put("pricingMethod", getMessage(ValidationCode.item_validate_required_pricing_method));
+        String pricingMethodMessage = CodeValidator.checkValidatePricingMethod(item.getPricingMethod());
+        if (pricingMethodMessage != null) {
+            error.put("pricingMethod", pricingMethodMessage);
+        } else {
+            item.setPricingMethod(CodeValidator.normalizePricingMethod(item.getPricingMethod()));
         }
 
         if (Objects.equals(ApplicationConstants.PricingMethod.SC.getValue(), item.getPricingMethod())
@@ -1370,6 +1394,11 @@ public class ItemService {
     }
 
     private void validate(RequestContext context, ItemRequest request, Item entity) {
+        // Không gửi pricingMethod nghĩa là giữ nguyên, không phải tự chuyển về phương pháp mặc định.
+        if (entity != null && request.getPricingMethod() == null) {
+            request.setPricingMethod(entity.getPricingMethod());
+        }
+
         validateCategories(context, request);
         validateBase(request);
 
@@ -1380,6 +1409,8 @@ public class ItemService {
             if (!Objects.equals(entity.getUnit(), request.getUnit())) {
                 throw new BusinessException(ValidationCode.item_validate_not_change_unit);
             }
+            CodeValidator.validatePricingMethodNotChanged(
+                    entity.getPricingMethod(), request.getPricingMethod());
         }
     }
 
@@ -1416,7 +1447,14 @@ public class ItemService {
                     && (request.getMinOnHand() > request.getMaxOnHand())) {
                 throw new BusinessException(ValidationCode.item_validate_equals_min_max_on_hand);
             }
-            request.setPricingMethod(Optional.ofNullable(request.getPricingMethod()).orElse(ApplicationConstants.PricingMethod.FIFO.name()));
+            request.setPricingMethod(Optional.ofNullable(request.getPricingMethod())
+                    .orElse(ApplicationConstants.PricingMethod.FIFO.name()));
+        }
+
+        if (!isAsset || request.getPricingMethod() != null) {
+            request.setPricingMethod(
+                    CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
+            );
         }
     }
 

@@ -112,7 +112,7 @@ public class GRCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSync,
+            boolean isSourceOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -181,7 +181,8 @@ public class GRCalculationHandler
             // Thong tin hang hoa
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
             String unitBase = itemDTO.getUnit();
-            String pricingMethod = itemDTO.getPricingMethod();
+            String pricingMethod = resolvePricingMethod(tranDTO, itemDTO);
+            tranDTO.setPricingMethod(pricingMethod);
 
             if (ObjectUtils.isEmpty(unitBase)) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_unit_base, isThrow);
@@ -337,6 +338,12 @@ public class GRCalculationHandler
         result.setRefHeaderCodes(refHeaderCodes);
     }
 
+    static String resolvePricingMethod(InvTransactionDTO transaction, ItemDTO item) {
+        return ObjectUtils.isNotEmpty(transaction.getPricingMethod())
+                ? transaction.getPricingMethod()
+                : item.getPricingMethod();
+    }
+
     private void processQuantityGRPO(
             RequestContext context,
             InvHeaderDTO headerDTO,
@@ -375,13 +382,13 @@ public class GRCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSync
+            boolean isSourceOther
     ) {
         // Luu du lieu Ton kho
         log.info("---> [GR][SAVE-OPT][6a] item_warehouse: save {} records", rs.getItemWarehouses() != null ? rs.getItemWarehouses().size() : 0);
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-        if (isSync) {
+        if (isSourceOther) {
             // Luu du lieu Giao dich
             log.info("---> [GR][SAVE-OPT][6b] inv_transaction: save {} records (isSourceOther=true → INSERT mới)", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());

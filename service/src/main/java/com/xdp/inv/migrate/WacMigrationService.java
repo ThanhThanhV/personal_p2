@@ -1178,8 +1178,8 @@ public class WacMigrationService {
                                 + " but active lot_transaction quantity=" + lotQuantity);
                     }
 
-                    boolean averagePricing = ApplicationConstants.PricingMethod.AVERAGE.name()
-                            .equalsIgnoreCase(Objects.toString(pricingMethod, ""));
+                    boolean averagePricing = ApplicationConstants.PricingMethod.isAverage(
+                            Objects.toString(pricingMethod, ""));
                     if (pricingMethod == null || pricingMethod.isBlank()) {
                         throw new IllegalStateException("Missing pricing method for GI transaction " + txId
                                 + ", item_id=" + iId);

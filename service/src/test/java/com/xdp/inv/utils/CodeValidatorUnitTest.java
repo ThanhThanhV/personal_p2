@@ -5,6 +5,7 @@ import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CodeValidatorUnitTest {
@@ -34,5 +35,75 @@ class CodeValidatorUnitTest {
         assertThat(CodeValidator.checkValidateUnit(" ea ")).isNull();
         assertThat(CodeValidator.checkValidateUnit("A B")).isNotBlank();
         assertThat(CodeValidator.checkValidateUnit("   ")).isNotBlank();
+    }
+
+    @Test
+    void shouldTrimUppercaseAndAcceptSupportedPricingMethod() {
+        assertThat(CodeValidator.validateAndNormalizePricingMethod("  fifo  ")).isEqualTo("FIFO");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod("no_cost")).isEqualTo("NO_COST");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod("periodic_average"))
+                .isEqualTo("PERIODIC_AVERAGE");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod(" moving_average "))
+                .isEqualTo("MOVING_AVERAGE");
+        assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod
+                .isAverage("MOVING_AVERAGE")).isTrue();
+    }
+
+    @Test
+    void shouldRejectInvalidPricingMethodFormat() {
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("A B"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("\u1EA4"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("FIFO!"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("FIFO-FEFO"))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void shouldRejectUnknownPricingMethodAndReturnRowMessage() {
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("UNKNOWN_METHOD"))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(CodeValidator.checkValidatePricingMethod(" average ")).isNull();
+        assertThat(CodeValidator.checkValidatePricingMethod("A B")).isNotBlank();
+        assertThat(CodeValidator.checkValidatePricingMethod("UNKNOWN_METHOD")).isNotBlank();
+        assertThat(CodeValidator.checkValidatePricingMethod("   ")).isNotBlank();
+    }
+
+    @Test
+    void shouldBlockPricingMethodChangeForDirectAndRowValidation() {
+        assertThatThrownBy(() ->
+                CodeValidator.validatePricingMethodNotChanged("FIFO", "AVERAGE"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(CodeValidator.checkPricingMethodNotChanged("FIFO", "AVERAGE"))
+                .isNotBlank();
+    }
+
+    @Test
+    void shouldAllowSameNormalizedMethodAndLegacyInitialization() {
+        assertThatCode(() ->
+                CodeValidator.validatePricingMethodNotChanged("FIFO", " fifo "))
+                .doesNotThrowAnyException();
+        assertThat(CodeValidator.checkPricingMethodNotChanged("FIFO", " fifo "))
+                .isNull();
+        assertThat(CodeValidator.checkPricingMethodNotChanged(null, "AVERAGE"))
+                .isNull();
+    }
+
+    @Test
+    void shouldAllowAverageAndMovingAverageToChangeBothWays() {
+        assertThatCode(() ->
+                CodeValidator.validatePricingMethodNotChanged("AVERAGE", " moving_average "))
+                .doesNotThrowAnyException();
+        assertThatCode(() ->
+                CodeValidator.validatePricingMethodNotChanged("MOVING_AVERAGE", " average "))
+                .doesNotThrowAnyException();
+
+        assertThat(CodeValidator.checkPricingMethodNotChanged("AVERAGE", "MOVING_AVERAGE"))
+                .isNull();
+        assertThat(CodeValidator.checkPricingMethodNotChanged("MOVING_AVERAGE", "AVERAGE"))
+                .isNull();
     }
 }

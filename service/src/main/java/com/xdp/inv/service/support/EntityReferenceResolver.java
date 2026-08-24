@@ -113,6 +113,7 @@ public class EntityReferenceResolver {
         if (item != null) {
             transaction.setItemId(item.getId());
             transaction.setItemCode(item.getCode());
+            transaction.setPricingMethod(item.getPricingMethod());
         } else {
             transaction.setItemId(null);
         }

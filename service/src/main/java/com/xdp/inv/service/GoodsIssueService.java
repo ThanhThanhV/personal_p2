@@ -172,26 +172,16 @@ public class GoodsIssueService {
             }
             // 3) Find available lots by allocation method (FIFO/FEFO) in base unit
             String method = itemInfo.getPricingMethod() != null ? itemInfo.getPricingMethod().toUpperCase() : "FIFO";
-            List<LotMaster> availableLots;
-            if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
-                availableLots = lotMasterRepo.findAvailableLotsForAllocationFefoByIds(
-                        context.getCompanyId(),
-                        request.getItemId(),
-                        baseUnit,
-                        request.getWarehouseId(),
-                        request.getSiteId(),
-                        ApplicationConstants.ENTITY_ACTIVE
-                );
-            } else {
-                availableLots = lotMasterRepo.findAvailableLotsForAllocationByIds(
-                        context.getCompanyId(),
-                        request.getItemId(),
-                        baseUnit,
-                        request.getWarehouseId(),
-                        request.getSiteId(),
-                        ApplicationConstants.ENTITY_ACTIVE
-                );
-            }
+            // API này chỉ tính danh sách lot gợi ý cho người dùng. Với LOT, việc bắt buộc
+            // chọn lot đích danh được validate khi tạo/xử lý giao dịch, không chặn ở bước gợi ý.
+            List<LotMaster> availableLots = sortLotsForIssue(
+                    lotMasterRepo.findAvailableLotsForAllocationByIds(
+                            context.getCompanyId(), request.getItemId(), baseUnit,
+                            request.getWarehouseId(), request.getSiteId(),
+                            ApplicationConstants.ENTITY_ACTIVE
+                    ),
+                    method
+            );
             if (availableLots.isEmpty()) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
             }
@@ -213,10 +203,8 @@ public class GoodsIssueService {
                 BigDecimal pickQty = remaining.min(lotAvailable);
                 LotPickItem pickItem = LotPickItem.of(lot, lotAvailable, pickQty);
                 // Override unit cost with ItemSite price if available
-                if ("AVG".equalsIgnoreCase(method) || "AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
-                    if (itemPrice != null && itemPrice.compareTo(BigDecimal.ZERO) > 0) {
-                        pickItem.setUnitCost(itemPrice);
-                    }
+                if (isSitePricedMethod(method) && itemPrice != null) {
+                    pickItem.setUnitCost(itemPrice);
                 }
                 pickItems.add(pickItem);
                 remaining = remaining.subtract(pickQty);
@@ -265,7 +253,7 @@ public class GoodsIssueService {
             switch (method) {
                 case "AVG":
                     return itemSite.getAverageCost();
-                case "AVERAGE":
+                case "AVERAGE", "MOVING_AVERAGE":
                     return itemSite.getAverageCost();
                 case "FIFO":
                 case "LIFO":
@@ -274,6 +262,8 @@ public class GoodsIssueService {
                     return itemSite.getLastCost(); // FEFO uses last cost as well
                 case "SC":
                     return itemSite.getStandardCost();
+                case "NO_COST":
+                    return BigDecimal.ZERO;
                 default:
                     log.warn("Unknown pricing method: {}, using lastCost", method);
                     return itemSite.getLastCost();
@@ -529,21 +519,23 @@ public class GoodsIssueService {
      */
     private void handleQuantityIncrease(RequestContext context, Item item, InvTransaction invTransaction, BigDecimal additionalQuantity) {
         // Tìm lot khả dụng cho số lượng cần thêm
-        List<LotMaster> availableLots = lotMasterRepo.findAvailableLotsForAllocationByIds(
+        List<LotMaster> availableLots = sortLotsForIssue(lotMasterRepo.findAvailableLotsForAllocationByIds(
                 context.getCompanyId(),
                 invTransaction.getItemId(),
                 item.getUnit(),
                 invTransaction.getWarehouseId(),
                 invTransaction.getSiteId(),
                 ApplicationConstants.ENTITY_ACTIVE
-        );
+        ), resolvePricingMethod(item, invTransaction));
 
         if (availableLots.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
 
         // Tính toán allocation cho số lượng cần thêm
-        List<LotAllocationResult> additionalAllocations = performLotAllocation(availableLots, new ArrayList<>(), additionalQuantity);
+        List<LotAllocationResult> additionalAllocations = performLotAllocation(
+                availableLots, new ArrayList<>(), additionalQuantity);
+        applyIssueCost(context, item, invTransaction, additionalAllocations);
 
         // Tạo LotTransaction mới cho số lượng thêm
         List<LotTransaction> newLotTransactions = new ArrayList<>();
@@ -687,25 +679,16 @@ public class GoodsIssueService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
         // Tính toán allocation
-        return performLotAllocation(availableLots, existingReservations, requiredQuantity);
+        List<LotAllocationResult> allocations = performLotAllocation(
+                availableLots, existingReservations, requiredQuantity);
+        applyIssueCost(context, item, invTransaction, allocations);
+        return allocations;
     }
 
 
     private List<LotMaster> getAvailableLotsForPick(RequestContext context, Item item, InvTransaction invTransaction) {
-        String method = item.getPricingMethod() != null ? item.getPricingMethod().toUpperCase() : "FIFO";
-        List<LotMaster> results = new ArrayList<>();
-        if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
-            results = lotMasterRepo.findAvailableLotsForAllocationFefoByIds(
-                    context.getCompanyId(),
-                    invTransaction.getItemId(),
-                    item.getUnit(),
-                    invTransaction.getWarehouseId(),
-                    invTransaction.getSiteId(),
-                    ApplicationConstants.ENTITY_ACTIVE
-            );
-        }
-        // Default FIFO (receiverDate ASC)
-        results = lotMasterRepo.findAvailableLotsForAllocationByIds(
+        String method = resolvePricingMethod(item, invTransaction);
+        List<LotMaster> results = lotMasterRepo.findAvailableLotsForAllocationByIds(
                 context.getCompanyId(),
                 invTransaction.getItemId(),
                 item.getUnit(),
@@ -714,14 +697,72 @@ public class GoodsIssueService {
                 ApplicationConstants.ENTITY_ACTIVE
         );
 
-        if ("AVG".equalsIgnoreCase(method) || "AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
-            BigDecimal itemPrice = getItemPriceFromItemSite(
-                    context, invTransaction.getItemId(), invTransaction.getSiteId(), item.getUnit(), method);
-            results.forEach(lotMaster -> {
-                lotMaster.setUnitCost(itemPrice);
-            });
+        if (ApplicationConstants.PricingMethod.LOT.name().equals(method)) {
+            if (invTransaction.getLotId() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
+            }
+            results = results.stream()
+                    .filter(lot -> Objects.equals(lot.getId(), invTransaction.getLotId()))
+                    .toList();
         }
-        return results;
+
+        return sortLotsForIssue(results, method);
+    }
+
+    private void applyIssueCost(
+            RequestContext context,
+            Item item,
+            InvTransaction transaction,
+            List<LotAllocationResult> allocations
+    ) {
+        String method = resolvePricingMethod(item, transaction);
+        if (!isSitePricedMethod(method)) {
+            return;
+        }
+
+        BigDecimal issueCost = getItemPriceFromItemSite(
+                context, transaction.getItemId(), transaction.getSiteId(), item.getUnit(), method);
+        if (issueCost == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_site_validate_not_found);
+        }
+        allocations.forEach(allocation -> allocation.setUnitCost(issueCost));
+    }
+
+    private static String resolvePricingMethod(Item item, InvTransaction transaction) {
+        String method = transaction.getPricingMethod() != null
+                ? transaction.getPricingMethod()
+                : item.getPricingMethod();
+        return method == null ? ApplicationConstants.PricingMethod.FIFO.name()
+                : method.toUpperCase(Locale.ROOT);
+    }
+
+    private static boolean isSitePricedMethod(String method) {
+        return ApplicationConstants.PricingMethod.isAverage(method)
+                || ApplicationConstants.PricingMethod.SC.name().equals(method)
+                || ApplicationConstants.PricingMethod.NO_COST.name().equals(method);
+    }
+
+    static List<LotMaster> sortLotsForIssue(List<LotMaster> lots, String pricingMethod) {
+        Comparator<Instant> ascendingDate = Comparator.nullsLast(Comparator.naturalOrder());
+        Comparator<Instant> descendingDate = Comparator.nullsLast(Comparator.reverseOrder());
+        Comparator<Long> ascendingId = Comparator.nullsLast(Comparator.naturalOrder());
+        Comparator<Long> descendingId = Comparator.nullsLast(Comparator.reverseOrder());
+        Comparator<LotMaster> fifo = Comparator
+                .comparing(LotMaster::getReceiverDate, ascendingDate)
+                .thenComparing(LotMaster::getCreateDate, ascendingDate)
+                .thenComparing(LotMaster::getId, ascendingId);
+        Comparator<LotMaster> lifo = Comparator
+                .comparing(LotMaster::getReceiverDate, descendingDate)
+                .thenComparing(LotMaster::getCreateDate, descendingDate)
+                .thenComparing(LotMaster::getId, descendingId);
+
+        Comparator<LotMaster> comparator = switch (pricingMethod) {
+            case "FEFO" -> Comparator.comparing(LotMaster::getExpiredDate, ascendingDate)
+                    .thenComparing(fifo);
+            case "LIFO" -> lifo;
+            default -> fifo;
+        };
+        return lots.stream().sorted(comparator).toList();
     }
 
 
