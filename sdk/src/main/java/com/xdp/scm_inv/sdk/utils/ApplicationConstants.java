@@ -1110,6 +1110,7 @@ public class ApplicationConstants extends Constants {
         not_blank_end_date("1122", "common.validate.not_blank.end_date", "common.validate.not_blank.end_date"),
         not_blank_deadline("1123", "common.validate.not_blank.deadline", "common.validate.not_blank.deadline"),
         not_blank_unit("1124", "common.validate.not_blank.unit", "common.validate.not_blank.unit"),
+        not_blank_pricing_method("1125", "common.validate.not_blank.pricing_method", "common.validate.not_blank.pricing_method"),
         // Not Found
         not_found_type("1201", "common.validate.not_found.type", "common.validate.not_found.type"),
         not_found_type_category("1202", "common.validate.not_found.type.category", "common.validate.not_found.type.category"),
@@ -1139,6 +1140,7 @@ public class ApplicationConstants extends Constants {
         not_support_status("1301", "common.validate.not_support.status", "common.validate.not_support.status"),
         not_support_state("1302", "common.validate.not_support.state", "common.validate.not_support.state"),
         not_support_state_alike("1303", "common.validate.not_support.state_alike", "common.validate.not_support.state_alike"),
+        unsupported_pricing_method("1304", "common.validate.unsupported.pricing_method", "common.validate.unsupported.pricing_method"),
         // Exists
         exists_code("1601", "common.validate.exists.code", "common.validate.exists.code"),
         exists_data("1602", "common.validate.exists.data", "common.validate.exists.data"),
@@ -1152,6 +1154,7 @@ public class ApplicationConstants extends Constants {
         invalid_code_utf_8("1802", "common.validate.invalid.code.utf_8", "common.validate.invalid.code.utf_8"),
         invalid_code_special("1803", "common.validate.invalid.code.special", "common.validate.invalid.code.special"),
         invalid_unit_format("1804", "common.validate.invalid.unit.format", "common.validate.invalid.unit.format"),
+        invalid_pricing_method_format("1805", "common.validate.invalid.pricing_method.format", "common.validate.invalid.pricing_method.format"),
         // Workflow
         workflow_config_not_found("2101", "workflow_config.validate.not_found", "workflow_config.validate.not_found"),
         workflow_config_not_blank_code("2102", "workflow_config.validate.not_blank.code", "workflow_config.validate.not_blank.code"),

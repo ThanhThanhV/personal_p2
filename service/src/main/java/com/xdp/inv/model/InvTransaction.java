@@ -30,6 +30,7 @@ import java.util.Optional;
         @Index(name = "inv_transaction_idx_inv_header_id", columnList = "companyId, invHeaderId"),
         @Index(name = "inv_transaction_idx_code", columnList = "companyId, code"),
         @Index(name = "inv_transaction_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "inv_transaction_idx_pricing_method", columnList = "companyId, pricingMethod"),
         @Index(name = "inv_transaction_idx_state", columnList = "companyId, state"),
         @Index(name = "inv_transaction_idx_status", columnList = "companyId, status"),
         @Index(name = "inv_transaction_idx_site_id", columnList = "companyId, siteId"),
@@ -53,6 +54,9 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     @Column(nullable = false)
     Long itemId;
+
+    /** Pricing method resolved when the transaction was created. */
+    String pricingMethod;
 
     @Column(nullable = false)
     Long siteId;
@@ -155,6 +159,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
                 .itemId(transactionDTO.getItemId())
+                .pricingMethod(transactionDTO.getPricingMethod())
                 .siteId(transactionDTO.getSiteId())
                 .warehouseId(transactionDTO.getWarehouseId())
                 .credit(transactionDTO.getCredit())
@@ -189,6 +194,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     public void update(RequestContext context, InvTransactionDTO dto) {
         // this.invHeaderId = dto.getInvHeaderId();
         this.itemId = dto.getItemId();
+        this.pricingMethod = dto.getPricingMethod();
         this.siteId = dto.getSiteId();
         this.warehouseId = dto.getWarehouseId();
         this.credit = dto.getCredit();

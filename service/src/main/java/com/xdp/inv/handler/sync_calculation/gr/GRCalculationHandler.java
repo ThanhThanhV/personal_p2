@@ -182,6 +182,7 @@ public class GRCalculationHandler
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
             String unitBase = itemDTO.getUnit();
             String pricingMethod = itemDTO.getPricingMethod();
+            tranDTO.setPricingMethod(pricingMethod);
 
             if (ObjectUtils.isEmpty(unitBase)) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_unit_base, isThrow);

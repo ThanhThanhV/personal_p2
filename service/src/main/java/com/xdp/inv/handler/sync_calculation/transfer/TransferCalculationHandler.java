@@ -20,6 +20,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
@@ -422,16 +423,20 @@ public class TransferCalculationHandler
         }
     }
 
-    private void mergeLot(LotMasterDTO target, BigDecimal qty, BigDecimal unitCost) {
-        target.setAvailable(target.getAvailable().add(qty));
-        target.setQuantity(target.getQuantity().add(qty));
+    static void mergeLot(LotMasterDTO target, BigDecimal qty, BigDecimal unitCost) {
+        BigDecimal oldAvailable = Optional.ofNullable(target.getAvailable()).orElse(BigDecimal.ZERO);
+        BigDecimal oldCost = Optional.ofNullable(target.getUnitCost()).orElse(BigDecimal.ZERO);
+        BigDecimal incomingCost = Optional.ofNullable(unitCost).orElse(BigDecimal.ZERO);
+        BigDecimal newAvailable = oldAvailable.add(qty);
+        BigDecimal newValue = oldAvailable.multiply(oldCost).add(qty.multiply(incomingCost));
+        BigDecimal newCost = newAvailable.compareTo(BigDecimal.ZERO) == 0
+                ? BigDecimal.ZERO
+                : newValue.divide(newAvailable, MathContext.DECIMAL128);
 
-        BigDecimal newCost = ObjectUtils.isEmpty(target.getUnitCost()) || Objects.equals(target.getUnitCost(), BigDecimal.ZERO)
-                ? unitCost
-                : target.getUnitCost();
-
+        target.setAvailable(newAvailable);
+        target.setQuantity(Optional.ofNullable(target.getQuantity()).orElse(BigDecimal.ZERO).add(qty));
         target.setUnitCost(newCost);
-        target.setTotalAmount(target.getUnitCost().multiply(target.getAvailable()));
+        target.setTotalAmount(newValue);
         target.setStatus(ApplicationConstants.STATUS_ACTIVE);
     }
 

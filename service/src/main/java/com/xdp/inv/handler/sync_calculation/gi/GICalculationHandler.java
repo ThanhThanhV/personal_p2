@@ -623,6 +623,12 @@ public class GICalculationHandler
         boolean isGiRet = isGiRet(header);
 
         Map<Long, InvTransactionDTO> invTransactionMap = buildTransactionMap(invTransactions);
+        lotTransactions.forEach(lotTransaction -> {
+            InvTransactionDTO transaction = invTransactionMap.get(lotTransaction.getInvTransactionId());
+            if (transaction != null && ObjectUtils.isNotEmpty(transaction.getPricingMethod())) {
+                lotTransaction.setPricingMethod(transaction.getPricingMethod());
+            }
+        });
 
         boolean isCompany = configService.isCompany(context);
 
@@ -794,7 +800,6 @@ public class GICalculationHandler
                         listLotMasterDTO,
                         header,
                         itemWarehouseKey,
-                        isSync,
                         processLotHistories,
                         pricingMethodItemByMap,
                         updateLotMasterDTOByMap

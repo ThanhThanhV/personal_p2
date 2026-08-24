@@ -283,6 +283,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .lotId(dto.getLotId())
                 .itemCode(dto.getItemCode())
                 .itemId(dto.getItemId())
+                .pricingMethod(dto.getPricingMethod())
                 .siteCode(dto.getSiteCode())
                 .siteId(dto.getSiteId())
                 .warehouseCode(dto.getWarehouseCode())
@@ -315,6 +316,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
         this.itemCode = dto.getItemCode();
         this.itemId = dto.getItemId();
+        this.pricingMethod = dto.getPricingMethod();
         this.siteCode = dto.getSiteCode();
         this.siteId = dto.getSiteId();
         this.warehouseCode = dto.getWarehouseCode();

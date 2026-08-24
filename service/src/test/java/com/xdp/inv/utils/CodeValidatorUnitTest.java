@@ -35,4 +35,35 @@ class CodeValidatorUnitTest {
         assertThat(CodeValidator.checkValidateUnit("A B")).isNotBlank();
         assertThat(CodeValidator.checkValidateUnit("   ")).isNotBlank();
     }
+
+    @Test
+    void shouldTrimUppercaseAndAcceptSupportedPricingMethod() {
+        assertThat(CodeValidator.validateAndNormalizePricingMethod("  fifo  ")).isEqualTo("FIFO");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod("no_cost")).isEqualTo("NO_COST");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod("periodic_average"))
+                .isEqualTo("PERIODIC_AVERAGE");
+    }
+
+    @Test
+    void shouldRejectInvalidPricingMethodFormat() {
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("A B"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("\u1EA4"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("FIFO!"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("FIFO-FEFO"))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void shouldRejectUnknownPricingMethodAndReturnRowMessage() {
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("UNKNOWN_METHOD"))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(CodeValidator.checkValidatePricingMethod(" average ")).isNull();
+        assertThat(CodeValidator.checkValidatePricingMethod("A B")).isNotBlank();
+        assertThat(CodeValidator.checkValidatePricingMethod("UNKNOWN_METHOD")).isNotBlank();
+        assertThat(CodeValidator.checkValidatePricingMethod("   ")).isNotBlank();
+    }
 }

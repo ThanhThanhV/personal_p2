@@ -116,6 +116,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
             }
             transaction.setItemCode(itemDTO.getCode());
+            transaction.setPricingMethod(itemDTO.getPricingMethod());
 
             BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity())
                     .orElse(BigDecimal.ZERO);

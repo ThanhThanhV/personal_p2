@@ -547,6 +547,11 @@ public class ItemService {
 
         boolean changed;
         if (item.isPresent()) {
+            if (syncFields.contains("pricingMethod")) {
+                itemSyncRequest.setPricingMethod(
+                        CodeValidator.validateAndNormalizePricingMethod(itemSyncRequest.getPricingMethod())
+                );
+            }
             if (syncFields.contains("goodsTypeId") || syncFields.contains("goodsGroupId")) {
                 validateCategories(context, itemSyncRequest);
                 if (syncFields.contains("goodsTypeId")) {
@@ -606,6 +611,9 @@ public class ItemService {
         if (StringUtils.isBlank(request.getUnit())) {
             throw new BusinessException(ValidationCode.item_unit_required);
         }
+        request.setPricingMethod(
+                CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
+        );
     }
 
     private void cacheSyncedItem(RequestContext context, ItemDTO item) {
@@ -1146,8 +1154,11 @@ public class ItemService {
     }
 
     private void validateBusiness(ItemRequest item, Map<String, Object> error) {
-        if (item.getPricingMethod() == null) {
-            error.put("pricingMethod", getMessage(ValidationCode.item_validate_required_pricing_method));
+        String pricingMethodMessage = CodeValidator.checkValidatePricingMethod(item.getPricingMethod());
+        if (pricingMethodMessage != null) {
+            error.put("pricingMethod", pricingMethodMessage);
+        } else {
+            item.setPricingMethod(CodeValidator.normalizePricingMethod(item.getPricingMethod()));
         }
 
         if (Objects.equals(ApplicationConstants.PricingMethod.SC.getValue(), item.getPricingMethod())
@@ -1416,7 +1427,14 @@ public class ItemService {
                     && (request.getMinOnHand() > request.getMaxOnHand())) {
                 throw new BusinessException(ValidationCode.item_validate_equals_min_max_on_hand);
             }
-            request.setPricingMethod(Optional.ofNullable(request.getPricingMethod()).orElse(ApplicationConstants.PricingMethod.FIFO.name()));
+            request.setPricingMethod(Optional.ofNullable(request.getPricingMethod())
+                    .orElse(ApplicationConstants.PricingMethod.FIFO.name()));
+        }
+
+        if (!isAsset || request.getPricingMethod() != null) {
+            request.setPricingMethod(
+                    CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
+            );
         }
     }
 
