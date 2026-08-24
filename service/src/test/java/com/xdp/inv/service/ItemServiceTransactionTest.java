@@ -47,8 +47,6 @@ class ItemServiceTransactionTest {
     private final CategoryService categoryService = mock(CategoryService.class);
     private final ItemClient itemClient = mock(ItemClient.class);
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
-    private final ItemPricingMethodHistoryService pricingMethodHistoryService =
-            mock(ItemPricingMethodHistoryService.class);
     private final ItemService service = new ItemService(
             itemRepo,
             exchangeRepo,
@@ -61,7 +59,6 @@ class ItemServiceTransactionTest {
             mock(ItemExchangeService.class),
             mock(SupportService.class),
             mock(EntityReferenceResolver.class),
-            pricingMethodHistoryService,
             mock(UnitSharedService.class),
             itemClient,
             mock(ItemCustomRepo.class),
@@ -101,8 +98,6 @@ class ItemServiceTransactionTest {
         ordered.verify(itemRepo).findByCompanyIdAndCode(10L, "ITEM-01");
         ordered.verify(itemRepo).findByCompanyIdAndId(10L, 100L);
         ordered.verify(itemRepo).save(any(Item.class));
-        verify(pricingMethodHistoryService).recordCurrentMethod(
-                any(), any(Item.class), eq(ItemPricingMethodHistoryService.ITEM_SYNC));
         verifyNoInteractions(itemClient);
     }
 
@@ -161,7 +156,6 @@ class ItemServiceTransactionTest {
         )).isInstanceOf(BusinessException.class);
 
         verify(itemRepo, never()).save(any(Item.class));
-        verifyNoInteractions(pricingMethodHistoryService);
     }
 
     @Test
@@ -223,8 +217,6 @@ class ItemServiceTransactionTest {
 
         assertThat(request.getPricingMethod()).isEqualTo("AVERAGE");
         assertThat(existing.getPricingMethod()).isEqualTo("AVERAGE");
-        verify(pricingMethodHistoryService).recordCurrentMethod(
-                any(), eq(existing), eq(ItemPricingMethodHistoryService.ITEM_UPDATE));
     }
 
     @Test
@@ -251,7 +243,6 @@ class ItemServiceTransactionTest {
                 .isInstanceOf(BusinessException.class);
 
         verify(itemRepo, never()).save(any(Item.class));
-        verifyNoInteractions(pricingMethodHistoryService);
     }
 
     @Test

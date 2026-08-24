@@ -51,7 +51,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             main.id, main.inv_header_id, main.inv_transaction_id,
                             main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
                             lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
-                            it.pricing_method, it.unit AS unit_base, it.standard_cost,
+                            COALESCE(invt.pricing_method, it.pricing_method) AS pricing_method,
+                            it.unit AS unit_base, it.standard_cost,
                             site.code AS site_code, warehouse.code AS warehouse_code,
                             location.code AS location_code, main.location_type,
                             main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
@@ -59,6 +60,9 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
+                            LEFT JOIN {db_schema}.inv_transaction invt
+                                ON invt.id = main.inv_transaction_id
+                                AND invt.company_id = main.company_id
                             LEFT JOIN {db_schema}.item it ON it.id = main.item_id
                             LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
                             LEFT JOIN {db_schema}.site site ON site.id = main.site_id
@@ -75,7 +79,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.id, main.inv_header_id, main.inv_transaction_id,
                                 main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
                                 lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
-                                it.pricing_method, it.unit AS unit_base, it.standard_cost,
+                                COALESCE(invt.pricing_method, it.pricing_method) AS pricing_method,
+                                it.unit AS unit_base, it.standard_cost,
                                 site.code AS site_code, warehouse.code AS warehouse_code,
                                 location.code AS location_code, main.location_type,
                                 main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
@@ -98,6 +103,9 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
+                                LEFT JOIN {db_schema}.inv_transaction invt
+                                    ON invt.id = main.inv_transaction_id
+                                    AND invt.company_id = main.company_id
                                 LEFT JOIN {db_schema}.item it ON it.id = main.item_id
                                 LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
                                 LEFT JOIN {db_schema}.site site ON site.id = main.site_id
@@ -162,7 +170,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             main.id, main.inv_header_id, main.inv_transaction_id,
                             main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
                             lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
-                            it.pricing_method, it.unit AS unit_base, it.standard_cost,
+                            COALESCE(invt.pricing_method, it.pricing_method) AS pricing_method,
+                            it.unit AS unit_base, it.standard_cost,
                             site.code AS site_code, warehouse.code AS warehouse_code,
                             location.code AS location_code, main.location_type,
                             main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
@@ -170,6 +179,9 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
+                            LEFT JOIN {db_schema}.inv_transaction invt
+                                ON invt.id = main.inv_transaction_id
+                                AND invt.company_id = main.company_id
                             LEFT JOIN {db_schema}.item it ON it.id = main.item_id
                             LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
                             LEFT JOIN {db_schema}.site site ON site.id = main.site_id
@@ -197,7 +209,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.id, main.inv_header_id, main.inv_transaction_id,
                                 main.lot_id, main.item_id, main.site_id, main.warehouse_id, main.location_id,
                                 lm.code AS lot_code, it.code AS item_code, it.name AS item_name,
-                                it.pricing_method, it.unit AS unit_base, it.standard_cost,
+                                COALESCE(invt.pricing_method, it.pricing_method) AS pricing_method,
+                                it.unit AS unit_base, it.standard_cost,
                                 site.code AS site_code, warehouse.code AS warehouse_code,
                                 location.code AS location_code, main.location_type,
                                 main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
@@ -220,6 +233,9 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
+                                LEFT JOIN {db_schema}.inv_transaction invt
+                                    ON invt.id = main.inv_transaction_id
+                                    AND invt.company_id = main.company_id
                                 LEFT JOIN {db_schema}.item it ON it.id = main.item_id
                                 LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
                                 LEFT JOIN {db_schema}.site site ON site.id = main.site_id

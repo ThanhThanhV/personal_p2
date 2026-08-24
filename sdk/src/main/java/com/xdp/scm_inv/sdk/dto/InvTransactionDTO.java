@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Setter
@@ -314,9 +315,13 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     public void update(RequestContext context, String transaction, InvTransactionDTO dto) {
         Instant now = context.getRequestTime();
 
+        boolean itemChanged = !Objects.equals(this.itemId, dto.getItemId());
         this.itemCode = dto.getItemCode();
         this.itemId = dto.getItemId();
-        this.pricingMethod = dto.getPricingMethod();
+        // Snapshot chỉ được lấy lại khi đổi sang Item khác hoặc dữ liệu cũ đang thiếu.
+        if (itemChanged || this.pricingMethod == null) {
+            this.pricingMethod = dto.getPricingMethod();
+        }
         this.siteCode = dto.getSiteCode();
         this.siteId = dto.getSiteId();
         this.warehouseCode = dto.getWarehouseCode();

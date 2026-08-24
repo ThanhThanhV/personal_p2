@@ -17,6 +17,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 import java.util.Optional;
 
 
@@ -125,7 +126,12 @@ public class InvTransaction extends PersistableEntity<Long> {
         return quantity.multiply(unitCost);
     }
 
-    public static InvTransaction cloneForLot(RequestContext context, InvHeader header, LotMaster lotMaster) {
+    public static InvTransaction cloneForLot(
+            RequestContext context,
+            InvHeader header,
+            LotMaster lotMaster,
+            String pricingMethod
+    ) {
         BigDecimal quantity = Optional.ofNullable(lotMaster.getQuantity()).orElse(BigDecimal.ZERO);
         BigDecimal unitCost = Optional.ofNullable(lotMaster.getUnitCost()).orElse(BigDecimal.ZERO);
 
@@ -135,6 +141,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .invHeaderId(header.getId())
                 .lotId(lotMaster.getId())
                 .itemId(lotMaster.getItemId())
+                .pricingMethod(pricingMethod)
                 .siteId(lotMaster.getSiteId())
                 .warehouseId(lotMaster.getWarehouseId())
                 .locationId(lotMaster.getLocationId())
@@ -193,8 +200,12 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     public void update(RequestContext context, InvTransactionDTO dto) {
         // this.invHeaderId = dto.getInvHeaderId();
+        boolean itemChanged = !Objects.equals(this.itemId, dto.getItemId());
         this.itemId = dto.getItemId();
-        this.pricingMethod = dto.getPricingMethod();
+        // Không ghi đè snapshot khi chỉ sửa thông tin của cùng một Item.
+        if (itemChanged || this.pricingMethod == null) {
+            this.pricingMethod = dto.getPricingMethod();
+        }
         this.siteId = dto.getSiteId();
         this.warehouseId = dto.getWarehouseId();
         this.credit = dto.getCredit();

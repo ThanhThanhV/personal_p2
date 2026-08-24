@@ -228,9 +228,18 @@ public class GICalculationHandler
             Map<String, LotTransactionDTO> lastLotTransactionMap,
             Map<String, BigDecimal> totalAvailableMap,
             Map<String, String> pricingMethodByMap,
-            Map<Long, String> pricingMethodItemByMap
+            Map<Long, String> pricingMethodItemByMap,
+            Map<Long, InvTransactionDTO> invTransactionMap
     ) {
         for (LotTransactionDTO tranDTO : lotTransactions) {
+            // Không quét thêm danh sách: ưu tiên snapshot của giao dịch cha ngay
+            // trong vòng lặp đang chuẩn bị dữ liệu lot. Query đã fallback Item cho dữ liệu cũ.
+            InvTransactionDTO parentTransaction = invTransactionMap.get(tranDTO.getInvTransactionId());
+            if (parentTransaction != null
+                    && ObjectUtils.isNotEmpty(parentTransaction.getPricingMethod())) {
+                tranDTO.setPricingMethod(parentTransaction.getPricingMethod());
+            }
+
             Map<String, Object> unitValidation =
                     validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
             if ("error".equals(unitValidation.get("status"))) {
@@ -623,12 +632,6 @@ public class GICalculationHandler
         boolean isGiRet = isGiRet(header);
 
         Map<Long, InvTransactionDTO> invTransactionMap = buildTransactionMap(invTransactions);
-        lotTransactions.forEach(lotTransaction -> {
-            InvTransactionDTO transaction = invTransactionMap.get(lotTransaction.getInvTransactionId());
-            if (transaction != null && ObjectUtils.isNotEmpty(transaction.getPricingMethod())) {
-                lotTransaction.setPricingMethod(transaction.getPricingMethod());
-            }
-        });
 
         boolean isCompany = configService.isCompany(context);
 
@@ -672,7 +675,8 @@ public class GICalculationHandler
                 lastLotTransactionMap,
                 totalAvailableByMap,
                 pricingMethodByMap,
-                pricingMethodItemByMap
+                pricingMethodItemByMap,
+                invTransactionMap
         );
         result.setValidate(unitValidation);
         if ("error".equals(unitValidation.get("status"))) {
