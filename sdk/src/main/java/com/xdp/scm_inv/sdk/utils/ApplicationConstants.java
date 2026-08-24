@@ -1650,6 +1650,26 @@ public class ApplicationConstants extends Constants {
         inventory_alert_report_to_date_required("14012", "inventory_alert_report.to_date.required", "inventory_alert_report.to_date.required"),
         inventory_alert_report_checkpoint_not_found("14013", "inventory_alert_report.checkpoint.not_found", "inventory_alert_report.checkpoint.not_found"),
         inventory_alert_report_period_invalid("14013", "inventory_alert_report.period.invalid", "inventory_alert_report.period.invalid"),
+
+        // Closing Stock V2 Report
+        closing_stock_v2_report_request_required("14014", "closing_stock_v2_report.request.required", "closing_stock_v2_report.request.required"),
+        closing_stock_v2_report_from_date_required("14015", "closing_stock_v2_report.from_date.required", "closing_stock_v2_report.from_date.required"),
+        closing_stock_v2_report_to_date_required("14016", "closing_stock_v2_report.to_date.required", "closing_stock_v2_report.to_date.required"),
+
+        // Inventory Movement Site Report
+        inventory_movement_site_report_request_required("14017", "inventory_movement_site_report.request.required", "inventory_movement_site_report.request.required"),
+        inventory_movement_site_report_from_date_required("14018", "inventory_movement_site_report.from_date.required", "inventory_movement_site_report.from_date.required"),
+        inventory_movement_site_report_to_date_required("14019", "inventory_movement_site_report.to_date.required", "inventory_movement_site_report.to_date.required"),
+
+        // Inventory Movement Summary Report
+        inventory_movement_summary_report_request_required("14020", "inventory_movement_summary_report.request.required", "inventory_movement_summary_report.request.required"),
+        inventory_movement_summary_report_from_date_required("14021", "inventory_movement_summary_report.from_date.required", "inventory_movement_summary_report.from_date.required"),
+        inventory_movement_summary_report_to_date_required("14022", "inventory_movement_summary_report.to_date.required", "inventory_movement_summary_report.to_date.required"),
+
+        // Stock Card Report
+        stock_card_report_request_required("14023", "stock_card_report.request.required", "stock_card_report.request.required"),
+        stock_card_report_from_date_required("14024", "stock_card_report.from_date.required", "stock_card_report.from_date.required"),
+        stock_card_report_to_date_required("14025", "stock_card_report.to_date.required", "stock_card_report.to_date.required"),
         ;
 
 

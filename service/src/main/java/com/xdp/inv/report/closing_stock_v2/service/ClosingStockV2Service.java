@@ -15,6 +15,7 @@ import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.service.report.InventoryReportService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,13 @@ public class ClosingStockV2Service {
 
     @Transactional(readOnly = true)
     public List<ClosingStockV2Response> search(RequestContext ctx, ClosingStockV2Request request) {
+        if (request == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.closing_stock_v2_report_request_required);
+        if (request.getFromDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.closing_stock_v2_report_from_date_required);
+        if (request.getToDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.closing_stock_v2_report_to_date_required);
+
         Long companyId = ctx.getCompanyId();
         Instant fromInstant = request.getFromDate();
         Instant toInstant = request.getToDate();
