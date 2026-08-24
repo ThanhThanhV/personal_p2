@@ -158,6 +158,13 @@ public class GRCalculationHandler
         Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, filterItemIds);
 
         for (InvTransactionDTO tranDTO : invTransactions) {
+            Map<String, Object> unitValidation =
+                    validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
+            if ("error".equals(unitValidation.get("status"))) {
+                result.setValidate(unitValidation);
+                return;
+            }
+
             Optional.ofNullable(tranDTO.getRefHeaderCode()).ifPresent(refHeaderCodes::add);
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);

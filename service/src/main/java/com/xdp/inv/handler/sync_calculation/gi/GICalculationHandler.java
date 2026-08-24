@@ -212,9 +212,11 @@ public class GICalculationHandler
                 ));
     }
 
-    private void prepareLotTransactionData(
+    private Map<String, Object> prepareLotTransactionData(
             RequestContext context,
             List<LotTransactionDTO> lotTransactions,
+            Map<String, Object> validate,
+            boolean isThrow,
             boolean isCompany,
             Set<Long> siteIds,
             Set<Long> warehouseIds,
@@ -229,18 +231,17 @@ public class GICalculationHandler
             Map<Long, String> pricingMethodItemByMap
     ) {
         for (LotTransactionDTO tranDTO : lotTransactions) {
+            Map<String, Object> unitValidation =
+                    validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
+            if ("error".equals(unitValidation.get("status"))) {
+                return unitValidation;
+            }
+
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getLocationId()).ifPresent(locationIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
-
-            if (tranDTO.getUnit() != null) {
-                tranDTO.setUnit(tranDTO.getUnit().trim());
-            }
-            if (tranDTO.getUnitBase() != null) {
-                tranDTO.setUnitBase(tranDTO.getUnitBase().trim());
-            }
 
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 BigDecimal baseQty = itemExchangeService.convertQuantity(
@@ -272,6 +273,7 @@ public class GICalculationHandler
 
             lastLotTransactionMap.put(itemSiteKey, tranDTO);
         }
+        return validate;
     }
 
     private Map<String, List<LotMasterDTO>> loadLotMasterData(
@@ -648,9 +650,11 @@ public class GICalculationHandler
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<Long, String> pricingMethodItemByMap = new HashMap<>();
 
-        prepareLotTransactionData(
+        Map<String, Object> unitValidation = prepareLotTransactionData(
                 context,
                 lotTransactions,
+                validate,
+                isThrow,
                 isCompany,
                 siteIds,
                 warehouseIds,
@@ -664,6 +668,10 @@ public class GICalculationHandler
                 pricingMethodByMap,
                 pricingMethodItemByMap
         );
+        result.setValidate(unitValidation);
+        if ("error".equals(unitValidation.get("status"))) {
+            return;
+        }
 
         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap =
                 itemWarehouseService.getItemWarehouseDTOByIdsMap(

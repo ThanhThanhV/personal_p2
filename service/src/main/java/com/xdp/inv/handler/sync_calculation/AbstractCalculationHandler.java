@@ -16,7 +16,10 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import com.xdp.scm_so.sdk.api.SharedRefUsageSoAPI;
 import lombok.AccessLevel;
@@ -141,6 +144,47 @@ public abstract class AbstractCalculationHandler {
     private DataSource springDataSource;
 
     // ================== COMMON UTILS ==================
+
+    /**
+     * Chuan hoa unit truoc khi cac calculation handler tao key hoac quy doi so luong.
+     * Ho tro ca hai che do hien tai: throw hoac tra map validation error.
+     */
+    protected Map<String, Object> validateAndNormalizeCalculationUnit(
+            BaseTransactionDTO transaction,
+            Map<String, Object> validate,
+            boolean isThrow
+    ) {
+        if (transaction == null) {
+            return validate;
+        }
+
+        ApplicationConstants.ValidationCode unitError = unitValidationCode(transaction.getUnit());
+        if (unitError != null) {
+            return ValidateUtils.handleError(validate, unitError, isThrow);
+        }
+        transaction.setUnit(CodeValidator.normalizeUnit(transaction.getUnit()));
+
+        if (transaction.getUnitBase() != null) {
+            ApplicationConstants.ValidationCode unitBaseError =
+                    unitValidationCode(transaction.getUnitBase());
+            if (unitBaseError != null) {
+                return ValidateUtils.handleError(validate, unitBaseError, isThrow);
+            }
+            transaction.setUnitBase(CodeValidator.normalizeUnit(transaction.getUnitBase()));
+        }
+
+        return validate;
+    }
+
+    private ApplicationConstants.ValidationCode unitValidationCode(String unit) {
+        if (CodeValidator.checkValidateUnit(unit) == null) {
+            return null;
+        }
+        String normalized = CodeValidator.normalizeUnit(unit);
+        return normalized == null || normalized.isEmpty()
+                ? ApplicationConstants.ValidationCode.not_blank_unit
+                : ApplicationConstants.ValidationCode.invalid_unit_format;
+    }
 
     protected String generateCode(RequestContext context, Map<String, Object> request) {
         try {

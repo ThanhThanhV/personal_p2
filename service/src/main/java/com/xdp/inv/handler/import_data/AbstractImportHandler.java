@@ -26,6 +26,7 @@ import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import io.vertx.core.json.JsonObject;
@@ -42,6 +43,7 @@ import java.sql.Connection;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 @Slf4j
@@ -341,6 +343,31 @@ public abstract class AbstractImportHandler implements ImportHandler {
             ImportErrors errors
     ) {
         throw new UnsupportedOperationException("Import record processor is not configured");
+    }
+
+    /**
+     * Validate va chuan hoa unit cua dong import truoc khi doi chieu master data.
+     * Null duoc giu nguyen cho cac import handler co co che fallback hien tai.
+     */
+    protected boolean validateAndNormalizeImportUnit(
+            String unit,
+            Consumer<String> normalizedUnitSetter,
+            Long checkId,
+            String field,
+            ImportErrors errors
+    ) {
+        if (unit == null) {
+            return true;
+        }
+
+        String message = CodeValidator.checkValidateUnit(unit);
+        if (message != null) {
+            errors.addTransactionText(checkId, field, message);
+            return false;
+        }
+
+        normalizedUnitSetter.accept(CodeValidator.normalizeUnit(unit));
+        return true;
     }
 
     private IdCollector collectAllIds(List<InvHeaderDTO> headers) {
@@ -711,6 +738,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
         Long checkId = transaction.getCheckId();
         String itemId = transaction.getItemCode();
         String locationId = transaction.getLocationCode();
+
+        if (!validateAndNormalizeImportUnit(
+                transaction.getUnit(), transaction::setUnit,
+                checkId, "unit", errors
+        )) {
+            return;
+        }
 
         if (ObjectUtils.isEmpty(transaction.getItemCode())) {
             errors.addTransaction(checkId, "item", ValidationCode.inv_header_validate_required_item_code);

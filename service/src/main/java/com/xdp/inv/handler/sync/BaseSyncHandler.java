@@ -24,6 +24,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -168,6 +169,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         for (InvTransactionDTO transaction : transactions) {
+            validateAndNormalizeUnit(transaction);
             if (transaction.getItemId() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_transaction_validate_not_blank_item_id);
             }
@@ -201,6 +203,19 @@ public abstract class BaseSyncHandler implements SyncHandler {
             // missing or stale, while the IDs are the authoritative references.
             transaction.setSiteCode(site.getCode());
             transaction.setWarehouseCode(warehouse.getCode());
+        }
+    }
+
+    /** Chuan hoa va validate unit cua mot dong sync ngay trong vong lap xu ly hien co. */
+    protected void validateAndNormalizeUnit(InvTransactionDTO transaction) {
+        if (transaction == null) {
+            return;
+        }
+        transaction.setUnit(CodeValidator.validateAndNormalizeUnit(transaction.getUnit()));
+        if (transaction.getUnitBase() != null) {
+            transaction.setUnitBase(
+                    CodeValidator.validateAndNormalizeUnit(transaction.getUnitBase())
+            );
         }
     }
 
