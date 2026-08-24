@@ -1959,10 +1959,8 @@ public class ItemWarehouseAllocationService {
     private BigDecimal resolveAvgCost(AllocationData data, InvTransaction tran) {
         ItemDTO item = data.itemDTOMap().get(tran.getItemId());
 
-        if (item == null ||
-                !ApplicationConstants.PricingMethod.AVERAGE
-                        .getValue()
-                        .equals(item.getPricingMethod())) {
+        if (item == null
+                || !ApplicationConstants.PricingMethod.isAverage(item.getPricingMethod())) {
             return BigDecimal.ZERO;
         }
 

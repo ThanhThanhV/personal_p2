@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.ItemSite;
+import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -163,7 +164,6 @@ public class CalculationBusiness {
         // Xu ly phuong thuc khong tinh gia
         if (isNoCost(pricingMethodByMap, itemKey)) {
             itemSiteDTO.setStandardCost(BigDecimal.ZERO);
-            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
         }
 
         // Gan Last cost neu co
@@ -380,7 +380,6 @@ public class CalculationBusiness {
         // Xu ly phuong thuc khong tinh gia
         if (isNoCost(pricingMethodByMap, itemKey)) {
             itemSiteDTO.setStandardCost(BigDecimal.ZERO);
-            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
         }
 
         // Gan Last cost neu cc
@@ -684,28 +683,7 @@ public class CalculationBusiness {
         }
 
         List<LotMasterDTO> candidates = new ArrayList<>(lots);
-        Comparator<Instant> dateComparator = Comparator.nullsLast(Comparator.naturalOrder());
-        Comparator<LotMasterDTO> fifoComparator = Comparator
-                .comparing(LotMasterDTO::getReceiverDate, dateComparator)
-                .thenComparing(LotMasterDTO::getCreateDate, dateComparator)
-                .thenComparing(LotMasterDTO::getId, Comparator.nullsLast(Comparator.naturalOrder()));
-
-        if (Objects.equals(ApplicationConstants.PricingMethod.LIFO.name(), pricingMethod)) {
-            Comparator<Instant> reverseDateComparator = Comparator.nullsLast(Comparator.reverseOrder());
-            candidates.sort(
-                    Comparator.comparing(LotMasterDTO::getReceiverDate, reverseDateComparator)
-                            .thenComparing(LotMasterDTO::getCreateDate, reverseDateComparator)
-                            .thenComparing(LotMasterDTO::getId, Comparator.nullsLast(Comparator.reverseOrder()))
-            );
-        } else if (Objects.equals(ApplicationConstants.PricingMethod.FEFO.name(), pricingMethod)) {
-            candidates.sort(
-                    Comparator.comparing(LotMasterDTO::getExpiredDate, dateComparator)
-                            .thenComparing(fifoComparator)
-            );
-        } else {
-            // FIFO va AVERAGE deu dung thu tu on dinh khi request khong chi dinh lotId.
-            candidates.sort(fifoComparator);
-        }
+        candidates.sort(LotService.issueComparator(pricingMethod));
 
         return candidates;
     }

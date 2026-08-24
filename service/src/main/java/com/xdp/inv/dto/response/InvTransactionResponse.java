@@ -39,6 +39,9 @@ public class InvTransactionResponse {
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
+    @Schema(description = "Phương pháp tính giá được snapshot tại thời điểm tạo giao dịch")
+    String pricingMethod;
+
     @Schema(description = "Internal site or branch ID of the inventory transaction")
     Long siteId;
 
@@ -131,6 +134,7 @@ public class InvTransactionResponse {
                 .invHeaderId(invTransaction.getInvHeaderId())
                 .itemId(invTransaction.getItemId())
                 .itemCode(itemCode)
+                .pricingMethod(invTransaction.getPricingMethod())
                 .siteId(invTransaction.getSiteId())
                 .siteCode(siteCode)
                 .warehouseId(invTransaction.getWarehouseId())

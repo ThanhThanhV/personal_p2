@@ -18,6 +18,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 
 
@@ -31,6 +32,7 @@ import java.util.Optional;
         @Index(name = "inv_transaction_idx_inv_header_id", columnList = "companyId, invHeaderId"),
         @Index(name = "inv_transaction_idx_code", columnList = "companyId, code"),
         @Index(name = "inv_transaction_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "inv_transaction_idx_pricing_method", columnList = "companyId, pricingMethod"),
         @Index(name = "inv_transaction_idx_state", columnList = "companyId, state"),
         @Index(name = "inv_transaction_idx_status", columnList = "companyId, status"),
         @Index(name = "inv_transaction_idx_site_id", columnList = "companyId, siteId"),
@@ -54,6 +56,9 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     @Column(nullable = false)
     Long itemId;
+
+    /** Pricing method resolved when the transaction was created. */
+    String pricingMethod;
 
     @Column(nullable = false)
     Long siteId;
@@ -176,7 +181,12 @@ public class InvTransaction extends PersistableEntity<Long> {
         return quantity.multiply(unitCost);
     }
 
-    public static InvTransaction cloneForLot(RequestContext context, InvHeader header, LotMaster lotMaster) {
+    public static InvTransaction cloneForLot(
+            RequestContext context,
+            InvHeader header,
+            LotMaster lotMaster,
+            String pricingMethod
+    ) {
         BigDecimal quantity = Optional.ofNullable(lotMaster.getQuantity()).orElse(BigDecimal.ZERO);
         BigDecimal unitCost = Optional.ofNullable(lotMaster.getUnitCost()).orElse(BigDecimal.ZERO);
 
@@ -186,6 +196,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .invHeaderId(header.getId())
                 .lotId(lotMaster.getId())
                 .itemId(lotMaster.getItemId())
+                .pricingMethod(pricingMethod)
                 .siteId(lotMaster.getSiteId())
                 .warehouseId(lotMaster.getWarehouseId())
                 .locationId(lotMaster.getLocationId())
@@ -210,6 +221,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
                 .itemId(transactionDTO.getItemId())
+                .pricingMethod(transactionDTO.getPricingMethod())
                 .siteId(transactionDTO.getSiteId())
                 .warehouseId(transactionDTO.getWarehouseId())
                 .credit(transactionDTO.getCredit())
@@ -243,7 +255,12 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     public void update(RequestContext context, InvTransactionDTO dto) {
         // this.invHeaderId = dto.getInvHeaderId();
+        boolean itemChanged = !Objects.equals(this.itemId, dto.getItemId());
         this.itemId = dto.getItemId();
+        // Không ghi đè snapshot khi chỉ sửa thông tin của cùng một Item.
+        if (itemChanged || this.pricingMethod == null) {
+            this.pricingMethod = dto.getPricingMethod();
+        }
         this.siteId = dto.getSiteId();
         this.warehouseId = dto.getWarehouseId();
         this.credit = dto.getCredit();

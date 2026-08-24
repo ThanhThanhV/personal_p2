@@ -41,7 +41,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId,
                     lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
-                    it.code, it.name, it.pricingMethod, it.unit,
+                    it.code, it.name, COALESCE(invt.pricingMethod, it.pricingMethod), it.unit,
                     site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
@@ -49,6 +49,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
+                    LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId AND invt.companyId = lt.companyId
                     LEFT JOIN Item it ON it.id = lt.itemId
                     LEFT JOIN LotMaster lm ON lm.id = lt.lotId
                     LEFT JOIN Site site ON site.id = lt.siteId
@@ -98,7 +99,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                      lt.id, lt.invHeaderId, lt.invTransactionId,
                      lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
-                     it.code, it.name, it.pricingMethod, it.unit,
+                     it.code, it.name, COALESCE(invt.pricingMethod, it.pricingMethod), it.unit,
                      site.code, warehouse.code,
                      COALESCE(location.code, lotLocation.code),
                      COALESCE(lt.locationType, lm.locationType),
@@ -110,7 +111,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                      lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
-                    LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId
+                    LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId AND invt.companyId = lt.companyId
                     LEFT JOIN Item it ON it.id = lt.itemId
                     LEFT JOIN LotMaster lm ON lm.id = lt.lotId
                     LEFT JOIN Site site ON site.id = lt.siteId
@@ -130,7 +131,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId,
                     lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
-                    it.code, it.name, it.pricingMethod, it.unit,
+                    it.code, it.name, COALESCE(invt.pricingMethod, it.pricingMethod), it.unit,
                     site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
@@ -138,6 +139,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
+                    LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId AND invt.companyId = lt.companyId
                     LEFT JOIN Item it ON it.id = lt.itemId
                     LEFT JOIN LotMaster lm ON lm.id = lt.lotId
                     LEFT JOIN Site site ON site.id = lt.siteId
@@ -198,7 +200,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId,
                     lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
-                    it.code, it.name, it.pricingMethod, it.unit,
+                    it.code, it.name, COALESCE(invt.pricingMethod, it.pricingMethod), it.unit,
                     site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
@@ -206,6 +208,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
+                    LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId AND invt.companyId = lt.companyId
                     LEFT JOIN Item it ON it.id = lt.itemId
                     LEFT JOIN LotMaster lm ON lm.id = lt.lotId
                     LEFT JOIN Site site ON site.id = lt.siteId
@@ -284,9 +287,9 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lot.code            AS lotCode,
                     lot.available       AS quantity,
                     la.unit             AS unit,
-                    item.pricingMethod  AS pricingMethod,
+                    COALESCE(invt.pricingMethod, item.pricingMethod) AS pricingMethod,
                     CASE
-                        WHEN item.pricingMethod = 'AVERAGE'
+                        WHEN COALESCE(invt.pricingMethod, item.pricingMethod) IN ('AVERAGE', 'MOVING_AVERAGE')
                             THEN COALESCE(is.averageCost, la.unitCostAtTime)
                         ELSE la.unitCostAtTime
                     END                 AS unitCost,
@@ -294,6 +297,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     la.expiredDate      AS expiredDate
                 FROM LotTransaction la
                     INNER JOIN InvHeader ih ON ih.id = la.invHeaderId
+                    LEFT JOIN InvTransaction invt ON invt.id = la.invTransactionId AND invt.companyId = la.companyId
                     INNER JOIN LotMaster lot ON la.lotId = lot.id
                     INNER JOIN Item item ON la.itemId = item.id
                     LEFT JOIN ItemSite is

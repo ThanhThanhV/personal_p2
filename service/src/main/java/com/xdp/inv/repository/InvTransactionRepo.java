@@ -120,7 +120,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.itemId AS itemId,
                     i.name AS itemName,
                     i.code AS itemCode,
-                    i.pricingMethod AS itemPricingMethod,
+                    COALESCE(trans.pricingMethod, i.pricingMethod) AS itemPricingMethod,
                     trans.siteId AS siteId,
                     site.code AS siteCode,
                     trans.warehouseId AS warehouseId,
@@ -163,7 +163,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.itemId AS itemId,
                     i.name AS itemName,
                     i.code AS itemCode,
-                    i.pricingMethod AS itemPricingMethod,
+                    COALESCE(trans.pricingMethod, i.pricingMethod) AS itemPricingMethod,
                     trans.siteId AS siteId,
                     site.code AS siteCode,
                     trans.warehouseId AS warehouseId,
@@ -212,7 +212,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                         i.name AS itemName,
                         i.code AS itemCode,
                         i.unit AS baseUnit,
-                        i.pricing_method AS itemPricingMethod,
+                        COALESCE(trans.pricing_method, i.pricing_method) AS itemPricingMethod,
                     
                         trans.site_id AS siteId,
                         site.code AS siteCode,
@@ -503,7 +503,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                         i.name AS itemName,
                         i.code AS itemCode,
                         i.unit AS baseUnit,
-                        i.pricing_method AS itemPricingMethod,
+                        COALESCE(trans.pricing_method, i.pricing_method) AS itemPricingMethod,
                     
                         trans.site_id AS siteId,
                         site.code AS siteCode,
@@ -795,7 +795,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
@@ -827,7 +827,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
@@ -857,7 +857,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
@@ -890,7 +890,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,

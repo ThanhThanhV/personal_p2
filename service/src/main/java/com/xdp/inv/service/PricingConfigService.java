@@ -119,7 +119,7 @@ public class PricingConfigService {
 
             String pricingMethod = method.getPricingMethod();
 
-            if (ApplicationConstants.PricingMethod.AVERAGE.getValue().equals(pricingMethod)
+            if (ApplicationConstants.PricingMethod.isAverage(pricingMethod)
                     || ApplicationConstants.PricingMethod.PERIODIC_AVERAGE.getValue().equals(pricingMethod)) {
                 data.setAvgMethod(pricingMethod);
             } else {
@@ -260,7 +260,7 @@ public class PricingConfigService {
         for (PricingConfigMethod method : methods) {
             String pricingMethod = method.getPricingMethod();
 
-            if (ApplicationConstants.PricingMethod.AVERAGE.getValue().equals(pricingMethod)
+            if (ApplicationConstants.PricingMethod.isAverage(pricingMethod)
                     || ApplicationConstants.PricingMethod.PERIODIC_AVERAGE.getValue().equals(pricingMethod)) {
                 avgMethod = pricingMethod;
             } else {

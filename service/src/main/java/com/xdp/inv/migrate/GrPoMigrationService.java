@@ -58,6 +58,16 @@ public class GrPoMigrationService {
     private static final String DEFAULT_CREDIT_ACC = "331";
     private static final String DEFAULT_DEBIT_ACC = "156";
     private static final String DOCUMENT_NO_PREFIX = "GR-";
+    static final String LOT_TRANSACTION_INSERT_SQL =
+            "INSERT INTO scm_inv_service.lot_transaction " +
+                    "(id, company_id, create_by, update_by, create_date, modified_date, status, " +
+                    "lot_id, inv_header_id, inv_transaction_id, item_id, site_id, warehouse_id, " +
+                    "location_id, location_type, quantity, unit, unit_cost, unit_cost_at_time, " +
+                    "trans_code, action, version) " +
+                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, " +
+                    ":lotId, :invHeaderId, :invTransactionId, :itemId, :siteId, :warehouseId, " +
+                    ":locationId, :locationType, :quantity, :unit, :unitCost, :unitCostAtTime, " +
+                    ":transCode, :action, :version)";
     private static final DateTimeFormatter DOCUMENT_DATE_FORMATTER =
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(DateUtils.DEFAULT_ZONE_ID);
 
@@ -99,6 +109,7 @@ public class GrPoMigrationService {
         public String code;
         public String name;
         public String unit;
+        public String pricingMethod;
         public String accountId;
         public Integer shelfLife;
     }
@@ -1276,7 +1287,23 @@ public class GrPoMigrationService {
                            it.id AS inv_transaction_id, ih.id AS inv_header_id, it.item_id AS inv_item_id,
                            it.site_id AS inv_site_id, it.warehouse_id AS inv_warehouse_id,
                            it.quantity AS inv_quantity, it.unit AS inv_unit, it.unit_cost AS inv_unit_cost,
-                           it.total_amount AS inv_total_amount, it.lot_id
+                           it.total_amount AS inv_total_amount, it.lot_id,
+                           (NOT EXISTS (
+                               SELECT 1 FROM scm_inv_service.lot_transaction lt
+                               WHERE lt.company_id = it.company_id
+                                 AND lt.inv_transaction_id = it.id
+                           ) OR EXISTS (
+                               SELECT 1 FROM scm_inv_service.lot_transaction lt
+                               WHERE lt.company_id = it.company_id
+                                 AND lt.inv_transaction_id = it.id
+                                 AND (lt.inv_header_id IS NULL
+                                      OR lt.item_id IS NULL
+                                      OR lt.site_id IS NULL
+                                      OR lt.warehouse_id IS NULL
+                                      OR lt.quantity IS NULL
+                                      OR lt.unit IS NULL
+                                      OR lt.unit_cost IS NULL)
+                           )) AS lot_transaction_needs_repair
                     FROM %s.gr_header gh
                     JOIN %s.gr_transaction gt ON gt.company_id = gh.company_id AND gt.header_id = gh.id
                     JOIN scm_inv_service.inv_header ih
@@ -1358,7 +1385,9 @@ public class GrPoMigrationService {
                     convertedCost = sourceQty.multiply(sourceCost).divide(convertedQty, java.math.MathContext.DECIMAL128);
                 }
                 BigDecimal convertedTotal = convertedQty.multiply(convertedCost);
-                boolean changed = convertedQty.compareTo(nvl(getBigDecimal(row, "inv_quantity"))) != 0
+                boolean lotTransactionNeedsRepair = Boolean.TRUE.equals(row.get("lot_transaction_needs_repair"));
+                boolean changed = lotTransactionNeedsRepair
+                        || convertedQty.compareTo(nvl(getBigDecimal(row, "inv_quantity"))) != 0
                         || convertedCost.compareTo(nvl(getBigDecimal(row, "inv_unit_cost"))) != 0
                         || convertedTotal.compareTo(nvl(getBigDecimal(row, "inv_total_amount"))) != 0;
                 if (!changed) continue;
@@ -1374,6 +1403,7 @@ public class GrPoMigrationService {
                 difference.put("totalAmountBefore", getBigDecimal(row, "inv_total_amount"));
                 difference.put("totalAmountAfter", convertedTotal);
                 difference.put("lotId", getLong(row, "lot_id"));
+                difference.put("lotTransactionRepair", lotTransactionNeedsRepair);
                 differences.add(difference);
 
                 txUpdates.add(new MapSqlParameterSource()
@@ -1671,6 +1701,12 @@ public class GrPoMigrationService {
         safeBatchUpdate("""
                 UPDATE scm_inv_service.inv_transaction
                 SET quantity = :quantity, base_quantity = :quantity,
+                    base_unit = COALESCE(base_unit, unit),
+                    pricing_method = COALESCE(pricing_method, (
+                        SELECT item.pricing_method FROM scm_inv_service.item item
+                        WHERE item.company_id = scm_inv_service.inv_transaction.company_id
+                          AND item.id = scm_inv_service.inv_transaction.item_id
+                    )),
                     unit_cost = :unitCost, total_amount = :totalAmount,
                     update_by = :requester, modified_date = NOW(), version = COALESCE(version, 0) + 1
                 WHERE company_id = :companyId AND id = :id
@@ -1691,10 +1727,35 @@ public class GrPoMigrationService {
                 FROM scm_inv_service.inv_transaction it
                 WHERE lh.company_id = :companyId AND lh.inv_transaction_id = it.id AND it.id IN (:txIds)
                 """, params);
+        insertMissingLotTransactions(companyId, requester, affectedTxIds);
         jdbcTemplate.update("""
                 UPDATE scm_inv_service.lot_transaction lt
-                SET quantity = it.quantity, update_by = :requester, modified_date = NOW()
+                SET inv_header_id = it.inv_header_id,
+                    lot_id = COALESCE(it.lot_id, lt.lot_id),
+                    item_id = it.item_id,
+                    site_id = it.site_id,
+                    warehouse_id = it.warehouse_id,
+                    location_id = COALESCE(it.location_id, lt.location_id),
+                    location_type = COALESCE(it.location_type, lt.location_type),
+                    quantity = COALESCE(it.base_quantity, it.quantity),
+                    unit = COALESCE(it.base_unit, it.unit, item.unit),
+                    unit_cost = COALESCE(it.unit_cost, (
+                        SELECT lot.unit_cost FROM scm_inv_service.lot_master lot
+                        WHERE lot.company_id = it.company_id
+                          AND lot.id = COALESCE(it.lot_id, lt.lot_id)
+                    ), lt.unit_cost),
+                    unit_cost_at_time = COALESCE(it.unit_cost, (
+                        SELECT lot.unit_cost FROM scm_inv_service.lot_master lot
+                        WHERE lot.company_id = it.company_id
+                          AND lot.id = COALESCE(it.lot_id, lt.lot_id)
+                    ), lt.unit_cost_at_time),
+                    trans_code = header.trans_code,
+                    update_by = :requester, modified_date = NOW()
                 FROM scm_inv_service.inv_transaction it
+                JOIN scm_inv_service.inv_header header
+                  ON header.company_id = it.company_id AND header.id = it.inv_header_id
+                JOIN scm_inv_service.item item
+                  ON item.id = it.item_id AND item.company_id = it.company_id
                 WHERE lt.company_id = :companyId AND lt.inv_transaction_id = it.id AND it.id IN (:txIds)
                 """, params);
         jdbcTemplate.update("""
@@ -1798,6 +1859,64 @@ public class GrPoMigrationService {
         if (!siteIds.isEmpty()) {
             replayItemSiteHistories(companyId, requester, siteIds);
         }
+    }
+
+    /** Tạo lại movement GR nếu migration cũ có inv_transaction/lot_master nhưng thiếu lot_transaction. */
+    private void insertMissingLotTransactions(Long companyId, String requester, Set<Long> transactionIds) {
+        if (transactionIds.isEmpty()) {
+            return;
+        }
+        List<MapSqlParameterSource> inserts = transactionIds.stream()
+                .map(transactionId -> new MapSqlParameterSource()
+                        .addValue("id", SnowflakeId.getInstance().nextId())
+                        .addValue("companyId", companyId)
+                        .addValue("transactionId", transactionId)
+                        .addValue("requester", requester))
+                .toList();
+        safeBatchUpdate("""
+                INSERT INTO scm_inv_service.lot_transaction (
+                    id, company_id, create_by, update_by, create_date, modified_date, status,
+                    lot_id, inv_header_id, inv_transaction_id, item_id, site_id, warehouse_id,
+                    location_id, location_type, quantity, unit, unit_cost, unit_cost_at_time,
+                    trans_code, action, version
+                )
+                SELECT :id, it.company_id, :requester, :requester, NOW(), NOW(), 1,
+                       COALESCE(it.lot_id, (
+                           SELECT source_lot.id FROM scm_inv_service.lot_master source_lot
+                           WHERE source_lot.company_id = it.company_id
+                             AND source_lot.inv_transaction_id = it.id
+                           ORDER BY source_lot.id LIMIT 1
+                       )), it.inv_header_id, it.id, it.item_id, it.site_id, it.warehouse_id,
+                       it.location_id, it.location_type,
+                       COALESCE(it.base_quantity, it.quantity),
+                       COALESCE(it.base_unit, it.unit, item.unit),
+                       COALESCE(it.unit_cost, (
+                           SELECT source_lot.unit_cost FROM scm_inv_service.lot_master source_lot
+                           WHERE source_lot.company_id = it.company_id
+                             AND (source_lot.id = it.lot_id OR source_lot.inv_transaction_id = it.id)
+                           ORDER BY CASE WHEN source_lot.id = it.lot_id THEN 0 ELSE 1 END, source_lot.id
+                           LIMIT 1
+                       )),
+                       COALESCE(it.unit_cost, (
+                           SELECT source_lot.unit_cost FROM scm_inv_service.lot_master source_lot
+                           WHERE source_lot.company_id = it.company_id
+                             AND (source_lot.id = it.lot_id OR source_lot.inv_transaction_id = it.id)
+                           ORDER BY CASE WHEN source_lot.id = it.lot_id THEN 0 ELSE 1 END, source_lot.id
+                           LIMIT 1
+                       )),
+                       header.trans_code, 'GR', 0
+                FROM scm_inv_service.inv_transaction it
+                JOIN scm_inv_service.inv_header header
+                  ON header.company_id = it.company_id AND header.id = it.inv_header_id
+                JOIN scm_inv_service.item item
+                  ON item.company_id = it.company_id AND item.id = it.item_id
+                WHERE it.company_id = :companyId AND it.id = :transactionId
+                  AND NOT EXISTS (
+                      SELECT 1 FROM scm_inv_service.lot_transaction existing
+                      WHERE existing.company_id = it.company_id
+                        AND existing.inv_transaction_id = it.id
+                  )
+                """, inserts);
     }
 
     private void validateResyncDoesNotCreateNegativeStock(Long companyId, List<Long> warehouseIds,
@@ -2220,7 +2339,9 @@ public class GrPoMigrationService {
 
             // Ghi nhận Lot Transaction
             buildLotTransactionParameters(batchParams.lotTxInserts, companyId, creator, context,
-                    lotIdToUse, invHeaderId, invTxId, itemId, siteId, getLong(tx, "warehouse_id"), getLong(tx, "location_id"), getString(tx, "location_type"), convertedQty, item);
+                    lotIdToUse, invHeaderId, invTxId, itemId, siteId,
+                    getLong(tx, "warehouse_id"), getLong(tx, "location_id"), getString(tx, "location_type"),
+                    convertedQty, convertedCost, transCode, item);
 
 
             // Bút toán kế toán Nợ/Có đối ứng
@@ -2289,6 +2410,7 @@ public class GrPoMigrationService {
                 .addValue("invHeaderId", invHeaderId)
                 .addValue("itemId", itemId)
                 .addValue("itemCode", item.code)
+                .addValue("pricingMethod", item.pricingMethod)
                 .addValue("siteId", siteId)
                 .addValue("warehouseId", warehouseId)
                 .addValue("refId", getLong(tx, "id"))
@@ -2472,7 +2594,7 @@ public class GrPoMigrationService {
     private void buildLotTransactionParameters(
             List<MapSqlParameterSource> lotTxInserts, Long companyId, String creator, RequestContext context,
             Long lotId, Long invHeaderId, Long invTxId, Long itemId, Long siteId, Long warehouseId, Long locationId, String locationType,
-            BigDecimal convertedQty, ItemMeta item
+            BigDecimal convertedQty, BigDecimal convertedCost, String transCode, ItemMeta item
     ) {
         lotTxInserts.add(new MapSqlParameterSource()
                 .addValue("id", SnowflakeId.getInstance().nextId())
@@ -2492,6 +2614,11 @@ public class GrPoMigrationService {
                 .addValue("locationType", locationId == null ? "warehouse" : locationType)
                 .addValue("quantity", convertedQty)
                 .addValue("unit", item.unit)
+                .addValue("baseQuantity", convertedQty)
+                .addValue("unitBase", item.unit)
+                .addValue("unitCost", convertedCost)
+                .addValue("unitCostAtTime", convertedCost)
+                .addValue("transCode", transCode)
                 .addValue("action", ACTION_GR)
                 .addValue("version", 0L));
     }
@@ -2846,8 +2973,8 @@ public class GrPoMigrationService {
         }
 
         if (!txInserts.isEmpty()) {
-            String sql = "INSERT INTO scm_inv_service.inv_transaction (id, company_id, create_by, update_by, create_date, modified_date, status, inv_header_id, item_id, site_id, warehouse_id, ref_id, ref_code, ref_header_code, quantity, unit, unit_cost, total_amount, debit, credit, coa_id, sob_id, description, lot_id, location_id, location_type, version) " +
-                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :invHeaderId, :itemId, :siteId, :warehouseId, :refId, :refCode, :refHeaderCode, :quantity, :unit, :unitCost, :totalAmount, :debit, :credit, :coaId, :sobId, :description, :lotId, :locationId, :locationType, :version)";
+            String sql = "INSERT INTO scm_inv_service.inv_transaction (id, company_id, create_by, update_by, create_date, modified_date, status, inv_header_id, item_id, pricing_method, site_id, warehouse_id, ref_id, ref_code, ref_header_code, quantity, unit, base_quantity, base_unit, unit_cost, total_amount, debit, credit, coa_id, sob_id, description, lot_id, location_id, location_type, version) " +
+                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :invHeaderId, :itemId, :pricingMethod, :siteId, :warehouseId, :refId, :refCode, :refHeaderCode, :quantity, :unit, :baseQuantity, :unitBase, :unitCost, :totalAmount, :debit, :credit, :coaId, :sobId, :description, :lotId, :locationId, :locationType, :version)";
             safeBatchUpdate(sql, txInserts);
         }
 
@@ -2903,9 +3030,7 @@ public class GrPoMigrationService {
         }
 
         if (!lotTxInserts.isEmpty()) {
-            String sql = "INSERT INTO scm_inv_service.lot_transaction (id, company_id, create_by, update_by, create_date, modified_date, status, lot_id, inv_header_id, inv_transaction_id, item_id, site_id, warehouse_id, location_id, location_type, quantity, unit, action, version) " +
-                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :lotId, :invHeaderId, :invTransactionId, :itemId, :siteId, :warehouseId, :locationId, :locationType, :quantity, :unit, :action, :version)";
-            safeBatchUpdate(sql, lotTxInserts);
+            safeBatchUpdate(LOT_TRANSACTION_INSERT_SQL, lotTxInserts);
 
         }
 
@@ -3101,7 +3226,7 @@ public class GrPoMigrationService {
 
     private Map<Long, ItemMeta> loadItems(Long companyId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Collections.emptyMap();
-        String sql = "SELECT i.id, i.code, i.name, i.unit, c.account_id, i.shelf_life " +
+        String sql = "SELECT i.id, i.code, i.name, i.unit, i.pricing_method, c.account_id, i.shelf_life " +
                 "FROM scm_inv_service.item i " +
                 "LEFT JOIN scm_inv_service.category c ON c.id = i.goods_group_id AND c.type = 'goods-group' " +
                 "WHERE i.company_id = :companyId AND i.id IN (:itemIds)";
@@ -3117,6 +3242,7 @@ public class GrPoMigrationService {
             item.code = getString(row, "code");
             item.name = getString(row, "name");
             item.unit = getString(row, "unit");
+            item.pricingMethod = getString(row, "pricing_method");
 
             item.accountId = getString(row, "account_id");
             item.shelfLife = row.get("shelf_life") != null ? ((Number) row.get("shelf_life")).intValue() : null;

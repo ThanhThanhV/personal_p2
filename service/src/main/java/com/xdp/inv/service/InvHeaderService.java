@@ -150,6 +150,10 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(ItemWarehouseAllocationService.class);
     }
 
+    private ItemService getItemService() {
+        return StaticContextAccessor.getBean(ItemService.class);
+    }
+
     private LogSyncDataService getLogSyncDataService() {
         return StaticContextAccessor.getBean(LogSyncDataService.class);
     }
@@ -525,7 +529,13 @@ public class InvHeaderService {
     @Transactional
     public InvHeader cloneForMergeLot(RequestContext context, LotMaster lotMaster) {
         InvHeader header = InvHeader.cloneForLot(context, lotMaster);
-        InvTransaction transaction = InvTransaction.cloneForLot(context, header, lotMaster);
+        // Ưu tiên snapshot của giao dịch nguồn; dữ liệu cũ thiếu snapshot mới fallback Item hiện hành.
+        String pricingMethod = Optional.ofNullable(lotMaster.getInvTransactionId())
+                .flatMap(id -> invTransactionRepo.findByCompanyIdAndId(context.getCompanyId(), id))
+                .map(InvTransaction::getPricingMethod)
+                .orElseGet(() -> getItemService().findById(context, lotMaster.getItemId()).getPricingMethod());
+        InvTransaction transaction = InvTransaction.cloneForLot(
+                context, header, lotMaster, pricingMethod);
 
         repo.save(header);
         invTransactionRepo.save(transaction);
