@@ -103,7 +103,7 @@ public class TransferCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSyncOther,
+            boolean isSourceOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -397,11 +397,11 @@ public class TransferCalculationHandler
     }
 
     @Override
-    protected void saveBatchOptionAll(Connection connection, RequestContext context, InvHeaderDTO invHeaderDTO, CalculationResult rs, boolean isSyncOther) {
+    protected void saveBatchOptionAll(Connection connection, RequestContext context, InvHeaderDTO invHeaderDTO, CalculationResult rs, boolean isSourceOther) {
         // Luu du lieu Ton kho
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-        if (isSyncOther) {
+        if (isSourceOther) {
             // Chua can lam gi
         } else {
             if (ObjectUtils.isNotEmpty(rs.getLotTransactions())) {
