@@ -42,6 +42,8 @@ class WarehouseMonthlySummaryConcurrencyTest {
 
         verify(lock).tryLock(5, TimeUnit.SECONDS);
         verify(lock, never()).unlock();
-        verifyNoInteractions(repo, jdbc, transactionManager);
+        verify(partitionMaintenanceService)
+                .createWarehouseMonthlySummaryPartition(java.time.LocalDate.of(2026, 8, 1));
+        verifyNoInteractions(repo, transactionManager);
     }
 }

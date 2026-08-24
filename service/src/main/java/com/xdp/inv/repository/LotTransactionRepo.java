@@ -386,6 +386,26 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("excludeHeaderId") Long excludeHeaderId
     );
 
+    /**
+     * Trả về các lot đã từng xuất hiện trong bất kỳ giao dịch lot nào.
+     *
+     * <p>Đây là chốt an toàn khi hủy GR: chỉ cần lot đã được GI, điều chỉnh hoặc
+     * điều chuyển thì không được hủy phiếu nhập đã tạo lot đó. Query cố ý không
+     * phụ thuộc {@code invTransactionId}, {@code refType}, {@code refCode} hay
+     * trạng thái. Vì vậy cả hai dòng SOURCE/TARGET của điều chuyển (không có
+     * inv_transaction) vẫn được nhận diện là đã sử dụng lot.</p>
+     */
+    @Query("""
+            SELECT DISTINCT lt.lotId
+            FROM LotTransaction lt
+            WHERE lt.companyId = :companyId
+              AND lt.lotId IN :lotIds
+            """)
+    Set<Long> findUsedLotIds(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds
+    );
+
     @Query("""
                 SELECT lt
                 FROM LotTransaction lt

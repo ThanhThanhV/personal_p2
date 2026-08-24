@@ -10,6 +10,7 @@ import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.cancel_document.DocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
+import com.xdp.inv.handler.cancel_document.process.CancellationExecutionContext;
 import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
@@ -2070,7 +2071,8 @@ public class InvHeaderService {
             boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
             if (isCancelDocument) {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
-                handler.approved(context, List.of(headerDTO));
+                CancellationExecutionContext.withoutGl(
+                        () -> handler.approved(context, List.of(headerDTO)));
             } else {
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
             }
@@ -2105,6 +2107,7 @@ public class InvHeaderService {
     private void processSync(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
         String transaction = headerDTO.getTransaction();
         String refType = headerDTO.getRefType();
+        boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
         String code = headerDTO.getCode();
         Long id = headerDTO.getId();
 
@@ -2116,8 +2119,6 @@ public class InvHeaderService {
         try {
             // Kiem tra chan ky
             supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
-
-            boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
 
             if (isCancelDocument) {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
@@ -2203,9 +2204,11 @@ public class InvHeaderService {
             logSyncData.setMessageError(e.getMessage());
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
-            throw e instanceof RuntimeException runtimeException
-                    ? runtimeException
-                    : new IllegalStateException(e);
+            // Phiếu hủy phải rollback và trả lỗi cho workflow; không được log rồi coi như duyệt thành công.
+            if (isCancelDocument) {
+                if (e instanceof RuntimeException runtimeException) throw runtimeException;
+                throw new IllegalStateException("Cancel document approval failed", e);
+            }
         } finally {
             Instant end = Instant.now();
 

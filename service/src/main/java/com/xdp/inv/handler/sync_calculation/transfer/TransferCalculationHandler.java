@@ -175,7 +175,14 @@ public class TransferCalculationHandler
             return lotTransactionKey;
         };
 
-        sourceTransactions.forEach(sourceDTO -> {
+        for (LotTransactionDTO sourceDTO : sourceTransactions) {
+            Map<String, Object> unitValidation =
+                    validateAndNormalizeCalculationUnit(sourceDTO, validate, isThrow);
+            if ("error".equals(unitValidation.get("status"))) {
+                result.setValidate(unitValidation);
+                return;
+            }
+
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(sourceDTO.getUnitBase(), sourceDTO.getUnit())) {
                 // Gan cho TransactionDTO
@@ -190,6 +197,12 @@ public class TransferCalculationHandler
 
             if (ObjectUtils.isEmpty(targetDTO)) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+                continue;
+            }
+
+            unitValidation = validateAndNormalizeCalculationUnit(targetDTO, validate, isThrow);
+            if ("error".equals(unitValidation.get("status"))) {
+                result.setValidate(unitValidation);
                 return;
             }
 
@@ -202,7 +215,7 @@ public class TransferCalculationHandler
             // Xu ly sourceDTO
             Optional.ofNullable(sourceDTO.getLotId()).ifPresent(lotIds::add);
             putTransactionToMap.apply(sourceDTO);
-        });
+        }
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService

@@ -32,6 +32,22 @@ public class ReportController {
     final ShiftHandoverReportService shiftHandoverReportService;
     final SlowMovingReportService slowMovingReportService;
     final InventoryReportDetailService inventoryReportDetailService;
+    final InventoryClosingStockService inventoryClosingStockService;
+
+    // Báo cáo giá trị tồn kho theo kho chi tiết
+    @PostMapping("/inventory-closing-stock")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> inventoryClosingStock(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(inventoryClosingStockService.report(cid, search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     // Báo cáo trạng thái tồn theo kho
     @PostMapping("/inventory-status")

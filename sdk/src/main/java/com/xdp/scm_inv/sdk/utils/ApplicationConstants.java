@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.apache.commons.lang3.StringUtils;
 
 import com.xdp.lib.exceptions.BusinessException;
@@ -1065,6 +1066,7 @@ public class ApplicationConstants extends Constants {
         data_approved("0008", "common.data.approved", "common.data.approved"),
         data_has_closed("0009", "common.data.has_closed", "common.data.has_closed"),
         data_has_closed_period("0010", "common.data.has_closed.period", "common.data.has_closed.period"),
+        code_exists("4103", "code_exists", "code_exists"),
         // Field
         field_status("0012", "common.field.status", "common.field.status"),
         field_status_approved("0013", "common.field.status.approved", "common.field.status.approved"),
@@ -1108,6 +1110,7 @@ public class ApplicationConstants extends Constants {
         not_blank_start_date("1121", "common.validate.not_blank.start_date", "common.validate.not_blank.start_date"),
         not_blank_end_date("1122", "common.validate.not_blank.end_date", "common.validate.not_blank.end_date"),
         not_blank_deadline("1123", "common.validate.not_blank.deadline", "common.validate.not_blank.deadline"),
+        not_blank_unit("1124", "common.validate.not_blank.unit", "common.validate.not_blank.unit"),
         // Not Found
         not_found_type("1201", "common.validate.not_found.type", "common.validate.not_found.type"),
         not_found_type_category("1202", "common.validate.not_found.type.category", "common.validate.not_found.type.category"),
@@ -1149,13 +1152,19 @@ public class ApplicationConstants extends Constants {
         invalid_data_type("1801", "common.validate.invalid.data_type", "common.validate.invalid.data_type"),
         invalid_code_utf_8("1802", "common.validate.invalid.code.utf_8", "common.validate.invalid.code.utf_8"),
         invalid_code_special("1803", "common.validate.invalid.code.special", "common.validate.invalid.code.special"),
+        invalid_unit_format("1804", "common.validate.invalid.unit.format", "common.validate.invalid.unit.format"),
         // Workflow
         workflow_config_not_found("2101", "workflow_config.validate.not_found", "workflow_config.validate.not_found"),
         workflow_config_not_blank_code("2102", "workflow_config.validate.not_blank.code", "workflow_config.validate.not_blank.code"),
         workflow_config_not_blank_type("2103", "workflow_config.validate.not_blank.type", "workflow_config.validate.not_blank.type"),
+        workflow_code_required("4093", "workflow_code_required", "workflow_code_required"),
+        config_duplicate("4095", "config_duplicate", "config_duplicate"),
+        not_found_config_workflow("4096", "not_found_config_workflow", "not_found_config_workflow"),
+
         // Transaction
         transaction_validate_adjust_increase("3001", "transaction.validate.adjust.increase", "transaction.validate.adjust.increase"),
         transaction_validate_adjust_decrease("3002", "transaction.validate.adjust.decrease", "transaction.validate.adjust.decrease"),
+        total_amount_required("3003", "total_amount_required", "total_amount_required"),
         transaction_validate_not_found_quantity_exchange("3100", "transaction.validate.not_found.quantity.exchange", "transaction.validate.not_found.quantity.exchange"),
         transaction_validate_not_found_unit_cost_adjust("3101", "transaction.validate.not_found.unit_cost.adjust", "transaction.validate.not_found.unit_cost.adjust"),
         transaction_validate_not_found_unit("3102", "transaction.validate.not_found.unit", "transaction.validate.not_found.unit"),
@@ -1169,14 +1178,15 @@ public class ApplicationConstants extends Constants {
         transaction_validate_check_value_total_quantity_gi_lot_exceed("3300", "transaction.validate.check_value.total_quantity.gi_lot.exceed", "transaction.validate.check_value.total_quantity.gi_lot.exceed"),
         transaction_validate_check_value_lot_quantity_negative("3301", "transaction.validate.check_value.lot_quantity.negative", "transaction.validate.check_value.lot_quantity.negative"),
         transaction_validate_check_value_gr_quantity_exceed("3302", "transaction.validate.check_value.gr.quantity.exceed", "transaction.validate.check_value.gr.quantity.exceed"),
-        transaction_validate_check_value_do_quantity_exceed("3303", "transaction.validate.check_value.do.quantity.exceed", "transaction.validate.check_value.do.quantity.exceed"),
         transaction_validate_check_unit_gr_with_inv("3303", "transaction.validate.check_unit.gr.with.inv", "transaction.validate.check_unit.gr.with.inv"),
+        transaction_validate_check_value_do_quantity_exceed("3303", "transaction.validate.check_value.do.quantity.exceed", "transaction.validate.check_value.do.quantity.exceed"),
         transaction_validate_check_adjust_unit_cost_bigger_origin("3304", "transaction.validate.check_adjust.unit_cost.bigger.origin", "transaction.validate.check_adjust.unit_cost.bigger.origin"),
         transaction_validate_check_adjust_unit_cost_smaller_origin("3305", "transaction.validate.check_adjust.unit_cost.smaller.origin", "transaction.validate.check_adjust.unit_cost.smaller.origin"),
         transaction_validate_check_duplicate_site_for_header("3306", "transaction.validate.check_duplicate.site_for_header", "transaction.validate.check_duplicate.site_for_header"),
         transaction_validate_quantity_not_positive("3307", "transaction.validate.quantity.not_positive", "transaction.validate.quantity.not_positive"),
         transaction_validate_total_amount_mismatch("3308", "transaction.validate.total_amount.mismatch", "transaction.validate.total_amount.mismatch"),
         transaction_validate_invalid_decimal("3309", "transaction.validate.invalid.decimal", "transaction.validate.invalid.decimal"),
+
         // Lot Transaction
         lot_transaction_not_blank_item_code("4000", "lot_transaction.validate.not_blank.item_code", "lot_transaction.validate.not_blank.item_code"),
         lot_transaction_not_blank_site_code("4001", "lot_transaction.validate.not_blank.site_code", "lot_transaction.validate.not_blank.site_code"),
@@ -1189,20 +1199,32 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_invalid_transfer_pair("4202", "lot_transaction.validate.invalid_transfer_pair", "lot_transaction.validate.invalid_transfer_pair"),
         lot_transaction_validate_duplicate_transfer_ref_code("4203", "lot_transaction.validate.duplicate_transfer_ref_code", "lot_transaction.validate.duplicate_transfer_ref_code"),
         lot_transaction_validate_not_equals_transfer_quantity("4204", "lot_transaction.validate.not_equals_transfer_quantity", "lot_transaction.validate.not_equals_transfer_quantity"),
+
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
         item_warehouse_validate_not_found_detail("5001", "item_warehouse.validate.not_found_detail", "item_warehouse.validate.not_found_detail"),
         item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
         item_warehouse_validate_not_enough_detail("5002", "item_warehouse.validate.not_enough_detail", "item_warehouse.validate.not_enough_detail"),
+
         // Item Warehouse Allocation
         item_warehouse_allocation_validate_not_found("5001", "item_warehouse_allocation.validate.not_found", "item_warehouse_allocation.validate.not_found"),
         item_warehouse_allocation_validate_not_enough("5002", "item_warehouse_allocation.validate.not_enough", "item_warehouse_allocation.validate.not_enough"),
         item_warehouse_allocation_validate_not_enough_detail("5002", "item_warehouse_allocation.validate.not_enough_detail", "item_warehouse_allocation.validate.not_enough_detail"),
+        item_warehouse_allocation_validate_invalid_parent("11426", "item_warehouse_allocation.validate.invalid_parent.ref_id", "item_warehouse_allocation.validate.invalid_parent.ref_id"),
+
         // Item Site
         item_site_validate_not_found("5001", "item_site.validate.not_found", "item_site.validate.not_found"),
         item_site_validate_not_enough_quantity("5002", "item_site.validate.not_enough.quantity", "item_site.validate.not_enough.quantity"),
         item_site_validate_not_enough_cost("5003", "item_site.validate.not_enough.cost", "item_site.validate.not_enough.cost"),
+
         // Item
+        item_code_exists("4040", "item_code_exists", "item_code_exists"),
+        item_code_required("4041", "item_code_required", "item_code_required"),
+        item_name_required("4042", "item_name_required", "item_name_required"),
+        item_category_required("4043", "item_category_required", "item_category_required"),
+        item_unit_required("4044", "item_unit_required", "item_unit_required"),
+        item_code_invalid("4045", "item_code_invalid", "item_code_invalid"),
+        item_not_found_or_inactive("4046", "item_not_found_or_inactive", "item_not_found_or_inactive"),
         item_validate_exists_code("6100", "item.validate.exists.code", "item.validate.exists.code"),
         item_validate_required_code("6201", "item.validate.required.code", "item.validate.required.code"),
         item_validate_required_name("6202", "item.validate.required.name", "item.validate.required.name"),
@@ -1233,6 +1255,15 @@ public class ApplicationConstants extends Constants {
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
         item_validate_check_with_stock("6502", "item.validate.check_with.stock", "item.validate.check_with.stock"),
+        item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
+
+        // Item Material
+        item_material_id_required("4200", "item_material.validate.material_item_id_required", "item_material.validate.material_item_id_required"),
+        item_material_self_reference("4201", "item_material.validate.self_reference", "item_material.validate.self_reference"),
+        item_material_quantity_positive("4202", "item_material.validate.quantity_positive", "item_material.validate.quantity_positive"),
+        item_material_ratio_range("4203", "item_material.validate.ratio_range", "item_material.validate.ratio_range"),
+        item_material_not_found_or_inactive("4204", "item_material.validate.material_not_found_or_inactive", "item_material.validate.material_not_found_or_inactive"),
+
         // Lot Master
         lot_master_validate_required_data("7000", "lot_master.validate.required.data", "lot_master.validate.required.data"),
         lot_master_validate_required_data_lot("7001", "lot_master.validate.required.data.lot", "lot_master.validate.required.data.lot"),
@@ -1242,8 +1273,8 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_not_found("7102", "lot_master.validate.not_found", "lot_master.validate.not_found"),
         lot_master_validate_not_found_header_id("7103", "lot_master.validate.not_found.header_id", "lot_master.validate.not_found.header_id"),
         lot_master_validate_not_enough_quantity("7200", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
-        lot_master_validate_not_enough_quantity_transfer("7201", "lot_master.validate.not_enough.quantity.transfer", "lot_master.validate.not_enough.quantity.transfer"),
         lot_master_validate_not_enough_quantity_split("7201", "lot_master.validate.not_enough.quantity.split", "lot_master.validate.not_enough.quantity.split"),
+        lot_master_validate_not_enough_quantity_transfer("7201", "lot_master.validate.not_enough.quantity.transfer", "lot_master.validate.not_enough.quantity.transfer"),
         lot_master_validate_not_same_merge_item("7300", "lot_master.validate.not_same.merge.item", "lot_master.validate.not_same.merge.item"),
         lot_master_validate_not_same_merge_site("7301", "lot_master.validate.not_same.merge.site", "lot_master.validate.not_same.merge.site"),
         lot_master_validate_not_same_merge_warehouse("7302", "lot_master.validate.not_same.merge.warehouse", "lot_master.validate.not_same.merge.warehouse"),
@@ -1252,7 +1283,25 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_transfer_same_storage("7305", "lot_master.validate.transfer_same_storage", "lot_master.validate.transfer_same_storage"),
         lot_master_validate_not_transfer_quantity_all("7400", "lot_master.validate.not_transfer.quantity.all", "lot_master.validate.not_transfer.quantity.all"),
         lot_master_validate_not_split_quantity_all("7500", "lot_master.validate.not_split.quantity.all", "lot_master.validate.not_split.quantity.all"),
+
         // Inv Header
+        inv_header_code_exists("4050", "inv_header_code_exists", "inv_header_code_exists"),
+        inv_header_code_required("4051", "inv_header_code_required", "inv_header_code_required"),
+        inv_header_trans_date_required("4052", "inv_header_trans_date_required", "inv_header_trans_date_required"),
+        inv_header_from_site_required("4053", "inv_header_from_site_required", "inv_header_from_site_required"),
+        inv_header_to_site_required("4054", "inv_header_to_site_required", "inv_header_to_site_required"),
+        inv_header_warehouse_site_mismatch("4055", "inv_header_warehouse_site_mismatch", "inv_header_warehouse_site_mismatch"),
+        inv_header_same_warehouse("4056", "inv_header_same_warehouse", "inv_header_same_warehouse"),
+        inv_header_site_required("4057", "inv_header_site_required", "inv_header_site_required"),
+        inv_header_warehouse_required("4058", "inv_header_warehouse_required", "inv_header_warehouse_required"),
+        inv_header_from_warehouse_site_required("4059", "inv_header_from_warehouse_site_required", "inv_header_from_warehouse_site_required"),
+        inv_header_to_warehouse_site_required("4060", "inv_header_to_warehouse_site_required", "inv_header_to_warehouse_site_required"),
+        inv_header_currency_required("4067", "inv_header_currency_required", "inv_header_currency_required"),
+        header_approve_not_create_lot("4095", "header_approve_not_create_lot", "header_approve_not_create_lot"),
+        inv_header_not_init("4097", "inv_header_not_init", "inv_header_not_init"),
+        inv_header_not_pending("4099", "inv_header_not_pending", "inv_header_not_pending"),
+        inv_header_trans_type_required("4100", "inv_header_trans_type_required", "inv_header_trans_type_required"),
+        period_required("4101", "period_required", "period_required"),
         inv_header_validate_required_transaction("8001", "inv_header.validate.required.transaction", "inv_header.validate.required.transaction"),
         inv_header_validate_required_lot_transaction("8002", "inv_header.validate.required.lot_transaction", "inv_header.validate.required.lot_transaction"),
         inv_header_validate_required_trans_code("8003", "inv_header.validate.required.trans_code", "inv_header.validate.required.trans_code"),
@@ -1291,29 +1340,64 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_exists_ref_code("8601", "inv_header.validate.exists.ref_code", "inv_header.validate.exists.ref_code"),
         inv_header_validate_invalid_request_source_type("8602", "inv_header.validate.invalid.request_source_type", "inv_header.validate.invalid.request_source_type"),
         inv_header_validate_not_equals_request_planning_enabled("8603", "inv_header.validate.not_equals.request_planning_enabled", "inv_header.validate.not_equals.request_planning_enabled"),
+        inv_header_validate_request_reference_required("11421", "inv_header.validate.request_reference_required.request_source_type", "inv_header.validate.request_reference_required.request_source_type"),
+        inv_header_validate_request_claim_not_found("11422", "inv_header.validate.request_claim_not_found.ref_id", "inv_header.validate.request_claim_not_found.ref_id"),
+
         // Inv Transaction
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
-        inv_transaction_validate_not_found_account_id_detail("9008", "inv_transaction.validate.not_found.account_id_detail", "inv_transaction.validate.not_found.account_id_detail"),
         inv_transaction_validate_not_found_check_row_item_unit_base("9001", "inv_transaction.validate.not_found.check_row.item.unit_base", "inv_transaction.validate.not_found.check_row.item.unit_base"),
         inv_transaction_validate_not_found_check_row_lot("9002", "inv_transaction.validate.not_found.check_row.lot", "inv_transaction.validate.not_found.check_row.lot"),
         inv_transaction_validate_not_found_check_row_lot_enough_quantity("9003", "inv_transaction.validate.not_found.check_row.lot.enough_quantity", "inv_transaction.validate.not_found.check_row.lot.enough_quantity"),
         inv_transaction_validate_not_found_check_row_lot_status("9004", "inv_transaction.validate.not_found.check_row.lot_status", "inv_transaction.validate.not_found.check_row.lot_status"),
         inv_transaction_validate_not_found_check_row_warehouse("9005", "inv_transaction.validate.not_found.check_row.warehouse", "inv_transaction.validate.not_found.check_row.warehouse"),
-        inv_transaction_validate_not_found_check_row_warehouse_enough_available("9006", "inv_transaction.validate.not_found.check_row.warehouse.enough_available", "inv_transaction.validate.not_found.check_row.warehouse.enough_available"),
         inv_transaction_validate_not_found_check_row_header_used("9006", "inv_transaction.validate.not_found.check_row.header_used", "inv_transaction.validate.not_found.check_row.header_used"),
+        inv_transaction_validate_not_found_check_row_warehouse_enough_available("9006", "inv_transaction.validate.not_found.check_row.warehouse.enough_available", "inv_transaction.validate.not_found.check_row.warehouse.enough_available"),
         inv_transaction_validate_not_found_check_row_has_invoice_ap("9007", "inv_transaction.validate.not_found.check_row.has_invoice_ap", "inv_transaction.validate.not_found.check_row.has_invoice_ap"),
+        inv_transaction_validate_not_found_account_id_detail("9008", "inv_transaction.validate.not_found.account_id_detail", "inv_transaction.validate.not_found.account_id_detail"),
         inv_transaction_validate_not_blank_item_id("9010", "inv_transaction.validate.not_blank.item_id", "inv_transaction.validate.not_blank.item_id"),
         inv_transaction_validate_not_blank_site_id("9011", "inv_transaction.validate.not_blank.site_id", "inv_transaction.validate.not_blank.site_id"),
         inv_transaction_validate_not_blank_warehouse_id("9012", "inv_transaction.validate.not_blank.warehouse_id", "inv_transaction.validate.not_blank.warehouse_id"),
         inv_transaction_validate_invalid_avg_cost_negative("9100", "inv_transaction.validate.invalid.avg_cost.negative", "inv_transaction.validate.invalid.avg_cost.negative"),
+
         // Inv Accounting
+        inv_accounting_item_transaction_required("4087", "inv_accounting_item_transaction_required", "inv_accounting_item_transaction_required"),
+        inv_accounting_accounting_required("4088", "inv_accounting_accounting_required", "inv_accounting_accounting_required"),
+        inv_accounting_type_required("4089", "inv_accounting_type_required", "inv_accounting_type_required"),
+        inv_accounting_amount_required("4090", "inv_accounting_amount_required", "inv_accounting_amount_required"),
+        inv_accounting_type_invalid("4091", "inv_accounting_type_invalid", "inv_accounting_type_invalid"),
+        inv_accounting_item_transaction_not_found("4092", "inv_accounting_item_transaction_not_found", "inv_accounting_item_transaction_not_found"),
+        inv_accounting_list_empty("4093", "inv_accounting_list_empty", "inv_accounting_list_empty"),
+        inv_accounting_ids_empty("4094", "inv_accounting_ids_empty", "inv_accounting_ids_empty"),
+        account_type_not_found("4102", "account_type_not_found", "account_type_not_found"),
         inv_accounting_validate_not_found_account("9200", "inv_accounting.validate.not_found.account", "inv_accounting.validate.not_found.account"),
         inv_accounting_validate_not_found_account_credit("9201", "inv_accounting.validate.not_found.account.credit", "inv_accounting.validate.not_found.account.credit"),
         inv_accounting_validate_not_found_account_debit("9202", "inv_accounting.validate.not_found.account.debit", "inv_accounting.validate.not_found.account.debit"),
         inv_accounting_import_validate_not_found_account("9203", "inv_accounting.import.validate.not_found.account", "inv_accounting.import.validate.not_found.account"),
-        // Inv Audi
+
+        // Inv Audit
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
+
+        // Site
+        site_validate_exists_code("4010", "site_validate_exists_code", "site_validate_exists_code"),
+        site_validate_required_code("4011", "site_validate_required_code", "site_validate_required_code"),
+        site_validate_required_name("4012", "site_validate_required_name", "site_validate_required_name"),
+        site_validate_max_length_code("4013", "site_validate_max_length_code", "site_validate_max_length_code"),
+        site_validate_max_length_name("4014", "site_validate_max_length_name", "site_validate_max_length_name"),
+        site_validate_not_found_id("11201", "site.validate.not_found.id", "site.validate.not_found.id"),
+
         // Warehouse
+        warehouse_not_in_site("4018", "warehouse_not_in_site", "warehouse_not_in_site"),
+        warehouse_not_found_or_inactive("4019", "warehouse_not_found_or_inactive", "warehouse_not_found_or_inactive"),
+        warehouse_code_exists("4020", "warehouse_code_exists", "warehouse_code_exists"),
+        warehouse_code_required("4021", "warehouse_code_required", "warehouse_code_required"),
+        warehouse_name_required("4022", "warehouse_name_required", "warehouse_name_required"),
+        warehouse_site_required("4023", "warehouse_site_required", "warehouse_site_required"),
+        warehouse_type_required("4024", "warehouse_type_required", "warehouse_type_required"),
+        warehouse_invalid_child_type("4025", "warehouse_invalid_child_type", "warehouse_invalid_child_type"),
+        warehouse_bin_no_children("4026", "warehouse_bin_no_children", "warehouse_bin_no_children"),
+        warehouse_invalid_type("4027", "warehouse_invalid_type", "warehouse_invalid_type"),
+        warehouse_dimension_unit_required("4028", "warehouse_dimension_unit_required", "warehouse_dimension_unit_required"),
+        warehouse_weight_unit_required("4029", "warehouse_weight_unit_required", "warehouse_weight_unit_required"),
         warehouse_validate_not_found("11000", "warehouse.validate.not_found", "warehouse.validate.not_found"),
         warehouse_validate_not_found_detail("11000", "warehouse.validate.not_found_detail", "warehouse.validate.not_found_detail"),
         warehouse_validate_invalid_type("11100", "warehouse.validate.invalid.type", "warehouse.validate.invalid.type"),
@@ -1321,10 +1405,9 @@ public class ApplicationConstants extends Constants {
         warehouse_validate_invalid_type_no_children("11102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),
         warehouse_validate_invalid_type_exceeding_level("11103", "warehouse.validate.invalid.type.exceeding_level", "warehouse.validate.invalid.type.exceeding_level"),
         warehouse_validate_invalid_type_site_used("11104", "warehouse.validate.invalid.type.site_used", "warehouse.validate.invalid.type.site_used"),
-        item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
-        site_validate_not_found_id("11201", "site.validate.not_found.id", "site.validate.not_found.id"),
         warehouse_validate_not_found_id("11202", "warehouse.validate.not_found.id", "warehouse.validate.not_found.id"),
         warehouse_validate_not_equals_site_id("11203", "warehouse.validate.not_equals.site_id", "warehouse.validate.not_equals.site_id"),
+
         // Warehouse Location
         warehouse_location_validate_not_found("11104", "warehouse_location.validate.not_found", "warehouse_location.validate.not_found"),
         warehouse_location_validate_invalid_leaf("11105", "warehouse_location.validate.invalid.leaf", "warehouse_location.validate.invalid.leaf"),
@@ -1341,169 +1424,18 @@ public class ApplicationConstants extends Constants {
         warehouse_location_validate_invalid_type_no_children("11116", "warehouse_location.validate.invalid.type.no_children", "warehouse_location.validate.invalid.type.no_children"),
         warehouse_location_validate_invalid_type_exceeding_level("11117", "warehouse_location.validate.invalid.type.exceeding_level", "warehouse_location.validate.invalid.type.exceeding_level"),
         warehouse_location_validate_not_belong_warehouse("11118", "warehouse_location.validate.not_belong_warehouse", "warehouse_location.validate.not_belong_warehouse"),
+
+        // Item Location
         item_location_validate_not_enough_on_hand("11119", "item_location.validate.not_enough.on_hand", "item_location.validate.not_enough.on_hand"),
-        // WMS
-        wms_task_validate_not_blank_header("11300", "wms_task.validate.not_blank.header", "wms_task.validate.not_blank.header"),
-        wms_task_validate_not_blank_lines("11301", "wms_task.validate.not_blank.lines", "wms_task.validate.not_blank.lines"),
-        wms_task_validate_not_found_id("11302", "wms_task.validate.not_found.id", "wms_task.validate.not_found.id"),
-        wms_task_validate_invalid_status("11303", "wms_task.validate.invalid.status", "wms_task.validate.invalid.status"),
-        wms_task_validate_invalid_state("11304", "wms_task.validate.invalid.state", "wms_task.validate.invalid.state"),
-        wms_task_line_validate_not_found_id("11305", "wms_task_line.validate.not_found.id", "wms_task_line.validate.not_found.id"),
-        wms_task_validate_not_found_handler("11306", "wms_task.validate.not_found.handler", "wms_task.validate.not_found.handler"),
-        wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),
-        wms_task_validate_not_found_source("11308", "wms_task.validate.not_found.source", "wms_task.validate.not_found.source"),
-        wms_task_validate_not_exists_source_lines("11309", "wms_task.validate.not_exists.source_lines", "wms_task.validate.not_exists.source_lines"),
-        wms_lock_validate_invalid_key("11310", "wms_lock.validate.invalid.key", "wms_lock.validate.invalid.key"),
-        wms_lock_validate_invalid_retry("11311", "wms_lock.validate.invalid.retry", "wms_lock.validate.invalid.retry"),
-        wms_task_validate_invalid_source_type("11312", "wms_task.validate.invalid.source_type", "wms_task.validate.invalid.source_type"),
-        wms_task_validate_invalid_source_status("11313", "wms_task.validate.invalid.source_status", "wms_task.validate.invalid.source_status"),
-        wms_task_line_validate_invalid_remaining_quantity("11314", "wms_task_line.validate.invalid.remaining_quantity", "wms_task_line.validate.invalid.remaining_quantity"),
-        wms_task_line_validate_not_blank_from_location_id("11315", "wms_task_line.validate.not_blank.from_location_id", "wms_task_line.validate.not_blank.from_location_id"),
-        wms_task_line_validate_not_blank_to_location_id("11316", "wms_task_line.validate.not_blank.to_location_id", "wms_task_line.validate.not_blank.to_location_id"),
-        wms_task_line_validate_duplicate_execution("11317", "wms_task_line.validate.duplicate.execution", "wms_task_line.validate.duplicate.execution"),
-        wms_task_line_validate_not_equals_location_id("11318", "wms_task_line.validate.not_equals.location_id", "wms_task_line.validate.not_equals.location_id"),
-        wms_task_line_validate_invalid_executed_quantity("11319", "wms_task_line.validate.invalid.executed_quantity", "wms_task_line.validate.invalid.executed_quantity"),
-        wms_task_validate_not_blank_executions("11320", "wms_task.validate.not_blank.executions", "wms_task.validate.not_blank.executions"),
-        wms_task_line_validate_not_blank_ref_id("11321", "wms_task_line.validate.not_blank.ref_id", "wms_task_line.validate.not_blank.ref_id"),
-        wms_task_line_validate_not_found_source("11322", "wms_task_line.validate.not_found.source", "wms_task_line.validate.not_found.source"),
-        wms_config_validate_not_equals_enable_request_planning("11323", "wms_config.validate.not_equals.enable_request_planning", "wms_config.validate.not_equals.enable_request_planning"),
-        wms_config_validate_not_equals_enable_allocation("11341", "wms_config.validate.not_equals.enable_allocation", "wms_config.validate.not_equals.enable_allocation"),
-        wms_task_line_validate_not_equals_ref_header_code("11324", "wms_task_line.validate.not_equals.ref_header_code", "wms_task_line.validate.not_equals.ref_header_code"),
-        wms_task_line_validate_not_equals_item_id("11325", "wms_task_line.validate.not_equals.item_id", "wms_task_line.validate.not_equals.item_id"),
-        wms_task_line_validate_not_equals_site_id("11326", "wms_task_line.validate.not_equals.site_id", "wms_task_line.validate.not_equals.site_id"),
-        wms_task_line_validate_not_equals_warehouse_id("11327", "wms_task_line.validate.not_equals.warehouse_id", "wms_task_line.validate.not_equals.warehouse_id"),
-        wms_task_line_validate_not_equals_lot_id("11328", "wms_task_line.validate.not_equals.lot_id", "wms_task_line.validate.not_equals.lot_id"),
-        wms_task_line_validate_not_equals_from_location_id("11329", "wms_task_line.validate.not_equals.from_location_id", "wms_task_line.validate.not_equals.from_location_id"),
-        wms_task_line_validate_not_equals_ref_type("11330", "wms_task_line.validate.not_equals.ref_type", "wms_task_line.validate.not_equals.ref_type"),
-        wms_config_validate_invalid_put_away_creation_mode("11331", "wms_config.validate.invalid.put_away_creation_mode", "wms_config.validate.invalid.put_away_creation_mode"),
-        wms_picking_validate_required_idempotency_key("11332", "wms_picking.validate.required.idempotency_key", "wms_picking.validate.required.idempotency_key"),
-        wms_picking_validate_duplicate_idempotency_key("11333", "wms_picking.validate.duplicate.idempotency_key", "wms_picking.validate.duplicate.idempotency_key"),
-        wms_picking_validate_required_execution_code("11335", "wms_picking.validate.required.execution_code", "wms_picking.validate.required.execution_code"),
-        wms_picking_validate_duplicate_execution_code("11336", "wms_picking.validate.duplicate.execution_code", "wms_picking.validate.duplicate.execution_code"),
-        wms_task_validate_invalid_type("11337", "wms_task.validate.invalid.type", "wms_task.validate.invalid.type"),
-        wms_task_line_validate_invalid_quantity("11338", "wms_task_line.validate.invalid.quantity", "wms_task_line.validate.invalid.quantity"),
-        wms_task_line_validate_not_blank_unit("11339", "wms_task_line.validate.not_blank.unit", "wms_task_line.validate.not_blank.unit"),
-        wms_task_line_validate_not_found_item_code("11340", "wms_task_line.validate.not_found.item_code", "wms_task_line.validate.not_found.item_code"),
-        wms_config_validate_invalid_picking_location_mode("11334", "wms_config.validate.invalid.picking_location_mode", "wms_config.validate.invalid.picking_location_mode"),
-        wms_request_validate_not_blank_header("11400", "wms_request.validate.not_blank.header", "wms_request.validate.not_blank.header"),
-        wms_request_validate_not_blank_lines("11401", "wms_request.validate.not_blank.lines", "wms_request.validate.not_blank.lines"),
-        wms_request_validate_not_found_data("11402", "wms_request.validate.not_found.data", "wms_request.validate.not_found.data"),
-        wms_request_validate_exists_code("11403", "wms_request.validate.exists.code", "wms_request.validate.exists.code"),
-        wms_request_validate_invalid_status("11404", "wms_request.validate.invalid.status", "wms_request.validate.invalid.status"),
-        wms_request_validate_not_found_handler("11405", "wms_request.validate.not_found.handler", "wms_request.validate.not_found.handler"),
-        wms_request_validate_invalid_workflow_start("11406", "wms_request.validate.invalid.workflow_start", "wms_request.validate.invalid.workflow_start"),
-        wms_request_line_validate_not_found_id("11407", "wms_request_line.validate.not_found.id", "wms_request_line.validate.not_found.id"),
-        wms_request_line_validate_not_blank_ref_id("11408", "wms_request_line.validate.not_blank.ref_id", "wms_request_line.validate.not_blank.ref_id"),
-        wms_request_line_validate_not_blank_ref_header_code("11409", "wms_request_line.validate.not_blank.ref_header_code", "wms_request_line.validate.not_blank.ref_header_code"),
-        wms_request_line_validate_not_equals_ref_header_code("11410", "wms_request_line.validate.not_equals.ref_header_code", "wms_request_line.validate.not_equals.ref_header_code"),
-        wms_request_line_validate_not_equals_item_id("11411", "wms_request_line.validate.not_equals.item_id", "wms_request_line.validate.not_equals.item_id"),
-        wms_request_line_validate_not_equals_site_id("11412", "wms_request_line.validate.not_equals.site_id", "wms_request_line.validate.not_equals.site_id"),
-        wms_request_line_validate_not_equals_warehouse_id("11413", "wms_request_line.validate.not_equals.warehouse_id", "wms_request_line.validate.not_equals.warehouse_id"),
-        wms_request_line_validate_not_equals_location_id("11414", "wms_request_line.validate.not_equals.location_id", "wms_request_line.validate.not_equals.location_id"),
-        wms_request_line_validate_not_equals_lot_id("11415", "wms_request_line.validate.not_equals.lot_id", "wms_request_line.validate.not_equals.lot_id"),
-        wms_request_line_validate_not_equals_unit("11416", "wms_request_line.validate.not_equals.unit", "wms_request_line.validate.not_equals.unit"),
-        wms_request_line_validate_invalid_remaining_quantity("11417", "wms_request_line.validate.invalid.remaining_quantity", "wms_request_line.validate.invalid.remaining_quantity"),
-        wms_request_validate_invalid_type("11418", "wms_request.validate.invalid.type", "wms_request.validate.invalid.type"),
-        wms_request_line_validate_not_found_item_code("11419", "wms_request_line.validate.not_found.item_code", "wms_request_line.validate.not_found.item_code"),
-        wms_request_validate_invalid_mode("11420", "wms_request.validate.invalid.mode", "wms_request.validate.invalid.mode"),
-        inv_header_validate_request_reference_required("11421", "inv_header.validate.request_reference_required.request_source_type", "inv_header.validate.request_reference_required.request_source_type"),
-        inv_header_validate_request_claim_not_found("11422", "inv_header.validate.request_claim_not_found.ref_id", "inv_header.validate.request_claim_not_found.ref_id"),
-        wms_fulfillment_validate_duplicate_claim("11423", "wms_fulfillment.validate.duplicate_claim.id", "wms_fulfillment.validate.duplicate_claim.id"),
-        wms_fulfillment_validate_exceed_remaining("11424", "wms_fulfillment.validate.exceed_remaining.quantity", "wms_fulfillment.validate.exceed_remaining.quantity"),
-        wms_fulfillment_validate_invalid_state("11425", "wms_fulfillment.validate.invalid_state.state", "wms_fulfillment.validate.invalid_state.state"),
-        item_warehouse_allocation_validate_invalid_parent("11426", "item_warehouse_allocation.validate.invalid_parent.ref_id", "item_warehouse_allocation.validate.invalid_parent.ref_id"),
-        wms_request_validate_active_claim_exists("11427", "wms_request.validate.active_claim_exists.id", "wms_request.validate.active_claim_exists.id"),
-        wms_request_validate_not_enough_stock("11428", "wms_request.validate.not_enough_stock.quantity", "wms_request.validate.not_enough_stock.quantity"),
-        wms_outbound_validate_invalid_request("11429", "wms_outbound.validate.invalid_request", "wms_outbound.validate.invalid_request"),
-        wms_outbound_validate_partial_close_disabled("11430", "wms_outbound.validate.partial_close_disabled", "wms_outbound.validate.partial_close_disabled"),
-        wms_outbound_validate_required_reason("11431", "wms_outbound.validate.required_reason", "wms_outbound.validate.required_reason"),
-        wms_outbound_validate_active_fulfillment("11432", "wms_outbound.validate.active_fulfillment", "wms_outbound.validate.active_fulfillment"),
-        wms_outbound_validate_invalid_amendment("11433", "wms_outbound.validate.invalid_amendment", "wms_outbound.validate.invalid_amendment"),
-        wms_outbound_validate_pending_amendment("11434", "wms_outbound.validate.pending_amendment", "wms_outbound.validate.pending_amendment"),
-        wms_outbound_validate_quantity_below_claimed("11435", "wms_outbound.validate.quantity_below_claimed", "wms_outbound.validate.quantity_below_claimed"),
-        wms_outbound_validate_invalid_variance("11436", "wms_outbound.validate.invalid_variance", "wms_outbound.validate.invalid_variance"),
-        wms_outbound_validate_pending_variance("11437", "wms_outbound.validate.pending_variance", "wms_outbound.validate.pending_variance"),
-        wms_outbound_validate_over_issue_disabled("11438", "wms_outbound.validate.over_issue_disabled", "wms_outbound.validate.over_issue_disabled"),
-        wms_outbound_validate_partial_issue_disabled("11439", "wms_outbound.validate.partial_issue_disabled", "wms_outbound.validate.partial_issue_disabled"),
-        wms_outbound_validate_quantity_below_picked("11440", "wms_outbound.validate.quantity_below_picked", "wms_outbound.validate.quantity_below_picked"),
-        wms_transfer_request_validate_required_source("11441", "wms_transfer_request.validate.required_source", "wms_transfer_request.validate.required_source"),
-        wms_transfer_request_validate_required_target("11442", "wms_transfer_request.validate.required_target", "wms_transfer_request.validate.required_target"),
-        wms_transfer_request_validate_source_lot_scope("11443", "wms_transfer_request.validate.source_lot_scope", "wms_transfer_request.validate.source_lot_scope"),
-        wms_transfer_request_validate_executed_quantity("11444", "wms_transfer_request.validate.executed_quantity", "wms_transfer_request.validate.executed_quantity"),
-        wms_inbound_validate_invalid_request("11445", "wms_inbound.validate.invalid_request", "wms_inbound.validate.invalid_request"),
-        wms_inbound_validate_required_reason("11446", "wms_inbound.validate.required_reason", "wms_inbound.validate.required_reason"),
-        wms_inbound_validate_active_gr("11447", "wms_inbound.validate.active_gr", "wms_inbound.validate.active_gr"),
-        wms_inbound_validate_no_received_quantity("11448", "wms_inbound.validate.no_received_quantity", "wms_inbound.validate.no_received_quantity"),
-        wms_inbound_validate_no_remaining_quantity("11449", "wms_inbound.validate.no_remaining_quantity", "wms_inbound.validate.no_remaining_quantity"),
-        //
-        import_error("3000", "import_error", "import_error"),
-        not_found("3001", "not_found", "not_found"),
-        code_not_update("3002", "code_not_update", "code_not_update"),
 
-        total_amount_required("3003", "total_amount_required", "total_amount_required"),
-        lot_transfer_not_enough("3100", "lot_transfer_not_enough", "lot_transfer_not_enough"),
-
-
-        event_not_found("4001", "event_not_found", "event_not_found"),
-        calculator_method_not_found("4002", "calculator_method_not_found", "calculator_method_not_found"),
+        // Category
         category_type_required("4003", "category_type_required", "category_type_required"),
         category_code_required("4004", "category_code_required", "category_code_required"),
         category_type_code_exits("4005", "category_type_code_exits", "category_type_code_exits"),
         category_name_required("4006", "category_name_required", "category_name_required"),
         category_not_exist_required("4007", "category_not_exist_required", "category_not_exist_required"),
 
-        // Site validation codes
-        site_validate_exists_code("4010", "site_validate_exists_code", "site_validate_exists_code"),
-        site_validate_required_code("4011", "site_validate_required_code", "site_validate_required_code"),
-        site_validate_required_name("4012", "site_validate_required_name", "site_validate_required_name"),
-        site_validate_max_length_code("4013", "site_validate_max_length_code", "site_validate_max_length_code"),
-        site_validate_max_length_name("4014", "site_validate_max_length_name", "site_validate_max_length_name"),
-        // Warehouse validation codes
-        warehouse_not_in_site("4018", "warehouse_not_in_site", "warehouse_not_in_site"),
-        warehouse_not_found_or_inactive("4019", "warehouse_not_found_or_inactive", "warehouse_not_found_or_inactive"),
-        warehouse_code_exists("4020", "warehouse_code_exists", "warehouse_code_exists"),
-        warehouse_code_required("4021", "warehouse_code_required", "warehouse_code_required"),
-
-
-        warehouse_name_required("4022", "warehouse_name_required", "warehouse_name_required"),
-        warehouse_site_required("4023", "warehouse_site_required", "warehouse_site_required"),
-        // Additional warehouse validation codes
-        warehouse_type_required("4024", "warehouse_type_required", "warehouse_type_required"),
-        warehouse_invalid_child_type("4025", "warehouse_invalid_child_type", "warehouse_invalid_child_type"),
-        warehouse_bin_no_children("4026", "warehouse_bin_no_children", "warehouse_bin_no_children"),
-        warehouse_invalid_type("4027", "warehouse_invalid_type", "warehouse_invalid_type"),
-        warehouse_dimension_unit_required("4028", "warehouse_dimension_unit_required", "warehouse_dimension_unit_required"),
-        warehouse_weight_unit_required("4029", "warehouse_weight_unit_required", "warehouse_weight_unit_required"),
-        // Transaction Type validation codes
-        transaction_type_code_exists("4030", "transaction_type_code_exists", "transaction_type_code_exists"),
-        transaction_type_code_required("4031", "transaction_type_code_required", "transaction_type_code_required"),
-        transaction_type_name_required("4032", "transaction_type_name_required", "transaction_type_name_required"),
-        transaction_type_module_required("4033", "transaction_type_module_required", "transaction_type_module_required"),
-        transaction_type_direction_required("4034", "transaction_type_direction_required", "transaction_type_direction_required"),
-
-        // Item validation codes
-        item_code_exists("4040", "item_code_exists", "item_code_exists"),
-        item_code_required("4041", "item_code_required", "item_code_required"),
-        item_name_required("4042", "item_name_required", "item_name_required"),
-        item_category_required("4043", "item_category_required", "item_category_required"),
-        item_unit_required("4044", "item_unit_required", "item_unit_required"),
-        item_code_invalid("4045", "item_code_invalid", "item_code_invalid"),
-        item_not_found_or_inactive("4046", "item_not_found_or_inactive", "item_not_found_or_inactive"),
-
-        // InvHeader validation codes
-        inv_header_code_exists("4050", "inv_header_code_exists", "inv_header_code_exists"),
-
-        inv_header_code_required("4051", "inv_header_code_required", "inv_header_code_required"),
-        inv_header_trans_date_required("4052", "inv_header_trans_date_required", "inv_header_trans_date_required"),
-        inv_header_from_site_required("4053", "inv_header_from_site_required", "inv_header_from_site_required"),
-        inv_header_to_site_required("4054", "inv_header_to_site_required", "inv_header_to_site_required"),
-        inv_header_warehouse_site_mismatch("4055", "inv_header_warehouse_site_mismatch", "inv_header_warehouse_site_mismatch"),
-        inv_header_same_warehouse("4056", "inv_header_same_warehouse", "inv_header_same_warehouse"),
-        inv_header_site_required("4057", "inv_header_site_required", "inv_header_site_required"),
-        inv_header_warehouse_required("4058", "inv_header_warehouse_required", "inv_header_warehouse_required"),
-        inv_header_from_warehouse_site_required("4059", "inv_header_from_warehouse_site_required", "inv_header_from_warehouse_site_required"),
-        inv_header_to_warehouse_site_required("4060", "inv_header_to_warehouse_site_required", "inv_header_to_warehouse_site_required"),
-        // ItemTransaction validation codes
+        // Item Transaction
         item_transaction_inv_header_required("4061", "item_transaction_inv_header_required", "item_transaction_inv_header_required"),
         item_transaction_item_id_required("4062", "item_transaction_item_id_required", "item_transaction_item_id_required"),
         item_transaction_quantity_required("4063", "item_transaction_quantity_required", "item_transaction_quantity_required"),
@@ -1511,12 +1443,18 @@ public class ApplicationConstants extends Constants {
         item_transaction_unit_cost_required("4065", "item_transaction_unit_cost_required", "item_transaction_unit_cost_required"),
         item_transaction_list_empty("4066", "item_transaction_list_empty", "item_transaction_list_empty"),
 
-        inv_header_currency_required("4067", "inv_header_currency_required", "inv_header_currency_required"),
+        // Transaction Type
+        transaction_type_code_exists("4030", "transaction_type_code_exists", "transaction_type_code_exists"),
+        transaction_type_code_required("4031", "transaction_type_code_required", "transaction_type_code_required"),
+        transaction_type_name_required("4032", "transaction_type_name_required", "transaction_type_name_required"),
+        transaction_type_module_required("4033", "transaction_type_module_required", "transaction_type_module_required"),
+        transaction_type_direction_required("4034", "transaction_type_direction_required", "transaction_type_direction_required"),
         trans_type_required("4068", "trans_type_required", "trans_type_required"),
         trans_code_required("4069", "trans_code_required", "trans_code_required"),
+        trans_code_not_found("4101", "trans_code_not_found", "trans_code_not_found"),
 
-
-        // Lot validation codes
+        // Lot
+        lot_transfer_not_enough("3100", "lot_transfer_not_enough", "lot_transfer_not_enough"),
         lot_inv_header_not_found("4070", "lot_inv_header_not_found", "lot_inv_header_not_found"),
         lot_item_not_found("4071", "lot_item_not_found", "lot_item_not_found"),
         lot_item_transaction_empty("4072", "lot_item_transaction_empty", "lot_item_transaction_empty"),
@@ -1533,40 +1471,21 @@ public class ApplicationConstants extends Constants {
         lot_split_sources_required("4085", "lot_split_sources_required", "lot_split_sources_required"),
         lot_split_items_required("4086", "lot_split_items_required", "lot_split_items_required"),
 
-
-        // InvAccounting validation codes
-        inv_accounting_item_transaction_required("4087", "inv_accounting_item_transaction_required", "inv_accounting_item_transaction_required"),
-        inv_accounting_accounting_required("4088", "inv_accounting_accounting_required", "inv_accounting_accounting_required"),
-        inv_accounting_type_required("4089", "inv_accounting_type_required", "inv_accounting_type_required"),
-        inv_accounting_amount_required("4090", "inv_accounting_amount_required", "inv_accounting_amount_required"),
-        inv_accounting_type_invalid("4091", "inv_accounting_type_invalid", "inv_accounting_type_invalid"),
-        inv_accounting_item_transaction_not_found("4092", "inv_accounting_item_transaction_not_found", "inv_accounting_item_transaction_not_found"),
-        inv_accounting_list_empty("4093", "inv_accounting_list_empty", "inv_accounting_list_empty"),
-        inv_accounting_ids_empty("4094", "inv_accounting_ids_empty", "inv_accounting_ids_empty"),
-
-        // Code Generator validation codes
+        // Code Generator
         code_generator_not_found("4080", "code_generator_not_found", "code_generator_not_found"),
         code_generator_already_exists("4081", "code_generator_already_exists", "code_generator_already_exists"),
 
-        header_approve_not_create_lot("4095", "header_approve_not_create_lot", "header_approve_not_create_lot"),
+        // Other Validation
+        import_error("3000", "import_error", "import_error"),
+        not_found("3001", "not_found", "not_found"),
+        code_not_update("3002", "code_not_update", "code_not_update"),
+        event_not_found("4001", "event_not_found", "event_not_found"),
+        calculator_method_not_found("4002", "calculator_method_not_found", "calculator_method_not_found"),
         type_required("4092", "type_required", "type_required"),
-        workflow_code_required("4093", "workflow_code_required", "workflow_code_required"),
         entity_required("4094", "entity_required", "entity_required"),
-        config_duplicate("4095", "config_duplicate", "config_duplicate"),
-        not_found_config_workflow("4096", "not_found_config_workflow", "not_found_config_workflow"),
-        inv_header_not_init("4097", "inv_header_not_init", "inv_header_not_init"),
         invalid_request("4098", "inv_header_not_init", "invalid_request"),
-        inv_header_not_pending("4099", "inv_header_not_pending", "inv_header_not_pending"),
 
-
-        inv_header_trans_type_required("4100", "inv_header_trans_type_required", "inv_header_trans_type_required"),
-
-        period_required("4101", "period_required", "period_required"),
-        trans_code_not_found("4101", "trans_code_not_found", "trans_code_not_found"),
-        account_type_not_found("4102", "account_type_not_found", "account_type_not_found"),
-        code_exists("4103", "code_exists", "code_exists"),
-
-        // Item Packaging import validation codes
+        // Item Packaging
         item_packaging_import_id_required("12001", "item_packaging.import.id.required", "item_packaging.import.id.required"),
         item_packaging_import_id_duplicate("12002", "item_packaging.import.id.duplicate", "item_packaging.import.id.duplicate"),
         item_packaging_import_code_duplicate("12003", "item_packaging.import.code.duplicate", "item_packaging.import.code.duplicate"),
@@ -1599,15 +1518,139 @@ public class ApplicationConstants extends Constants {
         item_packaging_transaction_uom_mismatch("12030", "item_packaging.transaction.uom.mismatch", "item_packaging.transaction.uom.mismatch"),
         item_packaging_transaction_barcode_mismatch("12031", "item_packaging.transaction.barcode.mismatch", "item_packaging.transaction.barcode.mismatch"),
 
-        // Warehouse monthly inventory balance report
+        // WMS Config
+        wms_config_validate_not_equals_enable_warehouse_logistics("11307", "wms_config.validate.not_equals.enable_warehouse_logistics", "wms_config.validate.not_equals.enable_warehouse_logistics"),
+        wms_config_validate_not_equals_enable_request_planning("11323", "wms_config.validate.not_equals.enable_request_planning", "wms_config.validate.not_equals.enable_request_planning"),
+        wms_config_validate_invalid_put_away_creation_mode("11331", "wms_config.validate.invalid.put_away_creation_mode", "wms_config.validate.invalid.put_away_creation_mode"),
+        wms_config_validate_invalid_picking_location_mode("11334", "wms_config.validate.invalid.picking_location_mode", "wms_config.validate.invalid.picking_location_mode"),
+        wms_config_validate_not_equals_enable_allocation("11341", "wms_config.validate.not_equals.enable_allocation", "wms_config.validate.not_equals.enable_allocation"),
+
+        // WMS Lock
+        wms_lock_validate_invalid_key("11310", "wms_lock.validate.invalid.key", "wms_lock.validate.invalid.key"),
+        wms_lock_validate_invalid_retry("11311", "wms_lock.validate.invalid.retry", "wms_lock.validate.invalid.retry"),
+
+        // WMS Request
+        wms_request_validate_not_blank_header("11400", "wms_request.validate.not_blank.header", "wms_request.validate.not_blank.header"),
+        wms_request_validate_not_blank_lines("11401", "wms_request.validate.not_blank.lines", "wms_request.validate.not_blank.lines"),
+        wms_request_validate_not_found_data("11402", "wms_request.validate.not_found.data", "wms_request.validate.not_found.data"),
+        wms_request_validate_exists_code("11403", "wms_request.validate.exists.code", "wms_request.validate.exists.code"),
+        wms_request_validate_invalid_status("11404", "wms_request.validate.invalid.status", "wms_request.validate.invalid.status"),
+        wms_request_validate_not_found_handler("11405", "wms_request.validate.not_found.handler", "wms_request.validate.not_found.handler"),
+        wms_request_validate_invalid_workflow_start("11406", "wms_request.validate.invalid.workflow_start", "wms_request.validate.invalid.workflow_start"),
+        wms_request_validate_invalid_type("11418", "wms_request.validate.invalid.type", "wms_request.validate.invalid.type"),
+        wms_request_validate_invalid_mode("11420", "wms_request.validate.invalid.mode", "wms_request.validate.invalid.mode"),
+        wms_request_validate_active_claim_exists("11427", "wms_request.validate.active_claim_exists.id", "wms_request.validate.active_claim_exists.id"),
+        wms_request_validate_not_enough_stock("11428", "wms_request.validate.not_enough_stock.quantity", "wms_request.validate.not_enough_stock.quantity"),
+
+        // WMS Request Line
+        wms_request_line_validate_not_found_id("11407", "wms_request_line.validate.not_found.id", "wms_request_line.validate.not_found.id"),
+        wms_request_line_validate_not_blank_ref_id("11408", "wms_request_line.validate.not_blank.ref_id", "wms_request_line.validate.not_blank.ref_id"),
+        wms_request_line_validate_not_blank_ref_header_code("11409", "wms_request_line.validate.not_blank.ref_header_code", "wms_request_line.validate.not_blank.ref_header_code"),
+        wms_request_line_validate_not_equals_ref_header_code("11410", "wms_request_line.validate.not_equals.ref_header_code", "wms_request_line.validate.not_equals.ref_header_code"),
+        wms_request_line_validate_not_equals_item_id("11411", "wms_request_line.validate.not_equals.item_id", "wms_request_line.validate.not_equals.item_id"),
+        wms_request_line_validate_not_equals_site_id("11412", "wms_request_line.validate.not_equals.site_id", "wms_request_line.validate.not_equals.site_id"),
+        wms_request_line_validate_not_equals_warehouse_id("11413", "wms_request_line.validate.not_equals.warehouse_id", "wms_request_line.validate.not_equals.warehouse_id"),
+        wms_request_line_validate_not_equals_location_id("11414", "wms_request_line.validate.not_equals.location_id", "wms_request_line.validate.not_equals.location_id"),
+        wms_request_line_validate_not_equals_lot_id("11415", "wms_request_line.validate.not_equals.lot_id", "wms_request_line.validate.not_equals.lot_id"),
+        wms_request_line_validate_not_equals_unit("11416", "wms_request_line.validate.not_equals.unit", "wms_request_line.validate.not_equals.unit"),
+        wms_request_line_validate_invalid_remaining_quantity("11417", "wms_request_line.validate.invalid.remaining_quantity", "wms_request_line.validate.invalid.remaining_quantity"),
+        wms_request_line_validate_not_found_item_code("11419", "wms_request_line.validate.not_found.item_code", "wms_request_line.validate.not_found.item_code"),
+
+        // WMS Task
+        wms_task_validate_not_blank_header("11300", "wms_task.validate.not_blank.header", "wms_task.validate.not_blank.header"),
+        wms_task_validate_not_blank_lines("11301", "wms_task.validate.not_blank.lines", "wms_task.validate.not_blank.lines"),
+        wms_task_validate_not_found_id("11302", "wms_task.validate.not_found.id", "wms_task.validate.not_found.id"),
+        wms_task_validate_invalid_status("11303", "wms_task.validate.invalid.status", "wms_task.validate.invalid.status"),
+        wms_task_validate_invalid_state("11304", "wms_task.validate.invalid.state", "wms_task.validate.invalid.state"),
+        wms_task_validate_not_found_handler("11306", "wms_task.validate.not_found.handler", "wms_task.validate.not_found.handler"),
+        wms_task_validate_not_found_source("11308", "wms_task.validate.not_found.source", "wms_task.validate.not_found.source"),
+        wms_task_validate_not_exists_source_lines("11309", "wms_task.validate.not_exists.source_lines", "wms_task.validate.not_exists.source_lines"),
+        wms_task_validate_invalid_source_type("11312", "wms_task.validate.invalid.source_type", "wms_task.validate.invalid.source_type"),
+        wms_task_validate_invalid_source_status("11313", "wms_task.validate.invalid.source_status", "wms_task.validate.invalid.source_status"),
+        wms_task_validate_not_blank_executions("11320", "wms_task.validate.not_blank.executions", "wms_task.validate.not_blank.executions"),
+        wms_task_validate_invalid_type("11337", "wms_task.validate.invalid.type", "wms_task.validate.invalid.type"),
+
+        // WMS Task Line
+        wms_task_line_validate_not_found_id("11305", "wms_task_line.validate.not_found.id", "wms_task_line.validate.not_found.id"),
+        wms_task_line_validate_invalid_remaining_quantity("11314", "wms_task_line.validate.invalid.remaining_quantity", "wms_task_line.validate.invalid.remaining_quantity"),
+        wms_task_line_validate_not_blank_from_location_id("11315", "wms_task_line.validate.not_blank.from_location_id", "wms_task_line.validate.not_blank.from_location_id"),
+        wms_task_line_validate_not_blank_to_location_id("11316", "wms_task_line.validate.not_blank.to_location_id", "wms_task_line.validate.not_blank.to_location_id"),
+        wms_task_line_validate_duplicate_execution("11317", "wms_task_line.validate.duplicate.execution", "wms_task_line.validate.duplicate.execution"),
+        wms_task_line_validate_not_equals_location_id("11318", "wms_task_line.validate.not_equals.location_id", "wms_task_line.validate.not_equals.location_id"),
+        wms_task_line_validate_invalid_executed_quantity("11319", "wms_task_line.validate.invalid.executed_quantity", "wms_task_line.validate.invalid.executed_quantity"),
+        wms_task_line_validate_not_blank_ref_id("11321", "wms_task_line.validate.not_blank.ref_id", "wms_task_line.validate.not_blank.ref_id"),
+        wms_task_line_validate_not_found_source("11322", "wms_task_line.validate.not_found.source", "wms_task_line.validate.not_found.source"),
+        wms_task_line_validate_not_equals_ref_header_code("11324", "wms_task_line.validate.not_equals.ref_header_code", "wms_task_line.validate.not_equals.ref_header_code"),
+        wms_task_line_validate_not_equals_item_id("11325", "wms_task_line.validate.not_equals.item_id", "wms_task_line.validate.not_equals.item_id"),
+        wms_task_line_validate_not_equals_site_id("11326", "wms_task_line.validate.not_equals.site_id", "wms_task_line.validate.not_equals.site_id"),
+        wms_task_line_validate_not_equals_warehouse_id("11327", "wms_task_line.validate.not_equals.warehouse_id", "wms_task_line.validate.not_equals.warehouse_id"),
+        wms_task_line_validate_not_equals_lot_id("11328", "wms_task_line.validate.not_equals.lot_id", "wms_task_line.validate.not_equals.lot_id"),
+        wms_task_line_validate_not_equals_from_location_id("11329", "wms_task_line.validate.not_equals.from_location_id", "wms_task_line.validate.not_equals.from_location_id"),
+        wms_task_line_validate_not_equals_ref_type("11330", "wms_task_line.validate.not_equals.ref_type", "wms_task_line.validate.not_equals.ref_type"),
+        wms_task_line_validate_invalid_quantity("11338", "wms_task_line.validate.invalid.quantity", "wms_task_line.validate.invalid.quantity"),
+        wms_task_line_validate_not_blank_unit("11339", "wms_task_line.validate.not_blank.unit", "wms_task_line.validate.not_blank.unit"),
+        wms_task_line_validate_not_found_item_code("11340", "wms_task_line.validate.not_found.item_code", "wms_task_line.validate.not_found.item_code"),
+
+        // WMS Picking
+        wms_picking_validate_required_idempotency_key("11332", "wms_picking.validate.required.idempotency_key", "wms_picking.validate.required.idempotency_key"),
+        wms_picking_validate_duplicate_idempotency_key("11333", "wms_picking.validate.duplicate.idempotency_key", "wms_picking.validate.duplicate.idempotency_key"),
+        wms_picking_validate_required_execution_code("11335", "wms_picking.validate.required.execution_code", "wms_picking.validate.required.execution_code"),
+        wms_picking_validate_duplicate_execution_code("11336", "wms_picking.validate.duplicate.execution_code", "wms_picking.validate.duplicate.execution_code"),
+
+        // WMS Fulfillment
+        wms_fulfillment_validate_duplicate_claim("11423", "wms_fulfillment.validate.duplicate_claim.id", "wms_fulfillment.validate.duplicate_claim.id"),
+        wms_fulfillment_validate_exceed_remaining("11424", "wms_fulfillment.validate.exceed_remaining.quantity", "wms_fulfillment.validate.exceed_remaining.quantity"),
+        wms_fulfillment_validate_invalid_state("11425", "wms_fulfillment.validate.invalid_state.state", "wms_fulfillment.validate.invalid_state.state"),
+
+        // WMS Inbound
+        wms_inbound_validate_invalid_request("11445", "wms_inbound.validate.invalid_request", "wms_inbound.validate.invalid_request"),
+        wms_inbound_validate_required_reason("11446", "wms_inbound.validate.required_reason", "wms_inbound.validate.required_reason"),
+        wms_inbound_validate_active_gr("11447", "wms_inbound.validate.active_gr", "wms_inbound.validate.active_gr"),
+        wms_inbound_validate_no_received_quantity("11448", "wms_inbound.validate.no_received_quantity", "wms_inbound.validate.no_received_quantity"),
+        wms_inbound_validate_no_remaining_quantity("11449", "wms_inbound.validate.no_remaining_quantity", "wms_inbound.validate.no_remaining_quantity"),
+
+        // WMS Outbound
+        wms_outbound_validate_invalid_request("11429", "wms_outbound.validate.invalid_request", "wms_outbound.validate.invalid_request"),
+        wms_outbound_validate_partial_close_disabled("11430", "wms_outbound.validate.partial_close_disabled", "wms_outbound.validate.partial_close_disabled"),
+        wms_outbound_validate_required_reason("11431", "wms_outbound.validate.required_reason", "wms_outbound.validate.required_reason"),
+        wms_outbound_validate_active_fulfillment("11432", "wms_outbound.validate.active_fulfillment", "wms_outbound.validate.active_fulfillment"),
+        wms_outbound_validate_invalid_amendment("11433", "wms_outbound.validate.invalid_amendment", "wms_outbound.validate.invalid_amendment"),
+        wms_outbound_validate_pending_amendment("11434", "wms_outbound.validate.pending_amendment", "wms_outbound.validate.pending_amendment"),
+        wms_outbound_validate_quantity_below_claimed("11435", "wms_outbound.validate.quantity_below_claimed", "wms_outbound.validate.quantity_below_claimed"),
+        wms_outbound_validate_invalid_variance("11436", "wms_outbound.validate.invalid_variance", "wms_outbound.validate.invalid_variance"),
+        wms_outbound_validate_pending_variance("11437", "wms_outbound.validate.pending_variance", "wms_outbound.validate.pending_variance"),
+        wms_outbound_validate_over_issue_disabled("11438", "wms_outbound.validate.over_issue_disabled", "wms_outbound.validate.over_issue_disabled"),
+        wms_outbound_validate_partial_issue_disabled("11439", "wms_outbound.validate.partial_issue_disabled", "wms_outbound.validate.partial_issue_disabled"),
+        wms_outbound_validate_quantity_below_picked("11440", "wms_outbound.validate.quantity_below_picked", "wms_outbound.validate.quantity_below_picked"),
+
+        // WMS Transfer Request
+        wms_transfer_request_validate_required_source("11441", "wms_transfer_request.validate.required_source", "wms_transfer_request.validate.required_source"),
+        wms_transfer_request_validate_required_target("11442", "wms_transfer_request.validate.required_target", "wms_transfer_request.validate.required_target"),
+        wms_transfer_request_validate_source_lot_scope("11443", "wms_transfer_request.validate.source_lot_scope", "wms_transfer_request.validate.source_lot_scope"),
+        wms_transfer_request_validate_executed_quantity("11444", "wms_transfer_request.validate.executed_quantity", "wms_transfer_request.validate.executed_quantity"),
+
+        // Inventory Balance Report
         inventory_balance_report_company_required("14001", "inventory_balance_report.company.required", "inventory_balance_report.company.required"),
         inventory_balance_report_invalid_period("14002", "inventory_balance_report.period.invalid", "inventory_balance_report.period.invalid"),
         inventory_balance_report_invalid_sort_direction("14003", "inventory_balance_report.sort_direction.invalid", "inventory_balance_report.sort_direction.invalid"),
 
-        // Item history report V2
+        // Item History Report
         item_history_report_company_required("14004", "item_history_report.company.required", "item_history_report.company.required"),
         item_history_report_invalid_period("14005", "item_history_report.period.invalid", "item_history_report.period.invalid"),
         item_history_report_invalid_sort_direction("14006", "item_history_report.sort_direction.invalid", "item_history_report.sort_direction.invalid"),
+
+        // Slow Moving Inventory Report
+        slow_moving_inventory_report_company_required("14007", "slow_moving_inventory_report.company.required", "slow_moving_inventory_report.company.required"),
+        slow_moving_inventory_report_to_date_required("14008", "slow_moving_inventory_report.to_date.required", "slow_moving_inventory_report.to_date.required"),
+        slow_moving_inventory_report_days_invalid("14009", "slow_moving_inventory_report.days.invalid", "slow_moving_inventory_report.days.invalid"),
+        slow_moving_inventory_report_checkpoint_not_found("14010", "slow_moving_inventory_report.checkpoint.not_found", "slow_moving_inventory_report.checkpoint.not_found"),
+
+        // Inventory Alert Report
+        inventory_alert_report_company_required("14011", "inventory_alert_report.company.required", "inventory_alert_report.company.required"),
+        inventory_alert_report_period_required("14012", "inventory_alert_report.period.required", "inventory_alert_report.period.required"),
+        inventory_alert_report_to_date_required("14012", "inventory_alert_report.to_date.required", "inventory_alert_report.to_date.required"),
+        inventory_alert_report_checkpoint_not_found("14013", "inventory_alert_report.checkpoint.not_found", "inventory_alert_report.checkpoint.not_found"),
+        inventory_alert_report_period_invalid("14013", "inventory_alert_report.period.invalid", "inventory_alert_report.period.invalid"),
         ;
 
 
@@ -1791,13 +1834,13 @@ public class ApplicationConstants extends Constants {
             description = """
                     Chế độ tạo task vận hành kho. Enum này hiện được dùng chung cho các field
                     putAwayCreationMode, pickingCreationMode và transferCreationMode.
-
+                    
                     - AUTO_CREATE: backend tự sinh task khi chứng từ nguồn đã đủ điều kiện nghiệp vụ.
                       Với Put-away, task được sinh từ GR; với Picking, task được sinh sau khi REQ-GI
                       được duyệt; với Transfer, task được sinh khi TRN được release.
                     - MANUAL_CREATE (enum MANUAL): backend không tự sinh task. Người dùng vào màn hình Put-away/Picking,
                       chọn một hoặc nhiều nguồn còn số lượng khả dụng rồi tự tạo task.
-
+                    
                     Chế độ này chỉ quyết định cách tạo task, không quyết định cách tồn vị trí được
                     tăng/giảm khi task được thực hiện.
                     """
@@ -1827,14 +1870,14 @@ public class ApplicationConstants extends Constants {
             name = "PickingLocationMode",
             description = """
                     Cách xử lý tồn vật lý theo vị trí khi nhân viên xác nhận lấy hàng.
-
+                    
                     - CONFIRM_ONLY: Picking ghi nhận vị trí/lô/số lượng thực lấy và khóa chống quét
                       trùng, nhưng chưa chuyển hàng sang vị trí staging. Tồn tại vị trí nguồn được
                       giảm theo bước ghi sổ GI.
                     - MOVE_TO_STAGING: ngay khi Picking được xác nhận, hàng được chuyển vật lý từ
                       vị trí nguồn sang vị trí staging/outbound. Khi GI ghi sổ, tồn staging được
                       giảm; nếu GI bị hủy theo luồng hỗ trợ put-back thì hàng được trả về nguồn.
-
+                    
                     Đây là chính sách tồn vị trí, không phải chế độ tự động hay thủ công tạo task.
                     """
     )
@@ -1864,10 +1907,10 @@ public class ApplicationConstants extends Constants {
             description = """
                     Loại mã nhận dạng được quét trong một lần thực hiện Picking và lưu vào bảng audit
                     wms_picking_execution_code.
-
+                    
                     - SERIAL: số serial nhận dạng riêng từng đơn vị sản phẩm.
                     - HANDLING_UNIT: mã đơn vị chứa/xử lý như pallet, thùng, kiện hoặc tote.
-
+                    
                     Backend từ chối mã rỗng, mã trùng trong cùng request và mã đã được sử dụng bởi
                     execution còn hiệu lực. Đây không phải field cấu hình cách tạo Picking.
                     """
@@ -1885,14 +1928,14 @@ public class ApplicationConstants extends Constants {
             name = "InventoryRequestSource",
             description = """
                     Nguồn nghiệp vụ của phiếu Inventory GR/GI.
-
+                    
                     - DIRECT: phiếu được tạo trực tiếp hoặc từ tích hợp khác, không claim số lượng từ
                       WMS Request. DIRECT không mặc định đồng nghĩa bỏ qua Put-away/Picking; execution
                       mode của phiếu vẫn được xác định bởi application, dữ liệu tích hợp và chính sách WMS.
                     - WMS_REQUEST: phiếu tham chiếu các dòng REQ-GR/REQ-GI. Backend kiểm tra request
                       planning, số lượng còn lại và quan hệ refId; với outbound, GI nhận/claim phần đã
                       giữ và tham gia lifecycle fulfillment của yêu cầu.
-
+                    
                     Nếu client không truyền giá trị, backend tương thích ngược về DIRECT.
                     """
     )

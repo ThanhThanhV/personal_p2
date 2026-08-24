@@ -29,7 +29,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.function.BinaryOperator;
@@ -185,23 +184,28 @@ public class WarehouseInventoryService {
         List<Long> warehouseIds = resolveWarehouseCodes(companyId, search.getWarehouseCodes());
         List<Long> itemIds = resolveItemCodes(companyId, search.getItemCodes());
 
-        List<String> periods = search.getPeriods();
-        List<FullDataRequest> fullDataList = new ArrayList<>();
+        // Dùng startDate / endDate (Instant) trực tiếp thay vì periods
+        Instant startInstant = search.getStartDate();
+        Instant endInstant = search.getEndDate();
 
-        if (periods == null || periods.isEmpty()) {
-            InventoryReportFilter filter = buildReportFilter(search, itemIds, warehouseIds, null, null);
-            fullDataList.addAll(inventoryReportService.computeFullData(companyId, filter));
-        } else {
-            for (String period : periods) {
-                YearMonth ym = YearMonth.parse(period);
-                Instant startInstant = ym.atDay(1).atStartOfDay(VN_ZONE).toInstant();
-                Instant endInstant = ym.plusMonths(1).atDay(1).atStartOfDay(VN_ZONE).toInstant();
-                InventoryReportFilter filter = buildReportFilter(search, itemIds, warehouseIds, startInstant, endInstant);
-                fullDataList.addAll(inventoryReportService.computeFullData(companyId, filter));
-            }
-        }
+        if (startInstant == null && endInstant == null) return Collections.emptyList();
 
+        InventoryReportFilter filter = buildReportFilter(search, itemIds, warehouseIds, startInstant, endInstant);
+        List<FullDataRequest> fullDataList = new ArrayList<>(inventoryReportService.computeFullData(companyId, filter));
+
+        enrichCodes(companyId, fullDataList);
         return aggregateToTransactionResponse(fullDataList);
+    }
+
+    private void enrichCodes(Long companyId, List<FullDataRequest> list) {
+        Map<Long, String> warehouseCodeMap = warehouseRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getCode, (a, b) -> a));
+        Map<Long, String> siteCodeMap = siteRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
+        for (FullDataRequest d : list) {
+            if (d.getWarehouseId() != null) d.setWarehouseCode(warehouseCodeMap.get(d.getWarehouseId()));
+            if (d.getSiteId() != null) d.setSiteCode(siteCodeMap.get(d.getSiteId()));
+        }
     }
 
     private List<Long> resolveWarehouseCodes(Long companyId, List<String> codes) {

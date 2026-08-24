@@ -12,19 +12,21 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
-import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * @deprecated Luồng hủy GI cũ tính theo snapshot/code. Dùng {@link GIDocumentHandlerV2}.
+ */
 @Slf4j
-@Component
+@Deprecated
 public class GIDocumentHandler extends AbstractDocumentHandler {
 
     @Override

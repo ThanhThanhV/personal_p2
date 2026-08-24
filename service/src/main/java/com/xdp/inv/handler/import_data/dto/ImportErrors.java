@@ -49,6 +49,13 @@ public class ImportErrors {
                 .add(buildMessage(field, code, args));
     }
 
+    /** Them message da duoc resolve san vao loi cua dong transaction. */
+    public void addTransactionText(Long transactionId, String field, String message) {
+        transactions
+                .computeIfAbsent(transactionId, k -> new ArrayList<>())
+                .add(InfoMessageDTO.builder().field(field).message(message).build());
+    }
+
     private InfoMessageDTO buildMessage(String field, ApplicationConstants.ValidationCode code) {
         return InfoMessageDTO.builder()
                 .field(field)
