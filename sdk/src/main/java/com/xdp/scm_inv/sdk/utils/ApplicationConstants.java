@@ -134,6 +134,7 @@ public class ApplicationConstants extends Constants {
         SC("SC"), // Gia tieu chuan
         LOT("LOT"), // Dich danh
         AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen
+        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan, xu ly nhu AVERAGE
         PERIODIC_AVERAGE("PERIODIC_AVERAGE"), // Trung binh, Binh quan gia quyen theo thang
         FIFO("FIFO"), // Nhap truoc xuat truoc
         LIFO("LIFO"), // Nhap sau xuat truoc
@@ -152,6 +153,13 @@ public class ApplicationConstants extends Constants {
                 }
             }
             throw new BusinessException("Không tìm thấy Pricing Method cho giá trị: " + value);
+        }
+
+        /** AVERAGE cũ và MOVING_AVERAGE dùng chung toàn bộ luồng WAC realtime. */
+        public static boolean isAverage(String value) {
+            return value != null
+                    && (AVERAGE.value.equalsIgnoreCase(value)
+                    || MOVING_AVERAGE.value.equalsIgnoreCase(value));
         }
     }
 

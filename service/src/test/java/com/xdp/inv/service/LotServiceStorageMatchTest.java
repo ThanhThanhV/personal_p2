@@ -97,6 +97,12 @@ class LotServiceStorageMatchTest {
         org.assertj.core.api.Assertions.assertThat(
                 LotService.getPriceForReturn(lot, site, "AVERAGE"))
                 .isEqualByComparingTo("15.25");
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.getPriceForNormal(lot, site, "MOVING_AVERAGE"))
+                .isEqualByComparingTo("12.50");
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.getPriceForReturn(lot, site, "MOVING_AVERAGE"))
+                .isEqualByComparingTo("15.25");
         assertTrue(LotService.usesOriginalLotCost("GI-RET"));
         assertFalse(LotService.usesOriginalLotCost("GI-SO"));
         assertFalse(LotService.usesOriginalLotCost("SI"));

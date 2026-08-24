@@ -29,7 +29,8 @@
                                 
                                     SUM(
                                         CASE WHEN h.command = 'DECREASE'
-                                                  AND UPPER(COALESCE(item.pricing_method, '')) = 'AVERAGE'
+                                                  AND UPPER(COALESCE(item.pricing_method, ''))
+                                                      IN ('AVERAGE', 'MOVING_AVERAGE')
                                                   AND UPPER(COALESCE(movement_header.trans_type, '')) <> 'GI-RET'
                                                   AND UPPER(COALESCE(movement_header.transaction, '')) NOT IN ('SPLIT', 'MERGE')
                                              THEN ABS(COALESCE(h.quantity, 0))
@@ -40,7 +41,8 @@
                                     SUM(
                                         CASE WHEN h.command = 'DECREASE'
                                                   AND (
-                                                       UPPER(COALESCE(item.pricing_method, '')) <> 'AVERAGE'
+                                                       UPPER(COALESCE(item.pricing_method, ''))
+                                                           NOT IN ('AVERAGE', 'MOVING_AVERAGE')
                                                     OR UPPER(COALESCE(movement_header.trans_type, '')) = 'GI-RET'
                                                     OR UPPER(COALESCE(movement_header.transaction, '')) IN ('SPLIT', 'MERGE')
                                                   )
@@ -163,7 +165,7 @@
                                     JOIN {schema}.item i
                                         ON i.id = it.item_id
                                        AND i.company_id = ih.company_id
-                                       AND i.pricing_method = 'AVERAGE'
+                                       AND i.pricing_method IN ('AVERAGE', 'MOVING_AVERAGE')
                                     JOIN {schema}.lot_history lth
                                         ON lth.inv_transaction_id = it.id
                                        AND lth.lot_id = lt.lot_id
@@ -207,7 +209,7 @@
                                     JOIN {schema}.item i
                                         ON i.id = it.item_id
                                        AND i.company_id = ih.company_id
-                                       AND i.pricing_method <> 'AVERAGE'
+                                       AND i.pricing_method NOT IN ('AVERAGE', 'MOVING_AVERAGE')
                                     JOIN {schema}.lot_history lth
                                         ON lth.inv_transaction_id = it.id
                                        AND lth.lot_id = lt.lot_id
@@ -233,7 +235,8 @@
                                         COALESCE(lt.location_type, it.location_type) AS location_type,
                                         it.item_id,
                                         COALESCE(lt.unit, it.unit) AS unit,
-                                        (UPPER(COALESCE(item.pricing_method, '')) <> 'AVERAGE') AS fixed_export,
+                                        (UPPER(COALESCE(item.pricing_method, ''))
+                                            NOT IN ('AVERAGE', 'MOVING_AVERAGE')) AS fixed_export,
                                         CASE
                                             WHEN (ih.transaction = 'ADJ-IN' AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL')
                                               OR (ih.transaction = 'ADJ-OUT' AND COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL')
@@ -272,7 +275,8 @@
                                         lt.location_type AS location_type,
                                         lt.item_id,
                                         lt.unit AS unit,
-                                        (UPPER(COALESCE(item.pricing_method, '')) <> 'AVERAGE') AS fixed_export,
+                                        (UPPER(COALESCE(item.pricing_method, ''))
+                                            NOT IN ('AVERAGE', 'MOVING_AVERAGE')) AS fixed_export,
                                         CASE
                                             WHEN UPPER(lt.ref_type) = 'SOURCE'
                                                 THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))

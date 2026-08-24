@@ -502,6 +502,22 @@ public class GICalculationHandler
         });
     }
 
+    /**
+     * AVERAGE và MOVING_AVERAGE cùng xuất theo WAC realtime của item_site.
+     * Phiếu trả hàng vẫn hoàn nguyên theo giá gốc của lô để không làm sai giá trị tồn.
+     */
+    static BigDecimal resolveIssueUnitCost(
+            String pricingMethod,
+            boolean isGiRet,
+            BigDecimal lotUnitCost,
+            BigDecimal itemSiteAverageCost
+    ) {
+        if (ApplicationConstants.PricingMethod.isAverage(pricingMethod) && !isGiRet) {
+            return Optional.ofNullable(itemSiteAverageCost).orElse(BigDecimal.ZERO);
+        }
+        return Optional.ofNullable(lotUnitCost).orElse(BigDecimal.ZERO);
+    }
+
     static BigDecimal calculateLotAmount(BigDecimal quantity, BigDecimal unitCost) {
         return Optional.ofNullable(quantity).orElse(BigDecimal.ZERO)
                 .multiply(Optional.ofNullable(unitCost).orElse(BigDecimal.ZERO));
@@ -771,18 +787,23 @@ public class GICalculationHandler
                 String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
                 BigDecimal unitCostToUse = Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
 
-                if (ApplicationConstants.PricingMethod.AVERAGE.name().equals(pricingMethod)) {
+                if (ApplicationConstants.PricingMethod.isAverage(pricingMethod)) {
                     String itemSiteKeyForAccum = CalculationBusiness.buildKeyItemSite(isCompany, dto);
+
+                    unitCostToUse = resolveIssueUnitCost(
+                            pricingMethod,
+                            isGiRet,
+                            dto.getUnitCost(),
+                            itemSiteDTO.getAverageCost()
+                    );
 
                     if (isGiRet) {
                         // GI_RET: dùng giá gốc của lô (unitCost từ lot_master khi nhập hàng)
                         // để tính lại giá trung bình site sau khi trả hàng
-                        unitCostToUse = Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
                         log.debug("---> GICalculationHandler: GI_RET AVG | lotCode={} lotUnitCost={} qty={}",
                                 dto.getLotCode(), unitCostToUse, qty);
                     } else {
                         // GI thông thường: xuất theo giá TB hiện tại -> avg không đổi
-                        unitCostToUse = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
                         dto.setUnitCost(unitCostToUse);
                     }
 

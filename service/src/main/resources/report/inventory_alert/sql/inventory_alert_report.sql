@@ -111,7 +111,7 @@ valued_buckets AS (
            i.min_on_hand, i.max_on_hand,
            COALESCE(cp.quantity, 0) + COALESCE(q.quantity, 0) quantity,
            CASE
-             WHEN UPPER(COALESCE(i.pricing_method, '')) IN ('AVERAGE', 'PERIODIC_AVERAGE')
+             WHEN UPPER(COALESCE(i.pricing_method, '')) IN ('AVERAGE', 'MOVING_AVERAGE', 'PERIODIC_AVERAGE')
                THEN (COALESCE(cp.quantity, 0) + COALESCE(q.quantity, 0))
                     * COALESCE(site_avg.average_cost, company_avg.average_cost,
                                i.last_cost, i.standard_cost, 0)

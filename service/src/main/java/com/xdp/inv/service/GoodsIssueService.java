@@ -253,7 +253,7 @@ public class GoodsIssueService {
             switch (method) {
                 case "AVG":
                     return itemSite.getAverageCost();
-                case "AVERAGE":
+                case "AVERAGE", "MOVING_AVERAGE":
                     return itemSite.getAverageCost();
                 case "FIFO":
                 case "LIFO":
@@ -737,7 +737,7 @@ public class GoodsIssueService {
     }
 
     private static boolean isSitePricedMethod(String method) {
-        return ApplicationConstants.PricingMethod.AVERAGE.name().equals(method)
+        return ApplicationConstants.PricingMethod.isAverage(method)
                 || ApplicationConstants.PricingMethod.SC.name().equals(method)
                 || ApplicationConstants.PricingMethod.NO_COST.name().equals(method);
     }

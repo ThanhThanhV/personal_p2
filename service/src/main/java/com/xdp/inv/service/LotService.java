@@ -1497,7 +1497,7 @@ public class LotService {
         return switch (pricingMethod) {
             case NO_COST -> BigDecimal.ZERO;
             case SC -> itemSite.getStandardCost();
-            case AVERAGE, PERIODIC_AVERAGE -> itemSite.getAverageCost();
+            case AVERAGE, MOVING_AVERAGE, PERIODIC_AVERAGE -> itemSite.getAverageCost();
             case FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
         };
     }
@@ -1512,7 +1512,7 @@ public class LotService {
         return switch (pricingMethod) {
             case NO_COST -> BigDecimal.ZERO;
             case SC -> itemSite.getStandardCost();
-            case AVERAGE, PERIODIC_AVERAGE, FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
+            case AVERAGE, MOVING_AVERAGE, PERIODIC_AVERAGE, FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
         };
     }
 

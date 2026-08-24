@@ -53,7 +53,8 @@ raw_transactions AS (
     FROM {schema}.inv_header ih
     JOIN {schema}.inv_transaction it ON it.inv_header_id = ih.id AND it.company_id = :companyId
     LEFT JOIN {schema}.lot_transaction lt ON lt.inv_transaction_id = it.id AND lt.company_id = :companyId
-    JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId AND item.pricing_method = 'AVERAGE'
+    JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId
+        AND item.pricing_method IN ('AVERAGE', 'MOVING_AVERAGE')
     JOIN {schema}.lot_history lth ON lth.inv_transaction_id = it.id AND lth.lot_id = lt.lot_id
         AND lth.action = 'GI' AND lth.company_id = :companyId
     LEFT JOIN {schema}.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = :companyId
@@ -73,7 +74,8 @@ raw_transactions AS (
     FROM {schema}.inv_header ih
     JOIN {schema}.inv_transaction it ON it.inv_header_id = ih.id AND it.company_id = :companyId
     LEFT JOIN {schema}.lot_transaction lt ON lt.inv_transaction_id = it.id AND lt.company_id = :companyId
-    JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId AND item.pricing_method <> 'AVERAGE'
+    JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId
+        AND item.pricing_method NOT IN ('AVERAGE', 'MOVING_AVERAGE')
     JOIN {schema}.lot_history lth ON lth.inv_transaction_id = it.id AND lth.lot_id = lt.lot_id
         AND lth.action = 'GI' AND lth.company_id = :companyId
     LEFT JOIN {schema}.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = :companyId
