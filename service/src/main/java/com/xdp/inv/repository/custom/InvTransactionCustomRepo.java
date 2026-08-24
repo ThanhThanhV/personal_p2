@@ -54,7 +54,8 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     public StringBuilder getUpdateSql() {
         String sql = """
                 UPDATE {db_schema}.inv_transaction SET \s
-                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?, pricing_method = ?, \s
+                update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?,
+                pricing_method = COALESCE(?, pricing_method), \s
                 site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, \s
                 location_id = ?, location_path = ?, location_type = ?, \s
                 ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?,
@@ -78,6 +79,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     public void processSaveAll(Connection connection, RequestContext context, List<InvTransactionDTO> records) {
+        validatePricingMethodSnapshots(records);
         XDPBaseBatchSaver.processSaveAll(
                 connection,
                 context,
@@ -89,6 +91,25 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 InvTransactionDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
         );
+    }
+
+    /**
+     * Giao dịch mới bắt buộc phải lưu snapshot phương pháp tính giá của Item.
+     * Dữ liệu cũ khi update vẫn được phép thiếu để bảo đảm tương thích; SQL update sẽ không xóa snapshot hiện có.
+     */
+    static void validatePricingMethodSnapshots(List<InvTransactionDTO> records) {
+        if (ObjectUtils.isEmpty(records)) {
+            return;
+        }
+        records.stream()
+                .filter(InvTransactionDTO::isNew)
+                .filter(dto -> ObjectUtils.isEmpty(dto.getPricingMethod()))
+                .findFirst()
+                .ifPresent(dto -> {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.item_validate_not_found_pricing_method
+                    );
+                });
     }
 
     private void insertPrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {

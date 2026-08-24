@@ -28,6 +28,8 @@ class AbstractImportHandlerUnitValidationTest {
         handler.validate(row, references(), errors);
 
         assertThat(row.getUnit()).isEqualTo("KG");
+        assertThat(row.getItemId()).isEqualTo(100L);
+        assertThat(row.getPricingMethod()).isEqualTo("FIFO");
         assertThat(unitErrors(errors, row.getCheckId())).isEmpty();
     }
 
@@ -64,6 +66,7 @@ class AbstractImportHandlerUnitValidationTest {
                 .id(100L)
                 .code("ITEM01")
                 .unit("KG")
+                .pricingMethod("FIFO")
                 .stock(true)
                 .build();
         RefTransactionResponse response = new RefTransactionResponse();

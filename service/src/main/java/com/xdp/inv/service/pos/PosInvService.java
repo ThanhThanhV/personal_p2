@@ -244,6 +244,7 @@ public class PosInvService {
                     if (item != null) {
                         txDTO.setItemId(item.getId());
                         txDTO.setItemCode(item.getCode());
+                        txDTO.setPricingMethod(item.getPricingMethod());
                     }
 
                     txDTO.setQuantity(detail.getQuantity());
@@ -839,6 +840,7 @@ public class PosInvService {
                     if (nvlItem != null) {
                         tx.setItemId(nvlItem.getId());
                         tx.setItemCode(nvlItem.getCode());
+                        tx.setPricingMethod(nvlItem.getPricingMethod());
                     }
                     tx.setQuantity(nvlQty);
                     tx.setWarehouseId(warehouse.getId());
@@ -871,6 +873,7 @@ public class PosInvService {
         tx.setId(SnowflakeId.getInstance().nextId());
         tx.setItemId(fbItem.getId());
         tx.setItemCode(fbItem.getCode());
+        tx.setPricingMethod(fbItem.getPricingMethod());
         tx.setQuantity(qty);
         tx.setWarehouseId(warehouse.getId());
         tx.setSiteId(warehouse.getSiteId());

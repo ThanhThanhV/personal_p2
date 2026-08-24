@@ -417,6 +417,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     public void processSaveAll(Connection connection, RequestContext context, List<LotTransactionDTO> records) {
+        validateRequiredReferences(records);
         XDPBaseBatchSaver.processSaveAll(
                 connection,
                 context,
@@ -431,6 +432,30 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                                                                                          // neu chua co
                                                                                                          // ID tu tao ID
         );
+    }
+
+    /**
+     * Chặn dữ liệu lỗi ngay trước JDBC batch vì production không bật ddl-auto và không thể
+     * chỉ dựa vào nullable=false trên entity để bảo vệ dữ liệu.
+     */
+    static void validateRequiredReferences(List<LotTransactionDTO> records) {
+        if (ObjectUtils.isEmpty(records)) {
+            return;
+        }
+        for (LotTransactionDTO record : records) {
+            if (record == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+            }
+            if (record.getItemId() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
+            }
+            if (record.getSiteId() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_transaction_not_blank_site_code);
+            }
+            if (record.getWarehouseId() == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_transaction_not_blank_warehouse_code);
+            }
+        }
     }
 
     public void deleteByTransactionIds(Connection connection, RequestContext context, Set<Long> transactionIds) {

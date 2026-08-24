@@ -1,9 +1,12 @@
 package com.xdp.inv.model;
 
+import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -89,5 +92,18 @@ class InvTransactionPricingSnapshotTest {
 
         assertThat(cancellation.getPricingMethod()).isEqualTo("FIFO");
         assertThat(cancellation.getRefId()).isEqualTo(600L);
+    }
+
+    @Test
+    void detailResponseExposesStoredSnapshot() {
+        InvTransaction transaction = InvTransaction.builder()
+                .itemId(100L)
+                .pricingMethod("MOVING_AVERAGE")
+                .build();
+
+        InvTransactionResponse response = InvTransactionResponse.of(
+                transaction, "ITEM-01", "SITE-01", "WH-01", null, List.of(), List.of());
+
+        assertThat(response.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
     }
 }

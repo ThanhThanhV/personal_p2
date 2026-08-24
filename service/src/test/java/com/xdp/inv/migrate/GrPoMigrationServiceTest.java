@@ -2,8 +2,10 @@ package com.xdp.inv.migrate;
 
 import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
+import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.lang.reflect.Field;
@@ -11,6 +13,7 @@ import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -123,6 +126,52 @@ class GrPoMigrationServiceTest {
                 BigDecimal.ZERO);
 
         assertEquals(0, new BigDecimal("66.66666666666666666666666666666667").compareTo(averageCost));
+    }
+
+    @Test
+    void lotTransactionMigrationPersistsReferencesAndCostSnapshot() {
+        String sql = GrPoMigrationService.LOT_TRANSACTION_INSERT_SQL;
+
+        assertTrue(sql.contains("inv_header_id"));
+        assertTrue(sql.contains("inv_transaction_id"));
+        assertTrue(sql.contains("item_id"));
+        assertTrue(sql.contains("site_id"));
+        assertTrue(sql.contains("warehouse_id"));
+        assertTrue(sql.contains("quantity"));
+        assertTrue(sql.contains("unit"));
+        assertTrue(sql.contains("unit_cost"));
+        assertTrue(sql.contains("unit_cost_at_time"));
+        assertTrue(sql.contains("trans_code"));
+    }
+
+    @Test
+    void lotTransactionMigrationBuildsResolvedValues() throws Exception {
+        Class<?> itemMetaClass = Class.forName(GrPoMigrationService.class.getName() + "$ItemMeta");
+        Object item = itemMap.get(10L);
+        Method method = GrPoMigrationService.class.getDeclaredMethod(
+                "buildLotTransactionParameters",
+                List.class, Long.class, String.class, RequestContext.class,
+                Long.class, Long.class, Long.class, Long.class, Long.class,
+                Long.class, Long.class, String.class, BigDecimal.class,
+                BigDecimal.class, String.class, itemMetaClass);
+        method.setAccessible(true);
+        List<MapSqlParameterSource> rows = new ArrayList<>();
+
+        method.invoke(service, rows, 1L, "migrate", RequestContext.of(1L, "migrate"),
+                40L, 50L, 60L, 10L, 20L, 30L, null, "warehouse",
+                new BigDecimal("3"), new BigDecimal("12.5"), "GR-PO", item);
+
+        MapSqlParameterSource row = rows.getFirst();
+        assertEquals(50L, row.getValue("invHeaderId"));
+        assertEquals(60L, row.getValue("invTransactionId"));
+        assertEquals(10L, row.getValue("itemId"));
+        assertEquals(20L, row.getValue("siteId"));
+        assertEquals(30L, row.getValue("warehouseId"));
+        assertEquals(new BigDecimal("3"), row.getValue("quantity"));
+        assertEquals("EA", row.getValue("unit"));
+        assertEquals(new BigDecimal("12.5"), row.getValue("unitCost"));
+        assertEquals(new BigDecimal("12.5"), row.getValue("unitCostAtTime"));
+        assertEquals("GR-PO", row.getValue("transCode"));
     }
 
     @Test
