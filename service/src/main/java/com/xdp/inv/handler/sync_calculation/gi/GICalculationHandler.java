@@ -549,7 +549,7 @@ public class GICalculationHandler
             String key = buildItemSiteKey(isCompany, itemSiteDTO);
 
             BigDecimal priorAvgCost = priorAvgCostByKey.getOrDefault(key, BigDecimal.ZERO);
-            BigDecimal returnQty   = returnQtyByKey.getOrDefault(key, BigDecimal.ZERO);
+            BigDecimal returnQty = returnQtyByKey.getOrDefault(key, BigDecimal.ZERO);
             BigDecimal returnValue = returnValueByKey.getOrDefault(key, BigDecimal.ZERO);
 
             if (returnQty.compareTo(BigDecimal.ZERO) == 0) {
@@ -624,7 +624,7 @@ public class GICalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSync,
+            boolean isSyncOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -658,8 +658,8 @@ public class GICalculationHandler
 
         // GI_RET: maps to accumulate per-itemSite return data for avg recalculation
         Map<String, BigDecimal> priorAvgCostByItemSiteKey = new HashMap<>();
-        Map<String, BigDecimal> returnQtyByItemSiteKey    = new HashMap<>();
-        Map<String, BigDecimal> returnValueByItemSiteKey  = new HashMap<>();
+        Map<String, BigDecimal> returnQtyByItemSiteKey = new HashMap<>();
+        Map<String, BigDecimal> returnValueByItemSiteKey = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
@@ -858,7 +858,7 @@ public class GICalculationHandler
                         MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
             }
 
-            if (!isSync) {
+            if (!isSyncOther) {
                 itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
             }
         });
@@ -1029,9 +1029,9 @@ public class GICalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSync
+            boolean isSyncOther
     ) {
-        if (isSync) {
+        if (isSyncOther) {
             // Luu du lieu Giao dich
             log.info("---> [GI][SAVE-OPT][6a] inv_transaction: save {} records", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());

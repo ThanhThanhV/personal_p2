@@ -410,8 +410,8 @@ public class CalculationBusiness {
         String documentReference = ObjectUtils.isNotEmpty(invHeaderDTO.getCode())
                 ? invHeaderDTO.getCode()
                 : ObjectUtils.isNotEmpty(invHeaderDTO.getDocumentNo())
-                    ? invHeaderDTO.getDocumentNo()
-                    : String.valueOf(invHeaderDTO.getId());
+                  ? invHeaderDTO.getDocumentNo()
+                  : String.valueOf(invHeaderDTO.getId());
 
         // SOURCE: giam
         processItemSite(

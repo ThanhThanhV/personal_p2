@@ -112,7 +112,7 @@ public class GRCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSync,
+            boolean isSyncOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -382,13 +382,13 @@ public class GRCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSync
+            boolean isSyncOther
     ) {
         // Luu du lieu Ton kho
         log.info("---> [GR][SAVE-OPT][6a] item_warehouse: save {} records", rs.getItemWarehouses() != null ? rs.getItemWarehouses().size() : 0);
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-        if (isSync) {
+        if (isSyncOther) {
             // Luu du lieu Giao dich
             log.info("---> [GR][SAVE-OPT][6b] inv_transaction: save {} records (isSourceOther=true → INSERT mới)", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());

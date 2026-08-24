@@ -1,25 +1,25 @@
 package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
-import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
-import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import com.xdp.scm_so.sdk.api.SharedRefUsageSoAPI;
 import lombok.AccessLevel;
@@ -40,8 +40,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-// isSync = true, la luong day tu cac he thong khac ve tu dong tao cac du lieu tinh toan luon
-// isSync = false, la cac giao dich nhap tay tren he thong, nhung chua phe duyet, phe duyet thi se lay du lieu de tinh toan
+// isSyncOther = true, la luong day tu cac he thong khac ve tu dong tao cac du lieu tinh toan luon
+// isSyncOther = false, la cac giao dich nhap tay tren he thong, nhung chua phe duyet, phe duyet thi se lay du lieu de tinh toan
 @Slf4j
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationHandler {
@@ -258,16 +258,16 @@ public abstract class AbstractCalculationHandler {
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
-            boolean isSync
+            boolean isSyncOther
     ) {
-        saveBatchAll(context, invHeaderDTO, rs, isSync, true);
+        saveBatchAll(context, invHeaderDTO, rs, isSyncOther, true);
     }
 
     protected void saveBatchAll(
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
-            boolean isSync,
+            boolean isSyncOther,
             boolean syncGL
     ) {
         log.info("---> [SAVE] payload: itemSites={} itemSiteHistories={} itemWhHistories={} lots={} lotHistories={}",
@@ -304,7 +304,7 @@ public abstract class AbstractCalculationHandler {
             itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
 
             // Luu Lo
-            log.info("---> [SAVE][4] lot_master: save {} records", rs.getLots() != null ? rs.getLots().size(): 0);
+            log.info("---> [SAVE][4] lot_master: save {} records", rs.getLots() != null ? rs.getLots().size() : 0);
             lotMasterCustomRepo.processSaveAll(connection, context, rs.getLots());
 
             // Luu lich su Lo
@@ -312,7 +312,7 @@ public abstract class AbstractCalculationHandler {
             lotHistoryCustomRepo.processSaveAll(connection, context, rs.getLotHistories());
 
             // Luu tuy chinh (Neu can)
-            saveBatchOptionAll(connection, context, invHeaderDTO, rs, isSync);
+            saveBatchOptionAll(connection, context, invHeaderDTO, rs, isSyncOther);
 
             // GL sync đã được chuyển sang afterCommit trong processSync/processSyncForPos
             // để tránh lỗi REQUIRES_NEW đọc uncommitted status. Không gọi trực tiếp ở đây nữa.
@@ -344,7 +344,7 @@ public abstract class AbstractCalculationHandler {
                 Objects.equals(invHeaderDTO.getApplication(), ApplicationConstants.Application.scm_po_service.getValue())
                         && Objects.equals(invHeaderDTO.getTransaction(), ApplicationConstants.TransactionType.GR.getValue());
 
-        if (isSync) {
+        if (isSyncOther) {
             // Tong hop du lieu Item Warehouse
             log.info("---> [SAVE][8] summaryItemWarehouse() → {} histories", rs.getItemWarehouseHistories() != null ? rs.getItemWarehouseHistories().size() : 0);
             summaryItemWarehouse(context, rs.getItemWarehouseHistories());
@@ -369,7 +369,7 @@ public abstract class AbstractCalculationHandler {
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
-            boolean isSync
+            boolean isSyncOther
     );
 
     protected void summaryItemWarehouse(
