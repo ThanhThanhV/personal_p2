@@ -280,6 +280,11 @@ public abstract class AbstractCalculationHandler {
             if (localTransaction) {
                 connection.setAutoCommit(false);
             }
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
 
             // Luu Hang hoa theo Nha may
             log.info("---> [SAVE][1] item_site: save {} records", rs.getItemSites() != null ? rs.getItemSites().size() : 0);

@@ -3,6 +3,10 @@ package com.xdp.inv.integration;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.dto.ErpGL;
 import com.xdp.inv.integration.dto.GlTransHeaderDTO;
+import com.xdp.inv.model.*;
+import com.xdp.inv.repository.InvAccountingRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
@@ -74,7 +78,7 @@ public class IntegrationService {
     @Value("${nspace.service.erp.gl.sync.event:CREATE_GL_SCM}")
     String event;
 
-    @Transactional
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public void syncErpGL(RequestContext context, Long headerId) {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
