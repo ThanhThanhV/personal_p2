@@ -656,7 +656,7 @@ public class CalculationBusiness {
         }
     }
 
-    private static List<LotMasterDTO> resolveCandidateLots(
+    static List<LotMasterDTO> resolveCandidateLots(
             LotTransactionDTO dto,
             List<LotMasterDTO> lotMasterDTOs,
             String pricingMethod

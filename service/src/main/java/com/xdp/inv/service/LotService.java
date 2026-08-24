@@ -1352,7 +1352,9 @@ public class LotService {
 
         for (LotMasterDTO lotMasterDTO : inputLotMasterDTOs) {
             LotMasterDTO currentDTO = refResponse.getLotMasterDTOs().stream()
-                    .filter(lot -> Objects.equals(lot.getCode(), lotMasterDTO.getCode()))
+                    // LOT là xuất đích danh: ưu tiên khóa chính đã chọn; chỉ fallback code
+                    // để tương thích payload cũ chưa truyền lot_id.
+                    .filter(lot -> matchesInputLot(lot, lotMasterDTO))
                     .filter(lot -> matchesStorage(lot, invTransactionDTO))
                     .findFirst()
                     .orElse(null);
@@ -1440,8 +1442,36 @@ public class LotService {
             totalAmount = totalAmount.add(unitCost.multiply(convertQuantity));
         }
 
+        // Tổng các lot_transaction phải phủ đúng số lượng của inv_transaction.
+        // Nếu thiếu, lúc phê duyệt tuyệt đối không được tự tìm thêm lô theo FIFO.
+        if (isSelectedLotQuantityInsufficient(totalBaseQuantity, baseQty)) {
+            handleInfoMessages(
+                    showError, infoMessages, checkId, "lotMasters",
+                    ValidationCode.lot_master_validate_not_enough_quantity
+            );
+        }
+
         invTransactionDTO.setTotalAmount(totalAmount);
 
+    }
+
+    static boolean matchesInputLot(LotMasterDTO current, LotMasterDTO selected) {
+        if (current == null || selected == null) {
+            return false;
+        }
+        if (selected.getId() != null) {
+            return Objects.equals(current.getId(), selected.getId());
+        }
+        return ObjectUtils.isNotEmpty(selected.getCode())
+                && StringUtils.equalsIgnoreCase(current.getCode(), selected.getCode());
+    }
+
+    static boolean isSelectedLotQuantityInsufficient(
+            BigDecimal selectedQuantity,
+            BigDecimal transactionQuantity
+    ) {
+        return Optional.ofNullable(selectedQuantity).orElse(BigDecimal.ZERO)
+                .compareTo(Optional.ofNullable(transactionQuantity).orElse(BigDecimal.ZERO)) < 0;
     }
 
     /**
