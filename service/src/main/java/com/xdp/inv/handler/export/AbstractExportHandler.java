@@ -343,6 +343,7 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             // Lay du lieu Site
             response.setSiteDTOMap(siteService.findMapByCodes(context, idCollector.getSiteCodes()));
             log.debug("----> Load {} sites for export", response.getSiteDTOMap());
+
             // Additional
             loadAdditionalReferences(context, idCollector, response);
 
