@@ -152,6 +152,40 @@ class LotServiceStorageMatchTest {
                 .containsExactly(2L, 1L);
     }
 
+    @Test
+    void specifiedLotResolutionPrefersIdAndOnlyFallsBackToCodeForLegacyPayload() {
+        LotMasterDTO current = lot(10L);
+        current.setId(101L);
+        current.setCode("LOT-01");
+
+        LotMasterDTO sameIdDifferentCode = new LotMasterDTO();
+        sameIdDifferentCode.setId(101L);
+        sameIdDifferentCode.setCode("OLD-CODE");
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.matchesInputLot(current, sameIdDifferentCode)).isTrue();
+
+        LotMasterDTO differentIdSameCode = new LotMasterDTO();
+        differentIdSameCode.setId(202L);
+        differentIdSameCode.setCode("LOT-01");
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.matchesInputLot(current, differentIdSameCode)).isFalse();
+
+        LotMasterDTO legacyByCode = new LotMasterDTO();
+        legacyByCode.setCode("lot-01");
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.matchesInputLot(current, legacyByCode)).isTrue();
+    }
+
+    @Test
+    void specifiedLotsMustCoverTheWholeTransactionQuantity() {
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.isSelectedLotQuantityInsufficient(
+                        new BigDecimal("7"), new BigDecimal("10"))).isTrue();
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.isSelectedLotQuantityInsufficient(
+                        new BigDecimal("10"), new BigDecimal("10"))).isFalse();
+    }
+
     private InvTransactionDTO transaction(Long locationId) {
         return InvTransactionDTO.builder()
                 .itemId(1L)
