@@ -91,4 +91,19 @@ class CodeValidatorUnitTest {
         assertThat(CodeValidator.checkPricingMethodNotChanged(null, "AVERAGE"))
                 .isNull();
     }
+
+    @Test
+    void shouldAllowAverageAndMovingAverageToChangeBothWays() {
+        assertThatCode(() ->
+                CodeValidator.validatePricingMethodNotChanged("AVERAGE", " moving_average "))
+                .doesNotThrowAnyException();
+        assertThatCode(() ->
+                CodeValidator.validatePricingMethodNotChanged("MOVING_AVERAGE", " average "))
+                .doesNotThrowAnyException();
+
+        assertThat(CodeValidator.checkPricingMethodNotChanged("AVERAGE", "MOVING_AVERAGE"))
+                .isNull();
+        assertThat(CodeValidator.checkPricingMethodNotChanged("MOVING_AVERAGE", "AVERAGE"))
+                .isNull();
+    }
 }

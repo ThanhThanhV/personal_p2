@@ -220,6 +220,38 @@ class ItemServiceTransactionTest {
     }
 
     @Test
+    void regularUpdateAllowsAverageToMovingAverage() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .pricingMethod("AVERAGE")
+                .build();
+        ItemRequest request = ItemRequest.builder()
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .itemType("item")
+                .pricingMethod("moving_average")
+                .build();
+
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L)))
+                .thenReturn(Stream.empty());
+        when(itemAttributeRepo.findByCompanyIdAndItemId(10L, 100L))
+                .thenReturn(Stream.empty());
+
+        service.update(RequestContext.of(10L, "api-user"), 100L, request);
+
+        assertThat(request.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
+        assertThat(existing.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
+        verify(itemRepo).save(existing);
+    }
+
+    @Test
     void regularUpdateRejectsPricingMethodChangeBeforeSavingItem() {
         Item existing = Item.builder()
                 .id(100L)

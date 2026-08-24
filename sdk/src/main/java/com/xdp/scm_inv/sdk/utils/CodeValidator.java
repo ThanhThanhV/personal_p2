@@ -216,10 +216,16 @@ public class CodeValidator {
             return false;
         }
 
-        return !Objects.equals(
-                normalizePricingMethod(currentMethod),
-                normalizePricingMethod(requestedMethod)
-        );
+        String normalizedCurrent = normalizePricingMethod(currentMethod);
+        String normalizedRequested = normalizePricingMethod(requestedMethod);
+
+        // Hai mã này cùng là WAC realtime nên đổi qua lại không làm thay đổi cách định giá.
+        if (ApplicationConstants.PricingMethod.isAverage(normalizedCurrent)
+                && ApplicationConstants.PricingMethod.isAverage(normalizedRequested)) {
+            return false;
+        }
+
+        return !Objects.equals(normalizedCurrent, normalizedRequested);
     }
 
     private static boolean isSupportedPricingMethod(String pricingMethod) {
