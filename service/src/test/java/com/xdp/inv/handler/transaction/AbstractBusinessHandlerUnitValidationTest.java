@@ -1,0 +1,114 @@
+package com.xdp.inv.handler.transaction;
+
+import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class AbstractBusinessHandlerUnitValidationTest {
+
+    @Test
+    void shouldNormalizeUnitBeforeProcessingRecord() {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        InvTransactionDTO row = validRow("  kg  ");
+
+        Map<Long, List<InfoMessageDTO>> errors = process(handler, row, false);
+
+        assertThat(errors).isEmpty();
+        assertThat(row.getUnit()).isEqualTo("KG");
+        assertThat(handler.processed).isTrue();
+    }
+
+    @Test
+    void shouldAddRowMessageAndSkipInvalidRecord() {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        InvTransactionDTO row = validRow("A B");
+
+        Map<Long, List<InfoMessageDTO>> errors = process(handler, row, true);
+
+        assertThat(errors.get(10L)).singleElement()
+                .satisfies(error -> {
+                    assertThat(error.getField()).isEqualTo("unit");
+                    assertThat(error.getMessage()).isNotBlank();
+                });
+        assertThat(handler.processed).isFalse();
+    }
+
+    @Test
+    void shouldTreatWhitespaceOnlyUnitAsRowError() {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        InvTransactionDTO row = validRow("   ");
+
+        Map<Long, List<InfoMessageDTO>> errors = process(handler, row, true);
+
+        assertThat(errors.get(10L)).singleElement()
+                .satisfies(error -> assertThat(error.getField()).isEqualTo("unit"));
+        assertThat(handler.processed).isFalse();
+    }
+
+    @Test
+    void shouldThrowForInvalidUnitWhenRowMessagesAreDisabled() {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        InvTransactionDTO row = validRow("H\u1ED8P");
+
+        assertThatThrownBy(() -> process(handler, row, false))
+                .isInstanceOf(BusinessException.class);
+        assertThat(handler.processed).isFalse();
+    }
+
+    private Map<Long, List<InfoMessageDTO>> process(
+            TestBusinessHandler handler,
+            InvTransactionDTO row,
+            boolean showError
+    ) {
+        InvHeader header = new InvHeader();
+        header.setTransaction("GR");
+
+        TransactionRequest<InvTransactionDTO> request = TransactionRequest.<InvTransactionDTO>builder()
+                .showError(showError)
+                .transactions(List.of(row))
+                .build();
+        Map<Long, List<InfoMessageDTO>> errors = new HashMap<>();
+
+        handler.processBusiness(null, header, request, new RefTransactionResponse(), errors);
+        return errors;
+    }
+
+    private InvTransactionDTO validRow(String unit) {
+        return InvTransactionDTO.builder()
+                .id(1L)
+                .checkId(10L)
+                .itemCode("ITEM01")
+                .unit(unit)
+                .quantity(BigDecimal.ONE)
+                .build();
+    }
+
+    private static class TestBusinessHandler extends AbstractBusinessHandler<InvTransactionDTO> {
+        private boolean processed;
+
+        @Override
+        protected void processRecord(
+                RequestContext context,
+                InvHeader header,
+                InvTransactionDTO record,
+                RefTransactionResponse refResponse,
+                boolean showError,
+                Map<Long, List<InfoMessageDTO>> infoMessages
+        ) {
+            processed = true;
+        }
+    }
+}

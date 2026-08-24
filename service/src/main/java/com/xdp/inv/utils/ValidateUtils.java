@@ -88,19 +88,35 @@ public class ValidateUtils {
             ApplicationConstants.ValidationCode validationCode,
             Object... args
     ) {
-        if (showError) {
-            InfoMessageDTO infoMessageDTO = InfoMessageDTO.builder()
-                    .field(field)
-                    .message(MessageContext.getMessage(validationCode.getMsg(), args))
-                    .build();
+        handleInfoMessageText(
+                showError, infoMessages, id, field,
+                MessageContext.getMessage(validationCode.getMsg(), args)
+        );
+    }
 
-            // computeIfAbsent de thread-safe khi tao list
-            infoMessages.computeIfAbsent(id, k -> Collections.synchronizedList(new ArrayList<>()))
-                    .add(infoMessageDTO);
-
-        } else {
-            throw new BusinessException(MessageContext.getMessage(validationCode.getMsg(), args));
+    /**
+     * Xu ly message da duoc resolve san cho hai luong validate:
+     * ghi loi theo row khi showError=true, hoac throw khi showError=false.
+     */
+    public static void handleInfoMessageText(
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            Long id,
+            String field,
+            String message
+    ) {
+        if (!showError) {
+            throw new BusinessException(message);
         }
+
+        InfoMessageDTO infoMessageDTO = InfoMessageDTO.builder()
+                .field(field)
+                .message(message)
+                .build();
+
+        // computeIfAbsent de thread-safe khi tao list
+        infoMessages.computeIfAbsent(id, k -> Collections.synchronizedList(new ArrayList<>()))
+                .add(infoMessageDTO);
     }
 
     @SuppressWarnings("unchecked")

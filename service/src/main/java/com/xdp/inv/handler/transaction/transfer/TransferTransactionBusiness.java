@@ -27,24 +27,17 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTransactionDTO> {
 
     @Override
-    protected void validateCommon(
+    protected boolean validateCommon(
             InvHeader header, LotTransactionDTO record, boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        boolean valid = super.validateCommon(header, record, showError, infoMessages);
         Long checkId = Optional.ofNullable(record.getCheckId()).orElse(record.getId());
-        if (ObjectUtils.isEmpty(record.getItemCode()) && record.getItemId() == null) {
-            handleInfoMessages(showError, infoMessages, checkId, "item",
-                    ApplicationConstants.ValidationCode.inv_header_validate_required_item_code);
-        }
         if (ObjectUtils.isEmpty(record.getLotCode()) && record.getLotId() == null) {
             handleInfoMessages(showError, infoMessages, checkId, "lot",
                     ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
-        if (record.getQuantity() == null
-                || record.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-            handleInfoMessages(showError, infoMessages, checkId, "quantity",
-                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity);
-        }
+        return valid;
     }
 
     @Override
@@ -80,6 +73,12 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         if (requestedTarget == null) {
             handleInfoMessages(showError, infoMessages, checkId, "lotTransactionTransferDTO",
                     ApplicationConstants.ValidationCode.data_not_found);
+            return;
+        }
+        if (!validateAndNormalizeUnit(
+                requestedTarget.getUnit(), requestedTarget::setUnit,
+                checkId, "toUnit", showError, infoMessages
+        )) {
             return;
         }
         ItemDTO targetItem = ObjectUtils.isNotEmpty(requestedTarget.getItemCode())
