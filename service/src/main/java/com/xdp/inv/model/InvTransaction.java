@@ -192,6 +192,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .sobId(transactionDTO.getSobId())
                 .locationId(transactionDTO.getLocationId())
                 .locationPath(transactionDTO.getLocationPath())
+                .locationType(transactionDTO.getLocationType())
                 .refHeaderCode(oldHeader.getCode())
                 .refCode(transactionDTO.getCode())
                 .refId(transactionDTO.getId())
@@ -204,6 +205,9 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .unitCost(transactionDTO.getUnitCost())
                 .standardCost(transactionDTO.getStandardCost())
                 .totalAmount(transactionDTO.getTotalAmount())
+                // Quantity/amount của DOCUMENT-CANCEL giữ trị tuyệt đối và được định
+                // chiều bằng header; riêng variance là đại lượng chênh lệch có dấu
+                // nên phải đảo dấu đại số để đối soát source + cancel = 0.
                 .costVarianceAmount(transactionDTO.getCostVarianceAmount() == null
                         ? null : transactionDTO.getCostVarianceAmount().negate())
                 .state(transactionDTO.getState())
