@@ -99,6 +99,28 @@ class MonthlyWarehouseValuationTest {
     }
 
     @Test
+    void standardCostLayersCloseWithoutNegativeValueWhenActualPricesAreMuchHigher() {
+        // Giá thực tế có thể là hàng triệu nhưng summary Standard Cost chỉ dùng
+        // cost layer 10.000 và 12.000, nên nhập/xuất luôn ở cùng một hệ giá.
+        BigDecimal openingQty = bd("10");
+        BigDecimal openingStandardAmount = bd("100000");
+        BigDecimal receiptQty = bd("5");
+        BigDecimal receiptStandardAmount = bd("60000");
+        BigDecimal issuedQty = bd("12");
+        BigDecimal issuedLayerAmount = bd("124000");
+
+        MonthlyWarehouseValuation.Result result = MonthlyWarehouseValuation.calculate(
+                openingQty, openingStandardAmount,
+                receiptQty, receiptStandardAmount,
+                BigDecimal.ZERO, issuedQty, issuedLayerAmount);
+
+        assertThat(result.decreaseAmount()).isEqualByComparingTo("124000");
+        assertThat(result.closingQty()).isEqualByComparingTo("3");
+        assertThat(result.closingAmount()).isEqualByComparingTo("36000");
+        assertThat(result.closingAverageCost()).isEqualByComparingTo("12000");
+    }
+
+    @Test
     void cancelledReceiptPairContributesNoMovement() {
         MonthlyWarehouseValuation.Result result = MonthlyWarehouseValuation.calculate(
                 bd("7"), bd("70000"), bd("0"), bd("0"), bd("0"));
