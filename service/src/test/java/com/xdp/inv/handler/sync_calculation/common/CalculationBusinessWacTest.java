@@ -184,6 +184,45 @@ class CalculationBusinessWacTest {
     }
 
     @Test
+    void manualSpecificCostAdjustmentOutReducesWacByOriginalLotCost() {
+        ItemSiteDTO site = site("20", "200");
+        InvTransactionDTO decrease = transaction(17L, "5", "500", "2500");
+        decrease.setPricingMethod("MANUAL_SPECIFIC_COST");
+
+        CalculationBusiness.processItemSiteForAdjust(
+                context, header, KEY, new HashMap<>(Map.of(KEY, site)), Map.of(),
+                Map.of(KEY, "MANUAL_SPECIFIC_COST"), Map.of(KEY, decrease), List.of(decrease),
+                new ArrayList<>(), false, InvTransactionDTO::getQuantity,
+                InvTransactionDTO::getUnitCost, ignored -> new BigDecimal("200"),
+                InvTransactionDTO::getTotalAmount, InvTransactionDTO::getStandardCost,
+                InvTransactionDTO::getId
+        );
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("15");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("200");
+    }
+
+    @Test
+    void manualSpecificCostAdjustmentInStillUsesActualReceiptCost() {
+        ItemSiteDTO site = site("20", "200");
+        InvTransactionDTO increase = transaction(18L, "5", "500", "2500");
+        increase.setPricingMethod("MANUAL_SPECIFIC_COST");
+
+        CalculationBusiness.processItemSiteForAdjust(
+                context, header, KEY, new HashMap<>(Map.of(KEY, site)), Map.of(),
+                Map.of(KEY, "MANUAL_SPECIFIC_COST"), Map.of(KEY, increase), List.of(increase),
+                new ArrayList<>(), true, InvTransactionDTO::getQuantity,
+                InvTransactionDTO::getUnitCost, ignored -> new BigDecimal("200"),
+                InvTransactionDTO::getTotalAmount, InvTransactionDTO::getStandardCost,
+                InvTransactionDTO::getId
+        );
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("25");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("260");
+        assertThat(site.getLastCost()).isEqualByComparingTo("500");
+    }
+
+    @Test
     void validatingStandardCostSnapshotDoesNotOverwriteActualCost() {
         InvTransactionDTO transaction = transaction(16L, "2", "1000", "2000");
         transaction.setBaseQuantity(new BigDecimal("20"));
@@ -220,6 +259,30 @@ class CalculationBusinessWacTest {
         assertThat(target.getAverageCost())
                 .isEqualByComparingTo("166.6666666666666666666666666666667");
         assertThat(target.getStandardCost()).isEqualByComparingTo("80");
+    }
+
+    @Test
+    void manualSpecificCostTransferMovesInventoryAtOriginalLotCost() {
+        String targetKey = new CalculationBusiness.ItemSiteKey("KG", 500L, 200L).toKey();
+        ItemSiteDTO source = site("10", "100");
+        ItemSiteDTO target = site("10", "200");
+        target.setSiteId(200L);
+        Map<String, ItemSiteDTO> sites = new HashMap<>(Map.of(KEY, source, targetKey, target));
+
+        // Giá thủ công có thể là 500 nhưng lớp tồn phải được chuyển theo giá gốc 100.
+        CalculationBusiness.processItemSiteForTransfer(
+                context, KEY, targetKey, header,
+                Map.of(KEY, new BigDecimal("5")),
+                Map.of(targetKey, new BigDecimal("5")),
+                sites, new ArrayList<>(), new BigDecimal("100"),
+                "MANUAL_SPECIFIC_COST", null
+        );
+
+        assertThat(source.getAvailable()).isEqualByComparingTo("5");
+        assertThat(source.getAverageCost()).isEqualByComparingTo("100");
+        assertThat(target.getAvailable()).isEqualByComparingTo("15");
+        assertThat(target.getAverageCost())
+                .isEqualByComparingTo("166.6666666666666666666666666666667");
     }
 
     private ItemSiteDTO site(String available, String averageCost) {

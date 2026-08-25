@@ -308,9 +308,19 @@ public class CalculationBusiness {
         // Tong amount = sum(total_amount) || sum(qty & cost), 1 so truong hop se chi dieu chinh don gia
         boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
                 pricingMethodByMap.get(itemKey.toKey()));
+        boolean manualSpecificCostMethod = ApplicationConstants.PricingMethod.isManualSpecificCost(
+                pricingMethodByMap.get(itemKey.toKey()));
 
         BigDecimal totalAdjustAmount = transactions.stream()
                 .map(r -> {
+                    // MANUAL_SPECIFIC_COST chỉ thay giá vốn trình bày của chiều xuất.
+                    // Giá trị tồn/WAC của ADJ-OUT phải giảm theo giá gốc lớp lô:
+                    // amount = ABS(quantity) * unitCostAtTime.
+                    if (manualSpecificCostMethod && !increase) {
+                        return MapUtils.safe(getQuantity.apply(r)).abs()
+                                .multiply(MapUtils.safe(getUnitCostAtTime.apply(r)));
+                    }
+
                     // Luong kiem ke
                     if (Set.of(ApplicationConstants.AdjustType.IN.getValue(), ApplicationConstants.AdjustType.AUDIT.getValue())
                             .contains(invHeaderDTO.getType())
