@@ -1,9 +1,48 @@
-# Báo cáo Xuất Nhập Tồn theo Site — `POST /report-v2/inventory-movement-site`
+# Báo cáo Xuất Nhập Tồn theo Site
 
-## Mục đích
+> **Endpoints:**
+> - `POST /report-v2/inventory-movement-site` — Báo cáo xuất nhập tồn theo site
+> - `POST /report-v2/inventory-movement-summary` — Tổng hợp xuất nhập tồn, gộp tất cả site, group theo item
 
-Trả về xuất nhập tồn kho (tồn đầu / nhập / xuất / tồn cuối) theo khoảng ngày bất kỳ, **group theo cấp site** (không tách theo kho).  
-Dùng `WarehouseMonthlySummary` làm điểm xuất phát để tránh scan toàn bộ lịch sử, kết hợp `lot_history` để lấy giá trị tiền — nhanh hơn approach cũ (~50–80%) nhờ tránh LATERAL join và giảm từ 8 query xuống còn 2–3 query.
+---
+
+## Nguồn dữ liệu SL/GT trong kỳ
+
+Báo cáo **không dùng** `item_warehouse_history` / `lot_history` cho SL/GT trong kỳ, thay vào đó dùng:
+
+| Loại chứng từ | Nguồn dữ liệu |
+|--------------|--------------|
+| Non-TRN (GR, GI, SR, SI, ADJ, v.v.) | `inv_transaction` |
+| TRN khác site (điều chuyển 2 site khác nhau) | `lot_transaction` với `ref_type = 'source'` / `'target'` |
+| TRN cùng site (điều chuyển inter-warehouse) | Bỏ qua — net SL/GT = 0 theo nghiệp vụ |
+| SPLIT / MERGE lô | Bỏ qua — không tạo `inv_transaction` |
+| Chứng từ đã hủy | Bỏ qua — loại cả chứng từ gốc (`canceled=TRUE`) lẫn phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
+
+> **Giới hạn:** `inv_transaction` chỉ được tạo khi `isSourceOther=true` (luồng đồng bộ từ service ngoài qua `calculateSync`). Phiếu tạo thủ công trực tiếp trên UI INV **không có** `inv_transaction` → sẽ bị bỏ sót trong báo cáo này.
+
+---
+
+## ⚠️ Tình huống tiềm ẩn cần lưu ý
+
+### 1. Phiếu INV tạo thủ công (không qua sync)
+
+Chỉ có phiếu qua luồng `calculateSync` (isSourceOther=true) mới tạo `inv_transaction`. Phiếu nhập thủ công trên UI INV không có bản ghi `inv_transaction` → báo cáo sẽ thiếu SL/GT cho các phiếu này.
+
+### 2. ADJ (điều chỉnh giá)
+
+ADJ tạo phiếu `ADJ_IN` / `ADJ_OUT` và cập nhật `lot_master.unitCost` trực tiếp. Sau điều chỉnh, các phiếu GI tiếp theo sẽ dùng giá đã điều chỉnh (không phải giá gốc GR). `inv_transaction` ghi nhận đúng số lượng/giá trị tại thời điểm tạo phiếu ADJ.
+
+### 3. `closingAmount` trong `warehouse_monthly_summary`
+
+Báo cáo dùng thẳng `closingAmount` từ summary cho `openingGT`. Độ chính xác phụ thuộc vào quá trình chốt tháng:
+
+| Phương pháp | Khả năng `closingAmount` đúng |
+|---|---|
+| AVERAGE | ✅ Thường được tính `closingQty × WAC` |
+| FIFO | ⚠️ Cần xác nhận |
+| NO_COST | ✅ Nên = 0 |
+| PERIODIC_AVERAGE | ⚠️ Chỉ tính cuối kỳ, mid-month có thể = 0 |
+| LOT / LIFO / FEFO | ⚠️ Chưa xác nhận |
 
 ---
 
@@ -25,7 +64,7 @@ Dùng `WarehouseMonthlySummary` làm điểm xuất phát để tránh scan toà
 
 ---
 
-## Ví dụ dữ liệu
+## Ví dụ dữ liệu dùng chung
 
 **Item SP001** — pricingMethod = `AVERAGE` (WAC)  
 **Item SP002** — pricingMethod = `FIFO`  
@@ -35,7 +74,7 @@ Site: **NM01**, filter: `fromDate = 15/07/2026`, `toDate = 31/07/2026`
 
 | Ngày | Loại | SL | Đơn giá | WAC sau GD |
 |------|------|----|---------|-----------|
-| 30/06 | *(chốt kỳ T6)* | — | — | tồn = 80 cái |
+| 30/06 | *(chốt kỳ T6)* | — | — | tồn = 80 cái, closingAmount = 832,000đ |
 | 05/07 | Nhập (GR) | 20 | 12,000đ | WAC = 10,400đ |
 | 10/07 | Xuất (GI) | 10 | WAC=10,400đ | — |
 | 20/07 | Nhập (GR) | 50 | 13,000đ | WAC = 11,267đ |
@@ -45,7 +84,7 @@ Site: **NM01**, filter: `fromDate = 15/07/2026`, `toDate = 31/07/2026`
 
 | Ngày | Loại | Lô | SL | Đơn giá | total_amount |
 |------|------|----|----|---------|-------------|
-| 30/06 | *(chốt kỳ T6)* | — | — | — | tồn = 60 cái |
+| 30/06 | *(chốt kỳ T6)* | — | — | — | tồn = 60 cái, closingAmount = 540,000đ |
 | 08/07 | Nhập (GR) | LôC | 40 | 15,000đ | 600,000đ |
 | 22/07 | Xuất (GI) | LôC | 20 | 15,000đ | 300,000đ |
 | 28/07 | Nhập (GR) | LôD | 30 | 18,000đ | 540,000đ |
@@ -59,222 +98,155 @@ Site: **NM01**, filter: `fromDate = 15/07/2026`, `toDate = 31/07/2026`
 ```
 siteCodes = ["NM01"] → siteIds = [1]
 itemCodes = ["SP001","SP002"] → itemIds = [101, 102]
-
 Cả 2 đều có → tiếp tục
 ```
 
----
-
-### Bước 2 — Tìm kỳ chốt gần nhất trước tháng 7
+### Bước 2 — Tìm đúng tháng liền trước fromDate
 
 ```
 fromLocalDate       = 2026-07-15
 firstDayOfFromMonth = 2026-07-01
+previousMonth       = 2026-06-01
 
-lastClosedMonth = MAX closed month WHERE monthDate < 2026-07-01
-                = 2026-06  ← tháng 6 đã chốt
+lastClosedMonth = findLatestClosedMonthBefore(companyId, 2026-07-01)
+               = 2026-06
+
+Kiểm tra: lastClosedMonth == previousMonth? ✅ → dùng
+          Nếu trả về 2026-03 (T4,T5,T6 chưa chốt) → null → opening = 0
 ```
 
-**Tại sao cần bước này?**  
-Thay vì scan `item_warehouse_history` từ đầu lịch sử (tốn kém), dùng tồn chốt tháng 6 làm điểm xuất phát — chỉ cần scan thêm từ 01/07 trở đi.
-
----
-
-### Bước 3 — Opening base từ `WarehouseMonthlySummary`
+### Bước 3 — Opening SL + GT từ `closingQty` / `closingAmount`
 
 ```
 Query warehouse_monthly_summary WHERE month = 2026-06
-→ Group by (itemId, siteId) — gom tất cả kho trong NM01 lại
+→ Group by (itemId, siteId)
 
-summaryMap:
-  (SP001, NM01) → 80 cái
-  (SP002, NM01) → 60 cái
+summaryQtyMap:
+  (SP001, NM01) → closingQty    = 80 cái
+  (SP002, NM01) → closingQty    = 60 cái
 
-gapStart = 2026-07-01 00:00 VN
+summaryAmtMap:
+  (SP001, NM01) → closingAmount = 832,000đ
+  (SP002, NM01) → closingAmount = 540,000đ
+
+gapStart = 2026-07-01 00:00 VN  (luôn = đầu tháng fromDate)
 ```
 
----
-
-### Bước 4 — Gap: biến động SL từ `gapStart` đến `fromDate` (exclusive)
+### Bước 4 — Gap [đầu tháng, fromDate): SL + GT từ `inv_transaction`
 
 ```
-Query item_warehouse_history
-  WHERE trans_date >= 2026-07-01 AND trans_date < 2026-07-15
-  GROUP BY (item_id, site_id)  ← không group theo warehouse
-  SUM(INCREASE - DECREASE)
+Nguồn: inv_transaction JOIN inv_header
+Điều kiện:
+  - ih.trans_date IN [2026-07-01, 2026-07-15)
+  - ih.transaction NOT IN (TRANSFER_TYPES)     ← loại TRN/TRANSFER
+  - ih.canceled IS NULL OR canceled = FALSE    ← loại chứng từ gốc bị hủy
+  - ih.ref_type IS NULL OR ref_type != 'DOCUMENT-CANCEL'  ← loại phiếu hủy
 
-SP001: nhập 20 (05/07) - xuất 10 (10/07) = +10
-SP002: nhập 40 (08/07) - xuất 0          = +40
+SP001 gap:
+  nhập GR (05/07): qty=20, amount=240,000đ
+  xuất GI (10/07): qty=10, amount=104,000đ
+  net: qty=+10, amount=+136,000đ
 
-gapMap:
-  (SP001, NM01) → +10
-  (SP002, NM01) → +40
-```
+SP002 gap:
+  nhập GR (08/07): qty=40, amount=600,000đ
+  net: qty=+40, amount=+600,000đ
 
-**Tại sao cần gap?**  
-Kỳ chốt là cuối tháng 6, nhưng `fromDate = 15/07`. Từ 01/07 đến 14/07 có giao dịch thay đổi tồn → phải cộng vào để tồn đầu kỳ tại 15/07 chính xác.
+Gap TRN khác site (lot_transaction, ref_type SOURCE/TARGET):
+  (nếu có TRN khác site trong [01/07, 15/07))
 
-```
 openingSL:
-  SP001: 80 + 10 = 90 cái
-  SP002: 60 + 40 = 100 cái
+  SP001: 80 + 10  = 90 cái
+  SP002: 60 + 40  = 100 cái
+
+openingGT:
+  SP001: 832,000 + 136,000 = 968,000đ
+  SP002: 540,000 + 600,000 = 1,140,000đ
 ```
 
----
-
-### Bước 5 — Period SL: nhập/xuất trong kỳ [fromDate, toDate]
+### Bước 5 + 6 — Period [fromDate, toDate): SL + GT từ `inv_transaction`
 
 ```
-Query item_warehouse_history
-  WHERE trans_date >= 2026-07-15 AND trans_date < 2026-07-31T23:59:59
-  GROUP BY (item_id, site_id)
-  SUM INCREASE → inboundSL
-  SUM DECREASE → outboundSL
+Nguồn: inv_transaction JOIN inv_header
+Điều kiện:
+  - ih.trans_date IN [2026-07-15, 2026-07-31)
+  - ih.transaction NOT IN (TRANSFER_TYPES)
+  - ih.canceled IS NULL OR canceled = FALSE
+  - ih.ref_type IS NULL OR ref_type != 'DOCUMENT-CANCEL'
 
-SP001: nhập 50 (20/07), xuất 30 (25/07)
-  inboundSL  = 50
-  outboundSL = 30
+Phân loại:
+  - transaction IN (INBOUND_TYPES)  → cộng vào inboundSL, inboundGT
+  - transaction IN (OUTBOUND_TYPES) → cộng vào outboundSL, outboundGT
 
-SP002: xuất 20 (22/07), nhập 30 (28/07)
-  inboundSL  = 30
-  outboundSL = 20
+SP001:
+  inboundSL=50 (20/07, GR), inboundGT=650,000đ
+  outboundSL=30 (25/07, GI), outboundGT=338,010đ
+
+SP002:
+  inboundSL=30 (28/07, GR), inboundGT=540,000đ
+  outboundSL=20 (22/07, GI), outboundGT=300,000đ
+
+Period TRN khác site (lot_transaction, ref_type SOURCE/TARGET):
+  Bước 1: findTrnDiffSiteHeaderIds → lấy inv_header_id có COUNT(DISTINCT site_id) > 1
+  Bước 2: findTrnDiffSiteInboundOutbound → ref_type='target' → inbound, 'source' → outbound
+  GT TRN = lot_transaction.unit_cost × lot_transaction.quantity
 ```
 
-```
-closingSL:
-  SP001: 90 + 50 - 30 = 110 cái
-  SP002: 100 + 30 - 20 = 110 cái
-```
-
----
-
-### Bước 6 — Period GT: nhập/xuất giá trị từ `lot_history`
+### Bước 7 — Build result
 
 ```
-Query lot_history JOIN inv_header
-  WHERE trans_date >= 2026-07-15 AND trans_date < 2026-07-31T23:59:59
-  GROUP BY (item_id, site_id)
-  SUM INCREASE total_amount → inboundGT
-  SUM DECREASE total_amount → outboundGT
+closingSL = openingSL + inboundSL - outboundSL
+closingGT = openingGT + inboundGT - outboundGT
+
+SP001: closingSL=110, closingGT=968,000+650,000-338,010=1,279,990đ
+SP002: closingSL=110, closingGT=1,140,000+540,000-300,000=1,380,000đ
 ```
 
-**Tại sao dùng `lot_history.total_amount` thay vì 8 query riêng?**  
-`lot_history` ghi nhận mọi loại giao dịch (GR, GI, ADJ-IN/OUT, TRN, SPLIT, MERGE) với `total_amount` được lưu tại thời điểm tạo phiếu — không cần tính lại. 1 query thay vì 8 query với LATERAL join phức tạp.
+## Tóm tắt công thức
 
 ```
-SP001 (AVERAGE):
-  inboundGT  = 50 × 13,000 = 650,000đ  ← lot_history INCREASE total_amount ngày 20/07
-  outboundGT = 30 × 11,267 = 338,010đ  ← lot_history DECREASE total_amount ngày 25/07
-               (WAC tại thời điểm xuất, đã lưu sẵn trong lot_history)
+openingSL  = summaryQtyMap[item,site] + gapQtyMap[item,site]
+openingGT  = summaryAmtMap[item,site] + gapAmtMap[item,site]
 
-SP002 (FIFO):
-  inboundGT  = 30 × 18,000 = 540,000đ  ← LôD nhập 28/07
-  outboundGT = 20 × 15,000 = 300,000đ  ← LôC xuất 22/07 (FIFO: lô cũ trước)
+slNhapTk   = SUM inv_transaction.quantity  (INBOUND_TYPES) + TRN target qty
+gtNhapTk   = SUM inv_transaction.total_amount (INBOUND_TYPES) + TRN target (unit_cost×qty)
+slXuatTk   = SUM inv_transaction.quantity  (OUTBOUND_TYPES) + TRN source qty
+gtXuatTk   = SUM inv_transaction.total_amount (OUTBOUND_TYPES) + TRN source (unit_cost×qty)
+
+closingSL  = openingSL + slNhapTk - slXuatTk
+closingGT  = openingGT + gtNhapTk - gtXuatTk
 ```
-
----
-
-### Bước 7 — Opening GT & Closing GT theo pricingMethod
-
-#### AVERAGE (SP001)
-
-```
-WAC tại fromDate (15/07) = lấy từ item_site_history, bản ghi gần nhất trước 15/07
-                         = 10,400đ  (sau khi nhập GR ngày 05/07)
-
-gtTonDau  = openingSL × WAC_tại_fromDate = 90 × 10,400  = 936,000đ
-gtNhapTk  = 650,000đ  (từ bước 6)
-gtXuatTk  = 338,010đ  (từ bước 6)
-
-WAC tại toDate (31/07) = 11,267đ  (sau khi nhập GR ngày 20/07)
-gtTonCuoi = closingSL × WAC_tại_toDate  = 110 × 11,267 = 1,239,370đ
-```
-
-**Tại sao lấy WAC tại fromDate/toDate chứ không phải WAC hiện tại?**  
-Nếu search kỳ tháng 7 nhưng WAC tháng 8 đã đổi → dùng WAC hiện tại sẽ sai. `item_site_history` lưu WAC snapshot sau mỗi giao dịch → lấy đúng WAC tại thời điểm cần.
-
-#### FIFO (SP002)
-
-```
-openingGT = net amount từ lot_history đến fromDate (15/07)
-          = SUM(INCREASE) - SUM(DECREASE) trước 15/07
-          = (600,000) - (0) = 600,000đ   ← lôC nhập 08/07, chưa xuất trước 15/07
-
-gtTonDau  = 600,000đ
-gtNhapTk  = 540,000đ  (từ bước 6)
-gtXuatTk  = 300,000đ  (từ bước 6)
-gtTonCuoi = 600,000 + 540,000 - 300,000 = 840,000đ
-```
-
----
-
-### Bước 8 — Build response & sort
-
-Gom tất cả keys, build response, sort theo `itemCode` tăng dần.
-
----
 
 ## Kết quả ví dụ
 
 | Item | Site | slTonDau | gtTonDau | slNhapTk | gtNhapTk | slXuatTk | gtXuatTk | slTonCuoi | gtTonCuoi |
 |------|------|----------|----------|----------|----------|----------|----------|-----------|-----------|
-| SP001 | NM01 | 90 | 936,000 | 50 | 650,000 | 30 | 338,010 | 110 | 1,239,370 |
-| SP002 | NM01 | 100 | 600,000 | 30 | 540,000 | 20 | 300,000 | 110 | 840,000 |
-
----
-
-## Tóm tắt công thức
-
-```
-openingSL  = summaryMap + gapMap
-closingSL  = openingSL + inboundSL - outboundSL
-
-AVERAGE:
-  gtTonDau   = openingSL  × WAC_tại_fromDate  (item_site_history)
-  gtNhapTk   = SUM INCREASE lot_history.total_amount trong kỳ
-  gtXuatTk   = SUM DECREASE lot_history.total_amount trong kỳ
-  gtTonCuoi  = closingSL  × WAC_tại_toDate    (item_site_history)
-
-FIFO:
-  gtTonDau   = net amount từ lot_history đến fromDate
-  gtNhapTk   = SUM INCREASE lot_history.total_amount trong kỳ
-  gtXuatTk   = SUM DECREASE lot_history.total_amount trong kỳ
-  gtTonCuoi  = gtTonDau + gtNhapTk - gtXuatTk
-```
-
----
+| SP001 | NM01 | 90 | 968,000 | 50 | 650,000 | 30 | 338,010 | 110 | 1,279,990 |
+| SP002 | NM01 | 100 | 1,140,000 | 30 | 540,000 | 20 | 300,000 | 110 | 1,380,000 |
 
 ## Các bảng liên quan
 
 | Bảng | Dùng để |
 |------|---------|
-| `warehouse_monthly_summary` | Tồn chốt tháng — base điểm xuất phát |
-| `item_warehouse_history` | SL biến động gap + period, group by (item, site) |
-| `lot_history` | GT nhập/xuất trong kỳ (total_amount), GT opening FIFO |
-| `item_site_history` | WAC tại fromDate/toDate cho AVERAGE items |
-| `item`, `site` | Master data (code, name, group, type) |
-
----
-
-## So sánh với `inventory-report-by-site`
-
-| | `inventory-report-by-site` | `inventory-movement-site` |
-|---|---|---|
-| **Số DB query** | 8 query riêng biệt | 2–3 query |
-| **JOIN phức tạp** | LATERAL join per row (N subquery) | Simple JOIN |
-| **Xử lý Java** | dedup + aggregate | Chỉ đọc kết quả |
-| **Tốc độ ước tính** | baseline | Nhanh hơn **50–80%** |
-| **Nguồn GT xuất** | `lot_transaction.qty × WAC/unit_cost` (tính lại) | `lot_history.total_amount` (đã lưu sẵn) |
-| **Điều kiện đúng** | Luôn đúng | Đúng nếu `lot_history.total_amount` không null |
+| `warehouse_monthly_summary` | `closingQty` + `closingAmount` tháng liền trước |
+| `inv_transaction` | SL + GT gap/period cho non-TRN |
+| `inv_header` | Filter trans_date, transaction type, canceled, ref_type |
+| `lot_transaction` | SL + GT cho TRN khác site (ref_type SOURCE/TARGET) |
+| `item`, `site` | Master data |
 
 ---
 
 ## Edge cases
 
-| Tình huống | Xử lý |
-|-----------|-------|
-| Không có kỳ chốt nào | `gapStart = EPOCH`, scan toàn bộ history từ đầu |
-| `fromDate` = đầu tháng | Không có gap (gapStart = fromDate), bỏ qua bước 4 |
-| Item chưa chốt kỳ nào | Chỉ có trong gapMap/periodMap, vẫn trả về |
-| FIFO item, closingSL = 0 | `gtTonCuoi = gtTonDau + gtNhap - gtXuat` (không chia) |
-| `lot_history.total_amount` null | `COALESCE(lh.total_amount, 0)` — tính 0, cần xác nhận DB không có case này |
+| Tình huống | Hành vi |
+|-----------|---------|
+| Không có kỳ chốt nào | opening = 0, không scan toàn bộ history |
+| Tháng chốt xa hơn tháng liền trước | Bỏ qua → opening = 0 |
+| `fromDate` = đầu tháng | Không có gap |
+| Item chưa chốt kỳ nào | Chỉ có trong periodMap |
+| SPLIT/MERGE trong kỳ | Bỏ qua — không tạo `inv_transaction` |
+| TRN cùng site | Bỏ qua — net = 0 theo nghiệp vụ |
+| TRN khác site | Dùng `lot_transaction` SOURCE/TARGET |
+| Chứng từ hủy | Loại cả 2: gốc (`canceled=TRUE`) + phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
+| Phiếu INV tạo thủ công | Không có `inv_transaction` → bị bỏ sót |
+| `inv_transaction.total_amount` null | `COALESCE(0)` |
+| `closingAmount` = 0 trong summary | openingGT = gap GT only |

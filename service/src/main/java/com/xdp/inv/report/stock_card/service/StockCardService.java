@@ -8,7 +8,6 @@ import com.xdp.inv.report.stock_card.dto.StockCardRequest;
 import com.xdp.inv.report.stock_card.dto.StockCardResponse;
 import com.xdp.inv.report.stock_card.dto.StockCardRow;
 import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.repository.ItemSiteHistoryRepo;
 import com.xdp.inv.repository.ItemWarehouseHistoryRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.SiteRepo;
@@ -42,7 +41,6 @@ public class StockCardService {
     private final WarehouseMonthlySummaryRepo monthlySummaryRepo;
     private final ItemWarehouseHistoryRepo historyRepo;
     private final LotHistoryRepo lotHistoryRepo;
-    private final ItemSiteHistoryRepo itemSiteHistoryRepo;
     private final ItemRepo itemRepo;
     private final SiteRepo siteRepo;
     private final InventoryReportService inventoryReportService;
@@ -59,11 +57,10 @@ public class StockCardService {
                 ApplicationConstants.ValidationCode.stock_card_report_to_date_required);
 
         Long companyId = ctx.getCompanyId();
-
         Instant fromInstant = request.getFromDate();
         Instant toInstant = request.getToDate();
 
-        // Step 1 — Resolve filters
+        // Resolve filter: itemCodes bắt buộc, siteCodes rỗng → lấy tất cả site
         List<Site> allSites = siteRepo.findByCompanyId(companyId);
 
         List<Long> siteIds = new ArrayList<>();
@@ -97,13 +94,18 @@ public class StockCardService {
         boolean siteIdsEmpty = siteIds.isEmpty();
         List<Long> safeSiteIds = siteIdsEmpty ? List.of(0L) : siteIds;
 
-        // Step 2 — lastClosedMonth trước tháng fromDate
+        // Chỉ lấy đúng tháng liền trước fromDate. Tháng xa hơn → null → opening = 0
         LocalDate fromLocalDate = fromInstant.atZone(VN_ZONE).toLocalDate();
         LocalDate firstDayOfFromMonth = fromLocalDate.withDayOfMonth(1);
+        LocalDate previousMonth = firstDayOfFromMonth.minusMonths(1);
         LocalDate lastClosedMonth = monthlySummaryRepo.findLatestClosedMonthBefore(companyId, firstDayOfFromMonth);
+        if (lastClosedMonth != null && !lastClosedMonth.equals(previousMonth)) {
+            lastClosedMonth = null;
+        }
 
-        // Step 3 — summaryMap từ WarehouseMonthlySummary
-        Map<SiteKey, BigDecimal> summaryMap = new HashMap<>();
+        // Opening base: closingQty + closingAmount từ summary; gapStart = đầu tháng fromDate
+        Map<SiteKey, BigDecimal> summaryQtyMap = new HashMap<>();
+        Map<SiteKey, BigDecimal> summaryAmtMap = new HashMap<>();
         Instant gapStart;
         if (lastClosedMonth != null) {
             List<WarehouseMonthlySummary> summaryRows = monthlySummaryRepo.findClosingByMonthWithFilters(
@@ -114,99 +116,69 @@ public class StockCardService {
             for (WarehouseMonthlySummary s : summaryRows) {
                 if (!siteIdsEmpty && !siteIds.contains(s.getSiteId())) continue;
                 SiteKey key = new SiteKey(s.getItemId(), s.getSiteId());
-                summaryMap.merge(key, s.getClosingQty() != null ? s.getClosingQty() : ZERO, BigDecimal::add);
+                summaryQtyMap.merge(key, s.getClosingQty() != null ? s.getClosingQty() : ZERO, BigDecimal::add);
+                summaryAmtMap.merge(key, s.getClosingAmount() != null ? s.getClosingAmount() : ZERO, BigDecimal::add);
             }
             gapStart = lastClosedMonth.plusMonths(1).withDayOfMonth(1).atStartOfDay(VN_ZONE).toInstant();
         } else {
-            gapStart = Instant.EPOCH;
+            gapStart = null;
         }
 
-        // Step 4 — gapMap: net qty [gapStart, fromDate)
-        Map<SiteKey, BigDecimal> gapMap = new HashMap<>();
-        if (gapStart.isBefore(fromInstant)) {
+        // Gap [đầu tháng, fromDate): SL từ item_warehouse_history, GT từ lot_history
+        Map<SiteKey, BigDecimal> gapQtyMap = new HashMap<>();
+        Map<SiteKey, BigDecimal> gapAmtMap = new HashMap<>();
+        if (gapStart != null && gapStart.isBefore(fromInstant)) {
             for (Object[] row : historyRepo.findNetQtyBySiteInRange(
                     companyId, gapStart, fromInstant, itemIds, false, safeSiteIds, siteIdsEmpty)) {
                 SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
-                gapMap.merge(key, row[2] != null ? (BigDecimal) row[2] : ZERO, BigDecimal::add);
+                gapQtyMap.merge(key, row[2] != null ? (BigDecimal) row[2] : ZERO, BigDecimal::add);
             }
-        }
-
-        // Step 5 — Phân loại AVERAGE / FIFO
-        List<Long> averageItemIds = new ArrayList<>();
-        List<Long> fifoItemIds = new ArrayList<>();
-        for (Long id : itemIds) {
-            ItemInfo info = itemInfoMap.get(id);
-            if (info != null && ApplicationConstants.PricingMethod.AVERAGE.name().equals(info.getPricingMethod())) {
-                averageItemIds.add(id);
-            } else {
-                fifoItemIds.add(id);
-            }
-        }
-
-        Set<Long> allSiteIdsSet = siteIdsEmpty
-                ? allSites.stream().map(Site::getId).collect(Collectors.toSet())
-                : new HashSet<>(siteIds);
-        List<Long> allSiteIdsList = new ArrayList<>(allSiteIdsSet);
-
-        // AVERAGE: WAC tại fromDate
-        Map<String, BigDecimal> wacAtFrom = fetchAvgCost(companyId, fromInstant, averageItemIds, allSiteIdsList);
-
-        // FIFO: net amount từ lot_history đến fromDate
-        Map<SiteKey, BigDecimal> fifoOpeningGTMap = new HashMap<>();
-        if (!fifoItemIds.isEmpty()) {
-            for (Object[] row : lotHistoryRepo.findNetAmountBySiteUpTo(
-                    companyId, fromInstant, fifoItemIds, false, safeSiteIds, siteIdsEmpty)) {
+            for (Object[] row : lotHistoryRepo.findNetAmountBySiteInRange(
+                    companyId, gapStart, fromInstant, itemIds, false, safeSiteIds, siteIdsEmpty)) {
                 SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
-                fifoOpeningGTMap.put(key, row[2] != null ? (BigDecimal) row[2] : ZERO);
+                gapAmtMap.merge(key, row[2] != null ? (BigDecimal) row[2] : ZERO, BigDecimal::add);
             }
         }
 
-        // Step 6 — Period transactions (CTE query)
+        // Period transactions: CTE query lấy SL+GT trong 1 lần, ORDER BY item_id, site_id, trans_date
         List<Object[]> txRows = historyRepo.findTransactionsBySiteInRange(
                 companyId, fromInstant, toInstant, itemIds, false, safeSiteIds, siteIdsEmpty);
 
-        // Group theo SiteKey, giữ thứ tự ORDER BY trong SQL
         Map<SiteKey, List<Object[]>> txByKey = new LinkedHashMap<>();
         for (Object[] row : txRows) {
             SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
             txByKey.computeIfAbsent(key, k -> new ArrayList<>()).add(row);
         }
-        // Thêm keys có opening nhưng không có giao dịch trong kỳ
-        for (SiteKey key : summaryMap.keySet()) txByKey.putIfAbsent(key, Collections.emptyList());
-        for (SiteKey key : gapMap.keySet()) txByKey.putIfAbsent(key, Collections.emptyList());
+        for (SiteKey key : summaryQtyMap.keySet()) txByKey.putIfAbsent(key, Collections.emptyList());
+        for (SiteKey key : gapQtyMap.keySet()) txByKey.putIfAbsent(key, Collections.emptyList());
 
-        // Master data
         Map<Long, String> siteNameMap = inventoryReportService.fetchSiteNameMap(companyId);
         Map<Long, String> siteCodeMap = allSites.stream()
                 .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
 
-        // Step 7 — Build response
         List<StockCardResponse> result = new ArrayList<>();
 
         for (Map.Entry<SiteKey, List<Object[]>> entry : txByKey.entrySet()) {
             SiteKey key = entry.getKey();
             List<Object[]> transactions = entry.getValue();
 
-            BigDecimal openingSL = summaryMap.getOrDefault(key, ZERO).add(gapMap.getOrDefault(key, ZERO));
-            boolean isAverage = averageItemIds.contains(key.itemId());
-            BigDecimal openingGT = isAverage
-                    ? openingSL.multiply(wacAtFrom.getOrDefault(key.itemId() + "_" + key.siteId(), ZERO))
-                    : fifoOpeningGTMap.getOrDefault(key, ZERO);
+            BigDecimal openingSL = summaryQtyMap.getOrDefault(key, ZERO).add(gapQtyMap.getOrDefault(key, ZERO));
+            BigDecimal openingGT = summaryAmtMap.getOrDefault(key, ZERO).add(gapAmtMap.getOrDefault(key, ZERO));
 
             ItemInfo itemInfo = itemInfoMap.get(key.itemId());
 
-            // Tính tổng PS nhập / PS xuất trong kỳ
             BigDecimal slPsNhap = ZERO, gtPsNhap = ZERO;
             BigDecimal slPsXuat = ZERO, gtPsXuat = ZERO;
 
+            // Build rows: row[0] luôn là OPENING, tiếp theo là giao dịch theo thứ tự thời gian
             List<StockCardRow> rows = new ArrayList<>();
-
             rows.add(StockCardRow.builder()
                     .transactionType(OPENING)
                     .runningQty(openingSL)
                     .runningAmount(openingGT)
                     .build());
 
+            // runningQty/runningAmount: tích lũy qua từng giao dịch INCREASE(+) / DECREASE(-)
             BigDecimal runningQty = openingSL;
             BigDecimal runningAmount = openingGT;
 
@@ -272,21 +244,5 @@ public class StockCardService {
                 .thenComparing(StockCardResponse::getSiteCode,
                         Comparator.nullsLast(Comparator.naturalOrder())));
         return result;
-    }
-
-    private Map<String, BigDecimal> fetchAvgCost(Long companyId, Instant asOf,
-                                                  List<Long> itemIds, List<Long> siteIds) {
-        if (itemIds.isEmpty()) return Collections.emptyMap();
-        boolean siteIdsEmpty = siteIds.isEmpty();
-        List<Long> safeSiteIds = siteIdsEmpty ? List.of(0L) : siteIds;
-        return itemSiteHistoryRepo.findLatestAverageCostsBefore(
-                        companyId, asOf, itemIds, false, safeSiteIds, siteIdsEmpty
-                ).stream()
-                .filter(row -> row[0] != null && row[1] != null && row[2] != null)
-                .collect(Collectors.toMap(
-                        row -> ((Number) row[0]).longValue() + "_" + ((Number) row[1]).longValue(),
-                        row -> (BigDecimal) row[2],
-                        (a, b) -> a
-                ));
     }
 }
