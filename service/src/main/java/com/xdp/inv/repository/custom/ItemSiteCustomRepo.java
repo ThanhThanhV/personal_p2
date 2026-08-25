@@ -77,43 +77,45 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
-        preparedStatement.setObject(1, context.getCompanyId());
-        preparedStatement.setObject(2, Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
-        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
-        preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(7, 0);
-        preparedStatement.setObject(8, dto.getId());
-        preparedStatement.setObject(9, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(10, dto.getSiteId());
-        preparedStatement.setObject(11, dto.getItemId());
-        preparedStatement.setObject(12, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(13, dto.getAvailable());
-        preparedStatement.setObject(14, dto.getLastCost());
-        preparedStatement.setObject(15, dto.getAverageCost());
-        preparedStatement.setObject(16, dto.getStandardCost());
-        preparedStatement.setObject(17, DbSanitizer.clean(dto.getDescription()));
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getCompanyId(),
+                Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()),
+                JdbcParameterBinder.typed(createdAt, Types.TIMESTAMP),
+                JdbcParameterBinder.typed(updatedAt, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE),
+                Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()),
+                0,
+                dto.getId(),
+                DbSanitizer.clean(dto.getType()),
+                dto.getSiteId(),
+                dto.getItemId(),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getAvailable(),
+                dto.getLastCost(),
+                dto.getAverageCost(),
+                dto.getStandardCost(),
+                DbSanitizer.clean(dto.getDescription()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
-        preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, now, Types.TIMESTAMP);
-        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
-        preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(6, dto.getSiteId());
-        preparedStatement.setObject(7, dto.getItemId());
-        preparedStatement.setObject(8, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(9, dto.getAvailable());
-        preparedStatement.setObject(10, dto.getLastCost());
-        preparedStatement.setObject(11, dto.getAverageCost());
-        preparedStatement.setObject(12, dto.getStandardCost());
-        preparedStatement.setObject(13, DbSanitizer.clean(dto.getDescription()));
-        preparedStatement.setObject(14, context.getCompanyId());
-        preparedStatement.setObject(15, dto.getId());
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getRequester(),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
+                dto.getStatus(),
+                DbSanitizer.clean(dto.getType()),
+                dto.getSiteId(),
+                dto.getItemId(),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getAvailable(),
+                dto.getLastCost(),
+                dto.getAverageCost(),
+                dto.getStandardCost(),
+                DbSanitizer.clean(dto.getDescription()),
+                context.getCompanyId(),
+                dto.getId());
     }
 
 }
