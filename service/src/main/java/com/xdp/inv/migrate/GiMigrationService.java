@@ -1058,7 +1058,6 @@ public class GiMigrationService {
                         valuationUnitCost = resolveLotStandardCost(
                                 companyId, newLotId, valuationUnitCost, finalItemId);
                     }
-                    BigDecimal valuationTotal = nvl(newQty).multiply(valuationUnitCost);
                     BigDecimal actualTotal = nvl(newQty).multiply(nvl(newActualCost));
                     totalAmountDiff = totalAmountDiff.add(actualTotal.subtract(nvl(oldTotal)));
 
@@ -1073,7 +1072,8 @@ public class GiMigrationService {
 
                     accUpdates.add(new MapSqlParameterSource()
                             .addValue("invTransactionId", finalTxId)
-                            .addValue("amount", valuationTotal)
+                            // GL luôn nhận đúng giá thực tế đang lưu tại inv_transaction.total_amount.
+                            .addValue("amount", actualTotal)
                             .addValue("requester", requester));
 
                     lotTxUpdates.add(new MapSqlParameterSource()

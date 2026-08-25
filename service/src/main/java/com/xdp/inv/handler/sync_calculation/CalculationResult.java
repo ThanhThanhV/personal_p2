@@ -47,10 +47,6 @@ public class CalculationResult {
     @Builder.Default
     List<InvAccountingDTO> invAccountings = new ArrayList<>();
 
-    /** Giá trị xuất theo STANDARD_COST, tách biệt với totalAmount thực tế. */
-    @Builder.Default
-    Map<Long, java.math.BigDecimal> standardAmountByTransaction = new HashMap<>();
-
     @Builder.Default
     Map<Long, ItemWarehouseAllocationDTO> giAllocationMap = new HashMap<>();
 

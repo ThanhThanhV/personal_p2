@@ -897,7 +897,6 @@ public class GrMigrationService {
                     BigDecimal valuationUnitCost = MigrationPricingUtils.valuationUnitCost(
                             getString(tx, "pricing_method"), getBigDecimal(tx, "standard_cost"),
                             newActualCost, finalItemId);
-                    BigDecimal valuationTotal = nvl(newQty).multiply(valuationUnitCost);
                     BigDecimal actualTotal = nvl(newQty).multiply(nvl(newActualCost));
                     totalAmountDiff = totalAmountDiff.add(actualTotal.subtract(nvl(oldTotal)));
 
@@ -911,7 +910,8 @@ public class GrMigrationService {
 
                     accUpdates.add(new MapSqlParameterSource()
                             .addValue("invTransactionId", finalTxId)
-                            .addValue("amount", valuationTotal)
+                            // GL luôn nhận đúng giá thực tế đang lưu tại inv_transaction.total_amount.
+                            .addValue("amount", actualTotal)
                             .addValue("requester", requester));
 
                     if (lotId != null && lotId > 0) {

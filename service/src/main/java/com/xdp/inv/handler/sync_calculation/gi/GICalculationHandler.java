@@ -932,17 +932,11 @@ public class GICalculationHandler
                 tran.setStandardCost(standardAmount.divide(qty, MathContext.DECIMAL128));
             }
         });
-        result.setStandardAmountByTransaction(invTransactionStandardAmountMap);
 
-        // Bút toán kho của STANDARD_COST dùng giá chuẩn của cost layer; các cột
-        // unitCost/totalAmount trên giao dịch vẫn giữ nguyên giá thực tế.
-        if (ObjectUtils.isNotEmpty(result.getInvAccountings())) {
-            result.getInvAccountings().stream()
-                    .filter(account -> account.getRefType() == null)
-                    .forEach(account -> Optional.ofNullable(
-                                    invTransactionStandardAmountMap.get(account.getInvTransactionId()))
-                            .ifPresent(account::setAmount));
-        }
+        // Accounting được tạo trước bước phân bổ lô, trong khi totalAmount có thể vừa
+        // được tính lại. Đồng bộ lần cuối từ chính inv_transaction.total_amount thực tế;
+        // tuyệt đối không dùng standardCost/standardAmount để đẩy sang GL.
+        syncAccountingAmountsFromTransactions(result.getInvAccountings(), invTransactionMap);
 
         if ("error".equals(validate.get("status"))) {
             result.setValidate(validate);
@@ -995,6 +989,20 @@ public class GICalculationHandler
         result.setLots(new ArrayList<>(updateLotMasterDTOByMap.values()));
         result.setLotHistories(processLotHistories);
         result.setLotTransactions(lotTransactions);
+    }
+
+    static void syncAccountingAmountsFromTransactions(
+            List<InvAccountingDTO> accountings,
+            Map<Long, InvTransactionDTO> transactions
+    ) {
+        if (ObjectUtils.isEmpty(accountings) || ObjectUtils.isEmpty(transactions)) {
+            return;
+        }
+        accountings.stream()
+                .filter(account -> account.getRefType() == null)
+                .forEach(account -> Optional.ofNullable(transactions.get(account.getInvTransactionId()))
+                        .map(InvTransactionDTO::getTotalAmount)
+                        .ifPresent(account::setAmount));
     }
 
 
@@ -1135,8 +1143,6 @@ public class GICalculationHandler
                     header.getId(), header.getCode(), header.getStatus(), totalAmount);
             invHeaderCustomRepo.processSave(connection, context, header);
         } else {
-            invAccountingCustomRepo.updateStandardCostAmounts(
-                    connection, context, rs.getStandardAmountByTransaction());
             log.info("---> [GI][SAVE-OPT][6a] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }

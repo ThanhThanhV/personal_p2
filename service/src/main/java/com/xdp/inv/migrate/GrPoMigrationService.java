@@ -2287,8 +2287,6 @@ public class GrPoMigrationService {
             Long lotId = SnowflakeId.getInstance().nextId();
 
             BigDecimal txTotalAmount = convertedQty.multiply(convertedCost);
-            BigDecimal valuationUnitCost = resolveValuationUnitCost(item, convertedCost);
-            BigDecimal valuationTotalAmount = convertedQty.multiply(valuationUnitCost);
             totalAmountCalculated = totalAmountCalculated.add(txTotalAmount);
 
             String unitKey = item.unit != null ? item.unit : "";
@@ -2433,7 +2431,9 @@ public class GrPoMigrationService {
 
 
             // Bút toán kế toán Nợ/Có đối ứng
-            buildAccountingParameters(batchParams.accountingInserts, companyId, creator, context, invTxId, item, creditAccountId, coaId, sobId, valuationTotalAmount);
+            // GL lấy giá thực tế giống inv_transaction.total_amount, không lấy standard_cost.
+            buildAccountingParameters(batchParams.accountingInserts, companyId, creator, context,
+                    invTxId, item, creditAccountId, coaId, sobId, txTotalAmount);
 
             // Ghi nhận sử dụng ở bảng ref_usage
             buildRefUsageParameters(batchParams.refUsageInserts, companyId, creator, context, tx, grCode, invHeaderId, invTxId, convertedQty, item);

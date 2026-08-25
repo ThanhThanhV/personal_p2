@@ -1,9 +1,13 @@
 package com.xdp.inv.handler.sync_calculation.gi;
 
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -44,6 +48,29 @@ class GICalculationHandlerWacTest {
                 "STANDARD_COST", false, new BigDecimal("100"),
                 new BigDecimal("125.75"), null))
                 .isEqualByComparingTo("100");
+    }
+
+    @Test
+    void standardCostGiSynchronizesGlFromActualTransactionTotalOnly() {
+        InvTransactionDTO transaction = new InvTransactionDTO();
+        transaction.setId(10L);
+        transaction.setStandardCost(new BigDecimal("80"));
+        transaction.setTotalAmount(new BigDecimal("1000"));
+
+        InvAccountingDTO inventoryAccounting = new InvAccountingDTO();
+        inventoryAccounting.setInvTransactionId(10L);
+        inventoryAccounting.setAmount(new BigDecimal("800"));
+
+        InvAccountingDTO cogsAdjustment = new InvAccountingDTO();
+        cogsAdjustment.setInvTransactionId(10L);
+        cogsAdjustment.setRefType("COGS");
+        cogsAdjustment.setAmount(new BigDecimal("25"));
+
+        GICalculationHandler.syncAccountingAmountsFromTransactions(
+                List.of(inventoryAccounting, cogsAdjustment), Map.of(10L, transaction));
+
+        assertThat(inventoryAccounting.getAmount()).isEqualByComparingTo("1000");
+        assertThat(cogsAdjustment.getAmount()).isEqualByComparingTo("25");
     }
 
     @Test

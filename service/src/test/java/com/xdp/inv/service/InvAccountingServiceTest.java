@@ -7,6 +7,7 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,24 @@ class InvAccountingServiceTest {
                 CONTEXT, "GI", transaction, response, true, new HashMap<>()));
         assertEquals("632", transaction.getDebit());
         assertEquals("1561", transaction.getCredit());
+    }
+
+    @Test
+    void processInvAccountingAlwaysUsesActualTransactionAmountForStandardCost() {
+        InvTransactionDTO transaction = transactionWithItem();
+        transaction.setDebit("632");
+        transaction.setPricingMethod("STANDARD_COST");
+        transaction.setUnitCost(new BigDecimal("10000000"));
+        transaction.setTotalAmount(new BigDecimal("100000000"));
+        transaction.setStandardCost(new BigDecimal("10000"));
+        RefTransactionResponse response = responseWithItem();
+
+        assertTrue(service.processInvAccounting(
+                CONTEXT, "GI", transaction, response, true, new HashMap<>()));
+
+        assertEquals(2, response.getInvAccountingDTOs().size());
+        assertTrue(response.getInvAccountingDTOs().stream()
+                .allMatch(account -> new BigDecimal("100000000").compareTo(account.getAmount()) == 0));
     }
 
     @Test
