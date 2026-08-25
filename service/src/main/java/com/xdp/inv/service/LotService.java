@@ -1097,7 +1097,8 @@ public class LotService {
             }
 
             BigDecimal itemPrice = Optional.ofNullable(
-                    getPriceCommon(isCompany, lot, pricingMethod, itemSiteDTOByMap, useOriginalLotCost)
+                    getPriceCommon(isCompany, lot, pricingMethod, itemSiteDTOByMap,
+                            useOriginalLotCost, invTransaction.getStandardCost())
             ).orElse(BigDecimal.ZERO);
 
             BigDecimal currentAvailable = Optional.ofNullable(lot.getAvailable())
@@ -1126,7 +1127,9 @@ public class LotService {
                     deduct
             );
             lotTransactionDTO.setUnitCost(itemPrice);
-            lotTransactionDTO.setUnitCostAtTime(itemPrice);
+            lotTransactionDTO.setUnitCostAtTime(
+                    Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO));
+            lotTransactionDTO.setStandardCost(invTransaction.getStandardCost());
             lotTransactionDTO.updateTotalAmount();
 
             log.debug("---> [LotService] lotTransaction created: id={} lotId={} itemId={} siteId={} unit='{}' unitBase='{}' qty={}",
@@ -1228,7 +1231,8 @@ public class LotService {
             BigDecimal itemPrice = Optional.ofNullable(
                     getPriceCommon(
                             refResponse.isCompany(), lot, pricingMethod,
-                            refResponse.getItemSiteDTOMap(), usesOriginalLotCost(transType)
+                            refResponse.getItemSiteDTOMap(), usesOriginalLotCost(transType),
+                            invTransactionDTO.getStandardCost()
                     )
             ).orElse(BigDecimal.ZERO);
 
@@ -1252,7 +1256,9 @@ public class LotService {
                     context, headerId, transCode, transaction, invTransactionDTO, lot, deduct
             );
             lotTransactionDTO.setUnitCost(itemPrice);
-            lotTransactionDTO.setUnitCostAtTime(itemPrice);
+            lotTransactionDTO.setUnitCostAtTime(
+                    Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO));
+            lotTransactionDTO.setStandardCost(invTransactionDTO.getStandardCost());
             lotTransactionDTO.updateTotalAmount();
 
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
@@ -1482,14 +1488,23 @@ public class LotService {
             LotMasterDTO lot,
             String pricingMethod,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
-            boolean isReturnCase
+            boolean isReturnCase,
+            BigDecimal configuredStandardCost
     ) {
         String itemSiteKey = isCompany
                 ? StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), 0L)
                 : StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), lot.getSiteId());
 
         ItemSiteDTO itemSite = itemSiteDTOByMap.get(itemSiteKey);
-        if (ObjectUtils.isEmpty(itemSite) || ObjectUtils.isEmpty(pricingMethod)) return BigDecimal.ZERO;
+        if (ObjectUtils.isEmpty(pricingMethod)) return BigDecimal.ZERO;
+
+        if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
+            if (configuredStandardCost == null || configuredStandardCost.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessException(ValidationCode.item_validate_required_standard_cost);
+            }
+            return configuredStandardCost;
+        }
+        if (ObjectUtils.isEmpty(itemSite)) return BigDecimal.ZERO;
 
         String method = StringUtils.upperCase(pricingMethod, Locale.ROOT);
 

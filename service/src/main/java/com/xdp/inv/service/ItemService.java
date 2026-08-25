@@ -1175,7 +1175,7 @@ public class ItemService {
         }
 
         if (ApplicationConstants.PricingMethod.isStandardCost(item.getPricingMethod())
-                && (item.getStandardCost() == null || item.getStandardCost().compareTo(BigDecimal.ZERO) < 0)) {
+                && (item.getStandardCost() == null || item.getStandardCost().compareTo(BigDecimal.ZERO) <= 0)) {
             error.put("standardCost", getMessage(ValidationCode.item_validate_required_standard_cost));
         }
 

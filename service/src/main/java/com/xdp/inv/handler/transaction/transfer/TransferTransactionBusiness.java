@@ -244,7 +244,10 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         row.setLocationType(place.location == null
                 ? ApplicationConstants.WarehouseType.WAREHOUSE.getValue() : place.location.getType());
         row.setUnit(Optional.ofNullable(request.getUnit()).orElse(lot.getUnit()));
-        row.setUnitCost(Optional.ofNullable(request.getUnitCost()).orElse(lot.getUnitCost()));
+        BigDecimal actualLotCost = Optional.ofNullable(lot.getUnitCost()).orElse(request.getUnitCost());
+        row.setUnitCostAtTime(actualLotCost);
+        row.setUnitCost(ApplicationConstants.PricingMethod.isStandardCost(item.getPricingMethod())
+                ? item.getStandardCost() : actualLotCost);
         row.setRefCode(refCode); row.setRefType(refType);
         row.setTransCode(header.getTransCode());
         row.setAction(ApplicationConstants.LotAction.TRANSFER.name());

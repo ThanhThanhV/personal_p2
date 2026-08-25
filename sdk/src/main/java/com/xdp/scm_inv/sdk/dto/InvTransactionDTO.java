@@ -303,6 +303,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .packagingCode(dto.getPackagingCode())
                 .packagingBarcode(dto.getPackagingBarcode())
                 .packagingSelectionSource(dto.getPackagingSelectionSource())
+                .standardCost(dto.getStandardCost())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(getTotalAmount(transaction, dto))
                 .adjustDiffAmount(dto.getAdjustDiffAmount())
@@ -338,6 +339,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
         this.unit = dto.getUnit();
+        this.standardCost = dto.getStandardCost();
         this.itemPackagingId = dto.getItemPackagingId();
         this.packagingCode = dto.getPackagingCode();
         this.packagingBarcode = dto.getPackagingBarcode();

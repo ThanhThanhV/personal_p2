@@ -28,4 +28,16 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
                 .contains("= 'MOVING_AVERAGE'")
                 .contains("<> 'MOVING_AVERAGE'");
     }
+
+    @Test
+    void standardCostGoodsIssueUsesTransactionLotSnapshotInsteadOfActualLotHistoryCost() throws Exception {
+        String amountSql = WarehouseMonthlySummaryRepo.class
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getAnnotation(Query.class)
+                .value();
+
+        assertThat(amountSql)
+                .contains("COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'")
+                .contains("THEN lt.unit_cost ELSE price.unit_cost END");
+    }
 }

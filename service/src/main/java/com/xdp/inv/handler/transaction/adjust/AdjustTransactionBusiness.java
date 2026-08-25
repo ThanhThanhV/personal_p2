@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.transaction.adjust;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
@@ -94,6 +95,11 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         record.setItemId(itemDTO.getId());
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
+        record.setStandardCost(itemDTO.getStandardCost());
+        if (ApplicationConstants.TransactionType.ADJ_OUT.getValue().equals(header.getTransaction())
+                && ApplicationConstants.PricingMethod.isStandardCost(itemDTO.getPricingMethod())) {
+            record.setUnitCost(itemDTO.getStandardCost());
+        }
 
         ApplicationConstants.ValidationCode packagingError =
                 packagingResolverService().resolve(context, header.getTransaction(), record);
@@ -140,6 +146,15 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         transaction.setUnitBase(baseUnit);
         transaction.setBaseQuantity(baseQuantity);
 
+        boolean standardCostOutbound = ApplicationConstants.TransactionType.ADJ_OUT.getValue()
+                .equals(header.getTransaction())
+                && ApplicationConstants.PricingMethod.isStandardCost(transaction.getPricingMethod());
+        if (standardCostOutbound) {
+            BigDecimal standardCost = CalculationBusiness.requireStandardCost(transaction.getStandardCost());
+            transaction.setUnitCost(standardCost);
+            transaction.setTotalAmount(baseQuantity.abs().multiply(standardCost));
+        }
+
         if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity.compareTo(BigDecimal.ZERO) < 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
@@ -178,7 +193,9 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotCode());
         // calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
         // Do khong dung 2 ham ben tren de tinh toan ---> Nen se nhan du lieu FE truyen vao
-        transaction.setTotalAmount(record.getTotalAmount());
+        if (!standardCostOutbound) {
+            transaction.setTotalAmount(record.getTotalAmount());
+        }
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);

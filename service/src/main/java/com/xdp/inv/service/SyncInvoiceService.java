@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.custom.*;
@@ -682,10 +683,14 @@ public class SyncInvoiceService {
         // CALC TOTAL
         BigDecimal totalAdjustAmount = BigDecimal.ZERO;
         BigDecimal totalAdjustQty = BigDecimal.ZERO;
+        boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
+                pricingMethodByMap.get(key));
 
         for (LotTransactionDTO r : transactions) {
             BigDecimal qty = ObjectUtils.getIfNull(r.getQuantity(), BigDecimal.ZERO);
-            BigDecimal cost = ObjectUtils.getIfNull(r.getUnitCost(), BigDecimal.ZERO);
+            BigDecimal cost = !increase && standardCostMethod
+                    ? ObjectUtils.getIfNull(r.getUnitCostAtTime(), BigDecimal.ZERO)
+                    : ObjectUtils.getIfNull(r.getUnitCost(), BigDecimal.ZERO);
 
             if (Set.of(ApplicationConstants.AdjustType.IN.getValue(),
                             ApplicationConstants.AdjustType.AUDIT.getValue())
@@ -740,7 +745,6 @@ public class SyncInvoiceService {
                 : newAmount.divide(newQty, MathContext.DECIMAL128);
 
         itemSiteDTO.setAverageCost(avgCost);
-        itemSiteDTO.setStandardCost(avgCost);
         itemSiteDTO.setAvailable(newQty);
 
         // COST METHOD
@@ -752,9 +756,13 @@ public class SyncInvoiceService {
                 itemSiteDTO.setLastCost(lastTran.getUnitCost());
             }
 
-            if (increase && ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
-                itemSiteDTO.setStandardCost(lastTran.getStandardCost());
-            }
+        }
+
+        if (standardCostMethod) {
+            itemSiteDTO.setStandardCost(CalculationBusiness.requireStandardCost(
+                    lastTran == null ? null : lastTran.getStandardCost()));
+        } else {
+            itemSiteDTO.setStandardCost(avgCost);
         }
 
         if (isNoCost(pricingMethodByMap, itemKey)) {

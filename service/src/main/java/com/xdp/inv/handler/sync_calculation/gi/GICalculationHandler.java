@@ -238,6 +238,7 @@ public class GICalculationHandler
             if (parentTransaction != null
                     && ObjectUtils.isNotEmpty(parentTransaction.getPricingMethod())) {
                 tranDTO.setPricingMethod(parentTransaction.getPricingMethod());
+                tranDTO.setStandardCost(parentTransaction.getStandardCost());
             }
 
             Map<String, Object> unitValidation =
@@ -510,8 +511,16 @@ public class GICalculationHandler
             String pricingMethod,
             boolean isGiRet,
             BigDecimal lotUnitCost,
-            BigDecimal itemSiteAverageCost
+            BigDecimal itemSiteAverageCost,
+            BigDecimal standardCost
     ) {
+        if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
+            if (standardCost == null || standardCost.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_validate_required_standard_cost);
+            }
+            return standardCost;
+        }
         if (ApplicationConstants.PricingMethod.isAverage(pricingMethod) && !isGiRet) {
             return Optional.ofNullable(itemSiteAverageCost).orElse(BigDecimal.ZERO);
         }
@@ -540,7 +549,8 @@ public class GICalculationHandler
             List<ItemSiteHistoryDTO> itemSiteHistories,
             Map<String, BigDecimal> priorAvgCostByKey,
             Map<String, BigDecimal> returnQtyByKey,
-            Map<String, BigDecimal> returnValueByKey
+            Map<String, BigDecimal> returnValueByKey,
+            Map<String, String> pricingMethodByKey
     ) {
         log.info("---> GICalculationHandler.recalculateAvgCostForReturn() ---> GI_RET headerCode={}, itemSites={}",
                 header.getCode(), itemSites.size());
@@ -566,7 +576,11 @@ public class GICalculationHandler
                     key, priorAvgCost, priorAvailable, returnQty, returnValue, newAvailable, newAvgCost);
 
             itemSiteDTO.setAverageCost(newAvgCost);
-            itemSiteDTO.setStandardCost(newAvgCost);
+            boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
+                    pricingMethodByKey.get(key));
+            if (!standardCostMethod) {
+                itemSiteDTO.setStandardCost(newAvgCost);
+            }
 
             // processItemSiteAverageCost creates the GI_RET history before lot-value removal.
             // Keep the history snapshot aligned with the final master WAC of this document.
@@ -577,7 +591,9 @@ public class GICalculationHandler
                 if (key.equals(historyKey) && Objects.equals(header.getId(), history.getInvHeaderId())) {
                     history.setAvailable(newAvailable);
                     history.setAverageCost(newAvgCost);
-                    history.setStandardCost(newAvgCost);
+                    if (!standardCostMethod) {
+                        history.setStandardCost(newAvgCost);
+                    }
                 }
             }
         }
@@ -786,18 +802,23 @@ public class GICalculationHandler
 
                 String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
                 BigDecimal unitCostToUse = Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
+                BigDecimal lotUnitCostForWac = Optional.ofNullable(dto.getUnitCostAtTime())
+                        .orElse(unitCostToUse);
 
-                if (ApplicationConstants.PricingMethod.isAverage(pricingMethod)) {
+                if (ApplicationConstants.PricingMethod.isAverage(pricingMethod)
+                        || ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
                     String itemSiteKeyForAccum = CalculationBusiness.buildKeyItemSite(isCompany, dto);
 
                     unitCostToUse = resolveIssueUnitCost(
                             pricingMethod,
                             isGiRet,
                             dto.getUnitCost(),
-                            itemSiteDTO.getAverageCost()
+                            itemSiteDTO.getAverageCost(),
+                            Optional.ofNullable(dto.getStandardCost())
+                                    .orElse(itemSiteDTO.getStandardCost())
                     );
 
-                    if (isGiRet) {
+                    if (isGiRet && ApplicationConstants.PricingMethod.isAverage(pricingMethod)) {
                         // GI_RET: dùng giá gốc của lô (unitCost từ lot_master khi nhập hàng)
                         // để tính lại giá trung bình site sau khi trả hàng
                         log.debug("---> GICalculationHandler: GI_RET AVG | lotCode={} lotUnitCost={} qty={}",
@@ -808,7 +829,9 @@ public class GICalculationHandler
                     }
 
                     if (isGiRet) {
-                        BigDecimal returnAmount = unitCostToUse.multiply(qty);
+                        // WAC realtime luôn loại đúng giá vốn thực tế của lô; giá trị xuất
+                        // STANDARD_COST vẫn được snapshot riêng trên transaction.
+                        BigDecimal returnAmount = lotUnitCostForWac.multiply(qty);
                         returnValueByItemSiteKey.merge(itemSiteKeyForAccum, returnAmount, BigDecimal::add);
                         returnQtyByItemSiteKey.merge(itemSiteKeyForAccum, qty, BigDecimal::add);
                     }
@@ -876,7 +899,8 @@ public class GICalculationHandler
                     header, isCompany, processItemSites, processItemSiteHistories,
                     priorAvgCostByItemSiteKey,
                     returnQtyByItemSiteKey,
-                    returnValueByItemSiteKey
+                    returnValueByItemSiteKey,
+                    pricingMethodByMap
             );
         }
 

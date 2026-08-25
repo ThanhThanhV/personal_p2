@@ -783,6 +783,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setItemId(itemDTO.getId());
         transaction.setItemCode(itemDTO.getCode());
         transaction.setPricingMethod(itemDTO.getPricingMethod());
+        transaction.setStandardCost(itemDTO.getStandardCost());
+        String transactionType = Optional.ofNullable(header.getTransaction()).orElse("");
+        boolean standardCostOutbound = transactionType.contains(TransactionType.GI.getValue())
+                || TransactionType.ADJ_OUT.getValue().equals(transactionType);
+        if (standardCostOutbound
+                && ApplicationConstants.PricingMethod.isStandardCost(itemDTO.getPricingMethod())) {
+            transaction.setUnitCost(itemDTO.getStandardCost());
+        }
         transaction.setUnitBase(itemDTO.getUnit());
 
         // Don vi tinh

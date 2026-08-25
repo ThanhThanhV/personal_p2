@@ -117,6 +117,11 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             }
             transaction.setItemCode(itemDTO.getCode());
             transaction.setPricingMethod(itemDTO.getPricingMethod());
+            transaction.setStandardCost(itemDTO.getStandardCost());
+            if (ApplicationConstants.TransactionType.ADJ_OUT.getValue().equals(headerDTO.getTransaction())
+                    && ApplicationConstants.PricingMethod.isStandardCost(itemDTO.getPricingMethod())) {
+                transaction.setUnitCost(itemDTO.getStandardCost());
+            }
 
             BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity())
                     .orElse(BigDecimal.ZERO);

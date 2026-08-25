@@ -246,7 +246,9 @@ public class AdjustCalculationHandler
             BigDecimal adjustUnitCost = Optional.ofNullable(tranDTO.getUnitCost())
                     .orElse(BigDecimal.ZERO);
 
-            if (adjustUnitCost.compareTo(BigDecimal.ZERO) > 0) {
+            // Xuất Standard Cost định giá chứng từ theo giá chuẩn nhưng không được
+            // ghi đè giá thực tế đang lưu trên lot_master.
+            if (increase && adjustUnitCost.compareTo(BigDecimal.ZERO) > 0) {
                 dto.setUnitCost(adjustUnitCost);
             }
 
@@ -308,6 +310,7 @@ public class AdjustCalculationHandler
                     increase,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost,
+                    LotTransactionDTO::getUnitCostAtTime,
                     LotTransactionDTO::getTotalAmount,
                     LotTransactionDTO::getStandardCost,
                     LotTransactionDTO::getInvTransactionId

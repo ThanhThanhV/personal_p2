@@ -386,7 +386,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             
                 UNION ALL
             
-                -- 3. GI của hàng không tính bình quân: giữ nguyên giá từng lô.
+                -- 3. GI không tính bình quân: Standard Cost dùng snapshot xuất;
+                -- FIFO/LIFO/FEFO/LOT giữ nguyên giá thực tế của lô.
                 SELECT
                     ih.company_id,
                     lt.site_id,
@@ -398,9 +399,13 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     TRUE AS fixed_export,
                     CASE
                         WHEN lth.command = 'DECREASE'
-                            THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(price.unit_cost, 0))
+                            THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                CASE WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
+                                     THEN lt.unit_cost ELSE price.unit_cost END, 0))
                         WHEN lth.command = 'INCREASE'
-                            THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(price.unit_cost, 0))
+                            THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                CASE WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
+                                     THEN lt.unit_cost ELSE price.unit_cost END, 0))
                         ELSE 0
                     END AS amount
                 FROM scm_inv_service.inv_header ih

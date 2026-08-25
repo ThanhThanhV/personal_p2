@@ -16,18 +16,38 @@ class GICalculationHandlerWacTest {
         BigDecimal siteAverageCost = new BigDecimal("125.75");
 
         assertThat(GICalculationHandler.resolveIssueUnitCost(
-                "MOVING_AVERAGE", false, lotCost, siteAverageCost))
+                "MOVING_AVERAGE", false, lotCost, siteAverageCost, null))
                 .isEqualByComparingTo(siteAverageCost);
         assertThat(GICalculationHandler.resolveIssueUnitCost(
-                "MOVING_AVERAGE", false, lotCost, siteAverageCost))
+                "MOVING_AVERAGE", false, lotCost, siteAverageCost, null))
                 .isEqualByComparingTo(siteAverageCost);
     }
 
     @Test
     void movingAverageReturnRestoresOriginalLotCost() {
         assertThat(GICalculationHandler.resolveIssueUnitCost(
-                "MOVING_AVERAGE", true, new BigDecimal("100"), new BigDecimal("125.75")))
+                "MOVING_AVERAGE", true, new BigDecimal("100"), new BigDecimal("125.75"), null))
                 .isEqualByComparingTo("100");
+    }
+
+    @Test
+    void standardCostIssueUsesConfiguredSnapshotInsteadOfLotOrWac() {
+        assertThat(GICalculationHandler.resolveIssueUnitCost(
+                "STANDARD_COST", false, new BigDecimal("100"),
+                new BigDecimal("125.75"), new BigDecimal("80")))
+                .isEqualByComparingTo("80");
+    }
+
+    @Test
+    void standardCostIssueRejectsMissingConfiguredCost() {
+        assertThatThrownBy(() -> GICalculationHandler.resolveIssueUnitCost(
+                "STANDARD_COST", false, new BigDecimal("100"),
+                new BigDecimal("125.75"), null))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> GICalculationHandler.resolveIssueUnitCost(
+                "STANDARD_COST", false, new BigDecimal("100"),
+                new BigDecimal("125.75"), BigDecimal.ZERO))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

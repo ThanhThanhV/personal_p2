@@ -370,7 +370,9 @@ public class TransferCalculationHandler
                     totalTargetAvailableByMap,
                     itemSiteDTOByMap,
                     processItemSiteHistories,
-                    sourceUnitCost
+                    sourceUnitCost,
+                    targetTransactionDTO.getPricingMethod(),
+                    targetTransactionDTO.getStandardCost()
             );
         });
 

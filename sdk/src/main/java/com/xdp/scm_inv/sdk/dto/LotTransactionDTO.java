@@ -239,11 +239,13 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                 ApplicationConstants.TransactionType.ADJ_IN.getValue().equals(transaction)
                         || ApplicationConstants.TransactionType.ADJ_OUT.getValue().equals(transaction);
 
+        BigDecimal actualLotCost = lotMasterDTO.getUnitCost() != null
+                ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO;
         BigDecimal unitCost = isAdjustTransaction
                 ? (invTransaction.getUnitCost() != null
                 ? invTransaction.getUnitCost()
-                : (lotMasterDTO.getUnitCost() != null ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO))
-                : (lotMasterDTO.getUnitCost() != null ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO);
+                : actualLotCost)
+                : actualLotCost;
 
         Instant now = context.getRequestTime();
 
@@ -269,9 +271,10 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                 .locationType(lotMasterDTO.getLocationType())
                 .lotCode(lotMasterDTO.getCode())
                 .pricingMethod(invTransaction.getPricingMethod())
+                .standardCost(invTransaction.getStandardCost())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(unitCost)
-                .unitCostAtTime(unitCost)
+                .unitCostAtTime(actualLotCost)
                 .quantity(quantity)
                 .status(Constants.ENTITY_DRAFT)
                 .isNew(true)

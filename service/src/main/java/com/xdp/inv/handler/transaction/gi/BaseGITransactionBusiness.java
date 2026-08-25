@@ -109,6 +109,10 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         String pricingMethod = itemDTO.getPricingMethod();
         record.setPricingMethod(pricingMethod);
+        record.setStandardCost(itemDTO.getStandardCost());
+        if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
+            record.setUnitCost(itemDTO.getStandardCost());
+        }
 
         ApplicationConstants.ValidationCode packagingError =
                 packagingResolverService().resolve(context, header.getTransaction(), record);

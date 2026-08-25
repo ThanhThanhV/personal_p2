@@ -48,6 +48,21 @@ class CalculationBusinessWacTest {
     }
 
     @Test
+    void standardCostReceiptMaintainsWacButKeepsConfiguredStandardCost() {
+        ItemSiteDTO site = site("10", "100");
+        InvTransactionDTO receipt = transaction(13L, "10", "300", "3000");
+        receipt.setStandardCost(new BigDecimal("80"));
+
+        CalculationBusiness.processItemSiteForGR(context, header, KEY,
+                new HashMap<>(Map.of(KEY, site)), Map.of(), Map.of(KEY, "STANDARD_COST"),
+                Map.of(KEY, receipt), List.of(receipt), new ArrayList<>());
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("20");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("200");
+        assertThat(site.getStandardCost()).isEqualByComparingTo("80");
+    }
+
+    @Test
     void normalIssueKeepsAverageCostAndOnlyReducesQuantity() {
         ItemSiteDTO site = site("20", "200");
         InvTransactionDTO issue = transaction(2L, "5", "200", "1000");
@@ -86,6 +101,7 @@ class CalculationBusinessWacTest {
         CalculationBusiness.processItemSiteForAdjust(context, header, KEY, sites, Map.of(), Map.of(),
                 Map.of(KEY, increase), List.of(increase), new ArrayList<>(), true,
                 InvTransactionDTO::getQuantity, InvTransactionDTO::getUnitCost,
+                InvTransactionDTO::getUnitCost,
                 InvTransactionDTO::getTotalAmount, InvTransactionDTO::getStandardCost,
                 InvTransactionDTO::getId);
 
@@ -96,6 +112,7 @@ class CalculationBusinessWacTest {
         CalculationBusiness.processItemSiteForAdjust(context, header, KEY, sites, Map.of(), Map.of(),
                 Map.of(KEY, decrease), List.of(decrease), new ArrayList<>(), false,
                 InvTransactionDTO::getQuantity, InvTransactionDTO::getUnitCost,
+                InvTransactionDTO::getUnitCost,
                 InvTransactionDTO::getTotalAmount, InvTransactionDTO::getStandardCost,
                 InvTransactionDTO::getId);
 
@@ -112,13 +129,61 @@ class CalculationBusinessWacTest {
                 context, header, KEY, new HashMap<>(Map.of(KEY, site)), Map.of(),
                 Map.of(KEY, "NO_COST"), Map.of(KEY, increase), List.of(increase),
                 new ArrayList<>(), true, InvTransactionDTO::getQuantity,
-                InvTransactionDTO::getUnitCost, InvTransactionDTO::getTotalAmount,
+                InvTransactionDTO::getUnitCost, InvTransactionDTO::getUnitCost,
+                InvTransactionDTO::getTotalAmount,
                 InvTransactionDTO::getStandardCost, InvTransactionDTO::getId
         );
 
         assertThat(site.getAvailable()).isEqualByComparingTo("25");
         assertThat(site.getAverageCost()).isEqualByComparingTo("240");
         assertThat(site.getStandardCost()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void standardCostAdjustmentOutUsesActualLotCostForWacAndKeepsStandardCost() {
+        ItemSiteDTO site = site("20", "200");
+        site.setStandardCost(new BigDecimal("80"));
+        InvTransactionDTO decrease = transaction(14L, "5", "80", "400");
+        decrease.setStandardCost(new BigDecimal("80"));
+
+        CalculationBusiness.processItemSiteForAdjust(
+                context, header, KEY, new HashMap<>(Map.of(KEY, site)), Map.of(),
+                Map.of(KEY, "STANDARD_COST"), Map.of(KEY, decrease), List.of(decrease),
+                new ArrayList<>(), false, InvTransactionDTO::getQuantity,
+                InvTransactionDTO::getUnitCost, ignored -> new BigDecimal("200"),
+                InvTransactionDTO::getTotalAmount, InvTransactionDTO::getStandardCost,
+                InvTransactionDTO::getId
+        );
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("15");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("200");
+        assertThat(site.getStandardCost()).isEqualByComparingTo("80");
+    }
+
+    @Test
+    void standardCostTransferMaintainsTargetWacAndKeepsConfiguredStandardCost() {
+        String targetKey = new CalculationBusiness.ItemSiteKey("KG", 500L, 200L).toKey();
+        ItemSiteDTO source = site("10", "100");
+        source.setStandardCost(new BigDecimal("80"));
+        ItemSiteDTO target = site("10", "200");
+        target.setSiteId(200L);
+        target.setStandardCost(new BigDecimal("80"));
+        Map<String, ItemSiteDTO> sites = new HashMap<>(Map.of(KEY, source, targetKey, target));
+
+        CalculationBusiness.processItemSiteForTransfer(
+                context, KEY, targetKey, header,
+                Map.of(KEY, new BigDecimal("5")),
+                Map.of(targetKey, new BigDecimal("5")),
+                sites, new ArrayList<>(), new BigDecimal("100"),
+                "STANDARD_COST", new BigDecimal("80")
+        );
+
+        assertThat(source.getAvailable()).isEqualByComparingTo("5");
+        assertThat(source.getStandardCost()).isEqualByComparingTo("80");
+        assertThat(target.getAvailable()).isEqualByComparingTo("15");
+        assertThat(target.getAverageCost())
+                .isEqualByComparingTo("166.6666666666666666666666666666667");
+        assertThat(target.getStandardCost()).isEqualByComparingTo("80");
     }
 
     private ItemSiteDTO site(String available, String averageCost) {

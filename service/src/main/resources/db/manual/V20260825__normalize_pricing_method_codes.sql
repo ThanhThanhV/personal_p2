@@ -85,3 +85,10 @@ FROM (
     GROUP BY pricing_method
 ) invalid_pricing_method
 ORDER BY source_table, pricing_method;
+
+-- Hàng STANDARD_COST bắt buộc phải có giá chuẩn dương; kết quả phải rỗng.
+SELECT company_id, id, code, standard_cost
+FROM scm_inv_service.item
+WHERE pricing_method = 'STANDARD_COST'
+  AND COALESCE(standard_cost, 0) <= 0
+ORDER BY company_id, id;

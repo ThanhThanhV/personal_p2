@@ -327,7 +327,10 @@ public class TransferImportHandler extends AbstractImportHandler {
         row.setLocationType(place.location == null
                 ? ApplicationConstants.WarehouseType.WAREHOUSE.getValue() : place.location.getType());
         row.setUnit(Optional.ofNullable(request.getUnit()).orElse(lot.getUnit()));
-        row.setUnitCost(Optional.ofNullable(request.getUnitCost()).orElse(lot.getUnitCost()));
+        BigDecimal actualLotCost = Optional.ofNullable(lot.getUnitCost()).orElse(request.getUnitCost());
+        row.setUnitCostAtTime(actualLotCost);
+        row.setUnitCost(ApplicationConstants.PricingMethod.isStandardCost(item.getPricingMethod())
+                ? item.getStandardCost() : actualLotCost);
         row.setQuantity(Optional.ofNullable(request.getQuantity()).orElse(BigDecimal.ZERO));
         row.setRefCode(refCode);
         row.setRefType(refType);
