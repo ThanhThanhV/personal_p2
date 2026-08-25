@@ -81,12 +81,35 @@ quantity_delta AS (
 ),
 lot_amount_delta AS (
     SELECT h.site_id, h.warehouse_id, h.item_id, i.unit,
-           SUM(CASE WHEN UPPER(h.command) = 'INCREASE' THEN ABS(COALESCE(h.total_amount, 0))
-                    WHEN UPPER(h.command) = 'DECREASE' THEN -ABS(COALESCE(h.total_amount, 0))
+           SUM(CASE WHEN UPPER(h.command) = 'INCREASE' THEN ABS(CASE
+                          WHEN UPPER(COALESCE(i.pricing_method, '')) = 'STANDARD_COST'
+                            THEN COALESCE(h.quantity, 0) * COALESCE(
+                                layer.standard_cost, tx.standard_cost, i.standard_cost, 0)
+                          ELSE COALESCE(h.total_amount, 0)
+                        END)
+                    WHEN UPPER(h.command) = 'DECREASE' THEN -ABS(CASE
+                          WHEN UPPER(COALESCE(i.pricing_method, '')) = 'STANDARD_COST'
+                            THEN COALESCE(h.quantity, 0) * COALESCE(
+                                layer.standard_cost, tx.standard_cost, i.standard_cost, 0)
+                          ELSE COALESCE(h.total_amount, 0)
+                        END)
                     ELSE 0 END) amount
     FROM {schema}.lot_history h
     JOIN selected_warehouses w ON w.id = h.warehouse_id AND w.site_id = h.site_id
     JOIN filtered_items i ON i.id = h.item_id
+    LEFT JOIN {schema}.inv_transaction tx
+      ON tx.company_id = h.company_id AND tx.id = h.inv_transaction_id
+    LEFT JOIN LATERAL (
+        SELECT lt.standard_cost
+        FROM {schema}.lot_transaction lt
+        JOIN {schema}.inv_header source_header
+          ON source_header.company_id = lt.company_id AND source_header.id = lt.inv_header_id
+        WHERE lt.company_id = h.company_id AND lt.lot_id = h.lot_id
+          AND lt.standard_cost IS NOT NULL AND lt.standard_cost > 0
+          AND source_header.status = 1
+        ORDER BY lt.create_date ASC, lt.id ASC
+        LIMIT 1
+    ) layer ON TRUE
     WHERE h.company_id = :companyId AND h.status = 1
       AND h.trans_date >= :deltaStart AND h.trans_date < :asOf
     GROUP BY h.site_id, h.warehouse_id, h.item_id, i.unit
@@ -117,8 +140,8 @@ valued_buckets AS (
                                i.last_cost, i.standard_cost, 0)
              WHEN UPPER(COALESCE(i.pricing_method, '')) = 'NO_COST' THEN 0
              WHEN UPPER(COALESCE(i.pricing_method, '')) = 'STANDARD_COST'
-               THEN (COALESCE(cp.quantity, 0) + COALESCE(q.quantity, 0))
-                    * COALESCE(i.standard_cost, 0)
+               THEN COALESCE(cp.amount, 0)
+                    + COALESCE(lot.amount, COALESCE(q.quantity, 0) * COALESCE(i.standard_cost, 0))
              ELSE COALESCE(cp.amount, 0)
                     + COALESCE(lot.amount, COALESCE(q.quantity, 0)
                       * COALESCE(i.last_cost, i.standard_cost, 0))

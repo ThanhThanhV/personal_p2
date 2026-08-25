@@ -62,10 +62,24 @@ class ReportSqlResourceLayoutTest {
 
     @Test
     void closingInventoryUsesOnlyOfficialStandardCostMethod() throws Exception {
-        assertThat(readSql("report/closing_inventory/sql/closing_inventory_report.sql"))
+        String sql = readSql("report/closing_inventory/sql/closing_inventory_report.sql");
+        assertThat(sql)
                 .contains("= 'STANDARD_COST'")
+                .contains("latest_standard_lot")
+                .contains("SUM(available * standard_cost) AS amount")
+                .contains("THEN COALESCE(swv.amount,")
+                .contains("wc.raw_closing_qty * COALESCE(sc.valuation_cost, i.standard_cost, 0)")
                 .doesNotContain("'SC'")
                 .doesNotContain("='STANDARD'");
+    }
+
+    @Test
+    void inventoryAlertCarriesStandardCostCheckpointAndLayerDelta() throws Exception {
+        assertThat(readSql(InventoryAlertReportRepository.SQL_RESOURCE))
+                .contains("layer.standard_cost, tx.standard_cost, i.standard_cost, 0")
+                .contains("THEN COALESCE(cp.amount, 0)")
+                .contains("+ COALESCE(lot.amount")
+                .doesNotContain("THEN (COALESCE(cp.quantity, 0) + COALESCE(q.quantity, 0))\n                    * COALESCE(i.standard_cost, 0)");
     }
 
     private void assertSql(String path, String... requiredTokens) throws Exception {

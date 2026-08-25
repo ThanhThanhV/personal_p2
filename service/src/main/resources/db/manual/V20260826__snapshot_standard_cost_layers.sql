@@ -8,6 +8,11 @@ ALTER TABLE scm_inv_service.inv_transaction
 ALTER TABLE scm_inv_service.lot_transaction
     ADD COLUMN IF NOT EXISTS standard_cost NUMERIC(38, 6);
 
+-- Tăng tốc tra snapshot đầu tiên của cost layer khi xuất kho/tổng hợp/báo cáo.
+CREATE INDEX IF NOT EXISTS lot_transaction_idx_standard_layer
+    ON scm_inv_service.lot_transaction (company_id, lot_id, create_date, id)
+    WHERE standard_cost IS NOT NULL;
+
 -- Lịch sử thay đổi cấu hình giá chuẩn do service ghi trong cùng transaction lưu Item.
 -- Không dùng trigger để nghiệp vụ và nguồn thay đổi được kiểm soát hoàn toàn tại BE.
 CREATE TABLE IF NOT EXISTS scm_inv_service.item_standard_cost_history (

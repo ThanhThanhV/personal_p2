@@ -31,6 +31,7 @@ import java.util.Optional;
         @Index(name = "lot_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
         @Index(name = "lot_transaction_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
         @Index(name = "lot_transaction_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
+        @Index(name = "lot_transaction_idx_standard_layer", columnList = "companyId, lotId, createDate"),
         @Index(name = "lot_transaction_idx_item_warehouse_status_id", columnList = "companyId, itemId, warehouseId, status"),
         @Index(name = "lot_transaction_idx_pick_status", columnList = "companyId, status"),
         @Index(name = "lot_transaction_idx_pick_expired", columnList = "companyId, expiredDate"),
