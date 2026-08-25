@@ -890,6 +890,7 @@ public class GICalculationHandler
                         listLotMasterDTO,
                         header,
                         itemWarehouseKey,
+                        isSourceOther,
                         processLotHistories,
                         pricingMethodItemByMap,
                         updateLotMasterDTOByMap

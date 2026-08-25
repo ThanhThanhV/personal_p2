@@ -612,7 +612,9 @@ public class CalculationBusiness {
                 .isPresent();
     }
 
-    /** Giá chuẩn là cấu hình bắt buộc, không được suy ra từ WAC hoặc giá lô. */
+    /**
+     * Giá chuẩn là cấu hình bắt buộc, không được suy ra từ WAC hoặc giá lô.
+     */
     public static BigDecimal requireStandardCost(BigDecimal standardCost) {
         if (standardCost == null || standardCost.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(
@@ -635,6 +637,7 @@ public class CalculationBusiness {
             List<LotMasterDTO> lotMasterDTOs,
             InvHeaderDTO invHeaderDTO,
             String itemWarehouseKey,
+            boolean isSourceOther,
             List<LotHistoryDTO> processLotHistories,
             Map<Long, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
@@ -644,7 +647,7 @@ public class CalculationBusiness {
         String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
 
         List<LotMasterDTO> candidateLots = resolveCandidateLots(
-                dto, lotMasterDTOs, pricingMethod, false
+                dto, lotMasterDTOs, pricingMethod, isSourceOther
         );
 
         for (LotMasterDTO lotMasterDTO : candidateLots) {
@@ -728,7 +731,7 @@ public class CalculationBusiness {
             return lots;
         }
 
-        if (Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), pricingMethod)) {
+        if (ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod)) {
             return Collections.emptyList();
         }
 
