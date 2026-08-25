@@ -141,7 +141,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .invHeaderId(header.getId())
                 .lotId(lotMaster.getId())
                 .itemId(lotMaster.getItemId())
-                .pricingMethod(pricingMethod)
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(pricingMethod))
                 .siteId(lotMaster.getSiteId())
                 .warehouseId(lotMaster.getWarehouseId())
                 .locationId(lotMaster.getLocationId())
@@ -166,7 +166,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
                 .itemId(transactionDTO.getItemId())
-                .pricingMethod(transactionDTO.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(transactionDTO.getPricingMethod()))
                 .siteId(transactionDTO.getSiteId())
                 .warehouseId(transactionDTO.getWarehouseId())
                 .credit(transactionDTO.getCredit())
@@ -204,7 +204,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.itemId = dto.getItemId();
         // Không ghi đè snapshot khi chỉ sửa thông tin của cùng một Item.
         if (itemChanged || this.pricingMethod == null) {
-            this.pricingMethod = dto.getPricingMethod();
+            this.pricingMethod = ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod());
         }
         this.siteId = dto.getSiteId();
         this.warehouseId = dto.getWarehouseId();

@@ -145,7 +145,7 @@ class ItemServiceTransactionTest {
                 .pricingMethod("FIFO")
                 .build();
         ItemSyncRequest request = newItemRequest();
-        request.setPricingMethod("AVERAGE");
+        request.setPricingMethod("MOVING_AVERAGE");
 
         when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
                 .thenReturn(Optional.of(existing));
@@ -171,7 +171,7 @@ class ItemServiceTransactionTest {
                         .code("ITEM-01")
                         .name("Item")
                         .unit("EA")
-                        .pricingMethod("AVERAGE")
+                        .pricingMethod("MOVING_AVERAGE")
                         .build();
 
         Map<Long, Object> errors = service.validateItems(
@@ -197,7 +197,7 @@ class ItemServiceTransactionTest {
                 .code("ITEM-01")
                 .name("Old name")
                 .unit("EA")
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
         ItemRequest request = ItemRequest.builder()
                 .code("ITEM-01")
@@ -215,8 +215,8 @@ class ItemServiceTransactionTest {
 
         service.update(RequestContext.of(10L, "api-user"), 100L, request);
 
-        assertThat(request.getPricingMethod()).isEqualTo("AVERAGE");
-        assertThat(existing.getPricingMethod()).isEqualTo("AVERAGE");
+        assertThat(request.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
+        assertThat(existing.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
     }
 
     @Test
@@ -227,7 +227,7 @@ class ItemServiceTransactionTest {
                 .code("ITEM-01")
                 .name("Item")
                 .unit("EA")
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
         ItemRequest request = ItemRequest.builder()
                 .code("ITEM-01")
@@ -266,7 +266,7 @@ class ItemServiceTransactionTest {
                 .name("Item")
                 .unit("EA")
                 .itemType("item")
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
         when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
 

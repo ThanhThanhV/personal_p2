@@ -37,12 +37,12 @@ latest_warehouse_history AS (
     GROUP BY site_id, warehouse_id, item_id, unit
 ), latest_site_cost AS (
     -- Giá vốn lấy tại cấp nhà máy, hàng hóa và đơn vị tính đúng tại toDate.
-    -- Không lấy giá riêng từng kho vì nghiệp vụ AVERAGE đang tính chung toàn nhà máy.
+    -- Không lấy giá riêng từng kho vì nghiệp vụ MOVING_AVERAGE đang tính chung toàn nhà máy.
     SELECT DISTINCT ON (h.site_id, h.item_id, COALESCE(h.unit, i.unit))
            h.site_id, h.item_id, COALESCE(h.unit, i.unit) AS unit,
            CASE
-             WHEN UPPER(COALESCE(i.pricing_method, 'AVERAGE')) IN ('SC', 'STANDARD_COST') THEN COALESCE(h.standard_cost, 0)
-             WHEN UPPER(COALESCE(i.pricing_method, 'AVERAGE')) IN ('AVERAGE', 'MOVING_AVERAGE')
+             WHEN UPPER(COALESCE(i.pricing_method, 'MOVING_AVERAGE')) = 'STANDARD_COST' THEN COALESCE(h.standard_cost, 0)
+             WHEN UPPER(COALESCE(i.pricing_method, 'MOVING_AVERAGE')) = 'MOVING_AVERAGE'
                  THEN COALESCE(h.average_cost, 0)
              ELSE COALESCE(h.last_cost, h.average_cost, 0)
            END AS valuation_cost

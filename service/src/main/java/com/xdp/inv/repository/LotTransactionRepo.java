@@ -279,7 +279,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     la.unit             AS unit,
                     COALESCE(invt.pricingMethod, item.pricingMethod) AS pricingMethod,
                     CASE
-                        WHEN COALESCE(invt.pricingMethod, item.pricingMethod) IN ('AVERAGE', 'MOVING_AVERAGE')
+                        WHEN COALESCE(invt.pricingMethod, item.pricingMethod) = 'MOVING_AVERAGE'
                             THEN COALESCE(is.averageCost, la.unitCostAtTime)
                         ELSE la.unitCostAtTime
                     END                 AS unitCost,

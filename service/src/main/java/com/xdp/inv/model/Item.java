@@ -9,6 +9,7 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
@@ -165,7 +166,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .id(request.getId())
                 .companyId(context.getCompanyId()).name(request.getName()).description(request.getDescription())
                 .stock(request.getStock())
-                .pricingMethod(request.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(request.getPricingMethod()))
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
@@ -197,7 +198,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsGroupId(dto.getGoodsGroupId())
                 .goodsPropertyId(dto.getGoodsPropertyId())
                 .goodsOriginId(dto.getGoodsOriginId())
-                .pricingMethod(dto.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod()))
                 //
                 .grossWeight(dto.getGrossWeight())
                 .weightUnit(dto.getWeightUnit())

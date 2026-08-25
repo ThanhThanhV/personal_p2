@@ -483,7 +483,9 @@ public class LotService {
      */
     @Deprecated
     protected BigDecimal calculateNewUnitCost(List<LotMaster> sourceLots, String priceMethod) {
-        String method = priceMethod == null ? "AVG" : priceMethod.toUpperCase();
+        String method = priceMethod == null
+                ? ApplicationConstants.PricingMethod.MOVING_AVERAGE.getValue()
+                : ApplicationConstants.PricingMethod.canonicalValue(priceMethod);
 
         Set<BigDecimal> uniqueUnitCosts = sourceLots.stream()
                 .map(lot -> Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO))
@@ -493,32 +495,21 @@ public class LotService {
             return null;
         }
 
-        switch (method) {
-            case "AVG":
-                BigDecimal totalWeightedCost = BigDecimal.ZERO;
-                BigDecimal totalWeight = BigDecimal.ZERO;
-
-                for (LotMaster lot : sourceLots) {
-                    BigDecimal weight = Optional.ofNullable(lot.getAvailable())
-                            .orElse(BigDecimal.ZERO);
-
-                    BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost())
-                            .orElse(BigDecimal.ZERO);
-
-                    totalWeightedCost = totalWeightedCost.add(unitCost.multiply(weight));
-                    totalWeight = totalWeight.add(weight);
-                }
-
-                return totalWeight.compareTo(BigDecimal.ZERO) > 0
-                        ? totalWeightedCost.divide(totalWeight, MathContext.DECIMAL64)
-                        : null;
-
-            case "TARGET":
-                return null;
-
-            default:
-                return calculateNewUnitCost(sourceLots, "AVG");
+        if ("TARGET".equals(method)) {
+            return null;
         }
+
+        BigDecimal totalWeightedCost = BigDecimal.ZERO;
+        BigDecimal totalWeight = BigDecimal.ZERO;
+        for (LotMaster lot : sourceLots) {
+            BigDecimal weight = Optional.ofNullable(lot.getAvailable()).orElse(BigDecimal.ZERO);
+            BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO);
+            totalWeightedCost = totalWeightedCost.add(unitCost.multiply(weight));
+            totalWeight = totalWeight.add(weight);
+        }
+        return totalWeight.compareTo(BigDecimal.ZERO) > 0
+                ? totalWeightedCost.divide(totalWeight, MathContext.DECIMAL64)
+                : null;
     }
 
     /**
@@ -527,7 +518,9 @@ public class LotService {
     private BigDecimal calculateTransferUnitCost(List<LotMaster> sourceLots,
                                                  Map<Long, TransferItem> sourceMapping,
                                                  String priceMethod) {
-        String method = priceMethod == null ? "AVG" : priceMethod.toUpperCase();
+        String method = priceMethod == null
+                ? ApplicationConstants.PricingMethod.MOVING_AVERAGE.getValue()
+                : ApplicationConstants.PricingMethod.canonicalValue(priceMethod);
 
         Set<BigDecimal> uniqueUnitCosts = sourceLots.stream()
                 .map(lot -> Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO))
@@ -537,34 +530,23 @@ public class LotService {
             return null; // không đổi giá
         }
 
-        switch (method) {
-            case "AVG":
-                BigDecimal totalWeightedCost = BigDecimal.ZERO;
-                BigDecimal totalWeight = BigDecimal.ZERO;
-
-                for (LotMaster lot : sourceLots) {
-                    TransferItem transferItem = sourceMapping.get(lot.getId());
-
-                    BigDecimal weight = Optional.ofNullable(calculateTransferQuantity(lot, transferItem))
-                            .orElse(BigDecimal.ZERO);
-
-                    BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost())
-                            .orElse(BigDecimal.ZERO);
-
-                    totalWeightedCost = totalWeightedCost.add(unitCost.multiply(weight));
-                    totalWeight = totalWeight.add(weight);
-                }
-
-                return totalWeight.compareTo(BigDecimal.ZERO) > 0
-                        ? totalWeightedCost.divide(totalWeight, MathContext.DECIMAL64)
-                        : null;
-
-            case "TARGET":
-                return null;
-
-            default:
-                return calculateTransferUnitCost(sourceLots, sourceMapping, "AVG");
+        if ("TARGET".equals(method)) {
+            return null;
         }
+
+        BigDecimal totalWeightedCost = BigDecimal.ZERO;
+        BigDecimal totalWeight = BigDecimal.ZERO;
+        for (LotMaster lot : sourceLots) {
+            TransferItem transferItem = sourceMapping.get(lot.getId());
+            BigDecimal weight = Optional.ofNullable(calculateTransferQuantity(lot, transferItem))
+                    .orElse(BigDecimal.ZERO);
+            BigDecimal unitCost = Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO);
+            totalWeightedCost = totalWeightedCost.add(unitCost.multiply(weight));
+            totalWeight = totalWeight.add(weight);
+        }
+        return totalWeight.compareTo(BigDecimal.ZERO) > 0
+                ? totalWeightedCost.divide(totalWeight, MathContext.DECIMAL64)
+                : null;
     }
 
     /**
@@ -1526,8 +1508,8 @@ public class LotService {
 
         return switch (pricingMethod) {
             case NO_COST -> BigDecimal.ZERO;
-            case SC, STANDARD_COST -> itemSite.getStandardCost();
-            case AVERAGE, MOVING_AVERAGE, MONTH_AVERAGE -> itemSite.getAverageCost();
+            case STANDARD_COST -> itemSite.getStandardCost();
+            case MOVING_AVERAGE, AVERAGE_PERIOD -> itemSite.getAverageCost();
             case FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
         };
     }
@@ -1541,8 +1523,8 @@ public class LotService {
 
         return switch (pricingMethod) {
             case NO_COST -> BigDecimal.ZERO;
-            case SC, STANDARD_COST -> itemSite.getStandardCost();
-            case AVERAGE, MOVING_AVERAGE, MONTH_AVERAGE, FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
+            case STANDARD_COST -> itemSite.getStandardCost();
+            case MOVING_AVERAGE, AVERAGE_PERIOD, FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
         };
     }
 

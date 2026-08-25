@@ -171,7 +171,7 @@ public class CodeValidator {
     }
 
     public static String normalizePricingMethod(String pricingMethod) {
-        return pricingMethod == null ? null : pricingMethod.trim().toUpperCase(Locale.ROOT);
+        return ApplicationConstants.PricingMethod.canonicalValue(pricingMethod);
     }
 
     /**
@@ -219,25 +219,11 @@ public class CodeValidator {
         String normalizedCurrent = normalizePricingMethod(currentMethod);
         String normalizedRequested = normalizePricingMethod(requestedMethod);
 
-        // Hai mã này cùng là WAC realtime nên đổi qua lại không làm thay đổi cách định giá.
-        if (ApplicationConstants.PricingMethod.isAverage(normalizedCurrent)
-                && ApplicationConstants.PricingMethod.isAverage(normalizedRequested)) {
-            return false;
-        }
-
-        // SC và STANDARD_COST chỉ khác mã tương thích, không làm thay đổi cách định giá.
-        if (ApplicationConstants.PricingMethod.isStandardCost(normalizedCurrent)
-                && ApplicationConstants.PricingMethod.isStandardCost(normalizedRequested)) {
-            return false;
-        }
-
         return !Objects.equals(normalizedCurrent, normalizedRequested);
     }
 
     private static boolean isSupportedPricingMethod(String pricingMethod) {
-        return Arrays.stream(ApplicationConstants.PricingMethod.values())
-                .map(ApplicationConstants.PricingMethod::getValue)
-                .anyMatch(pricingMethod::equals);
+        return ApplicationConstants.PricingMethod.isSupported(pricingMethod);
     }
 
     private static boolean isAscii(String s) {

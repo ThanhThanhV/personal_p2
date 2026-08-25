@@ -117,10 +117,10 @@ public class PricingConfigService {
                     method.getPricingConfigId(),
                     id -> new PricingConfigData());
 
-            String pricingMethod = method.getPricingMethod();
+            String pricingMethod = ApplicationConstants.PricingMethod.canonicalValue(method.getPricingMethod());
 
             if (ApplicationConstants.PricingMethod.isAverage(pricingMethod)
-                    || ApplicationConstants.PricingMethod.MONTH_AVERAGE.getValue().equals(pricingMethod)) {
+                    || ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue().equals(pricingMethod)) {
                 data.setAvgMethod(pricingMethod);
             } else {
                 if (data.getPricingMethods() == null) {
@@ -246,7 +246,7 @@ public class PricingConfigService {
             PricingConfigMethod method = new PricingConfigMethod();
             method.setCompanyId(context.getCompanyId());
             method.setCreateBy(context.getRequester());
-            method.setPricingMethod(item);
+            method.setPricingMethod(ApplicationConstants.PricingMethod.canonicalValue(item));
             method.setPricingConfigId(config.getId());
             result.add(method);
         }
@@ -258,10 +258,10 @@ public class PricingConfigService {
         String avgMethod = null;
 
         for (PricingConfigMethod method : methods) {
-            String pricingMethod = method.getPricingMethod();
+            String pricingMethod = ApplicationConstants.PricingMethod.canonicalValue(method.getPricingMethod());
 
             if (ApplicationConstants.PricingMethod.isAverage(pricingMethod)
-                    || ApplicationConstants.PricingMethod.MONTH_AVERAGE.getValue().equals(pricingMethod)) {
+                    || ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue().equals(pricingMethod)) {
                 avgMethod = pricingMethod;
             } else {
                 pricingMethods.add(pricingMethod);

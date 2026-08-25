@@ -16,7 +16,7 @@ class GICalculationHandlerWacTest {
         BigDecimal siteAverageCost = new BigDecimal("125.75");
 
         assertThat(GICalculationHandler.resolveIssueUnitCost(
-                "AVERAGE", false, lotCost, siteAverageCost))
+                "MOVING_AVERAGE", false, lotCost, siteAverageCost))
                 .isEqualByComparingTo(siteAverageCost);
         assertThat(GICalculationHandler.resolveIssueUnitCost(
                 "MOVING_AVERAGE", false, lotCost, siteAverageCost))

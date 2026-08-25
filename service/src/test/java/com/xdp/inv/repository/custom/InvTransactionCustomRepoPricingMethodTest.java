@@ -24,6 +24,34 @@ class InvTransactionCustomRepoPricingMethodTest {
     }
 
     @Test
+    void acceptsOfficialCodeAndKeepsExistingSnapshot() {
+        InvTransactionDTO newAverage = InvTransactionDTO.builder()
+                .isNew(true)
+                .pricingMethod("MOVING_AVERAGE")
+                .build();
+        InvTransactionDTO legacyStored = InvTransactionDTO.builder()
+                .isNew(false)
+                .pricingMethod("STANDARD_COST")
+                .build();
+
+        InvTransactionCustomRepo.validatePricingMethodSnapshots(List.of(newAverage, legacyStored));
+
+        assertThat(newAverage.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
+        assertThat(legacyStored.getPricingMethod()).isEqualTo("STANDARD_COST");
+    }
+
+    @Test
+    void rejectsLegacyCodeForNewTransactions() {
+        InvTransactionDTO row = InvTransactionDTO.builder()
+                .isNew(true)
+                .pricingMethod("AVG")
+                .build();
+
+        assertThatThrownBy(() -> InvTransactionCustomRepo.validatePricingMethodSnapshots(List.of(row)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
     void rejectsNewTransactionWithoutPricingMethodSnapshot() {
         InvTransactionDTO row = InvTransactionDTO.builder().isNew(true).build();
 

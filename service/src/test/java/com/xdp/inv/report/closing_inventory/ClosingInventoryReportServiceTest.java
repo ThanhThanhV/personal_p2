@@ -111,7 +111,7 @@ class ClosingInventoryReportServiceTest {
 
     private Row row(Long warehouseId, String warehouseCode, String qty, String amount,
                     String siteQty, String siteAmount) {
-        return row(warehouseId, warehouseCode, qty, amount, siteQty, siteAmount, "AVERAGE");
+        return row(warehouseId, warehouseCode, qty, amount, siteQty, siteAmount, "MOVING_AVERAGE");
     }
 
     private Row row(Long warehouseId, String warehouseCode, String qty, String amount,

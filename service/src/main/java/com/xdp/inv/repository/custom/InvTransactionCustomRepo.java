@@ -101,6 +101,14 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         if (ObjectUtils.isEmpty(records)) {
             return;
         }
+        // Giao dịch mới chỉ chấp nhận mã phương pháp tính giá chính thức.
+        records.stream()
+                .filter(InvTransactionDTO::isNew)
+                .filter(dto -> ObjectUtils.isNotEmpty(dto.getPricingMethod()))
+                .forEach(dto -> dto.setPricingMethod(
+                        com.xdp.scm_inv.sdk.utils.CodeValidator.validateAndNormalizePricingMethod(
+                                dto.getPricingMethod())));
+
         records.stream()
                 .filter(InvTransactionDTO::isNew)
                 .filter(dto -> ObjectUtils.isEmpty(dto.getPricingMethod()))

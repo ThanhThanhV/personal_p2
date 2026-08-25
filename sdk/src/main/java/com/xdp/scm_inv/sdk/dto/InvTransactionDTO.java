@@ -284,7 +284,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .lotId(dto.getLotId())
                 .itemCode(dto.getItemCode())
                 .itemId(dto.getItemId())
-                .pricingMethod(dto.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod()))
                 .siteCode(dto.getSiteCode())
                 .siteId(dto.getSiteId())
                 .warehouseCode(dto.getWarehouseCode())
@@ -320,7 +320,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.itemId = dto.getItemId();
         // Snapshot chỉ được lấy lại khi đổi sang Item khác hoặc dữ liệu cũ đang thiếu.
         if (itemChanged || this.pricingMethod == null) {
-            this.pricingMethod = dto.getPricingMethod();
+            this.pricingMethod = ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod());
         }
         this.siteCode = dto.getSiteCode();
         this.siteId = dto.getSiteId();

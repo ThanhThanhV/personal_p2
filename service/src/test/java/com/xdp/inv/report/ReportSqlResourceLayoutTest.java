@@ -51,19 +51,20 @@ class ReportSqlResourceLayoutTest {
     @Test
     void movingAverageUsesTheSameBranchesAsAverageInNewReportSql() throws Exception {
         assertThat(readSql(InventoryBalanceReportCustomRepo.SQL_RESOURCE))
-                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+                .contains("'MOVING_AVERAGE'");
         assertThat(readSql(ItemHistoryReportCustomRepository.SQL_RESOURCE))
-                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+                .contains("'MOVING_AVERAGE'");
         assertThat(readSql(InventoryAlertReportRepository.SQL_RESOURCE))
-                .contains("'AVERAGE', 'MOVING_AVERAGE', 'MONTH_AVERAGE'");
+                .contains("'MOVING_AVERAGE', 'AVERAGE_PERIOD'");
         assertThat(readSql("report/closing_inventory/sql/closing_inventory_report.sql"))
-                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+                .contains("'MOVING_AVERAGE'");
     }
 
     @Test
-    void closingInventoryTreatsScAndStandardCostAsTheSameMethod() throws Exception {
+    void closingInventoryUsesOnlyOfficialStandardCostMethod() throws Exception {
         assertThat(readSql("report/closing_inventory/sql/closing_inventory_report.sql"))
-                .contains("IN ('SC', 'STANDARD_COST')")
+                .contains("= 'STANDARD_COST'")
+                .doesNotContain("'SC'")
                 .doesNotContain("='STANDARD'");
     }
 

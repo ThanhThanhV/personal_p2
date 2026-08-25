@@ -190,7 +190,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 SUM(
                     CASE WHEN h.command = 'DECREASE'
                               AND UPPER(COALESCE(item.pricing_method, ''))
-                                  IN ('AVERAGE', 'MOVING_AVERAGE')
+                                  = 'MOVING_AVERAGE'
                               AND UPPER(COALESCE(movement_header.trans_type, '')) <> 'GI-RET'
                               AND UPPER(COALESCE(movement_header.transaction, '')) NOT IN ('SPLIT', 'MERGE')
                          THEN ABS(COALESCE(h.quantity, 0))
@@ -202,7 +202,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     CASE WHEN h.command = 'DECREASE'
                               AND (
                                    UPPER(COALESCE(item.pricing_method, ''))
-                                       NOT IN ('AVERAGE', 'MOVING_AVERAGE')
+                                       <> 'MOVING_AVERAGE'
                                 OR UPPER(COALESCE(movement_header.trans_type, '')) = 'GI-RET'
                                 OR UPPER(COALESCE(movement_header.transaction, '')) IN ('SPLIT', 'MERGE')
                               )
@@ -346,7 +346,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 JOIN scm_inv_service.item i
                     ON i.id = it.item_id
                    AND i.company_id = ih.company_id
-                   AND i.pricing_method IN ('AVERAGE', 'MOVING_AVERAGE')
+                   AND i.pricing_method = 'MOVING_AVERAGE'
                 JOIN scm_inv_service.lot_history lth
                     ON lth.inv_transaction_id = it.id
                    AND lth.lot_id = lt.lot_id
@@ -413,7 +413,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 JOIN scm_inv_service.item i
                     ON i.id = it.item_id
                    AND i.company_id = ih.company_id
-                   AND i.pricing_method NOT IN ('AVERAGE', 'MOVING_AVERAGE')
+                   AND i.pricing_method <> 'MOVING_AVERAGE'
                 JOIN scm_inv_service.lot_history lth
                     ON lth.inv_transaction_id = it.id
                    AND lth.lot_id = lt.lot_id
@@ -462,7 +462,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     it.item_id,
                     COALESCE(lt.unit, it.unit) AS unit,
                     (UPPER(COALESCE(item.pricing_method, ''))
-                        NOT IN ('AVERAGE', 'MOVING_AVERAGE')) AS fixed_export,
+                        <> 'MOVING_AVERAGE') AS fixed_export,
                     CASE
                         WHEN (ih.transaction = 'ADJ-IN' AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL')
                           OR (ih.transaction = 'ADJ-OUT' AND COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL')
@@ -502,7 +502,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     lt.item_id,
                     lt.unit AS unit,
                     (UPPER(COALESCE(item.pricing_method, ''))
-                        NOT IN ('AVERAGE', 'MOVING_AVERAGE')) AS fixed_export,
+                        <> 'MOVING_AVERAGE') AS fixed_export,
                     CASE
                         WHEN UPPER(lt.ref_type) = 'SOURCE'
                             THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))

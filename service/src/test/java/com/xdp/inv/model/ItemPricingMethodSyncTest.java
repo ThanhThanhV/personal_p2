@@ -16,14 +16,14 @@ class ItemPricingMethodSyncTest {
                 .pricingMethod("FIFO")
                 .build();
         ItemSyncRequest request = ItemSyncRequest.builder()
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
 
         boolean changed = item.updateFrom(
                 RequestContext.of(10L, "md-sync"), request, Set.of("pricingMethod"));
 
         assertThat(changed).isTrue();
-        assertThat(item.getPricingMethod()).isEqualTo("AVERAGE");
+        assertThat(item.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
     }
 
     @Test
@@ -32,7 +32,7 @@ class ItemPricingMethodSyncTest {
                 .pricingMethod("FIFO")
                 .build();
         ItemSyncRequest request = ItemSyncRequest.builder()
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
 
         boolean changed = item.updateFrom(

@@ -136,7 +136,7 @@ public class StockCardService {
         List<Long> fifoItemIds = new ArrayList<>();
         for (Long id : itemIds) {
             ItemInfo info = itemInfoMap.get(id);
-            if (info != null && ApplicationConstants.PricingMethod.AVERAGE.name().equals(info.getPricingMethod())) {
+            if (info != null && ApplicationConstants.PricingMethod.MOVING_AVERAGE.name().equals(info.getPricingMethod())) {
                 averageItemIds.add(id);
             } else {
                 fifoItemIds.add(id);

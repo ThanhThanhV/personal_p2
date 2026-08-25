@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.utils;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -131,12 +132,10 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum PricingMethod {
         NO_COST("NO_COST"), // Khong tinh gia
-        SC("SC"), // Gia tieu chuan = STANDARD_COST
-        STANDARD_COST("STANDARD_COST"), // Gia tieu chuan = SC
+        STANDARD_COST("STANDARD_COST"), // Gia tieu chuan
         LOT("LOT"), // Dich danh
-        AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen = MOVING_AVERAGE
-        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan = AVERAGE
-        MONTH_AVERAGE("MONTH_AVERAGE"), // Trung binh, Binh quan gia quyen theo thang
+        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan
+        AVERAGE_PERIOD("AVERAGE_PERIOD"), // Trung binh, Binh quan gia quyen theo thang
         FIFO("FIFO"), // Nhap truoc xuat truoc
         LIFO("LIFO"), // Nhap sau xuat truoc
         FEFO("FEFO"); // Het han truoc xuat truoc
@@ -148,26 +147,53 @@ public class ApplicationConstants extends Constants {
         }
 
         public static PricingMethod fromValue(String value) {
+            String normalized = normalize(value);
             for (PricingMethod pricingMethod : PricingMethod.values()) {
-                if (pricingMethod.getValue().equals(value)) {
+                if (pricingMethod.getValue().equals(normalized)) {
                     return pricingMethod;
                 }
             }
             throw new BusinessException("Không tìm thấy Pricing Method cho giá trị: " + value);
         }
 
-        /** AVERAGE cũ và MOVING_AVERAGE dùng chung toàn bộ luồng WAC realtime. */
-        public static boolean isAverage(String value) {
-            return value != null
-                    && (AVERAGE.value.equalsIgnoreCase(value)
-                    || MOVING_AVERAGE.value.equalsIgnoreCase(value));
+        /** Chỉ chuẩn hóa định dạng; không ánh xạ hoặc chấp nhận mã phương pháp cũ. */
+        public static String canonicalValue(String value) {
+            String normalized = normalize(value);
+            if (normalized == null || normalized.isEmpty()) {
+                return normalized;
+            }
+            for (PricingMethod pricingMethod : PricingMethod.values()) {
+                if (pricingMethod.value.equals(normalized)) {
+                    return pricingMethod.value;
+                }
+            }
+            return normalized;
         }
 
-        /** SC cũ và STANDARD_COST là hai mã tương thích của cùng một phương pháp giá tiêu chuẩn. */
+        public static boolean isSupported(String value) {
+            String canonical = canonicalValue(value);
+            for (PricingMethod pricingMethod : PricingMethod.values()) {
+                if (pricingMethod.value.equals(canonical)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static boolean isAverage(String value) {
+            return MOVING_AVERAGE.value.equals(canonicalValue(value));
+        }
+
         public static boolean isStandardCost(String value) {
-            return value != null
-                    && (SC.value.equalsIgnoreCase(value)
-                    || STANDARD_COST.value.equalsIgnoreCase(value));
+            return STANDARD_COST.value.equals(canonicalValue(value));
+        }
+
+        public static boolean isAveragePeriod(String value) {
+            return AVERAGE_PERIOD.value.equals(canonicalValue(value));
+        }
+
+        private static String normalize(String value) {
+            return value == null ? null : value.trim().toUpperCase(Locale.ROOT);
         }
     }
 

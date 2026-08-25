@@ -256,8 +256,8 @@ public class GoodsIssueService {
 
             return switch (pricingMethodType) {
                 case NO_COST -> BigDecimal.ZERO;
-                case SC, STANDARD_COST -> itemSite.getStandardCost();
-                case AVERAGE, MOVING_AVERAGE, MONTH_AVERAGE -> itemSite.getAverageCost();
+                case STANDARD_COST -> itemSite.getStandardCost();
+                case MOVING_AVERAGE, AVERAGE_PERIOD -> itemSite.getAverageCost();
                 case FIFO, LIFO, FEFO, LOT -> itemSite.getLastCost();
             };
         } catch (Exception e) {

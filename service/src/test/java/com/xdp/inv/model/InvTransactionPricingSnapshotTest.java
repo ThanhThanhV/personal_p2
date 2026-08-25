@@ -22,7 +22,7 @@ class InvTransactionPricingSnapshotTest {
                 .build();
         InvTransactionDTO request = InvTransactionDTO.builder()
                 .itemId(100L)
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
 
         existing.update(context, "GI", request);
@@ -38,12 +38,12 @@ class InvTransactionPricingSnapshotTest {
                 .build();
         InvTransactionDTO request = InvTransactionDTO.builder()
                 .itemId(200L)
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
 
         existing.update(context, "GI", request);
 
-        assertThat(existing.getPricingMethod()).isEqualTo("AVERAGE");
+        assertThat(existing.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
     }
 
     @Test
@@ -54,7 +54,7 @@ class InvTransactionPricingSnapshotTest {
                 .build();
         InvTransactionDTO request = InvTransactionDTO.builder()
                 .itemId(100L)
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
 
         existing.update(context, request);
@@ -69,12 +69,12 @@ class InvTransactionPricingSnapshotTest {
                 .build();
         InvTransactionDTO request = InvTransactionDTO.builder()
                 .itemId(100L)
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
 
         existing.update(context, request);
 
-        assertThat(existing.getPricingMethod()).isEqualTo("AVERAGE");
+        assertThat(existing.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
     }
 
     @Test

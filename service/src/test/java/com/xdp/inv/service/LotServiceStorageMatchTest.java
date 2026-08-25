@@ -78,7 +78,7 @@ class LotServiceStorageMatchTest {
                 LotService.getPriceForNormal(lot, site, "NO_COST"))
                 .isEqualByComparingTo(BigDecimal.ZERO);
         org.assertj.core.api.Assertions.assertThat(
-                LotService.getPriceForNormal(lot, site, "SC"))
+                LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
                 .isEqualByComparingTo(BigDecimal.ZERO);
         org.assertj.core.api.Assertions.assertThat(
                 LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
@@ -95,10 +95,10 @@ class LotServiceStorageMatchTest {
         site.setAverageCost(new BigDecimal("12.50"));
 
         org.assertj.core.api.Assertions.assertThat(
-                LotService.getPriceForNormal(lot, site, "AVERAGE"))
+                LotService.getPriceForNormal(lot, site, "MOVING_AVERAGE"))
                 .isEqualByComparingTo("12.50");
         org.assertj.core.api.Assertions.assertThat(
-                LotService.getPriceForReturn(lot, site, "AVERAGE"))
+                LotService.getPriceForReturn(lot, site, "MOVING_AVERAGE"))
                 .isEqualByComparingTo("15.25");
         org.assertj.core.api.Assertions.assertThat(
                 LotService.getPriceForNormal(lot, site, "MOVING_AVERAGE"))
@@ -119,13 +119,13 @@ class LotServiceStorageMatchTest {
         site.setAverageCost(new BigDecimal("12"));
         site.setStandardCost(new BigDecimal("20"));
 
-        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "AVERAGE"))
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "MOVING_AVERAGE"))
                 .isEqualByComparingTo("12");
-        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "SC"))
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
                 .isEqualByComparingTo("20");
         org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
                 .isEqualByComparingTo("20");
-        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForReturn(lot, site, "SC"))
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForReturn(lot, site, "STANDARD_COST"))
                 .isEqualByComparingTo("20");
         org.assertj.core.api.Assertions.assertThat(LotService.getPriceForReturn(lot, site, "STANDARD_COST"))
                 .isEqualByComparingTo("20");

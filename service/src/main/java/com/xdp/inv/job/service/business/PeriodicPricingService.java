@@ -574,8 +574,8 @@ public class PeriodicPricingService {
             throw new BusinessException("No config found");
         }
 
-        // Chi tinh khi config co pp MONTH_AVERAGE
-        if (!result.getPricingMethods().contains("MONTH_AVERAGE")){
+        // Chi tinh khi config co pp AVERAGE_PERIOD
+        if (!result.getPricingMethods().contains("AVERAGE_PERIOD")){
             throw new BusinessException("Method requires MONTH AVERAGE");
         }
 
@@ -594,7 +594,7 @@ public class PeriodicPricingService {
         PricingPeriodBalance balance = new PricingPeriodBalance();
 
         balance.setPricingConfigId(config.getConfig().getId());
-        balance.setPricingMethod(ApplicationConstants.PricingMethod.AVERAGE.name());
+        balance.setPricingMethod(ApplicationConstants.PricingMethod.MOVING_AVERAGE.name());
         balance.setPeriod(period.toString());
 
         balance.setItemId(tx.getItemId());
@@ -1305,7 +1305,7 @@ public class PeriodicPricingService {
 
             balance.setPricingConfigId(config.getConfig().getId());
             balance.setPricingMethod(
-                    ApplicationConstants.PricingMethod.AVERAGE.name()
+                    ApplicationConstants.PricingMethod.MOVING_AVERAGE.name()
             );
             balance.setPeriod(period.toString());
 

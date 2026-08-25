@@ -22,10 +22,10 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
                 .value();
 
         assertThat(quantitySql)
-                .contains("IN ('AVERAGE', 'MOVING_AVERAGE')")
-                .contains("NOT IN ('AVERAGE', 'MOVING_AVERAGE')");
+                .contains("= 'MOVING_AVERAGE'")
+                .contains("<> 'MOVING_AVERAGE'");
         assertThat(amountSql)
-                .contains("IN ('AVERAGE', 'MOVING_AVERAGE')")
-                .contains("NOT IN ('AVERAGE', 'MOVING_AVERAGE')");
+                .contains("= 'MOVING_AVERAGE'")
+                .contains("<> 'MOVING_AVERAGE'");
     }
 }
