@@ -9,9 +9,9 @@ import com.xdp.inv.report.inventory_movement_site.dto.InventoryMovementSiteRespo
 import com.xdp.inv.report.inventory_movement_site.dto.InventoryMovementSummaryRequest;
 import com.xdp.inv.report.inventory_movement_site.dto.InventoryMovementSummaryResponse;
 import com.xdp.inv.repository.ItemRepo;
-import com.xdp.inv.repository.ItemSiteHistoryRepo;
-import com.xdp.inv.repository.ItemWarehouseHistoryRepo;
-import com.xdp.inv.repository.LotHistoryRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.repository.WarehouseMonthlySummaryRepo;
 import com.xdp.inv.service.report.InventoryReportService;
@@ -39,9 +39,8 @@ public class InventoryMovementSiteService {
     private static final BigDecimal ZERO = BigDecimal.ZERO;
 
     private final WarehouseMonthlySummaryRepo monthlySummaryRepo;
-    private final ItemWarehouseHistoryRepo historyRepo;
-    private final LotHistoryRepo lotHistoryRepo;
-    private final ItemSiteHistoryRepo itemSiteHistoryRepo;
+    private final InvTransactionRepo invTransactionRepo;
+    private final LotTransactionRepo lotTransactionRepo;
     private final ItemRepo itemRepo;
     private final SiteRepo siteRepo;
     private final InventoryReportService inventoryReportService;
@@ -49,7 +48,8 @@ public class InventoryMovementSiteService {
     record SiteKey(Long itemId, Long siteId) {}
 
     @Transactional(readOnly = true)
-    public List<InventoryMovementSiteResponse> search(RequestContext ctx, InventoryMovementSiteRequest request) {
+    public List<InventoryMovementSiteResponse> inventoryMovementSite(RequestContext ctx, InventoryMovementSiteRequest request) {
+        // Validate đầu vào
         if (request == null) throw new BusinessException(
                 ApplicationConstants.ValidationCode.inventory_movement_site_report_request_required);
         if (request.getFromDate() == null) throw new BusinessException(
@@ -61,7 +61,7 @@ public class InventoryMovementSiteService {
         Instant fromInstant = request.getFromDate();
         Instant toInstant = request.getToDate();
 
-        // Step 1 — Resolve filters
+        // Bước 1: Resolve filter: siteCodes → siteIds, itemCodes → itemIds. Nếu cả 2 rỗng → return [] tránh query toàn bộ
         List<Site> allSites = siteRepo.findByCompanyId(companyId);
 
         List<Long> siteIds = new ArrayList<>();
@@ -78,168 +78,125 @@ public class InventoryMovementSiteService {
                     .stream().map(Item::getId).forEach(itemIds::add);
         }
 
-        if (siteIds.isEmpty() && itemIds.isEmpty()) {
-            return Collections.emptyList();
-        }
+        if (siteIds.isEmpty() && itemIds.isEmpty()) return Collections.emptyList();
 
         boolean siteIdsEmpty = siteIds.isEmpty();
         boolean itemIdsEmpty = itemIds.isEmpty();
         List<Long> safeSiteIds = siteIdsEmpty ? List.of(0L) : siteIds;
         List<Long> safeItemIds = itemIdsEmpty ? List.of(0L) : itemIds;
 
-        // Step 2 — Find lastClosedMonth strictly before fromDate's month
+        // Bước 2: Chỉ lấy đúng tháng liền trước fromDate. Tháng xa hơn → opening = 0, không scan toàn bộ history
         LocalDate fromLocalDate = fromInstant.atZone(VN_ZONE).toLocalDate();
         LocalDate firstDayOfFromMonth = fromLocalDate.withDayOfMonth(1);
+        LocalDate previousMonth = firstDayOfFromMonth.minusMonths(1);
         LocalDate lastClosedMonth = monthlySummaryRepo.findLatestClosedMonthBefore(companyId, firstDayOfFromMonth);
+        if (lastClosedMonth != null && !lastClosedMonth.equals(previousMonth)) {
+            lastClosedMonth = null;
+        }
 
-        // Step 3 — summaryMap (opening base) aggregated by (itemId, siteId)
-        Map<SiteKey, BigDecimal> summaryMap = new HashMap<>();
-        Instant gapStart;
+        // Bước 3: Opening base: closingQty + closingAmount từ summary. gapStart luôn = đầu tháng fromDate
+        Instant gapStart = firstDayOfFromMonth.atStartOfDay(VN_ZONE).toInstant();
+
+        Map<SiteKey, BigDecimal> summaryQtyMap = new HashMap<>();
+        Map<SiteKey, BigDecimal> summaryAmtMap = new HashMap<>();
 
         if (lastClosedMonth != null) {
-            // findClosingByMonthWithFilters filters by warehouseIds; pass warehouseIdsEmpty=true to skip warehouse filter
             List<WarehouseMonthlySummary> summaryRows = monthlySummaryRepo.findClosingByMonthWithFilters(
                     companyId, lastClosedMonth,
                     List.of(0L), true,
                     safeItemIds, itemIdsEmpty
             );
             for (WarehouseMonthlySummary s : summaryRows) {
-                // Apply site filter if provided
                 if (!siteIdsEmpty && !siteIds.contains(s.getSiteId())) continue;
                 SiteKey key = new SiteKey(s.getItemId(), s.getSiteId());
-                summaryMap.merge(key, s.getClosingQty() != null ? s.getClosingQty() : ZERO, BigDecimal::add);
-            }
-            gapStart = lastClosedMonth.plusMonths(1).withDayOfMonth(1).atStartOfDay(VN_ZONE).toInstant();
-        } else {
-            gapStart = Instant.EPOCH;
-        }
-
-        // Step 4 — gapMap: net qty from gapStart to fromInstant (exclusive)
-        Map<SiteKey, BigDecimal> gapMap = new HashMap<>();
-        if (gapStart.isBefore(fromInstant)) {
-            List<Object[]> gapRows = historyRepo.findNetQtyBySiteInRange(
-                    companyId, gapStart, fromInstant,
-                    safeItemIds, itemIdsEmpty,
-                    safeSiteIds, siteIdsEmpty
-            );
-            for (Object[] row : gapRows) {
-                SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
-                BigDecimal qty = row[2] != null ? (BigDecimal) row[2] : ZERO;
-                gapMap.merge(key, qty, BigDecimal::add);
+                summaryQtyMap.merge(key, s.getClosingQty() != null ? s.getClosingQty() : ZERO, BigDecimal::add);
+                summaryAmtMap.merge(key, s.getClosingAmount() != null ? s.getClosingAmount() : ZERO, BigDecimal::add);
             }
         }
 
-        // Step 5 — Period inbound/outbound SL
+        // Bước 4+5+6: Gap [gapStart, fromDate) và Period [fromDate, toDate) gộp vào 2 query.
+        //
+        // GIỚI HẠN inv_transaction: chỉ có dữ liệu cho phiếu đến từ service ngoài (scm-po, scm-so)
+        // qua luồng calculateSync (isSourceOther=true). Phiếu GR/GI/ADJ tạo thủ công trên UI INV
+        // không có inv_transaction → những phiếu này sẽ không xuất hiện trong slNhap/slXuat.
+        //
+        // SPLIT/MERGE tự nhiên bị loại (không tạo inv_transaction) → không phồng slNhap/slXuat.
+        // TRN cùng site: bỏ qua (net SL/GT = 0, hàng không rời site).
+        // TRN khác site: xử lý riêng qua lot_transaction SOURCE/TARGET.
+        Map<SiteKey, BigDecimal> gapQtyMap = new HashMap<>();
+        Map<SiteKey, BigDecimal> gapAmtMap = new HashMap<>();
         Map<SiteKey, BigDecimal> inboundSLMap = new HashMap<>();
         Map<SiteKey, BigDecimal> outboundSLMap = new HashMap<>();
-        List<Object[]> periodQtyRows = historyRepo.findInboundOutboundQtyBySiteInRange(
-                companyId, fromInstant, toInstant,
-                safeItemIds, itemIdsEmpty,
-                safeSiteIds, siteIdsEmpty
-        );
-        for (Object[] row : periodQtyRows) {
+        Map<SiteKey, BigDecimal> inboundGTMap = new HashMap<>();
+        Map<SiteKey, BigDecimal> outboundGTMap = new HashMap<>();
+
+        // Query 1: inv_transaction — gap + period trong 1 roundtrip
+        // row: [item_id, site_id, gap_net_qty, gap_net_amt,
+        //       period_inbound_qty, period_inbound_amt, period_outbound_qty, period_outbound_amt]
+        for (Object[] row : invTransactionRepo.findGapAndPeriodBySiteInRange(
+                companyId, gapStart, fromInstant, toInstant,
+                safeItemIds, itemIdsEmpty, safeSiteIds, siteIdsEmpty,
+                TransactionType.INBOUND_TYPES, TransactionType.OUTBOUND_TYPES, TransactionType.TRANSFER_TYPES)) {
             SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
-            BigDecimal inQty = row[2] != null ? (BigDecimal) row[2] : ZERO;
-            BigDecimal outQty = row[3] != null ? (BigDecimal) row[3] : ZERO;
-            inboundSLMap.merge(key, inQty, BigDecimal::add);
-            outboundSLMap.merge(key, outQty, BigDecimal::add);
+            if (gapStart.isBefore(fromInstant)) {
+                gapQtyMap.merge(key, row[2] != null ? (BigDecimal) row[2] : ZERO, BigDecimal::add);
+                gapAmtMap.merge(key, row[3] != null ? (BigDecimal) row[3] : ZERO, BigDecimal::add);
+            }
+            inboundSLMap.merge(key,  row[4] != null ? (BigDecimal) row[4] : ZERO, BigDecimal::add);
+            inboundGTMap.merge(key,  row[5] != null ? (BigDecimal) row[5] : ZERO, BigDecimal::add);
+            outboundSLMap.merge(key, row[6] != null ? (BigDecimal) row[6] : ZERO, BigDecimal::add);
+            outboundGTMap.merge(key, row[7] != null ? (BigDecimal) row[7] : ZERO, BigDecimal::add);
         }
 
-        // Step 7 — Master data
-        Map<Long, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMap(companyId);
-        Map<Long, String> siteNameMap = inventoryReportService.fetchSiteNameMap(companyId);
-        Map<Long, String> siteCodeMap = allSites.stream()
-                .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
+        // Query 2: TRN khác site — gap + period + header detection trong 1 roundtrip (CTE)
+        // row: [item_id, site_id,
+        //       gap_in_qty, gap_in_amt, gap_out_qty, gap_out_amt,
+        //       period_in_qty, period_in_amt, period_out_qty, period_out_amt]
+        for (Object[] row : lotTransactionRepo.findTrnDiffSiteGapAndPeriod(
+                companyId, gapStart, fromInstant, toInstant,
+                safeItemIds, itemIdsEmpty, safeSiteIds, siteIdsEmpty,
+                TransactionType.TRANSFER_TYPES)) {
+            SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            if (gapStart.isBefore(fromInstant)) {
+                BigDecimal gapNetQty = (row[2] != null ? (BigDecimal) row[2] : ZERO)
+                        .subtract(row[4] != null ? (BigDecimal) row[4] : ZERO);
+                BigDecimal gapNetAmt = (row[3] != null ? (BigDecimal) row[3] : ZERO)
+                        .subtract(row[5] != null ? (BigDecimal) row[5] : ZERO);
+                gapQtyMap.merge(key, gapNetQty, BigDecimal::add);
+                gapAmtMap.merge(key, gapNetAmt, BigDecimal::add);
+            }
+            inboundSLMap.merge(key,  row[6] != null ? (BigDecimal) row[6] : ZERO, BigDecimal::add);
+            inboundGTMap.merge(key,  row[7] != null ? (BigDecimal) row[7] : ZERO, BigDecimal::add);
+            outboundSLMap.merge(key, row[8] != null ? (BigDecimal) row[8] : ZERO, BigDecimal::add);
+            outboundGTMap.merge(key, row[9] != null ? (BigDecimal) row[9] : ZERO, BigDecimal::add);
+        }
 
-        // Step 8 — Collect all keys and split by pricing method
+        // Bước 7: Build allKeys trước, rồi load item info chỉ cho itemId có trong kết quả
         Set<SiteKey> allKeys = new HashSet<>();
-        allKeys.addAll(summaryMap.keySet());
-        allKeys.addAll(gapMap.keySet());
+        allKeys.addAll(summaryQtyMap.keySet());
+        allKeys.addAll(gapQtyMap.keySet());
         allKeys.addAll(inboundSLMap.keySet());
         allKeys.addAll(outboundSLMap.keySet());
 
         if (allKeys.isEmpty()) return Collections.emptyList();
 
-        Set<Long> allItemIds = allKeys.stream().map(SiteKey::itemId).collect(Collectors.toSet());
-        Set<Long> allSiteIds = allKeys.stream().map(SiteKey::siteId).collect(Collectors.toSet());
-        List<Long> allSiteIdsList = new ArrayList<>(allSiteIds);
+        Set<Long> neededItemIds = allKeys.stream().map(SiteKey::itemId).collect(Collectors.toSet());
+        Map<Long, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMapByIds(companyId, neededItemIds);
+        Map<Long, String> siteNameMap = inventoryReportService.fetchSiteNameMap(companyId);
+        Map<Long, String> siteCodeMap = allSites.stream()
+                .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
 
-        List<Long> averageItemIds = new ArrayList<>();
-        List<Long> fifoItemIds = new ArrayList<>();
-        for (Long id : allItemIds) {
-            ItemInfo info = itemInfoMap.get(id);
-            if (info != null && ApplicationConstants.PricingMethod.MOVING_AVERAGE.name().equals(info.getPricingMethod())) {
-                averageItemIds.add(id);
-            } else {
-                fifoItemIds.add(id);
-            }
-        }
-
-        // Step 9 — GT calculations
-
-        // Period inbound/outbound GT from lot_history (used by both AVERAGE and FIFO)
-        Map<SiteKey, BigDecimal> inboundGTMap = new HashMap<>();
-        Map<SiteKey, BigDecimal> outboundGTMap = new HashMap<>();
-        List<Object[]> periodAmtRows = lotHistoryRepo.findInboundOutboundAmountBySiteInRange(
-                companyId, fromInstant, toInstant,
-                safeItemIds, itemIdsEmpty,
-                safeSiteIds, siteIdsEmpty
-        );
-        for (Object[] row : periodAmtRows) {
-            SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
-            BigDecimal inAmt = row[2] != null ? (BigDecimal) row[2] : ZERO;
-            BigDecimal outAmt = row[3] != null ? (BigDecimal) row[3] : ZERO;
-            inboundGTMap.merge(key, inAmt, BigDecimal::add);
-            outboundGTMap.merge(key, outAmt, BigDecimal::add);
-        }
-
-        // Step 9a — AVERAGE: WAC at fromInstant (opening) and toInstant (closing)
-        Map<String, BigDecimal> wacAtFrom = fetchAvgCost(companyId, fromInstant, averageItemIds, allSiteIdsList);
-        Map<String, BigDecimal> wacAtTo = fetchAvgCost(companyId, toInstant, averageItemIds, allSiteIdsList);
-
-        // Step 9b — FIFO: net amount up to fromInstant for opening GT
-        Map<SiteKey, BigDecimal> fifoOpeningGTMap = new HashMap<>();
-        if (!fifoItemIds.isEmpty()) {
-            List<Object[]> fifoOpenRows = lotHistoryRepo.findNetAmountBySiteUpTo(
-                    companyId, fromInstant,
-                    fifoItemIds, false,
-                    safeSiteIds, siteIdsEmpty
-            );
-            for (Object[] row : fifoOpenRows) {
-                SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
-                BigDecimal amt = row[2] != null ? (BigDecimal) row[2] : ZERO;
-                fifoOpeningGTMap.put(key, amt);
-            }
-        }
-
-        // Step 10 — Build result
+        // Bước 8: Build result: openingSL/GT = summary + gap; closingSL/GT = opening + period
         List<InventoryMovementSiteResponse> result = new ArrayList<>(allKeys.size());
         for (SiteKey key : allKeys) {
-            BigDecimal openingSL = summaryMap.getOrDefault(key, ZERO)
-                    .add(gapMap.getOrDefault(key, ZERO));
+            BigDecimal openingSL = summaryQtyMap.getOrDefault(key, ZERO).add(gapQtyMap.getOrDefault(key, ZERO));
+            BigDecimal openingGT = summaryAmtMap.getOrDefault(key, ZERO).add(gapAmtMap.getOrDefault(key, ZERO));
             BigDecimal slNhap = inboundSLMap.getOrDefault(key, ZERO);
             BigDecimal slXuat = outboundSLMap.getOrDefault(key, ZERO);
-            BigDecimal closingSL = openingSL.add(slNhap).subtract(slXuat);
-
-            ItemInfo itemInfo = itemInfoMap.get(key.itemId());
-            boolean isAverage = averageItemIds.contains(key.itemId());
-
             BigDecimal gtNhap = inboundGTMap.getOrDefault(key, ZERO);
             BigDecimal gtXuat = outboundGTMap.getOrDefault(key, ZERO);
-            BigDecimal openingGT;
-            BigDecimal closingGT;
 
-            if (isAverage) {
-                BigDecimal wacFrom = wacAtFrom.getOrDefault(key.itemId() + "_" + key.siteId(), ZERO);
-                BigDecimal wacTo = wacAtTo.getOrDefault(key.itemId() + "_" + key.siteId(), ZERO);
-                openingGT = openingSL.multiply(wacFrom);
-                closingGT = closingSL.multiply(wacTo);
-            } else {
-                // FIFO: opening GT = net amount from lot_history up to fromInstant
-                openingGT = fifoOpeningGTMap.getOrDefault(key, ZERO);
-                closingGT = openingGT.add(gtNhap).subtract(gtXuat);
-            }
-
+            ItemInfo itemInfo = itemInfoMap.get(key.itemId());
             result.add(InventoryMovementSiteResponse.builder()
                     .itemCode(itemInfo != null ? itemInfo.getCode() : null)
                     .itemName(itemInfo != null ? itemInfo.getName() : null)
@@ -254,8 +211,8 @@ public class InventoryMovementSiteService {
                     .gtNhapTk(gtNhap)
                     .slXuatTk(slXuat)
                     .gtXuatTk(gtXuat)
-                    .slTonCuoi(closingSL)
-                    .gtTonCuoi(closingGT)
+                    .slTonCuoi(openingSL.add(slNhap).subtract(slXuat))
+                    .gtTonCuoi(openingGT.add(gtNhap).subtract(gtXuat))
                     .build());
         }
 
@@ -264,11 +221,7 @@ public class InventoryMovementSiteService {
         return result;
     }
 
-    /**
-     * Tổng hợp xuất nhập tồn gộp tất cả site theo item.
-     * Fetch toàn bộ siteIds của company trước để đảm bảo search() không bị early-exit
-     * khi siteCodes không được truyền lên từ request.
-     */
+    // Gộp tất cả site → gọi inventoryMovementSite() với toàn bộ siteCodes rồi aggregate theo itemCode
     public List<InventoryMovementSummaryResponse> summarize(RequestContext ctx, InventoryMovementSummaryRequest request) {
         if (request == null) throw new BusinessException(
                 ApplicationConstants.ValidationCode.inventory_movement_summary_report_request_required);
@@ -279,7 +232,6 @@ public class InventoryMovementSiteService {
 
         Long companyId = ctx.getCompanyId();
 
-        // Lấy tất cả site codes của company, truyền vào search() thay cho siteCodes từ request
         List<String> allSiteCodes = siteRepo.findByCompanyId(companyId).stream()
                 .map(Site::getCode)
                 .collect(Collectors.toList());
@@ -290,9 +242,8 @@ public class InventoryMovementSiteService {
         internalRequest.setSiteCodes(allSiteCodes);
         internalRequest.setItemCodes(request.getItemCodes());
 
-        List<InventoryMovementSiteResponse> siteRows = search(ctx, internalRequest);
+        List<InventoryMovementSiteResponse> siteRows = inventoryMovementSite(ctx, internalRequest);
 
-        // Aggregate theo itemCode — SUM tất cả SL/GT fields qua các site
         Map<String, InventoryMovementSummaryResponse> grouped = new LinkedHashMap<>();
         for (InventoryMovementSiteResponse row : siteRows) {
             String itemCode = row.getItemCode() != null ? row.getItemCode() : "";
@@ -328,24 +279,5 @@ public class InventoryMovementSiteService {
 
     private static BigDecimal orZero(BigDecimal v) {
         return v != null ? v : BigDecimal.ZERO;
-    }
-
-    private Map<String, BigDecimal> fetchAvgCost(Long companyId, Instant asOf,
-                                                   List<Long> itemIds, List<Long> siteIds) {
-        if (itemIds.isEmpty()) return Collections.emptyMap();
-        boolean siteIdsEmpty = siteIds.isEmpty();
-        List<Long> safeSiteIds = siteIdsEmpty ? List.of(0L) : siteIds;
-
-        return itemSiteHistoryRepo.findLatestAverageCostsBefore(
-                        companyId, asOf,
-                        itemIds, false,
-                        safeSiteIds, siteIdsEmpty
-                ).stream()
-                .filter(row -> row[0] != null && row[1] != null && row[2] != null)
-                .collect(Collectors.toMap(
-                        row -> ((Number) row[0]).longValue() + "_" + ((Number) row[1]).longValue(),
-                        row -> (BigDecimal) row[2],
-                        (a, b) -> a
-                ));
     }
 }

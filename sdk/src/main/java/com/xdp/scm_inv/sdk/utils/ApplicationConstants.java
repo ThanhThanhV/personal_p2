@@ -381,6 +381,21 @@ public class ApplicationConstants extends Constants {
             }
             throw new IllegalArgumentException("Không tìm thấy Transfer Type cho giá trị: " + value);
         }
+
+        // Nhập kho thực sự (tăng tồn site): GR thuần, GR từ PO, trả hàng GI, hàng bán trả lại, điều chỉnh tăng
+        public static final List<String> INBOUND_TYPES = List.of(
+                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue()
+        );
+
+        // Xuất kho thực sự (giảm tồn site): GI thuần, GI từ SO, SI, điều chỉnh giảm
+        public static final List<String> OUTBOUND_TYPES = List.of(
+                GI.getValue(), GI_SO.getValue(), SI.getValue(), ADJ_OUT.getValue()
+        );
+
+        // Điều chuyển kho (xử lý riêng)
+        public static final List<String> TRANSFER_TYPES = List.of(
+                TRN.getValue(), TRANSFER.getValue()
+        );
     }
 
     @Getter
