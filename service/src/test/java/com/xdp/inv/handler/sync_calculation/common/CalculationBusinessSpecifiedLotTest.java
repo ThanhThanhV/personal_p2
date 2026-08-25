@@ -32,6 +32,15 @@ class CalculationBusinessSpecifiedLotTest {
                 .isEmpty();
     }
 
+    @Test
+    void manualSpecificCostNeverFallsBackToAutomaticAllocationWithoutStoredLotId() {
+        LotTransactionDTO movement = new LotTransactionDTO();
+
+        assertThat(CalculationBusiness.resolveCandidateLots(
+                movement, List.of(lot(1L, "2026-08-01T00:00:00Z")), "MANUAL_SPECIFIC_COST"))
+                .isEmpty();
+    }
+
     private LotMasterDTO lot(Long id, String receiverDate) {
         return LotMasterDTO.builder()
                 .id(id)

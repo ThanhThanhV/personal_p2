@@ -39,7 +39,7 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
         assertThat(amountSql)
                 .contains("COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'")
                 .contains("THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)")
-                .contains("ELSE price.unit_cost END");
+                .contains("ELSE price.unit_cost");
     }
 
     @Test
@@ -64,8 +64,20 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
         assertThat(amountSql)
                 .contains("COALESCE(lt.quantity, it.quantity, 0) * COALESCE(")
                 .contains("lt.standard_cost, it.standard_cost, item.standard_cost, 0")
-                .contains("CASE WHEN item.pricing_method = 'STANDARD_COST'")
+                .contains("WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'")
                 .contains("THEN COALESCE(lt.standard_cost, item.standard_cost)");
+    }
+
+    @Test
+    void manualSpecificCostGoodsIssueUsesStoredManualTransactionLayerCost() throws Exception {
+        String amountSql = WarehouseMonthlySummaryRepo.class
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getAnnotation(Query.class)
+                .value();
+
+        assertThat(amountSql)
+                .contains("COALESCE(it.pricing_method, i.pricing_method) = 'MANUAL_SPECIFIC_COST'")
+                .contains("THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)");
     }
 
     @Test

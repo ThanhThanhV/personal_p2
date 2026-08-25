@@ -125,8 +125,16 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         transaction.setRefHeaderCode(record.getRefHeaderCode());
         transaction.setCheckId(checkId);
 
+        boolean manualSpecificCost = ApplicationConstants.PricingMethod.isManualSpecificCost(
+                transaction.getPricingMethod());
+        if (manualSpecificCost && ObjectUtils.isNotEmpty(record.getLotMasterDTOs())) {
+            // Giá tùy chỉnh nằm trên lô UI chọn; bắt buộc xử lý lại dù các khóa dòng không đổi.
+            ignoreUpdateLot = false;
+        }
+
         // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
-        if (Objects.equals(record.getQuantity(), transaction.getQuantity())
+        if (!manualSpecificCost
+                && Objects.equals(record.getQuantity(), transaction.getQuantity())
                 && !Objects.equals(record.getUnitCost(), transaction.getUnitCost())) {
             return;
         }
@@ -158,16 +166,18 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         if (!ignoreUpdateLot) {
-            LotMasterDTO existingLot = refResponse.getLotMasterDTOMap().get(record.getLotCode());
-            Long lotId = existingLot != null ? existingLot.getId() : null;
-            LotMasterDTO lotMasterDTO = LotMasterDTO.builder()
-                    .id(lotId)
-                    .code(record.getLotCode())
-                    .quantity(baseQuantity)
-                    .unitCost(record.getUnitCost())
-                    .status(ApplicationConstants.STATUS_ACTIVE)
-                    .build();
-            record.getLotMasterDTOs().add(lotMasterDTO);
+            if (!manualSpecificCost || ObjectUtils.isEmpty(record.getLotMasterDTOs())) {
+                LotMasterDTO existingLot = refResponse.getLotMasterDTOMap().get(record.getLotCode());
+                Long lotId = existingLot != null ? existingLot.getId() : null;
+                LotMasterDTO lotMasterDTO = LotMasterDTO.builder()
+                        .id(lotId)
+                        .code(record.getLotCode())
+                        .quantity(baseQuantity)
+                        .unitCost(record.getUnitCost())
+                        .status(ApplicationConstants.STATUS_ACTIVE)
+                        .build();
+                record.getLotMasterDTOs().add(lotMasterDTO);
+            }
             // Dieu chinh so luong va don gia
             lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,
                     header, transaction, record.getLotMasterDTOs(), refResponse);
@@ -188,7 +198,9 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotCode());
         // calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
         // Do khong dung 2 ham ben tren de tinh toan ---> Nen se nhan du lieu FE truyen vao
-        transaction.setTotalAmount(record.getTotalAmount());
+        if (!manualSpecificCost) {
+            transaction.setTotalAmount(record.getTotalAmount());
+        }
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);

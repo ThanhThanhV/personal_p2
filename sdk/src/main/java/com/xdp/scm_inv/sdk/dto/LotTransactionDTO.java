@@ -54,11 +54,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Loại tham chiếu")
     String refType;
 
-    @Schema(description = "Đơn giá vốn vật tư")
+    @Schema(description = "Đơn giá xuất của lớp lô; với MANUAL_SPECIFIC_COST đây là giá người dùng nhập")
     BigDecimal unitCost;
 
-    // Don gia tai thoi diem
-    @Schema(description = "Unit giá vốn at time")
+    /** Giá gốc của lô tại thời điểm xuất, dùng tính giá trị giảm tồn và đối chiếu giá thủ công. */
+    @Schema(description = "Giá gốc của lô tại thời điểm phát sinh giao dịch")
     BigDecimal unitCostAtTime;
 
     // So tien chenh lech (Kiem ke)

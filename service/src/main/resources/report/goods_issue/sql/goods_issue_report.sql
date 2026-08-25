@@ -76,7 +76,8 @@ page_transactions AS MATERIALIZED (
            ih.document_no,ih.invoice_no,ih.document_date,ih.description header_description,
            ih.ref_type,ih.ref_code,COALESCE(ih.canceled,FALSE) canceled,
            it.id inv_transaction_id,it.code transaction_code,it.item_id,it.site_id,it.warehouse_id,
-           it.location_id,it.unit,it.quantity requested_quantity,it.unit_cost transaction_unit_cost,
+           it.location_id,it.unit,it.pricing_method,it.quantity requested_quantity,
+           it.unit_cost transaction_unit_cost,it.cost_variance_amount stored_cost_variance_amount,
            COALESCE(it.total_amount,COALESCE(it.quantity,0)*COALESCE(it.unit_cost,0)) stored_amount,
            it.description transaction_description,
            item.code item_code,item.name item_name,item.goods_type_id,item.goods_group_id,
@@ -108,7 +109,8 @@ lot_rows AS MATERIALIZED (
            COALESCE(lt.unit,tx.unit,lot.unit) unit,
            CASE WHEN tx.ref_type='DOCUMENT-CANCEL' THEN -COALESCE(lt.quantity,0)
                 ELSE COALESCE(lt.quantity,0) END quantity,
-           COALESCE(lt.unit_cost,tx.transaction_unit_cost,lot.unit_cost,0) unit_cost
+           COALESCE(lt.unit_cost,tx.transaction_unit_cost,lot.unit_cost,0) unit_cost,
+           COALESCE(lt.unit_cost_at_time,lt.unit_cost,lot.unit_cost,0) original_unit_cost
     FROM page_transactions tx
     JOIN {schema}.lot_transaction lt
       ON lt.company_id=:companyId AND lt.inv_transaction_id=tx.inv_transaction_id
@@ -124,6 +126,8 @@ lot_summary AS MATERIALIZED (
     SELECT inv_transaction_id,
            SUM(quantity) quantity,
            SUM(quantity*unit_cost) amount,
+           SUM(quantity*original_unit_cost) inventory_amount,
+           SUM(quantity*(unit_cost-original_unit_cost)) cost_variance_amount,
            CASE WHEN COUNT(DISTINCT unit_cost)=1 THEN MAX(unit_cost) ELSE NULL END unit_cost,
            COUNT(DISTINCT unit_cost)>1 mixed_lot_costs,
            JSONB_AGG(JSONB_BUILD_OBJECT(
@@ -131,7 +135,11 @@ lot_summary AS MATERIALIZED (
                'siteId',site_id,'siteCode',site_code,'siteName',site_name,
                'warehouseId',warehouse_id,'warehouseCode',warehouse_code,'warehouseName',warehouse_name,
                'locationId',location_id,'locationCode',location_code,'locationName',location_name,
-               'unit',unit,'quantity',quantity,'unitCost',unit_cost,'amount',quantity*unit_cost
+               'unit',unit,'quantity',quantity,'unitCost',unit_cost,
+               'originalUnitCost',original_unit_cost,
+               'amount',quantity*unit_cost,
+               'inventoryAmount',quantity*original_unit_cost,
+               'costVarianceAmount',quantity*(unit_cost-original_unit_cost)
            ) ORDER BY lot_transaction_id)::text lots
     FROM lot_rows
     GROUP BY inv_transaction_id
@@ -164,6 +172,12 @@ transaction_rows AS MATERIALIZED (
            COALESCE(lot.amount,
                CASE WHEN tx.ref_type='DOCUMENT-CANCEL' THEN -COALESCE(tx.stored_amount,0)
                     ELSE COALESCE(tx.stored_amount,0) END) amount,
+           COALESCE(lot.inventory_amount,
+               COALESCE(lot.amount,
+                   CASE WHEN tx.ref_type='DOCUMENT-CANCEL' THEN -COALESCE(tx.stored_amount,0)
+                        ELSE COALESCE(tx.stored_amount,0) END)
+               - COALESCE(tx.stored_cost_variance_amount,0)) inventory_amount,
+           COALESCE(lot.cost_variance_amount,tx.stored_cost_variance_amount,0) cost_variance_amount,
            COALESCE(lot.unit_cost,tx.transaction_unit_cost,0) unit_cost,
            COALESCE(lot.mixed_lot_costs,FALSE) mixed_lot_costs,
            COALESCE(lot.lots,'[]') lots,

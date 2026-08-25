@@ -712,7 +712,7 @@ public class CalculationBusiness {
                     .toList();
         }
 
-        if (Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), pricingMethod)) {
+        if (ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod)) {
             return Collections.emptyList();
         }
 

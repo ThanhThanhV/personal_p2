@@ -31,7 +31,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             "id", "code", "inv_header_id", "lot_id", "item_id", "pricing_method", "site_id", "warehouse_id",
             "credit", "debit", "coa_id", "sob_id", "location_id", "location_path", "location_type",
             "ref_id", "ref_code", "ref_header_code", "quantity", "unit", "item_packaging_id",
-            "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount",
+            "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount", "cost_variance_amount",
             "adjust_diff_amount", "state", "description"
     );
 
@@ -61,7 +61,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 location_id = ?, location_path = ?, location_type = ?, \s
                 ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?,
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
-                standard_cost = COALESCE(?, standard_cost), total_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
+                standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -171,6 +171,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getUnitCost(),
                 dto.getStandardCost(),
                 dto.getTotalAmount(),
+                dto.getCostVarianceAmount(),
                 dto.getAdjustDiffAmount(),
                 DbSanitizer.clean(dto.getState()),
                 DbSanitizer.clean(dto.getDescription()));
@@ -207,6 +208,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getUnitCost(),
                 dto.getStandardCost(),
                 dto.getTotalAmount(),
+                dto.getCostVarianceAmount(),
                 dto.getAdjustDiffAmount(),
                 DbSanitizer.clean(dto.getState()),
                 DbSanitizer.clean(dto.getDescription()),

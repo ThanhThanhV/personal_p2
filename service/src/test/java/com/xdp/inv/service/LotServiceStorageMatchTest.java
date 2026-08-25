@@ -61,9 +61,45 @@ class LotServiceStorageMatchTest {
         assertFalse(LotService.matchesSelectedLot(wrongId, transaction));
         assertFalse(LotService.matchesSelectedLot(wrongCode, transaction));
         assertTrue(LotService.restrictToSelectedLot("LOT"));
+        assertTrue(LotService.restrictToSelectedLot("MANUAL_SPECIFIC_COST"));
         assertFalse(LotService.restrictToSelectedLot("FIFO"));
         assertFalse(LotService.restrictToSelectedLot("LIFO"));
         assertFalse(LotService.restrictToSelectedLot("FEFO"));
+    }
+
+    @Test
+    void manualSpecificCostUsesCustomCostAndFallsBackToLotCostWhenOmitted() {
+        InvTransactionDTO transaction = transaction(10L);
+        transaction.setUnitCost(new BigDecimal("99.50"));
+        LotMasterDTO lot = lot(10L);
+        lot.setUnitCost(new BigDecimal("15"));
+
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveIssueCost(
+                        transaction, lot, "MANUAL_SPECIFIC_COST", lot.getUnitCost()))
+                .isEqualByComparingTo("99.50");
+
+        transaction.setUnitCost(null);
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveIssueCost(
+                        transaction, lot, "MANUAL_SPECIFIC_COST", lot.getUnitCost()))
+                .isEqualByComparingTo("15");
+
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveSelectedLotIssueCost(
+                        "MANUAL_SPECIFIC_COST", new BigDecimal("88"), lot.getUnitCost()))
+                .isEqualByComparingTo("88");
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveSelectedLotIssueCost(
+                        "MANUAL_SPECIFIC_COST", null, lot.getUnitCost()))
+                .isEqualByComparingTo("15");
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveSelectedLotIssueCost(
+                        "MANUAL_SPECIFIC_COST", BigDecimal.ZERO, lot.getUnitCost()))
+                .isEqualByComparingTo("15");
+
+        transaction.setUnitCost(null);
+        LotService.updateManualSpecificCostRollup(
+                transaction, "MANUAL_SPECIFIC_COST",
+                new BigDecimal("120"), new BigDecimal("20"), new BigDecimal("2"));
+        org.assertj.core.api.Assertions.assertThat(transaction.getUnitCost()).isEqualByComparingTo("60");
+        org.assertj.core.api.Assertions.assertThat(transaction.getTotalAmount()).isEqualByComparingTo("120");
+        org.assertj.core.api.Assertions.assertThat(transaction.getCostVarianceAmount()).isEqualByComparingTo("100");
     }
 
     @Test

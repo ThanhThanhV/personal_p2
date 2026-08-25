@@ -47,6 +47,8 @@ class CodeValidatorUnitTest {
                 .isEqualTo("MOVING_AVERAGE");
         assertThat(CodeValidator.validateAndNormalizePricingMethod(" standard_cost "))
                 .isEqualTo("STANDARD_COST");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod(" manual_specific_cost "))
+                .isEqualTo("MANUAL_SPECIFIC_COST");
         assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod
                 .isAverage("MOVING_AVERAGE")).isTrue();
         assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod
@@ -56,7 +58,7 @@ class CodeValidatorUnitTest {
         assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod.values())
                 .extracting(Enum::name)
                 .doesNotContain("SC", "AVERAGE", "AVG")
-                .contains("STANDARD_COST", "MOVING_AVERAGE");
+                .contains("STANDARD_COST", "MOVING_AVERAGE", "MANUAL_SPECIFIC_COST");
     }
 
     @Test

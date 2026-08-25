@@ -127,7 +127,7 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     // Don gia
     @Builder.Default
-    @Schema(description = "Đơn giá vốn vật tư")
+    @Schema(description = "Đơn giá lô; trong payload GI MANUAL_SPECIFIC_COST có thể truyền giá vốn tùy chỉnh, bỏ trống hoặc 0 sẽ dùng giá gốc của lô")
     BigDecimal unitCost = BigDecimal.ZERO;
 
     // Total amount = unitCost * quantity

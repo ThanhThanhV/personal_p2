@@ -121,6 +121,19 @@ class MonthlyWarehouseValuationTest {
     }
 
     @Test
+    void manualCogsDoesNotChangeInventoryValueWhenOriginalLotCostIsUsedForSummary() {
+        // COGS thủ công 2 x 60.000 được lưu riêng; summary chỉ giảm tồn 2 x 10.000.
+        MonthlyWarehouseValuation.Result result = MonthlyWarehouseValuation.calculate(
+                bd("10"), bd("100000"),
+                BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, bd("2"), bd("20000"));
+
+        assertThat(result.closingQty()).isEqualByComparingTo("8");
+        assertThat(result.closingAmount()).isEqualByComparingTo("80000");
+        assertThat(result.closingAverageCost()).isEqualByComparingTo("10000");
+    }
+
+    @Test
     void cancelledReceiptPairContributesNoMovement() {
         MonthlyWarehouseValuation.Result result = MonthlyWarehouseValuation.calculate(
                 bd("7"), bd("70000"), bd("0"), bd("0"), bd("0"));

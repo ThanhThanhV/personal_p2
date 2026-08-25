@@ -73,6 +73,7 @@ public class LotTransaction extends PersistableEntity<Long> {
     @Column(precision = 38, scale = 6)
     BigDecimal quantity;
 
+    /** Giá xuất của lớp lô; với MANUAL_SPECIFIC_COST đây là giá người dùng nhập. */
     @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
@@ -80,7 +81,7 @@ public class LotTransaction extends PersistableEntity<Long> {
     @Column(precision = 38, scale = 6)
     BigDecimal standardCost;
 
-    // Don gia tai thoi diem
+    /** Giá gốc của lô tại thời điểm xuất, dùng giảm giá trị tồn kho. */
     @Column(precision = 38, scale = 6)
     BigDecimal unitCostAtTime;
 

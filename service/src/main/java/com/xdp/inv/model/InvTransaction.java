@@ -56,7 +56,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long itemId;
 
-    /** Pricing method resolved when the transaction was created. */
+    /**
+     * Pricing method resolved when the transaction was created.
+     */
     String pricingMethod;
 
     @Column(nullable = false)
@@ -117,6 +119,13 @@ public class InvTransaction extends PersistableEntity<Long> {
     // Total amount = unitCost * quantity
     @Column(precision = 38, scale = 6)
     BigDecimal totalAmount;
+
+    /**
+     * Chênh lệch tổng hợp của MANUAL_SPECIFIC_COST:
+     * totalAmount - SUM(lotTransaction.quantity * lotTransaction.unitCostAtTime).
+     */
+    @Column(name = "cost_variance_amount", precision = 38, scale = 6)
+    BigDecimal costVarianceAmount;
 
     // Gia tri chenh lech dung cho Dieu chinh
     @Column(precision = 38, scale = 6)
@@ -195,6 +204,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .unitCost(transactionDTO.getUnitCost())
                 .standardCost(transactionDTO.getStandardCost())
                 .totalAmount(transactionDTO.getTotalAmount())
+                .costVarianceAmount(transactionDTO.getCostVarianceAmount() == null
+                        ? null : transactionDTO.getCostVarianceAmount().negate())
                 .state(transactionDTO.getState())
                 .description(transactionDTO.getDescription())
                 // Info Audit
@@ -235,6 +246,7 @@ public class InvTransaction extends PersistableEntity<Long> {
             this.standardCost = dto.getStandardCost();
         }
         this.totalAmount = dto.getTotalAmount();
+        this.costVarianceAmount = dto.getCostVarianceAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();
         this.lotId = dto.getLotId();

@@ -331,7 +331,17 @@ public class TransferImportHandler extends AbstractImportHandler {
         row.setUnit(Optional.ofNullable(request.getUnit()).orElse(lot.getUnit()));
         BigDecimal actualLotCost = Optional.ofNullable(lot.getUnitCost()).orElse(request.getUnitCost());
         row.setUnitCostAtTime(actualLotCost);
-        row.setUnitCost(actualLotCost);
+        if (ApplicationConstants.PricingMethod.isManualSpecificCost(item.getPricingMethod())) {
+            BigDecimal manualCost = Optional.ofNullable(request.getUnitCost())
+                    .filter(cost -> cost.compareTo(BigDecimal.ZERO) != 0)
+                    .orElse(actualLotCost);
+            if (manualCost.compareTo(BigDecimal.ZERO) < 0) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
+            }
+            row.setUnitCost(manualCost);
+        } else {
+            row.setUnitCost(actualLotCost);
+        }
         row.setQuantity(Optional.ofNullable(request.getQuantity()).orElse(BigDecimal.ZERO));
         row.setRefCode(refCode);
         row.setRefType(refType);

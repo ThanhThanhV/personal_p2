@@ -795,6 +795,7 @@ public class GICalculationHandler
         Map<Long, BigDecimal> remainingAllocationGi = new HashMap<>();
         Map<Long, BigDecimal> remainingAllocationDo = new HashMap<>();
         Map<Long, BigDecimal> invTransactionTotalAmountMap = new HashMap<>();
+        Map<Long, BigDecimal> invTransactionInventoryAmountMap = new HashMap<>();
         Map<Long, BigDecimal> invTransactionStandardAmountMap = new HashMap<>();
 
         lotTransactionWarehouseMap.forEach((itemWarehouseKey, listDTO) -> {
@@ -874,6 +875,10 @@ public class GICalculationHandler
                 BigDecimal lotAmount = calculateLotAmount(qty, unitCostToUse);
                 dto.setTotalAmount(lotAmount);
                 invTransactionTotalAmountMap.merge(tranId, lotAmount, BigDecimal::add);
+                if (ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod)) {
+                    invTransactionInventoryAmountMap.merge(
+                            tranId, calculateLotAmount(qty, lotUnitCostForWac), BigDecimal::add);
+                }
                 if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
                     BigDecimal standardAmount = calculateLotAmount(
                             qty, CalculationBusiness.requireStandardCost(dto.getStandardCost()));
@@ -924,6 +929,18 @@ public class GICalculationHandler
         });
 
         updateInvTransactionCost(invTransactionMap, invTransactionTotalAmountMap);
+        // MANUAL_SPECIFIC_COST:
+        // totalAmount đã là SUM(qty * giá xuất thủ công); inventoryAmount là
+        // SUM(qty * giá gốc lô). Chỉ lưu chênh lệch tổng tại inv_transaction.
+        // Chênh lệch từng lô luôn suy ra được: qty * (unitCost - unitCostAtTime).
+        invTransactionInventoryAmountMap.forEach((tranId, inventoryAmount) -> {
+            InvTransactionDTO transaction = invTransactionMap.get(tranId);
+            if (transaction != null) {
+                BigDecimal manualAmount = Optional.ofNullable(transaction.getTotalAmount())
+                        .orElse(BigDecimal.ZERO);
+                transaction.setCostVarianceAmount(manualAmount.subtract(inventoryAmount));
+            }
+        });
         invTransactionStandardAmountMap.forEach((tranId, standardAmount) -> {
             InvTransactionDTO tran = invTransactionMap.get(tranId);
             BigDecimal qty = tran == null ? BigDecimal.ZERO

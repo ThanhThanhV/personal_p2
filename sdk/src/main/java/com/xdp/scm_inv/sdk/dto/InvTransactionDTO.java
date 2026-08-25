@@ -145,6 +145,15 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount;
 
+    /**
+     * MANUAL_SPECIFIC_COST:
+     * SUM(lot.quantity * lot.unitCost) - SUM(lot.quantity * lot.unitCostAtTime).
+     * Chi tiết chênh lệch từng lô được tính trực tiếp từ hai giá trên lot_transaction,
+     * không lưu thêm một cột chênh lệch tại cấp lô.
+     */
+    @Schema(description = "Chênh lệch giá vốn thủ công so với giá trị xuất kho theo giá gốc của lô")
+    BigDecimal costVarianceAmount;
+
     // Gia tri chenh lech dung cho Dieu chinh
     @Schema(description = "Giá trị chênh lệch điều chỉnh")
     BigDecimal adjustDiffAmount;
@@ -306,6 +315,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .standardCost(dto.getStandardCost())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(getTotalAmount(transaction, dto))
+                .costVarianceAmount(dto.getCostVarianceAmount())
                 .adjustDiffAmount(dto.getAdjustDiffAmount())
                 .state(dto.getState())
                 .description(dto.getDescription())
@@ -348,6 +358,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.packagingSelectionSource = dto.getPackagingSelectionSource();
         this.unitCost = dto.getUnitCost();
         this.totalAmount = getTotalAmount(transaction, dto);
+        this.costVarianceAmount = dto.getCostVarianceAmount();
         this.adjustDiffAmount = dto.getAdjustDiffAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();

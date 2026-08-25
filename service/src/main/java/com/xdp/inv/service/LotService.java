@@ -1085,7 +1085,7 @@ public class LotService {
 
         BigDecimal remainQuantity = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
 
-        if (ApplicationConstants.PricingMethod.LOT.name().equalsIgnoreCase(pricingMethod)
+        if (ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod)
                 && invTransaction.getLotId() == null
                 && ObjectUtils.isEmpty(invTransaction.getLotCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
@@ -1109,6 +1109,7 @@ public class LotService {
         }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
+        BigDecimal totalInventoryAmount = BigDecimal.ZERO;
         BigDecimal totalStandardAmount = BigDecimal.ZERO;
         BigDecimal selectedQuantity = BigDecimal.ZERO;
         Set<Long> selectedLotIds = new LinkedHashSet<>();
@@ -1118,10 +1119,12 @@ public class LotService {
                 break;
             }
 
-            BigDecimal itemPrice = Optional.ofNullable(
+            BigDecimal itemPrice = resolveIssueCost(
+                    invTransaction,
+                    lot,
+                    pricingMethod,
                     getPriceCommon(isCompany, lot, pricingMethod, itemSiteDTOByMap,
-                            useOriginalLotCost, invTransaction.getStandardCost())
-            ).orElse(BigDecimal.ZERO);
+                            useOriginalLotCost, invTransaction.getStandardCost()));
 
             BigDecimal currentAvailable = Optional.ofNullable(lot.getAvailable())
                     .orElse(BigDecimal.ZERO);
@@ -1170,6 +1173,8 @@ public class LotService {
 
             selectedLotIds.add(lot.getId());
             totalAmount = totalAmount.add(itemPrice.multiply(deduct));
+            totalInventoryAmount = totalInventoryAmount.add(
+                    Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO).multiply(deduct));
             selectedQuantity = selectedQuantity.add(deduct);
             if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
                 totalStandardAmount = totalStandardAmount.add(
@@ -1179,6 +1184,8 @@ public class LotService {
 
         invTransaction.setLotId(selectedLotIds.size() == 1 ? selectedLotIds.iterator().next() : null);
         invTransaction.setTotalAmount(totalAmount);
+        updateManualSpecificCostRollup(
+                invTransaction, pricingMethod, totalAmount, totalInventoryAmount, selectedQuantity);
         if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
                 && selectedQuantity.compareTo(BigDecimal.ZERO) > 0) {
             invTransaction.setStandardCost(totalStandardAmount.divide(selectedQuantity, MathContext.DECIMAL128));
@@ -1254,6 +1261,7 @@ public class LotService {
         }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
+        BigDecimal totalInventoryAmount = BigDecimal.ZERO;
         BigDecimal totalStandardAmount = BigDecimal.ZERO;
         BigDecimal selectedQuantity = BigDecimal.ZERO;
         Set<Long> selectedLotIds = new LinkedHashSet<>();
@@ -1264,13 +1272,15 @@ public class LotService {
                 break;
             }
 
-            BigDecimal itemPrice = Optional.ofNullable(
+            BigDecimal itemPrice = resolveIssueCost(
+                    invTransactionDTO,
+                    lot,
+                    pricingMethod,
                     getPriceCommon(
                             refResponse.isCompany(), lot, pricingMethod,
                             refResponse.getItemSiteDTOMap(), usesOriginalLotCost(transType),
                             invTransactionDTO.getStandardCost()
-                    )
-            ).orElse(BigDecimal.ZERO);
+                    ));
 
             BigDecimal currentAvailable = Optional.ofNullable(lot.getAvailable())
                     .orElse(BigDecimal.ZERO);
@@ -1305,6 +1315,8 @@ public class LotService {
             selectedLotIds.add(lot.getId());
             selectedLotCode = lot.getCode();
             totalAmount = totalAmount.add(itemPrice.multiply(deduct));
+            totalInventoryAmount = totalInventoryAmount.add(
+                    Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO).multiply(deduct));
             selectedQuantity = selectedQuantity.add(deduct);
             if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
                 totalStandardAmount = totalStandardAmount.add(
@@ -1315,6 +1327,8 @@ public class LotService {
         invTransactionDTO.setLotId(selectedLotIds.size() == 1 ? selectedLotIds.iterator().next() : null);
         invTransactionDTO.setLotCode(selectedLotIds.size() == 1 ? selectedLotCode : null);
         invTransactionDTO.setTotalAmount(totalAmount);
+        updateManualSpecificCostRollup(
+                invTransactionDTO, pricingMethod, totalAmount, totalInventoryAmount, selectedQuantity);
         if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
                 && selectedQuantity.compareTo(BigDecimal.ZERO) > 0) {
             invTransactionDTO.setStandardCost(
@@ -1384,6 +1398,7 @@ public class LotService {
         }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
+        BigDecimal totalInventoryAmount = BigDecimal.ZERO;
         BigDecimal totalBaseQuantity = BigDecimal.ZERO;
         BigDecimal baseQty = Optional.ofNullable(baseQuantity).orElse(BigDecimal.ZERO);
 
@@ -1421,6 +1436,11 @@ public class LotService {
                     baseUnit,
                     inputQuantity
             );
+
+            BigDecimal lotUnitCost = Optional.ofNullable(currentDTO.getUnitCost())
+                    .orElse(BigDecimal.ZERO);
+            BigDecimal issueUnitCost = resolveSelectedLotIssueCost(
+                    invTransactionDTO.getPricingMethod(), lotMasterDTO.getUnitCost(), lotUnitCost);
 
             totalBaseQuantity = totalBaseQuantity.add(convertQuantity);
 
@@ -1467,16 +1487,17 @@ public class LotService {
                     currentDTO,
                     inputQuantity
             );
+            lotTransactionDTO.setUnitCost(issueUnitCost);
+            lotTransactionDTO.setUnitCostAtTime(lotUnitCost);
+            lotTransactionDTO.updateTotalAmount();
 
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
 
             invTransactionDTO.setLotId(currentDTO.getId());
             invTransactionDTO.setLotCode(currentDTO.getCode());
 
-            BigDecimal unitCost = Optional.ofNullable(currentDTO.getUnitCost())
-                    .orElse(BigDecimal.ZERO);
-
-            totalAmount = totalAmount.add(unitCost.multiply(convertQuantity));
+            totalAmount = totalAmount.add(issueUnitCost.multiply(convertQuantity));
+            totalInventoryAmount = totalInventoryAmount.add(lotUnitCost.multiply(convertQuantity));
         }
 
         // Tổng các lot_transaction phải phủ đúng số lượng của inv_transaction.
@@ -1489,6 +1510,9 @@ public class LotService {
         }
 
         invTransactionDTO.setTotalAmount(totalAmount);
+        updateManualSpecificCostRollup(
+                invTransactionDTO, invTransactionDTO.getPricingMethod(), totalAmount,
+                totalInventoryAmount, totalBaseQuantity);
 
     }
 
@@ -1529,7 +1553,84 @@ public class LotService {
     }
 
     static boolean restrictToSelectedLot(String pricingMethod) {
-        return ApplicationConstants.PricingMethod.LOT.name().equalsIgnoreCase(pricingMethod);
+        return ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod);
+    }
+
+    /**
+     * MANUAL_SPECIFIC_COST chỉ dùng lô để xác định lớp tồn cần trừ; giá xuất phải do
+     * người dùng truyền trên transaction và không được âm thầm fallback về giá lô.
+     */
+    static BigDecimal resolveIssueCost(
+            InvTransactionDTO transaction,
+            LotMasterDTO lot,
+            String pricingMethod,
+            BigDecimal resolvedCost
+    ) {
+        if (!ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod)) {
+            return Optional.ofNullable(resolvedCost).orElse(BigDecimal.ZERO);
+        }
+
+        BigDecimal manualCost = transaction == null ? null : transaction.getUnitCost();
+        if (manualCost == null || manualCost.compareTo(BigDecimal.ZERO) == 0) {
+            return Optional.ofNullable(resolvedCost).orElse(BigDecimal.ZERO);
+        }
+        if (manualCost.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
+        }
+        return manualCost;
+    }
+
+    /** Giá UI nhập trên lô được chọn được ưu tiên; bỏ trống thì dùng giá gốc của lô. */
+    static BigDecimal resolveSelectedLotIssueCost(
+            String pricingMethod,
+            BigDecimal requestedUnitCost,
+            BigDecimal originalLotUnitCost
+    ) {
+        if (!ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod)) {
+            return Optional.ofNullable(originalLotUnitCost).orElse(BigDecimal.ZERO);
+        }
+        if (requestedUnitCost == null || requestedUnitCost.compareTo(BigDecimal.ZERO) == 0) {
+            return Optional.ofNullable(originalLotUnitCost).orElse(BigDecimal.ZERO);
+        }
+        if (requestedUnitCost.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
+        }
+        return requestedUnitCost;
+    }
+
+    /**
+     * Tổng hợp nhiều lớp lô về một dòng xuất MANUAL_SPECIFIC_COST.
+     *
+     * Công thức:
+     * - manualAmount    = SUM(lot.quantity * lot.unitCost)
+     * - inventoryAmount = SUM(lot.quantity * lot.unitCostAtTime)
+     * - variance        = manualAmount - inventoryAmount
+     * - transaction.unitCost = manualAmount / tổng số lượng (đơn giá bình quân hiển thị)
+     *
+     * Ví dụ: lô A xuất 4, giá gốc 10, giá tay 15; lô B xuất 6, giá gốc 20, giá tay 25.
+     * manualAmount = 4*15 + 6*25 = 210; inventoryAmount = 4*10 + 6*20 = 160;
+     * variance = 50 và unitCost tổng hợp = 210/10 = 21.
+     * Không cần lưu variance trên từng lot_transaction vì có thể tính bằng
+     * lot.quantity * (lot.unitCost - lot.unitCostAtTime).
+     */
+    static void updateManualSpecificCostRollup(
+            InvTransactionDTO transaction,
+            String pricingMethod,
+            BigDecimal manualAmount,
+            BigDecimal inventoryAmount,
+            BigDecimal quantity
+    ) {
+        if (!ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod)) {
+            return;
+        }
+        BigDecimal safeQuantity = Optional.ofNullable(quantity).orElse(BigDecimal.ZERO);
+        BigDecimal safeManualAmount = Optional.ofNullable(manualAmount).orElse(BigDecimal.ZERO);
+        BigDecimal safeInventoryAmount = Optional.ofNullable(inventoryAmount).orElse(BigDecimal.ZERO);
+        transaction.setTotalAmount(safeManualAmount);
+        transaction.setCostVarianceAmount(safeManualAmount.subtract(safeInventoryAmount));
+        if (safeQuantity.compareTo(BigDecimal.ZERO) > 0) {
+            transaction.setUnitCost(safeManualAmount.divide(safeQuantity, MathContext.DECIMAL128));
+        }
     }
 
     private BigDecimal getPriceCommon(
@@ -1571,7 +1672,8 @@ public class LotService {
             case NO_COST -> BigDecimal.ZERO;
             case STANDARD_COST -> itemSite.getStandardCost();
             case MOVING_AVERAGE, AVERAGE_PERIOD -> itemSite.getAverageCost();
-            case FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
+            // Giá thủ công được resolve từ transaction trước khi vào hàm này.
+            case FIFO, LIFO, FEFO, LOT, MANUAL_SPECIFIC_COST -> lot.getUnitCost();
         };
     }
 
@@ -1585,7 +1687,7 @@ public class LotService {
         return switch (pricingMethod) {
             case NO_COST -> BigDecimal.ZERO;
             case STANDARD_COST -> itemSite.getStandardCost();
-            case MOVING_AVERAGE, AVERAGE_PERIOD, FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
+            case MOVING_AVERAGE, AVERAGE_PERIOD, FIFO, LIFO, FEFO, LOT, MANUAL_SPECIFIC_COST -> lot.getUnitCost();
         };
     }
 

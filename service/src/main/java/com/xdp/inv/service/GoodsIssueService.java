@@ -258,7 +258,8 @@ public class GoodsIssueService {
                 case NO_COST -> BigDecimal.ZERO;
                 case STANDARD_COST -> itemSite.getStandardCost();
                 case MOVING_AVERAGE, AVERAGE_PERIOD -> itemSite.getAverageCost();
-                case FIFO, LIFO, FEFO, LOT -> itemSite.getLastCost();
+                // MANUAL_SPECIFIC_COST không lấy giá từ ItemSite; giá cuối cùng do transaction truyền vào.
+                case FIFO, LIFO, FEFO, LOT, MANUAL_SPECIFIC_COST -> itemSite.getLastCost();
             };
         } catch (Exception e) {
             log.error("Error getting item price from ItemSite for itemId {}: {}", itemId, e.getMessage(), e);
@@ -689,7 +690,7 @@ public class GoodsIssueService {
                 ApplicationConstants.ENTITY_ACTIVE
         );
 
-        if (ApplicationConstants.PricingMethod.LOT.name().equals(method)) {
+        if (ApplicationConstants.PricingMethod.isSpecificLotSelection(method)) {
             if (invTransaction.getLotId() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
             }
@@ -708,6 +709,16 @@ public class GoodsIssueService {
             List<LotAllocationResult> allocations
     ) {
         String method = resolvePricingMethod(item, transaction);
+        if (ApplicationConstants.PricingMethod.isManualSpecificCost(method)) {
+            BigDecimal manualCost = transaction.getUnitCost();
+            if (manualCost != null && manualCost.compareTo(BigDecimal.ZERO) < 0) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
+            }
+            if (manualCost != null && manualCost.compareTo(BigDecimal.ZERO) > 0) {
+                allocations.forEach(allocation -> allocation.setUnitCost(manualCost));
+            }
+            return;
+        }
         if (!isSitePricedMethod(method)) {
             return;
         }
@@ -799,6 +810,7 @@ public class GoodsIssueService {
             allocation.setAvailableQuantity(actualAvailable);
             allocation.setAllocateQuantity(allocateQuantity);
             allocation.setUnitCost(lot.getUnitCost());
+            allocation.setOriginalLotUnitCost(lot.getUnitCost());
             allocation.setExpiredDate(lot.getExpiredDate());
             allocation.setReceiverDate(lot.getReceiverDate());
 
@@ -836,6 +848,8 @@ public class GoodsIssueService {
                 // Cập nhật LotTransaction hiện tại
                 LotTransaction lotTransaction = existingTransaction.get();
                 lotTransaction.setQuantity(allocation.getAllocateQuantity());
+                lotTransaction.setUnitCost(allocation.getUnitCost());
+                lotTransaction.setUnitCostAtTime(allocation.getOriginalLotUnitCost());
                 lotTransaction.setUpdateBy(context.getRequester());
                 lotTransaction.setModifiedDate(context.getRequestTime());
                 lotTransactions.add(lotTransaction);
@@ -844,6 +858,7 @@ public class GoodsIssueService {
                 LotTransaction lotTransaction = LotTransaction.createReserve(
                         context, invTransaction, item, allocation.getLotId(),
                         allocation.getAllocateQuantity(), allocation.getUnitCost());
+                lotTransaction.setUnitCostAtTime(allocation.getOriginalLotUnitCost());
                 lotTransactions.add(lotTransaction);
             }
         }
@@ -895,6 +910,7 @@ public class GoodsIssueService {
         private BigDecimal availableQuantity;
         private BigDecimal allocateQuantity;
         private BigDecimal unitCost;
+        private BigDecimal originalLotUnitCost;
 
         /*@JsonFormat(
                 shape = JsonFormat.Shape.STRING,
@@ -941,6 +957,14 @@ public class GoodsIssueService {
 
         public void setUnitCost(BigDecimal unitCost) {
             this.unitCost = unitCost;
+        }
+
+        public BigDecimal getOriginalLotUnitCost() {
+            return originalLotUnitCost;
+        }
+
+        public void setOriginalLotUnitCost(BigDecimal originalLotUnitCost) {
+            this.originalLotUnitCost = originalLotUnitCost;
         }
 
         public Instant getExpiredDate() {

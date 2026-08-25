@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -591,20 +592,40 @@ public class ItemWarehouseAllocationService {
 
         if (ObjectUtils.isEmpty(lotTrans)) return;
 
-        boolean isLotMethod = ApplicationConstants.PricingMethod.LOT
-                .getValue()
-                .equals(item.getPricingMethod());
+        String pricingMethod = Optional.ofNullable(tran.getPricingMethod())
+                .orElse(item.getPricingMethod());
+        boolean isLotMethod = ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod);
+        boolean manualSpecificCost = ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod);
+
+        BigDecimal manualCost = MapUtils.safe(tran.getUnitCost());
 
         BigDecimal avgCost = resolveAvgCost(data, tran);
 
         if (isLotMethod) {
             validateLotTransaction(data, lotTrans);
+            if (manualSpecificCost && manualCost.compareTo(BigDecimal.ZERO) > 0) {
+                lotTrans.forEach(lot -> {
+                    lot.setUnitCost(manualCost);
+                });
+            }
         } else {
             adjustLotTransaction(context, data, tran, lotTrans, avgCost);
         }
 
         // Update total amount
-        updateTransactionCost(data, tran, avgCost);
+        if (manualSpecificCost && manualCost.compareTo(BigDecimal.ZERO) <= 0) {
+            updateTransactionCostFromLotSnapshots(tran, lotTrans);
+        } else {
+            updateTransactionCost(data, tran, manualSpecificCost ? manualCost : avgCost);
+        }
+        if (manualSpecificCost) {
+            BigDecimal inventoryAmount = lotTrans.stream()
+                    .map(lot -> MapUtils.safe(lot.getQuantity()).multiply(
+                            Optional.ofNullable(lot.getUnitCostAtTime())
+                                    .orElse(MapUtils.safe(lot.getUnitCost()))))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            tran.setCostVarianceAmount(MapUtils.safe(tran.getTotalAmount()).subtract(inventoryAmount));
+        }
     }
 
     private void adjustLotTransaction(
@@ -839,6 +860,23 @@ public class ItemWarehouseAllocationService {
 
         tran.setUnitCost(cost);
         tran.setTotalAmount(total);
+    }
+
+    private void updateTransactionCostFromLotSnapshots(
+            InvTransaction transaction,
+            List<LotTransaction> lots
+    ) {
+        BigDecimal quantity = lots.stream()
+                .map(lot -> MapUtils.safe(lot.getQuantity()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (quantity.compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        BigDecimal amount = lots.stream()
+                .map(lot -> MapUtils.safe(lot.getQuantity()).multiply(MapUtils.safe(lot.getUnitCost())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        transaction.setTotalAmount(amount);
+        transaction.setUnitCost(amount.divide(quantity, MathContext.DECIMAL128));
     }
 
     private void consumeLot(LotMasterDTO lotDTO, BigDecimal qty) {

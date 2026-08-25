@@ -357,7 +357,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 JOIN scm_inv_service.item i
                     ON i.id = it.item_id
                    AND i.company_id = ih.company_id
-                   AND i.pricing_method = 'MOVING_AVERAGE'
+                   AND COALESCE(it.pricing_method, i.pricing_method) = 'MOVING_AVERAGE'
                 JOIN scm_inv_service.lot_history lth
                     ON lth.inv_transaction_id = it.id
                    AND lth.lot_id = lt.lot_id
@@ -411,14 +411,22 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     CASE
                         WHEN lth.command = 'DECREASE'
                             THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
-                                CASE WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
-                                     THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
-                                     ELSE price.unit_cost END, 0))
+                                CASE
+                                    WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
+                                        THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
+                                    WHEN COALESCE(it.pricing_method, i.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                        THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                    ELSE price.unit_cost
+                                END, 0))
                         WHEN lth.command = 'INCREASE'
                             THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
-                                CASE WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
-                                     THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
-                                     ELSE price.unit_cost END, 0))
+                                CASE
+                                    WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
+                                        THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
+                                    WHEN COALESCE(it.pricing_method, i.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                        THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                    ELSE price.unit_cost
+                                END, 0))
                         ELSE 0
                     END AS amount
                 FROM scm_inv_service.inv_header ih
@@ -431,7 +439,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 JOIN scm_inv_service.item i
                     ON i.id = it.item_id
                    AND i.company_id = ih.company_id
-                   AND i.pricing_method <> 'MOVING_AVERAGE'
+                   AND COALESCE(it.pricing_method, i.pricing_method) <> 'MOVING_AVERAGE'
                 JOIN scm_inv_service.lot_history lth
                     ON lth.inv_transaction_id = it.id
                    AND lth.lot_id = lt.lot_id
@@ -480,7 +488,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     COALESCE(lt.location_type, it.location_type) AS location_type,
                     it.item_id,
                     COALESCE(lt.unit, it.unit) AS unit,
-                    (UPPER(COALESCE(item.pricing_method, ''))
+                    (UPPER(COALESCE(it.pricing_method, item.pricing_method, ''))
                         <> 'MOVING_AVERAGE') AS fixed_export,
                     CASE
                         WHEN (ih.transaction = 'ADJ-IN' AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL')
@@ -489,6 +497,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                                 WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
                                     THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
                                         lt.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                    THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                        lt.unit_cost_at_time, lt.unit_cost, it.unit_cost, 0)
                                 ELSE COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0)
                             END)
                         WHEN (ih.transaction = 'ADJ-OUT' AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL')
@@ -497,6 +508,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                                 WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
                                     THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
                                         lt.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                    THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                        lt.unit_cost_at_time, lt.unit_cost, it.unit_cost, 0)
                                 ELSE COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0)
                             END)
                         ELSE 0
@@ -531,19 +545,27 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     lt.location_type AS location_type,
                     lt.item_id,
                     lt.unit AS unit,
-                    (UPPER(COALESCE(item.pricing_method, ''))
+                    (UPPER(COALESCE(lt.pricing_method, item.pricing_method, ''))
                         <> 'MOVING_AVERAGE') AS fixed_export,
                     CASE
                         WHEN UPPER(lt.ref_type) = 'SOURCE'
                             THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
-                                CASE WHEN item.pricing_method = 'STANDARD_COST'
-                                     THEN COALESCE(lt.standard_cost, item.standard_cost)
-                                     ELSE lt.unit_cost END, 0))
+                                CASE
+                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                        THEN COALESCE(lt.standard_cost, item.standard_cost)
+                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                        THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                    ELSE lt.unit_cost
+                                END, 0))
                         WHEN UPPER(lt.ref_type) = 'TARGET'
                             THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
-                                CASE WHEN item.pricing_method = 'STANDARD_COST'
-                                     THEN COALESCE(lt.standard_cost, item.standard_cost)
-                                     ELSE lt.unit_cost END, 0))
+                                CASE
+                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                        THEN COALESCE(lt.standard_cost, item.standard_cost)
+                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                        THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                    ELSE lt.unit_cost
+                                END, 0))
                         ELSE 0
                     END AS amount
                 FROM scm_inv_service.inv_header ih

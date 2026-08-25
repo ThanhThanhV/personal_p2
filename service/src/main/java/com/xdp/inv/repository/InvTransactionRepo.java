@@ -173,6 +173,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.quantity AS quantity,
                         trans.total_amount AS totalAmount,
+                        trans.cost_variance_amount AS costVarianceAmount,
                         trans.adjust_diff_amount AS adjustDiffAmount,
                         trans.unit_cost AS unitCost,
                         trans.unit AS unit,
@@ -464,6 +465,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.quantity AS quantity,
                         trans.total_amount AS totalAmount,
+                        trans.cost_variance_amount AS costVarianceAmount,
                         trans.adjust_diff_amount AS adjustDiffAmount,
                         trans.unit_cost AS unitCost,
                         trans.unit AS unit,

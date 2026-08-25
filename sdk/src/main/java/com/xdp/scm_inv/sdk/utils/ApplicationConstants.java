@@ -134,6 +134,7 @@ public class ApplicationConstants extends Constants {
         NO_COST("NO_COST"), // Khong tinh gia
         STANDARD_COST("STANDARD_COST"), // Gia tieu chuan
         LOT("LOT"), // Dich danh
+        MANUAL_SPECIFIC_COST("MANUAL_SPECIFIC_COST"), // Dich danh - gia von thu cong
         MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan
         AVERAGE_PERIOD("AVERAGE_PERIOD"), // Trung binh, Binh quan gia quyen theo thang
         FIFO("FIFO"), // Nhap truoc xuat truoc
@@ -190,6 +191,16 @@ public class ApplicationConstants extends Constants {
 
         public static boolean isAveragePeriod(String value) {
             return AVERAGE_PERIOD.value.equals(canonicalValue(value));
+        }
+
+        public static boolean isManualSpecificCost(String value) {
+            return MANUAL_SPECIFIC_COST.value.equals(canonicalValue(value));
+        }
+
+        /** Các phương pháp bắt buộc người dùng chỉ định chính xác lô xuất. */
+        public static boolean isSpecificLotSelection(String value) {
+            String canonical = canonicalValue(value);
+            return LOT.value.equals(canonical) || MANUAL_SPECIFIC_COST.value.equals(canonical);
         }
 
         private static String normalize(String value) {

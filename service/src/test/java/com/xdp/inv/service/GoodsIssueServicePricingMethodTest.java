@@ -33,6 +33,10 @@ class GoodsIssueServicePricingMethodTest {
                 List.of(newerEarlierExpiry, older), " standard_cost "))
                 .extracting(LotMaster::getId)
                 .containsExactly(1L, 2L);
+        assertThat(GoodsIssueService.sortLotsForIssue(
+                List.of(newerEarlierExpiry, older), "manual_specific_cost"))
+                .extracting(LotMaster::getId)
+                .containsExactly(1L, 2L);
 
         assertThat(older.getUnitCost()).isEqualByComparingTo("10");
         assertThat(newerEarlierExpiry.getUnitCost()).isEqualByComparingTo("20");
