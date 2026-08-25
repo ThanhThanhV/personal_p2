@@ -560,6 +560,15 @@ public class ItemService {
                     syncFields.add("stock");
                 }
             }
+            // MD sync có thể gửi patch từng trường. Giá không được gửi thì giữ cấu hình hiện tại,
+            // nhưng giá sau khi merge vẫn phải hợp lệ đối với STANDARD_COST.
+            String resolvedPricingMethod = syncFields.contains("pricingMethod")
+                    ? itemSyncRequest.getPricingMethod()
+                    : item.get().getPricingMethod();
+            BigDecimal resolvedStandardCost = syncFields.contains("standardCost")
+                    ? itemSyncRequest.getStandardCost()
+                    : item.get().getStandardCost();
+            validateRequiredStandardCost(resolvedPricingMethod, resolvedStandardCost);
             changed = item.get().updateFrom(context, itemSyncRequest, syncFields);
         } else {
             validateCategories(context, itemSyncRequest);
@@ -616,6 +625,7 @@ public class ItemService {
         request.setPricingMethod(
                 CodeValidator.validateAndNormalizePricingMethod(request.getPricingMethod())
         );
+        validateRequiredStandardCost(request.getPricingMethod(), request.getStandardCost());
     }
 
     private void cacheSyncedItem(RequestContext context, ItemDTO item) {
@@ -1398,9 +1408,13 @@ public class ItemService {
         if (entity != null && request.getPricingMethod() == null) {
             request.setPricingMethod(entity.getPricingMethod());
         }
+        if (entity != null && request.getStandardCost() == null) {
+            request.setStandardCost(entity.getStandardCost());
+        }
 
         validateCategories(context, request);
         validateBase(request);
+        validateRequiredStandardCost(request.getPricingMethod(), request.getStandardCost());
 
         if (ObjectUtils.isNotEmpty(entity)) {
             if (!Objects.equals(entity.getCode(), request.getCode())) {
@@ -1411,6 +1425,13 @@ public class ItemService {
             }
             CodeValidator.validatePricingMethodNotChanged(
                     entity.getPricingMethod(), request.getPricingMethod());
+        }
+    }
+
+    private void validateRequiredStandardCost(String pricingMethod, BigDecimal standardCost) {
+        if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
+                && (standardCost == null || standardCost.compareTo(BigDecimal.ZERO) <= 0)) {
+            throw new BusinessException(ValidationCode.item_validate_required_standard_cost);
         }
     }
 

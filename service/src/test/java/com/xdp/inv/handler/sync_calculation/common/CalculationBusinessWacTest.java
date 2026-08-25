@@ -161,6 +161,42 @@ class CalculationBusinessWacTest {
     }
 
     @Test
+    void standardCostAdjustmentInUsesActualCostForWacButStandardCostForValuation() {
+        ItemSiteDTO site = site("20", "200");
+        site.setStandardCost(new BigDecimal("80"));
+        InvTransactionDTO increase = transaction(15L, "5", "80", "400");
+        increase.setPricingMethod("STANDARD_COST");
+        increase.setStandardCost(new BigDecimal("80"));
+
+        CalculationBusiness.processItemSiteForAdjust(
+                context, header, KEY, new HashMap<>(Map.of(KEY, site)), Map.of(),
+                Map.of(KEY, "STANDARD_COST"), Map.of(KEY, increase), List.of(increase),
+                new ArrayList<>(), true, InvTransactionDTO::getQuantity,
+                InvTransactionDTO::getUnitCost, ignored -> new BigDecimal("400"),
+                InvTransactionDTO::getTotalAmount, InvTransactionDTO::getStandardCost,
+                InvTransactionDTO::getId
+        );
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("25");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("240");
+        assertThat(site.getLastCost()).isEqualByComparingTo("400");
+        assertThat(site.getStandardCost()).isEqualByComparingTo("80");
+    }
+
+    @Test
+    void applyStandardCostValuationUsesBaseQuantityAndConfiguredCost() {
+        InvTransactionDTO transaction = transaction(16L, "2", "1000", "2000");
+        transaction.setBaseQuantity(new BigDecimal("20"));
+        transaction.setPricingMethod("STANDARD_COST");
+        transaction.setStandardCost(new BigDecimal("80"));
+
+        CalculationBusiness.applyStandardCostValuation(transaction);
+
+        assertThat(transaction.getUnitCost()).isEqualByComparingTo("80");
+        assertThat(transaction.getTotalAmount()).isEqualByComparingTo("1600");
+    }
+
+    @Test
     void standardCostTransferMaintainsTargetWacAndKeepsConfiguredStandardCost() {
         String targetKey = new CalculationBusiness.ItemSiteKey("KG", 500L, 200L).toKey();
         ItemSiteDTO source = site("10", "100");

@@ -58,6 +58,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                     "goodsTypeId",
                     "goodsGroupId",
                     "pricingMethod",
+                    "standardCost",
                     "unit",
                     "netWeight",
                     "tagType",
@@ -167,6 +168,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .companyId(context.getCompanyId()).name(request.getName()).description(request.getDescription())
                 .stock(request.getStock())
                 .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(request.getPricingMethod()))
+                .standardCost(request.getStandardCost())
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
@@ -254,6 +256,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 ? request.getGoodsGroupId() : goodsGroupId;
         String nextPricingMethod = mdFields.contains("pricingMethod")
                 ? request.getPricingMethod() : pricingMethod;
+        BigDecimal nextStandardCost = mdFields.contains("standardCost")
+                ? request.getStandardCost() : standardCost;
         String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
         Double nextNetWeight = mdFields.contains("netWeight") ? request.getNetWeight() : netWeight;
         String nextTagType = mdFields.contains("tagType") ? request.getTagType() : tagType;
@@ -266,6 +270,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 && Objects.equals(goodsTypeId, nextGoodsTypeId)
                 && Objects.equals(goodsGroupId, nextGoodsGroupId)
                 && Objects.equals(pricingMethod, nextPricingMethod)
+                && Objects.equals(standardCost, nextStandardCost)
                 && Objects.equals(unit, nextUnit)
                 && Objects.equals(netWeight, nextNetWeight)
                 && Objects.equals(tagType, nextTagType)
@@ -280,6 +285,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGoodsTypeId(nextGoodsTypeId);
         this.setGoodsGroupId(nextGoodsGroupId);
         this.setPricingMethod(nextPricingMethod);
+        this.setStandardCost(nextStandardCost);
         this.setUnit(nextUnit);
         this.setNetWeight(nextNetWeight);
         this.setTagType(nextTagType);

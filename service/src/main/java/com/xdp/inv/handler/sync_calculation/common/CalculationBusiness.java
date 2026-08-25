@@ -26,6 +26,23 @@ public class CalculationBusiness {
 
     static final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
+    /**
+     * Chuẩn hóa giá trị chứng từ STANDARD_COST sau khi giá thực tế đã được dùng để cập nhật WAC/lot.
+     * Giá thực tế vẫn nằm ở lot_master và lot_transaction.unit_cost_at_time.
+     */
+    public static void applyStandardCostValuation(InvTransactionDTO transaction) {
+        if (!ApplicationConstants.PricingMethod.isStandardCost(transaction.getPricingMethod())) {
+            return;
+        }
+        BigDecimal standardCost = requireStandardCost(transaction.getStandardCost());
+        BigDecimal baseQuantity = transaction.getBaseQuantity();
+        BigDecimal quantity = baseQuantity != null && baseQuantity.compareTo(BigDecimal.ZERO) != 0
+                ? baseQuantity.abs()
+                : Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO).abs();
+        transaction.setUnitCost(standardCost);
+        transaction.setTotalAmount(quantity.multiply(standardCost));
+    }
+
     public static ItemWarehouseDTO processItemWarehouse(
             String key,
             InvHeaderDTO invHeaderDTO,
@@ -299,7 +316,7 @@ public class CalculationBusiness {
 
         BigDecimal totalAdjustAmount = transactions.stream()
                 .map(r -> {
-                    if (!increase && standardCostMethod) {
+                    if (standardCostMethod) {
                         return MapUtils.safe(getQuantity.apply(r)).abs()
                                 .multiply(MapUtils.safe(getUnitCostAtTime.apply(r)));
                     }
@@ -371,7 +388,7 @@ public class CalculationBusiness {
 
         // Lay lastCost
         BigDecimal lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
-                .map(getUnitCost)
+                .map(standardCostMethod ? getUnitCostAtTime : getUnitCost)
                 .orElse(null);
 
         // Lay standardCost

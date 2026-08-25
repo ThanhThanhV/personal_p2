@@ -246,6 +246,10 @@ public class AdjustCalculationHandler
             BigDecimal adjustUnitCost = Optional.ofNullable(tranDTO.getUnitCost())
                     .orElse(BigDecimal.ZERO);
 
+            if (increase && ApplicationConstants.PricingMethod.isStandardCost(tranDTO.getPricingMethod())) {
+                adjustUnitCost = Optional.ofNullable(tranDTO.getUnitCostAtTime()).orElse(BigDecimal.ZERO);
+            }
+
             // Xuất Standard Cost định giá chứng từ theo giá chuẩn nhưng không được
             // ghi đè giá thực tế đang lưu trên lot_master.
             if (increase && adjustUnitCost.compareTo(BigDecimal.ZERO) > 0) {

@@ -287,8 +287,16 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     FALSE AS fixed_export,
                     CASE
                         WHEN lh.command = 'DECREASE'
-                            THEN -ABS(COALESCE(lh.total_amount, 0))
-                        ELSE ABS(COALESCE(lh.total_amount, 0))
+                            THEN -ABS(CASE
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                    THEN COALESCE(lh.quantity, 0) * COALESCE(it.unit_cost, 0)
+                                ELSE COALESCE(lh.total_amount, 0)
+                            END)
+                        ELSE ABS(CASE
+                            WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                THEN COALESCE(lh.quantity, 0) * COALESCE(it.unit_cost, 0)
+                            ELSE COALESCE(lh.total_amount, 0)
+                        END)
                     END AS amount
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.inv_transaction it
@@ -298,6 +306,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     ON lh.inv_transaction_id = it.id
                    AND lh.action = 'GR'
                    AND lh.company_id = ih.company_id
+                JOIN scm_inv_service.item item
+                    ON item.company_id = it.company_id
+                   AND item.id = it.item_id
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
                   AND it.status <> 0

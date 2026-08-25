@@ -96,10 +96,6 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
         record.setStandardCost(itemDTO.getStandardCost());
-        if (ApplicationConstants.TransactionType.ADJ_OUT.getValue().equals(header.getTransaction())
-                && ApplicationConstants.PricingMethod.isStandardCost(itemDTO.getPricingMethod())) {
-            record.setUnitCost(itemDTO.getStandardCost());
-        }
 
         ApplicationConstants.ValidationCode packagingError =
                 packagingResolverService().resolve(context, header.getTransaction(), record);
@@ -146,14 +142,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         transaction.setUnitBase(baseUnit);
         transaction.setBaseQuantity(baseQuantity);
 
-        boolean standardCostOutbound = ApplicationConstants.TransactionType.ADJ_OUT.getValue()
-                .equals(header.getTransaction())
-                && ApplicationConstants.PricingMethod.isStandardCost(transaction.getPricingMethod());
-        if (standardCostOutbound) {
-            BigDecimal standardCost = CalculationBusiness.requireStandardCost(transaction.getStandardCost());
-            transaction.setUnitCost(standardCost);
-            transaction.setTotalAmount(baseQuantity.abs().multiply(standardCost));
-        }
+        boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
+                transaction.getPricingMethod());
 
         if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity.compareTo(BigDecimal.ZERO) < 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
@@ -183,6 +173,12 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     header, transaction, record.getLotMasterDTOs(), refResponse);
         }
 
+        // Lot phía trên phải nhận giá thực tế từ request trước. Transaction dùng giá chuẩn
+        // cho cả ADJ-IN và ADJ-OUT để tổng hợp giá trị tồn kho không trộn hai mặt bằng giá.
+        if (standardCostMethod) {
+            CalculationBusiness.applyStandardCostValuation(transaction);
+        }
+
         // Xu ly tai khoan
         if (!invAccountingService().processInvAccounting(
                 context, header, transaction, refResponse, showError, infoMessages)) {
@@ -193,7 +189,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotCode());
         // calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
         // Do khong dung 2 ham ben tren de tinh toan ---> Nen se nhan du lieu FE truyen vao
-        if (!standardCostOutbound) {
+        if (!standardCostMethod) {
             transaction.setTotalAmount(record.getTotalAmount());
         }
 

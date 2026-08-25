@@ -10,6 +10,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -52,6 +53,8 @@ public class ItemSyncRequest {
     String updateBy;
     @Builder.Default
     String pricingMethod = ApplicationConstants.PricingMethod.LIFO.name();
+    @Schema(description = "Giá tiêu chuẩn bắt buộc khi pricingMethod là STANDARD_COST")
+    BigDecimal standardCost;
     @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
     @Schema(description = "Sku")
