@@ -783,6 +783,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setItemId(itemDTO.getId());
         transaction.setItemCode(itemDTO.getCode());
         transaction.setPricingMethod(itemDTO.getPricingMethod());
+        transaction.setStandardCost(itemDTO.getStandardCost());
         transaction.setUnitBase(itemDTO.getUnit());
 
         // Don vi tinh

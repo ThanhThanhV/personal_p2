@@ -132,6 +132,8 @@ public interface ItemTransactionResponse {
      */
     BigDecimal getTotalAmount();
 
+    BigDecimal getCostVarianceAmount();
+
     // Gia tri chenh lech dung cho Dieu chinh
     BigDecimal getAdjustDiffAmount();
 

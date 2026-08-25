@@ -1092,7 +1092,7 @@ public class WacMigrationService {
                                ELSE NULL
                            END AS quantity,
                            it.unit_cost, ih.status AS header_status,
-                           item.pricing_method,
+                           COALESCE(it.pricing_method,item.pricing_method) AS pricing_method,
                            COALESCE((SELECT SUM(COALESCE(lt.quantity,0))
                                      FROM scm_inv_service.lot_transaction lt
                                      WHERE lt.company_id=it.company_id
@@ -1101,6 +1101,12 @@ public class WacMigrationService {
                                      FROM scm_inv_service.lot_transaction lt
                                      WHERE lt.company_id=it.company_id
                                        AND lt.inv_transaction_id=it.id AND lt.status<>0),0) AS lot_amount,
+                           COALESCE((SELECT SUM(COALESCE(lt.quantity,0)
+                                                    * COALESCE(lt.unit_cost_at_time,lt.unit_cost,0))
+                                     FROM scm_inv_service.lot_transaction lt
+                                     WHERE lt.company_id=it.company_id
+                                       AND lt.inv_transaction_id=it.id AND lt.status<>0),0)
+                               AS lot_inventory_amount,
                            (SELECT COUNT(*) FROM scm_inv_service.lot_transaction lt
                             WHERE lt.company_id=it.company_id
                               AND lt.inv_transaction_id=it.id AND lt.status<>0) AS lot_count
@@ -1160,6 +1166,7 @@ public class WacMigrationService {
                     String pricingMethod = getString(giTx, "pricing_method");
                     BigDecimal lotQuantity = nvl(getBigDecimal(giTx, "lot_quantity"));
                     BigDecimal lotAmount = nvl(getBigDecimal(giTx, "lot_amount"));
+                    BigDecimal lotInventoryAmount = nvl(getBigDecimal(giTx, "lot_inventory_amount"));
                     Long lotCount = getLong(giTx, "lot_count");
                     Long nullLotCostCount = getLong(giTx, "null_lot_cost_count");
                     Long negativeLotCostCount = getLong(giTx, "negative_lot_cost_count");
@@ -1190,6 +1197,7 @@ public class WacMigrationService {
                     }
                     BigDecimal totalAmt;
                     BigDecimal invUnitCost;
+                    BigDecimal costVarianceAmount = null;
                     if (averagePricing) {
                         Long pricingSiteId = companyPricing ? 0L : sId;
                         String historyKey = hId + "_" + pricingSiteId + "_" + iId;
@@ -1218,12 +1226,16 @@ public class WacMigrationService {
                         totalAmt = lotAmount;
                         invUnitCost = nvl(transactionQty).signum() == 0 ? BigDecimal.ZERO
                                 : totalAmt.divide(transactionQty.abs(), MathContext.DECIMAL128);
+                        if (ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod)) {
+                            costVarianceAmount = totalAmt.subtract(lotInventoryAmount);
+                        }
                     }
 
                     invTxUpdates.add(new MapSqlParameterSource()
                             .addValue("id", txId)
                             .addValue("unitCost", invUnitCost)
                             .addValue("totalAmount", totalAmt)
+                            .addValue("costVarianceAmount", costVarianceAmount)
                             .addValue("updateBy", requester));
 
                     accountingUpdates.add(new MapSqlParameterSource()
@@ -1253,6 +1265,7 @@ public class WacMigrationService {
                         UPDATE scm_inv_service.inv_transaction
                         SET unit_cost = :unitCost,
                             total_amount = :totalAmount,
+                            cost_variance_amount = :costVarianceAmount,
                             update_by = :updateBy,
                             modified_date = NOW(),
                             version = COALESCE(version, 0) + 1

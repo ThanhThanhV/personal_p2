@@ -127,6 +127,9 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Tổng giá trị giao dịch (quantity * unitCost)")
     BigDecimal totalAmount;
 
+    @Schema(description = "Chênh lệch giá vốn thủ công so với giá trị xuất kho theo giá gốc của lô")
+    BigDecimal costVarianceAmount;
+
     @Schema(description = "Giá trị chênh lệch điều chỉnh (dành cho kiểm kê)")
     BigDecimal adjustDiffAmount;
 
@@ -195,6 +198,7 @@ public class ItemTransactionResponseDTO {
                 .packagingSelectionSource(source.getPackagingSelectionSource())
                 .unitCost(source.getUnitCost())
                 .totalAmount(source.getTotalAmount())
+                .costVarianceAmount(source.getCostVarianceAmount())
                 .adjustDiffAmount(source.getAdjustDiffAmount())
                 .state(source.getState())
                 .description(source.getDescription())

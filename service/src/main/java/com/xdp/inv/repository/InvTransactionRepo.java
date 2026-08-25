@@ -132,6 +132,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.locationType AS locationType,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
+                    trans.costVarianceAmount AS costVarianceAmount,
                     trans.unitCost AS unitCost,
                     trans.unit AS unit,
                     trans.itemPackagingId AS itemPackagingId,
@@ -174,6 +175,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.locationPath AS locationPath,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
+                    trans.costVarianceAmount AS costVarianceAmount,
                     trans.unitCost AS unitCost,
                     trans.unit AS unit,
                     trans.itemPackagingId AS itemPackagingId,
@@ -234,6 +236,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.quantity AS quantity,
                         trans.total_amount AS totalAmount,
+                        trans.cost_variance_amount AS costVarianceAmount,
                         trans.adjust_diff_amount AS adjustDiffAmount,
                         trans.unit_cost AS unitCost,
                         trans.unit AS unit,
@@ -525,6 +528,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.quantity AS quantity,
                         trans.total_amount AS totalAmount,
+                        trans.cost_variance_amount AS costVarianceAmount,
                         trans.adjust_diff_amount AS adjustDiffAmount,
                         trans.unit_cost AS unitCost,
                         trans.unit AS unit,
@@ -800,7 +804,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
-                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
@@ -832,7 +836,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
-                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
@@ -862,7 +866,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
-                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
@@ -895,7 +899,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
-                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status

@@ -14,7 +14,7 @@ class GRCalculationHandlerPricingMethodTest {
                 .pricingMethod("FIFO")
                 .build();
         ItemDTO item = ItemDTO.builder()
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
 
         assertThat(GRCalculationHandler.resolvePricingMethod(transaction, item))

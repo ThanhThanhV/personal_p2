@@ -190,7 +190,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 SUM(
                     CASE WHEN h.command = 'DECREASE'
                               AND UPPER(COALESCE(item.pricing_method, ''))
-                                  IN ('AVERAGE', 'MOVING_AVERAGE')
+                                  = 'MOVING_AVERAGE'
                               AND UPPER(COALESCE(movement_header.trans_type, '')) <> 'GI-RET'
                               AND UPPER(COALESCE(movement_header.transaction, '')) NOT IN ('SPLIT', 'MERGE')
                          THEN ABS(COALESCE(h.quantity, 0))
@@ -202,7 +202,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     CASE WHEN h.command = 'DECREASE'
                               AND (
                                    UPPER(COALESCE(item.pricing_method, ''))
-                                       NOT IN ('AVERAGE', 'MOVING_AVERAGE')
+                                       <> 'MOVING_AVERAGE'
                                 OR UPPER(COALESCE(movement_header.trans_type, '')) = 'GI-RET'
                                 OR UPPER(COALESCE(movement_header.transaction, '')) IN ('SPLIT', 'MERGE')
                               )
@@ -287,8 +287,16 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     FALSE AS fixed_export,
                     CASE
                         WHEN lh.command = 'DECREASE'
-                            THEN -ABS(COALESCE(lh.total_amount, 0))
-                        ELSE ABS(COALESCE(lh.total_amount, 0))
+                            THEN -ABS(CASE
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                    THEN COALESCE(lh.quantity, 0) * COALESCE(it.standard_cost, item.standard_cost, 0)
+                                ELSE COALESCE(lh.total_amount, 0)
+                            END)
+                        ELSE ABS(CASE
+                            WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                THEN COALESCE(lh.quantity, 0) * COALESCE(it.standard_cost, item.standard_cost, 0)
+                            ELSE COALESCE(lh.total_amount, 0)
+                        END)
                     END AS amount
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.inv_transaction it
@@ -298,6 +306,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     ON lh.inv_transaction_id = it.id
                    AND lh.action = 'GR'
                    AND lh.company_id = ih.company_id
+                JOIN scm_inv_service.item item
+                    ON item.company_id = it.company_id
+                   AND item.id = it.item_id
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
                   AND it.status <> 0
@@ -346,7 +357,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 JOIN scm_inv_service.item i
                     ON i.id = it.item_id
                    AND i.company_id = ih.company_id
-                   AND i.pricing_method IN ('AVERAGE', 'MOVING_AVERAGE')
+                   AND COALESCE(it.pricing_method, i.pricing_method) = 'MOVING_AVERAGE'
                 JOIN scm_inv_service.lot_history lth
                     ON lth.inv_transaction_id = it.id
                    AND lth.lot_id = lt.lot_id
@@ -386,7 +397,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             
                 UNION ALL
             
-                -- 3. GI của hàng không tính bình quân: giữ nguyên giá từng lô.
+                -- 3. GI không tính bình quân: Standard Cost dùng snapshot xuất;
+                -- FIFO/LIFO/FEFO/LOT giữ nguyên giá thực tế của lô.
                 SELECT
                     ih.company_id,
                     lt.site_id,
@@ -398,9 +410,23 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     TRUE AS fixed_export,
                     CASE
                         WHEN lth.command = 'DECREASE'
-                            THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(price.unit_cost, 0))
+                            THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                CASE
+                                    WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
+                                        THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
+                                    WHEN COALESCE(it.pricing_method, i.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                        THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                    ELSE price.unit_cost
+                                END, 0))
                         WHEN lth.command = 'INCREASE'
-                            THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(price.unit_cost, 0))
+                            THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                CASE
+                                    WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
+                                        THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
+                                    WHEN COALESCE(it.pricing_method, i.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                        THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                    ELSE price.unit_cost
+                                END, 0))
                         ELSE 0
                     END AS amount
                 FROM scm_inv_service.inv_header ih
@@ -413,7 +439,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 JOIN scm_inv_service.item i
                     ON i.id = it.item_id
                    AND i.company_id = ih.company_id
-                   AND i.pricing_method NOT IN ('AVERAGE', 'MOVING_AVERAGE')
+                   AND COALESCE(it.pricing_method, i.pricing_method) <> 'MOVING_AVERAGE'
                 JOIN scm_inv_service.lot_history lth
                     ON lth.inv_transaction_id = it.id
                    AND lth.lot_id = lt.lot_id
@@ -453,6 +479,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 UNION ALL
             
                 -- 4. Điều chỉnh tăng/giảm; phiếu hủy đảo ngược chiều chứng từ gốc.
+                -- STANDARD_COST luôn tăng/giảm theo snapshot cost layer, không trộn giá thực tế.
                 SELECT
                     ih.company_id,
                     COALESCE(lt.site_id, it.site_id) AS site_id,
@@ -461,15 +488,31 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     COALESCE(lt.location_type, it.location_type) AS location_type,
                     it.item_id,
                     COALESCE(lt.unit, it.unit) AS unit,
-                    (UPPER(COALESCE(item.pricing_method, ''))
-                        NOT IN ('AVERAGE', 'MOVING_AVERAGE')) AS fixed_export,
+                    (UPPER(COALESCE(it.pricing_method, item.pricing_method, ''))
+                        <> 'MOVING_AVERAGE') AS fixed_export,
                     CASE
                         WHEN (ih.transaction = 'ADJ-IN' AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL')
                           OR (ih.transaction = 'ADJ-OUT' AND COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL')
-                            THEN ABS(COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0))
+                            THEN ABS(CASE
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                    THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                        lt.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                    THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                        lt.unit_cost_at_time, lt.unit_cost, it.unit_cost, 0)
+                                ELSE COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0)
+                            END)
                         WHEN (ih.transaction = 'ADJ-OUT' AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL')
                           OR (ih.transaction = 'ADJ-IN' AND COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL')
-                            THEN -ABS(COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0))
+                            THEN -ABS(CASE
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                    THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                        lt.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                    THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                        lt.unit_cost_at_time, lt.unit_cost, it.unit_cost, 0)
+                                ELSE COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0)
+                            END)
                         ELSE 0
                     END AS amount
                 FROM scm_inv_service.inv_header ih
@@ -493,6 +536,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 UNION ALL
             
                 -- 5. Điều chuyển: SOURCE giảm, TARGET tăng và phải mang cùng giá trị.
+                -- STANDARD_COST lấy snapshot được kế thừa từ lô nguồn sang lô đích.
                 SELECT
                     ih.company_id,
                     lt.site_id,
@@ -501,13 +545,27 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     lt.location_type AS location_type,
                     lt.item_id,
                     lt.unit AS unit,
-                    (UPPER(COALESCE(item.pricing_method, ''))
-                        NOT IN ('AVERAGE', 'MOVING_AVERAGE')) AS fixed_export,
+                    (UPPER(COALESCE(lt.pricing_method, item.pricing_method, ''))
+                        <> 'MOVING_AVERAGE') AS fixed_export,
                     CASE
                         WHEN UPPER(lt.ref_type) = 'SOURCE'
-                            THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
+                            THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                CASE
+                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                        THEN COALESCE(lt.standard_cost, item.standard_cost)
+                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                        THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                    ELSE lt.unit_cost
+                                END, 0))
                         WHEN UPPER(lt.ref_type) = 'TARGET'
-                            THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
+                            THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                CASE
+                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                        THEN COALESCE(lt.standard_cost, item.standard_cost)
+                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                        THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                    ELSE lt.unit_cost
+                                END, 0))
                         ELSE 0
                     END AS amount
                 FROM scm_inv_service.inv_header ih
@@ -526,7 +584,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             
                 UNION ALL
             
-                -- 6. Tách/gộp lô giữ nguyên giá trị thực tế của lô.
+                -- 6. Tách/gộp lô giữ nguyên đúng hệ giá của lô.
                 SELECT
                     ih.company_id,
                     lh.site_id,
@@ -538,9 +596,19 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     TRUE AS fixed_export,
                     CASE
                         WHEN lh.command = 'INCREASE'
-                            THEN ABS(COALESCE(lh.total_amount, 0))
+                            THEN ABS(CASE
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                    THEN COALESCE(lh.quantity, 0) * COALESCE(
+                                        layer.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                ELSE COALESCE(lh.total_amount, 0)
+                            END)
                         WHEN lh.command = 'DECREASE'
-                            THEN -ABS(COALESCE(lh.total_amount, 0))
+                            THEN -ABS(CASE
+                                WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                    THEN COALESCE(lh.quantity, 0) * COALESCE(
+                                        layer.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                ELSE COALESCE(lh.total_amount, 0)
+                            END)
                         ELSE 0
                     END AS amount
                 FROM scm_inv_service.inv_header ih
@@ -548,6 +616,26 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     ON lh.inv_header_id = ih.id
                    AND lh.company_id = ih.company_id
                    AND lh.action IN ('SPLIT', 'MERGE')
+                LEFT JOIN scm_inv_service.inv_transaction it
+                    ON it.id = lh.inv_transaction_id
+                   AND it.company_id = ih.company_id
+                JOIN scm_inv_service.item item
+                    ON item.id = lh.item_id
+                   AND item.company_id = ih.company_id
+                LEFT JOIN LATERAL (
+                    SELECT lt1.standard_cost
+                    FROM scm_inv_service.lot_transaction lt1
+                    JOIN scm_inv_service.inv_header source_header
+                      ON source_header.id = lt1.inv_header_id
+                     AND source_header.company_id = lt1.company_id
+                    WHERE lt1.company_id = ih.company_id
+                      AND lt1.lot_id = lh.lot_id
+                      AND lt1.standard_cost IS NOT NULL
+                      AND lt1.standard_cost > 0
+                      AND source_header.status = 1
+                    ORDER BY lt1.create_date ASC, lt1.id ASC
+                    LIMIT 1
+                ) layer ON true
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
                   AND lh.status <> 0

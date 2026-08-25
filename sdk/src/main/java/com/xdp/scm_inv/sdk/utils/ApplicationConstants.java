@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.utils;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -131,11 +132,11 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum PricingMethod {
         NO_COST("NO_COST"), // Khong tinh gia
-        SC("SC"), // Gia tieu chuan
+        STANDARD_COST("STANDARD_COST"), // Gia tieu chuan
         LOT("LOT"), // Dich danh
-        AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen
-        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan, xu ly nhu AVERAGE
-        PERIODIC_AVERAGE("PERIODIC_AVERAGE"), // Trung binh, Binh quan gia quyen theo thang
+        MANUAL_SPECIFIC_COST("MANUAL_SPECIFIC_COST"), // Dich danh - gia von thu cong
+        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan
+        AVERAGE_PERIOD("AVERAGE_PERIOD"), // Trung binh, Binh quan gia quyen theo thang
         FIFO("FIFO"), // Nhap truoc xuat truoc
         LIFO("LIFO"), // Nhap sau xuat truoc
         FEFO("FEFO"); // Het han truoc xuat truoc
@@ -147,19 +148,63 @@ public class ApplicationConstants extends Constants {
         }
 
         public static PricingMethod fromValue(String value) {
+            String normalized = normalize(value);
             for (PricingMethod pricingMethod : PricingMethod.values()) {
-                if (pricingMethod.getValue().equals(value)) {
+                if (pricingMethod.getValue().equals(normalized)) {
                     return pricingMethod;
                 }
             }
             throw new BusinessException("Không tìm thấy Pricing Method cho giá trị: " + value);
         }
 
-        /** AVERAGE cũ và MOVING_AVERAGE dùng chung toàn bộ luồng WAC realtime. */
+        /** Chỉ chuẩn hóa định dạng; không ánh xạ hoặc chấp nhận mã phương pháp cũ. */
+        public static String canonicalValue(String value) {
+            String normalized = normalize(value);
+            if (normalized == null || normalized.isEmpty()) {
+                return normalized;
+            }
+            for (PricingMethod pricingMethod : PricingMethod.values()) {
+                if (pricingMethod.value.equals(normalized)) {
+                    return pricingMethod.value;
+                }
+            }
+            return normalized;
+        }
+
+        public static boolean isSupported(String value) {
+            String canonical = canonicalValue(value);
+            for (PricingMethod pricingMethod : PricingMethod.values()) {
+                if (pricingMethod.value.equals(canonical)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public static boolean isAverage(String value) {
-            return value != null
-                    && (AVERAGE.value.equalsIgnoreCase(value)
-                    || MOVING_AVERAGE.value.equalsIgnoreCase(value));
+            return MOVING_AVERAGE.value.equals(canonicalValue(value));
+        }
+
+        public static boolean isStandardCost(String value) {
+            return STANDARD_COST.value.equals(canonicalValue(value));
+        }
+
+        public static boolean isAveragePeriod(String value) {
+            return AVERAGE_PERIOD.value.equals(canonicalValue(value));
+        }
+
+        public static boolean isManualSpecificCost(String value) {
+            return MANUAL_SPECIFIC_COST.value.equals(canonicalValue(value));
+        }
+
+        /** Các phương pháp bắt buộc người dùng chỉ định chính xác lô xuất. */
+        public static boolean isSpecificLotSelection(String value) {
+            String canonical = canonicalValue(value);
+            return LOT.value.equals(canonical) || MANUAL_SPECIFIC_COST.value.equals(canonical);
+        }
+
+        private static String normalize(String value) {
+            return value == null ? null : value.trim().toUpperCase(Locale.ROOT);
         }
     }
 
@@ -1266,6 +1311,9 @@ public class ApplicationConstants extends Constants {
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
         item_validate_check_with_stock("6502", "item.validate.check_with.stock", "item.validate.check_with.stock"),
+        item_validate_lock_timeout("6503", "item.validate.lock.timeout", "item.validate.lock.timeout"),
+        item_validate_lock_interrupted("6504", "item.validate.lock.interrupted", "item.validate.lock.interrupted"),
+        item_validate_lock_key_required("6505", "item.validate.lock_key.required", "item.validate.lock_key.required"),
         item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
 
         // Item Material

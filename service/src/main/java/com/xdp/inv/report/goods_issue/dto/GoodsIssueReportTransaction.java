@@ -11,6 +11,8 @@ public record GoodsIssueReportTransaction(
         Long invTransactionId,
         @Schema(description = "Mã giao dịch kho")
         String transactionCode,
+        @Schema(description = "Phương pháp tính giá được snapshot trên giao dịch")
+        String pricingMethod,
         @Schema(description = "ID vật tư")
         Long itemId,
         @Schema(description = "Mã vật tư")
@@ -61,6 +63,10 @@ public record GoodsIssueReportTransaction(
         BigDecimal storedAmount,
         @Schema(description = "Tổng thành tiền thực tế từ các lô; âm đối với phiếu hủy")
         BigDecimal amount,
+        @Schema(description = "Tổng giá trị giảm tồn theo giá gốc của các lô")
+        BigDecimal inventoryAmount,
+        @Schema(description = "Tổng chênh lệch giá xuất thủ công so với giá gốc các lô")
+        BigDecimal costVarianceAmount,
         @Schema(description = "True khi số lượng transaction khớp tổng số lượng lô")
         boolean quantityMatched,
         @Schema(description = "True khi thành tiền transaction khớp tổng thành tiền lô")

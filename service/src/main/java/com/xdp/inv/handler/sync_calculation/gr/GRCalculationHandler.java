@@ -266,6 +266,9 @@ public class GRCalculationHandler
             String unitBase = itemDTO.getUnit();
             String pricingMethod = resolvePricingMethod(tranDTO, itemDTO);
             tranDTO.setPricingMethod(pricingMethod);
+            if (tranDTO.getStandardCost() == null) {
+                tranDTO.setStandardCost(itemDTO.getStandardCost());
+            }
 
             if (ObjectUtils.isEmpty(unitBase)) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_unit_base, isThrow);
@@ -376,6 +379,10 @@ public class GRCalculationHandler
             result.setValidate(validate);
             return;
         }
+
+        // WAC và lot_master ở phía trên vẫn dùng giá nhập thực tế. Sau khi tính xong,
+        // transaction STANDARD_COST được định giá bằng giá chuẩn để nhập/xuất và báo cáo cùng một mặt bằng.
+        invTransactions.forEach(CalculationBusiness::validateStandardCostSnapshot);
 
         // Build lot_transaction cho từng lot_master vừa tạo (GR_PO nhập → +qty)
         Map<Long, InvTransactionDTO> txByLotId = invTransactions.stream()

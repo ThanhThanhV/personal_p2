@@ -161,6 +161,7 @@ public class GiSyncHandler extends BaseSyncHandler {
             transaction.setItemCode(itemDTO.getCode());
             String pricingMethod = itemDTO.getPricingMethod();
             transaction.setPricingMethod(pricingMethod);
+            transaction.setStandardCost(itemDTO.getStandardCost());
 
             BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
             String baseUnit = transaction.getUnit();

@@ -295,4 +295,3 @@ class GrMigrationServiceTest {
         verify(jdbcTemplate, atLeastOnce()).batchUpdate(contains("UPDATE scm_inv_service.item_site\nSET"), any(SqlParameterSource[].class));
     }
 }
-

@@ -1188,7 +1188,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
                 ON i2.id = it.item_id
-                AND i2.pricing_method = 'AVERAGE'
+                AND i2.pricing_method = 'MOVING_AVERAGE'
                 AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
@@ -1252,7 +1252,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
                 ON i2.id = it.item_id
-                AND i2.pricing_method <> 'AVERAGE'
+                AND i2.pricing_method <> 'MOVING_AVERAGE'
                 AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
@@ -1644,7 +1644,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     AND lt.company_id = :cid
                 JOIN scm_inv_service.item i
                     ON i.id = it.item_id
-                    AND i.pricing_method = 'AVERAGE'
+                    AND i.pricing_method = 'MOVING_AVERAGE'
                     AND i.company_id     = :cid
                 LEFT JOIN scm_inv_service.lot_history lth
                     ON lth.inv_header_id = ih.id
@@ -1712,7 +1712,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     AND lt.company_id = :cid
                 JOIN scm_inv_service.item i
                     ON i.id = it.item_id
-                    AND i.pricing_method <> 'AVERAGE'
+                    AND i.pricing_method <> 'MOVING_AVERAGE'
                     AND i.company_id     = :cid
                 JOIN scm_inv_service.lot_history lth
                     ON lth.inv_header_id = ih.id
@@ -1953,7 +1953,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
-            ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
+            ON i2.id = it.item_id AND i2.pricing_method = 'MOVING_AVERAGE' AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                             ON lth.inv_header_id = ih.id
                             AND lth.item_id = it.item_id
@@ -2012,7 +2012,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
-            ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
+            ON i2.id = it.item_id AND i2.pricing_method <> 'MOVING_AVERAGE' AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
                 AND lth.item_id = it.item_id
@@ -2303,7 +2303,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                            \s
                             -- cost theo từng loại
                             CASE\s
-                                WHEN i2.pricing_method = 'AVERAGE' THEN ish.average_cost
+                                WHEN i2.pricing_method = 'MOVING_AVERAGE' THEN ish.average_cost
                                 ELSE lh1.unit_cost
                             END AS cost,
                                 
@@ -2420,7 +2420,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 //            FROM scm_inv_service.inv_header ih
 //            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
 //            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-//            JOIN scm_inv_service.item i2 ON i2.code = it.item_code AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
+//            JOIN scm_inv_service.item i2 ON i2.code = it.item_code AND i2.pricing_method <> 'MOVING_AVERAGE' AND i2.company_id = :companyId
 //            JOIN scm_inv_service.lot_history lth
 //                ON lth.inv_header_id = ih.id
 //                AND lth.item_code = it.item_code
@@ -2722,7 +2722,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             JOIN scm_inv_service.site site ON site.id = lt.site_id
             JOIN scm_inv_service.warehouse warehouse ON warehouse.id = lt.warehouse_id
             LEFT JOIN scm_inv_service.warehouse_location location ON location.id = lt.location_id
-            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
+            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method = 'MOVING_AVERAGE' AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                         ON lth.inv_header_id = ih.id
                         AND lth.item_id = it.item_id
@@ -2783,7 +2783,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
             LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
+            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method <> 'MOVING_AVERAGE' AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
                 AND lth.item_id = it.item_id
@@ -3084,7 +3084,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
                 ON i2.id = it.item_id
-                AND i2.pricing_method = 'AVERAGE'
+                AND i2.pricing_method = 'MOVING_AVERAGE'
                 AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
@@ -3150,7 +3150,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lt.company_id = :companyId
             JOIN scm_inv_service.item i2
                 ON i2.id = it.item_id
-                AND i2.pricing_method <> 'AVERAGE'
+                AND i2.pricing_method <> 'MOVING_AVERAGE'
                 AND i2.company_id = :companyId
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
@@ -3274,7 +3274,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lt.company_id = :#{#filter.companyId}
             JOIN scm_inv_service.item i2
                 ON i2.id = it.item_id
-                AND i2.pricing_method = 'AVERAGE'
+                AND i2.pricing_method = 'MOVING_AVERAGE'
                 AND i2.company_id = :#{#filter.companyId}
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id
@@ -3345,7 +3345,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND lt.company_id = :#{#filter.companyId}
             JOIN scm_inv_service.item i2
                 ON i2.id = it.item_id
-                AND i2.pricing_method <> 'AVERAGE'
+                AND i2.pricing_method <> 'MOVING_AVERAGE'
                 AND i2.company_id = :#{#filter.companyId}
             JOIN scm_inv_service.lot_history lth
                 ON lth.inv_header_id = ih.id

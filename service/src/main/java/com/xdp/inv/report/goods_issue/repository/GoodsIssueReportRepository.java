@@ -108,6 +108,7 @@ public class GoodsIssueReportRepository {
 
         GoodsIssueReportTransaction transaction = new GoodsIssueReportTransaction(
                 nullableLong(rs, "inv_transaction_id"), rs.getString("transaction_code"),
+                rs.getString("pricing_method"),
                 nullableLong(rs, "item_id"), rs.getString("item_code"), rs.getString("item_name"),
                 nullableLong(rs, "goods_type_id"), rs.getString("goods_type_code"),
                 rs.getString("goods_type_name"), nullableLong(rs, "goods_group_id"),
@@ -119,6 +120,7 @@ public class GoodsIssueReportRepository {
                 rs.getBigDecimal("requested_quantity"), rs.getBigDecimal("quantity"),
                 rs.getBigDecimal("unit_cost"), rs.getBoolean("mixed_lot_costs"),
                 rs.getBigDecimal("stored_amount"), rs.getBigDecimal("amount"),
+                rs.getBigDecimal("inventory_amount"), rs.getBigDecimal("cost_variance_amount"),
                 rs.getBoolean("quantity_matched"), rs.getBoolean("amount_matched"),
                 rs.getString("transaction_description"),
                 json(rs.getString("debit_accounts"), new TypeReference<List<GoodsIssueAccountEntry>>() { }),

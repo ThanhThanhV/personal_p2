@@ -820,7 +820,7 @@ public class InventoryReportService {
             BigDecimal flowAmount,
             BigDecimal openingAverageCost
     ) {
-        if (ApplicationConstants.PricingMethod.AVERAGE.name().equals(pricingMethod)
+        if (ApplicationConstants.PricingMethod.MOVING_AVERAGE.name().equals(pricingMethod)
                 && openingAverageCost != null) {
             return openingQuantity.multiply(openingAverageCost);
         }
@@ -832,7 +832,7 @@ public class InventoryReportService {
             BigDecimal flowQuantity,
             BigDecimal snapshotOnHand
     ) {
-        if (ApplicationConstants.PricingMethod.AVERAGE.name().equals(pricingMethod)
+        if (ApplicationConstants.PricingMethod.MOVING_AVERAGE.name().equals(pricingMethod)
                 && snapshotOnHand != null) {
             return snapshotOnHand;
         }

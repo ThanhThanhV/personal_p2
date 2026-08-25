@@ -61,9 +61,45 @@ class LotServiceStorageMatchTest {
         assertFalse(LotService.matchesSelectedLot(wrongId, transaction));
         assertFalse(LotService.matchesSelectedLot(wrongCode, transaction));
         assertTrue(LotService.restrictToSelectedLot("LOT"));
+        assertTrue(LotService.restrictToSelectedLot("MANUAL_SPECIFIC_COST"));
         assertFalse(LotService.restrictToSelectedLot("FIFO"));
         assertFalse(LotService.restrictToSelectedLot("LIFO"));
         assertFalse(LotService.restrictToSelectedLot("FEFO"));
+    }
+
+    @Test
+    void manualSpecificCostUsesCustomCostAndFallsBackToLotCostWhenOmitted() {
+        InvTransactionDTO transaction = transaction(10L);
+        transaction.setUnitCost(new BigDecimal("99.50"));
+        LotMasterDTO lot = lot(10L);
+        lot.setUnitCost(new BigDecimal("15"));
+
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveIssueCost(
+                        transaction, lot, "MANUAL_SPECIFIC_COST", lot.getUnitCost()))
+                .isEqualByComparingTo("99.50");
+
+        transaction.setUnitCost(null);
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveIssueCost(
+                        transaction, lot, "MANUAL_SPECIFIC_COST", lot.getUnitCost()))
+                .isEqualByComparingTo("15");
+
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveSelectedLotIssueCost(
+                        "MANUAL_SPECIFIC_COST", new BigDecimal("88"), lot.getUnitCost()))
+                .isEqualByComparingTo("88");
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveSelectedLotIssueCost(
+                        "MANUAL_SPECIFIC_COST", null, lot.getUnitCost()))
+                .isEqualByComparingTo("15");
+        org.assertj.core.api.Assertions.assertThat(LotService.resolveSelectedLotIssueCost(
+                        "MANUAL_SPECIFIC_COST", BigDecimal.ZERO, lot.getUnitCost()))
+                .isEqualByComparingTo("15");
+
+        transaction.setUnitCost(null);
+        LotService.updateManualSpecificCostRollup(
+                transaction, "MANUAL_SPECIFIC_COST",
+                new BigDecimal("120"), new BigDecimal("20"), new BigDecimal("2"));
+        org.assertj.core.api.Assertions.assertThat(transaction.getUnitCost()).isEqualByComparingTo("60");
+        org.assertj.core.api.Assertions.assertThat(transaction.getTotalAmount()).isEqualByComparingTo("120");
+        org.assertj.core.api.Assertions.assertThat(transaction.getCostVarianceAmount()).isEqualByComparingTo("100");
     }
 
     @Test
@@ -78,7 +114,10 @@ class LotServiceStorageMatchTest {
                 LotService.getPriceForNormal(lot, site, "NO_COST"))
                 .isEqualByComparingTo(BigDecimal.ZERO);
         org.assertj.core.api.Assertions.assertThat(
-                LotService.getPriceForNormal(lot, site, "SC"))
+                LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
+                .isEqualByComparingTo(BigDecimal.ZERO);
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
                 .isEqualByComparingTo(BigDecimal.ZERO);
         org.assertj.core.api.Assertions.assertThat(lot.getUnitCost())
                 .isEqualByComparingTo("125");
@@ -92,10 +131,10 @@ class LotServiceStorageMatchTest {
         site.setAverageCost(new BigDecimal("12.50"));
 
         org.assertj.core.api.Assertions.assertThat(
-                LotService.getPriceForNormal(lot, site, "AVERAGE"))
+                LotService.getPriceForNormal(lot, site, "MOVING_AVERAGE"))
                 .isEqualByComparingTo("12.50");
         org.assertj.core.api.Assertions.assertThat(
-                LotService.getPriceForReturn(lot, site, "AVERAGE"))
+                LotService.getPriceForReturn(lot, site, "MOVING_AVERAGE"))
                 .isEqualByComparingTo("15.25");
         org.assertj.core.api.Assertions.assertThat(
                 LotService.getPriceForNormal(lot, site, "MOVING_AVERAGE"))
@@ -116,9 +155,15 @@ class LotServiceStorageMatchTest {
         site.setAverageCost(new BigDecimal("12"));
         site.setStandardCost(new BigDecimal("20"));
 
-        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "AVERAGE"))
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "MOVING_AVERAGE"))
                 .isEqualByComparingTo("12");
-        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "SC"))
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
+                .isEqualByComparingTo("20");
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
+                .isEqualByComparingTo("20");
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForReturn(lot, site, "STANDARD_COST"))
+                .isEqualByComparingTo("20");
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForReturn(lot, site, "STANDARD_COST"))
                 .isEqualByComparingTo("20");
         org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "NO_COST"))
                 .isEqualByComparingTo("0");
@@ -150,6 +195,11 @@ class LotServiceStorageMatchTest {
         fefo.sort(LotService.issueComparator("FEFO"));
         org.assertj.core.api.Assertions.assertThat(fefo).extracting(LotMasterDTO::getId)
                 .containsExactly(2L, 1L);
+
+        List<LotMasterDTO> standardCost = new ArrayList<>(List.of(newerEarlierExpiry, older));
+        standardCost.sort(LotService.issueComparator(" standard_cost "));
+        org.assertj.core.api.Assertions.assertThat(standardCost).extracting(LotMasterDTO::getId)
+                .containsExactly(1L, 2L);
     }
 
     @Test

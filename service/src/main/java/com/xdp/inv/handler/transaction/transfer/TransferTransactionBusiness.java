@@ -7,6 +7,7 @@ import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -246,7 +247,9 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         row.setItemCode(item.getCode()); row.setItemId(item.getId());
         row.setItemName(item.getName());
         row.setPricingMethod(item.getPricingMethod());
-        row.setStandardCost(item.getStandardCost());
+        row.setStandardCost(ApplicationConstants.PricingMethod.isStandardCost(item.getPricingMethod())
+                ? lotService().getStandardCostSnapshot(context, lot.getId(), item.getStandardCost())
+                : item.getStandardCost());
         row.setUnitBase(item.getUnit());
         row.setLotCode(lot.getCode()); row.setLotId(lot.getId());
         row.setSiteCode(place.site.getCode()); row.setSiteId(place.site.getId());
@@ -256,7 +259,19 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         row.setLocationType(place.location == null
                 ? ApplicationConstants.WarehouseType.WAREHOUSE.getValue() : place.location.getType());
         row.setUnit(Optional.ofNullable(request.getUnit()).orElse(lot.getUnit()));
-        row.setUnitCost(Optional.ofNullable(request.getUnitCost()).orElse(lot.getUnitCost()));
+        BigDecimal actualLotCost = Optional.ofNullable(lot.getUnitCost()).orElse(request.getUnitCost());
+        row.setUnitCostAtTime(actualLotCost);
+        if (ApplicationConstants.PricingMethod.isManualSpecificCost(item.getPricingMethod())) {
+            BigDecimal manualCost = Optional.ofNullable(request.getUnitCost())
+                    .filter(cost -> cost.compareTo(BigDecimal.ZERO) != 0)
+                    .orElse(actualLotCost);
+            if (manualCost.compareTo(BigDecimal.ZERO) < 0) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
+            }
+            row.setUnitCost(manualCost);
+        } else {
+            row.setUnitCost(actualLotCost);
+        }
         row.setRefCode(refCode); row.setRefType(refType);
         row.setTransCode(header.getTransCode());
         row.setAction(ApplicationConstants.LotAction.TRANSFER.name());

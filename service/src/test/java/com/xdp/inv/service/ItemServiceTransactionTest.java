@@ -4,9 +4,11 @@ import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.ItemStandardCostHistory;
 import com.xdp.inv.repository.ItemAttributeRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.ItemStandardCostHistoryRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
@@ -21,7 +23,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.math.BigDecimal;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,14 +43,18 @@ import static org.mockito.Mockito.*;
 class ItemServiceTransactionTest {
 
     private final ItemRepo itemRepo = mock(ItemRepo.class);
+    private final ItemStandardCostHistoryRepo itemStandardCostHistoryRepo =
+            mock(ItemStandardCostHistoryRepo.class);
     private final ItemExchangeRepo exchangeRepo = mock(ItemExchangeRepo.class);
     private final ItemExchangeRepo itemExchangeRepo = mock(ItemExchangeRepo.class);
     private final ItemAttributeRepo itemAttributeRepo = mock(ItemAttributeRepo.class);
     private final CategoryService categoryService = mock(CategoryService.class);
     private final ItemClient itemClient = mock(ItemClient.class);
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+    private final RedisLockService redisLockService = mock(RedisLockService.class);
     private final ItemService service = new ItemService(
             itemRepo,
+            itemStandardCostHistoryRepo,
             exchangeRepo,
             categoryService,
             mock(CategoryInfoService.class),
@@ -63,6 +69,7 @@ class ItemServiceTransactionTest {
             itemClient,
             mock(ItemCustomRepo.class),
             mock(ItemSiteCustomRepo.class),
+            redisLockService,
             itemAttributeRepo,
             publisher
     );
@@ -92,9 +99,10 @@ class ItemServiceTransactionTest {
                 Set.of("id", "code", "name", "unit", "status")
         );
 
-        InOrder ordered = inOrder(itemRepo);
-        ordered.verify(itemRepo).acquireSyncLock("item-sync:10:code:ITEM-01");
-        ordered.verify(itemRepo).acquireSyncLock("item-sync:10:id:100");
+        InOrder ordered = inOrder(redisLockService, itemRepo);
+        ordered.verify(redisLockService).acquireItemLocksUntilTransactionCompletion(List.of(
+                "lock:item:company:10:code:ITEM-01",
+                "lock:item:company:10:id:100"));
         ordered.verify(itemRepo).findByCompanyIdAndCode(10L, "ITEM-01");
         ordered.verify(itemRepo).findByCompanyIdAndId(10L, 100L);
         ordered.verify(itemRepo).save(any(Item.class));
@@ -145,7 +153,7 @@ class ItemServiceTransactionTest {
                 .pricingMethod("FIFO")
                 .build();
         ItemSyncRequest request = newItemRequest();
-        request.setPricingMethod("AVERAGE");
+        request.setPricingMethod("MOVING_AVERAGE");
 
         when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
                 .thenReturn(Optional.of(existing));
@@ -156,6 +164,132 @@ class ItemServiceTransactionTest {
         )).isInstanceOf(BusinessException.class);
 
         verify(itemRepo, never()).save(any(Item.class));
+    }
+
+    @Test
+    void syncWritesStandardCostHistoryWithOldAndNewSnapshot() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .pricingMethod("STANDARD_COST")
+                .standardCost(new BigDecimal("80.000000"))
+                .build();
+        ItemSyncRequest request = newItemRequest();
+        request.setStandardCost(new BigDecimal("90"));
+
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
+                .thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+
+        service.syncMdItem(
+                RequestContext.of(10L, "md-sync"), request, Set.of("standardCost"));
+
+        verify(itemStandardCostHistoryRepo).save(argThat(history ->
+                history.getItemId().equals(100L)
+                        && history.getOldStandardCost().compareTo(new BigDecimal("80")) == 0
+                        && history.getNewStandardCost().compareTo(new BigDecimal("90")) == 0
+                        && history.getPricingMethod().equals("STANDARD_COST")
+                        && history.getSource() == ItemStandardCostHistory.Source.MD_SYNC_UPDATE
+                        && history.getCreateBy().equals("md-sync")));
+    }
+
+    @Test
+    void syncDoesNotWriteHistoryWhenOnlyDecimalScaleChanges() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .pricingMethod("STANDARD_COST")
+                .standardCost(new BigDecimal("80.0"))
+                .build();
+        ItemSyncRequest request = newItemRequest();
+        request.setStandardCost(new BigDecimal("80.000000"));
+
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
+                .thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+
+        service.syncMdItem(
+                RequestContext.of(10L, "md-sync"), request, Set.of("standardCost"));
+
+        verify(itemStandardCostHistoryRepo, never()).save(any(ItemStandardCostHistory.class));
+    }
+
+    @Test
+    void costImportUpdatesOnlyItemAndWritesHistoryInTheSameLockedFlow() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .pricingMethod("STANDARD_COST")
+                .standardCost(new BigDecimal("80"))
+                .build();
+        when(itemRepo.findLockIdentityByCompanyIdAndCodeIn(10L, Set.of("ITEM-01")))
+                .thenReturn(List.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndCodeIn(10L, Set.of("ITEM-01")))
+                .thenReturn(List.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+
+        service.updateItemCost(
+                RequestContext.of(10L, "cost-import"),
+                List.of(com.xdp.inv.dto.request.ItemCostRequest.builder()
+                        .itemCode("ITEM-01")
+                        .standardCost(new BigDecimal("95"))
+                        .build()));
+
+        verify(redisLockService).acquireItemLocksUntilTransactionCompletion(List.of(
+                "lock:item:company:10:code:ITEM-01",
+                "lock:item:company:10:id:100"));
+        verify(itemStandardCostHistoryRepo).save(argThat(history ->
+                history.getOldStandardCost().compareTo(new BigDecimal("80")) == 0
+                        && history.getNewStandardCost().compareTo(new BigDecimal("95")) == 0
+                        && history.getSource() == ItemStandardCostHistory.Source.COST_IMPORT_UPDATE));
+        assertThat(existing.getStandardCost()).isEqualByComparingTo("95");
+        verifyNoInteractions(itemClient);
+
+        commitRegisteredSynchronizations();
+        verify(itemClient).putCache(any(), any(List.class));
+    }
+
+    @Test
+    void apiUpdateLocksItemAndWritesStandardCostHistory() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .pricingMethod("STANDARD_COST")
+                .standardCost(new BigDecimal("80"))
+                .build();
+        ItemRequest request = ItemRequest.builder()
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .itemType("item")
+                .pricingMethod("STANDARD_COST")
+                .standardCost(new BigDecimal("90"))
+                .build();
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L)))
+                .thenReturn(Stream.empty());
+        when(itemAttributeRepo.findByCompanyIdAndItemId(10L, 100L))
+                .thenReturn(Stream.empty());
+
+        service.update(RequestContext.of(10L, "api-user"), 100L, request);
+
+        verify(redisLockService).acquireItemLocksUntilTransactionCompletion(List.of(
+                "lock:item:company:10:code:ITEM-01",
+                "lock:item:company:10:id:100"));
+        verify(itemStandardCostHistoryRepo).save(argThat(history ->
+                history.getOldStandardCost().compareTo(new BigDecimal("80")) == 0
+                        && history.getNewStandardCost().compareTo(new BigDecimal("90")) == 0
+                        && history.getSource() == ItemStandardCostHistory.Source.API_UPDATE));
+        verifyNoInteractions(itemClient);
     }
 
     @Test
@@ -171,7 +305,7 @@ class ItemServiceTransactionTest {
                         .code("ITEM-01")
                         .name("Item")
                         .unit("EA")
-                        .pricingMethod("AVERAGE")
+                        .pricingMethod("MOVING_AVERAGE")
                         .build();
 
         Map<Long, Object> errors = service.validateItems(
@@ -197,7 +331,7 @@ class ItemServiceTransactionTest {
                 .code("ITEM-01")
                 .name("Old name")
                 .unit("EA")
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
         ItemRequest request = ItemRequest.builder()
                 .code("ITEM-01")
@@ -206,6 +340,8 @@ class ItemServiceTransactionTest {
                 .itemType("item")
                 .build();
 
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
         when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
         when(itemRepo.save(existing)).thenReturn(existing);
         when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L)))
@@ -215,8 +351,8 @@ class ItemServiceTransactionTest {
 
         service.update(RequestContext.of(10L, "api-user"), 100L, request);
 
-        assertThat(request.getPricingMethod()).isEqualTo("AVERAGE");
-        assertThat(existing.getPricingMethod()).isEqualTo("AVERAGE");
+        assertThat(request.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
+        assertThat(existing.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
     }
 
     @Test
@@ -227,7 +363,7 @@ class ItemServiceTransactionTest {
                 .code("ITEM-01")
                 .name("Item")
                 .unit("EA")
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
         ItemRequest request = ItemRequest.builder()
                 .code("ITEM-01")
@@ -237,6 +373,8 @@ class ItemServiceTransactionTest {
                 .pricingMethod("moving_average")
                 .build();
 
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
         when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
         when(itemRepo.save(existing)).thenReturn(existing);
         when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L)))
@@ -266,8 +404,10 @@ class ItemServiceTransactionTest {
                 .name("Item")
                 .unit("EA")
                 .itemType("item")
-                .pricingMethod("AVERAGE")
+                .pricingMethod("MOVING_AVERAGE")
                 .build();
+        when(itemRepo.findLockIdentityByCompanyIdAndId(10L, 100L))
+                .thenReturn(Optional.of(lockIdentity(100L, "ITEM-01")));
         when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
 
         assertThatThrownBy(() -> service.update(
@@ -297,6 +437,20 @@ class ItemServiceTransactionTest {
                 .unit("EA")
                 .status(1)
                 .build();
+    }
+
+    private static ItemRepo.ItemLockIdentity lockIdentity(Long id, String code) {
+        return new ItemRepo.ItemLockIdentity() {
+            @Override
+            public Long getId() {
+                return id;
+            }
+
+            @Override
+            public String getCode() {
+                return code;
+            }
+        };
     }
 
     private static void commitRegisteredSynchronizations() {
