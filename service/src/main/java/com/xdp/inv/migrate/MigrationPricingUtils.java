@@ -35,4 +35,42 @@ final class MigrationPricingUtils {
         log.warn("{} | {}={}", MessageContext.getMessage(code.getMsg()), referenceType, referenceValue);
         throw new BusinessException(code);
     }
+
+    /**
+     * Giá xuất của dữ liệu migrate. MANUAL_SPECIFIC_COST cho phép giá người dùng
+     * khác giá gốc lô; bỏ trống/0 thì giữ quy ước fallback về giá gốc.
+     */
+    static BigDecimal issueUnitCost(
+            String pricingMethod,
+            BigDecimal requestedUnitCost,
+            BigDecimal originalUnitCost
+    ) {
+        BigDecimal original = originalUnitCost == null ? BigDecimal.ZERO : originalUnitCost;
+        if (!ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod)) {
+            return requestedUnitCost == null ? original : requestedUnitCost;
+        }
+        if (requestedUnitCost == null || requestedUnitCost.compareTo(BigDecimal.ZERO) == 0) {
+            return original;
+        }
+        if (requestedUnitCost.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
+        }
+        return requestedUnitCost;
+    }
+
+    static BigDecimal costVarianceAmount(
+            String pricingMethod,
+            BigDecimal quantity,
+            BigDecimal issueUnitCost,
+            BigDecimal originalUnitCost
+    ) {
+        if (!ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod)) {
+            return null;
+        }
+        BigDecimal qty = quantity == null ? BigDecimal.ZERO : quantity.abs();
+        BigDecimal issue = issueUnitCost == null ? BigDecimal.ZERO : issueUnitCost;
+        BigDecimal original = originalUnitCost == null ? BigDecimal.ZERO : originalUnitCost;
+        return qty.multiply(issue.subtract(original));
+    }
 }

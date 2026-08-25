@@ -51,8 +51,10 @@ import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 public class GiMigrationService {
 
     private static final String CMD_INCREASE = "INCREASE";
-    // total_amount luôn là giá trị thực tế, không phụ thuộc phương pháp tính giá.
-    static final String WAC_TRANSACTION_AMOUNT_SQL = "COALESCE(tx.total_amount, 0)";
+    // MANUAL_SPECIFIC_COST: total_amount là giá xuất thủ công; WAC phải dùng giá trị gốc của lô.
+    static final String WAC_TRANSACTION_AMOUNT_SQL = "CASE WHEN COALESCE(tx.pricing_method, '') = 'MANUAL_SPECIFIC_COST' "
+            + "THEN COALESCE(tx.total_amount, 0) - COALESCE(tx.cost_variance_amount, 0) "
+            + "ELSE COALESCE(tx.total_amount, 0) END";
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ReentrantLock syncLock = new ReentrantLock();
     private final PoReceivingBalanceService poReceivingBalanceService;
@@ -1032,11 +1034,17 @@ public class GiMigrationService {
                 } else {
                     BigDecimal newQty = adjItem.getNewQuantity() != null ? BigDecimal.valueOf(adjItem.getNewQuantity()) : oldQty;
                     Long newLotId = adjItem.getNewLotId() != null ? adjItem.getNewLotId() : oldLotId;
-                    BigDecimal newActualCost = adjItem.getNewUnitCost() != null
-                            ? BigDecimal.valueOf(adjItem.getNewUnitCost()) : oldActualCost;
+                    String pricingMethod = getString(tx, "pricing_method");
+                    boolean manualSpecificCost = ApplicationConstants.PricingMethod
+                            .isManualSpecificCost(pricingMethod);
+                    BigDecimal requestedUnitCost = adjItem.getNewUnitCost() == null
+                            ? null : BigDecimal.valueOf(adjItem.getNewUnitCost());
+                    BigDecimal newActualCost = manualSpecificCost
+                            ? oldActualCost
+                            : Optional.ofNullable(requestedUnitCost).orElse(oldActualCost);
 
-                    if (adjItem.getNewUnitCost() == null && newLotId != null
-                            && !Objects.equals(newLotId, oldLotId)) {
+                    if (newLotId != null && !Objects.equals(newLotId, oldLotId)
+                            && (manualSpecificCost || requestedUnitCost == null)) {
                         List<BigDecimal> lotCosts = jdbcTemplate.queryForList(
                                 "SELECT unit_cost FROM scm_inv_service.lot_master WHERE company_id = :companyId AND id = :lotId",
                                 Map.of("companyId", companyId, "lotId", newLotId), BigDecimal.class);
@@ -1051,22 +1059,30 @@ public class GiMigrationService {
                     }
 
                     BigDecimal valuationUnitCost = MigrationPricingUtils.valuationUnitCost(
-                            getString(tx, "pricing_method"), getBigDecimal(tx, "standard_cost"),
+                            pricingMethod, getBigDecimal(tx, "standard_cost"),
                             newActualCost, finalItemId);
                     if (ApplicationConstants.PricingMethod.isStandardCost(
-                            getString(tx, "pricing_method")) && newLotId != null) {
+                            pricingMethod) && newLotId != null) {
                         valuationUnitCost = resolveLotStandardCost(
                                 companyId, newLotId, valuationUnitCost, finalItemId);
                     }
-                    BigDecimal actualTotal = nvl(newQty).multiply(nvl(newActualCost));
+                    BigDecimal issueUnitCost = MigrationPricingUtils.issueUnitCost(
+                            pricingMethod,
+                            requestedUnitCost == null && manualSpecificCost ? oldCost : requestedUnitCost,
+                            newActualCost);
+                    BigDecimal actualTotal = nvl(newQty).multiply(nvl(issueUnitCost));
+                    BigDecimal inventoryTotal = nvl(newQty).multiply(nvl(newActualCost));
+                    BigDecimal costVarianceAmount = MigrationPricingUtils.costVarianceAmount(
+                            pricingMethod, newQty, issueUnitCost, newActualCost);
                     totalAmountDiff = totalAmountDiff.add(actualTotal.subtract(nvl(oldTotal)));
 
                     txUpdates.add(new MapSqlParameterSource()
                             .addValue("id", finalTxId)
                             .addValue("quantity", newQty)
-                            .addValue("unitCost", newActualCost)
+                            .addValue("unitCost", issueUnitCost)
                             .addValue("standardCost", valuationUnitCost)
                             .addValue("totalAmount", actualTotal)
+                            .addValue("costVarianceAmount", costVarianceAmount)
                             .addValue("lotId", newLotId)
                             .addValue("requester", requester));
 
@@ -1079,7 +1095,7 @@ public class GiMigrationService {
                     lotTxUpdates.add(new MapSqlParameterSource()
                             .addValue("invTransactionId", finalTxId)
                             .addValue("quantity", newQty)
-                            .addValue("unitCost", newActualCost)
+                            .addValue("unitCost", issueUnitCost)
                             .addValue("standardCost", valuationUnitCost)
                             .addValue("actualUnitCost", newActualCost)
                             .addValue("lotId", newLotId)
@@ -1105,7 +1121,7 @@ public class GiMigrationService {
                                 .addValue("invTransactionId", finalTxId)
                                 .addValue("quantity", newQty)
                                 .addValue("unitCost", newActualCost)
-                                .addValue("totalAmount", actualTotal)
+                                .addValue("totalAmount", inventoryTotal)
                                 .addValue("lotId", newLotId)
                                 .addValue("requester", requester));
 
@@ -1227,7 +1243,7 @@ public class GiMigrationService {
 
             // Execute updates
             if (!txUpdates.isEmpty()) {
-                String updateTxSql = "UPDATE scm_inv_service.inv_transaction SET quantity = :quantity, base_quantity = :quantity, unit_cost = :unitCost, standard_cost = :standardCost, total_amount = :totalAmount, lot_id = :lotId, update_by = :requester, modified_date = NOW() WHERE id = :id";
+                String updateTxSql = "UPDATE scm_inv_service.inv_transaction SET quantity = :quantity, base_quantity = :quantity, unit_cost = :unitCost, standard_cost = :standardCost, total_amount = :totalAmount, cost_variance_amount = :costVarianceAmount, lot_id = :lotId, update_by = :requester, modified_date = NOW() WHERE id = :id";
                 safeBatchUpdate(updateTxSql, txUpdates);
             }
             if (!accUpdates.isEmpty()) {

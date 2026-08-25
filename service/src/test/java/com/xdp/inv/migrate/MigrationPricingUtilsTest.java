@@ -34,10 +34,34 @@ class MigrationPricingUtilsTest {
     }
 
     @Test
-    void manualMigrationReplayUsesActualTransactionAmountForEveryMethod() {
+    void migrationReplayUsesReceiptAmountButRemovesManualIssueVarianceFromWac() {
         assertThat(GrMigrationService.WAC_TRANSACTION_AMOUNT_SQL)
                 .isEqualTo("COALESCE(tx.total_amount, 0)");
         assertThat(GiMigrationService.WAC_TRANSACTION_AMOUNT_SQL)
-                .isEqualTo("COALESCE(tx.total_amount, 0)");
+                .contains("MANUAL_SPECIFIC_COST")
+                .contains("tx.total_amount")
+                .contains("tx.cost_variance_amount");
+    }
+
+    @Test
+    void manualSpecificCostKeepsIssueAndOriginalLotCostsSeparate() {
+        BigDecimal issueCost = MigrationPricingUtils.issueUnitCost(
+                "MANUAL_SPECIFIC_COST", new BigDecimal("150"), new BigDecimal("100"));
+
+        assertThat(issueCost).isEqualByComparingTo("150");
+        assertThat(MigrationPricingUtils.costVarianceAmount(
+                "MANUAL_SPECIFIC_COST", new BigDecimal("10"), issueCost, new BigDecimal("100")))
+                .isEqualByComparingTo("500");
+    }
+
+    @Test
+    void manualSpecificCostSupportsNegativeVarianceAndZeroFallback() {
+        assertThat(MigrationPricingUtils.costVarianceAmount(
+                "MANUAL_SPECIFIC_COST", new BigDecimal("10"),
+                new BigDecimal("80"), new BigDecimal("100")))
+                .isEqualByComparingTo("-200");
+        assertThat(MigrationPricingUtils.issueUnitCost(
+                "MANUAL_SPECIFIC_COST", BigDecimal.ZERO, new BigDecimal("100")))
+                .isEqualByComparingTo("100");
     }
 }
