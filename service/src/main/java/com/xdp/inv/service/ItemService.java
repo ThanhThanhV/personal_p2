@@ -15,6 +15,7 @@ import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemAttributeRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.ItemStandardCostHistoryRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
@@ -82,6 +83,7 @@ import java.util.stream.Stream;
 public class ItemService {
 
     private final ItemRepo itemRepo;
+    private final ItemStandardCostHistoryRepo itemStandardCostHistoryRepo;
     private final ItemExchangeRepo exchangeRepo;
     private final CategoryService categoryService;
     private final CategoryInfoService categoryInfoService;
@@ -122,6 +124,8 @@ public class ItemService {
         // Create and save item
         Item item = Item.of(context, request);
         Item savedItem = itemRepo.save(item);
+        saveStandardCostHistory(
+                context, savedItem, null, ItemStandardCostHistory.Source.API_CREATE);
         // Process ItemAttribute
         itemAttributeService.processCreate(context, savedItem.getId(), request.getGoodsGroupId(), request.getAttributes());
         // Send event notification
@@ -187,10 +191,13 @@ public class ItemService {
     @Transactional
     public ItemDTO update(RequestContext context, Long id, ItemRequest request) {
         Item existingItem = findById(context, id);
+        BigDecimal oldStandardCost = existingItem.getStandardCost();
         validate(context, request, existingItem);
         // Update item properties
         existingItem.update(context, request);
         itemRepo.save(existingItem);
+        saveStandardCostHistory(
+                context, existingItem, oldStandardCost, ItemStandardCostHistory.Source.API_UPDATE);
         // Send event notification
         sendItemEvent(context, existingItem, ApplicationConstants.CMD_UPDATE);
 
@@ -546,6 +553,8 @@ public class ItemService {
         }
 
         boolean changed;
+        boolean existing = item.isPresent();
+        BigDecimal oldStandardCost = item.map(Item::getStandardCost).orElse(null);
         if (item.isPresent()) {
             if (syncFields.contains("pricingMethod")) {
                 itemSyncRequest.setPricingMethod(
@@ -584,6 +593,13 @@ public class ItemService {
         }
 
         Item savedItem = itemRepo.save(item.get());
+        saveStandardCostHistory(
+                context,
+                savedItem,
+                oldStandardCost,
+                existing
+                        ? ItemStandardCostHistory.Source.MD_SYNC_UPDATE
+                        : ItemStandardCostHistory.Source.MD_SYNC_CREATE);
         ItemDTO cacheItem = savedItem.toItemDto();
         afterCommit(() -> cacheSyncedItem(context, cacheItem));
     }
@@ -879,6 +895,7 @@ public class ItemService {
         List<Item> insertList = new ArrayList<>();
         List<Item> updateList = new ArrayList<>();
         Set<Long> updatedIds = new HashSet<>();
+        Map<Long, BigDecimal> oldStandardCosts = new HashMap<>();
 
         // Preload Data
         Set<Long> categoryIds = new HashSet<>();
@@ -972,6 +989,7 @@ public class ItemService {
             Item item = existItems.get(code);
 
             if (ObjectUtils.isNotEmpty(item)) {
+                oldStandardCosts.put(item.getId(), item.getStandardCost());
                 item.update(context, req);
                 updateList.add(item);
                 updatedIds.add(item.getId());
@@ -1016,11 +1034,18 @@ public class ItemService {
 
         // Update Data
         if (ObjectUtils.isNotEmpty(updateList)) {
-            itemRepo.saveAll(updateList);
+            List<Item> savedItems = itemRepo.saveAll(updateList);
+            savedItems.forEach(item -> saveStandardCostHistory(
+                    context,
+                    item,
+                    oldStandardCosts.get(item.getId()),
+                    ItemStandardCostHistory.Source.IMPORT_UPDATE));
         }
         // Insert Data
         if (ObjectUtils.isNotEmpty(insertList)) {
-            itemRepo.saveAll(insertList);
+            List<Item> savedItems = itemRepo.saveAll(insertList);
+            savedItems.forEach(item -> saveStandardCostHistory(
+                    context, item, null, ItemStandardCostHistory.Source.IMPORT_CREATE));
         }
 
         // Insert/Update ItemExchange
@@ -1546,6 +1571,31 @@ public class ItemService {
                 .ifPresent(item -> {
                     throw new BusinessException(ValidationCode.item_code_exists);
                 });
+    }
+
+    /**
+     * Ghi lịch sử trong cùng transaction lưu Item; nếu lưu history lỗi thì thay đổi Item cũng rollback.
+     * So sánh bằng compareTo để không sinh bản ghi giả chỉ vì khác scale (10.0 và 10.000000).
+     */
+    private void saveStandardCostHistory(
+            RequestContext context,
+            Item item,
+            BigDecimal oldStandardCost,
+            ItemStandardCostHistory.Source source
+    ) {
+        BigDecimal newStandardCost = item.getStandardCost();
+        if (sameCost(oldStandardCost, newStandardCost)) {
+            return;
+        }
+        itemStandardCostHistoryRepo.save(
+                ItemStandardCostHistory.of(context, item, oldStandardCost, source));
+    }
+
+    private boolean sameCost(BigDecimal oldCost, BigDecimal newCost) {
+        if (oldCost == null || newCost == null) {
+            return oldCost == newCost;
+        }
+        return oldCost.compareTo(newCost) == 0;
     }
 
     @Transactional

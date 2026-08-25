@@ -8,56 +8,38 @@ ALTER TABLE scm_inv_service.inv_transaction
 ALTER TABLE scm_inv_service.lot_transaction
     ADD COLUMN IF NOT EXISTS standard_cost NUMERIC(38, 6);
 
--- Lịch sử thay đổi cấu hình giá chuẩn. Trigger bảo đảm mọi đường cập nhật Item
--- (API, đồng bộ MD, import và công cụ migrate) đều được ghi nhận như nhau.
+-- Lịch sử thay đổi cấu hình giá chuẩn do service ghi trong cùng transaction lưu Item.
+-- Không dùng trigger để nghiệp vụ và nguồn thay đổi được kiểm soát hoàn toàn tại BE.
 CREATE TABLE IF NOT EXISTS scm_inv_service.item_standard_cost_history (
-    id BIGSERIAL PRIMARY KEY,
+    id BIGINT PRIMARY KEY,
     company_id BIGINT NOT NULL,
     item_id BIGINT NOT NULL,
     old_standard_cost NUMERIC(38, 6),
     new_standard_cost NUMERIC(38, 6),
     pricing_method VARCHAR(50),
-    changed_by VARCHAR(255),
-    changed_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    source VARCHAR(50) NOT NULL DEFAULT 'ITEM'
+    source VARCHAR(50) NOT NULL,
+    create_by VARCHAR(255),
+    update_by VARCHAR(255),
+    create_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    status INTEGER NOT NULL DEFAULT 1,
+    version BIGINT NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS item_standard_cost_history_item_idx
-    ON scm_inv_service.item_standard_cost_history (company_id, item_id, changed_date DESC);
+    ON scm_inv_service.item_standard_cost_history (company_id, item_id, create_date DESC);
 
-CREATE OR REPLACE FUNCTION scm_inv_service.trace_item_standard_cost_change()
-RETURNS TRIGGER AS $$
-BEGIN
-    IF TG_OP = 'INSERT' OR OLD.standard_cost IS DISTINCT FROM NEW.standard_cost THEN
-        INSERT INTO scm_inv_service.item_standard_cost_history (
-            company_id, item_id, old_standard_cost, new_standard_cost,
-            pricing_method, changed_by, changed_date, source
-        ) VALUES (
-            NEW.company_id, NEW.id,
-            CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE OLD.standard_cost END,
-            NEW.standard_cost, NEW.pricing_method,
-            COALESCE(NEW.update_by, NEW.create_by),
-            COALESCE(NEW.modified_date, NEW.create_date, NOW()), 'ITEM'
-        );
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-DROP TRIGGER IF EXISTS item_standard_cost_history_trg
-    ON scm_inv_service.item;
-CREATE TRIGGER item_standard_cost_history_trg
-AFTER INSERT OR UPDATE ON scm_inv_service.item
-FOR EACH ROW EXECUTE FUNCTION scm_inv_service.trace_item_standard_cost_change();
-
--- Baseline cho Item đã tồn tại trước khi cài trigger.
+-- Baseline một lần cho Item đã tồn tại trước khi BE bắt đầu ghi lịch sử.
 INSERT INTO scm_inv_service.item_standard_cost_history (
+    id,
     company_id, item_id, old_standard_cost, new_standard_cost,
-    pricing_method, changed_by, changed_date, source
+    pricing_method, source, create_by, update_by, create_date, modified_date, status, version
 )
-SELECT item.company_id, item.id, NULL, item.standard_cost,
-       item.pricing_method, COALESCE(item.update_by, item.create_by),
-       COALESCE(item.modified_date, item.create_date, NOW()), 'MIGRATION_BASELINE'
+SELECT item.id, item.company_id, item.id, NULL, item.standard_cost,
+       item.pricing_method, 'MIGRATION_BASELINE',
+       COALESCE(item.update_by, item.create_by), COALESCE(item.update_by, item.create_by),
+       COALESCE(item.modified_date, item.create_date, NOW()),
+       COALESCE(item.modified_date, item.create_date, NOW()), 1, 0
 FROM scm_inv_service.item item
 WHERE item.standard_cost IS NOT NULL
   AND NOT EXISTS (

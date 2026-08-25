@@ -4,9 +4,11 @@ import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.ItemStandardCostHistory;
 import com.xdp.inv.repository.ItemAttributeRepo;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.ItemStandardCostHistoryRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.math.BigDecimal;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,6 +44,8 @@ import static org.mockito.Mockito.*;
 class ItemServiceTransactionTest {
 
     private final ItemRepo itemRepo = mock(ItemRepo.class);
+    private final ItemStandardCostHistoryRepo itemStandardCostHistoryRepo =
+            mock(ItemStandardCostHistoryRepo.class);
     private final ItemExchangeRepo exchangeRepo = mock(ItemExchangeRepo.class);
     private final ItemExchangeRepo itemExchangeRepo = mock(ItemExchangeRepo.class);
     private final ItemAttributeRepo itemAttributeRepo = mock(ItemAttributeRepo.class);
@@ -49,6 +54,7 @@ class ItemServiceTransactionTest {
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final ItemService service = new ItemService(
             itemRepo,
+            itemStandardCostHistoryRepo,
             exchangeRepo,
             categoryService,
             mock(CategoryInfoService.class),
@@ -156,6 +162,56 @@ class ItemServiceTransactionTest {
         )).isInstanceOf(BusinessException.class);
 
         verify(itemRepo, never()).save(any(Item.class));
+    }
+
+    @Test
+    void syncWritesStandardCostHistoryWithOldAndNewSnapshot() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .pricingMethod("STANDARD_COST")
+                .standardCost(new BigDecimal("80.000000"))
+                .build();
+        ItemSyncRequest request = newItemRequest();
+        request.setStandardCost(new BigDecimal("90"));
+
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
+                .thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+
+        service.syncMdItem(
+                RequestContext.of(10L, "md-sync"), request, Set.of("standardCost"));
+
+        verify(itemStandardCostHistoryRepo).save(argThat(history ->
+                history.getItemId().equals(100L)
+                        && history.getOldStandardCost().compareTo(new BigDecimal("80")) == 0
+                        && history.getNewStandardCost().compareTo(new BigDecimal("90")) == 0
+                        && history.getPricingMethod().equals("STANDARD_COST")
+                        && history.getSource() == ItemStandardCostHistory.Source.MD_SYNC_UPDATE
+                        && history.getCreateBy().equals("md-sync")));
+    }
+
+    @Test
+    void syncDoesNotWriteHistoryWhenOnlyDecimalScaleChanges() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .pricingMethod("STANDARD_COST")
+                .standardCost(new BigDecimal("80.0"))
+                .build();
+        ItemSyncRequest request = newItemRequest();
+        request.setStandardCost(new BigDecimal("80.000000"));
+
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
+                .thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+
+        service.syncMdItem(
+                RequestContext.of(10L, "md-sync"), request, Set.of("standardCost"));
+
+        verify(itemStandardCostHistoryRepo, never()).save(any(ItemStandardCostHistory.class));
     }
 
     @Test
