@@ -40,7 +40,8 @@ public class GiImportHandler extends AbstractImportHandler {
         Long checkId = transaction.getCheckId();
 
         // Phuong phap tinh gia dich danh
-        boolean isMethodLot = Objects.equals(transaction.getPricingMethod(), ApplicationConstants.PricingMethod.LOT.name());
+        boolean isMethodLot = ApplicationConstants.PricingMethod.isSpecificLotSelection(
+                transaction.getPricingMethod());
 
         // Quy doi sang don vi co ban
         BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);

@@ -116,7 +116,7 @@ class WacMigrationServiceTest {
                 Map.entry("quantity", new BigDecimal("5.0")),
                 Map.entry("transaction_quantity", new BigDecimal("5.0")),
                 Map.entry("unit_cost", BigDecimal.ZERO), Map.entry("header_status", 1L),
-                Map.entry("pricing_method", "AVERAGE"),
+                Map.entry("pricing_method", "MOVING_AVERAGE"),
                 Map.entry("lot_quantity", new BigDecimal("5.0")),
                 Map.entry("lot_amount", BigDecimal.ZERO), Map.entry("lot_count", 1L),
                 Map.entry("null_lot_cost_count", 0L));

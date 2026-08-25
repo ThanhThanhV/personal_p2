@@ -2,6 +2,9 @@ package com.xdp.inv.handler.cancel_document.gi;
 
 import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.inv.handler.cancel_document.process.CancellationSourceData;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -105,6 +108,65 @@ class GIDocumentHandlerV2Test {
 
         assertThatThrownBy(() -> handler.validateSource(missingSite))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void cancellationKeepsPricingSnapshotsAndReversesManualVariance() {
+        RequestContext context = RequestContext.of(10L, "test");
+        InvHeaderDTO sourceHeader = new InvHeaderDTO();
+        sourceHeader.setId(1L);
+        sourceHeader.setCode("GI-001");
+
+        InvHeader cancelHeader = new InvHeader();
+        cancelHeader.setId(11L);
+        cancelHeader.setTransaction("GI");
+        cancelHeader.setTransCode("GI-CANCEL");
+
+        InvTransactionDTO source = new InvTransactionDTO();
+        source.setId(2L);
+        source.setItemId(3L);
+        source.setSiteId(4L);
+        source.setWarehouseId(5L);
+        source.setLocationId(6L);
+        source.setLocationPath("/5/6");
+        source.setLocationType("LOCATION");
+        source.setPricingMethod("MANUAL_SPECIFIC_COST");
+        source.setQuantity(new BigDecimal("10"));
+        source.setUnit("EA");
+        source.setUnitCost(new BigDecimal("21"));
+        source.setStandardCost(new BigDecimal("80"));
+        source.setTotalAmount(new BigDecimal("210"));
+        source.setCostVarianceAmount(new BigDecimal("50"));
+
+        InvTransaction reversal = InvTransaction.ofDocumentCancel(
+                context, sourceHeader, cancelHeader, source);
+
+        assertThat(reversal.getPricingMethod()).isEqualTo("MANUAL_SPECIFIC_COST");
+        assertThat(reversal.getLocationType()).isEqualTo("LOCATION");
+        assertThat(reversal.getUnitCost()).isEqualByComparingTo("21");
+        assertThat(reversal.getStandardCost()).isEqualByComparingTo("80");
+        assertThat(reversal.getCostVarianceAmount()).isEqualByComparingTo("-50");
+
+        LotTransactionDTO sourceLot = new LotTransactionDTO();
+        sourceLot.setLotId(99L);
+        sourceLot.setItemId(3L);
+        sourceLot.setSiteId(4L);
+        sourceLot.setWarehouseId(5L);
+        sourceLot.setLocationId(6L);
+        sourceLot.setLocationType("LOCATION");
+        sourceLot.setUnit("EA");
+        sourceLot.setQuantity(new BigDecimal("4"));
+        sourceLot.setUnitCost(new BigDecimal("15"));
+        sourceLot.setUnitCostAtTime(new BigDecimal("10"));
+        sourceLot.setStandardCost(new BigDecimal("80"));
+
+        LotTransaction reversedLot = LotTransaction.ofDocumentCancel(
+                context, cancelHeader, reversal, sourceLot);
+
+        assertThat(reversedLot.getUnitCost()).isEqualByComparingTo("15");
+        assertThat(reversedLot.getUnitCostAtTime()).isEqualByComparingTo("10");
+        assertThat(reversedLot.getStandardCost()).isEqualByComparingTo("80");
+        assertThat(reversedLot.getLocationType()).isEqualTo("LOCATION");
     }
 
     private CancellationSourceData source(String transType, boolean invoiced) {

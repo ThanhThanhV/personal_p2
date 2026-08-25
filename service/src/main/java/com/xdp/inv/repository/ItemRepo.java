@@ -30,10 +30,40 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     Optional<Item> findByCompanyIdAndCode(Long cid, String code);
 
-    List<Item> findByCompanyIdAndCodeIn(Long cid, Set<String> codes);
+    @Query("""
+            SELECT i.id AS id, i.code AS code FROM Item i
+             WHERE i.companyId = :companyId
+               AND i.code IN :codes
+             ORDER BY i.id
+            """)
+    List<ItemLockIdentity> findLockIdentityByCompanyIdAndCodeIn(
+            @Param("companyId") Long companyId,
+            @Param("codes") Set<String> codes);
 
-    @Query(value = "SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))", nativeQuery = true)
-    void acquireSyncLock(@Param("lockKey") String lockKey);
+    @Query("""
+            SELECT i.id AS id, i.code AS code FROM Item i
+             WHERE i.companyId = :companyId
+               AND i.goodsTypeId = :goodsTypeId
+             ORDER BY i.id
+            """)
+    List<ItemLockIdentity> findLockIdentityByCompanyIdAndGoodsTypeId(
+            @Param("companyId") Long companyId,
+            @Param("goodsTypeId") Long goodsTypeId);
+
+    @Query("""
+            SELECT i.id AS id, i.code AS code FROM Item i
+             WHERE i.companyId = :companyId AND i.id = :id
+            """)
+    Optional<ItemLockIdentity> findLockIdentityByCompanyIdAndId(
+            @Param("companyId") Long companyId,
+            @Param("id") Long id);
+
+    interface ItemLockIdentity {
+        Long getId();
+        String getCode();
+    }
+
+    List<Item> findByCompanyIdAndCodeIn(Long cid, Set<String> codes);
 
     @Query("SELECT i " +
             "  FROM Item i where i.companyId= :companyId and i.id = :id")

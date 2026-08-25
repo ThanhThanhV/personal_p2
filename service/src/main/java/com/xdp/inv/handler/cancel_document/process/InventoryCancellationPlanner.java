@@ -195,13 +195,48 @@ public class InventoryCancellationPlanner {
         Map<Long, ItemSiteDTO> masters = result.getItemSites().stream()
                 .collect(Collectors.toMap(ItemSiteDTO::getId, Function.identity()));
         if (masters.isEmpty()) return;
+        Map<Long, BigDecimal> configuredStandardCosts = new HashMap<>();
+        Set<Long> standardCostSiteIds = new HashSet<>();
+        queryByIds(jdbc, """
+                SELECT s.id, i.pricing_method, i.standard_cost
+                FROM scm_inv_service.item_site s
+                JOIN scm_inv_service.item i
+                  ON i.company_id=s.company_id AND i.id=s.item_id
+                WHERE s.company_id=:companyId AND s.id IN (:ids)
+                """, context.getCompanyId(), masters.keySet()).forEach(row -> {
+            Long itemSiteId = longValue(row.get("id"));
+            if ("STANDARD_COST".equalsIgnoreCase(Objects.toString(row.get("pricing_method"), ""))) {
+                BigDecimal configured = row.get("standard_cost") == null
+                        ? null : decimal(row.get("standard_cost"));
+                if (configured == null || configured.signum() <= 0) {
+                    throw new IllegalArgumentException(
+                            "Không thể hủy chứng từ vì Item STANDARD_COST chưa có giá chuẩn | itemSiteId="
+                                    + itemSiteId);
+                }
+                standardCostSiteIds.add(itemSiteId);
+                configuredStandardCosts.put(itemSiteId, configured);
+            }
+        });
         Map<String, BigDecimal> costs = new HashMap<>();
         queryByIds(jdbc, """
                 SELECT tx.inv_header_id,s.id item_site_id,SUM(COALESCE(tx.base_quantity,tx.quantity)) qty,
-                       SUM(COALESCE(tx.total_amount,0)) amount
-                FROM scm_inv_service.inv_transaction tx JOIN scm_inv_service.item_site s
+                       SUM(CASE
+                             WHEN ih.transaction LIKE 'GI%' OR ih.transaction='ADJ-OUT'
+                               THEN COALESCE(lta.actual_amount,tx.total_amount,0)
+                             ELSE COALESCE(tx.total_amount,0)
+                           END) amount
+                FROM scm_inv_service.inv_transaction tx
+                JOIN scm_inv_service.inv_header ih
+                  ON ih.company_id=tx.company_id AND ih.id=tx.inv_header_id
+                JOIN scm_inv_service.item_site s
                   ON s.company_id=tx.company_id AND s.item_id=tx.item_id AND s.site_id=tx.site_id
                  AND LOWER(s.unit)=LOWER(COALESCE(tx.base_unit,tx.unit))
+                LEFT JOIN (
+                    SELECT company_id,inv_transaction_id,
+                           SUM(COALESCE(quantity,0) * COALESCE(unit_cost_at_time,unit_cost,0)) actual_amount
+                    FROM scm_inv_service.lot_transaction
+                    GROUP BY company_id,inv_transaction_id
+                ) lta ON lta.company_id=tx.company_id AND lta.inv_transaction_id=tx.id
                 WHERE tx.company_id=:companyId AND s.id IN (:ids)
                 GROUP BY tx.inv_header_id,s.id
                 """, context.getCompanyId(), masters.keySet()).forEach(row -> {
@@ -229,7 +264,9 @@ public class InventoryCancellationPlanner {
         List<MapSqlParameterSource> updates = new ArrayList<>();
         for (Map.Entry<Long, ItemSiteDTO> entry : masters.entrySet()) {
             WacCalculator.State state = new WacCalculator.State(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
-            BigDecimal last = BigDecimal.ZERO, standard = BigDecimal.ZERO;
+            boolean standardCostMethod = standardCostSiteIds.contains(entry.getKey());
+            BigDecimal last = BigDecimal.ZERO;
+            BigDecimal standard = configuredStandardCosts.getOrDefault(entry.getKey(), BigDecimal.ZERO);
             List<SiteRow> timeline = rows.getOrDefault(entry.getKey(), new ArrayList<>());
             timeline.sort(needsCorrectionOrder(timeline) ? SiteRow.CORRECTION_ORDER : SiteRow.ORDER);
             for (SiteRow row : timeline) {
@@ -241,7 +278,9 @@ public class InventoryCancellationPlanner {
                     if (increase(row.command)) {
                         state = WacCalculator.increase(state, row.quantity, cost);
                         last = cost;
-                        standard = cost;
+                        if (!standardCostMethod) {
+                            standard = cost;
+                        }
                     } else {
                         movementCost = row.transaction != null && row.transaction.startsWith("GI")
                                 && !"GI-RET".equals(row.transType) ? state.averageCost() : cost;

@@ -60,11 +60,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Loại tham chiếu")
     String refType;
 
-    @Schema(description = "Đơn giá vốn vật tư")
+    @Schema(description = "Đơn giá xuất của lớp lô; với MANUAL_SPECIFIC_COST đây là giá người dùng nhập")
     BigDecimal unitCost;
 
-    // Don gia tai thoi diem
-    @Schema(description = "Unit giá vốn at time")
+    /** Giá gốc của lô tại thời điểm xuất, dùng tính giá trị giảm tồn và đối chiếu giá thủ công. */
+    @Schema(description = "Giá gốc của lô tại thời điểm phát sinh giao dịch")
     BigDecimal unitCostAtTime;
 
     // So tien chenh lech (Kiem ke)
@@ -244,11 +244,14 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                 ApplicationConstants.TransactionType.ADJ_IN.getValue().equals(transaction)
                         || ApplicationConstants.TransactionType.ADJ_OUT.getValue().equals(transaction);
 
+        BigDecimal actualLotCost = lotMasterDTO.getUnitCost() != null
+                ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO;
+        // unitCost luôn giữ giá thực tế. Giá tiêu chuẩn được lưu riêng ở standardCost.
         BigDecimal unitCost = isAdjustTransaction
                 ? (invTransaction.getUnitCost() != null
                    ? invTransaction.getUnitCost()
-                   : (lotMasterDTO.getUnitCost() != null ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO))
-                : (lotMasterDTO.getUnitCost() != null ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO);
+                   : actualLotCost)
+                : actualLotCost;
 
         Instant now = context.getRequestTime();
 
@@ -274,9 +277,10 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                 .locationType(lotMasterDTO.getLocationType())
                 .lotCode(lotMasterDTO.getCode())
                 .pricingMethod(invTransaction.getPricingMethod())
+                .standardCost(invTransaction.getStandardCost())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(unitCost)
-                .unitCostAtTime(unitCost)
+                .unitCostAtTime(actualLotCost)
                 .quantity(quantity)
                 .status(Constants.ENTITY_DRAFT)
                 .isNew(true)

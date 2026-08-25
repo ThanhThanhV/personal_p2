@@ -77,7 +77,9 @@ class TransferItemSiteCalculationTest {
                 targetQuantities,
                 itemSites,
                 histories,
-                new BigDecimal("4")
+                new BigDecimal("4"),
+                null,
+                null
         );
     }
 

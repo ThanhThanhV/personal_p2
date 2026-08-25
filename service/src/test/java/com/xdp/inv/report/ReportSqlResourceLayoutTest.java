@@ -51,13 +51,35 @@ class ReportSqlResourceLayoutTest {
     @Test
     void movingAverageUsesTheSameBranchesAsAverageInNewReportSql() throws Exception {
         assertThat(readSql(InventoryBalanceReportCustomRepo.SQL_RESOURCE))
-                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+                .contains("'MOVING_AVERAGE'");
         assertThat(readSql(ItemHistoryReportCustomRepository.SQL_RESOURCE))
-                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+                .contains("'MOVING_AVERAGE'");
         assertThat(readSql(InventoryAlertReportRepository.SQL_RESOURCE))
-                .contains("'AVERAGE', 'MOVING_AVERAGE', 'PERIODIC_AVERAGE'");
+                .contains("'MOVING_AVERAGE', 'AVERAGE_PERIOD'");
         assertThat(readSql("report/closing_inventory/sql/closing_inventory_report.sql"))
-                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+                .contains("'MOVING_AVERAGE'");
+    }
+
+    @Test
+    void closingInventoryUsesOnlyOfficialStandardCostMethod() throws Exception {
+        String sql = readSql("report/closing_inventory/sql/closing_inventory_report.sql");
+        assertThat(sql)
+                .contains("= 'STANDARD_COST'")
+                .contains("latest_standard_lot")
+                .contains("SUM(available * standard_cost) AS amount")
+                .contains("THEN COALESCE(swv.amount,")
+                .contains("wc.raw_closing_qty * COALESCE(sc.valuation_cost, i.standard_cost, 0)")
+                .doesNotContain("'SC'")
+                .doesNotContain("='STANDARD'");
+    }
+
+    @Test
+    void inventoryAlertCarriesStandardCostCheckpointAndLayerDelta() throws Exception {
+        assertThat(readSql(InventoryAlertReportRepository.SQL_RESOURCE))
+                .contains("layer.standard_cost, tx.standard_cost, i.standard_cost, 0")
+                .contains("THEN COALESCE(cp.amount, 0)")
+                .contains("+ COALESCE(lot.amount")
+                .doesNotContain("THEN (COALESCE(cp.quantity, 0) + COALESCE(q.quantity, 0))\n                    * COALESCE(i.standard_cost, 0)");
     }
 
     private void assertSql(String path, String... requiredTokens) throws Exception {

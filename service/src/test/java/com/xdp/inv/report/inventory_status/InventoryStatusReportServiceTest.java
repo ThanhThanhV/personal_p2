@@ -83,7 +83,7 @@ class InventoryStatusReportServiceTest {
         return new InventoryBalanceReportRow(
                 1L, "S1", "Site", 2L, "W1", "Warehouse", "warehouse",
                 null, null, null, null, 3L, "I1", "Item", 4L, "GT", "Goods type",
-                5L, "GG", "Goods group", "AVERAGE", "EA", "Each",
+                5L, "GG", "Goods group", "MOVING_AVERAGE", "EA", "Each",
                 new BigDecimal(opening), BigDecimal.ZERO, BigDecimal.ZERO,
                 new BigDecimal(inbound), BigDecimal.ZERO, new BigDecimal(outbound), BigDecimal.ZERO,
                 new BigDecimal(ending), BigDecimal.ZERO, BigDecimal.ZERO);

@@ -92,12 +92,13 @@ public class InvAuditDetailCustomRepo {
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvAuditDetail entity) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
-        preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, now, Types.TIMESTAMP);
-        preparedStatement.setObject(3, entity.getVersion() + 1);
-        preparedStatement.setObject(4, entity.getStatus());
-        preparedStatement.setObject(5, entity.getCompanyId());
-        preparedStatement.setObject(6, entity.getId());
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getRequester(),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                entity.getVersion() + 1,
+                entity.getStatus(),
+                entity.getCompanyId(),
+                entity.getId());
     }
 
 }

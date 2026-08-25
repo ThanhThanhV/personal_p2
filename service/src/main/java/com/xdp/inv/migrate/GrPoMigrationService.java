@@ -10,6 +10,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,11 +63,11 @@ public class GrPoMigrationService {
             "INSERT INTO scm_inv_service.lot_transaction " +
                     "(id, company_id, create_by, update_by, create_date, modified_date, status, " +
                     "lot_id, inv_header_id, inv_transaction_id, item_id, site_id, warehouse_id, " +
-                    "location_id, location_type, quantity, unit, unit_cost, unit_cost_at_time, " +
+                    "location_id, location_type, quantity, unit, unit_cost, standard_cost, unit_cost_at_time, " +
                     "trans_code, action, version) " +
                     "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, " +
                     ":lotId, :invHeaderId, :invTransactionId, :itemId, :siteId, :warehouseId, " +
-                    ":locationId, :locationType, :quantity, :unit, :unitCost, :unitCostAtTime, " +
+                    ":locationId, :locationType, :quantity, :unit, :unitCost, :standardCost, :unitCostAtTime, " +
                     ":transCode, :action, :version)";
     private static final DateTimeFormatter DOCUMENT_DATE_FORMATTER =
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(DateUtils.DEFAULT_ZONE_ID);
@@ -110,6 +111,7 @@ public class GrPoMigrationService {
         public String name;
         public String unit;
         public String pricingMethod;
+        public BigDecimal standardCost;
         public String accountId;
         public Integer shelfLife;
     }
@@ -159,6 +161,7 @@ public class GrPoMigrationService {
         public String unit;
         public BigDecimal available;
         public BigDecimal averageCost;
+        public BigDecimal standardCost;
         public boolean isNew = false;
         public boolean isModified = false;
     }
@@ -956,7 +959,8 @@ public class GrPoMigrationService {
                         String txSummarySql = """
                                 SELECT tx.inv_header_id, is_table.id AS item_site_id,
                                        SUM(COALESCE(tx.base_quantity, tx.quantity)) AS total_qty,
-                                       SUM(tx.total_amount) AS total_amount
+                                       SUM(COALESCE(tx.base_quantity, tx.quantity)
+                                           * COALESCE(actual.actual_unit_cost, tx.unit_cost, 0)) AS total_amount
                                 FROM scm_inv_service.inv_transaction tx
                                 JOIN scm_inv_service.inv_header txh
                                   ON txh.company_id = tx.company_id
@@ -966,6 +970,14 @@ public class GrPoMigrationService {
                                     AND tx.item_id = is_table.item_id
                                     AND (is_table.site_id = 0 OR tx.site_id = is_table.site_id)
                                     AND (LOWER(COALESCE(tx.base_unit, tx.unit)) = LOWER(is_table.unit) OR (COALESCE(tx.base_unit, tx.unit) IS NULL AND is_table.unit IS NULL))
+                                LEFT JOIN (
+                                    SELECT inv_transaction_id,
+                                           SUM(quantity * COALESCE(unit_cost_at_time, unit_cost, 0))
+                                           / NULLIF(SUM(quantity), 0) AS actual_unit_cost
+                                    FROM scm_inv_service.lot_transaction
+                                    WHERE company_id = :companyId AND status = 1
+                                    GROUP BY inv_transaction_id
+                                ) actual ON actual.inv_transaction_id = tx.id
                                 WHERE tx.company_id = :companyId AND tx.status <> 0 AND is_table.id IN (:siteIds)
                                 GROUP BY tx.inv_header_id, is_table.id
                                 """;
@@ -1017,6 +1029,26 @@ public class GrPoMigrationService {
                         List<MapSqlParameterSource> siteUpdates = new ArrayList<>();
                         List<MapSqlParameterSource> siteHistoryUpdates = new ArrayList<>();
 
+                        Map<Long, BigDecimal> configuredStandardCostBySite = new HashMap<>();
+                        Set<Long> standardCostSiteIds = new HashSet<>();
+                        for (Map<String, Object> configRow : jdbcTemplate.queryForList("""
+                                SELECT site.id AS item_site_id, item.pricing_method, item.standard_cost
+                                FROM scm_inv_service.item_site site
+                                JOIN scm_inv_service.item item
+                                  ON item.company_id = site.company_id AND item.id = site.item_id
+                                WHERE site.company_id = :companyId AND site.id IN (:siteIds)
+                                """, Map.of("companyId", companyId, "siteIds", affectedSiteIds))) {
+                            Long configuredSiteId = getLong(configRow, "item_site_id");
+                            if (ApplicationConstants.PricingMethod.isStandardCost(
+                                    getString(configRow, "pricing_method"))) {
+                                BigDecimal configuredCost = getBigDecimal(configRow, "standard_cost");
+                                standardCostSiteIds.add(configuredSiteId);
+                                configuredStandardCostBySite.put(configuredSiteId,
+                                        MigrationPricingUtils.requireStandardCost(
+                                                configuredCost, "itemSiteId", configuredSiteId));
+                            }
+                        }
+
                         for (Long siteIdKey : affectedSiteIds) {
                             List<Map<String, Object>> rows = historyMap.getOrDefault(siteIdKey, Collections.emptyList());
 
@@ -1024,7 +1056,9 @@ public class GrPoMigrationService {
                             BigDecimal runningTotalAmount = BigDecimal.ZERO;
                             BigDecimal averageCost = BigDecimal.ZERO;
                             BigDecimal lastCost = BigDecimal.ZERO;
-                            BigDecimal standardCost = BigDecimal.ZERO;
+                            boolean standardCostMethod = standardCostSiteIds.contains(siteIdKey);
+                            BigDecimal standardCost = standardCostMethod
+                                    ? configuredStandardCostBySite.get(siteIdKey) : BigDecimal.ZERO;
 
                             for (Map<String, Object> row : rows) {
                                 Long histId = getLong(row, "id");
@@ -1076,7 +1110,9 @@ public class GrPoMigrationService {
                                     runningTotalAmount = state.amount();
                                     averageCost = state.averageCost();
                                     lastCost = itemCost;
-                                    standardCost = itemCost;
+                                    if (!standardCostMethod) {
+                                        standardCost = itemCost;
+                                    }
                                 } else if (CMD_DECREASE.equalsIgnoreCase(cmd)) {
                                     if (itemCost == null) {
                                         throw new IllegalStateException("Cannot recalculate average cost: missing decrease cost"
@@ -1707,7 +1743,17 @@ public class GrPoMigrationService {
                         WHERE item.company_id = scm_inv_service.inv_transaction.company_id
                           AND item.id = scm_inv_service.inv_transaction.item_id
                     )),
-                    unit_cost = :unitCost, total_amount = :totalAmount,
+                    standard_cost = CASE
+                        WHEN (SELECT item.pricing_method FROM scm_inv_service.item item
+                              WHERE item.company_id = scm_inv_service.inv_transaction.company_id
+                                AND item.id = scm_inv_service.inv_transaction.item_id) = 'STANDARD_COST'
+                        THEN (SELECT item.standard_cost FROM scm_inv_service.item item
+                              WHERE item.company_id = scm_inv_service.inv_transaction.company_id
+                                AND item.id = scm_inv_service.inv_transaction.item_id)
+                        ELSE standard_cost
+                    END,
+                    unit_cost = :unitCost,
+                    total_amount = :quantity * :unitCost,
                     update_by = :requester, modified_date = NOW(), version = COALESCE(version, 0) + 1
                 WHERE company_id = :companyId AND id = :id
                 """, txUpdates.stream().map(p -> p.addValue("companyId", companyId)).toList());
@@ -1722,9 +1768,13 @@ public class GrPoMigrationService {
                 """, params);
         jdbcTemplate.update("""
                 UPDATE scm_inv_service.lot_history lh
-                SET quantity = it.quantity, unit_cost = it.unit_cost, total_amount = it.total_amount,
+                SET quantity = it.quantity,
+                    unit_cost = COALESCE(lot.unit_cost, it.unit_cost),
+                    total_amount = it.quantity * COALESCE(lot.unit_cost, it.unit_cost),
                     update_by = :requester, modified_date = NOW()
                 FROM scm_inv_service.inv_transaction it
+                LEFT JOIN scm_inv_service.lot_master lot
+                  ON lot.company_id = it.company_id AND lot.id = it.lot_id
                 WHERE lh.company_id = :companyId AND lh.inv_transaction_id = it.id AND it.id IN (:txIds)
                 """, params);
         insertMissingLotTransactions(companyId, requester, affectedTxIds);
@@ -1744,11 +1794,12 @@ public class GrPoMigrationService {
                         WHERE lot.company_id = it.company_id
                           AND lot.id = COALESCE(it.lot_id, lt.lot_id)
                     ), lt.unit_cost),
-                    unit_cost_at_time = COALESCE(it.unit_cost, (
+                    standard_cost = COALESCE(it.standard_cost, lt.standard_cost),
+                    unit_cost_at_time = COALESCE((
                         SELECT lot.unit_cost FROM scm_inv_service.lot_master lot
                         WHERE lot.company_id = it.company_id
                           AND lot.id = COALESCE(it.lot_id, lt.lot_id)
-                    ), lt.unit_cost_at_time),
+                    ), lt.unit_cost_at_time, it.unit_cost),
                     trans_code = header.trans_code,
                     update_by = :requester, modified_date = NOW()
                 FROM scm_inv_service.inv_transaction it
@@ -1815,10 +1866,16 @@ public class GrPoMigrationService {
                     )
                     UPDATE scm_inv_service.item_site_history ish
                     SET quantity = totals.quantity, last_cost = totals.unit_cost,
-                        standard_cost = totals.unit_cost, update_by = :requester, modified_date = NOW()
-                    FROM totals
+                        standard_cost = CASE
+                            WHEN item.pricing_method = 'STANDARD_COST'
+                                THEN item.standard_cost
+                            ELSE totals.unit_cost
+                        END,
+                        update_by = :requester, modified_date = NOW()
+                    FROM totals, scm_inv_service.item item
                     WHERE ish.company_id = :companyId AND ish.inv_header_id = totals.inv_header_id
                       AND ish.item_site_id = totals.item_site_id
+                      AND item.company_id = ish.company_id AND item.id = ish.item_id
                     """, siteParams);
         }
 
@@ -1877,7 +1934,7 @@ public class GrPoMigrationService {
                 INSERT INTO scm_inv_service.lot_transaction (
                     id, company_id, create_by, update_by, create_date, modified_date, status,
                     lot_id, inv_header_id, inv_transaction_id, item_id, site_id, warehouse_id,
-                    location_id, location_type, quantity, unit, unit_cost, unit_cost_at_time,
+                    location_id, location_type, quantity, unit, unit_cost, standard_cost, unit_cost_at_time,
                     trans_code, action, version
                 )
                 SELECT :id, it.company_id, :requester, :requester, NOW(), NOW(), 1,
@@ -1897,13 +1954,14 @@ public class GrPoMigrationService {
                            ORDER BY CASE WHEN source_lot.id = it.lot_id THEN 0 ELSE 1 END, source_lot.id
                            LIMIT 1
                        )),
-                       COALESCE(it.unit_cost, (
+                       it.standard_cost,
+                       COALESCE((
                            SELECT source_lot.unit_cost FROM scm_inv_service.lot_master source_lot
                            WHERE source_lot.company_id = it.company_id
                              AND (source_lot.id = it.lot_id OR source_lot.inv_transaction_id = it.id)
                            ORDER BY CASE WHEN source_lot.id = it.lot_id THEN 0 ELSE 1 END, source_lot.id
                            LIMIT 1
-                       )),
+                       ), it.unit_cost),
                        header.trans_code, 'GR', 0
                 FROM scm_inv_service.inv_transaction it
                 JOIN scm_inv_service.inv_header header
@@ -1957,13 +2015,22 @@ public class GrPoMigrationService {
         String txCostSql = """
                 SELECT tx.inv_header_id, s.id AS item_site_id,
                        SUM(COALESCE(tx.base_quantity, tx.quantity)) AS quantity,
-                       SUM(tx.total_amount) AS amount
+                       SUM(COALESCE(tx.base_quantity, tx.quantity)
+                           * COALESCE(actual.actual_unit_cost, tx.unit_cost, 0)) AS amount
                 FROM scm_inv_service.inv_transaction tx
                 JOIN scm_inv_service.inv_header txh ON txh.company_id = tx.company_id
                   AND txh.id = tx.inv_header_id AND txh.status = 1
                 JOIN scm_inv_service.item_site s ON s.company_id = tx.company_id AND s.item_id = tx.item_id
                   AND (s.site_id = 0 OR s.site_id = tx.site_id)
                   AND LOWER(COALESCE(s.unit, '')) = LOWER(COALESCE(tx.base_unit, tx.unit, ''))
+                LEFT JOIN (
+                    SELECT inv_transaction_id,
+                           SUM(quantity * COALESCE(unit_cost_at_time, unit_cost, 0))
+                           / NULLIF(SUM(quantity), 0) AS actual_unit_cost
+                    FROM scm_inv_service.lot_transaction
+                    WHERE company_id = :companyId AND status = 1
+                    GROUP BY inv_transaction_id
+                ) actual ON actual.inv_transaction_id = tx.id
                 WHERE tx.company_id = :companyId AND tx.status <> 0 AND s.id IN (:ids)
                 GROUP BY tx.inv_header_id, s.id
                 """;
@@ -1979,10 +2046,13 @@ public class GrPoMigrationService {
         }
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT ish.id, ish.item_site_id, ish.inv_header_id, ish.quantity, ish.command, ish.last_cost,
+                       item.pricing_method, item.standard_cost AS item_standard_cost,
                        ih.transaction AS header_transaction, ih.trans_type AS header_trans_type,
                        ih.ref_type AS header_ref_type
                 FROM scm_inv_service.item_site_history ish
                 LEFT JOIN scm_inv_service.inv_header ih ON ih.company_id = ish.company_id AND ih.id = ish.inv_header_id
+                JOIN scm_inv_service.item_site site ON site.company_id = ish.company_id AND site.id = ish.item_site_id
+                JOIN scm_inv_service.item item ON item.company_id = site.company_id AND item.id = site.item_id
                 WHERE ish.company_id = :companyId AND ish.status = 1 AND ih.status = 1
                   AND ish.item_site_id IN (:ids)
                 ORDER BY ish.item_site_id, COALESCE(ih.trans_date, ish.create_date), ish.inv_header_id, ish.id
@@ -1991,6 +2061,7 @@ public class GrPoMigrationService {
         Map<Long, BigDecimal> averageBySite = new HashMap<>();
         Map<Long, BigDecimal> amountBySite = new HashMap<>();
         Map<Long, BigDecimal> lastBySite = new HashMap<>();
+        Map<Long, BigDecimal> standardBySite = new HashMap<>();
         List<MapSqlParameterSource> historyUpdates = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             Long siteId = getLong(row, "item_site_id");
@@ -1998,10 +2069,18 @@ public class GrPoMigrationService {
             BigDecimal average = averageBySite.getOrDefault(siteId, BigDecimal.ZERO);
             BigDecimal amount = amountBySite.getOrDefault(siteId, BigDecimal.ZERO);
             BigDecimal last = lastBySite.getOrDefault(siteId, BigDecimal.ZERO);
+            boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
+                    getString(row, "pricing_method"));
+            BigDecimal configuredStandardCost = getBigDecimal(row, "item_standard_cost");
+            if (standardCostMethod) {
+                configuredStandardCost = MigrationPricingUtils.requireStandardCost(
+                        configuredStandardCost, "itemSiteId", siteId);
+            }
+            BigDecimal historyStandardCost = standardCostMethod ? configuredStandardCost : last;
             BigDecimal quantity = nvl(getBigDecimal(row, "quantity"));
             String command = getString(row, "command");
             Map<String, Object> oldData = Map.of("id", siteId, "available", available,
-                    "averageCost", average, "lastCost", last, "standardCost", last);
+                    "averageCost", average, "lastCost", last, "standardCost", historyStandardCost);
             BigDecimal cost = costs.get(getLong(row, "inv_header_id") + "_" + siteId);
             if (cost == null) cost = getBigDecimal(row, "last_cost");
             String headerTransaction = getString(row, "header_transaction");
@@ -2031,15 +2110,18 @@ public class GrPoMigrationService {
             averageBySite.put(siteId, average);
             amountBySite.put(siteId, amount);
             lastBySite.put(siteId, last);
+            standardBySite.put(siteId, standardCostMethod ? configuredStandardCost : last);
             historyUpdates.add(new MapSqlParameterSource().addValue("id", getLong(row, "id"))
                     .addValue("available", available).addValue("averageCost", average)
-                    .addValue("lastCost", last).addValue("oldData", toJson(oldData))
+                    .addValue("lastCost", last)
+                    .addValue("standardCost", standardCostMethod ? configuredStandardCost : last)
+                    .addValue("oldData", toJson(oldData))
                     .addValue("requester", requester));
         }
         safeBatchUpdate("""
                 UPDATE scm_inv_service.item_site_history
                 SET available = :available, average_cost = :averageCost, last_cost = :lastCost,
-                    standard_cost = :lastCost, old_data = :oldData,
+                    standard_cost = :standardCost, old_data = :oldData,
                     update_by = :requester, modified_date = NOW()
                 WHERE id = :id
                 """, historyUpdates);
@@ -2047,11 +2129,13 @@ public class GrPoMigrationService {
                 .addValue("id", id).addValue("available", availableBySite.getOrDefault(id, BigDecimal.ZERO))
                 .addValue("averageCost", averageBySite.getOrDefault(id, BigDecimal.ZERO))
                 .addValue("lastCost", lastBySite.getOrDefault(id, BigDecimal.ZERO))
+                .addValue("standardCost", standardBySite.getOrDefault(id,
+                        lastBySite.getOrDefault(id, BigDecimal.ZERO)))
                 .addValue("requester", requester)).toList();
         safeBatchUpdate("""
                 UPDATE scm_inv_service.item_site
                 SET available = :available, unit_cost = :averageCost, average_cost = :averageCost,
-                    last_cost = :lastCost, standard_cost = :lastCost,
+                    last_cost = :lastCost, standard_cost = :standardCost,
                     update_by = :requester, modified_date = NOW()
                 WHERE id = :id
                 """, siteUpdates);
@@ -2168,7 +2252,7 @@ public class GrPoMigrationService {
                         oldSiteData.put("available", is.available);
                         oldSiteData.put("lastCost", is.averageCost != null ? is.averageCost : BigDecimal.ZERO);
                         oldSiteData.put("averageCost", is.averageCost);
-                        oldSiteData.put("standardCost", is.averageCost != null ? is.averageCost : BigDecimal.ZERO);
+                        oldSiteData.put("standardCost", is.standardCost != null ? is.standardCost : BigDecimal.ZERO);
                         siteOldDataMap.put(sHistKey, oldSiteData);
                     }
                 }
@@ -2252,6 +2336,7 @@ public class GrPoMigrationService {
 
                 is.available = convertedQty;
                 is.averageCost = convertedCost;
+                is.standardCost = resolveItemSiteStandardCost(item, convertedCost);
                 is.isNew = true;
                 meta.siteStateMap.put(isKey, is);
             } else {
@@ -2262,6 +2347,7 @@ public class GrPoMigrationService {
 
                 is.available = newAvailable;
                 is.averageCost = calculateIncomingAverageCost(oldAvailable, oldAvgCost, convertedQty, convertedCost);
+                is.standardCost = resolveItemSiteStandardCost(item, is.averageCost);
                 is.isModified = true;
             }
 
@@ -2345,7 +2431,9 @@ public class GrPoMigrationService {
 
 
             // Bút toán kế toán Nợ/Có đối ứng
-            buildAccountingParameters(batchParams.accountingInserts, companyId, creator, context, invTxId, item, creditAccountId, coaId, sobId, txTotalAmount);
+            // GL lấy giá thực tế giống inv_transaction.total_amount, không lấy standard_cost.
+            buildAccountingParameters(batchParams.accountingInserts, companyId, creator, context,
+                    invTxId, item, creditAccountId, coaId, sobId, txTotalAmount);
 
             // Ghi nhận sử dụng ở bảng ref_usage
             buildRefUsageParameters(batchParams.refUsageInserts, companyId, creator, context, tx, grCode, invHeaderId, invTxId, convertedQty, item);
@@ -2411,6 +2499,9 @@ public class GrPoMigrationService {
                 .addValue("itemId", itemId)
                 .addValue("itemCode", item.code)
                 .addValue("pricingMethod", item.pricingMethod)
+                .addValue("standardCost", ApplicationConstants.PricingMethod.isStandardCost(item.pricingMethod)
+                        ? MigrationPricingUtils.requireStandardCost(item.standardCost, "itemId", item.id)
+                        : item.standardCost)
                 .addValue("siteId", siteId)
                 .addValue("warehouseId", warehouseId)
                 .addValue("refId", getLong(tx, "id"))
@@ -2487,7 +2578,7 @@ public class GrPoMigrationService {
                 .addValue("invHeaderId", invHeaderId)
                 .addValue("lastCost", convertedCost)
                 .addValue("averageCost", is.averageCost)
-                .addValue("standardCost", convertedCost)
+                .addValue("standardCost", resolveItemSiteStandardCost(item, is.averageCost))
                 .addValue("unit", item.unit)
                 .addValue("quantity", convertedQty)
                 .addValue("available", is.available)
@@ -2617,6 +2708,9 @@ public class GrPoMigrationService {
                 .addValue("baseQuantity", convertedQty)
                 .addValue("unitBase", item.unit)
                 .addValue("unitCost", convertedCost)
+                .addValue("standardCost", ApplicationConstants.PricingMethod.isStandardCost(item.pricingMethod)
+                        ? MigrationPricingUtils.requireStandardCost(item.standardCost, "itemId", item.id)
+                        : item.standardCost)
                 .addValue("unitCostAtTime", convertedCost)
                 .addValue("transCode", transCode)
                 .addValue("action", ACTION_GR)
@@ -2886,7 +2980,7 @@ public class GrPoMigrationService {
                         .addValue("unitCost", sState.averageCost)
                         .addValue("lastCost", sState.averageCost)
                         .addValue("averageCost", sState.averageCost)
-                        .addValue("standardCost", sState.averageCost)
+                        .addValue("standardCost", sState.standardCost)
                         .addValue("description", "CREATE FROM TRANSACTION ---> GR ---> MIGRATE DATA")
                         .addValue("createBy", context.getRequester())
                         .addValue("updateBy", context.getRequester())
@@ -2900,6 +2994,7 @@ public class GrPoMigrationService {
                         .addValue("available", sState.available)
                         .addValue("lastCost", sState.averageCost)
                         .addValue("averageCost", sState.averageCost)
+                        .addValue("standardCost", sState.standardCost)
                         .addValue("updateBy", context.getRequester())
                         .addValue("modifiedDate", context.getRequestTime()));
             }
@@ -2973,8 +3068,8 @@ public class GrPoMigrationService {
         }
 
         if (!txInserts.isEmpty()) {
-            String sql = "INSERT INTO scm_inv_service.inv_transaction (id, company_id, create_by, update_by, create_date, modified_date, status, inv_header_id, item_id, pricing_method, site_id, warehouse_id, ref_id, ref_code, ref_header_code, quantity, unit, base_quantity, base_unit, unit_cost, total_amount, debit, credit, coa_id, sob_id, description, lot_id, location_id, location_type, version) " +
-                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :invHeaderId, :itemId, :pricingMethod, :siteId, :warehouseId, :refId, :refCode, :refHeaderCode, :quantity, :unit, :baseQuantity, :unitBase, :unitCost, :totalAmount, :debit, :credit, :coaId, :sobId, :description, :lotId, :locationId, :locationType, :version)";
+            String sql = "INSERT INTO scm_inv_service.inv_transaction (id, company_id, create_by, update_by, create_date, modified_date, status, inv_header_id, item_id, pricing_method, standard_cost, site_id, warehouse_id, ref_id, ref_code, ref_header_code, quantity, unit, base_quantity, base_unit, unit_cost, total_amount, debit, credit, coa_id, sob_id, description, lot_id, location_id, location_type, version) " +
+                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :invHeaderId, :itemId, :pricingMethod, :standardCost, :siteId, :warehouseId, :refId, :refCode, :refHeaderCode, :quantity, :unit, :baseQuantity, :unitBase, :unitCost, :totalAmount, :debit, :credit, :coaId, :sobId, :description, :lotId, :locationId, :locationType, :version)";
             safeBatchUpdate(sql, txInserts);
         }
 
@@ -3002,7 +3097,7 @@ public class GrPoMigrationService {
         }
 
         if (!siteUpdates.isEmpty()) {
-            String sql = "UPDATE scm_inv_service.item_site SET available = :available, last_cost = :lastCost, average_cost = :averageCost, update_by = :updateBy, modified_date = :modifiedDate WHERE id = :id";
+            String sql = "UPDATE scm_inv_service.item_site SET available = :available, last_cost = :lastCost, average_cost = :averageCost, standard_cost = :standardCost, update_by = :updateBy, modified_date = :modifiedDate WHERE id = :id";
             safeBatchUpdate(sql, siteUpdates);
         }
 
@@ -3226,7 +3321,7 @@ public class GrPoMigrationService {
 
     private Map<Long, ItemMeta> loadItems(Long companyId, Set<Long> itemIds) {
         if (itemIds.isEmpty()) return Collections.emptyMap();
-        String sql = "SELECT i.id, i.code, i.name, i.unit, i.pricing_method, c.account_id, i.shelf_life " +
+        String sql = "SELECT i.id, i.code, i.name, i.unit, i.pricing_method, i.standard_cost, c.account_id, i.shelf_life " +
                 "FROM scm_inv_service.item i " +
                 "LEFT JOIN scm_inv_service.category c ON c.id = i.goods_group_id AND c.type = 'goods-group' " +
                 "WHERE i.company_id = :companyId AND i.id IN (:itemIds)";
@@ -3243,6 +3338,8 @@ public class GrPoMigrationService {
             item.name = getString(row, "name");
             item.unit = getString(row, "unit");
             item.pricingMethod = getString(row, "pricing_method");
+            item.standardCost = getBigDecimal(row, "standard_cost");
+            resolveValuationUnitCost(item, BigDecimal.ZERO);
 
             item.accountId = getString(row, "account_id");
             item.shelfLife = row.get("shelf_life") != null ? ((Number) row.get("shelf_life")).intValue() : null;
@@ -3463,7 +3560,7 @@ public class GrPoMigrationService {
             querySiteIds = Set.of(0L);
         }
 
-        String sql = "SELECT id, site_id, item_id, unit, available, average_cost " +
+        String sql = "SELECT id, site_id, item_id, unit, available, average_cost, standard_cost " +
                 "FROM scm_inv_service.item_site " +
                 "WHERE company_id = :companyId AND item_id IN (:itemIds) AND site_id IN (:siteIds)";
         Map<String, Object> params = new HashMap<>();
@@ -3481,6 +3578,7 @@ public class GrPoMigrationService {
             is.unit = getString(row, "unit");
             is.available = getBigDecimal(row, "available");
             is.averageCost = getBigDecimal(row, "average_cost");
+            is.standardCost = getBigDecimal(row, "standard_cost");
 
             String unitKey = is.unit != null ? is.unit : "";
             String key = is.siteId + "_" + is.itemId + "_" + unitKey;
@@ -3567,6 +3665,19 @@ public class GrPoMigrationService {
                 incomingQuantity,
                 incomingUnitCost
         ).averageCost();
+    }
+
+    private BigDecimal resolveValuationUnitCost(ItemMeta item, BigDecimal actualUnitCost) {
+        if (!ApplicationConstants.PricingMethod.isStandardCost(item.pricingMethod)) {
+            return nvl(actualUnitCost);
+        }
+        return MigrationPricingUtils.requireStandardCost(item.standardCost, "itemId", item.id);
+    }
+
+    private BigDecimal resolveItemSiteStandardCost(ItemMeta item, BigDecimal averageCost) {
+        return ApplicationConstants.PricingMethod.isStandardCost(item.pricingMethod)
+                ? resolveValuationUnitCost(item, averageCost)
+                : nvl(averageCost);
     }
 
     private BigDecimal nvl(BigDecimal val) {

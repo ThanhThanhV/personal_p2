@@ -57,7 +57,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long itemId;
 
-    /** Pricing method resolved when the transaction was created. */
+    /**
+     * Pricing method resolved when the transaction was created.
+     */
     String pricingMethod;
 
     @Column(nullable = false)
@@ -108,9 +110,32 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
+    /**
+     * Giá tiêu chuẩn được chụp tại thời điểm phát sinh giao dịch.
+     * Trường này độc lập với unitCost: unitCost luôn là giá thực tế của chứng từ.
+     */
+    @Column(precision = 38, scale = 6)
+    BigDecimal standardCost;
+
     // Total amount = unitCost * quantity
     @Column(precision = 38, scale = 6)
     BigDecimal totalAmount;
+
+    /**
+     * Chênh lệch tổng hợp của MANUAL_SPECIFIC_COST:
+     * totalAmount - SUM(lotTransaction.quantity * lotTransaction.unitCostAtTime).
+     */
+    @Column(name = "cost_variance_amount", precision = 38, scale = 6)
+    BigDecimal costVarianceAmount;
+
+    // Gia tri chenh lech dung cho Dieu chinh
+    @Column(precision = 38, scale = 6)
+    BigDecimal adjustDiffAmount;
+
+    String state;
+
+    @Column(columnDefinition = "TEXT")
+    String description;
 
     /**
      * Điều chỉnh số lượng kế hoạch của dòng GI trước khi phiếu được post.
@@ -130,15 +155,6 @@ public class InvTransaction extends PersistableEntity<Long> {
                         : Instant.now()
         );
     }
-
-    // Gia tri chenh lech dung cho Dieu chinh
-    @Column(precision = 38, scale = 6)
-    BigDecimal adjustDiffAmount;
-
-    String state;
-
-    @Column(columnDefinition = "TEXT")
-    String description;
 
     /** Tạo dòng giao dịch điều chuyển vị trí từ kết quả thực hiện task cất hàng. */
     public static InvTransaction locationTransfer(
@@ -196,7 +212,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .invHeaderId(header.getId())
                 .lotId(lotMaster.getId())
                 .itemId(lotMaster.getItemId())
-                .pricingMethod(pricingMethod)
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(pricingMethod))
                 .siteId(lotMaster.getSiteId())
                 .warehouseId(lotMaster.getWarehouseId())
                 .locationId(lotMaster.getLocationId())
@@ -204,6 +220,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .quantity(quantity)
                 .unit(lotMaster.getUnit())
                 .unitCost(unitCost)
+                .standardCost(null)
                 .totalAmount(quantity.multiply(unitCost))
                 // Info Audit
                 .companyId(context.getCompanyId())
@@ -221,7 +238,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
                 .itemId(transactionDTO.getItemId())
-                .pricingMethod(transactionDTO.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(transactionDTO.getPricingMethod()))
                 .siteId(transactionDTO.getSiteId())
                 .warehouseId(transactionDTO.getWarehouseId())
                 .credit(transactionDTO.getCredit())
@@ -230,6 +247,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .sobId(transactionDTO.getSobId())
                 .locationId(transactionDTO.getLocationId())
                 .locationPath(transactionDTO.getLocationPath())
+                .locationType(transactionDTO.getLocationType())
                 .refHeaderCode(oldHeader.getCode())
                 .refCode(transactionDTO.getCode())
                 .refId(transactionDTO.getId())
@@ -240,7 +258,13 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .packagingBarcode(transactionDTO.getPackagingBarcode())
                 .packagingSelectionSource(transactionDTO.getPackagingSelectionSource())
                 .unitCost(transactionDTO.getUnitCost())
+                .standardCost(transactionDTO.getStandardCost())
                 .totalAmount(transactionDTO.getTotalAmount())
+                // Quantity/amount của DOCUMENT-CANCEL giữ trị tuyệt đối và được định
+                // chiều bằng header; riêng variance là đại lượng chênh lệch có dấu
+                // nên phải đảo dấu đại số để đối soát source + cancel = 0.
+                .costVarianceAmount(transactionDTO.getCostVarianceAmount() == null
+                        ? null : transactionDTO.getCostVarianceAmount().negate())
                 .state(transactionDTO.getState())
                 .description(transactionDTO.getDescription())
                 // Info Audit
@@ -259,7 +283,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.itemId = dto.getItemId();
         // Không ghi đè snapshot khi chỉ sửa thông tin của cùng một Item.
         if (itemChanged || this.pricingMethod == null) {
-            this.pricingMethod = dto.getPricingMethod();
+            this.pricingMethod = ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod());
         }
         this.siteId = dto.getSiteId();
         this.warehouseId = dto.getWarehouseId();
@@ -277,7 +301,11 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.packagingBarcode = dto.getPackagingBarcode();
         this.packagingSelectionSource = dto.getPackagingSelectionSource();
         this.unitCost = dto.getUnitCost();
+        if (itemChanged || this.standardCost == null) {
+            this.standardCost = dto.getStandardCost();
+        }
         this.totalAmount = dto.getTotalAmount();
+        this.costVarianceAmount = dto.getCostVarianceAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();
         this.lotId = dto.getLotId();

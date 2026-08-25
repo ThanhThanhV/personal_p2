@@ -248,26 +248,19 @@ public class GoodsIssueService {
             }
 
             ItemSite itemSite = itemSiteOpt.get();
-            String method = pricingMethod != null ? pricingMethod.toUpperCase() : "FIFO";
+            String method = pricingMethod != null
+                    ? pricingMethod.trim().toUpperCase(Locale.ROOT)
+                    : ApplicationConstants.PricingMethod.FIFO.getValue();
+            ApplicationConstants.PricingMethod pricingMethodType =
+                    ApplicationConstants.PricingMethod.fromValue(method);
 
-            switch (method) {
-                case "AVG":
-                    return itemSite.getAverageCost();
-                case "AVERAGE", "MOVING_AVERAGE":
-                    return itemSite.getAverageCost();
-                case "FIFO":
-                case "LIFO":
-                    return itemSite.getLastCost();
-                case "FEFO":
-                    return itemSite.getLastCost(); // FEFO uses last cost as well
-                case "SC":
-                    return itemSite.getStandardCost();
-                case "NO_COST":
-                    return BigDecimal.ZERO;
-                default:
-                    log.warn("Unknown pricing method: {}, using lastCost", method);
-                    return itemSite.getLastCost();
-            }
+            return switch (pricingMethodType) {
+                case NO_COST -> BigDecimal.ZERO;
+                case STANDARD_COST -> itemSite.getStandardCost();
+                case MOVING_AVERAGE, AVERAGE_PERIOD -> itemSite.getAverageCost();
+                // MANUAL_SPECIFIC_COST không lấy giá từ ItemSite; giá cuối cùng do transaction truyền vào.
+                case FIFO, LIFO, FEFO, LOT, MANUAL_SPECIFIC_COST -> itemSite.getLastCost();
+            };
         } catch (Exception e) {
             log.error("Error getting item price from ItemSite for itemId {}: {}", itemId, e.getMessage(), e);
             return null;
@@ -697,7 +690,7 @@ public class GoodsIssueService {
                 ApplicationConstants.ENTITY_ACTIVE
         );
 
-        if (ApplicationConstants.PricingMethod.LOT.name().equals(method)) {
+        if (ApplicationConstants.PricingMethod.isSpecificLotSelection(method)) {
             if (invTransaction.getLotId() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
             }
@@ -716,6 +709,16 @@ public class GoodsIssueService {
             List<LotAllocationResult> allocations
     ) {
         String method = resolvePricingMethod(item, transaction);
+        if (ApplicationConstants.PricingMethod.isManualSpecificCost(method)) {
+            BigDecimal manualCost = transaction.getUnitCost();
+            if (manualCost != null && manualCost.compareTo(BigDecimal.ZERO) < 0) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
+            }
+            if (manualCost != null && manualCost.compareTo(BigDecimal.ZERO) > 0) {
+                allocations.forEach(allocation -> allocation.setUnitCost(manualCost));
+            }
+            return;
+        }
         if (!isSitePricedMethod(method)) {
             return;
         }
@@ -738,7 +741,7 @@ public class GoodsIssueService {
 
     private static boolean isSitePricedMethod(String method) {
         return ApplicationConstants.PricingMethod.isAverage(method)
-                || ApplicationConstants.PricingMethod.SC.name().equals(method)
+                || ApplicationConstants.PricingMethod.isStandardCost(method)
                 || ApplicationConstants.PricingMethod.NO_COST.name().equals(method);
     }
 
@@ -756,10 +759,12 @@ public class GoodsIssueService {
                 .thenComparing(LotMaster::getCreateDate, descendingDate)
                 .thenComparing(LotMaster::getId, descendingId);
 
-        Comparator<LotMaster> comparator = switch (pricingMethod) {
-            case "FEFO" -> Comparator.comparing(LotMaster::getExpiredDate, ascendingDate)
+        ApplicationConstants.PricingMethod method = ApplicationConstants.PricingMethod.fromValue(
+                pricingMethod.trim().toUpperCase(Locale.ROOT));
+        Comparator<LotMaster> comparator = switch (method) {
+            case FEFO -> Comparator.comparing(LotMaster::getExpiredDate, ascendingDate)
                     .thenComparing(fifo);
-            case "LIFO" -> lifo;
+            case LIFO -> lifo;
             default -> fifo;
         };
         return lots.stream().sorted(comparator).toList();
@@ -805,6 +810,7 @@ public class GoodsIssueService {
             allocation.setAvailableQuantity(actualAvailable);
             allocation.setAllocateQuantity(allocateQuantity);
             allocation.setUnitCost(lot.getUnitCost());
+            allocation.setOriginalLotUnitCost(lot.getUnitCost());
             allocation.setExpiredDate(lot.getExpiredDate());
             allocation.setReceiverDate(lot.getReceiverDate());
 
@@ -842,6 +848,8 @@ public class GoodsIssueService {
                 // Cập nhật LotTransaction hiện tại
                 LotTransaction lotTransaction = existingTransaction.get();
                 lotTransaction.setQuantity(allocation.getAllocateQuantity());
+                lotTransaction.setUnitCost(allocation.getUnitCost());
+                lotTransaction.setUnitCostAtTime(allocation.getOriginalLotUnitCost());
                 lotTransaction.setUpdateBy(context.getRequester());
                 lotTransaction.setModifiedDate(context.getRequestTime());
                 lotTransactions.add(lotTransaction);
@@ -850,6 +858,7 @@ public class GoodsIssueService {
                 LotTransaction lotTransaction = LotTransaction.createReserve(
                         context, invTransaction, item, allocation.getLotId(),
                         allocation.getAllocateQuantity(), allocation.getUnitCost());
+                lotTransaction.setUnitCostAtTime(allocation.getOriginalLotUnitCost());
                 lotTransactions.add(lotTransaction);
             }
         }
@@ -901,6 +910,7 @@ public class GoodsIssueService {
         private BigDecimal availableQuantity;
         private BigDecimal allocateQuantity;
         private BigDecimal unitCost;
+        private BigDecimal originalLotUnitCost;
 
         /*@JsonFormat(
                 shape = JsonFormat.Shape.STRING,
@@ -947,6 +957,14 @@ public class GoodsIssueService {
 
         public void setUnitCost(BigDecimal unitCost) {
             this.unitCost = unitCost;
+        }
+
+        public BigDecimal getOriginalLotUnitCost() {
+            return originalLotUnitCost;
+        }
+
+        public void setOriginalLotUnitCost(BigDecimal originalLotUnitCost) {
+            this.originalLotUnitCost = originalLotUnitCost;
         }
 
         public Instant getExpiredDate() {

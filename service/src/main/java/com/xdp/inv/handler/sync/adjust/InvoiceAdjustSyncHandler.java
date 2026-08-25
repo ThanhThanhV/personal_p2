@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync.adjust;
 
 import com.xdp.inv.handler.sync.BaseSyncHandler;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
@@ -117,6 +118,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             }
             transaction.setItemCode(itemDTO.getCode());
             transaction.setPricingMethod(itemDTO.getPricingMethod());
+            transaction.setStandardCost(itemDTO.getStandardCost());
 
             BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity())
                     .orElse(BigDecimal.ZERO);
@@ -141,6 +143,9 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                     context, transaction, baseUnit, baseQuantity, headerDTO,
                     lotMasterDTOByMap, lotTransactionDTOByMap
             );
+
+            // Luôn tạo biến động lô bằng giá thực tế trước, sau đó mới định giá chứng từ theo giá chuẩn.
+            CalculationBusiness.validateStandardCostSnapshot(transaction);
 
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);

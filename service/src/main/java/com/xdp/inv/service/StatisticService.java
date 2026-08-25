@@ -275,7 +275,7 @@ public class StatisticService {
 
     private void calculateCosts(ItemSite itemSite, List<LotWarehouseStatistic> lots, ApplicationConstants.PricingMethod pricingMethod) {
         switch (pricingMethod) {
-            case ApplicationConstants.PricingMethod.AVERAGE:
+            case ApplicationConstants.PricingMethod.MOVING_AVERAGE:
                 calculateAverageCost(itemSite, lots);
                 break;
             case ApplicationConstants.PricingMethod.FIFO:

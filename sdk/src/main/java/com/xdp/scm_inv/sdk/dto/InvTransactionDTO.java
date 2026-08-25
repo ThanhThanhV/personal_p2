@@ -145,6 +145,15 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount;
 
+    /**
+     * MANUAL_SPECIFIC_COST:
+     * SUM(lot.quantity * lot.unitCost) - SUM(lot.quantity * lot.unitCostAtTime).
+     * Chi tiết chênh lệch từng lô được tính trực tiếp từ hai giá trên lot_transaction,
+     * không lưu thêm một cột chênh lệch tại cấp lô.
+     */
+    @Schema(description = "Chênh lệch giá vốn thủ công so với giá trị xuất kho theo giá gốc của lô")
+    BigDecimal costVarianceAmount;
+
     // Gia tri chenh lech dung cho Dieu chinh
     @Schema(description = "Giá trị chênh lệch điều chỉnh")
     BigDecimal adjustDiffAmount;
@@ -284,7 +293,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .lotId(dto.getLotId())
                 .itemCode(dto.getItemCode())
                 .itemId(dto.getItemId())
-                .pricingMethod(dto.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod()))
                 .siteCode(dto.getSiteCode())
                 .siteId(dto.getSiteId())
                 .warehouseCode(dto.getWarehouseCode())
@@ -303,8 +312,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .packagingCode(dto.getPackagingCode())
                 .packagingBarcode(dto.getPackagingBarcode())
                 .packagingSelectionSource(dto.getPackagingSelectionSource())
+                .standardCost(dto.getStandardCost())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(getTotalAmount(transaction, dto))
+                .costVarianceAmount(dto.getCostVarianceAmount())
                 .adjustDiffAmount(dto.getAdjustDiffAmount())
                 .state(dto.getState())
                 .description(dto.getDescription())
@@ -320,7 +331,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.itemId = dto.getItemId();
         // Snapshot chỉ được lấy lại khi đổi sang Item khác hoặc dữ liệu cũ đang thiếu.
         if (itemChanged || this.pricingMethod == null) {
-            this.pricingMethod = dto.getPricingMethod();
+            this.pricingMethod = ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod());
         }
         this.siteCode = dto.getSiteCode();
         this.siteId = dto.getSiteId();
@@ -338,12 +349,16 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
         this.unit = dto.getUnit();
+        if (itemChanged || this.standardCost == null) {
+            this.standardCost = dto.getStandardCost();
+        }
         this.itemPackagingId = dto.getItemPackagingId();
         this.packagingCode = dto.getPackagingCode();
         this.packagingBarcode = dto.getPackagingBarcode();
         this.packagingSelectionSource = dto.getPackagingSelectionSource();
         this.unitCost = dto.getUnitCost();
         this.totalAmount = getTotalAmount(transaction, dto);
+        this.costVarianceAmount = dto.getCostVarianceAmount();
         this.adjustDiffAmount = dto.getAdjustDiffAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();
