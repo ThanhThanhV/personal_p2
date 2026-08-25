@@ -375,8 +375,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                   AND h.companyId = :cid
                   AND lt.refCode IS NOT NULL
             """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
-                                                        @Param("fromDate") Instant fromDate,
-                                                        @Param("toDate") Instant toDate);
+                                                         @Param("fromDate") Instant fromDate,
+                                                         @Param("toDate") Instant toDate);
 
     @Query("""
             SELECT COALESCE(SUM(lt.quantity), 0)
@@ -576,6 +576,9 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
         """)
     List<LotTransactionMobileDTO> findTransferByRefCodeIn(
             @Param("refCodes") List<String> refCodes
+    );
+
+
     /**
      * Lấy inbound/outbound SL+GT từ lot_transaction cho phiếu TRN khác site.
      *
