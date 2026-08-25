@@ -55,7 +55,7 @@ class ReportSqlResourceLayoutTest {
         assertThat(readSql(ItemHistoryReportCustomRepository.SQL_RESOURCE))
                 .contains("'AVERAGE', 'MOVING_AVERAGE'");
         assertThat(readSql(InventoryAlertReportRepository.SQL_RESOURCE))
-                .contains("'AVERAGE', 'MOVING_AVERAGE', 'PERIODIC_AVERAGE'");
+                .contains("'AVERAGE', 'MOVING_AVERAGE', 'MONTH_AVERAGE'");
         assertThat(readSql("report/closing_inventory/sql/closing_inventory_report.sql"))
                 .contains("'AVERAGE', 'MOVING_AVERAGE'");
     }

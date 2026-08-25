@@ -41,8 +41,8 @@ class CodeValidatorUnitTest {
     void shouldTrimUppercaseAndAcceptSupportedPricingMethod() {
         assertThat(CodeValidator.validateAndNormalizePricingMethod("  fifo  ")).isEqualTo("FIFO");
         assertThat(CodeValidator.validateAndNormalizePricingMethod("no_cost")).isEqualTo("NO_COST");
-        assertThat(CodeValidator.validateAndNormalizePricingMethod("periodic_average"))
-                .isEqualTo("PERIODIC_AVERAGE");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod("month_average"))
+                .isEqualTo("MONTH_AVERAGE");
         assertThat(CodeValidator.validateAndNormalizePricingMethod(" moving_average "))
                 .isEqualTo("MOVING_AVERAGE");
         assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod

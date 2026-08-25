@@ -574,9 +574,9 @@ public class PeriodicPricingService {
             throw new BusinessException("No config found");
         }
 
-        // Chi tinh khi config co pp PERIODIC_AVERAGE
-        if (!result.getPricingMethods().contains("PERIODIC_AVERAGE")){
-            throw new BusinessException("Method requires PERIODIC AVERAGE");
+        // Chi tinh khi config co pp MONTH_AVERAGE
+        if (!result.getPricingMethods().contains("MONTH_AVERAGE")){
+            throw new BusinessException("Method requires MONTH AVERAGE");
         }
 
         return result;

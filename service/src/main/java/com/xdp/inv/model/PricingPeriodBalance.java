@@ -33,7 +33,7 @@ public class PricingPeriodBalance extends PersistableEntity<Long> {
     private Long pricingRunId;
 
     /**
-     * PERIODIC_AVERAGE
+     * MONTH_AVERAGE
      */
     private String pricingMethod;
 
