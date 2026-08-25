@@ -644,7 +644,7 @@ public class CalculationBusiness {
         String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
 
         List<LotMasterDTO> candidateLots = resolveCandidateLots(
-                dto, lotMasterDTOs, pricingMethod
+                dto, lotMasterDTOs, pricingMethod, false
         );
 
         for (LotMasterDTO lotMasterDTO : candidateLots) {
@@ -710,7 +710,8 @@ public class CalculationBusiness {
     static List<LotMasterDTO> resolveCandidateLots(
             LotTransactionDTO dto,
             List<LotMasterDTO> lotMasterDTOs,
-            String pricingMethod
+            String pricingMethod,
+            boolean isSourceOther
     ) {
         List<LotMasterDTO> lots = Optional.ofNullable(lotMasterDTOs)
                 .orElse(Collections.emptyList());
@@ -722,7 +723,12 @@ public class CalculationBusiness {
                     .toList();
         }
 
-        if (ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod)) {
+        // Luong sync chua co lotId duoc phep phan bo tren cac lot cung itemWarehouseKey.
+        if (isSourceOther) {
+            return lots;
+        }
+
+        if (Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), pricingMethod)) {
             return Collections.emptyList();
         }
 
@@ -759,8 +765,8 @@ public class CalculationBusiness {
     public static String buildKeyItemSite(boolean isCompany, InvTransactionDTO dto) {
         // Group by unit + itemId + siteId
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+                ? StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId());
     }
 
     public static String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {
