@@ -131,10 +131,11 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum PricingMethod {
         NO_COST("NO_COST"), // Khong tinh gia
-        SC("SC"), // Gia tieu chuan
+        SC("SC"), // Gia tieu chuan = STANDARD_COST
+        STANDARD_COST("STANDARD_COST"), // Gia tieu chuan = SC
         LOT("LOT"), // Dich danh
-        AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen
-        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan, xu ly nhu AVERAGE
+        AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen = MOVING_AVERAGE
+        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan = AVERAGE
         MONTH_AVERAGE("MONTH_AVERAGE"), // Trung binh, Binh quan gia quyen theo thang
         FIFO("FIFO"), // Nhap truoc xuat truoc
         LIFO("LIFO"), // Nhap sau xuat truoc
@@ -160,6 +161,13 @@ public class ApplicationConstants extends Constants {
             return value != null
                     && (AVERAGE.value.equalsIgnoreCase(value)
                     || MOVING_AVERAGE.value.equalsIgnoreCase(value));
+        }
+
+        /** SC cũ và STANDARD_COST là hai mã tương thích của cùng một phương pháp giá tiêu chuẩn. */
+        public static boolean isStandardCost(String value) {
+            return value != null
+                    && (SC.value.equalsIgnoreCase(value)
+                    || STANDARD_COST.value.equalsIgnoreCase(value));
         }
     }
 

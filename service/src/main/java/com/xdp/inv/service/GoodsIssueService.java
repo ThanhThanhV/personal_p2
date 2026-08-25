@@ -248,26 +248,18 @@ public class GoodsIssueService {
             }
 
             ItemSite itemSite = itemSiteOpt.get();
-            String method = pricingMethod != null ? pricingMethod.toUpperCase() : "FIFO";
+            String method = pricingMethod != null
+                    ? pricingMethod.trim().toUpperCase(Locale.ROOT)
+                    : ApplicationConstants.PricingMethod.FIFO.getValue();
+            ApplicationConstants.PricingMethod pricingMethodType =
+                    ApplicationConstants.PricingMethod.fromValue(method);
 
-            switch (method) {
-                case "AVG":
-                    return itemSite.getAverageCost();
-                case "AVERAGE", "MOVING_AVERAGE":
-                    return itemSite.getAverageCost();
-                case "FIFO":
-                case "LIFO":
-                    return itemSite.getLastCost();
-                case "FEFO":
-                    return itemSite.getLastCost(); // FEFO uses last cost as well
-                case "SC":
-                    return itemSite.getStandardCost();
-                case "NO_COST":
-                    return BigDecimal.ZERO;
-                default:
-                    log.warn("Unknown pricing method: {}, using lastCost", method);
-                    return itemSite.getLastCost();
-            }
+            return switch (pricingMethodType) {
+                case NO_COST -> BigDecimal.ZERO;
+                case SC, STANDARD_COST -> itemSite.getStandardCost();
+                case AVERAGE, MOVING_AVERAGE, MONTH_AVERAGE -> itemSite.getAverageCost();
+                case FIFO, LIFO, FEFO, LOT -> itemSite.getLastCost();
+            };
         } catch (Exception e) {
             log.error("Error getting item price from ItemSite for itemId {}: {}", itemId, e.getMessage(), e);
             return null;
@@ -738,7 +730,7 @@ public class GoodsIssueService {
 
     private static boolean isSitePricedMethod(String method) {
         return ApplicationConstants.PricingMethod.isAverage(method)
-                || ApplicationConstants.PricingMethod.SC.name().equals(method)
+                || ApplicationConstants.PricingMethod.isStandardCost(method)
                 || ApplicationConstants.PricingMethod.NO_COST.name().equals(method);
     }
 
@@ -756,10 +748,12 @@ public class GoodsIssueService {
                 .thenComparing(LotMaster::getCreateDate, descendingDate)
                 .thenComparing(LotMaster::getId, descendingId);
 
-        Comparator<LotMaster> comparator = switch (pricingMethod) {
-            case "FEFO" -> Comparator.comparing(LotMaster::getExpiredDate, ascendingDate)
+        ApplicationConstants.PricingMethod method = ApplicationConstants.PricingMethod.fromValue(
+                pricingMethod.trim().toUpperCase(Locale.ROOT));
+        Comparator<LotMaster> comparator = switch (method) {
+            case FEFO -> Comparator.comparing(LotMaster::getExpiredDate, ascendingDate)
                     .thenComparing(fifo);
-            case "LIFO" -> lifo;
+            case LIFO -> lifo;
             default -> fifo;
         };
         return lots.stream().sorted(comparator).toList();

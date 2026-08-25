@@ -752,7 +752,7 @@ public class SyncInvoiceService {
                 itemSiteDTO.setLastCost(lastTran.getUnitCost());
             }
 
-            if (increase && ApplicationConstants.PricingMethod.SC.name().equals(pricingMethod)) {
+            if (increase && ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
                 itemSiteDTO.setStandardCost(lastTran.getStandardCost());
             }
         }

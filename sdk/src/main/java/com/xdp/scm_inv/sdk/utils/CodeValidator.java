@@ -225,6 +225,12 @@ public class CodeValidator {
             return false;
         }
 
+        // SC và STANDARD_COST chỉ khác mã tương thích, không làm thay đổi cách định giá.
+        if (ApplicationConstants.PricingMethod.isStandardCost(normalizedCurrent)
+                && ApplicationConstants.PricingMethod.isStandardCost(normalizedRequested)) {
+            return false;
+        }
+
         return !Objects.equals(normalizedCurrent, normalizedRequested);
     }
 

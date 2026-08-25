@@ -80,6 +80,9 @@ class LotServiceStorageMatchTest {
         org.assertj.core.api.Assertions.assertThat(
                 LotService.getPriceForNormal(lot, site, "SC"))
                 .isEqualByComparingTo(BigDecimal.ZERO);
+        org.assertj.core.api.Assertions.assertThat(
+                LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
+                .isEqualByComparingTo(BigDecimal.ZERO);
         org.assertj.core.api.Assertions.assertThat(lot.getUnitCost())
                 .isEqualByComparingTo("125");
     }
@@ -120,6 +123,12 @@ class LotServiceStorageMatchTest {
                 .isEqualByComparingTo("12");
         org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "SC"))
                 .isEqualByComparingTo("20");
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "STANDARD_COST"))
+                .isEqualByComparingTo("20");
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForReturn(lot, site, "SC"))
+                .isEqualByComparingTo("20");
+        org.assertj.core.api.Assertions.assertThat(LotService.getPriceForReturn(lot, site, "STANDARD_COST"))
+                .isEqualByComparingTo("20");
         org.assertj.core.api.Assertions.assertThat(LotService.getPriceForNormal(lot, site, "NO_COST"))
                 .isEqualByComparingTo("0");
         for (String method : List.of("FIFO", "LIFO", "FEFO", "LOT")) {
@@ -150,6 +159,11 @@ class LotServiceStorageMatchTest {
         fefo.sort(LotService.issueComparator("FEFO"));
         org.assertj.core.api.Assertions.assertThat(fefo).extracting(LotMasterDTO::getId)
                 .containsExactly(2L, 1L);
+
+        List<LotMasterDTO> standardCost = new ArrayList<>(List.of(newerEarlierExpiry, older));
+        standardCost.sort(LotService.issueComparator(" standard_cost "));
+        org.assertj.core.api.Assertions.assertThat(standardCost).extracting(LotMasterDTO::getId)
+                .containsExactly(1L, 2L);
     }
 
     @Test

@@ -156,8 +156,8 @@ public class CalculationBusiness {
 
         // Xu ly phuong thuc tinh gia SC
         if (!pricingMethodByMap.isEmpty()
-                && ApplicationConstants.PricingMethod.SC.name()
-                .equals(pricingMethodByMap.get(itemKey.toKey()))) {
+                && ApplicationConstants.PricingMethod.isStandardCost(
+                pricingMethodByMap.get(itemKey.toKey()))) {
             itemSiteDTO.setStandardCost(standardCost);
         }
 
@@ -251,7 +251,7 @@ public class CalculationBusiness {
 
         // Xu ly phuong thuc tinh gia SC
         if (!pricingMethodByMap.isEmpty()
-                && ApplicationConstants.PricingMethod.SC.name().equals(pricingMethodByMap.get(itemKey.toKey()))) {
+                && ApplicationConstants.PricingMethod.isStandardCost(pricingMethodByMap.get(itemKey.toKey()))) {
             itemSiteDTO.setStandardCost(standardCost);
         }
 
@@ -372,8 +372,8 @@ public class CalculationBusiness {
         // Xu ly phuong thuc tinh gia SC
         if (increase
                 && !pricingMethodByMap.isEmpty()
-                && ApplicationConstants.PricingMethod.SC.name()
-                .equals(pricingMethodByMap.get(itemKey.toKey()))) {
+                && ApplicationConstants.PricingMethod.isStandardCost(
+                pricingMethodByMap.get(itemKey.toKey()))) {
             itemSiteDTO.setStandardCost(standardCost);
         }
 

@@ -45,8 +45,14 @@ class CodeValidatorUnitTest {
                 .isEqualTo("MONTH_AVERAGE");
         assertThat(CodeValidator.validateAndNormalizePricingMethod(" moving_average "))
                 .isEqualTo("MOVING_AVERAGE");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod(" standard_cost "))
+                .isEqualTo("STANDARD_COST");
         assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod
                 .isAverage("MOVING_AVERAGE")).isTrue();
+        assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod
+                .isStandardCost("SC")).isTrue();
+        assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod
+                .isStandardCost("standard_cost")).isTrue();
     }
 
     @Test
@@ -104,6 +110,21 @@ class CodeValidatorUnitTest {
         assertThat(CodeValidator.checkPricingMethodNotChanged("AVERAGE", "MOVING_AVERAGE"))
                 .isNull();
         assertThat(CodeValidator.checkPricingMethodNotChanged("MOVING_AVERAGE", "AVERAGE"))
+                .isNull();
+    }
+
+    @Test
+    void shouldAllowScAndStandardCostToChangeBothWays() {
+        assertThatCode(() ->
+                CodeValidator.validatePricingMethodNotChanged("SC", " standard_cost "))
+                .doesNotThrowAnyException();
+        assertThatCode(() ->
+                CodeValidator.validatePricingMethodNotChanged("STANDARD_COST", " sc "))
+                .doesNotThrowAnyException();
+
+        assertThat(CodeValidator.checkPricingMethodNotChanged("SC", "STANDARD_COST"))
+                .isNull();
+        assertThat(CodeValidator.checkPricingMethodNotChanged("STANDARD_COST", "SC"))
                 .isNull();
     }
 }

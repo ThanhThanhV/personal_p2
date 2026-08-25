@@ -1526,7 +1526,7 @@ public class LotService {
 
         return switch (pricingMethod) {
             case NO_COST -> BigDecimal.ZERO;
-            case SC -> itemSite.getStandardCost();
+            case SC, STANDARD_COST -> itemSite.getStandardCost();
             case AVERAGE, MOVING_AVERAGE, MONTH_AVERAGE -> itemSite.getAverageCost();
             case FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
         };
@@ -1541,7 +1541,7 @@ public class LotService {
 
         return switch (pricingMethod) {
             case NO_COST -> BigDecimal.ZERO;
-            case SC -> itemSite.getStandardCost();
+            case SC, STANDARD_COST -> itemSite.getStandardCost();
             case AVERAGE, MOVING_AVERAGE, MONTH_AVERAGE, FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
         };
     }
@@ -1570,11 +1570,14 @@ public class LotService {
             return fifo;
         }
 
-        return switch (pricingMethod.toUpperCase(Locale.ROOT)) {
-            case "FEFO" -> Comparator
+        ApplicationConstants.PricingMethod method = ApplicationConstants.PricingMethod.fromValue(
+                pricingMethod.trim().toUpperCase(Locale.ROOT));
+
+        return switch (method) {
+            case FEFO -> Comparator
                     .comparing(LotMasterDTO::getExpiredDate, ascendingDate)
                     .thenComparing(fifo);
-            case "LIFO" -> lifo;
+            case LIFO -> lifo;
             default -> fifo;
         };
     }

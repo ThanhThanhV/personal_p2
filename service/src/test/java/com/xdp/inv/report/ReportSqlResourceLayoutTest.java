@@ -60,6 +60,13 @@ class ReportSqlResourceLayoutTest {
                 .contains("'AVERAGE', 'MOVING_AVERAGE'");
     }
 
+    @Test
+    void closingInventoryTreatsScAndStandardCostAsTheSameMethod() throws Exception {
+        assertThat(readSql("report/closing_inventory/sql/closing_inventory_report.sql"))
+                .contains("IN ('SC', 'STANDARD_COST')")
+                .doesNotContain("='STANDARD'");
+    }
+
     private void assertSql(String path, String... requiredTokens) throws Exception {
         String sql = readSql(path);
         assertThat(sql).isNotBlank();
