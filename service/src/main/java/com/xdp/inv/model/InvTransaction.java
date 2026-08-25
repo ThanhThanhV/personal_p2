@@ -107,6 +107,13 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
+    /**
+     * Giá tiêu chuẩn được chụp tại thời điểm phát sinh giao dịch.
+     * Trường này độc lập với unitCost: unitCost luôn là giá thực tế của chứng từ.
+     */
+    @Column(precision = 38, scale = 6)
+    BigDecimal standardCost;
+
     // Total amount = unitCost * quantity
     @Column(precision = 38, scale = 6)
     BigDecimal totalAmount;
@@ -149,6 +156,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .quantity(quantity)
                 .unit(lotMaster.getUnit())
                 .unitCost(unitCost)
+                .standardCost(null)
                 .totalAmount(quantity.multiply(unitCost))
                 // Info Audit
                 .companyId(context.getCompanyId())
@@ -185,6 +193,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .packagingBarcode(transactionDTO.getPackagingBarcode())
                 .packagingSelectionSource(transactionDTO.getPackagingSelectionSource())
                 .unitCost(transactionDTO.getUnitCost())
+                .standardCost(transactionDTO.getStandardCost())
                 .totalAmount(transactionDTO.getTotalAmount())
                 .state(transactionDTO.getState())
                 .description(transactionDTO.getDescription())
@@ -222,6 +231,9 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.packagingBarcode = dto.getPackagingBarcode();
         this.packagingSelectionSource = dto.getPackagingSelectionSource();
         this.unitCost = dto.getUnitCost();
+        if (itemChanged || this.standardCost == null) {
+            this.standardCost = dto.getStandardCost();
+        }
         this.totalAmount = dto.getTotalAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();

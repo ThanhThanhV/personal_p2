@@ -27,20 +27,14 @@ public class CalculationBusiness {
     static final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
     /**
-     * Chuẩn hóa giá trị chứng từ STANDARD_COST sau khi giá thực tế đã được dùng để cập nhật WAC/lot.
-     * Giá thực tế vẫn nằm ở lot_master và lot_transaction.unit_cost_at_time.
+     * Kiểm tra snapshot STANDARD_COST mà không làm thay đổi giá thực tế của chứng từ.
+     * unitCost/totalAmount luôn mang giá nhập thực tế; standardCost là đường giá độc lập.
      */
-    public static void applyStandardCostValuation(InvTransactionDTO transaction) {
+    public static void validateStandardCostSnapshot(InvTransactionDTO transaction) {
         if (!ApplicationConstants.PricingMethod.isStandardCost(transaction.getPricingMethod())) {
             return;
         }
-        BigDecimal standardCost = requireStandardCost(transaction.getStandardCost());
-        BigDecimal baseQuantity = transaction.getBaseQuantity();
-        BigDecimal quantity = baseQuantity != null && baseQuantity.compareTo(BigDecimal.ZERO) != 0
-                ? baseQuantity.abs()
-                : Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO).abs();
-        transaction.setUnitCost(standardCost);
-        transaction.setTotalAmount(quantity.multiply(standardCost));
+        requireStandardCost(transaction.getStandardCost());
     }
 
     public static ItemWarehouseDTO processItemWarehouse(
@@ -229,11 +223,12 @@ public class CalculationBusiness {
 
         // Xu ly lay hoac tao moi ItemSite
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
+        boolean createdItemSite = ObjectUtils.isEmpty(itemSiteDTO);
 
         log.debug("---> [GI][ItemSite] lookup key={} found={} | mapKeys={}",
                 itemKey.toKey(), itemSiteDTO != null, itemSiteDTOByMap.keySet());
 
-        if (ObjectUtils.isEmpty(itemSiteDTO)) {
+        if (createdItemSite) {
             log.warn("---> [GI][ItemSite] NOT FOUND → sẽ INSERT mới | siteId={} itemId={} unit={} | CẢNH BÁO: nếu record đã tồn tại sẽ duplicate!",
                     itemKey.siteId, itemKey.itemId, itemKey.unit);
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
@@ -270,7 +265,7 @@ public class CalculationBusiness {
                 .orElse(null);
 
         // Xu ly phuong thuc tinh gia SC
-        if (!pricingMethodByMap.isEmpty()
+        if (createdItemSite && !pricingMethodByMap.isEmpty()
                 && ApplicationConstants.PricingMethod.isStandardCost(pricingMethodByMap.get(itemKey.toKey()))) {
             itemSiteDTO.setStandardCost(requireStandardCost(standardCost));
         }
@@ -316,10 +311,6 @@ public class CalculationBusiness {
 
         BigDecimal totalAdjustAmount = transactions.stream()
                 .map(r -> {
-                    if (standardCostMethod) {
-                        return MapUtils.safe(getQuantity.apply(r)).abs()
-                                .multiply(MapUtils.safe(getUnitCostAtTime.apply(r)));
-                    }
                     // Luong kiem ke
                     if (Set.of(ApplicationConstants.AdjustType.IN.getValue(), ApplicationConstants.AdjustType.AUDIT.getValue())
                             .contains(invHeaderDTO.getType())
@@ -388,7 +379,7 @@ public class CalculationBusiness {
 
         // Lay lastCost
         BigDecimal lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
-                .map(standardCostMethod ? getUnitCostAtTime : getUnitCost)
+                .map(getUnitCost)
                 .orElse(null);
 
         // Lay standardCost
@@ -398,7 +389,9 @@ public class CalculationBusiness {
 
         // Xu ly phuong thuc tinh gia SC
         if (standardCostMethod) {
-            itemSiteDTO.setStandardCost(requireStandardCost(standardCost));
+            if (increase || itemSiteDTO.getStandardCost() == null) {
+                itemSiteDTO.setStandardCost(requireStandardCost(standardCost));
+            }
         } else {
             itemSiteDTO.setStandardCost(totalAmount);
         }
@@ -525,7 +518,8 @@ public class CalculationBusiness {
 
         Map<String, Object> oldData = new HashMap<>();
 
-        if (ObjectUtils.isEmpty(targetSiteDTO)) {
+        boolean createdTargetSite = ObjectUtils.isEmpty(targetSiteDTO);
+        if (createdTargetSite) {
             ItemSite itemSite = ItemSite.of(context, targetKey.siteId, targetKey.itemId, targetKey.unit);
             targetSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             targetSiteDTO.setDescription(description);
@@ -540,9 +534,13 @@ public class CalculationBusiness {
         targetState = WacCalculator.increaseAmount(targetState, transferredQty, transferredAmount);
         targetSiteDTO.setAvailable(targetState.quantity());
         targetSiteDTO.setAverageCost(targetState.averageCost());
-        targetSiteDTO.setStandardCost(ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
-                ? requireStandardCost(standardCost)
-                : targetState.averageCost());
+        if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
+            if (createdTargetSite || targetSiteDTO.getStandardCost() == null) {
+                targetSiteDTO.setStandardCost(requireStandardCost(standardCost));
+            }
+        } else {
+            targetSiteDTO.setStandardCost(targetState.averageCost());
+        }
 
         ItemSiteHistoryDTO historyDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, targetSiteDTO, oldData, true);
         historyDTO.setQuantity(transferredQty);

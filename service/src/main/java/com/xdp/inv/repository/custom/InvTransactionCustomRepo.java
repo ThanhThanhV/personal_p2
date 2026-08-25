@@ -30,7 +30,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
             "id", "code", "inv_header_id", "lot_id", "item_id", "pricing_method", "site_id", "warehouse_id",
             "credit", "debit", "coa_id", "sob_id", "location_id", "location_path", "location_type",
             "ref_id", "ref_code", "ref_header_code", "quantity", "unit", "item_packaging_id",
-            "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "total_amount",
+            "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount",
             "adjust_diff_amount", "state", "description"
     );
 
@@ -60,7 +60,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 location_id = ?, location_path = ?, location_type = ?, \s
                 ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?,
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
-                total_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
+                standard_cost = COALESCE(?, standard_cost), total_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -118,6 +118,17 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                             ApplicationConstants.ValidationCode.item_validate_not_found_pricing_method
                     );
                 });
+
+        records.stream()
+                .filter(InvTransactionDTO::isNew)
+                .filter(dto -> ApplicationConstants.PricingMethod.isStandardCost(dto.getPricingMethod()))
+                .filter(dto -> dto.getStandardCost() == null
+                        || dto.getStandardCost().compareTo(java.math.BigDecimal.ZERO) <= 0)
+                .findFirst()
+                .ifPresent(dto -> {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.item_validate_required_standard_cost);
+                });
     }
 
     private void insertPrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
@@ -157,6 +168,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         ps.setObject(index++, DbSanitizer.clean(dto.getPackagingBarcode()));
         ps.setObject(index++, DbSanitizer.clean(dto.getPackagingSelectionSource()));
         ps.setObject(index++, dto.getUnitCost());
+        ps.setObject(index++, dto.getStandardCost());
         ps.setObject(index++, dto.getTotalAmount());
         ps.setObject(index++, dto.getAdjustDiffAmount());
         ps.setObject(index++, DbSanitizer.clean(dto.getState()));
@@ -193,6 +205,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         ps.setObject(index++, DbSanitizer.clean(dto.getPackagingBarcode()));
         ps.setObject(index++, DbSanitizer.clean(dto.getPackagingSelectionSource()));
         ps.setObject(index++, dto.getUnitCost());
+        ps.setObject(index++, dto.getStandardCost());
         ps.setObject(index++, dto.getTotalAmount());
         ps.setObject(index++, dto.getAdjustDiffAmount());
         ps.setObject(index++, DbSanitizer.clean(dto.getState()));

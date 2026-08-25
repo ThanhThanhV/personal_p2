@@ -8,6 +8,7 @@ import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.repository.custom.ItemWarehouseAllocationCustomRepo;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.service.ItemWarehouseAllocationService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -33,6 +34,7 @@ import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * GI - Goods Issues: Xuat hang
@@ -238,7 +240,6 @@ public class GICalculationHandler
             if (parentTransaction != null
                     && ObjectUtils.isNotEmpty(parentTransaction.getPricingMethod())) {
                 tranDTO.setPricingMethod(parentTransaction.getPricingMethod());
-                tranDTO.setStandardCost(parentTransaction.getStandardCost());
             }
 
             Map<String, Object> unitValidation =
@@ -514,17 +515,45 @@ public class GICalculationHandler
             BigDecimal itemSiteAverageCost,
             BigDecimal standardCost
     ) {
-        if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
-            if (standardCost == null || standardCost.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new BusinessException(
-                        ApplicationConstants.ValidationCode.item_validate_required_standard_cost);
-            }
-            return standardCost;
-        }
         if (ApplicationConstants.PricingMethod.isAverage(pricingMethod) && !isGiRet) {
             return Optional.ofNullable(itemSiteAverageCost).orElse(BigDecimal.ZERO);
         }
         return Optional.ofNullable(lotUnitCost).orElse(BigDecimal.ZERO);
+    }
+
+    private void resolveStandardCostFromSourceLayers(
+            RequestContext context,
+            List<LotTransactionDTO> lotTransactions,
+            Map<Long, InvTransactionDTO> invTransactionMap
+    ) {
+        Set<Long> lotIds = lotTransactions.stream()
+                .map(LotTransactionDTO::getLotId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (lotIds.isEmpty()) {
+            return;
+        }
+
+        Map<Long, BigDecimal> standardCostByLot = new HashMap<>();
+        try (Stream<LotTransaction> stream = lotTransactionRepo
+                .findStandardCostSnapshotsByLotIds(context.getCompanyId(), lotIds)) {
+            stream.forEach(row -> standardCostByLot.putIfAbsent(row.getLotId(), row.getStandardCost()));
+        }
+
+        for (LotTransactionDTO row : lotTransactions) {
+            InvTransactionDTO parent = invTransactionMap.get(row.getInvTransactionId());
+            String pricingMethod = parent != null ? parent.getPricingMethod() : row.getPricingMethod();
+            if (!ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
+                continue;
+            }
+            BigDecimal snapshot = standardCostByLot.get(row.getLotId());
+            // Tương thích dữ liệu cũ chưa có cột snapshot; dữ liệu mới luôn đi từ cost layer.
+            if (snapshot == null) {
+                snapshot = Optional.ofNullable(row.getStandardCost())
+                        .orElse(parent != null ? parent.getStandardCost() : null);
+            }
+            row.setStandardCost(CalculationBusiness.requireStandardCost(snapshot));
+        }
     }
 
     static BigDecimal calculateLotAmount(BigDecimal quantity, BigDecimal unitCost) {
@@ -665,6 +694,8 @@ public class GICalculationHandler
 
         Map<Long, InvTransactionDTO> invTransactionMap = buildTransactionMap(invTransactions);
 
+        resolveStandardCostFromSourceLayers(context, lotTransactions, invTransactionMap);
+
         boolean isCompany = configService.isCompany(context);
 
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
@@ -764,6 +795,7 @@ public class GICalculationHandler
         Map<Long, BigDecimal> remainingAllocationGi = new HashMap<>();
         Map<Long, BigDecimal> remainingAllocationDo = new HashMap<>();
         Map<Long, BigDecimal> invTransactionTotalAmountMap = new HashMap<>();
+        Map<Long, BigDecimal> invTransactionStandardAmountMap = new HashMap<>();
 
         lotTransactionWarehouseMap.forEach((itemWarehouseKey, listDTO) -> {
             List<LotMasterDTO> listLotMasterDTO = lotMasterDTOGroupByMap.get(itemWarehouseKey);
@@ -842,6 +874,11 @@ public class GICalculationHandler
                 BigDecimal lotAmount = calculateLotAmount(qty, unitCostToUse);
                 dto.setTotalAmount(lotAmount);
                 invTransactionTotalAmountMap.merge(tranId, lotAmount, BigDecimal::add);
+                if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
+                    BigDecimal standardAmount = calculateLotAmount(
+                            qty, CalculationBusiness.requireStandardCost(dto.getStandardCost()));
+                    invTransactionStandardAmountMap.merge(tranId, standardAmount, BigDecimal::add);
+                }
 
                 CalculationBusiness.processTransactionDTO(
                         dto,
@@ -887,6 +924,25 @@ public class GICalculationHandler
         });
 
         updateInvTransactionCost(invTransactionMap, invTransactionTotalAmountMap);
+        invTransactionStandardAmountMap.forEach((tranId, standardAmount) -> {
+            InvTransactionDTO tran = invTransactionMap.get(tranId);
+            BigDecimal qty = tran == null ? BigDecimal.ZERO
+                    : Optional.ofNullable(tran.getQuantity()).orElse(BigDecimal.ZERO).abs();
+            if (tran != null && qty.compareTo(BigDecimal.ZERO) > 0) {
+                tran.setStandardCost(standardAmount.divide(qty, MathContext.DECIMAL128));
+            }
+        });
+        result.setStandardAmountByTransaction(invTransactionStandardAmountMap);
+
+        // Bút toán kho của STANDARD_COST dùng giá chuẩn của cost layer; các cột
+        // unitCost/totalAmount trên giao dịch vẫn giữ nguyên giá thực tế.
+        if (ObjectUtils.isNotEmpty(result.getInvAccountings())) {
+            result.getInvAccountings().stream()
+                    .filter(account -> account.getRefType() == null)
+                    .forEach(account -> Optional.ofNullable(
+                                    invTransactionStandardAmountMap.get(account.getInvTransactionId()))
+                            .ifPresent(account::setAmount));
+        }
 
         if ("error".equals(validate.get("status"))) {
             result.setValidate(validate);
@@ -1079,6 +1135,8 @@ public class GICalculationHandler
                     header.getId(), header.getCode(), header.getStatus(), totalAmount);
             invHeaderCustomRepo.processSave(connection, context, header);
         } else {
+            invAccountingCustomRepo.updateStandardCostAmounts(
+                    connection, context, rs.getStandardAmountByTransaction());
             log.info("---> [GI][SAVE-OPT][6a] inv_header: UPDATE status=APPROVED | id={} code={}", header.getId(), header.getCode());
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }

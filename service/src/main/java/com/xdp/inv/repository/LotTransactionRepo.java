@@ -27,13 +27,34 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     Stream<LotTransaction> findByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
+    /**
+     * Lấy snapshot giá chuẩn đã gắn với lớp giá/lô. Sắp xếp cũ nhất trước để một lô
+     * luôn kế thừa giá chuẩn của giao dịch tạo lô, không lấy giá Item hiện tại.
+     */
+    @Query("""
+            SELECT lt
+            FROM LotTransaction lt
+            JOIN InvHeader header
+              ON header.id = lt.invHeaderId AND header.companyId = lt.companyId
+            WHERE lt.companyId = :cid
+              AND lt.lotId IN :lotIds
+              AND lt.standardCost IS NOT NULL
+              AND lt.standardCost > 0
+              AND header.status = 1
+            ORDER BY lt.createDate ASC, lt.id ASC
+            """)
+    Stream<LotTransaction> findStandardCostSnapshotsByLotIds(
+            @Param("cid") Long cid,
+            @Param("lotIds") Set<Long> lotIds
+    );
+
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId,
                     lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                     it.code, it.name, COALESCE(invt.pricingMethod, it.pricingMethod), it.unit,
                     site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
+                    lt.quantity, COALESCE(lt.standardCost, invt.standardCost, it.standardCost), lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
@@ -94,7 +115,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                      COALESCE(location.code, lotLocation.code),
                      COALESCE(lt.locationType, lm.locationType),
                      lt.refCode, lt.refType, lt.unit,
-                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime,
+                     lt.quantity, COALESCE(lt.standardCost, invt.standardCost, it.standardCost), lt.unitCost, lt.unitCostAtTime,
                      lt.transCode, lt.expiredDate, lt.reason, lt.action,
                      invt.adjustDiffAmount, invt.totalAmount,
                      lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
@@ -123,7 +144,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                     it.code, it.name, COALESCE(invt.pricingMethod, it.pricingMethod), it.unit,
                     site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
+                    lt.quantity, COALESCE(lt.standardCost, invt.standardCost, it.standardCost), lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
@@ -192,7 +213,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.lotId, lt.itemId, lt.siteId, lt.warehouseId, lt.locationId, lm.code,
                     it.code, it.name, COALESCE(invt.pricingMethod, it.pricingMethod), it.unit,
                     site.code, warehouse.code, location.code, lt.locationType, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
+                    lt.quantity, COALESCE(lt.standardCost, invt.standardCost, it.standardCost), lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status

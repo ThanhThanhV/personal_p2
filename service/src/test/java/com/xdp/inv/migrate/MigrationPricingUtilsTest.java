@@ -34,14 +34,10 @@ class MigrationPricingUtilsTest {
     }
 
     @Test
-    void manualMigrationReplayReadsActualLotSnapshotForStandardCostWac() {
+    void manualMigrationReplayUsesActualTransactionAmountForEveryMethod() {
         assertThat(GrMigrationService.WAC_TRANSACTION_AMOUNT_SQL)
-                .contains("unit_cost_at_time")
-                .contains("STANDARD_COST")
-                .contains("tx.unit_cost");
+                .isEqualTo("COALESCE(tx.total_amount, 0)");
         assertThat(GiMigrationService.WAC_TRANSACTION_AMOUNT_SQL)
-                .contains("unit_cost_at_time")
-                .contains("STANDARD_COST")
-                .contains("tx.unit_cost");
+                .isEqualTo("COALESCE(tx.total_amount, 0)");
     }
 }

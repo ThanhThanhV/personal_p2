@@ -145,7 +145,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             );
 
             // Luôn tạo biến động lô bằng giá thực tế trước, sau đó mới định giá chứng từ theo giá chuẩn.
-            CalculationBusiness.applyStandardCostValuation(transaction);
+            CalculationBusiness.validateStandardCostSnapshot(transaction);
 
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);

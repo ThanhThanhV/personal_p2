@@ -31,23 +31,19 @@ class GICalculationHandlerWacTest {
     }
 
     @Test
-    void standardCostIssueUsesConfiguredSnapshotInsteadOfLotOrWac() {
+    void standardCostIssueKeepsActualLotCostOnUnitCost() {
         assertThat(GICalculationHandler.resolveIssueUnitCost(
                 "STANDARD_COST", false, new BigDecimal("100"),
                 new BigDecimal("125.75"), new BigDecimal("80")))
-                .isEqualByComparingTo("80");
+                .isEqualByComparingTo("100");
     }
 
     @Test
-    void standardCostIssueRejectsMissingConfiguredCost() {
-        assertThatThrownBy(() -> GICalculationHandler.resolveIssueUnitCost(
+    void standardCostSnapshotIsValidatedSeparatelyFromActualIssueCost() {
+        assertThat(GICalculationHandler.resolveIssueUnitCost(
                 "STANDARD_COST", false, new BigDecimal("100"),
                 new BigDecimal("125.75"), null))
-                .isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> GICalculationHandler.resolveIssueUnitCost(
-                "STANDARD_COST", false, new BigDecimal("100"),
-                new BigDecimal("125.75"), BigDecimal.ZERO))
-                .isInstanceOf(BusinessException.class);
+                .isEqualByComparingTo("100");
     }
 
     @Test

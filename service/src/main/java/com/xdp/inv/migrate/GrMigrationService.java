@@ -42,23 +42,8 @@ import java.util.concurrent.locks.ReentrantLock;
 public class GrMigrationService {
 
     private static final String CMD_INCREASE = "INCREASE";
-    // STANDARD_COST lưu giá định giá ở inv_transaction; replay WAC phải quay về giá thực tế của lô.
-    static final String WAC_TRANSACTION_AMOUNT_SQL = """
-            CASE
-                WHEN COALESCE(tx.pricing_method, (
-                    SELECT item.pricing_method FROM scm_inv_service.item item
-                    WHERE item.company_id = tx.company_id AND item.id = tx.item_id
-                )) = 'STANDARD_COST'
-                THEN COALESCE(tx.base_quantity, tx.quantity) * COALESCE((
-                    SELECT SUM(ABS(lt.quantity) * COALESCE(lt.unit_cost_at_time, lt.unit_cost, 0))
-                           / NULLIF(SUM(ABS(lt.quantity)), 0)
-                    FROM scm_inv_service.lot_transaction lt
-                    WHERE lt.company_id = tx.company_id
-                      AND lt.inv_transaction_id = tx.id AND lt.status <> 0
-                ), tx.unit_cost, 0)
-                ELSE COALESCE(tx.total_amount, 0)
-            END
-            """;
+    // total_amount luôn là giá trị thực tế, không phụ thuộc phương pháp tính giá.
+    static final String WAC_TRANSACTION_AMOUNT_SQL = "COALESCE(tx.total_amount, 0)";
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ReentrantLock syncLock = new ReentrantLock();
     private final PoReceivingBalanceService poReceivingBalanceService;
@@ -914,13 +899,14 @@ public class GrMigrationService {
                             newActualCost, finalItemId);
                     BigDecimal valuationTotal = nvl(newQty).multiply(valuationUnitCost);
                     BigDecimal actualTotal = nvl(newQty).multiply(nvl(newActualCost));
-                    totalAmountDiff = totalAmountDiff.add(valuationTotal.subtract(nvl(oldTotal)));
+                    totalAmountDiff = totalAmountDiff.add(actualTotal.subtract(nvl(oldTotal)));
 
                     txUpdates.add(new MapSqlParameterSource()
                             .addValue("id", finalTxId)
                             .addValue("quantity", newQty)
-                            .addValue("unitCost", valuationUnitCost)
-                            .addValue("totalAmount", valuationTotal)
+                            .addValue("unitCost", newActualCost)
+                            .addValue("standardCost", valuationUnitCost)
+                            .addValue("totalAmount", actualTotal)
                             .addValue("requester", requester));
 
                     accUpdates.add(new MapSqlParameterSource()
@@ -939,7 +925,8 @@ public class GrMigrationService {
                         lotTxUpdates.add(new MapSqlParameterSource()
                                 .addValue("invTransactionId", finalTxId)
                                 .addValue("quantity", newQty)
-                                .addValue("unitCost", valuationUnitCost)
+                                .addValue("unitCost", newActualCost)
+                                .addValue("standardCost", valuationUnitCost)
                                 .addValue("actualUnitCost", newActualCost)
                                 .addValue("requester", requester));
 
@@ -1021,7 +1008,7 @@ public class GrMigrationService {
 
             // Execute updates
             if (!txUpdates.isEmpty()) {
-                String updateTxSql = "UPDATE scm_inv_service.inv_transaction SET quantity = :quantity, base_quantity = :quantity, unit_cost = :unitCost, total_amount = :totalAmount, update_by = :requester, modified_date = NOW() WHERE id = :id";
+                String updateTxSql = "UPDATE scm_inv_service.inv_transaction SET quantity = :quantity, base_quantity = :quantity, unit_cost = :unitCost, standard_cost = :standardCost, total_amount = :totalAmount, update_by = :requester, modified_date = NOW() WHERE id = :id";
                 safeBatchUpdate(updateTxSql, txUpdates);
             }
 
@@ -1049,6 +1036,7 @@ public class GrMigrationService {
                             quantity = COALESCE(it.base_quantity, it.quantity),
                             unit = COALESCE(it.base_unit, it.unit, item.unit),
                             unit_cost = :unitCost,
+                            standard_cost = :standardCost,
                             unit_cost_at_time = :actualUnitCost,
                             trans_code = header.trans_code,
                             update_by = :requester, modified_date = NOW()

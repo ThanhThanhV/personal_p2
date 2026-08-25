@@ -143,7 +143,7 @@ class CalculationBusinessWacTest {
     void standardCostAdjustmentOutUsesActualLotCostForWacAndKeepsStandardCost() {
         ItemSiteDTO site = site("20", "200");
         site.setStandardCost(new BigDecimal("80"));
-        InvTransactionDTO decrease = transaction(14L, "5", "80", "400");
+        InvTransactionDTO decrease = transaction(14L, "5", "200", "1000");
         decrease.setStandardCost(new BigDecimal("80"));
 
         CalculationBusiness.processItemSiteForAdjust(
@@ -164,7 +164,7 @@ class CalculationBusinessWacTest {
     void standardCostAdjustmentInUsesActualCostForWacButStandardCostForValuation() {
         ItemSiteDTO site = site("20", "200");
         site.setStandardCost(new BigDecimal("80"));
-        InvTransactionDTO increase = transaction(15L, "5", "80", "400");
+        InvTransactionDTO increase = transaction(15L, "5", "400", "2000");
         increase.setPricingMethod("STANDARD_COST");
         increase.setStandardCost(new BigDecimal("80"));
 
@@ -184,16 +184,16 @@ class CalculationBusinessWacTest {
     }
 
     @Test
-    void applyStandardCostValuationUsesBaseQuantityAndConfiguredCost() {
+    void validatingStandardCostSnapshotDoesNotOverwriteActualCost() {
         InvTransactionDTO transaction = transaction(16L, "2", "1000", "2000");
         transaction.setBaseQuantity(new BigDecimal("20"));
         transaction.setPricingMethod("STANDARD_COST");
         transaction.setStandardCost(new BigDecimal("80"));
 
-        CalculationBusiness.applyStandardCostValuation(transaction);
+        CalculationBusiness.validateStandardCostSnapshot(transaction);
 
-        assertThat(transaction.getUnitCost()).isEqualByComparingTo("80");
-        assertThat(transaction.getTotalAmount()).isEqualByComparingTo("1600");
+        assertThat(transaction.getUnitCost()).isEqualByComparingTo("1000");
+        assertThat(transaction.getTotalAmount()).isEqualByComparingTo("2000");
     }
 
     @Test

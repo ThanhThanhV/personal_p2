@@ -7,6 +7,7 @@ import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotTransactionSearch;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
@@ -65,6 +66,25 @@ public class LotService {
     public LotMasterDTO findById(RequestContext context, Long id) {
         return lotMasterRepo.findById(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(LotMasterDTO.class, id));
+    }
+
+    /**
+     * Giá chuẩn của cost layer được lấy từ biến động đầu tiên của lô.
+     * fallback chỉ phục vụ dữ liệu cũ được tạo trước khi có cột snapshot.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal getStandardCostSnapshot(
+            RequestContext context, Long lotId, BigDecimal legacyFallback) {
+        if (lotId == null) {
+            return legacyFallback;
+        }
+        try (Stream<LotTransaction> rows = lotTransactionRepo.findStandardCostSnapshotsByLotIds(
+                context.getCompanyId(), Set.of(lotId))) {
+            return rows.map(LotTransaction::getStandardCost)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(legacyFallback);
+        }
     }
 
     @Transactional
@@ -1089,6 +1109,8 @@ public class LotService {
         }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
+        BigDecimal totalStandardAmount = BigDecimal.ZERO;
+        BigDecimal selectedQuantity = BigDecimal.ZERO;
         Set<Long> selectedLotIds = new LinkedHashSet<>();
 
         for (LotMasterDTO lot : lotMasterDTOsBy) {
@@ -1129,7 +1151,10 @@ public class LotService {
             lotTransactionDTO.setUnitCost(itemPrice);
             lotTransactionDTO.setUnitCostAtTime(
                     Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO));
-            lotTransactionDTO.setStandardCost(invTransaction.getStandardCost());
+            BigDecimal layerStandardCost = ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
+                    ? getStandardCostSnapshot(context, lot.getId(), invTransaction.getStandardCost())
+                    : invTransaction.getStandardCost();
+            lotTransactionDTO.setStandardCost(layerStandardCost);
             lotTransactionDTO.updateTotalAmount();
 
             log.debug("---> [LotService] lotTransaction created: id={} lotId={} itemId={} siteId={} unit='{}' unitBase='{}' qty={}",
@@ -1145,10 +1170,19 @@ public class LotService {
 
             selectedLotIds.add(lot.getId());
             totalAmount = totalAmount.add(itemPrice.multiply(deduct));
+            selectedQuantity = selectedQuantity.add(deduct);
+            if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
+                totalStandardAmount = totalStandardAmount.add(
+                        CalculationBusiness.requireStandardCost(layerStandardCost).multiply(deduct));
+            }
         }
 
         invTransaction.setLotId(selectedLotIds.size() == 1 ? selectedLotIds.iterator().next() : null);
         invTransaction.setTotalAmount(totalAmount);
+        if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
+                && selectedQuantity.compareTo(BigDecimal.ZERO) > 0) {
+            invTransaction.setStandardCost(totalStandardAmount.divide(selectedQuantity, MathContext.DECIMAL128));
+        }
 
         if (remainQuantity.compareTo(BigDecimal.ZERO) > 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
@@ -1220,6 +1254,8 @@ public class LotService {
         }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
+        BigDecimal totalStandardAmount = BigDecimal.ZERO;
+        BigDecimal selectedQuantity = BigDecimal.ZERO;
         Set<Long> selectedLotIds = new LinkedHashSet<>();
         String selectedLotCode = null;
 
@@ -1258,7 +1294,10 @@ public class LotService {
             lotTransactionDTO.setUnitCost(itemPrice);
             lotTransactionDTO.setUnitCostAtTime(
                     Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO));
-            lotTransactionDTO.setStandardCost(invTransactionDTO.getStandardCost());
+            BigDecimal layerStandardCost = ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
+                    ? getStandardCostSnapshot(context, lot.getId(), invTransactionDTO.getStandardCost())
+                    : invTransactionDTO.getStandardCost();
+            lotTransactionDTO.setStandardCost(layerStandardCost);
             lotTransactionDTO.updateTotalAmount();
 
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
@@ -1266,11 +1305,21 @@ public class LotService {
             selectedLotIds.add(lot.getId());
             selectedLotCode = lot.getCode();
             totalAmount = totalAmount.add(itemPrice.multiply(deduct));
+            selectedQuantity = selectedQuantity.add(deduct);
+            if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
+                totalStandardAmount = totalStandardAmount.add(
+                        CalculationBusiness.requireStandardCost(layerStandardCost).multiply(deduct));
+            }
         }
 
         invTransactionDTO.setLotId(selectedLotIds.size() == 1 ? selectedLotIds.iterator().next() : null);
         invTransactionDTO.setLotCode(selectedLotIds.size() == 1 ? selectedLotCode : null);
         invTransactionDTO.setTotalAmount(totalAmount);
+        if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)
+                && selectedQuantity.compareTo(BigDecimal.ZERO) > 0) {
+            invTransactionDTO.setStandardCost(
+                    totalStandardAmount.divide(selectedQuantity, MathContext.DECIMAL128));
+        }
 
         return remainQuantity;
     }
@@ -1499,10 +1548,7 @@ public class LotService {
         if (ObjectUtils.isEmpty(pricingMethod)) return BigDecimal.ZERO;
 
         if (ApplicationConstants.PricingMethod.isStandardCost(pricingMethod)) {
-            if (configuredStandardCost == null || configuredStandardCost.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new BusinessException(ValidationCode.item_validate_required_standard_cost);
-            }
-            return configuredStandardCost;
+            return Optional.ofNullable(lot.getUnitCost()).orElse(BigDecimal.ZERO);
         }
         if (ObjectUtils.isEmpty(itemSite)) return BigDecimal.ZERO;
 

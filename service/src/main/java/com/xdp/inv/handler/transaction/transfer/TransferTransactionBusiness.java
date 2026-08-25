@@ -234,7 +234,9 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         row.setItemCode(item.getCode()); row.setItemId(item.getId());
         row.setItemName(item.getName());
         row.setPricingMethod(item.getPricingMethod());
-        row.setStandardCost(item.getStandardCost());
+        row.setStandardCost(ApplicationConstants.PricingMethod.isStandardCost(item.getPricingMethod())
+                ? lotService().getStandardCostSnapshot(context, lot.getId(), item.getStandardCost())
+                : item.getStandardCost());
         row.setUnitBase(item.getUnit());
         row.setLotCode(lot.getCode()); row.setLotId(lot.getId());
         row.setSiteCode(place.site.getCode()); row.setSiteId(place.site.getId());
@@ -246,8 +248,7 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
         row.setUnit(Optional.ofNullable(request.getUnit()).orElse(lot.getUnit()));
         BigDecimal actualLotCost = Optional.ofNullable(lot.getUnitCost()).orElse(request.getUnitCost());
         row.setUnitCostAtTime(actualLotCost);
-        row.setUnitCost(ApplicationConstants.PricingMethod.isStandardCost(item.getPricingMethod())
-                ? item.getStandardCost() : actualLotCost);
+        row.setUnitCost(actualLotCost);
         row.setRefCode(refCode); row.setRefType(refType);
         row.setTransCode(header.getTransCode());
         row.setAction(ApplicationConstants.LotAction.TRANSFER.name());

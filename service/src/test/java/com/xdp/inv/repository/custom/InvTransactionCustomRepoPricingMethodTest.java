@@ -5,6 +5,7 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -60,6 +61,20 @@ class InvTransactionCustomRepoPricingMethodTest {
     }
 
     @Test
+    void standardCostTransactionRequiresPositiveSnapshot() {
+        InvTransactionDTO missing = InvTransactionDTO.builder()
+                .isNew(true).pricingMethod("STANDARD_COST").build();
+        InvTransactionDTO valid = InvTransactionDTO.builder()
+                .isNew(true).pricingMethod("STANDARD_COST")
+                .standardCost(new BigDecimal("80")).build();
+
+        assertThatThrownBy(() -> InvTransactionCustomRepo.validatePricingMethodSnapshots(List.of(missing)))
+                .isInstanceOf(BusinessException.class);
+        assertThatCode(() -> InvTransactionCustomRepo.validatePricingMethodSnapshots(List.of(valid)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void permitsLegacyUpdateWithoutSnapshotAndDoesNotOverwriteStoredValue() {
         InvTransactionDTO legacyUpdate = InvTransactionDTO.builder().isNew(false).build();
 
@@ -72,6 +87,7 @@ class InvTransactionCustomRepoPricingMethodTest {
             }
         };
         assertThat(repository.getUpdateSql().toString())
-                .contains("pricing_method = COALESCE(?, pricing_method)");
+                .contains("pricing_method = COALESCE(?, pricing_method)")
+                .contains("standard_cost = COALESCE(?, standard_cost)");
     }
 }

@@ -63,11 +63,11 @@ public class GrPoMigrationService {
             "INSERT INTO scm_inv_service.lot_transaction " +
                     "(id, company_id, create_by, update_by, create_date, modified_date, status, " +
                     "lot_id, inv_header_id, inv_transaction_id, item_id, site_id, warehouse_id, " +
-                    "location_id, location_type, quantity, unit, unit_cost, unit_cost_at_time, " +
+                    "location_id, location_type, quantity, unit, unit_cost, standard_cost, unit_cost_at_time, " +
                     "trans_code, action, version) " +
                     "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, " +
                     ":lotId, :invHeaderId, :invTransactionId, :itemId, :siteId, :warehouseId, " +
-                    ":locationId, :locationType, :quantity, :unit, :unitCost, :unitCostAtTime, " +
+                    ":locationId, :locationType, :quantity, :unit, :unitCost, :standardCost, :unitCostAtTime, " +
                     ":transCode, :action, :version)";
     private static final DateTimeFormatter DOCUMENT_DATE_FORMATTER =
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(DateUtils.DEFAULT_ZONE_ID);
@@ -1743,24 +1743,17 @@ public class GrPoMigrationService {
                         WHERE item.company_id = scm_inv_service.inv_transaction.company_id
                           AND item.id = scm_inv_service.inv_transaction.item_id
                     )),
-                    unit_cost = CASE
+                    standard_cost = CASE
                         WHEN (SELECT item.pricing_method FROM scm_inv_service.item item
                               WHERE item.company_id = scm_inv_service.inv_transaction.company_id
                                 AND item.id = scm_inv_service.inv_transaction.item_id) = 'STANDARD_COST'
                         THEN (SELECT item.standard_cost FROM scm_inv_service.item item
                               WHERE item.company_id = scm_inv_service.inv_transaction.company_id
                                 AND item.id = scm_inv_service.inv_transaction.item_id)
-                        ELSE :unitCost
+                        ELSE standard_cost
                     END,
-                    total_amount = :quantity * CASE
-                        WHEN (SELECT item.pricing_method FROM scm_inv_service.item item
-                              WHERE item.company_id = scm_inv_service.inv_transaction.company_id
-                                AND item.id = scm_inv_service.inv_transaction.item_id) = 'STANDARD_COST'
-                        THEN (SELECT item.standard_cost FROM scm_inv_service.item item
-                              WHERE item.company_id = scm_inv_service.inv_transaction.company_id
-                                AND item.id = scm_inv_service.inv_transaction.item_id)
-                        ELSE :unitCost
-                    END,
+                    unit_cost = :unitCost,
+                    total_amount = :quantity * :unitCost,
                     update_by = :requester, modified_date = NOW(), version = COALESCE(version, 0) + 1
                 WHERE company_id = :companyId AND id = :id
                 """, txUpdates.stream().map(p -> p.addValue("companyId", companyId)).toList());
@@ -1801,6 +1794,7 @@ public class GrPoMigrationService {
                         WHERE lot.company_id = it.company_id
                           AND lot.id = COALESCE(it.lot_id, lt.lot_id)
                     ), lt.unit_cost),
+                    standard_cost = COALESCE(it.standard_cost, lt.standard_cost),
                     unit_cost_at_time = COALESCE((
                         SELECT lot.unit_cost FROM scm_inv_service.lot_master lot
                         WHERE lot.company_id = it.company_id
@@ -1872,10 +1866,16 @@ public class GrPoMigrationService {
                     )
                     UPDATE scm_inv_service.item_site_history ish
                     SET quantity = totals.quantity, last_cost = totals.unit_cost,
-                        standard_cost = totals.unit_cost, update_by = :requester, modified_date = NOW()
-                    FROM totals
+                        standard_cost = CASE
+                            WHEN item.pricing_method = 'STANDARD_COST'
+                                THEN item.standard_cost
+                            ELSE totals.unit_cost
+                        END,
+                        update_by = :requester, modified_date = NOW()
+                    FROM totals, scm_inv_service.item item
                     WHERE ish.company_id = :companyId AND ish.inv_header_id = totals.inv_header_id
                       AND ish.item_site_id = totals.item_site_id
+                      AND item.company_id = ish.company_id AND item.id = ish.item_id
                     """, siteParams);
         }
 
@@ -1934,7 +1934,7 @@ public class GrPoMigrationService {
                 INSERT INTO scm_inv_service.lot_transaction (
                     id, company_id, create_by, update_by, create_date, modified_date, status,
                     lot_id, inv_header_id, inv_transaction_id, item_id, site_id, warehouse_id,
-                    location_id, location_type, quantity, unit, unit_cost, unit_cost_at_time,
+                    location_id, location_type, quantity, unit, unit_cost, standard_cost, unit_cost_at_time,
                     trans_code, action, version
                 )
                 SELECT :id, it.company_id, :requester, :requester, NOW(), NOW(), 1,
@@ -1954,6 +1954,7 @@ public class GrPoMigrationService {
                            ORDER BY CASE WHEN source_lot.id = it.lot_id THEN 0 ELSE 1 END, source_lot.id
                            LIMIT 1
                        )),
+                       it.standard_cost,
                        COALESCE((
                            SELECT source_lot.unit_cost FROM scm_inv_service.lot_master source_lot
                            WHERE source_lot.company_id = it.company_id
@@ -2288,7 +2289,7 @@ public class GrPoMigrationService {
             BigDecimal txTotalAmount = convertedQty.multiply(convertedCost);
             BigDecimal valuationUnitCost = resolveValuationUnitCost(item, convertedCost);
             BigDecimal valuationTotalAmount = convertedQty.multiply(valuationUnitCost);
-            totalAmountCalculated = totalAmountCalculated.add(valuationTotalAmount);
+            totalAmountCalculated = totalAmountCalculated.add(txTotalAmount);
 
             String unitKey = item.unit != null ? item.unit : "";
 
@@ -2396,7 +2397,7 @@ public class GrPoMigrationService {
             }
 
             // Ghi nhận tham số dòng giao dịch
-            buildTransactionParameters(batchParams.txInserts, invTxId, companyId, creator, context, invHeaderId, itemId, item, siteId, tx, grCode, convertedQty, valuationUnitCost, valuationTotalAmount, creditAccountId, coaId, sobId, lotIdToUse);
+            buildTransactionParameters(batchParams.txInserts, invTxId, companyId, creator, context, invHeaderId, itemId, item, siteId, tx, grCode, convertedQty, convertedCost, txTotalAmount, creditAccountId, coaId, sobId, lotIdToUse);
 
             // Ghi nhận lịch sử kho
             buildWarehouseHistoryParameters(batchParams.warehouseHistoryInserts, companyId, creator,
@@ -2498,6 +2499,9 @@ public class GrPoMigrationService {
                 .addValue("itemId", itemId)
                 .addValue("itemCode", item.code)
                 .addValue("pricingMethod", item.pricingMethod)
+                .addValue("standardCost", ApplicationConstants.PricingMethod.isStandardCost(item.pricingMethod)
+                        ? MigrationPricingUtils.requireStandardCost(item.standardCost, "itemId", item.id)
+                        : item.standardCost)
                 .addValue("siteId", siteId)
                 .addValue("warehouseId", warehouseId)
                 .addValue("refId", getLong(tx, "id"))
@@ -2703,7 +2707,10 @@ public class GrPoMigrationService {
                 .addValue("unit", item.unit)
                 .addValue("baseQuantity", convertedQty)
                 .addValue("unitBase", item.unit)
-                .addValue("unitCost", resolveValuationUnitCost(item, convertedCost))
+                .addValue("unitCost", convertedCost)
+                .addValue("standardCost", ApplicationConstants.PricingMethod.isStandardCost(item.pricingMethod)
+                        ? MigrationPricingUtils.requireStandardCost(item.standardCost, "itemId", item.id)
+                        : item.standardCost)
                 .addValue("unitCostAtTime", convertedCost)
                 .addValue("transCode", transCode)
                 .addValue("action", ACTION_GR)
@@ -3061,8 +3068,8 @@ public class GrPoMigrationService {
         }
 
         if (!txInserts.isEmpty()) {
-            String sql = "INSERT INTO scm_inv_service.inv_transaction (id, company_id, create_by, update_by, create_date, modified_date, status, inv_header_id, item_id, pricing_method, site_id, warehouse_id, ref_id, ref_code, ref_header_code, quantity, unit, base_quantity, base_unit, unit_cost, total_amount, debit, credit, coa_id, sob_id, description, lot_id, location_id, location_type, version) " +
-                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :invHeaderId, :itemId, :pricingMethod, :siteId, :warehouseId, :refId, :refCode, :refHeaderCode, :quantity, :unit, :baseQuantity, :unitBase, :unitCost, :totalAmount, :debit, :credit, :coaId, :sobId, :description, :lotId, :locationId, :locationType, :version)";
+            String sql = "INSERT INTO scm_inv_service.inv_transaction (id, company_id, create_by, update_by, create_date, modified_date, status, inv_header_id, item_id, pricing_method, standard_cost, site_id, warehouse_id, ref_id, ref_code, ref_header_code, quantity, unit, base_quantity, base_unit, unit_cost, total_amount, debit, credit, coa_id, sob_id, description, lot_id, location_id, location_type, version) " +
+                    "VALUES (:id, :companyId, :createBy, :updateBy, :createDate, :modifiedDate, :status, :invHeaderId, :itemId, :pricingMethod, :standardCost, :siteId, :warehouseId, :refId, :refCode, :refHeaderCode, :quantity, :unit, :baseQuantity, :unitBase, :unitCost, :totalAmount, :debit, :credit, :coaId, :sobId, :description, :lotId, :locationId, :locationType, :version)";
             safeBatchUpdate(sql, txInserts);
         }
 

@@ -339,7 +339,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
         this.unit = dto.getUnit();
-        this.standardCost = dto.getStandardCost();
+        if (itemChanged || this.standardCost == null) {
+            this.standardCost = dto.getStandardCost();
+        }
         this.itemPackagingId = dto.getItemPackagingId();
         this.packagingCode = dto.getPackagingCode();
         this.packagingBarcode = dto.getPackagingBarcode();

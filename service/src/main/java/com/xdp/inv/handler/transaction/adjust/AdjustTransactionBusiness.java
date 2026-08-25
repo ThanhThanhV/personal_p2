@@ -173,10 +173,9 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     header, transaction, record.getLotMasterDTOs(), refResponse);
         }
 
-        // Lot phía trên phải nhận giá thực tế từ request trước. Transaction dùng giá chuẩn
-        // cho cả ADJ-IN và ADJ-OUT để tổng hợp giá trị tồn kho không trộn hai mặt bằng giá.
+        // unitCost/totalAmount vẫn là giá thực tế; standardCost chỉ là snapshot độc lập.
         if (standardCostMethod) {
-            CalculationBusiness.applyStandardCostValuation(transaction);
+            CalculationBusiness.validateStandardCostSnapshot(transaction);
         }
 
         // Xu ly tai khoan
@@ -189,9 +188,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotCode());
         // calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
         // Do khong dung 2 ham ben tren de tinh toan ---> Nen se nhan du lieu FE truyen vao
-        if (!standardCostMethod) {
-            transaction.setTotalAmount(record.getTotalAmount());
-        }
+        transaction.setTotalAmount(record.getTotalAmount());
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);

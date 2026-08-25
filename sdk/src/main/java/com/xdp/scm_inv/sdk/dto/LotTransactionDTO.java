@@ -241,15 +241,12 @@ public class LotTransactionDTO extends BaseTransactionDTO {
 
         BigDecimal actualLotCost = lotMasterDTO.getUnitCost() != null
                 ? lotMasterDTO.getUnitCost() : BigDecimal.ZERO;
-        boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
-                invTransaction.getPricingMethod());
-        BigDecimal unitCost = standardCostMethod
-                ? invTransaction.getStandardCost()
-                : isAdjustTransaction
-                  ? (invTransaction.getUnitCost() != null
-                     ? invTransaction.getUnitCost()
-                     : actualLotCost)
-                  : actualLotCost;
+        // unitCost luôn giữ giá thực tế. Giá tiêu chuẩn được lưu riêng ở standardCost.
+        BigDecimal unitCost = isAdjustTransaction
+                ? (invTransaction.getUnitCost() != null
+                   ? invTransaction.getUnitCost()
+                   : actualLotCost)
+                : actualLotCost;
 
         Instant now = context.getRequestTime();
 

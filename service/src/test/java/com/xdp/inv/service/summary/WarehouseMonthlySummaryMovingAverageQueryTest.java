@@ -38,7 +38,8 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
 
         assertThat(amountSql)
                 .contains("COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'")
-                .contains("THEN lt.unit_cost ELSE price.unit_cost END");
+                .contains("THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)")
+                .contains("ELSE price.unit_cost END");
     }
 
     @Test
@@ -50,6 +51,6 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
 
         assertThat(amountSql)
                 .contains("COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'")
-                .contains("COALESCE(lh.quantity, 0) * COALESCE(it.unit_cost, 0)");
+                .contains("COALESCE(lh.quantity, 0) * COALESCE(it.standard_cost, item.standard_cost, 0)");
     }
 }

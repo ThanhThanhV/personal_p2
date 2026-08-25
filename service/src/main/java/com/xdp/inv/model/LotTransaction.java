@@ -75,6 +75,10 @@ public class LotTransaction extends PersistableEntity<Long> {
     @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
+    /** Giá tiêu chuẩn của lớp giá nhập; không thay đổi khi Item đổi giá chuẩn. */
+    @Column(precision = 38, scale = 6)
+    BigDecimal standardCost;
+
     // Don gia tai thoi diem
     @Column(precision = 38, scale = 6)
     BigDecimal unitCostAtTime;
@@ -121,6 +125,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(item.getUnit())
                 .quantity(quantity)
                 .unitCost(unitCost)
+                .standardCost(invTransaction.getStandardCost())
                 .build();
     }
 
@@ -140,6 +145,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(entity.getUnit())
                 .quantity(entity.getQuantity())
                 .unitCost(entity.getUnitCost())
+                .standardCost(entity.getStandardCost())
+                .unitCostAtTime(entity.getUnitCostAtTime())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -165,6 +172,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
+                .standardCost(dto.getStandardCost())
+                .unitCostAtTime(dto.getUnitCostAtTime())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -190,6 +199,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
+                .standardCost(dto.getStandardCost())
+                .unitCostAtTime(dto.getUnitCostAtTime())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -221,6 +232,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .lotId(lotMasterDTO.getId())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(lotMasterDTO.getUnitCost())
+                .standardCost(invTransaction.getStandardCost())
+                .unitCostAtTime(lotMasterDTO.getUnitCost())
                 .quantity(quantity)
                 .status(ApplicationConstants.STATUS_NEW)
                 .build();

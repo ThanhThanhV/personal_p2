@@ -289,12 +289,12 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                         WHEN lh.command = 'DECREASE'
                             THEN -ABS(CASE
                                 WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
-                                    THEN COALESCE(lh.quantity, 0) * COALESCE(it.unit_cost, 0)
+                                    THEN COALESCE(lh.quantity, 0) * COALESCE(it.standard_cost, item.standard_cost, 0)
                                 ELSE COALESCE(lh.total_amount, 0)
                             END)
                         ELSE ABS(CASE
                             WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
-                                THEN COALESCE(lh.quantity, 0) * COALESCE(it.unit_cost, 0)
+                                THEN COALESCE(lh.quantity, 0) * COALESCE(it.standard_cost, item.standard_cost, 0)
                             ELSE COALESCE(lh.total_amount, 0)
                         END)
                     END AS amount
@@ -412,11 +412,13 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                         WHEN lth.command = 'DECREASE'
                             THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
                                 CASE WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
-                                     THEN lt.unit_cost ELSE price.unit_cost END, 0))
+                                     THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
+                                     ELSE price.unit_cost END, 0))
                         WHEN lth.command = 'INCREASE'
                             THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
                                 CASE WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
-                                     THEN lt.unit_cost ELSE price.unit_cost END, 0))
+                                     THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
+                                     ELSE price.unit_cost END, 0))
                         ELSE 0
                     END AS amount
                 FROM scm_inv_service.inv_header ih
