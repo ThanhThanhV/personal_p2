@@ -1300,6 +1300,9 @@ public class ApplicationConstants extends Constants {
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
         item_validate_check_with_stock("6502", "item.validate.check_with.stock", "item.validate.check_with.stock"),
+        item_validate_lock_timeout("6503", "item.validate.lock.timeout", "item.validate.lock.timeout"),
+        item_validate_lock_interrupted("6504", "item.validate.lock.interrupted", "item.validate.lock.interrupted"),
+        item_validate_lock_key_required("6505", "item.validate.lock_key.required", "item.validate.lock_key.required"),
         item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
 
         // Item Material

@@ -1,12 +1,15 @@
 package com.xdp.inv.service;
 
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -24,8 +27,19 @@ public class RedisLockService {
 
     private static final long WAIT_TIME = 5;   // seconds
     private static final long LEASE_TIME = 30; // seconds
+    private static final int ITEM_LOCK_MAX_ATTEMPTS = 3;
+    private static final long ITEM_LOCK_WAIT_SECONDS = 2;
+    private static final long ITEM_LOCK_RETRY_DELAY_MILLIS = 200;
 
     public static class LockKeyBuilder {
+        public static String itemId(Long cid, Long itemId) {
+            return String.format("lock:item:company:%d:id:%d", cid, itemId);
+        }
+
+        public static String itemCode(Long cid, String itemCode) {
+            return String.format("lock:item:company:%d:code:%s", cid, itemCode);
+        }
+
         public static String itemSite(Long cid, String itemCode, String siteCode) {
             return String.format("lock:company_id:%d:item_code:%s:site_code:%s",
                     cid, itemCode, siteCode);
@@ -38,6 +52,102 @@ public class RedisLockService {
 
         public static String lot(Long cid, String lotCode) {
             return String.format("lock:company_id:%d:lot_code:%s", cid, lotCode);
+        }
+    }
+
+    /**
+     * Khóa các writer của Item trên mọi pod và chỉ nhả sau khi transaction commit/rollback.
+     * Watchdog của Redisson tự gia hạn; retry chỉ dành cho bước lấy khóa, không chạy lại nghiệp vụ.
+     */
+    public void acquireItemLocksUntilTransactionCompletion(List<String> keys) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()
+                || !TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Item lock requires an active transaction");
+        }
+
+        List<String> sortedKeys = keys.stream()
+                .filter(key -> key != null && !key.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
+        if (sortedKeys.isEmpty()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.item_validate_lock_key_required);
+        }
+
+        Exception lastError = null;
+        for (int attempt = 1; attempt <= ITEM_LOCK_MAX_ATTEMPTS; attempt++) {
+            List<RLock> acquired = new ArrayList<>();
+            try {
+                boolean complete = true;
+                for (String key : sortedKeys) {
+                    RLock lock = redissonClient.getLock(key);
+                    // Không truyền leaseTime để watchdog giữ khóa đến khi transaction kết thúc.
+                    if (!lock.tryLock(ITEM_LOCK_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                        complete = false;
+                        break;
+                    }
+                    acquired.add(lock);
+                }
+
+                if (complete) {
+                    registerTransactionUnlock(acquired);
+                    return;
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                releaseReverse(acquired);
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.item_validate_lock_interrupted);
+            } catch (Exception error) {
+                lastError = error;
+                log.warn("Không thể lấy khóa Item, lần {}/{}, keys={}",
+                        attempt, ITEM_LOCK_MAX_ATTEMPTS, sortedKeys, error);
+            }
+
+            releaseReverse(acquired);
+            if (attempt < ITEM_LOCK_MAX_ATTEMPTS) {
+                try {
+                    Thread.sleep(ITEM_LOCK_RETRY_DELAY_MILLIS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.item_validate_lock_interrupted);
+                }
+            }
+        }
+
+        log.error("Không thể lấy khóa Item sau {} lần, keys={}",
+                ITEM_LOCK_MAX_ATTEMPTS, sortedKeys, lastError);
+        throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_lock_timeout);
+    }
+
+    private void registerTransactionUnlock(List<RLock> acquired) {
+        List<RLock> locks = List.copyOf(acquired);
+        try {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    releaseReverse(locks);
+                }
+            });
+        } catch (RuntimeException error) {
+            releaseReverse(locks);
+            throw error;
+        }
+    }
+
+    private void releaseReverse(List<RLock> acquired) {
+        List<RLock> reverse = new ArrayList<>(acquired);
+        Collections.reverse(reverse);
+        for (RLock lock : reverse) {
+            try {
+                if (lock.isHeldByCurrentThread()) {
+                    lock.unlock();
+                }
+            } catch (Exception error) {
+                log.error("Không thể nhả khóa Redis Item", error);
+            }
         }
     }
 

@@ -86,6 +86,7 @@ public class ItemStandardCostHistory extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
+                .isNew(true)
                 .build();
     }
 
@@ -96,6 +97,7 @@ public class ItemStandardCostHistory extends PersistableEntity<Long> {
         MD_SYNC_UPDATE,
         IMPORT_CREATE,
         IMPORT_UPDATE,
+        COST_IMPORT_UPDATE,
         MIGRATION_BASELINE
     }
 }
