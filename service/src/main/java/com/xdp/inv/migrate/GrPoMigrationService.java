@@ -1042,12 +1042,10 @@ public class GrPoMigrationService {
                             if (ApplicationConstants.PricingMethod.isStandardCost(
                                     getString(configRow, "pricing_method"))) {
                                 BigDecimal configuredCost = getBigDecimal(configRow, "standard_cost");
-                                if (configuredCost == null || configuredCost.compareTo(BigDecimal.ZERO) <= 0) {
-                                    throw new IllegalStateException(
-                                            "Item STANDARD_COST chưa có giá chuẩn hợp lệ | itemSiteId=" + configuredSiteId);
-                                }
                                 standardCostSiteIds.add(configuredSiteId);
-                                configuredStandardCostBySite.put(configuredSiteId, configuredCost);
+                                configuredStandardCostBySite.put(configuredSiteId,
+                                        MigrationPricingUtils.requireStandardCost(
+                                                configuredCost, "itemSiteId", configuredSiteId));
                             }
                         }
 
@@ -2073,9 +2071,9 @@ public class GrPoMigrationService {
             boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
                     getString(row, "pricing_method"));
             BigDecimal configuredStandardCost = getBigDecimal(row, "item_standard_cost");
-            if (standardCostMethod && (configuredStandardCost == null
-                    || configuredStandardCost.compareTo(BigDecimal.ZERO) <= 0)) {
-                throw new IllegalStateException("Item STANDARD_COST chưa có giá chuẩn hợp lệ | itemSiteId=" + siteId);
+            if (standardCostMethod) {
+                configuredStandardCost = MigrationPricingUtils.requireStandardCost(
+                        configuredStandardCost, "itemSiteId", siteId);
             }
             BigDecimal historyStandardCost = standardCostMethod ? configuredStandardCost : last;
             BigDecimal quantity = nvl(getBigDecimal(row, "quantity"));
@@ -3666,11 +3664,7 @@ public class GrPoMigrationService {
         if (!ApplicationConstants.PricingMethod.isStandardCost(item.pricingMethod)) {
             return nvl(actualUnitCost);
         }
-        if (item.standardCost == null || item.standardCost.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalStateException(
-                    "Item STANDARD_COST chưa có giá chuẩn hợp lệ | itemId=" + item.id + " | code=" + item.code);
-        }
-        return item.standardCost;
+        return MigrationPricingUtils.requireStandardCost(item.standardCost, "itemId", item.id);
     }
 
     private BigDecimal resolveItemSiteStandardCost(ItemMeta item, BigDecimal averageCost) {
