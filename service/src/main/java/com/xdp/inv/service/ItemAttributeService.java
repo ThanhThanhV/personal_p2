@@ -169,6 +169,66 @@ public class ItemAttributeService {
             itemAttributeRepo.deleteByCompanyIdAndItemIdAndIdIn(context.getCompanyId(), itemId, request.getDeleteIds());
     }
 
+    /**
+     * Thay toàn bộ thuộc tính của item bằng dữ liệu từ md-service.
+     * KHÔNG publish ngược lại md-service — sẽ tạo vòng lặp.
+     */
+    @Transactional
+    public void replaceAllFromMd(RequestContext context, Long itemId, String itemCode, List<AttributeDTO> attributes) {
+        Long cid = context.getCompanyId();
+        Long resolvedId = resolveItemId(cid, itemId, itemCode);
+        if (resolvedId == null) {
+            log.warn("Bỏ qua sync thuộc tính từ MD: không tìm thấy item id={} code={}", itemId, itemCode);
+            return;
+        }
+
+        Map<String, ItemAttribute> existing;
+        try (Stream<ItemAttribute> stream = itemAttributeRepo.findByCompanyIdAndItemId(cid, resolvedId)) {
+            existing = stream.collect(Collectors.toMap(ItemAttribute::getCode, Function.identity()));
+        }
+
+        List<ItemAttribute> toSave = new ArrayList<>();
+        Set<String> keptCodes = new HashSet<>();
+        for (AttributeDTO dto : attributes) {
+            if (dto.getCode() == null) {
+                continue;
+            }
+            keptCodes.add(dto.getCode());
+            ItemAttribute entity = existing.get(dto.getCode());
+            if (entity == null) {
+                toSave.add(ItemAttribute.create(context, resolvedId, dto));
+            } else {
+                entity.update(context, dto);
+                toSave.add(entity);
+            }
+        }
+
+        List<Long> staleIds = existing.values().stream()
+                .filter(row -> !keptCodes.contains(row.getCode()))
+                .map(ItemAttribute::getId)
+                .toList();
+        if (!staleIds.isEmpty()) {
+            itemAttributeRepo.deleteByCompanyIdAndItemIdAndIdIn(cid, resolvedId, staleIds);
+        }
+        if (!toSave.isEmpty()) {
+            itemAttributeRepo.saveAll(toSave);
+        }
+    }
+
+    /** Ưu tiên code: id hai bên chỉ trùng với item sinh từ luồng sync MD → inv. */
+    private Long resolveItemId(Long companyId, Long itemId, String itemCode) {
+        if (itemCode != null) {
+            Optional<Item> byCode = itemRepo.findByCompanyIdAndCode(companyId, itemCode);
+            if (byCode.isPresent()) {
+                return byCode.get().getId();
+            }
+        }
+        if (itemId == null) {
+            return null;
+        }
+        return itemRepo.findByCompanyIdAndId(companyId, itemId).map(Item::getId).orElse(null);
+    }
+
     private String getDataType(CategoryDTO category) {
         if (category.getProps() == null) return ApplicationConstants.DataType.STRING.name();
         Object dt = category.getProps().get("dataType");
