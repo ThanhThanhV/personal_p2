@@ -1,6 +1,8 @@
 package com.xdp.inv.integration;
 
 import com.xdp.inv.dto.response.AccountResponse;
+import com.xdp.inv.integration.dto.GlSyncResult;
+import com.xdp.inv.integration.dto.GlSyncStatus;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -12,6 +14,7 @@ import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,10 +69,21 @@ class IntegrationServiceTransferV2Test {
 
     @Test
     void recognizesOnlyTransferV2TransactionType() {
-        assertThat(service.isTransferV2("TRANSFER")).isTrue();
-        assertThat(service.isTransferV2("transfer")).isTrue();
-        assertThat(service.isTransferV2("TRN")).isFalse();
-        assertThat(service.isTransferV2("GI")).isFalse();
+        assertThat(service.isTransferV2Header("TRANSFER")).isTrue();
+        assertThat(service.isTransferV2Header("transfer")).isTrue();
+        assertThat(service.isTransferV2Header("TRN")).isFalse();
+        assertThat(service.isTransferV2Header("GI")).isFalse();
+    }
+
+    @Test
+    void transferV2IsNotSkippedWhenTransTypeContainsLegacyTrn() {
+        InvHeader transfer = InvHeader.builder()
+                .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
+                .transType("INV_TRN_INTERNAL")
+                .build();
+
+        assertThat(service.isLegacyTransferHeader(
+                transfer.getTransaction(), transfer.getTransType())).isFalse();
     }
 
     @Test
@@ -114,13 +128,52 @@ class IntegrationServiceTransferV2Test {
                 .id(20L)
                 .code("TRF-20")
                 .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
+                .transType("INV_TRN_INTERNAL")
                 .status(ApplicationConstants.STATUS_APPROVED)
                 .build();
         when(headerService.findById(CONTEXT, 20L)).thenReturn(header);
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L)).thenReturn(Stream.empty());
 
-        service.syncErpGL(CONTEXT, 20L);
+        GlSyncResult result = service.syncErpGL(CONTEXT, 20L);
 
+        assertThat(result.status()).isEqualTo(GlSyncStatus.SKIPPED);
+        assertThat(result.reason()).isEqualTo(IntegrationService.REASON_NO_ELIGIBLE_ACCOUNTING);
+        verify(eventPublish, never()).publish(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.<EventRequest>any(),
+                org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void reportsNotApprovedHeaderAsSkipped() {
+        InvHeader header = InvHeader.builder()
+                .id(20L)
+                .code("TRF-20")
+                .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
+                .status(ApplicationConstants.STATUS_PENDING)
+                .build();
+        when(headerService.findById(CONTEXT, 20L)).thenReturn(header);
+
+        GlSyncResult result = service.syncErpGL(CONTEXT, 20L);
+
+        assertThat(result.status()).isEqualTo(GlSyncStatus.SKIPPED);
+        assertThat(result.reason()).isEqualTo(IntegrationService.REASON_NOT_APPROVED);
+        verify(transactionRepo, never())
+                .findByCompanyIdAndInvHeaderId(1L, 20L);
+    }
+
+    @Test
+    void dtoPathDoesNotPublishEmptyTransferGl() {
+        InvHeaderDTO header = InvHeaderDTO.builder()
+                .id(20L)
+                .code("TRF-20")
+                .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
+                .build();
+
+        GlSyncResult result = service.syncErpGL(CONTEXT, header, List.of(), List.of());
+
+        assertThat(result.status()).isEqualTo(GlSyncStatus.SKIPPED);
         verify(eventPublish, never()).publish(
                 org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.anyLong(),

@@ -3,6 +3,8 @@ package com.xdp.inv.integration;
 
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.dto.ErpGL;
+import com.xdp.inv.integration.dto.GlSyncResult;
+import com.xdp.inv.integration.dto.GlSyncStatus;
 import com.xdp.inv.integration.dto.GlTransHeaderDTO;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
@@ -12,7 +14,6 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.SiteService;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -43,6 +44,10 @@ import java.util.stream.Stream;
 @Slf4j
 public class IntegrationService {
 
+    static final String REASON_NOT_APPROVED = "INV_HEADER_NOT_APPROVED";
+    static final String REASON_LEGACY_TRN = "LEGACY_TRN";
+    static final String REASON_NO_ELIGIBLE_ACCOUNTING = "NO_ELIGIBLE_ACCOUNTING";
+
     @Autowired
     InvAccountingService invAccountingService;
 
@@ -65,12 +70,12 @@ public class IntegrationService {
     String event;
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
-    public void syncErpGL(RequestContext context, Long header) {
+    public GlSyncResult syncErpGL(RequestContext context, Long header) {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
             InvHeader invHeader = getInvHeaderService().findById(context, header);
             if (!invHeader.getStatus().equals(ApplicationConstants.STATUS_APPROVED)) {
-                throw new BusinessException("Phiếu kho #" + invHeader.getCode() + " chưa được duyệt, không thể đồng bộ sang GL");
+                return GlSyncResult.skipped(header, REASON_NOT_APPROVED);
             }
 
             /*boolean hasPrice = siteService.hasManagePrice(context, invHeader.getSiteCode());
@@ -79,22 +84,21 @@ public class IntegrationService {
                 return;
             }*/
 
-            String legacyTransfer = ApplicationConstants.TransactionType.TRN.name();
-            if (legacyTransfer.equalsIgnoreCase(invHeader.getTransaction())
-                    || Optional.ofNullable(invHeader.getTransType())
-                    .map(t -> t.toUpperCase().contains(legacyTransfer))
-                    .orElse(false)) {
-                log.info("---> IntegrationService.syncErpGL() ---> Skip legacy transfer: {}", legacyTransfer);
-                return;
+            if (isLegacyTransferHeader(
+                    invHeader.getTransaction(),
+                    invHeader.getTransType())) {
+                log.info("---> IntegrationService.syncErpGL() ---> Skip legacy transfer: {}",
+                        invHeader.getTransaction());
+                return GlSyncResult.skipped(header, REASON_LEGACY_TRN);
             }
 
-            List<AccountResponse> responseStream = isTransferV2(invHeader.getTransaction())
+            List<AccountResponse> responseStream = isTransferV2Header(invHeader.getTransaction())
                     ? loadTransferV2AccountsForHeader(context, invHeader.getId())
                     : invAccountingService.getInvAccountByHeader(context, invHeader.getId());
             if (ObjectUtils.isEmpty(responseStream)) {
                 log.info("---> IntegrationService.syncErpGL() ---> Skip empty GL | headerId={} code={} type={}",
                         invHeader.getId(), invHeader.getCode(), invHeader.getTransaction());
-                return;
+                return GlSyncResult.skipped(header, REASON_NO_ELIGIBLE_ACCOUNTING);
             }
             List<CoElement> elements = new ArrayList<>();
             List<Long> invAccountIds = new ArrayList<>();
@@ -105,17 +109,10 @@ public class IntegrationService {
             List<InvAccounting> invAccountingS = invAccountingService.getByIds(context, invAccountIds);
             elements = coElementService.getByInvAccountIds(context, invAccountIds);
             GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream, elements, invAccountingS);
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            eventRequest.setCompanyId(context.getCompanyId());
-            eventRequest.setEvent(event);
-            eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
-            eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest, invHeader.getCode());
-            log.info("publish topic {} msg {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+            publishEvent(context, glHeader);
+            return GlSyncResult.success(header);
         } catch (Exception ex) {
             log.error("sync erp gl error", ex);
-            if (ex instanceof RuntimeException runtimeException) {
-                throw runtimeException;
-            }
             throw new IllegalStateException("ERP GL synchronization failed", ex);
         }
     }
@@ -126,8 +123,12 @@ public class IntegrationService {
         int success = 0, skip = 0, fail = 0;
         for (Long headerId : headerIds) {
             try {
-                syncErpGL(context, headerId);
-                success++;
+                GlSyncResult result = syncErpGL(context, headerId);
+                if (result.status() == GlSyncStatus.SUCCESS) {
+                    success++;
+                } else {
+                    skip++;
+                }
             } catch (BusinessException be) {
                 log.warn("[syncErpGLBatch] Skipped headerId={}: {}", headerId, be.getMessage());
                 skip++;
@@ -140,7 +141,8 @@ public class IntegrationService {
     }
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
-    public void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
+    public GlSyncResult syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO,
+                                  List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
 
@@ -155,18 +157,20 @@ public class IntegrationService {
                 return;
             }*/
 
-            List<InvAccountingDTO> accountingRows = isTransferV2(invHeaderDTO.getTransaction())
+            List<InvAccountingDTO> accountingRows = isTransferV2Header(invHeaderDTO.getTransaction())
                     ? filterTransferV2Accounting(context, invHeaderDTO, invAccountingDTOs)
                     : invAccountingDTOs;
+            if (ObjectUtils.isEmpty(accountingRows)) {
+                log.info("---> IntegrationService.syncErpGL() ---> Skip empty DTO GL | headerId={} code={} type={}",
+                        invHeaderDTO.getId(), invHeaderDTO.getCode(), invHeaderDTO.getTransaction());
+                return GlSyncResult.skipped(invHeaderDTO.getId(), REASON_NO_ELIGIBLE_ACCOUNTING);
+            }
             GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, accountingRows, elements);
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            eventRequest.setCompanyId(context.getCompanyId());
-            eventRequest.setEvent(event);
-            eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
-            eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
-            log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+            publishEvent(context, glHeader);
+            return GlSyncResult.success(invHeaderDTO.getId());
         } catch (Exception e) {
             log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
+            throw new IllegalStateException("ERP GL synchronization failed", e);
         }
     }
 
@@ -205,9 +209,21 @@ public class IntegrationService {
         return StaticContextAccessor.getBean(InvHeaderService.class);
     }
 
-    boolean isTransferV2(String transaction) {
+    public TenantManager getTenantManager() {
+        return StaticContextAccessor.getBean(TenantManager.class);
+    }
+
+    // ==================== HELPER METHODS ====================
+
+    boolean isTransferV2Header(String transaction) {
         return ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equalsIgnoreCase(transaction);
+    }
+
+    boolean isLegacyTransferHeader(String transaction, String transType) {
+        // TRANSFER V2 có thể dùng transType chứa "TRN" nhưng vẫn phải đẩy GL.
+        // Chỉ transaction TRN thực sự mới thuộc luồng legacy bị skip ở nhánh beta.
+        return ApplicationConstants.TransactionType.TRN.getValue().equalsIgnoreCase(transaction);
     }
 
     List<AccountResponse> loadTransferV2AccountsForHeader(
@@ -315,8 +331,19 @@ public class IntegrationService {
                 && priceManagedSiteIds.contains(transaction.getToSiteId());
     }
 
-    public TenantManager getTenantManager() {
-        return StaticContextAccessor.getBean(TenantManager.class);
+    private void publishEvent(RequestContext context, GlTransHeaderDTO glHeader) {
+        EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+        eventRequest.setCompanyId(context.getCompanyId());
+        eventRequest.setEvent(event);
+        eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
+        eventPublish.publish(
+                erpTopic,
+                context.getCompanyId(),
+                eventRequest,
+                glHeader.getReferenceDocument()
+        );
+        log.info("---> Publish Topic: {}, Message: {}",
+                erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
     }
 
 }
