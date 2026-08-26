@@ -4,6 +4,7 @@ import com.xdp.inv.dto.filter.InvHeaderFilter;
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import com.xdp.inv.dto.projection.InvHeaderProjection;
 import com.xdp.inv.dto.response.TaskCountResponse;
+import com.xdp.inv.mobile.dto.response.InvHeaderMobileResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -15,7 +16,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -85,6 +88,59 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     Optional<InvHeader> findByCompanyIdAndCode(Long cid, String code);
 
     @Query("""
+            SELECT header
+            FROM InvHeader header
+            WHERE header.companyId = :companyId
+              AND header.transaction = :transactionType
+              AND header.status = :approvedStatus
+              AND NOT EXISTS (
+                    SELECT cancelledHeader.id
+                    FROM InvHeader cancelledHeader
+                    WHERE cancelledHeader.companyId = :companyId
+                      AND cancelledHeader.refType = 'DOCUMENT-CANCEL'
+                      AND cancelledHeader.refCode = header.code
+                      AND cancelledHeader.status NOT IN :excludedCancelStatuses
+              )
+              AND (
+                    :keyword = '#'
+                    OR LOWER(header.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                    OR LOWER(COALESCE(header.documentNo, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                    OR LOWER(COALESCE(header.description, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              )
+              AND EXISTS (
+                    SELECT transaction.id
+                    FROM InvTransaction transaction
+                    JOIN Item sourceItem ON sourceItem.id = transaction.itemId
+                    WHERE transaction.companyId = :companyId
+                      AND transaction.invHeaderId = header.id
+                      AND sourceItem.stock = TRUE
+                      AND COALESCE(transaction.quantity, 0) - COALESCE((
+                            SELECT SUM(taskLine.quantity)
+                            FROM WmsTaskLine taskLine
+                            JOIN WmsTask task ON task.id = taskLine.taskId
+                            WHERE task.companyId = :companyId
+                              AND task.taskType = :taskType
+                              AND task.status NOT IN :excludedTaskStatuses
+                              AND taskLine.refId = transaction.id
+                              AND taskLine.state <> :cancelledLineState
+                      ), 0) > :epsilon
+              )
+            ORDER BY header.transDate DESC, header.createDate DESC
+            """)
+    Page<InvHeader> searchAvailablePutAwaySources(
+            @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("transactionType") String transactionType,
+            @Param("approvedStatus") Integer approvedStatus,
+            @Param("taskType") String taskType,
+            @Param("excludedTaskStatuses") Set<Integer> excludedTaskStatuses,
+            @Param("excludedCancelStatuses") Set<Integer> excludedCancelStatuses,
+            @Param("cancelledLineState") String cancelledLineState,
+            @Param("epsilon") BigDecimal epsilon,
+            Pageable pageable
+    );
+
+    @Query("""
             SELECT ih FROM InvHeader ih
             WHERE ih.companyId = :cid
                 AND ih.invoiceNo = :invoiceNo
@@ -103,6 +159,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     boolean existsByCompanyIdAndBillIdAndTransType(Long companyId, String billId, String transType);
 
     Optional<InvHeader> findByCompanyIdAndRefCodeAndRefType(Long companyId, String refCode, String refType);
+
+    boolean existsByCompanyIdAndRefCodeAndRefTypeAndStatusNotIn(
+            Long companyId,
+            String refCode,
+            String refType,
+            Collection<Integer> statuses
+    );
 
     @Query("""
             SELECT ih FROM InvHeader ih
@@ -140,6 +203,38 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO(
+                ih.id, ih.code, ih.transType, ih.status, ih.transDate, ih.documentDate,
+                ih.productionOrderId,
+                it.itemId, i.code, i.name, it.quantity, it.unit, it.siteId, it.warehouseId
+            )
+            FROM InvHeader ih
+            JOIN InvTransaction it ON it.invHeaderId = ih.id AND it.companyId = ih.companyId
+            LEFT JOIN Item i ON i.id = it.itemId AND i.companyId = ih.companyId
+            WHERE ih.companyId = :companyId
+              AND ih.transType = 'GR-PROD'
+              AND ih.transDate >= :fromDate
+              AND ih.transDate <= :toDate
+              AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+            ORDER BY ih.transDate ASC, ih.code ASC
+            """)
+    List<com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO> findGrProdReceiptLines(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate
+    );
+
+    /** Tap ma phieu (trong danh sach truyen vao) co ton tai chung tu huy tro toi - dung tinh cot "canceled". */
+    @Query("""
+            SELECT c.refCode
+            FROM InvHeader c
+            WHERE c.companyId = :companyId
+              AND c.refType = 'DOCUMENT-CANCEL'
+              AND c.refCode IN :grCodes
+            """)
+    Set<String> findCanceledGrCodes(@Param("companyId") Long companyId, @Param("grCodes") Set<String> grCodes);
+
     @Query(value = """
             SELECT
                 ih.id AS id,
@@ -171,6 +266,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.update_by AS updateBy,
                 ih.version AS version,
                 ih.status AS status,
+                ih.request_source_type AS requestSourceType,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -285,6 +381,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.update_by AS updateBy,
                 ih.version AS version,
                 ih.status AS status,
+                ih.request_source_type AS requestSourceType,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -429,6 +526,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.update_by AS updateBy,
                 ih.version AS version,
                 ih.status AS status,
+                ih.request_source_type AS requestSourceType,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -542,6 +640,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.update_by AS updateBy,
                 ih.version AS version,
                 ih.status AS status,
+                ih.request_source_type AS requestSourceType,
                 CASE
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
@@ -801,7 +900,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                END,
+                ih.requestSourceType
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -832,7 +932,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                END,
+                ih.requestSourceType
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -863,7 +964,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                END,
+                ih.requestSourceType
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -1023,8 +1125,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     END AS transactionType,
                     ih.canceled,
                     ih.ref_code AS refCode,
-                    ih.ref_type AS refType,
-                    it.unit AS unit
+                    ih.ref_type AS refType
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.inv_transaction it
                     ON ih.id = it.inv_header_id
@@ -1845,8 +1946,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 'Xuất hàng' AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType,
-                it.unit AS unit
+                ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
@@ -1905,8 +2005,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 'Xuất hàng' AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType,
-                it.unit AS unit
+                ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
@@ -1968,8 +2067,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType,
-                it.unit AS unit
+                ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
@@ -2004,8 +2102,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType,
-                NULL AS unit
+                ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
             INNER JOIN scm_inv_service.lot_transaction lt
@@ -2045,8 +2142,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType,
-                NULL AS unit
+                ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
@@ -2085,8 +2181,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType,
-                NULL AS unit
+                ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.lot_master lot
             ON ih.id = lot.inv_header_id AND lot.company_id = :companyId
@@ -2127,8 +2222,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 END AS transactionType,
                 ih.canceled,
                 ih.ref_code AS refCode,
-                ih.ref_type AS refType,
-                NULL AS unit
+                ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.lot_master lot
             ON ih.id = lot.inv_header_id AND lot.company_id = :companyId
@@ -3557,5 +3651,16 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
               AND (:#{#filter.endDate == null} = true OR lh.trans_date < :#{#filter.endDate})
             """, nativeQuery = true)
     List<InvHeaderResponse> loadTransferMergeByFilter(@Param("filter") InvHeaderFilter filter);
+
+    @Query("""
+        SELECT ih
+        FROM InvHeader ih
+        WHERE ih.companyId = :cid
+          AND ih.id = :id
+        """)
+    Optional<InvHeader> getByIdMobile(
+            @Param("cid") Long cid,
+            @Param("id") Long id
+    );
 
 }

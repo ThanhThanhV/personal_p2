@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.PickItem;
+import com.xdp.inv.mobile.dto.response.LotTransactionMobileDTO;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
@@ -25,7 +26,16 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     Stream<LotTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
+    List<LotTransaction> findAllByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
+
+    Stream<LotTransaction> streamAllByCompanyIdAndInvHeaderIdIn(
+            Long companyId,
+            Set<Long> invHeaderIds
+    );
+
     Stream<LotTransaction> findByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
+
+    List<LotTransaction> findAllByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
     /**
      * Lấy snapshot giá chuẩn đã gắn với lớp giá/lô. Sắp xếp cũ nhất trước để một lô
@@ -365,8 +375,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                   AND h.companyId = :cid
                   AND lt.refCode IS NOT NULL
             """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
-                                                        @Param("fromDate") Instant fromDate,
-                                                        @Param("toDate") Instant toDate);
+                                                         @Param("fromDate") Instant fromDate,
+                                                         @Param("toDate") Instant toDate);
 
     @Query("""
             SELECT COALESCE(SUM(lt.quantity), 0)
@@ -419,5 +429,401 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     Set<Long> findUsedLotIds(
             @Param("companyId") Long companyId,
             @Param("lotIds") Set<Long> lotIds
+    );
+
+    /**
+     * Lấy inbound/outbound SL+GT từ lot_transaction cho phiếu TRN khác site.
+     *
+     * Chỉ gọi với các inv_header_id của phiếu TRN đã xác định là khác site
+     * (COUNT(DISTINCT site_id) > 1 trong cùng 1 phiếu).
+     *
+     * ref_type = 'source' → hàng xuất khỏi site đó (outbound)
+     * ref_type = 'target' → hàng nhập vào site đó (inbound)
+     *
+     * Kết quả: [item_id, site_id, inbound_qty, inbound_amt, outbound_qty, outbound_amt]
+     */
+    @Query(value = """
+            SELECT
+                lt.item_id,
+                lt.site_id,
+                SUM(CASE WHEN LOWER(lt.ref_type) = 'target'
+                         THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS inbound_qty,
+                SUM(CASE WHEN LOWER(lt.ref_type) = 'target'
+                         THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS inbound_amt,
+                SUM(CASE WHEN LOWER(lt.ref_type) = 'source'
+                         THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS outbound_qty,
+                SUM(CASE WHEN LOWER(lt.ref_type) = 'source'
+                         THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS outbound_amt
+            FROM scm_inv_service.lot_transaction lt
+            WHERE lt.company_id = :companyId
+              AND lt.status = 1
+              AND lt.inv_header_id IN (:headerIds)
+            GROUP BY lt.item_id, lt.site_id
+            """, nativeQuery = true)
+    List<Object[]> findTrnDiffSiteInboundOutbound(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") List<Long> headerIds
+    );
+
+    /**
+     * Gộp gap [gapStart, fromDate) và period [fromDate, toDate) TRN khác site vào 1 query.
+     * CTE phát hiện header có COUNT(DISTINCT site_id) > 1, sau đó aggregate gap+period cùng lúc.
+     *
+     * Kết quả: [item_id, site_id,
+     *           gap_inbound_qty, gap_inbound_amt, gap_outbound_qty, gap_outbound_amt,
+     *           period_inbound_qty, period_inbound_amt, period_outbound_qty, period_outbound_amt]
+     */
+    @Query(value = """
+            WITH diff_site_headers AS (
+                SELECT lt.inv_header_id
+                FROM scm_inv_service.lot_transaction lt
+                JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+                    AND ih.company_id = :companyId AND ih.status = 1
+                    AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
+                    AND ih.transaction IN (:transferTypes)
+                WHERE lt.company_id = :companyId AND lt.status = 1
+                  AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
+                  AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
+                GROUP BY lt.inv_header_id
+                HAVING COUNT(DISTINCT lt.site_id) > 1
+            )
+            SELECT
+                lt.item_id,
+                lt.site_id,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS gap_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS gap_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS gap_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS gap_outbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS period_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS period_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS period_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS period_outbound_amt
+            FROM scm_inv_service.lot_transaction lt
+            JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+                AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
+            WHERE lt.company_id = :companyId AND lt.status = 1
+              AND lt.inv_header_id IN (SELECT inv_header_id FROM diff_site_headers)
+            GROUP BY lt.item_id, lt.site_id
+            """, nativeQuery = true)
+    List<Object[]> findTrnDiffSiteGapAndPeriod(
+            @Param("companyId") Long companyId,
+            @Param("gapStart") Instant gapStart,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+    /**
+     * Tìm các inv_header_id của phiếu TRN khác site trong khoảng thời gian.
+     * Khác site = phiếu có COUNT(DISTINCT site_id) > 1 trong lot_transaction.
+     *
+     * Kết quả: danh sách inv_header_id cần xử lý TRN khác site.
+     */
+    @Query(value = """
+            SELECT lt.inv_header_id
+            FROM scm_inv_service.lot_transaction lt
+            JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                AND ih.transaction IN (:transferTypes)
+            WHERE lt.company_id = :companyId AND lt.status = 1
+              AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
+            GROUP BY lt.inv_header_id
+            HAVING COUNT(DISTINCT lt.site_id) > 1
+            """, nativeQuery = true)
+    List<Long> findTrnDiffSiteHeaderIds(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+    @Query("""
+                SELECT lt
+                FROM LotTransaction lt
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                    LEFT JOIN Site site ON site.id = lt.siteId
+                    LEFT JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+                    LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
+                WHERE lt.companyId = :cid
+                  AND (
+                      (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(lm.transCode) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR COALESCE(:keyword, '#') = '#')
+                  )
+                  AND (it.code = :itemCode OR :itemCode = '#')
+                  AND (lm.code = :lotCode OR :lotCode = '#')
+                  AND (lt.status = :status)
+                ORDER BY lt.createDate ASC
+            """)
+    Page<LotTransaction> searchMobile(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("itemCode") String itemCode,
+            @Param("lotCode") String lotCode,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT lt.refCode
+        FROM LotTransaction lt
+            LEFT JOIN Item it ON it.id = lt.itemId
+            LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+        WHERE lt.companyId = :cid
+          AND (
+              LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+              OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+              OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+              OR LOWER(lm.transCode) LIKE CONCAT('%', LOWER(:keyword), '%')
+              OR COALESCE(:keyword, '#') = '#'
+          )
+          AND (it.code = :itemCode OR :itemCode = '#')
+          AND (lm.code = :lotCode OR :lotCode = '#')
+          AND (lt.status = :status OR :status = -1)
+        GROUP BY lt.refCode
+        ORDER BY MIN(lt.createDate) ASC
+        """)
+    Page<String> searchMobileRefCode(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("itemCode") String itemCode,
+            @Param("lotCode") String lotCode,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT NEW com.xdp.inv.mobile.dto.response.LotTransactionMobileDTO(
+            lt.transCode,
+            lm.available,
+            lt.quantity,
+            lt.unitCost,
+            lt.unit,
+            warehouse.code,
+            site.code,
+            location.code,
+            lt.warehouseId,
+            lt.siteId,
+            location.id,
+            lt.refType,
+            lt.refCode
+        )
+        FROM LotTransaction lt
+            LEFT JOIN Item it ON it.id = lt.itemId
+            LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+            LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
+            JOIN Site site ON site.id = lt.siteId
+            JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+        WHERE lt.refCode IN (:refCodes)
+        """)
+    List<LotTransactionMobileDTO> findByRefCodeIn(
+            @Param("refCodes") List<String> refCodes
+    );
+
+    @Query("""
+        SELECT lt.refCode
+        FROM LotTransaction lt
+            LEFT JOIN Item it ON it.id = lt.itemId
+            LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+            JOIN InvHeader header ON header.id = lt.invHeaderId
+        WHERE lt.companyId = :cid
+          AND (
+              LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+              OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+              OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+              OR LOWER(lm.transCode) LIKE CONCAT('%', LOWER(:keyword), '%')
+              OR LOWER(header.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+              OR COALESCE(:keyword, '#') = '#'
+          )
+          AND (lt.status = :status OR :status = -1)
+        GROUP BY lt.refCode
+        ORDER BY MIN(lt.createDate) ASC
+        """)
+    Page<String> searchTransferMobileRefCode(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT NEW com.xdp.inv.mobile.dto.response.LotTransactionMobileDTO(
+            lt.transCode,
+            header.status,
+            header.documentNo,
+            header.documentDate,
+            header.transDate,
+            lt.createBy,
+            header.totalAmount,
+            lm.available,
+            lt.quantity,
+            lt.unitCost,
+            lt.unit,
+            warehouse.code,
+            site.code,
+            location.code,
+            lt.warehouseId,
+            lt.siteId,
+            location.id,
+            lt.refType,
+            lt.refCode
+        )
+        FROM LotTransaction lt
+            LEFT JOIN Item it ON it.id = lt.itemId
+            LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+            LEFT JOIN WarehouseLocation location ON location.id = lt.locationId
+            JOIN Site site ON site.id = lt.siteId
+            JOIN Warehouse warehouse ON warehouse.id = lt.warehouseId
+            JOIN InvHeader header ON header.id = lt.invHeaderId
+        WHERE lt.refCode IN (:refCodes)
+        """)
+    List<LotTransactionMobileDTO> findTransferByRefCodeIn(
+            @Param("refCodes") List<String> refCodes
+    );
+
+
+    /**
+     * Lấy inbound/outbound SL+GT từ lot_transaction cho phiếu TRN khác site.
+     *
+     * Chỉ gọi với các inv_header_id của phiếu TRN đã xác định là khác site
+     * (COUNT(DISTINCT site_id) > 1 trong cùng 1 phiếu).
+     *
+     * ref_type = 'source' → hàng xuất khỏi site đó (outbound)
+     * ref_type = 'target' → hàng nhập vào site đó (inbound)
+     *
+     * Kết quả: [item_id, site_id, inbound_qty, inbound_amt, outbound_qty, outbound_amt]
+     */
+    @Query(value = """
+            SELECT
+                lt.item_id,
+                lt.site_id,
+                SUM(CASE WHEN LOWER(lt.ref_type) = 'target'
+                         THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS inbound_qty,
+                SUM(CASE WHEN LOWER(lt.ref_type) = 'target'
+                         THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS inbound_amt,
+                SUM(CASE WHEN LOWER(lt.ref_type) = 'source'
+                         THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS outbound_qty,
+                SUM(CASE WHEN LOWER(lt.ref_type) = 'source'
+                         THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS outbound_amt
+            FROM scm_inv_service.lot_transaction lt
+            WHERE lt.company_id = :companyId
+              AND lt.status = 1
+              AND lt.inv_header_id IN (:headerIds)
+            GROUP BY lt.item_id, lt.site_id
+            """, nativeQuery = true)
+    List<Object[]> findTrnDiffSiteInboundOutbound(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") List<Long> headerIds
+    );
+
+    /**
+     * Gộp gap [gapStart, fromDate) và period [fromDate, toDate) TRN khác site vào 1 query.
+     * CTE phát hiện header có COUNT(DISTINCT site_id) > 1, sau đó aggregate gap+period cùng lúc.
+     *
+     * Kết quả: [item_id, site_id,
+     *           gap_inbound_qty, gap_inbound_amt, gap_outbound_qty, gap_outbound_amt,
+     *           period_inbound_qty, period_inbound_amt, period_outbound_qty, period_outbound_amt]
+     */
+    @Query(value = """
+            WITH diff_site_headers AS (
+                SELECT lt.inv_header_id
+                FROM scm_inv_service.lot_transaction lt
+                JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+                    AND ih.company_id = :companyId AND ih.status = 1
+                    AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
+                    AND ih.transaction IN (:transferTypes)
+                WHERE lt.company_id = :companyId AND lt.status = 1
+                  AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
+                  AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
+                GROUP BY lt.inv_header_id
+                HAVING COUNT(DISTINCT lt.site_id) > 1
+            )
+            SELECT
+                lt.item_id,
+                lt.site_id,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS gap_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS gap_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS gap_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS gap_outbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS period_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'target' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS period_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.quantity, 0) ELSE 0 END) AS period_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND LOWER(lt.ref_type) = 'source' THEN COALESCE(lt.unit_cost * lt.quantity, 0) ELSE 0 END) AS period_outbound_amt
+            FROM scm_inv_service.lot_transaction lt
+            JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+                AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
+            WHERE lt.company_id = :companyId AND lt.status = 1
+              AND lt.inv_header_id IN (SELECT inv_header_id FROM diff_site_headers)
+            GROUP BY lt.item_id, lt.site_id
+            """, nativeQuery = true)
+    List<Object[]> findTrnDiffSiteGapAndPeriod(
+            @Param("companyId") Long companyId,
+            @Param("gapStart") Instant gapStart,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+    /**
+     * Tìm các inv_header_id của phiếu TRN khác site trong khoảng thời gian.
+     * Khác site = phiếu có COUNT(DISTINCT site_id) > 1 trong lot_transaction.
+     *
+     * Kết quả: danh sách inv_header_id cần xử lý TRN khác site.
+     */
+    @Query(value = """
+            SELECT lt.inv_header_id
+            FROM scm_inv_service.lot_transaction lt
+            JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                AND ih.transaction IN (:transferTypes)
+            WHERE lt.company_id = :companyId AND lt.status = 1
+              AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
+            GROUP BY lt.inv_header_id
+            HAVING COUNT(DISTINCT lt.site_id) > 1
+            """, nativeQuery = true)
+    List<Long> findTrnDiffSiteHeaderIds(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("transferTypes") List<String> transferTypes
     );
 }

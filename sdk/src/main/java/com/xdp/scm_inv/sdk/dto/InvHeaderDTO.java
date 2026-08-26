@@ -48,6 +48,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     @Schema(description = "Tham chiếu liên quan")
     String relatedRef;
 
+    @Schema(description = "Id lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho thành phẩm/BTP từ sản xuất)")
+    Long productionOrderId;
+
     // Ma giao dich
     @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
@@ -66,6 +69,20 @@ public class InvHeaderDTO extends XDPBaseDTO {
     // Loai: IN/OUT/TRANSFER
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
+
+    @Schema(
+            description = """
+                    Nguồn nghiệp vụ của phiếu Inventory.
+                    DIRECT: không claim dòng từ WMS Request; phiếu vẫn có thể phải Put-away/Picking
+                    nếu execution policy xác định LOCAL_WMS.
+                    WMS_REQUEST: phiếu tham chiếu REQ-GR/REQ-GI, backend kiểm tra refId, số lượng còn
+                    lại và cập nhật lifecycle requested/claimed/issued.
+                    """,
+            allowableValues = {"DIRECT", "WMS_REQUEST"},
+            defaultValue = "DIRECT",
+            example = "WMS_REQUEST"
+    )
+    String requestSourceType;
 
     // Ky hach toan
     @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
@@ -197,7 +214,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         String documentNo, Instant documentDate, BigDecimal totalAmount, Instant expiredDate, String description,
                         Map<String, Object> data,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
-                        String updateBy, Long version, Integer status, Boolean cancelable
+                        String updateBy, Long version, Integer status, Boolean cancelable,
+                        String requestSourceType
     ) {
         this.id = id;
         this.code = code;
@@ -222,6 +240,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.description = description;
         this.data = data;
         this.cancelable = cancelable;
+        this.requestSourceType = requestSourceType != null
+                ? requestSourceType
+                : ApplicationConstants.InventoryRequestSource.DIRECT.getCode();
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

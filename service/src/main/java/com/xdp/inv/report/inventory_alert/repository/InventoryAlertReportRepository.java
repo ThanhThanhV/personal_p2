@@ -20,7 +20,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Đọc checkpoint tháng gần nhất và chỉ quét history phát sinh sau checkpoint. */
+/**
+ * Đọc checkpoint tháng gần nhất và chỉ quét history phát sinh sau checkpoint.
+ */
 @Repository
 @RequiredArgsConstructor
 public class InventoryAlertReportRepository {
@@ -35,7 +37,7 @@ public class InventoryAlertReportRepository {
     private String schema;
 
     public LocalDate latestClosedCheckpoint(Long companyId, LocalDate reportMonth,
-                                             boolean includeReportMonth) {
+                                            boolean includeReportMonth) {
         String sql = "SELECT MAX(month_date) FROM %s.warehouse_monthly_summary ".formatted(schema)
                 + "WHERE company_id=:companyId AND closed=TRUE "
                 + "AND (month_date < :reportMonth OR (:includeReportMonth AND month_date=:reportMonth))";
@@ -45,7 +47,9 @@ public class InventoryAlertReportRepository {
                 .addValue("includeReportMonth", includeReportMonth), LocalDate.class);
     }
 
-    /** Một statement trả đúng trang cảnh báo cùng total của toàn bộ tập kết quả. */
+    /**
+     * Một statement trả đúng trang cảnh báo cùng total của toàn bộ tập kết quả.
+     */
     public AlertPage search(Long companyId, LocalDate checkpointMonth, Instant deltaStart,
                             Instant asOf, InventoryAlertReportRequest request, int page, int size) {
         List<AlertResultRow> result = jdbc.query(REPORT_SQL.replace("{schema}", schema),
@@ -66,8 +70,8 @@ public class InventoryAlertReportRepository {
     }
 
     private MapSqlParameterSource parameters(Long companyId, LocalDate checkpointMonth, Instant deltaStart,
-                                              Instant asOf, InventoryAlertReportRequest request,
-                                              int page, int size) {
+                                             Instant asOf, InventoryAlertReportRequest request,
+                                             int page, int size) {
         return new MapSqlParameterSource()
                 .addValue("companyId", companyId)
                 .addValue("checkpointMonth", Date.valueOf(checkpointMonth))
@@ -95,8 +99,10 @@ public class InventoryAlertReportRepository {
     }
 
     private record AlertResultRow(InventoryAlertReportRow row, long totalElements,
-                                  BigDecimal totalQuantity, BigDecimal totalAmount) { }
+                                  BigDecimal totalQuantity, BigDecimal totalAmount) {
+    }
 
     public record AlertPage(List<InventoryAlertReportRow> rows, long totalElements,
-                            BigDecimal totalQuantity, BigDecimal totalAmount) { }
+                            BigDecimal totalQuantity, BigDecimal totalAmount) {
+    }
 }

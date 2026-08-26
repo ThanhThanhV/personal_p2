@@ -5,7 +5,9 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
+import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.inv.wms.operation.service.WmsSerialService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -17,6 +19,7 @@ import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -37,6 +40,9 @@ import java.util.stream.Collectors;
 public class TransferCalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
+
+    @Autowired
+    private WmsSerialService wmsSerialService;
 
     @Override
     public String getType() {
@@ -69,6 +75,8 @@ public class TransferCalculationHandler
 
         // Save
         super.saveBatchAll(context, header, result, false);
+
+        wmsSerialService.createTransferSerialApproved(context, header.getId());
 
         return validate;
     }
@@ -114,8 +122,17 @@ public class TransferCalculationHandler
         List<LotTransactionDTO> lotTransactions = result.getLotTransactions();
 
         if (ObjectUtils.isEmpty(lotTransactions)) {
-            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
-            result.setValidate(validate);
+            result.setValidate(ValidateUtils.handleError(
+                    validate,
+                    ApplicationConstants.ValidationCode.not_found_data,
+                    isThrow
+            ));
+            return;
+        }
+
+        ApplicationConstants.ValidationCode pairValidation = validateTransferPairs(lotTransactions);
+        if (pairValidation != null) {
+            result.setValidate(ValidateUtils.handleError(validate, pairValidation, isThrow));
             return;
         }
 
@@ -144,11 +161,9 @@ public class TransferCalculationHandler
                 .toList();
 
         Map<String, LotTransactionDTO> targetTransactionByRefCode = targetTransactions.stream()
-                .filter(dto -> ObjectUtils.isNotEmpty(dto.getRefCode()))
                 .collect(Collectors.toMap(
                         LotTransactionDTO::getRefCode,
-                        Function.identity(),
-                        (existing, replacement) -> existing
+                        Function.identity()
                 ));
 
         List<LotTransactionDTO> sourceTransactions = lotTransactions.stream()
@@ -484,6 +499,17 @@ public class TransferCalculationHandler
                 ApplicationConstants.TransferType.TARGET.getValue(),
                 Optional.ofNullable(dto.getRefType()).orElse("").toLowerCase()
         );
+    }
+
+    /**
+     * Một lần điều chuyển phải có đúng một vế nguồn và một vế đích cho mỗi refCode.
+     * Luồng sync được phép truyền vế đích lồng trong vế nguồn, nhưng không được trộn
+     * thêm một cặp trùng refCode hoặc truyền số lượng nguồn/đích khác nhau.
+     */
+    ApplicationConstants.ValidationCode validateTransferPairs(
+            List<LotTransactionDTO> transactions
+    ) {
+        return TransferPairValidator.validateDTOs(transactions);
     }
 
     private LotTransactionDTO resolveTargetTransaction(

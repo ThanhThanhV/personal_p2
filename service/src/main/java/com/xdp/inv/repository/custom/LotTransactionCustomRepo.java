@@ -57,6 +57,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             location.code AS location_code, main.location_type,
                             main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                             main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.credit, main.debit,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
@@ -85,6 +86,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 location.code AS location_code, main.location_type,
                                 main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                                 main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                                main.credit, main.debit,
                                 target.id                   AS to_id,
                                 target.lot_id               AS to_lot_id,
                                 target.item_id              AS to_item_id,
@@ -152,6 +154,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         }
     }
 
+
     public Page<LotTransactionDTO> search(
             RequestContext context, LotTransactionSearch search, Pageable pageable) {
         try {
@@ -176,6 +179,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             location.code AS location_code, main.location_type,
                             main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                             main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.credit, main.debit,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
@@ -215,6 +219,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 location.code AS location_code, main.location_type,
                                 main.ref_code, main.ref_type, main.unit, main.quantity, main.unit_cost,
                                 main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
+                                main.credit, main.debit,
                                 target.id                   AS to_id,
                                 target.lot_id               AS to_lot_id,
                                 target.item_id              AS to_item_id,
@@ -370,13 +375,13 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(27, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(29, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append(
                 "id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, location_id, location_type, \n");
         sql.append("ref_code, ref_type, unit, quantity, unit_cost, standard_cost, unit_cost_at_time, \n");
-        sql.append("trans_code, expired_date, reason, action) \n");
+        sql.append("trans_code, expired_date, reason, action, credit, debit) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -388,7 +393,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header_id = ?, inv_transaction_id = ?, \s
                 lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, location_id = ?, location_type = ?, ref_code = ?, ref_type = ?, unit = ?, \s
-                quantity = ?, unit_cost = ?, standard_cost = COALESCE(?, standard_cost), unit_cost_at_time = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
+                quantity = ?, unit_cost = ?, standard_cost = COALESCE(?, standard_cost), unit_cost_at_time = ?, trans_code = ?, expired_date = ?, reason = ?, action = ?, credit = ?, debit = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -428,9 +433,9 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 this::updatePrePared,
                 LotTransactionDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId())) // Bo sung them
-                                                                                                         // cua Insert
-                                                                                                         // neu chua co
-                                                                                                         // ID tu tao ID
+                // cua Insert
+                // neu chua co
+                // ID tu tao ID
         );
     }
 
@@ -458,7 +463,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             if (record.isNew()
                     && ApplicationConstants.PricingMethod.isStandardCost(record.getPricingMethod())
                     && (record.getStandardCost() == null
-                        || record.getStandardCost().compareTo(BigDecimal.ZERO) <= 0)) {
+                    || record.getStandardCost().compareTo(BigDecimal.ZERO) <= 0)) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.item_validate_required_standard_cost);
             }
@@ -492,7 +497,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
             String messageDetail = MessageContext.getMessage(
-                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[] { message });
+                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> {}.deleteByTransactionIds() ---> Error: {}", getName(), messageDetail);
             throw new BusinessException("1997", messageDetail, e);
         }
@@ -526,7 +531,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
             String messageDetail = MessageContext.getMessage(
-                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[] { message });
+                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> {}.deleteByRefCodes() ---> Error: {}", getName(), messageDetail, e);
             throw new BusinessException("1997", messageDetail, e);
         }
@@ -564,7 +569,9 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 DbSanitizer.clean(dto.getTransCode()),
                 DateUtils.toTimestamp(dto.getExpiredDate()),
                 DbSanitizer.clean(dto.getReason()),
-                DbSanitizer.clean(dto.getAction()));
+                DbSanitizer.clean(dto.getAction()),
+                DbSanitizer.clean(dto.getCredit()),
+                DbSanitizer.clean(dto.getDebit()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto)
@@ -595,6 +602,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 DateUtils.toTimestamp(dto.getExpiredDate()),
                 DbSanitizer.clean(dto.getReason()),
                 DbSanitizer.clean(dto.getAction()),
+                DbSanitizer.clean(dto.getCredit()),
+                DbSanitizer.clean(dto.getDebit()),
                 context.getCompanyId(),
                 dto.getId());
     }
@@ -639,6 +648,8 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setUnitCost(rs.getBigDecimal("unit_cost"));
         dto.setUnitCostAtTime(rs.getBigDecimal("unit_cost_at_time"));
         dto.setTransCode(rs.getString("trans_code"));
+        dto.setCredit(rs.getString("credit"));
+        dto.setDebit(rs.getString("debit"));
 
         dto.setExpiredDate(toInstant(rs, "expired_date"));
         dto.setReason(rs.getString("reason"));

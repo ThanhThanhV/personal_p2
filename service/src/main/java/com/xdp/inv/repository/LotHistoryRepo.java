@@ -51,6 +51,28 @@ public interface LotHistoryRepo extends BaseRepo<LotHistory, Long> {
             FROM scm_inv_service.lot_history lh
             JOIN scm_inv_service.inv_header ih ON ih.id = lh.inv_header_id
             WHERE lh.company_id = :companyId AND lh.status = 1 AND ih.status = 1
+              AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+              AND (:itemIdsEmpty = true OR lh.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR lh.site_id IN (:siteIds))
+            GROUP BY lh.item_id, lh.site_id
+            """, nativeQuery = true)
+    List<Object[]> findNetAmountBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty
+    );
+
+    @Query(value = """
+            SELECT lh.item_id, lh.site_id,
+              SUM(CASE WHEN lh.command = 'INCREASE' THEN COALESCE(lh.total_amount, 0)
+                       ELSE -COALESCE(lh.total_amount, 0) END) AS net_amount
+            FROM scm_inv_service.lot_history lh
+            JOIN scm_inv_service.inv_header ih ON ih.id = lh.inv_header_id
+            WHERE lh.company_id = :companyId AND lh.status = 1 AND ih.status = 1
               AND ih.trans_date < :asOf
               AND (:itemIdsEmpty = true OR lh.item_id IN (:itemIds))
               AND (:siteIdsEmpty = true OR lh.site_id IN (:siteIds))

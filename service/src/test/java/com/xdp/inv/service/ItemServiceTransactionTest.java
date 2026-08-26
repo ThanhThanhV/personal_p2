@@ -11,6 +11,7 @@ import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemStandardCostHistoryRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
+import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
@@ -67,6 +68,7 @@ class ItemServiceTransactionTest {
             mock(UnitSharedService.class),
             itemClient,
             mock(ItemCustomRepo.class),
+            mock(ItemSiteCustomRepo.class),
             redisLockService,
             itemAttributeRepo,
             publisher

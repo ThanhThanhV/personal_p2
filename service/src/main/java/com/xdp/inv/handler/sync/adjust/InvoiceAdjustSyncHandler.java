@@ -151,6 +151,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
         });
 
+        headerDTO.setTransactions(invTransactionDTOs);
+        headerDTO.setLotTransactions(lotTransactionDTOByMap.values().stream().toList());
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)

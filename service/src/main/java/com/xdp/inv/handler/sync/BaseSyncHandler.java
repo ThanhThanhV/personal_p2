@@ -10,6 +10,8 @@ import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.service.*;
+import com.xdp.inv.wms.request.service.WmsRequestService;
+import com.xdp.inv.wms.service.WmsEnrichmentService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
@@ -95,6 +97,12 @@ public abstract class BaseSyncHandler implements SyncHandler {
     @Autowired
     protected CoElementService coElementService;
 
+    @Autowired
+    protected WmsEnrichmentService wmsEnrichmentService;
+
+    @Autowired
+    protected WmsRequestService wmsRequestService;
+
     protected CalculationHandlerFactory getCalculationHandlerFactory() {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
     }
@@ -111,7 +119,11 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
-        integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        try {
+            integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
+        } catch (Exception e) {
+            log.error("---> BaseSyncHandler.syncErpGL() ---> Error syncing ERP GL: {}", e.getMessage(), e);
+        }
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
@@ -265,6 +277,20 @@ public abstract class BaseSyncHandler implements SyncHandler {
             TransactionType transactionType,
             HeaderRequest request
     ) {
+        // 1. Enrich code fields in DTOs before hạch toán to save correct codes to core tables
+        try {
+            if (wmsEnrichmentService != null) {
+                if (request.getInvTransactions() != null) {
+                    wmsEnrichmentService.enrichTransactionDTOs(context, request.getInvTransactions());
+                }
+                if (request.getLotTransactions() != null) {
+                    wmsEnrichmentService.enrichLotTransactionDTOs(context, request.getLotTransactions());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to enrich DTO codes in sync pipeline: {}", e.getMessage());
+        }
+
         Map<String, Object> result = new HashMap<>();
         result.put("status", "success");
 
@@ -285,6 +311,17 @@ public abstract class BaseSyncHandler implements SyncHandler {
             }
         }
 
+        // 2. Trigger WMS planning / operations generation if sync succeeded
+        if ("success".equals(result.get("status")) || !result.containsKey("status")) {
+            try {
+                if (wmsRequestService != null) {
+                    wmsRequestService.processWmsSync(context, request.getHeader(), request.getInvTransactions());
+                }
+            } catch (Exception e) {
+                log.error("Failed to process WMS sync records: {}", e.getMessage(), e);
+            }
+        }
+
         return result;
     }
 
@@ -297,10 +334,15 @@ public abstract class BaseSyncHandler implements SyncHandler {
                 request.getItemWarehouses() != null ? request.getItemWarehouses().size() : 0);
         DataSource dataSource = null;
         Connection connection = null;
+        boolean localTransaction = false;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+            localTransaction = !DataSourceUtils.isConnectionTransactional(connection, dataSource);
+
+            if (localTransaction) {
+                connection.setAutoCommit(false);
+            }
 
             // Luu du lieu Giao dich
             log.info("---> BaseSyncHandler.saveBatchAll() → [1] save {} inv_transactions", request.getInvTransactions().size());
@@ -318,8 +360,18 @@ public abstract class BaseSyncHandler implements SyncHandler {
             // Luu du lieu khac
             saveBatchOtherAll(connection, context, request);
 
-            connection.commit();
+            if (localTransaction) {
+                connection.commit();
+            }
         } catch (Exception e) {
+            if (localTransaction && connection != null) {
+                try {
+                    connection.rollback();
+                } catch (Exception rollbackException) {
+                    log.error("Khong the rollback batch dong bo giao dich: {}", rollbackException.getMessage(), rollbackException);
+                }
+            }
+
             log.error("---> {}.calculate() ---> Catch: {}", GrSyncHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {

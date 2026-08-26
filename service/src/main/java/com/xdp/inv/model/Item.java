@@ -22,7 +22,6 @@ import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 @Entity
@@ -62,7 +61,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                     "unit",
                     "netWeight",
                     "tagType",
-                    "tags"
+                    "tags",
+                    "vendorItemCode",
+                    "orgId"
             );
 
     @Id
@@ -153,6 +154,19 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Column(name = "tags", columnDefinition = "text ARRAY")
     List<String> tags;
 
+    @Column(
+            name = "serial_required",
+            nullable = false
+    )
+    @Builder.Default
+    Boolean serialRequired = false;
+
+    @Column(
+            name = "system_serial"
+    )
+    @Builder.Default
+    Boolean systemSerial = true;
+
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
@@ -172,8 +186,11 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
+                .vendorItemCode(request.getVendorItemCode())
+                .orgId(request.getOrgId())
                 .tagType(request.getTagType())
                 .tags(request.getTags())
+                .serialRequired(request.getSerialRequired())
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus())
                 .isNew(true)
                 .build();
@@ -211,6 +228,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .orgId(dto.getOrgId())
                 .tagType(dto.getTagType())
                 .tags(dto.getTags())
+                .serialRequired(dto.getSerialRequired())
+                .systemSerial(dto.getSystemSerial())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -230,6 +249,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGoodsTypeId(request.getGoodsTypeId());
         this.setStatus(request.getStatus());
         this.setUnit(request.getUnit());
+        this.setVendorItemCode(request.getVendorItemCode());
+        this.setOrgId(request.getOrgId());
         this.setUpdateBy(request.getUpdateBy());
         this.setModifiedDate(request.getModifiedDate());
         // khong update code,sku
@@ -262,6 +283,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         Double nextNetWeight = mdFields.contains("netWeight") ? request.getNetWeight() : netWeight;
         String nextTagType = mdFields.contains("tagType") ? request.getTagType() : tagType;
         List<String> nextTags = mdFields.contains("tags") ? request.getTags() : tags;
+        String nextVendorItemCode = mdFields.contains("vendorItemCode") ? request.getVendorItemCode() : vendorItemCode;
+        Long nextOrgId = mdFields.contains("orgId") ? request.getOrgId() : orgId;
 
         if (Objects.equals(name, nextName)
                 && Objects.equals(description, nextDescription)
@@ -274,7 +297,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 && Objects.equals(unit, nextUnit)
                 && Objects.equals(netWeight, nextNetWeight)
                 && Objects.equals(tagType, nextTagType)
-                && Objects.equals(tags, nextTags)) {
+                && Objects.equals(tags, nextTags)
+                && Objects.equals(vendorItemCode, nextVendorItemCode)
+                && Objects.equals(orgId, nextOrgId)) {
             return false;
         }
 
@@ -290,6 +315,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setNetWeight(nextNetWeight);
         this.setTagType(nextTagType);
         this.setTags(nextTags);
+        this.setVendorItemCode(nextVendorItemCode);
+        this.setOrgId(nextOrgId);
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
         return true;
@@ -326,6 +353,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setOrgId(request.getOrgId());
         this.setTagType(request.getTagType());
         this.setTags(request.getTags());
+        this.setSerialRequired(request.getSerialRequired());
+        this.setSystemSerial(request.getSystemSerial());
         // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -377,6 +406,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .orgId(getOrgId())
                 .tagType(getTagType())
                 .tags(getTags())
+                .serialRequired(getSerialRequired())
+                .systemSerial(getSystemSerial())
                 // Info Audit
                 .companyId(getCompanyId())
                 .version(getVersion())
@@ -402,6 +433,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Override
     public String getCouchId() {
         return id != null ? String.valueOf(id) : null;
+    }
+
+    public Boolean getSerialRequired() {
+        return this.serialRequired != null ? serialRequired : false;
     }
 
 }

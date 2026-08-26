@@ -20,7 +20,7 @@ class InvAccountingServiceTest {
 
     private static final RequestContext CONTEXT = RequestContext.of(1L, "test");
 
-    private final InvAccountingService service = new InvAccountingService(null, null, null, null, null);
+    private final InvAccountingService service = new InvAccountingService(null, null);
 
     @Test
     void processInvAccountingRejectsBothMissingAccountsForGr() {

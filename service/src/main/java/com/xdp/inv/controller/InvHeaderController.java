@@ -5,6 +5,7 @@ import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
 import com.xdp.inv.handler.export.ExportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
+import com.xdp.inv.service.GrProdReceiptQueryService;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -14,6 +15,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
+import com.xdp.scm_inv.sdk.dto.search.GrProdReceiptSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -37,6 +39,7 @@ import java.util.Set;
 public class InvHeaderController {
 
     final InvHeaderService invHeaderService;
+    final GrProdReceiptQueryService grProdReceiptQueryService;
 
     private ExportHandlerFactory getExportHandlerFactory() {
         return StaticContextAccessor.getBean(ExportHandlerFactory.class);
@@ -196,12 +199,27 @@ public class InvHeaderController {
         }
     }
 
+    @PostMapping("/gr-prod-receipts")
+    @Operation(summary = "Danh sach dong phieu nhap kho thanh pham/BTP tu san xuat (GR-PROD) trong ky - dung cho cum Gia thanh mrp-service")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getGrProdReceipts(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @Valid @RequestBody GrProdReceiptSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(grProdReceiptQueryService.search(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/count-task")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> countTask(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Param Status") @RequestParam(value = "transaction") String transaction
+            @Parameter(description = "Param Transaction") @RequestParam(value = "transaction") String transaction
     ) {
         try {
             return ResponseUtils.handlerSuccess(invHeaderService.countTask(RequestContext.of(cid, uid), transaction));
@@ -251,6 +269,23 @@ public class InvHeaderController {
         try {
             invHeaderService.finishRequest(RequestContext.of(cid, uid), status, request);
             return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/{id}/post-goods-issue")
+    @Operation(summary = "Retry posting a released GI after its Picking executions are complete")
+    @ActionMapping(action = Permission.UPDATE)
+    public ResponseEntity<?> postGoodsIssue(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    invHeaderService.postReleasedGoodsIssueIfReady(
+                            RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

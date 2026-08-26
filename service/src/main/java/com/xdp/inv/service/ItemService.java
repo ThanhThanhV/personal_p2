@@ -18,8 +18,10 @@ import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemStandardCostHistoryRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemCustomRepo;
+import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -94,6 +96,7 @@ public class ItemService {
 
     private final ItemClient itemClient;
     private final ItemCustomRepo itemCustomRepo;
+    private final ItemSiteCustomRepo itemSiteCustomRepo;
     private final RedisLockService redisLockService;
     private final ItemAttributeRepo itemAttributeRepo;
     private final ApplicationEventPublisher publisher;
@@ -752,6 +755,53 @@ public class ItemService {
         return itemCustomRepo.search(context, search, pageable);
     }
 
+    /**
+     * Tìm kiếm item phân trang theo mảng mã hàng hóa (keyWord/codes) hoặc mảng IDs.
+     */
+    @Transactional(readOnly = true)
+    public Page<ItemDTO> searchByCodesOrIds(RequestContext context, BasicSearch request, Pageable pageable) {
+        // Lọc các mã hàng hóa hợp lệ (loại bỏ null, rỗng và sentinel "#")
+        Set<String> validCodes = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getKeyWord())) {
+            validCodes = request.getKeyWord().stream()
+                    .filter(c -> StringUtils.isNotBlank(c) && !"#".equals(c.trim()))
+                    .map(String::trim)
+                    .collect(Collectors.toSet());
+        }
+
+        // Lọc các ID hợp lệ (loại bỏ null và sentinel <= 0 / -1L)
+        Set<Long> validIds = Collections.emptySet();
+        if (request != null && ObjectUtils.isNotEmpty(request.getIds())) {
+            validIds = request.getIds().stream()
+                    .filter(id -> id != null && id > 0)
+                    .collect(Collectors.toSet());
+        }
+        // Gán sentinel values cho SQL query nếu tập hợp rỗng
+        Set<String> codes = validCodes.isEmpty() ? Set.of("#") : validCodes;
+        Set<Long> ids = validIds.isEmpty() ? Set.of(-1L) : validIds;
+
+        Integer status = (request != null && request.getStatus() != null && request.getStatus() != -1) ? request.getStatus() : 1;
+
+        Page<ItemDTO> page = itemRepo.searchByCodesOrIds(context.getCompanyId(), codes, ids, status, pageable);
+        if (page.hasContent()) {
+            Set<String> resultCodes = page.getContent().stream()
+                    .map(ItemDTO::getCode)
+                    .filter(StringUtils::isNotBlank)
+                    .collect(Collectors.toSet());
+
+            Map<String, List<ItemExchangeDTO>> exchangeByItemCode;
+            try (Stream<ItemExchangeDTO> stream = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), resultCodes)) {
+                exchangeByItemCode = stream.collect(Collectors.groupingBy(ItemExchangeDTO::getItemCode));
+            }
+            enrichItemDTOs(context, page.getContent(), exchangeByItemCode);
+
+            Map<Long, ItemDTO> dtoMap = page.getContent().stream()
+                    .collect(Collectors.toMap(ItemDTO::getId, Function.identity(), (a, b) -> a));
+            enrichTagInfo(context, dtoMap);
+        }
+        return page;
+    }
+
     @Transactional(readOnly = true)
     public Page<ItemDTO> findSearch(RequestContext context, ItemSearch search, Pageable pageable) {
         return itemRepo.findSearch(
@@ -774,6 +824,30 @@ public class ItemService {
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         entityReferenceResolver.resolve(context, search);
         return itemRepo.getItemSiteSuggest(context.getCompanyId(), search.getSiteId(), search.getWarehouseId(), search.getLocationId(), search.getItemIds(), search.getKeyword(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseSuggestResponse> getItemSiteSuggestByCodes(RequestContext context, ItemSearch search) {
+        Set<String> itemCodes = ObjectUtils.isEmpty(search.getItemCodes()) ? Set.of("#") : search.getItemCodes();
+        Set<String> siteCodes = ObjectUtils.isEmpty(search.getSiteCodes()) ? Set.of("#") : search.getSiteCodes();
+        Set<String> warehouseCodes = ObjectUtils.isEmpty(search.getWarehouseCodes()) ? Set.of("#") : search.getWarehouseCodes();
+
+        try (Stream<ItemWarehouseSuggestResponse> stream = itemRepo.getItemSiteSuggestByCodes(
+                context.getCompanyId(), siteCodes, warehouseCodes, itemCodes)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseSuggestResponse> getItemSiteSuggestByIds(RequestContext context, ItemSearch search) {
+        Set<Long> itemIds = ObjectUtils.isEmpty(search.getItemIds()) ? Set.of(-1L) : search.getItemIds();
+        Set<Long> siteIds = ObjectUtils.isEmpty(search.getSiteIds()) ? Set.of(-1L) : search.getSiteIds();
+        Set<Long> warehouseIds = ObjectUtils.isEmpty(search.getWarehouseIds()) ? Set.of(-1L) : search.getWarehouseIds();
+
+        try (Stream<ItemWarehouseSuggestResponse> stream = itemRepo.getItemSiteSuggestByIds(
+                context.getCompanyId(), siteIds, warehouseIds, itemIds)) {
+            return stream.toList();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -1912,6 +1986,21 @@ public class ItemService {
 
     public List<ItemDTO> getListBaseItem(RequestContext context, Map<String, Object> params) {
         return itemRepo.getListBaseItem(context.getCompanyId());
+    }
+
+    /**
+     * Lấy item theo mã nhóm hàng hóa (goodsGroupCode, join sang Category qua goodsGroupId),
+     * kèm lọc thêm theo loại hàng hóa (goodsTypeId), phương pháp tính giá (pricingMethod), đơn vị tính (unit).
+     * goodsTypeId = -1, pricingMethod/unit = "#": bỏ qua filter tương ứng.
+     * status = -1: lấy cả active + inactive.
+     */
+    @Transactional(readOnly = true)
+    public Page<ItemDTO> findByGoodsGroupCode(RequestContext context, String goodsGroupCode,
+                                               Long goodsTypeId, String pricingMethod, String unit,
+                                               Integer status, String keyword, Pageable pageable) {
+        return itemRepo.findByCompanyIdAndGoodsGroupCode(context.getCompanyId(), goodsGroupCode,
+                        goodsTypeId, pricingMethod, unit, status, keyword, pageable)
+                .map(Item::toItemDto);
     }
 
     @Transactional

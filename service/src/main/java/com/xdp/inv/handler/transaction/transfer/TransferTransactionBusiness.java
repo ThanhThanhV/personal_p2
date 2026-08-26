@@ -3,6 +3,7 @@ package com.xdp.inv.handler.transaction.transfer;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -94,11 +95,6 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
             return;
         }
 
-        if (ObjectUtils.isEmpty(request.getLocationCode())
-                && request.getLocationId() == null) {
-            request.setLocationCode(lot.getLocationCode());
-            request.setLocationId(lot.getLocationId());
-        }
         InvTransactionDTO sourceStorage = storageOf(
                 request.getSiteCode(), request.getSiteId(),
                 request.getWarehouseCode(), request.getWarehouseId(),
@@ -122,12 +118,17 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
 
         if (!matchesLotSource(request, item, lot)) {
             handleInfoMessages(showError, infoMessages, checkId, "location",
-                    ApplicationConstants.ValidationCode.invalid_request);
+                    ApplicationConstants.ValidationCode.lot_master_validate_transfer_location_mismatch);
+            return;
+        }
+        if (!matchesStorageLevel(request, requestedTarget)) {
+            handleInfoMessages(showError, infoMessages, checkId, "toLocation",
+                    ApplicationConstants.ValidationCode.lot_master_validate_transfer_location_mismatch);
             return;
         }
         if (sameStorage(request, requestedTarget)) {
             handleInfoMessages(showError, infoMessages, checkId, "toLocation",
-                    ApplicationConstants.ValidationCode.invalid_request);
+                    ApplicationConstants.ValidationCode.lot_master_validate_transfer_same_storage);
             return;
         }
 
@@ -215,8 +216,19 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                         ? ApplicationConstants.WarehouseType.WAREHOUSE.getValue() : target.location.getType())
                 .unit(targetRow.getUnit()).quantity(targetRow.getQuantity()).unitCost(targetRow.getUnitCost())
                 .build());
+        boolean success = invAccountingService().processTransferAccounting(
+                context, sourceRow, targetRow, item, targetItem, refs,
+                showError, infoMessages, checkId
+        );
+        if (!success) {
+            return;
+        }
         refs.getLotTransactionDTOMap().put(sourceRow.getId(), sourceRow);
         refs.getLotTransactionDTOMap().put(targetRow.getId(), targetRow);
+    }
+
+    private InvAccountingService invAccountingService() {
+        return StaticContextAccessor.getBean(InvAccountingService.class);
     }
 
     private LotService lotService() {
@@ -345,20 +357,66 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTran
                 source.getWarehouseCode(), lot.getWarehouseCode())) {
             return false;
         }
-        return source.getLocationId() == null
-                || sameReference(
+        boolean sourceHasLocation = source.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(source.getLocationCode())
+                    && !Objects.equals(source.getLocationCode(), source.getWarehouseCode()));
+        boolean lotHasLocation = lot.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(lot.getLocationCode())
+                    && !Objects.equals(lot.getLocationCode(), lot.getWarehouseCode()));
+
+        if (sourceHasLocation != lotHasLocation) {
+            return false;
+        }
+        if (sourceHasLocation) {
+            return sameReference(
                     source.getLocationId(), lot.getLocationId(),
                     source.getLocationCode(), lot.getLocationCode());
+        }
+        return true;
+    }
+
+    private boolean matchesStorageLevel(
+            LotTransactionDTO source,
+            LotTransactionTransferDTO target
+    ) {
+        boolean sourceHasLocation = source.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(source.getLocationCode())
+                    && !Objects.equals(source.getLocationCode(), source.getWarehouseCode()));
+        boolean targetHasLocation = target.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(target.getLocationCode())
+                    && !Objects.equals(target.getLocationCode(), target.getWarehouseCode()));
+
+        return sourceHasLocation == targetHasLocation;
     }
 
     private boolean sameStorage(
             LotTransactionDTO source,
             LotTransactionTransferDTO target
     ) {
-        return sameReference(
-                    source.getWarehouseId(), target.getWarehouseId(),
-                    source.getWarehouseCode(), target.getWarehouseCode())
-                && Objects.equals(source.getLocationId(), target.getLocationId());
+        boolean sameSite = sameReference(
+                source.getSiteId(), target.getSiteId(),
+                source.getSiteCode(), target.getSiteCode());
+        boolean sameWarehouse = sameReference(
+                source.getWarehouseId(), target.getWarehouseId(),
+                source.getWarehouseCode(), target.getWarehouseCode());
+
+        boolean sourceHasLocation = source.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(source.getLocationCode())
+                    && !Objects.equals(source.getLocationCode(), source.getWarehouseCode()));
+        boolean targetHasLocation = target.getLocationId() != null
+                || (ObjectUtils.isNotEmpty(target.getLocationCode())
+                    && !Objects.equals(target.getLocationCode(), target.getWarehouseCode()));
+
+        if (sourceHasLocation != targetHasLocation) {
+            return false;
+        }
+
+        boolean sameLocation = sourceHasLocation
+                ? sameReference(source.getLocationId(), target.getLocationId(),
+                                source.getLocationCode(), target.getLocationCode())
+                : true;
+
+        return sameSite && sameWarehouse && sameLocation;
     }
 
     private boolean sameReference(

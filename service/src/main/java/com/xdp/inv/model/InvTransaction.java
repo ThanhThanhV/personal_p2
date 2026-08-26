@@ -17,6 +17,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -135,6 +136,60 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     @Column(columnDefinition = "TEXT")
     String description;
+
+    /**
+     * Điều chỉnh số lượng kế hoạch của dòng GI trước khi phiếu được post.
+     */
+    public void adjustPendingQuantity(
+            RequestContext context,
+            BigDecimal adjustedQuantity
+    ) {
+        this.quantity = adjustedQuantity;
+        this.totalAmount = adjustedQuantity.multiply(
+                Optional.ofNullable(this.unitCost).orElse(BigDecimal.ZERO)
+        );
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(
+                context.getRequestTime() != null
+                        ? context.getRequestTime()
+                        : Instant.now()
+        );
+    }
+
+    /** Tạo dòng giao dịch điều chuyển vị trí từ kết quả thực hiện task cất hàng. */
+    public static InvTransaction locationTransfer(
+            RequestContext context,
+            InvHeader header,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Long sourceLocationId,
+            Long lotId,
+            BigDecimal quantity,
+            String unit
+    ) {
+        Instant now = context.getRequestTime() != null
+                ? context.getRequestTime()
+                : Instant.now();
+        String creator = context.getRequester() != null ? context.getRequester() : "system";
+
+        return InvTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .invHeaderId(header.getId())
+                .itemId(itemId)
+                .siteId(siteId)
+                .warehouseId(warehouseId)
+                .locationId(sourceLocationId)
+                .quantity(quantity)
+                .unit(unit)
+                .lotId(lotId)
+                .createBy(creator)
+                .updateBy(creator)
+                .createDate(now)
+                .modifiedDate(now)
+                .build();
+    }
 
     public BigDecimal getTotalAmount() {
         BigDecimal quantity = Optional.ofNullable(this.quantity).orElse(BigDecimal.ZERO);

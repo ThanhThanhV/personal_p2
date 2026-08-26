@@ -7,6 +7,8 @@ import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefUsageProjection;
+import com.xdp.inv.dto.projection.ReferenceQuantityProjection;
+import com.xdp.inv.wms.operation.dto.projection.PutAwaySourceLineProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +16,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -22,7 +25,30 @@ import java.util.stream.Stream;
 @Repository
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
+    @Query("""
+            SELECT transaction.refId AS refId,
+                   SUM(transaction.quantity) AS quantity
+            FROM InvTransaction transaction
+            JOIN InvHeader header ON header.id = transaction.invHeaderId
+            WHERE transaction.companyId = :companyId
+              AND transaction.refId IN :refIds
+              AND header.companyId = :companyId
+              AND header.transaction = :transactionType
+              AND header.status IN :statuses
+            GROUP BY transaction.refId
+            """)
+    Stream<ReferenceQuantityProjection> sumActiveQuantityByReferenceIds(
+            @Param("companyId") Long companyId,
+            @Param("refIds") Set<Long> refIds,
+            @Param("transactionType") String transactionType,
+            @Param("statuses") Set<Integer> statuses
+    );
+
     Optional<InvTransaction> findByCompanyIdAndId(Long cid, Long id);
+
+    List<InvTransaction> findAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
+
+    Stream<InvTransaction> streamAllByCompanyIdAndIdIn(Long cid, Collection<Long> ids);
 
     List<InvTransaction> findByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
 
@@ -34,6 +60,41 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     List<InvTransaction> findByCompanyIdAndInvHeaderIdIn(Long cid, Set<Long> invHeaderIds);
 
     Stream<InvTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
+
+    @Query("""
+            SELECT transaction.id AS id,
+                   header.id AS headerId,
+                   header.code AS headerCode,
+                   item.id AS itemId,
+                   item.code AS itemCode,
+                   item.name AS itemName,
+                   site.id AS siteId,
+                   site.code AS siteCode,
+                   warehouse.id AS warehouseId,
+                   warehouse.code AS warehouseCode,
+                   location.id AS locationId,
+                   location.code AS locationCode,
+                   lot.id AS lotId,
+                   lot.code AS lotCode,
+                   transaction.quantity AS quantity,
+                   transaction.unit AS unit
+            FROM InvTransaction transaction
+            JOIN InvHeader header ON header.id = transaction.invHeaderId
+            JOIN Item item ON item.id = transaction.itemId
+            JOIN Site site ON site.id = transaction.siteId
+            JOIN Warehouse warehouse ON warehouse.id = transaction.warehouseId
+            LEFT JOIN WarehouseLocation location ON location.id = transaction.locationId
+            LEFT JOIN LotMaster lot ON lot.id = transaction.lotId
+            WHERE transaction.companyId = :companyId
+              AND header.companyId = :companyId
+              AND transaction.invHeaderId IN :headerIds
+              AND item.stock = TRUE
+            ORDER BY transaction.createDate DESC
+            """)
+    Stream<PutAwaySourceLineProjection> findPutAwaySourceLinesByHeaderIds(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Set<Long> headerIds
+    );
 
     @Query("SELECT trans FROM InvTransaction trans JOIN Item item ON item.id = trans.itemId" +
             "    WHERE trans.companyId = :companyId " +
@@ -71,6 +132,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.locationType AS locationType,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
+                    trans.costVarianceAmount AS costVarianceAmount,
                     trans.unitCost AS unitCost,
                     trans.unit AS unit,
                     trans.itemPackagingId AS itemPackagingId,
@@ -113,6 +175,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.locationPath AS locationPath,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
+                    trans.costVarianceAmount AS costVarianceAmount,
                     trans.unitCost AS unitCost,
                     trans.unit AS unit,
                     trans.itemPackagingId AS itemPackagingId,
@@ -889,6 +952,125 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     Stream<RefUsageProjection> getInfoCancelDocumentByRefUsageGRPO(
             Long cid,
             Set<String> codes
+    );
+
+    /**
+     * Lấy inbound/outbound SL+GT từ inv_transaction cho báo cáo xuất nhập tồn theo site.
+     *
+     * CHÚ Ý QUAN TRỌNG: inv_transaction chỉ được tạo khi phiếu đến từ service ngoài
+     * (scm-po-service, scm-so-service) qua luồng calculateSync (isSourceOther=true).
+     * Phiếu tạo thủ công trực tiếp trên UI INV (GR, GI, ADJ tự tạo) KHÔNG có inv_transaction.
+     * Điều này ảnh hưởng đến độ đầy đủ của dữ liệu — cần monitor và bổ sung nếu cần.
+     *
+     * Loại trừ TRN/TRANSFER vì:
+     * - TRN không tạo inv_transaction (chỉ ghi lot_history + item_warehouse_history)
+     * - TRN cùng site: xử lý riêng (bỏ qua, net SL/GT = 0)
+     * - TRN khác site: xử lý riêng qua lot_transaction SOURCE/TARGET
+     *
+     * SPLIT/MERGE tự nhiên bị loại vì không tạo inv_transaction.
+     *
+     * Direction (inbound/outbound) xác định theo inv_header.transaction:
+     *   INBOUND : GR, GR-PO, GI-RET, SR, ADJ-IN
+     *   OUTBOUND: GI, GI-SO, SI, ADJ-OUT
+     *
+     * Kết quả: [item_id, site_id, inbound_qty, inbound_amt, outbound_qty, outbound_amt]
+     */
+    @Query(value = """
+            SELECT
+                it.item_id,
+                it.site_id,
+                SUM(CASE WHEN ih.transaction IN (:inboundTypes)
+                         THEN COALESCE(it.quantity, 0) ELSE 0 END) AS inbound_qty,
+                SUM(CASE WHEN ih.transaction IN (:inboundTypes)
+                         THEN COALESCE(it.total_amount, 0) ELSE 0 END) AS inbound_amt,
+                SUM(CASE WHEN ih.transaction IN (:outboundTypes)
+                         THEN COALESCE(it.quantity, 0) ELSE 0 END) AS outbound_qty,
+                SUM(CASE WHEN ih.transaction IN (:outboundTypes)
+                         THEN COALESCE(it.total_amount, 0) ELSE 0 END) AS outbound_amt
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                AND ih.transaction NOT IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE it.company_id = :companyId
+              AND (:itemIdsEmpty = true OR it.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR it.site_id IN (:siteIds))
+            GROUP BY it.item_id, it.site_id
+            """, nativeQuery = true)
+    List<Object[]> findInboundOutboundBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("inboundTypes") List<String> inboundTypes,
+            @Param("outboundTypes") List<String> outboundTypes,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+    /**
+     * Gộp gap [gapStart, fromDate) và period [fromDate, toDate) vào 1 query duy nhất.
+     * Tránh 2 roundtrips riêng biệt cho gap và period.
+     *
+     * Kết quả: [item_id, site_id,
+     *           gap_net_qty, gap_net_amt,
+     *           period_inbound_qty, period_inbound_amt,
+     *           period_outbound_qty, period_outbound_amt]
+     */
+    @Query(value = """
+            SELECT
+                it.item_id,
+                it.site_id,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.quantity, 0) ELSE 0 END)
+              - SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.quantity, 0) ELSE 0 END)
+                AS gap_net_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+              - SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+                AS gap_net_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.quantity, 0) ELSE 0 END)
+                AS period_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+                AS period_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.quantity, 0) ELSE 0 END)
+                AS period_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+                AS period_outbound_amt
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
+                AND ih.transaction NOT IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE it.company_id = :companyId
+              AND (:itemIdsEmpty = true OR it.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR it.site_id IN (:siteIds))
+            GROUP BY it.item_id, it.site_id
+            """, nativeQuery = true)
+    List<Object[]> findGapAndPeriodBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("gapStart") Instant gapStart,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("inboundTypes") List<String> inboundTypes,
+            @Param("outboundTypes") List<String> outboundTypes,
+            @Param("transferTypes") List<String> transferTypes
     );
 
     @Query("""
