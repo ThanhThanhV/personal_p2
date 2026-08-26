@@ -137,12 +137,34 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
     );
 
-    /**
-     * Tính net amount (nhập - xuất) từ đầu đến toDate dựa trên lot_history.total_amount.
-     * Dùng cho FIFO items: giá trị tồn cuối = SUM(INCREASE) - SUM(DECREASE).
-     * command INCREASE → cộng, DECREASE → trừ (lot_history ghi đúng chiều theo từng action GR/GI/ADJ/TRN/SPLIT/MERGE).
-     * TODO: xác nhận action code của ADJ-IN, ADJ-OUT, TRN, SPLIT, MERGE với team nếu cần lọc theo action cụ thể.
-     */
+    @Query(value = """
+            SELECT
+                lh.item_id,
+                lh.site_id,
+                lh.warehouse_id,
+                SUM(CASE WHEN lh.command = 'INCREASE' THEN COALESCE(lh.total_amount, 0)
+                         ELSE -COALESCE(lh.total_amount, 0) END) AS net_amount
+            FROM scm_inv_service.lot_history lh
+            JOIN scm_inv_service.inv_header ih ON ih.id = lh.inv_header_id
+            WHERE lh.company_id = :companyId
+              AND lh.status = 1
+              AND ih.status = 1
+              AND ih.trans_date >= :fromDate
+              AND ih.trans_date < :toDate
+              AND (:itemIdsEmpty = true OR lh.item_id IN (:itemIds))
+              AND (:warehouseIdsEmpty = true OR lh.warehouse_id IN (:warehouseIds))
+            GROUP BY lh.item_id, lh.site_id, lh.warehouse_id
+            """, nativeQuery = true)
+    List<Object[]> findNetAmountInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("warehouseIds") List<Long> warehouseIds,
+            @Param("warehouseIdsEmpty") boolean warehouseIdsEmpty
+    );
+
     @Query(value = """
             SELECT
                 lh.item_id,

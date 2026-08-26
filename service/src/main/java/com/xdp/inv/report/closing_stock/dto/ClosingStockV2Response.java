@@ -1,4 +1,4 @@
-package com.xdp.inv.report.closing_stock_v2.dto;
+package com.xdp.inv.report.closing_stock.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;

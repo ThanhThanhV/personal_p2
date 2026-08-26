@@ -891,6 +891,170 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             Set<String> codes
     );
 
+    /**
+     * Lấy inbound/outbound SL+GT từ inv_transaction cho báo cáo xuất nhập tồn theo site.
+     *
+     * CHÚ Ý QUAN TRỌNG: inv_transaction chỉ được tạo khi phiếu đến từ service ngoài
+     * (scm-po-service, scm-so-service) qua luồng calculateSync (isSourceOther=true).
+     * Phiếu tạo thủ công trực tiếp trên UI INV (GR, GI, ADJ tự tạo) KHÔNG có inv_transaction.
+     * Điều này ảnh hưởng đến độ đầy đủ của dữ liệu — cần monitor và bổ sung nếu cần.
+     *
+     * Loại trừ TRN/TRANSFER vì:
+     * - TRN không tạo inv_transaction (chỉ ghi lot_history + item_warehouse_history)
+     * - TRN cùng site: xử lý riêng (bỏ qua, net SL/GT = 0)
+     * - TRN khác site: xử lý riêng qua lot_transaction SOURCE/TARGET
+     *
+     * SPLIT/MERGE tự nhiên bị loại vì không tạo inv_transaction.
+     *
+     * Direction (inbound/outbound) xác định theo inv_header.transaction:
+     *   INBOUND : GR, GR-PO, GI-RET, SR, ADJ-IN
+     *   OUTBOUND: GI, GI-SO, SI, ADJ-OUT
+     *
+     * Kết quả: [item_id, site_id, inbound_qty, inbound_amt, outbound_qty, outbound_amt]
+     */
+    @Query(value = """
+            SELECT
+                it.item_id,
+                it.site_id,
+                SUM(CASE WHEN ih.transaction IN (:inboundTypes)
+                         THEN COALESCE(it.quantity, 0) ELSE 0 END) AS inbound_qty,
+                SUM(CASE WHEN ih.transaction IN (:inboundTypes)
+                         THEN COALESCE(it.total_amount, 0) ELSE 0 END) AS inbound_amt,
+                SUM(CASE WHEN ih.transaction IN (:outboundTypes)
+                         THEN COALESCE(it.quantity, 0) ELSE 0 END) AS outbound_qty,
+                SUM(CASE WHEN ih.transaction IN (:outboundTypes)
+                         THEN COALESCE(it.total_amount, 0) ELSE 0 END) AS outbound_amt
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                AND ih.transaction NOT IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE it.company_id = :companyId
+              AND (:itemIdsEmpty = true OR it.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR it.site_id IN (:siteIds))
+            GROUP BY it.item_id, it.site_id
+            """, nativeQuery = true)
+    List<Object[]> findInboundOutboundBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("inboundTypes") List<String> inboundTypes,
+            @Param("outboundTypes") List<String> outboundTypes,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+    /**
+     * Gộp gap [gapStart, fromDate) và period [fromDate, toDate) vào 1 query duy nhất.
+     * Tránh 2 roundtrips riêng biệt cho gap và period.
+     *
+     * Kết quả: [item_id, site_id,
+     *           gap_net_qty, gap_net_amt,
+     *           period_inbound_qty, period_inbound_amt,
+     *           period_outbound_qty, period_outbound_amt]
+     */
+    @Query(value = """
+            SELECT
+                it.item_id,
+                it.site_id,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.quantity, 0) ELSE 0 END)
+              - SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.quantity, 0) ELSE 0 END)
+                AS gap_net_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+              - SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+                AS gap_net_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.quantity, 0) ELSE 0 END)
+                AS period_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+                AS period_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.quantity, 0) ELSE 0 END)
+                AS period_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+                AS period_outbound_amt
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
+                AND ih.transaction NOT IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE it.company_id = :companyId
+              AND (:itemIdsEmpty = true OR it.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR it.site_id IN (:siteIds))
+            GROUP BY it.item_id, it.site_id
+            """, nativeQuery = true)
+    List<Object[]> findGapAndPeriodBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("gapStart") Instant gapStart,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("inboundTypes") List<String> inboundTypes,
+            @Param("outboundTypes") List<String> outboundTypes,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+    /**
+     * Trả về từng dòng giao dịch chi tiết trong khoảng [fromDate, toDate) cho stock card.
+     * Loại trừ TRN, chứng từ hủy.
+     *
+     * Kết quả: [item_id(0), site_id(1), action(2), command(3=INCREASE/DECREASE),
+     *           qty(4), amount(5), header_id(6), header_code(7), description(8), trans_date(9)]
+     */
+    @Query(value = """
+            SELECT
+                it.item_id,
+                it.site_id,
+                ih.transaction                                                       AS action,
+                CASE WHEN ih.transaction IN (:inboundTypes) THEN 'INCREASE'
+                     ELSE 'DECREASE' END                                             AS command,
+                it.quantity,
+                it.total_amount,
+                ih.id,
+                ih.code,
+                it.description,
+                ih.trans_date
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                AND ih.transaction NOT IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE it.company_id = :companyId
+              AND it.item_id IN (:itemIds)
+              AND (:siteIdsEmpty = true OR it.site_id IN (:siteIds))
+            ORDER BY it.item_id, it.site_id, ih.trans_date
+            """, nativeQuery = true)
+    List<Object[]> findDetailRowsByItemSiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("inboundTypes") List<String> inboundTypes,
+            @Param("outboundTypes") List<String> outboundTypes,
+            @Param("transferTypes") List<String> transferTypes
+    );
+    // itemIds luôn có giá trị (itemCodes bắt buộc trong stock card) — không cần itemIdsEmpty
+
     @Query("""
                 SELECT new com.xdp.inv.dto.PeriodicCostTransaction(
                     trans.id,
