@@ -1008,6 +1008,51 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("transferTypes") List<String> transferTypes
     );
 
+    /**
+     * Trả về từng dòng giao dịch chi tiết trong khoảng [fromDate, toDate) cho stock card.
+     * Loại trừ TRN, chứng từ hủy.
+     *
+     * Kết quả: [item_id(0), site_id(1), action(2), command(3=INCREASE/DECREASE),
+     *           qty(4), amount(5), header_id(6), header_code(7), description(8), trans_date(9)]
+     */
+    @Query(value = """
+            SELECT
+                it.item_id,
+                it.site_id,
+                ih.transaction                                                       AS action,
+                CASE WHEN ih.transaction IN (:inboundTypes) THEN 'INCREASE'
+                     ELSE 'DECREASE' END                                             AS command,
+                it.quantity,
+                it.total_amount,
+                ih.id,
+                ih.code,
+                it.description,
+                ih.trans_date
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                AND ih.transaction NOT IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE it.company_id = :companyId
+              AND it.item_id IN (:itemIds)
+              AND (:siteIdsEmpty = true OR it.site_id IN (:siteIds))
+            ORDER BY it.item_id, it.site_id, ih.trans_date
+            """, nativeQuery = true)
+    List<Object[]> findDetailRowsByItemSiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("inboundTypes") List<String> inboundTypes,
+            @Param("outboundTypes") List<String> outboundTypes,
+            @Param("transferTypes") List<String> transferTypes
+    );
+    // itemIds luôn có giá trị (itemCodes bắt buộc trong stock card) — không cần itemIdsEmpty
+
     @Query("""
                 SELECT new com.xdp.inv.dto.PeriodicCostTransaction(
                     trans.id,

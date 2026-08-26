@@ -1,43 +1,69 @@
 # Báo cáo Tồn Cuối Kỳ V2
 
-> **Endpoint:** `POST /report-v2/closing-stock`
+> **Endpoint chính:** `POST /report-v2/closing-stock`
+> **Endpoint test (logic cũ):** `POST /report-v2/closing-stock-test`
 
 ---
 
-## ⚠️ Tình huống tiềm ẩn cần lưu ý
+## So sánh 2 endpoint
 
-### 1. SPLIT / MERGE lô — không ảnh hưởng tồn cuối
-
-Báo cáo này chỉ tính tồn cuối kỳ (không phân tách nhập/xuất), nên SPLIT/MERGE không làm phồng số liệu. Net SL và net GT đều = 0 sau SPLIT/MERGE.
-
-> Nếu sau này cần báo cáo nhập/xuất chi tiết hơn, mới cần lọc `action NOT IN ('SPLIT','MERGE')`.
-
----
-
-### 2. TRN cùng site — không ảnh hưởng tồn cuối
-
-Điều chuyển giữa 2 kho trong cùng site → DECREASE kho A + INCREASE kho B, net = 0.  
-Key của báo cáo là `(itemId, siteId, warehouseId)` nên hai kho tách riêng — **không bị phồng**.
+| | `/closing-stock` (mới) | `/closing-stock-test` (cũ) |
+|---|---|---|
+| **SL nguồn** | `inv_transaction` + `lot_transaction` (TRN khác site) | `item_warehouse_history` |
+| **Granularity key** | `(itemId, siteId)` — không có warehouse | `(itemId, siteId, warehouseId)` |
+| **avgCost** | `pricing_period_balance` level=`SITE` | `closingGT / closingSL` |
+| **gtTonCuoi** | `closingSL × avgCost` | `closingGT` cộng dồn từ history |
+| **Filter warehouse** | Bỏ qua — inv_transaction không có warehouse | Hỗ trợ warehouseIds/warehouseCodes |
+| **Phiếu thủ công INV** | ❌ Không xuất hiện | ✅ Có (qua item_warehouse_history) |
 
 ---
 
-### 3. `closingAmount` trong `warehouse_monthly_summary`
+## Nguồn dữ liệu (`/closing-stock` — logic mới)
 
-Báo cáo dùng thẳng `closingAmount` từ summary cho `openingGT`. Độ chính xác phụ thuộc vào quá trình chốt tháng có populate đúng `closingAmount` không:
+| Phần | Nguồn |
+|------|-------|
+| Opening SL | `warehouse_monthly_summary` — tháng chốt liền trước, sum theo `(itemId, siteId)` |
+| Gap SL [đầu tháng, fromDate) | `inv_transaction` net qty + `lot_transaction` TRN khác site net qty |
+| Period SL [fromDate, toDate) | `inv_transaction` net qty + `lot_transaction` TRN khác site net qty |
+| avgCost | `pricing_period_balance` — level=`SITE`, tháng của `toDate` |
+| gtTonCuoi | `closingSL × avgCost` |
 
-| Phương pháp | Khả năng `closingAmount` đúng |
-|---|---|
-| AVERAGE | ✅ Thường được tính `closingQty × WAC` |
-| FIFO | ⚠️ Cần xác nhận |
-| NO_COST | ✅ Nên = 0 |
-| PERIODIC_AVERAGE | ⚠️ Chỉ tính cuối kỳ, mid-month có thể = 0 |
-| LOT / LIFO / FEFO | ⚠️ Chưa xác nhận |
+> **Giới hạn:** `inv_transaction` chỉ có cho phiếu qua luồng `calculateSync` (isSourceOther=true). Phiếu tạo thủ công trực tiếp trên UI INV sẽ không xuất hiện.
 
 ---
 
-### 4. Gap GT query phụ thuộc `inv_header`
+## ⚠️ Điểm cần lưu ý
 
-Query `findNetAmountInRange` JOIN `inv_header` để lọc `trans_date`. Nếu có giao dịch trong `lot_history` không có `inv_header_id` hợp lệ → bị bỏ qua → gap GT có thể thiếu.
+### 1. Phiếu thủ công INV không xuất hiện
+
+`inv_transaction` chỉ sinh ra qua `calculateSync`. Phiếu GR/GI tạo thẳng trên INV UI sẽ không có `inv_transaction` → **không tính vào SL**. Dùng `/closing-stock-test` nếu cần bao gồm cả phiếu thủ công.
+
+### 2. Chứng từ hủy — đã lọc đúng
+
+- `canceled=TRUE` → bỏ phiếu gốc
+- `ref_type='DOCUMENT-CANCEL'` → bỏ phiếu hủy
+
+Cả hai đều bị loại, tránh trừ double.
+
+### 3. TRN cùng site — bỏ qua hoàn toàn
+
+Điều chuyển trong cùng site không tạo `inv_transaction` net khác 0 → không ảnh hưởng tồn. TRN khác site xử lý qua `lot_transaction` SOURCE/TARGET.
+
+### 4. SPLIT / MERGE — bỏ qua hoàn toàn
+
+Không tạo `inv_transaction` → tự nhiên bị loại.
+
+### 5. `avgCost` = 0 nếu chưa chạy tính giá
+
+Nếu chưa chạy `PeriodicPricingService.calculate()` cho tháng `toDate` → `pricing_period_balance` không có bản ghi → `avgCost = 0` → `gtTonCuoi = 0`. SL vẫn đúng.
+
+### 6. Opening SL sum theo site — bỏ qua warehouse
+
+`warehouse_monthly_summary` query với `warehouseIdsEmpty=true`, group by `(itemId, siteId)` — tổng hợp closingQty của tất cả kho trong site. Filter warehouse trong request bị bỏ qua ở endpoint này.
+
+### 7. `fromDate` = đầu tháng — không có gap
+
+`gapStart = firstDayOfFromMonth`. Nếu `fromDate` đúng ngày 1 thì không có dữ liệu gap (query range rỗng).
 
 ---
 
@@ -45,34 +71,30 @@ Query `findNetAmountInRange` JOIN `inv_header` để lọc `trans_date`. Nếu c
 
 ```json
 {
-  "fromDate":       "2026-07-15T00:00:00+07:00",
-  "toDate":         "2026-07-31T23:59:59+07:00",
-  "siteIds":        [1],
-  "siteCodes":      ["NM01"],
-  "warehouseIds":   [10],
-  "warehouseCodes": ["KHO-A"],
-  "itemIds":        [100],
-  "itemCodes":      ["SP001"]
+  "fromDate":  "2026-07-15T00:00:00+07:00",
+  "toDate":    "2026-07-31T23:59:59+07:00",
+  "siteIds":   [1],
+  "siteCodes": ["NM01"],
+  "itemIds":   [100],
+  "itemCodes": ["SP001"]
 }
 ```
 
-**Ưu tiên filter kho:**
-- Nếu có `warehouseIds` hoặc `warehouseCodes` → dùng chúng, **bỏ qua** `siteIds`/`siteCodes`
-- Nếu chỉ có `siteIds`/`siteCodes`, không có warehouse → lấy **tất cả kho** thuộc các site đó
+**Quy tắc filter:**
+- `siteCodes`/`siteIds` và `itemCodes`/`itemIds` đều optional
 - Nếu cả site lẫn item đều không truyền → **return `[]` ngay**
+- `warehouseIds`/`warehouseCodes` → **bị bỏ qua** (endpoint này không có granularity warehouse)
 
 ---
 
-## Ví dụ dữ liệu dùng chung
+## Ví dụ dữ liệu
 
-**Item SP001** — pricingMethod = `AVERAGE` (WAC)  
-**Item SP002** — pricingMethod = `FIFO`  
-Site: **NM01**, Kho: **KHO-A**, filter: `fromDate = 15/07/2026`, `toDate = 31/07/2026`
+**Item SP001** | Site: **NM01** | `fromDate = 15/07/2026`, `toDate = 31/07/2026`
 
 | Ngày | Loại | Item | SL | total_amount |
 |------|------|------|----|-------------|
-| 30/06 | *(chốt kỳ T6)* | SP001 | tồn=80 | closingAmount=832,000đ |
-| 30/06 | *(chốt kỳ T6)* | SP002 | tồn=60 | closingAmount=540,000đ |
+| 30/06 | *(chốt T6)* | SP001 | tồn=80 | closingQty=80 |
+| 30/06 | *(chốt T6)* | SP002 | tồn=60 | closingQty=60 |
 | 05/07 | GR | SP001 | +20 | 240,000đ |
 | 08/07 | GR | SP002 | +40 | 600,000đ |
 | 10/07 | GI | SP001 | -10 | 104,000đ |
@@ -88,15 +110,12 @@ Site: **NM01**, Kho: **KHO-A**, filter: `fromDate = 15/07/2026`, `toDate = 31/07
 ### Bước 1 — Resolve filter
 
 ```
-siteIds      = siteIds + lookup từ siteCodes
-itemIds      = itemIds + lookup từ itemCodes
-Nếu siteIds rỗng VÀ itemIds rỗng → return []
-
-warehouseIds = warehouseIds + lookup từ warehouseCodes
-Nếu warehouseIds rỗng nhưng siteIds có → lấy tất cả warehouse thuộc siteIds (status=1)
+siteIds  = siteIds + lookup từ siteCodes  (rỗng → siteIdsEmpty=true)
+itemIds  = itemIds + lookup từ itemCodes  (rỗng → itemIdsEmpty=true)
+Nếu cả hai đều rỗng → return []
 ```
 
-### Bước 2 — Tìm đúng tháng liền trước fromDate
+### Bước 2 — Tìm tháng chốt liền trước fromDate
 
 ```
 fromLocalDate       = 2026-07-15
@@ -107,100 +126,108 @@ lastClosedMonth = findLatestClosedMonthBefore(companyId, 2026-07-01)
                = 2026-06
 
 Kiểm tra: lastClosedMonth == previousMonth? ✅ → dùng
-          Nếu trả về 2026-03 (T4,T5,T6 chưa chốt) → null → opening = 0
+          Nếu trả về 2026-03 (T4/T5/T6 chưa chốt) → null → openingSL = 0
+
+gapStart = 2026-07-01 00:00 VN
 ```
 
-### Bước 3 — Opening SL + GT từ `closingQty` / `closingAmount`
+### Bước 3 — Opening SL từ `warehouse_monthly_summary`
 
 ```
-Query warehouse_monthly_summary WHERE month = 2026-06
-→ Group by (itemId, siteId, warehouseId)
+Query WHERE month = 2026-06, warehouseIdsEmpty=true
+Filter siteId trong Java nếu siteIds không rỗng
+Sum closingQty theo (itemId, siteId)
 
 summaryQtyMap:
-  (SP001, NM01, KHO-A) → closingQty    = 80 cái
-  (SP002, NM01, KHO-A) → closingQty    = 60 cái
-
-summaryAmtMap:
-  (SP001, NM01, KHO-A) → closingAmount = 832,000đ
-  (SP002, NM01, KHO-A) → closingAmount = 540,000đ
-
-gapStart = 2026-07-01 00:00 VN  (luôn = đầu tháng fromDate)
+  (SP001, NM01) → 80
+  (SP002, NM01) → 60
 ```
 
-### Bước 4 — Gap [đầu tháng, fromDate): SL từ `item_warehouse_history`, GT từ `lot_history`
+### Bước 4 — Gap + Period SL (1 query mỗi nguồn)
 
+**`inv_transaction` — `findGapAndPeriodBySiteInRange`:**
 ```
-SL gap (item_warehouse_history):
-  WHERE trans_date >= 2026-07-01 AND trans_date < 2026-07-15
-  SP001: +20 (05/07) - 10 (10/07) = +10
-  SP002: +40 (08/07)              = +40
+Params: gapStart=07-01, fromDate=07-15, toDate=07-31
+→ [item_id(0), site_id(1), gap_net_qty(2), gap_net_amt(3),
+   period_in_qty(4), period_in_amt(5), period_out_qty(6), period_out_amt(7)]
 
-GT gap (lot_history JOIN inv_header):
-  WHERE ih.trans_date >= 2026-07-01 AND ih.trans_date < 2026-07-15
-  SP001: +240,000 - 104,000 = +136,000đ
-  SP002: +600,000đ
-
-openingSL:
-  SP001: 80 + 10  = 90 cái
-  SP002: 60 + 40  = 100 cái
-
-openingGT:
-  SP001: 832,000 + 136,000 = 968,000đ
-  SP002: 540,000 + 600,000 = 1,140,000đ
+SP001: gap_net=+10, period_net=+50-30=+20
+SP002: gap_net=+40, period_net=+30-20=+10
 ```
 
-**Trường hợp `fromDate` = đầu tháng (01/07):**
-`gapStart == fromDate` → không có gap → bỏ qua bước này.
-
-### Bước 5 — Period SL + GT [fromDate, toDate]
-
+**`lot_transaction` TRN khác site — `findTrnDiffSiteGapAndPeriod`:**
 ```
-SL period (item_warehouse_history):
-  SP001: net = +50 - 30 = +20
-  SP002: net = +30 - 20 = +10
+→ [item_id(0), site_id(1), gap_in(2), gap_in_amt(3), gap_out(4), gap_out_amt(5),
+   period_in(6), period_in_amt(7), period_out(8), period_out_amt(9)]
 
-GT period (lot_history JOIN inv_header):
-  SP001: net = +650,000 - 338,010 = +311,990đ
-  SP002: net = +540,000 - 300,000 = +240,000đ
+gap_net_TRN    = col[2] - col[4]
+period_net_TRN = col[6] - col[8]
+(Cộng thêm nếu có TRN điều chuyển giữa các site)
 ```
 
-### Bước 6 — Build result
+### Bước 5 — Tổng hợp SL
 
 ```
-closingSL = openingSL + periodNetSL
-closingGT = openingGT + periodNetGT
-avgCost   = closingGT / closingSL
+openingSL = summaryQtyMap + gapQtyMap
+closingSL = openingSL + periodQtyMap
 
-SP001: closingSL=110, closingGT=968,000+311,990=1,279,990đ, avgCost=11,636đ
-SP002: closingSL=110, closingGT=1,140,000+240,000=1,380,000đ, avgCost=12,545đ
+SP001: (80 + 10) + 20 = 110
+SP002: (60 + 40) + 10 = 110
 ```
+
+### Bước 6 — avgCost từ `pricing_period_balance`
+
+```
+toPeriod = "2026-07"  (từ toDate)
+Query WHERE period='2026-07' AND companyId=? AND level='SITE'
+
+avgCostMap: (itemId → siteId → averageCost)
+  SP001, NM01 → 11,636đ
+  SP002, NM01 → 12,545đ
+```
+
+### Bước 7 — Build result
+
+```
+gtTonCuoi = closingSL × avgCost
+
+SP001: 110 × 11,636 = 1,279,960đ
+SP002: 110 × 12,545 = 1,379,950đ
+```
+
+---
 
 ## Tóm tắt công thức
 
 ```
-openingSL  = summaryQtyMap[item,site,wh] + gapQtyMap[item,site,wh]
-openingGT  = summaryAmtMap[item,site,wh] + gapAmtMap[item,site,wh]
+openingSL  = summaryQtyMap[item,site] + gapQtyMap[item,site]
+closingSL  = openingSL + periodNetQty[item,site]
 
-closingSL  = openingSL + periodNetSL
-closingGT  = openingGT + periodNetGT
-avgCost    = closingGT / closingSL  (0 nếu closingSL = 0)
+avgCost    = pricing_period_balance[item,site, period=yyyy-MM(toDate), level='SITE'].averageCost
+gtTonCuoi  = closingSL × avgCost
 ```
+
+---
 
 ## Kết quả ví dụ
 
-| Item | Site | Kho | slTonCuoi | gtTonCuoi | avgCost |
-|------|------|-----|-----------|-----------|---------|
-| SP001 | NM01 | KHO-A | 110 | 1,279,990 | 11,636 |
-| SP002 | NM01 | KHO-A | 110 | 1,380,000 | 12,545 |
+| Item | Site | slTonCuoi | avgCost | gtTonCuoi |
+|------|------|-----------|---------|-----------|
+| SP001 | NM01 | 110 | 11,636 | 1,279,960 |
+| SP002 | NM01 | 110 | 12,545 | 1,379,950 |
+
+---
 
 ## Các bảng liên quan
 
 | Bảng | Dùng để |
 |------|---------|
-| `warehouse_monthly_summary` | `closingQty` + `closingAmount` tháng liền trước |
-| `item_warehouse_history` | SL gap + SL period net |
-| `lot_history` | GT gap + GT period net |
-| `item`, `site`, `warehouse` | Master data |
+| `warehouse_monthly_summary` | `closingQty` tháng liền trước, sum theo site |
+| `inv_transaction` | Gap + period net SL (non-TRN, non-canceled) |
+| `inv_header` | Filter trans_date, transaction type, canceled, ref_type |
+| `lot_transaction` | Gap + period net SL cho TRN khác site |
+| `pricing_period_balance` | `averageCost` theo (item, site, tháng, level=SITE) |
+| `item`, `site` | Master data |
 
 ---
 
@@ -208,11 +235,16 @@ avgCost    = closingGT / closingSL  (0 nếu closingSL = 0)
 
 | Tình huống | Hành vi |
 |-----------|---------|
-| Không có kỳ chốt nào | opening = 0, không scan toàn bộ history |
-| Tháng chốt xa hơn tháng liền trước | Bỏ qua → opening = 0 |
+| Không có kỳ chốt nào | openingSL = 0 |
+| Tháng chốt xa hơn tháng liền trước | Bỏ qua → openingSL = 0 |
 | `fromDate` = đầu tháng | Không có gap |
-| Item chưa chốt kỳ nào | Chỉ có trong periodMap |
-| `closingAmount` = 0 trong summary | openingGT = gap GT only |
-| `lot_history.total_amount` null | `COALESCE(0)` |
-| Tồn cuối = 0 | Vẫn trả về nếu key xuất hiện trong bất kỳ map |
-| closingSL = 0 | `avgCost = 0` (tránh chia 0) |
+| Phiếu thủ công INV | Không xuất hiện — không có `inv_transaction` |
+| SPLIT / MERGE | Bỏ qua — không tạo `inv_transaction` |
+| TRN cùng site | Bỏ qua — net = 0 |
+| TRN khác site | Dùng `lot_transaction` SOURCE/TARGET |
+| Chứng từ hủy | Loại cả phiếu gốc (`canceled=TRUE`) và phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
+| Chưa chạy tính giá tháng toDate | `avgCost = 0` → `gtTonCuoi = 0`, SL vẫn đúng |
+| `closingSL = 0` | `gtTonCuoi = 0` |
+| `siteCodes` rỗng | `siteIdsEmpty=true` → lấy tất cả site |
+| Cả site lẫn item đều không truyền | return `[]` ngay |
+| `warehouseIds`/`warehouseCodes` trong request | Bị bỏ qua — endpoint không hỗ trợ granularity warehouse |
