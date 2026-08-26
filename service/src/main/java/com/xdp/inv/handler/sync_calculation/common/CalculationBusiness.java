@@ -436,8 +436,10 @@ public class CalculationBusiness {
             List<ItemSiteHistoryDTO> histories,
             BigDecimal transactionUnitCost,
             String pricingMethod,
-            BigDecimal standardCost
+            BigDecimal standardCost,
+            Long invTransactionId
     ) {
+        int historyStartIndex = histories.size();
         String documentReference = ObjectUtils.isNotEmpty(invHeaderDTO.getCode())
                 ? invHeaderDTO.getCode()
                 : ObjectUtils.isNotEmpty(invHeaderDTO.getDocumentNo())
@@ -489,6 +491,10 @@ public class CalculationBusiness {
                     itemSiteDTOByMap,
                     histories
             );
+        }
+        if (invTransactionId != null) {
+            histories.subList(historyStartIndex, histories.size())
+                    .forEach(history -> history.setTransactionIds(List.of(invTransactionId)));
         }
     }
 
@@ -595,6 +601,12 @@ public class CalculationBusiness {
             newAvailable = newAvailable.add(oldAvailable);
 
             itemSiteDTO.setAvailable(newAvailable);
+        }
+
+        if (!increase && newAvailable.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.item_site_validate_not_enough_quantity,
+                    key);
         }
 
         ItemSiteHistoryDTO historyDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData, increase);

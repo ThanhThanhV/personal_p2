@@ -53,7 +53,10 @@ class IntegrationServiceTransferV2Test {
     @Test
     void loadsTransactionAccountingWhenBothTransferSitesManagePrice() {
         InvTransaction transaction = InvTransaction.builder()
-                .id(10L).siteId(100L).toSiteId(200L).build();
+                .id(10L).siteId(100L).toSiteId(200L)
+                .quantity(java.math.BigDecimal.ONE)
+                .unitCost(java.math.BigDecimal.TEN)
+                .build();
         AccountResponse debit = mock(AccountResponse.class);
         AccountResponse credit = mock(AccountResponse.class);
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
@@ -72,7 +75,10 @@ class IntegrationServiceTransferV2Test {
     @Test
     void skipsGlAccountingWhenTargetSiteDoesNotManagePrice() {
         InvTransaction transaction = InvTransaction.builder()
-                .id(10L).siteId(100L).toSiteId(200L).build();
+                .id(10L).siteId(100L).toSiteId(200L)
+                .quantity(java.math.BigDecimal.ONE)
+                .unitCost(java.math.BigDecimal.TEN)
+                .build();
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
         when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
@@ -82,6 +88,25 @@ class IntegrationServiceTransferV2Test {
 
         assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L))
                 .isEmpty();
+        verify(accountingRepo, never())
+                .getInvAccountByTransactionIds(1L, Set.of(10L));
+    }
+
+    @Test
+    void noCostTransferDoesNotCreateGlLines() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(10L).siteId(100L).toSiteId(200L)
+                .quantity(java.math.BigDecimal.ONE)
+                .unitCost(java.math.BigDecimal.ZERO)
+                .build();
+        when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
+                .thenReturn(Stream.of(transaction));
+        when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
+                .thenReturn(Map.of(
+                        100L, priceManagedSite(100L),
+                        200L, priceManagedSite(200L)));
+
+        assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L)).isEmpty();
         verify(accountingRepo, never())
                 .getInvAccountByTransactionIds(1L, Set.of(10L));
     }

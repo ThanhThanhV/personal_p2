@@ -242,6 +242,7 @@ public class IntegrationService {
         Set<Long> validTransactionIds = transactions.stream()
                 .filter(transaction -> transaction.getSiteId() != null
                         && transaction.getToSiteId() != null
+                        && transaction.getTotalAmount().compareTo(java.math.BigDecimal.ZERO) > 0
                         && priceManagedSiteIds.contains(transaction.getSiteId())
                         && priceManagedSiteIds.contains(transaction.getToSiteId()))
                 .map(InvTransaction::getId)
@@ -332,6 +333,7 @@ public class IntegrationService {
                         dto.setId(transaction.getId());
                         dto.setSiteId(transaction.getSiteId());
                         dto.setToSiteId(transaction.getToSiteId());
+                        dto.setTotalAmount(transaction.getTotalAmount());
                         return dto;
                     }).toList();
                 }
@@ -348,6 +350,9 @@ public class IntegrationService {
             Set<Long> validTransactionIds = transactions.stream()
                     .filter(transaction -> transaction.getSiteId() != null
                             && transaction.getToSiteId() != null
+                            && Optional.ofNullable(transaction.getTotalAmount())
+                            .orElse(java.math.BigDecimal.ZERO)
+                            .compareTo(java.math.BigDecimal.ZERO) > 0
                             && priceManagedSiteIds.contains(transaction.getSiteId())
                             && priceManagedSiteIds.contains(transaction.getToSiteId()))
                     .map(InvTransactionDTO::getId)

@@ -81,6 +81,21 @@ class TransferV2InvariantValidatorTest {
     }
 
     @Test
+    void acceptsZeroAccountingPairForNoCostItem() {
+        RefTransactionResponse response = response("10");
+        InvTransactionDTO transaction = response.getInvTransactionDTOMap().get(1L);
+        transaction.setPricingMethod(ApplicationConstants.PricingMethod.NO_COST.getValue());
+        transaction.setTotalAmount(BigDecimal.ZERO);
+        response.getInvAccountingDTOs().forEach(account -> account.setAmount(BigDecimal.ZERO));
+        List<LotTransactionDTO> rows = List.of(
+                lot(11L, "P1", "source", "10"),
+                lot(12L, "P1", "target", "10")
+        );
+
+        assertDoesNotThrow(() -> TransferV2InvariantValidator.validate(response, rows));
+    }
+
+    @Test
     void rejectsWarehouseToLocationTransfer() {
         RefTransactionResponse response = response("10");
         response.getInvTransactionDTOMap().get(1L).setToLocationId(301L);
