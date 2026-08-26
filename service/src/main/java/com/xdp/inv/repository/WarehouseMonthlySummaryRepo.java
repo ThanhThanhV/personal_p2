@@ -578,7 +578,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
                   AND lt.status <> 0
-                  AND ih.transaction = 'TRN'
+                  AND ih.transaction IN ('TRN', 'TRANSFER')
                   AND ih.trans_date >= :fromDate
                   AND ih.trans_date < :toDate
             

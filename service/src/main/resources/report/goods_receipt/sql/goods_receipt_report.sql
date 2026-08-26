@@ -4,7 +4,7 @@ WITH candidate_headers AS (
     SELECT ih.*
     FROM {schema}.inv_header ih
     WHERE ih.company_id = :companyId AND ih.status = 1
-      AND ih.transaction IN ('GR', 'ADJ-IN', 'TRN')
+      AND ih.transaction IN ('GR', 'ADJ-IN', 'TRN', 'TRANSFER')
       AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
       AND ('#' IN (:transactionTypeCodes) OR ih.trans_code IN (:transactionTypeCodes))
       AND (CAST(:fromDocumentDate AS timestamp) IS NULL
@@ -35,7 +35,7 @@ filter_lines AS NOT MATERIALIZED (
 
     UNION ALL
 
-    SELECT ih.id, ih.transaction, target.id, NULL::bigint, target.item_id, target.site_id,
+    SELECT ih.id, ih.transaction, target.id, target.inv_transaction_id, target.item_id, target.site_id,
            target.warehouse_id, target.location_id, source.warehouse_id, target.lot_id, target.unit,
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -COALESCE(target.quantity, 0) ELSE target.quantity END,
@@ -57,7 +57,7 @@ filter_lines AS NOT MATERIALIZED (
         ORDER BY candidate.id
         LIMIT 1
     ) source ON TRUE
-    WHERE ih.transaction = 'TRN'
+    WHERE ih.transaction IN ('TRN', 'TRANSFER')
 ),
 matching_headers AS (
     SELECT DISTINCT ih.id, ih.document_date, ih.code
@@ -125,7 +125,7 @@ receipt_lines AS MATERIALIZED (
 
     UNION ALL
 
-    SELECT ih.id, ih.transaction, target.id, NULL::bigint, target.item_id, target.site_id,
+    SELECT ih.id, ih.transaction, target.id, target.inv_transaction_id, target.item_id, target.site_id,
            target.warehouse_id, target.location_id, source.warehouse_id, target.lot_id, target.unit,
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -COALESCE(target.quantity, 0) ELSE target.quantity END,
@@ -135,7 +135,8 @@ receipt_lines AS MATERIALIZED (
                 ELSE COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0) END,
            target.reason
     FROM page_header_ids page
-    JOIN candidate_headers ih ON ih.id = page.header_id AND ih.transaction = 'TRN'
+    JOIN candidate_headers ih ON ih.id = page.header_id
+      AND ih.transaction IN ('TRN', 'TRANSFER')
     JOIN {schema}.lot_transaction target
       ON target.inv_header_id = ih.id AND target.company_id = :companyId
      AND target.status IN (1, 5) AND target.ref_type = 'target'
@@ -170,11 +171,18 @@ page_headers AS (
     JOIN candidate_headers ih ON ih.id = page.header_id
     JOIN header_totals totals ON totals.header_id = ih.id
 ),
+account_transaction_ids AS (
+    -- TRANSFER có thể có nhiều TARGET lot cho cùng một inv_transaction. Khử trùng
+    -- ID trước khi join accounting để một cặp Nợ/Có không bị nhân theo số cặp lô.
+    SELECT DISTINCT inv_transaction_id
+    FROM receipt_lines
+    WHERE inv_transaction_id IS NOT NULL
+),
 account_by_code AS (
     SELECT accounting.inv_transaction_id, accounting.accounting account_code,
            accounting.type account_type, SUM(COALESCE(accounting.amount, 0)) amount
     FROM {schema}.inv_accounting accounting
-    JOIN receipt_lines line ON line.inv_transaction_id = accounting.inv_transaction_id
+    JOIN account_transaction_ids line ON line.inv_transaction_id = accounting.inv_transaction_id
     WHERE accounting.company_id = :companyId AND accounting.status = 1
       AND accounting.ref_type IS NULL AND accounting.type IN ('DEBIT', 'CREDIT')
     GROUP BY accounting.inv_transaction_id, accounting.accounting, accounting.type

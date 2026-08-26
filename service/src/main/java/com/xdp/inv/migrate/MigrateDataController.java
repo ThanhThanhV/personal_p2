@@ -211,8 +211,8 @@ public class MigrateDataController {
     // --- GR Adjustment Endpoints ---
     @PostMapping("/gr/scan-used-lots")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Quét các phiếu xuất/điều chuyển đang sử dụng lô hàng (GI, ADJ, ADJ-IN, ADJ-OUT, TRN)",
-            description = "Quét các phiếu inv_header với transaction là GI, ADJ, ADJ-IN, ADJ-OUT, TRN và có quan hệ với lot_transaction có trạng thái đã phê duyệt 1 hoặc 2. Cho phép lọc theo lotCode, itemCode, headerCode.")
+    @Operation(summary = "Quét các phiếu đang sử dụng lô (GI, ADJ, TRN, TRANSFER)",
+            description = "Quét inv_header GI/ADJ/ADJ-IN/ADJ-OUT/TRN/TRANSFER có lot_transaction đang hiệu lực và phiếu ở trạng thái 1 hoặc 2. Cho phép lọc theo lotCode, itemCode, headerCode.")
     public ResponseEntity<?> scanUsedLots(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -260,7 +260,7 @@ public class MigrateDataController {
     @PostMapping("/gr/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Rollback (thu hồi) phiếu nhập kho (GR) đã duyệt",
-            description = "Thực hiện thu hồi/rollback lịch sử kho của phiếu nhập GR. Nếu keepHeader/keepData = true thì chuyển trạng thái inv_header về 5 (nháp), ngược lại xóa toàn bộ chứng từ. Tự động kiểm tra xem lô hàng đã bị xuất kho/chuyển kho (GI, TRN, ADJ).")
+            description = "Thực hiện thu hồi/rollback lịch sử kho của phiếu nhập GR. Nếu keepHeader/keepData = true thì chuyển trạng thái inv_header về 5 (nháp), ngược lại xóa toàn bộ chứng từ. Tự động chặn khi lô đã bị dùng bởi GI, TRN, TRANSFER hoặc ADJ.")
     public ResponseEntity<?> rollbackGr(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,

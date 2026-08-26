@@ -52,6 +52,14 @@ public final class TransferV2InvariantValidator {
                     transaction.getToSiteId(), transaction.getToWarehouseId(), transaction.getToLocationId(),
                     transactionId);
             List<LotTransactionDTO> rows = lotsByTransaction.getOrDefault(transactionId, List.of());
+            if (value(transaction.getQuantity()).compareTo(BigDecimal.ZERO) <= 0
+                    || rows.stream().anyMatch(row -> value(row.getQuantity()).compareTo(BigDecimal.ZERO) <= 0
+                    || !Objects.equals(transactionId, row.getInvTransactionId())
+                    || !Objects.equals(transaction.getItemId(), row.getItemId())
+                    || !Objects.equals(transaction.getUnit(), row.getUnit()))) {
+                invalid(ApplicationConstants.ValidationCode.inv_transaction_validate_not_equals_transfer_lot_quantity,
+                        transactionId);
+            }
             Map<String, List<LotTransactionDTO>> pairs = rows.stream()
                     .collect(Collectors.groupingBy(LotTransactionDTO::getRefCode));
             if (pairs.isEmpty()) {
@@ -152,6 +160,13 @@ public final class TransferV2InvariantValidator {
                     transaction.getToSiteId(), transaction.getToWarehouseId(), transaction.getToLocationId(),
                     transactionId);
             List<LotTransaction> rows = lotsByTransaction.getOrDefault(transactionId, List.of());
+            if (rows.stream().anyMatch(row -> value(row.getQuantity()).compareTo(BigDecimal.ZERO) <= 0
+                    || !Objects.equals(transactionId, row.getInvTransactionId())
+                    || !Objects.equals(transaction.getItemId(), row.getItemId())
+                    || !Objects.equals(transaction.getUnit(), row.getUnit()))) {
+                invalid(ApplicationConstants.ValidationCode.inv_transaction_validate_not_equals_transfer_lot_quantity,
+                        transactionId);
+            }
             Map<String, List<LotTransaction>> pairs = rows.stream()
                     .collect(Collectors.groupingBy(LotTransaction::getRefCode));
             if (pairs.isEmpty()) {

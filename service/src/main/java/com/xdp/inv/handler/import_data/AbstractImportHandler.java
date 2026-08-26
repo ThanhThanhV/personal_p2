@@ -788,14 +788,22 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         // Don vi tinh
         Set<String> units = new HashSet<>();
-        units.add(itemDTO.getUnit());
+        units.add(CodeValidator.normalizeUnit(itemDTO.getUnit()));
 
         List<ItemExchangeDTO> exchanges = itemDTO.getExchanges();
         if (ObjectUtils.isNotEmpty(exchanges)) {
-            exchanges.forEach(e -> {
-                units.add(e.getFromUnit());
-                units.add(e.getToUnit());
-            });
+            exchanges.stream()
+                    .filter(Objects::nonNull)
+                    .filter(exchange -> !Objects.equals(
+                            exchange.getStatus(), ApplicationConstants.STATUS_INACTIVE))
+                    .forEach(exchange -> {
+                        if (ObjectUtils.isNotEmpty(exchange.getFromUnit())) {
+                            units.add(CodeValidator.normalizeUnit(exchange.getFromUnit()));
+                        }
+                        if (ObjectUtils.isNotEmpty(exchange.getToUnit())) {
+                            units.add(CodeValidator.normalizeUnit(exchange.getToUnit()));
+                        }
+                    });
         }
         if (!units.contains(transaction.getUnit())) {
             errors.addTransaction(checkId, "unit", ValidationCode.transaction_validate_not_found_unit);

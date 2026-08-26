@@ -24,7 +24,8 @@ import java.util.concurrent.locks.ReentrantLock;
  *
  * Nghiệp vụ chính:
  * 1. Nhận yêu cầu điều chỉnh các dòng giao dịch của phiếu GR (inv_header, status = 1 hoặc 2).
- * 2. Xác thực lô hàng (nếu có) xem đã được tiêu thụ bởi các phiếu xuất/điều chuyển khác chưa (GI, TRN, ADJ).
+ * 2. Xác thực lô hàng (nếu có) xem đã được tiêu thụ bởi các phiếu xuất/điều chuyển khác chưa
+ *    (GI, TRN, TRANSFER, ADJ).
  *    Nếu lô đã bị dùng, hệ thống sẽ chặn đứng và trả về danh sách phiếu đang tiêu thụ lô đó.
  * 3. Thực hiện cập nhật trực tiếp dữ liệu mới vào các bảng giao dịch, hạch toán và lịch sử trực tiếp:
  *    - inv_transaction, lot_history, lot_transaction, item_warehouse_history, ref_usage, inv_accounting, inv_header.
@@ -63,19 +64,26 @@ public class GrMigrationService {
         String itemCode = request != null ? request.getItemCode() : null;
         String headerCode = request != null ? request.getHeaderCode() : null;
 
-        StringBuilder sql = new StringBuilder(
-            "SELECT DISTINCT ih.id AS header_id, ih.code AS header_code, ih.transaction AS header_transaction, " +
-            "ih.status AS header_status, ih.trans_date AS header_trans_date, " +
-            "lt.lot_id, lm.code AS lot_code, item.code AS item_code, lm.item_id " +
-            "FROM scm_inv_service.inv_header ih " +
-            "JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id " +
-            "JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id " +
-            "JOIN scm_inv_service.lot_master lm ON lt.lot_id = lm.id " +
-            "LEFT JOIN scm_inv_service.item item ON item.id = lm.item_id " +
-            "WHERE ih.company_id = :companyId " +
-            "AND ih.transaction IN ('GI', 'ADJ', 'ADJ-IN', 'ADJ-OUT', 'TRN') " +
-            "AND ih.status IN (1, 2)"
-        );
+        StringBuilder sql = new StringBuilder("""
+                SELECT DISTINCT ih.id AS header_id, ih.code AS header_code,
+                       ih.transaction AS header_transaction, ih.status AS header_status,
+                       ih.trans_date AS header_trans_date, lt.lot_id, lm.code AS lot_code,
+                       item.code AS item_code, lm.item_id
+                FROM scm_inv_service.inv_header ih
+                JOIN scm_inv_service.lot_transaction lt
+                  ON lt.company_id = ih.company_id AND lt.inv_header_id = ih.id
+                LEFT JOIN scm_inv_service.inv_transaction it
+                  ON it.company_id = lt.company_id AND it.id = lt.inv_transaction_id
+                JOIN scm_inv_service.lot_master lm
+                  ON lm.company_id = lt.company_id AND lm.id = lt.lot_id
+                LEFT JOIN scm_inv_service.item item
+                  ON item.company_id = lm.company_id AND item.id = lm.item_id
+                WHERE ih.company_id = :companyId
+                  AND ih.transaction IN ('GI', 'ADJ', 'ADJ-IN', 'ADJ-OUT', 'TRN', 'TRANSFER')
+                  AND ih.status IN (1, 2)
+                  AND (it.id IS NULL OR it.status <> 0)
+                  AND lt.status <> 0
+                """);
 
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
@@ -217,20 +225,25 @@ public class GrMigrationService {
                 }
             }
 
-            // 3. Thực hiện kiểm tra lot_id đã được sử dụng ở các phiếu khác chưa (GI, TRN, ADJ)
+            // Chặn rollback nếu lot đã được bất kỳ phiếu xuất/điều chuyển nào tiêu thụ.
             Map<String, List<String>> grCodeToErrors = new HashMap<>();
             if (!lotToGrCodes.isEmpty() && !rollbackHeaderIds.isEmpty()) {
                 var checkSql = """
                         SELECT lt.lot_id, lm.code as lot_code, ih.code as doc_code, ih.transaction as doc_type,
-                               it.item_id, it.site_id, it.warehouse_id, it.location_id, it.quantity, it.unit
+                               lt.item_id, lt.site_id, lt.warehouse_id, lt.location_id, lt.quantity, lt.unit
                         FROM scm_inv_service.lot_transaction lt
-                        JOIN scm_inv_service.inv_transaction it ON lt.inv_transaction_id = it.id
-                        JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
-                        JOIN scm_inv_service.lot_master lm ON lt.lot_id = lm.id
+                        JOIN scm_inv_service.inv_header ih
+                          ON ih.company_id = lt.company_id AND ih.id = lt.inv_header_id
+                        LEFT JOIN scm_inv_service.inv_transaction it
+                          ON it.company_id = lt.company_id AND it.id = lt.inv_transaction_id
+                        JOIN scm_inv_service.lot_master lm
+                          ON lm.company_id = lt.company_id AND lm.id = lt.lot_id
                         WHERE lt.company_id = :companyId
                           AND lt.lot_id IN (:lotIds)
+                          AND lt.status <> 0
+                          AND (it.id IS NULL OR it.status <> 0)
                           AND ih.status IN (1, 2)
-                          AND ih.transaction IN ('GI', 'TRN', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
+                          AND ih.transaction IN ('GI', 'TRN', 'TRANSFER', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
                           AND ih.id NOT IN (:rollbackHeaderIds)
                         """;
 
@@ -807,15 +820,20 @@ public class GrMigrationService {
                 if (lotId != null && lotId > 0) {
                     var lotCheckSql = """
                             SELECT lt.lot_id, lm.code as lot_code, ih.code as doc_code, ih.transaction as doc_type,
-                                   it.item_id, it.site_id, it.warehouse_id, it.location_id, it.quantity, it.unit
+                                   lt.item_id, lt.site_id, lt.warehouse_id, lt.location_id, lt.quantity, lt.unit
                             FROM scm_inv_service.lot_transaction lt
-                            JOIN scm_inv_service.inv_transaction it ON lt.inv_transaction_id = it.id
-                            JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
-                            JOIN scm_inv_service.lot_master lm ON lt.lot_id = lm.id
+                            JOIN scm_inv_service.inv_header ih
+                              ON ih.company_id = lt.company_id AND ih.id = lt.inv_header_id
+                            LEFT JOIN scm_inv_service.inv_transaction it
+                              ON it.company_id = lt.company_id AND it.id = lt.inv_transaction_id
+                            JOIN scm_inv_service.lot_master lm
+                              ON lm.company_id = lt.company_id AND lm.id = lt.lot_id
                             WHERE lt.company_id = :companyId
                               AND lt.lot_id = :lotId
+                              AND lt.status <> 0
+                              AND (it.id IS NULL OR it.status <> 0)
                               AND ih.status IN (1, 2)
-                              AND ih.transaction IN ('GI', 'TRN', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
+                              AND ih.transaction IN ('GI', 'TRN', 'TRANSFER', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
                               AND ih.id != :currentHeaderId
                             """;
 
