@@ -218,7 +218,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         Map<String, Object> data,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status, Boolean cancelable,
-                        String requestSourceType
+                        String requestSourceType,  Long productionOrderId, String productionOrderCode
     ) {
         this.id = id;
         this.code = code;
@@ -246,6 +246,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.requestSourceType = requestSourceType != null
                 ? requestSourceType
                 : ApplicationConstants.InventoryRequestSource.DIRECT.getCode();
+        this.productionOrderId = productionOrderId;
+        this.productionOrderCode = productionOrderCode;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
