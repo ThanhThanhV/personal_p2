@@ -20,7 +20,6 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -30,11 +29,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Transaction - Transfer - Inventory: Dieu chuyen Giao dich cung nha may khac kho
- * Type: INV-TRN
- * Khi phe duyet ---> Tinh toan lai So luong So tien vao LotMaster va LotHistory
+ * Calculation engine dùng chung cho điều chuyển nguyên tử.
+ *
+ * <p>Class này không đăng ký Spring bean và không sở hữu type. Hai adapter
+ * {@code LegacyTransferCalculationHandler} và {@code TransferV2CalculationHandler}
+ * chịu trách nhiệm nhận lần lượt {@code TRN} và {@code TRANSFER}. Nhờ vậy có thể
+ * xóa adapter V1 mà không làm mất calculation engine của V2.</p>
  */
-@Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class TransferCalculationHandler

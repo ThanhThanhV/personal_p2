@@ -27,6 +27,12 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * Entry point lưu chi tiết điều chuyển V1 bằng payload LotTransaction.
+ *
+ * @deprecated Dùng {@code TransferV2TransactionHandler} với type {@code TRANSFER}.
+ */
+@Deprecated(since = "Transfer V2", forRemoval = true)
 @Component
 @Slf4j
 public class TransferTransactionHandler extends BaseTransactionHandler<LotTransactionDTO> {
@@ -47,7 +53,7 @@ public class TransferTransactionHandler extends BaseTransactionHandler<LotTransa
 
     @Override
     public List<String> getTypes() {
-        return List.of("TRN-*", "TRN", "TRANSFER");
+        return List.of("TRN-*", "TRN");
     }
 
     @Override

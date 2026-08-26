@@ -24,6 +24,13 @@ import java.util.stream.Collectors;
 import static com.xdp.inv.utils.MapUtils.add;
 import static com.xdp.inv.utils.MapUtils.resolve;
 
+/**
+ * Import điều chuyển V1 từ {@code InvHeaderDTO.lotTransactions}.
+ *
+ * @deprecated Dùng {@code TransferV2ImportHandler}; payload V2 nằm trong
+ * {@code InvHeaderDTO.transactions} và type là {@code TRANSFER}.
+ */
+@Deprecated(since = "Transfer V2", forRemoval = true)
 @Slf4j
 @Component
 public class TransferImportHandler extends AbstractImportHandler {

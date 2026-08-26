@@ -268,7 +268,7 @@ public class InvTransactionService {
         WarehouseLocationDTO location = invTransaction.getLocationId() == null ? null
                 : warehouseLocationService.getMapByIds(context, Set.of(invTransaction.getLocationId()))
                 .get(invTransaction.getLocationId());
-        return InvTransactionResponse.of(
+        InvTransactionResponse response = InvTransactionResponse.of(
                 invTransaction,
                 item == null ? null : item.getCode(),
                 site == null ? null : site.getCode(),
@@ -277,6 +277,24 @@ public class InvTransactionService {
                 accounts,
                 transactions
         );
+        if (invTransaction.getToSiteId() != null) {
+            SiteDTO toSite = siteClient.getMapByIds(context, Set.of(invTransaction.getToSiteId()))
+                    .get(invTransaction.getToSiteId());
+            response.setToSiteCode(toSite == null ? null : toSite.getCode());
+        }
+        if (invTransaction.getToWarehouseId() != null) {
+            WarehouseDTO toWarehouse = warehouseClient
+                    .getMapByIds(context, Set.of(invTransaction.getToWarehouseId()))
+                    .get(invTransaction.getToWarehouseId());
+            response.setToWarehouseCode(toWarehouse == null ? null : toWarehouse.getCode());
+        }
+        if (invTransaction.getToLocationId() != null) {
+            WarehouseLocationDTO toLocation = warehouseLocationService
+                    .getMapByIds(context, Set.of(invTransaction.getToLocationId()))
+                    .get(invTransaction.getToLocationId());
+            response.setToLocationCode(toLocation == null ? null : toLocation.getCode());
+        }
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -319,6 +337,46 @@ public class InvTransactionService {
                 .findByHeaderIds(context.getCompanyId(), headerIds)
                 .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvTransactionDTO> getTransferDetailsByHeaderId(
+            RequestContext context,
+            Long headerId
+    ) {
+        List<InvTransactionDTO> transactions;
+        try (Stream<InvTransactionDTO> stream = invTransactionRepo.findTransferByHeaderIds(
+                context.getCompanyId(),
+                Set.of(headerId),
+                ApplicationConstants.TransactionType.TRANSFER.getValue()
+        )) {
+            transactions = stream.toList();
+        }
+        if (transactions.isEmpty()) {
+            return transactions;
+        }
+
+        Set<Long> transactionIds = transactions.stream()
+                .map(InvTransactionDTO::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<Long, List<LotTransactionDTO>> lotsByTransaction;
+        try (Stream<LotTransactionDTO> stream = lotTransactionRepo.findByHeaderIds(
+                context.getCompanyId(), Set.of(headerId))) {
+            lotsByTransaction = stream
+                    .filter(row -> transactionIds.contains(row.getInvTransactionId()))
+                    .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+        }
+        Map<Long, List<InvAccountingDTO>> accountingByTransaction = invAccountingService
+                .getDTOMapByTransactionIds(context, transactionIds);
+
+        transactions.forEach(transaction -> {
+            transaction.setLotTransactions(
+                    lotsByTransaction.getOrDefault(transaction.getId(), List.of()));
+            transaction.setInvAccountingDTOs(
+                    accountingByTransaction.getOrDefault(transaction.getId(), List.of()));
+        });
+        return transactions;
     }
 
     @Transactional(readOnly = true)
@@ -382,16 +440,25 @@ public class InvTransactionService {
                 .map(ItemTransactionResponseDTO::getSiteCode)
                 .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
                 .collect(Collectors.toSet());
+        list.stream().map(ItemTransactionResponseDTO::getToSiteCode)
+                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
+                .forEach(siteCodes::add);
 
         Set<String> warehouseCodes = list.stream()
                 .map(ItemTransactionResponseDTO::getWarehouseCode)
                 .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
                 .collect(Collectors.toSet());
+        list.stream().map(ItemTransactionResponseDTO::getToWarehouseCode)
+                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
+                .forEach(warehouseCodes::add);
 
         Set<String> locationCodes = list.stream()
                 .map(ItemTransactionResponseDTO::getLocationCode)
                 .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
                 .collect(Collectors.toSet());
+        list.stream().map(ItemTransactionResponseDTO::getToLocationCode)
+                .filter(org.apache.commons.lang3.StringUtils::isNotEmpty)
+                .forEach(locationCodes::add);
 
         Map<String, SiteDTO> siteMap = new HashMap<>();
         if (ObjectUtils.isNotEmpty(siteCodes)) {
@@ -421,6 +488,12 @@ public class InvTransactionService {
             if (loc != null) {
                 dto.setLocationName(loc.getName());
             }
+            SiteDTO toSite = siteMap.get(dto.getToSiteCode());
+            if (toSite != null) dto.setToSiteName(toSite.getName());
+            WarehouseDTO toWarehouse = warehouseMap.get(dto.getToWarehouseCode());
+            if (toWarehouse != null) dto.setToWarehouseName(toWarehouse.getName());
+            WarehouseLocationDTO toLocation = locationMap.get(dto.getToLocationCode());
+            if (toLocation != null) dto.setToLocationName(toLocation.getName());
         });
     }
 

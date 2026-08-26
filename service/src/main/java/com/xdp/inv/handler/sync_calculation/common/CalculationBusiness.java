@@ -612,7 +612,9 @@ public class CalculationBusiness {
                 .isPresent();
     }
 
-    /** Giá chuẩn là cấu hình bắt buộc, không được suy ra từ WAC hoặc giá lô. */
+    /**
+     * Giá chuẩn là cấu hình bắt buộc, không được suy ra từ WAC hoặc giá lô.
+     */
     public static BigDecimal requireStandardCost(BigDecimal standardCost) {
         if (standardCost == null || standardCost.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(

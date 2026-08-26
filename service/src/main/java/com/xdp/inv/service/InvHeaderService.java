@@ -7,6 +7,7 @@ import com.xdp.inv.dto.response.InvResponse;
 import com.xdp.inv.dto.response.InvResponseV2;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.TaskCountResponse;
+import com.xdp.inv.dto.response.TransferV2DetailResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.cancel_document.DocumentHandler;
 import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
@@ -19,6 +20,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.sync_calculation.gi.PickingGICalculationHandler;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
+import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
@@ -128,6 +130,10 @@ public class InvHeaderService {
 
     private InvTransactionService getInvTransactionService() {
         return StaticContextAccessor.getBean(InvTransactionService.class);
+    }
+
+    private InvAccountingRepo getInvAccountingRepo() {
+        return StaticContextAccessor.getBean(InvAccountingRepo.class);
     }
 
     private LotTransactionService getLotTransactionService() {
@@ -416,7 +422,12 @@ public class InvHeaderService {
         if (ObjectUtils.isEmpty(request.getItem())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
-        return getTransactionProcessor().process(context, transType, header, request.getItem());
+        String routingType = ApplicationConstants.TransactionType.TRANSFER.getValue()
+                .equalsIgnoreCase(header.getTransaction())
+                ? ApplicationConstants.TransactionType.TRANSFER.getValue()
+                : transType;
+        return getTransactionProcessor().process(
+                context, routingType, header, request.getItem());
     }
 
     /*public void updateSite(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
@@ -645,6 +656,19 @@ public class InvHeaderService {
         response.setHeader(header);
         response.setItems(items);
         return response;
+    }
+
+    @Transactional(readOnly = true)
+    public TransferV2DetailResponse findTransferDetail(RequestContext context, Long id) {
+        InvHeaderDTO header = getByIdInternal(context, id);
+        if (!TransactionType.TRANSFER.getValue().equalsIgnoreCase(header.getTransaction())) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_equals_transaction);
+        }
+        return TransferV2DetailResponse.builder()
+                .header(header)
+                .transactions(getInvTransactionService()
+                        .getTransferDetailsByHeaderId(context, id))
+                .build();
     }
 
     @Transactional(readOnly = true)
@@ -956,7 +980,8 @@ public class InvHeaderService {
 
     private boolean isTransfer(InvHeader header) {
         return header != null
-                && TransactionType.TRN.getValue().equals(header.getTransaction());
+                && (TransactionType.TRN.getValue().equals(header.getTransaction())
+                    || TransactionType.TRANSFER.getValue().equals(header.getTransaction()));
     }
 
     private boolean isWmsRequestTransfer(InvHeader header) {
@@ -1165,8 +1190,11 @@ public class InvHeaderService {
         }
 
         // Kiem tra chan trung lap / dieu chuyen am cho giao dich TRN
-        if (Objects.equals(invHeader.getTransaction(), TransactionType.TRN.getValue())) {
-            transferRequestExecutionService.claim(context, invHeader);
+        if (Objects.equals(invHeader.getTransaction(), TransactionType.TRN.getValue())
+                || Objects.equals(invHeader.getTransaction(), TransactionType.TRANSFER.getValue())) {
+            if (Objects.equals(invHeader.getTransaction(), TransactionType.TRN.getValue())) {
+                transferRequestExecutionService.claim(context, invHeader);
+            }
             validatePendingLotAvailableForTransfer(context, invHeader);
         }
 
@@ -2142,6 +2170,11 @@ public class InvHeaderService {
                         }
                     }
                 });
+                // TRANSFER V2 đã được post đầy đủ bởi strategy TRANSFER ở trên và
+                // không đi qua lifecycle WMS/TRN cũ. Tránh calculate lần thứ hai.
+                if (TransactionType.TRANSFER.getValue().equals(transaction)) {
+                    return;
+                }
                 if (TransactionType.TRN.getValue().equals(transaction)) {
                     InvHeader transferHeader = findByIdInternal(context, id);
                     if (requiresTransferTask(context, transferHeader)
@@ -2222,9 +2255,10 @@ public class InvHeaderService {
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
             // Phiếu hủy phải rollback và trả lỗi cho workflow; không được log rồi coi như duyệt thành công.
-            if (isCancelDocument) {
+            if (isCancelDocument
+                    || TransactionType.TRANSFER.getValue().equals(transaction)) {
                 if (e instanceof RuntimeException runtimeException) throw runtimeException;
-                throw new IllegalStateException("Cancel document approval failed", e);
+                throw new IllegalStateException("Inventory approval failed", e);
             }
         } finally {
             Instant end = Instant.now();
@@ -2271,7 +2305,8 @@ public class InvHeaderService {
                 TransactionType.GR.name().equals(trans) ||
                         TransactionType.GI.name().equals(trans);
 
-        boolean isTransfer = TransactionType.TRN.getValue().equals(trans);
+        boolean isTransfer = TransactionType.TRN.getValue().equals(trans)
+                || TransactionType.TRANSFER.getValue().equals(trans);
 
         boolean isAdj =
                 TransactionType.ADJ_IN.getValue().equals(transType) ||
@@ -2294,6 +2329,13 @@ public class InvHeaderService {
 
         // TRANSFER ---> Can co lotTransaction
         if (isTransfer) {
+            List<InvTransaction> invTransactions = getInvTransactionService()
+                    .findByHeaderId(context, headerId);
+            if (TransactionType.TRANSFER.getValue().equals(trans)
+                    && ObjectUtils.isEmpty(invTransactions)) {
+                throw new BusinessException(
+                        ValidationCode.inv_header_validate_required_transaction);
+            }
             List<LotTransaction> transferTransactions = findTransferTransactions(
                     context,
                     headerId
@@ -2309,6 +2351,21 @@ public class InvHeaderService {
             );
             if (pairValidation != null) {
                 throw new BusinessException(pairValidation);
+            }
+            if (TransactionType.TRANSFER.getValue().equals(trans)) {
+                Set<Long> transactionIds = invTransactions.stream()
+                        .map(InvTransaction::getId)
+                        .collect(Collectors.toSet());
+                List<InvAccounting> accountingRows;
+                try (Stream<InvAccounting> stream = getInvAccountingRepo()
+                        .getInvAccounting(cid, transactionIds)) {
+                    accountingRows = stream.toList();
+                }
+                TransferV2InvariantValidator.validatePersisted(
+                        invTransactions,
+                        transferTransactions,
+                        accountingRows
+                );
             }
         }
 
@@ -2561,7 +2618,7 @@ public class InvHeaderService {
             case "GR":
                 wmsSerialService.createReceiptSerialDraft(context, invHeader.getId());
                 break;
-            case "TRN":
+            case "TRN", "TRANSFER":
                 wmsSerialService.createTransferSerialDraft(context, invHeader.getId());
                 break;
             default:
@@ -2579,7 +2636,7 @@ public class InvHeaderService {
             case "GR":
                 wmsSerialService.updateReceiptSerialDraft(context, invHeader.getId());
                 break;
-            case "TRN":
+            case "TRN", "TRANSFER":
                 wmsSerialService.updateTransferSerialDraft(context, invHeader.getId());
                 break;
             default:

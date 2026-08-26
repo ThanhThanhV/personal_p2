@@ -25,6 +25,13 @@ import java.util.Optional;
 import static com.xdp.inv.utils.MapUtils.resolve;
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
+/**
+ * Nghiệp vụ tạo cặp lot trực tiếp của điều chuyển V1.
+ *
+ * @deprecated Dùng {@code TransferV2TransactionBusiness}; V2 lập một
+ * {@code InvTransaction} rồi tự sinh một hoặc nhiều cặp lot.
+ */
+@Deprecated(since = "Transfer V2", forRemoval = true)
 @Component
 public class TransferTransactionBusiness extends AbstractBusinessHandler<LotTransactionDTO> {
 

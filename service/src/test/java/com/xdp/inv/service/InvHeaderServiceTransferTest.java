@@ -1,7 +1,13 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.wms.operation.service.WmsSerialService;
+import com.xdp.lib.dto.RequestContext;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Answers;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -9,6 +15,8 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class InvHeaderServiceTransferTest {
 
@@ -42,6 +50,29 @@ class InvHeaderServiceTransferTest {
         );
 
         assertEquals(new BigDecimal("70"), quantities.get(101L));
+    }
+
+    @Test
+    void transferV2ReusesExistingTransferSerialDraftLifecycle() {
+        InvHeaderService service = mock(
+                InvHeaderService.class, Answers.CALLS_REAL_METHODS);
+        WmsSerialService serialService = mock(WmsSerialService.class);
+        ReflectionTestUtils.setField(service, "wmsSerialService", serialService);
+        RequestContext context = RequestContext.of(1L, "test");
+        InvHeader header = InvHeader.builder()
+                .id(100L)
+                .transaction("TRANSFER")
+                .build();
+
+        Assertions.assertDoesNotThrow(() -> {
+            ReflectionTestUtils.invokeMethod(
+                    service, "createSerial", context, header);
+            ReflectionTestUtils.invokeMethod(
+                    service, "updateSerial", context, header);
+        });
+
+        verify(serialService).createTransferSerialDraft(context, 100L);
+        verify(serialService).updateTransferSerialDraft(context, 100L);
     }
 
     private LotTransaction transaction(
