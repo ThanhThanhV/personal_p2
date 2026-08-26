@@ -66,6 +66,8 @@ public class InvHeader extends PersistableEntity<Long> {
 
     Long productionOrderId;
 
+    String productionOrderCode;
+
     // Ma giao dich
     @Column(nullable = false, length = 30)
     String code;
@@ -149,13 +151,17 @@ public class InvHeader extends PersistableEntity<Long> {
     @Transient
     Boolean autoFindTargetLot;
 
-    /** Kiểm tra phiếu có phải GI đang chờ workflow xử lý hay không. */
+    /**
+     * Kiểm tra phiếu có phải GI đang chờ workflow xử lý hay không.
+     */
     public boolean isPendingGoodsIssue() {
         return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
                 && ApplicationConstants.STATUS_PENDING.equals(getStatus());
     }
 
-    /** GI đã được workflow phê duyệt và được phép làm nguồn cho Picking, nhưng chưa ghi sổ xuất kho. */
+    /**
+     * GI đã được workflow phê duyệt và được phép làm nguồn cho Picking, nhưng chưa ghi sổ xuất kho.
+     */
     public boolean isReleasedGoodsIssue() {
         return ApplicationConstants.TransactionType.GI.getValue().equals(transaction)
                 && ApplicationConstants.STATUS_APPROVED.equals(getStatus())
@@ -208,13 +214,17 @@ public class InvHeader extends PersistableEntity<Long> {
         data = mutableData;
     }
 
-    /** Kiểm tra GI có lấy nguồn từ yêu cầu xuất kho WMS hay không. */
+    /**
+     * Kiểm tra GI có lấy nguồn từ yêu cầu xuất kho WMS hay không.
+     */
     public boolean isWmsRequestSource() {
         return ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                 .equals(requestSourceType);
     }
 
-    /** Tạo phiếu điều chuyển vị trí phát sinh sau khi hoàn thành cất hàng. */
+    /**
+     * Tạo phiếu điều chuyển vị trí phát sinh sau khi hoàn thành cất hàng.
+     */
     public static InvHeader locationTransfer(RequestContext context, String taskCode) {
         Instant now = context.getRequestTime() != null
                 ? context.getRequestTime()
@@ -260,6 +270,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
                 .productionOrderId(dto.getProductionOrderId())
+                .productionOrderCode(dto.getProductionOrderCode())
                 .code(dto.getCode())
                 .transCode(dto.getTransCode())
                 .transType(dto.getTransType())
@@ -359,6 +370,7 @@ public class InvHeader extends PersistableEntity<Long> {
         this.refType = dto.getRefType();
         this.refCode = dto.getRefCode();
         this.productionOrderId = dto.getProductionOrderId();
+        this.productionOrderCode = dto.getProductionOrderCode();
         this.transCode = dto.getTransCode();
         this.transType = dto.getTransType();
         this.transaction = transaction;

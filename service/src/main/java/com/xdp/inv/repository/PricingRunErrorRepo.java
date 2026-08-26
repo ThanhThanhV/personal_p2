@@ -6,13 +6,28 @@ import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
+import java.util.List;
 
 
 @Repository
 public interface PricingRunErrorRepo extends BaseRepo<PricingRunError, Long> {
 
     void deleteByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId);
+
+    /** Ma NVL (phan biet) co loi tinh gia trong 1 lan chay - dung cho MaterialCostingGateway (gate B3.1). */
+    @Query("""
+            SELECT DISTINCT item.code
+            FROM PricingRunError pre
+            JOIN Item item ON item.id = pre.itemId
+            WHERE pre.companyId = :companyId AND pre.pricingRunId = :pricingRunId
+            """)
+    List<String> findDistinctItemCodesByPricingRunIdAndCompanyId(
+            @Param("pricingRunId") Long pricingRunId,
+            @Param("companyId") Long companyId
+    );
 
     @Query("""
     SELECT NEW com.xdp.inv.dto.response.PricingRunErrorResponse(
