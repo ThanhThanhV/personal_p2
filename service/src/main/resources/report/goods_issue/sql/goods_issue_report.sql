@@ -3,7 +3,7 @@ WITH candidate_headers AS MATERIALIZED (
     SELECT ih.*
     FROM {schema}.inv_header ih
     WHERE ih.company_id=:companyId AND ih.status=1
-      AND ih.transaction IN ('GI','ADJ-OUT')
+      AND ih.transaction IN ('GI','ADJ-OUT','TRANSFER')
       AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
       AND ('#' IN (:transactionTypeCodes) OR UPPER(ih.trans_code) IN (:transactionTypeCodes))
       AND ('#' IN (:transactionTypes) OR UPPER(ih.trans_type) IN (:transactionTypes))
@@ -115,6 +115,9 @@ lot_rows AS MATERIALIZED (
     JOIN {schema}.lot_transaction lt
       ON lt.company_id=:companyId AND lt.inv_transaction_id=tx.inv_transaction_id
      AND lt.status IN (1,5)
+     -- TRANSFER có cả SOURCE/TARGET trên cùng inv_transaction; bảng kê xuất chỉ
+     -- lấy SOURCE để không nhân đôi số lượng và giá trị theo các cặp lô.
+     AND (tx.transaction<>'TRANSFER' OR UPPER(lt.ref_type)='SOURCE')
     LEFT JOIN {schema}.lot_master lot ON lot.company_id=:companyId AND lot.id=lt.lot_id
     LEFT JOIN {schema}.site site ON site.company_id=:companyId AND site.id=lt.site_id
     LEFT JOIN {schema}.warehouse warehouse

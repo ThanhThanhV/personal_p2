@@ -50,8 +50,10 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
                     JOIN Item item
                         ON item.id = trans.itemId
+                       AND item.companyId = acc.companyId
                 WHERE acc.companyId = :cid
                   AND trans.invHeaderId = :invHeaderId
                   AND acc.status = 1
@@ -79,8 +81,10 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
                     JOIN Item item
                         ON item.id = trans.itemId
+                       AND item.companyId = acc.companyId
                 WHERE acc.companyId = :cid
                   AND (acc.invTransactionId IN :transactionIds)
                   AND acc.status = 1
@@ -130,8 +134,10 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
                     JOIN Item item
                         ON item.id = trans.itemId
+                       AND item.companyId = acc.companyId
                 WHERE acc.companyId = :cid
                   AND trans.invHeaderId = :invHeaderId
                   AND ('#' = :refType OR acc.refType = :refType)
@@ -154,6 +160,7 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 FROM InvAccounting acc
                     JOIN InvTransaction trans
                         ON acc.invTransactionId = trans.id
+                       AND trans.companyId = acc.companyId
                 WHERE acc.companyId = :cid
                   AND trans.invHeaderId IN :invHeaderIds
                   AND acc.status = 1

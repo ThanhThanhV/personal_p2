@@ -40,6 +40,22 @@ class TransferV2InvariantValidatorTest {
     }
 
     @Test
+    void rejectsNullOrNonPositiveLotQuantityBeforePersistence() {
+        RefTransactionResponse response = response("10");
+        LotTransactionDTO source = lot(11L, "P1", "source", "10");
+        source.setQuantity(null);
+
+        assertThrows(BusinessException.class,
+                () -> TransferV2InvariantValidator.validate(response, List.of(
+                        source, lot(12L, "P1", "target", "10"))));
+
+        source.setQuantity(BigDecimal.ZERO);
+        assertThrows(BusinessException.class,
+                () -> TransferV2InvariantValidator.validate(response, List.of(
+                        source, lot(12L, "P1", "target", "10"))));
+    }
+
+    @Test
     void rejectsTransferWithoutBothAccountingCodes() {
         RefTransactionResponse response = response("10");
         response.getInvTransactionDTOMap().get(1L).setCredit(null);
@@ -176,7 +192,8 @@ class TransferV2InvariantValidatorTest {
     private RefTransactionResponse response(String quantity) {
         BigDecimal value = new BigDecimal(quantity);
         InvTransactionDTO transaction = InvTransactionDTO.builder()
-                .id(1L).quantity(value).totalAmount(new BigDecimal("100"))
+                .id(1L).itemId(100L).unit("EA")
+                .quantity(value).totalAmount(new BigDecimal("100"))
                 .siteId(10L).warehouseId(20L)
                 .toSiteId(11L).toWarehouseId(21L)
                 .debit("156-DST").credit("156-SRC")

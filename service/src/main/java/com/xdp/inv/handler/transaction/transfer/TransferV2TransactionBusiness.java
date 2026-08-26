@@ -8,6 +8,7 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.PackagingResolverService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -15,7 +16,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
@@ -36,6 +37,7 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
     private final LotMasterRepo lotMasterRepo;
     private final PackagingResolverService packagingResolverService;
     private final MasterDataService masterDataService;
+    private final ItemWarehouseService itemWarehouseService;
 
     @Override
     protected void processRecord(
@@ -68,6 +70,32 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         request.setItemName(item.getName());
         request.setPricingMethod(ApplicationConstants.PricingMethod.canonicalValue(item.getPricingMethod()));
         request.setStandardCost(item.getStandardCost());
+
+        String baseUnit;
+        try {
+            baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
+        } catch (BusinessException error) {
+            handleInfoMessages(showError, infoMessages, checkId, "unit",
+                    ApplicationConstants.ValidationCode.item_validate_not_found_unit_base);
+            return;
+        }
+        if (ObjectUtils.isEmpty(request.getUnit())) {
+            handleInfoMessages(showError, infoMessages, checkId, "unit",
+                    ApplicationConstants.ValidationCode.not_blank_unit);
+            return;
+        }
+        // validateCommon da ghi message quantity theo format inv_transaction.
+        // Dung tai day de khong ghi them loi unit khi quantity null/zero/am.
+        if (request.getQuantity() == null
+                || request.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        UnitConversion conversion = convertToBase(item, request.getUnit(), request.getQuantity());
+        if (conversion == null) {
+            handleInfoMessages(showError, infoMessages, checkId, "unit",
+                    ApplicationConstants.ValidationCode.transaction_validate_not_found_unit);
+            return;
+        }
 
         ApplicationConstants.ValidationCode packagingError =
                 packagingResolverService.resolve(context, header.getTransaction(), request);
@@ -112,14 +140,17 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
             return;
         }
 
-        BigDecimal baseQuantity = toBaseQuantity(item, request);
+        BigDecimal baseQuantity = conversion.baseQuantity();
         if (baseQuantity.compareTo(BigDecimal.ZERO) <= 0) {
             handleInfoMessages(showError, infoMessages, checkId, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_found_quantity_exchange);
             return;
         }
+        request.setBaseQuantity(baseQuantity);
+        request.setRate(conversion.rate());
+        request.setUnitBase(baseUnit);
         request.setQuantity(baseQuantity);
-        request.setUnit(item.getUnit());
+        request.setUnit(baseUnit);
 
         Item localItem = itemRepo.findByCompanyIdAndId(context.getCompanyId(), item.getId())
                 .orElseThrow(() -> new BusinessException(
@@ -137,6 +168,11 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         if (allocations.isEmpty() || infoMessages.containsKey(checkId)) {
             return;
         }
+        if (!hasWarehouseAvailability(context, request, baseQuantity, refs)) {
+            handleInfoMessages(showError, infoMessages, checkId, "quantity",
+                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough_detail);
+            return;
+        }
 
         InvTransactionDTO transaction = refs.getInvTransactionDTOMap().get(request.getId());
         if (transaction == null) {
@@ -146,6 +182,9 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
             transaction.update(context, header.getTransaction(), request);
         }
         transaction.setCheckId(checkId);
+        transaction.setUnitBase(baseUnit);
+        transaction.setBaseQuantity(baseQuantity);
+        transaction.setRate(conversion.rate());
         transaction.setLotId(specific ? allocations.getFirst().lot().getId() : null);
 
         BigDecimal totalAmount = allocations.stream()
@@ -348,13 +387,103 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         return row;
     }
 
-    private BigDecimal toBaseQuantity(ItemDTO item, InvTransactionDTO request) {
-        if (Objects.equals(item.getUnit(), request.getUnit())) {
-            return Optional.ofNullable(request.getQuantity()).orElse(BigDecimal.ZERO);
+    static UnitConversion convertToBase(ItemDTO item, String selectedUnit, BigDecimal quantity) {
+        if (item == null || ObjectUtils.isEmpty(item.getUnit())
+                || ObjectUtils.isEmpty(selectedUnit) || quantity == null
+                || quantity.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
         }
-        return Optional.ofNullable(UnitConverter.convertAll(
-                item, request.getUnit(), request.getQuantity()).get(item.getUnit()))
-                .orElse(BigDecimal.ZERO);
+        String baseUnit = CodeValidator.normalizeUnit(item.getUnit());
+        String requestedUnit = CodeValidator.normalizeUnit(selectedUnit);
+        if (baseUnit.equals(requestedUnit)) {
+            return new UnitConversion(quantity, BigDecimal.ONE);
+        }
+
+        Map<String, List<UnitEdge>> graph = new HashMap<>();
+        for (ItemExchangeDTO exchange : Optional.ofNullable(item.getExchanges()).orElse(List.of())) {
+            if (exchange == null || Objects.equals(exchange.getStatus(), ApplicationConstants.STATUS_INACTIVE)
+                    || exchange.getRate() == null || exchange.getRate().compareTo(BigDecimal.ZERO) <= 0
+                    || ObjectUtils.isEmpty(exchange.getFromUnit()) || ObjectUtils.isEmpty(exchange.getToUnit())) {
+                continue;
+            }
+            String fromUnit = CodeValidator.normalizeUnit(exchange.getFromUnit());
+            String toUnit = CodeValidator.normalizeUnit(exchange.getToUnit());
+            graph.computeIfAbsent(fromUnit, ignored -> new ArrayList<>())
+                    .add(new UnitEdge(toUnit, exchange.getRate()));
+            graph.computeIfAbsent(toUnit, ignored -> new ArrayList<>())
+                    .add(new UnitEdge(fromUnit,
+                            BigDecimal.ONE.divide(exchange.getRate(), MathContext.DECIMAL128)));
+        }
+
+        Map<String, BigDecimal> converted = new HashMap<>();
+        converted.put(requestedUnit, quantity);
+        Deque<String> pending = new ArrayDeque<>();
+        pending.add(requestedUnit);
+        while (!pending.isEmpty() && !converted.containsKey(baseUnit)) {
+            String currentUnit = pending.removeFirst();
+            BigDecimal currentQuantity = converted.get(currentUnit);
+            for (UnitEdge edge : graph.getOrDefault(currentUnit, List.of())) {
+                if (converted.putIfAbsent(
+                        edge.unit(), currentQuantity.multiply(edge.rate(), MathContext.DECIMAL128)) == null) {
+                    pending.addLast(edge.unit());
+                }
+            }
+        }
+        BigDecimal baseQuantity = converted.get(baseUnit);
+        if (baseQuantity == null || baseQuantity.compareTo(BigDecimal.ZERO) <= 0) {
+            return null;
+        }
+        return new UnitConversion(
+                baseQuantity,
+                baseQuantity.divide(quantity, MathContext.DECIMAL128));
+    }
+
+    private boolean hasWarehouseAvailability(
+            RequestContext context,
+            InvTransactionDTO request,
+            BigDecimal quantity,
+            RefTransactionResponse refs
+    ) {
+        String key = itemWarehouseService.buildItemWarehouseKey(
+                request.getUnitBase(), request.getItemId(), request.getSiteId(),
+                request.getWarehouseId(), request.getLocationId());
+        ItemWarehouseDTO warehouse = refs.getItemWarehouseDTOMap().get(key);
+        if (warehouse == null) {
+            Set<Long> locations = request.getLocationId() == null
+                    ? Set.of() : Set.of(request.getLocationId());
+            refs.getItemWarehouseDTOMap().putAll(itemWarehouseService.getItemWarehouseDTOByIdsMap(
+                    context,
+                    Set.of(request.getSiteId()),
+                    Set.of(request.getWarehouseId()),
+                    locations,
+                    Set.of(request.getItemId())));
+            warehouse = refs.getItemWarehouseDTOMap().get(key);
+        }
+        if (warehouse == null) {
+            return false;
+        }
+        BigDecimal alreadyRequested = refs.getLotTransactionDTOMap().values().stream()
+                .filter(row -> ApplicationConstants.TransferType.SOURCE.getValue().equals(row.getRefType()))
+                .filter(row -> Objects.equals(request.getItemId(), row.getItemId()))
+                .filter(row -> Objects.equals(request.getSiteId(), row.getSiteId()))
+                .filter(row -> Objects.equals(request.getWarehouseId(), row.getWarehouseId()))
+                .filter(row -> Objects.equals(normalizeLocation(request.getLocationId()),
+                        normalizeLocation(row.getLocationId())))
+                .map(row -> Optional.ofNullable(row.getQuantity()).orElse(BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal available = Optional.ofNullable(warehouse.getAvailable()).orElse(BigDecimal.ZERO);
+        return hasSufficientWarehouseAvailability(available, quantity, alreadyRequested);
+    }
+
+    static boolean hasSufficientWarehouseAvailability(
+            BigDecimal available,
+            BigDecimal requested,
+            BigDecimal alreadyRequested
+    ) {
+        return available != null && requested != null
+                && requested.compareTo(BigDecimal.ZERO) > 0
+                && requested.add(Optional.ofNullable(alreadyRequested).orElse(BigDecimal.ZERO))
+                .compareTo(available) <= 0;
     }
 
     private InvTransactionDTO targetStorage(InvTransactionDTO source) {
@@ -431,6 +560,10 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
     }
 
     private record Allocation(LotMaster lot, BigDecimal quantity) {}
+
+    record UnitConversion(BigDecimal baseQuantity, BigDecimal rate) {}
+
+    private record UnitEdge(String unit, BigDecimal rate) {}
 
     @Override
     public void processDelete(

@@ -999,8 +999,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     SUM(CASE WHEN lh.action = 'ADJ-IN' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS adjust_in,
                     SUM(CASE WHEN lh.action = 'ADJ-OUT' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS adjust_out,
                     -- TRANSFER
-                    SUM(CASE WHEN lh.action = 'TRN' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS transfer_in,
-                    SUM(CASE WHEN lh.action = 'TRN' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS transfer_out
+                    SUM(CASE WHEN lh.action IN ('TRN', 'TRANSFER') AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS transfer_in,
+                    SUM(CASE WHEN lh.action IN ('TRN', 'TRANSFER') AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS transfer_out
             
                 FROM scm_inv_service.lot_history lh
                 JOIN lot_ids li

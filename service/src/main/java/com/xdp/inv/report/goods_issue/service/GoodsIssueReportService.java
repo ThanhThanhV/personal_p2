@@ -19,7 +19,7 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class GoodsIssueReportService {
-    private static final Set<String> ISSUE_TRANSACTIONS = Set.of("GI", "ADJ-OUT");
+    private static final Set<String> ISSUE_TRANSACTIONS = Set.of("GI", "ADJ-OUT", "TRANSFER");
     private static final int MAX_PAGE_SIZE = 50;
     private final GoodsIssueReportRepository repository;
 
@@ -47,7 +47,7 @@ public class GoodsIssueReportService {
         GoodsIssueReportRequest criteria = request == null ? new GoodsIssueReportRequest() : request;
         List<String> transactions = criteria.getTransactions();
         if (transactions == null || transactions.isEmpty()) {
-            criteria.setTransactions(List.of("GI", "ADJ-OUT"));
+            criteria.setTransactions(List.of("GI", "ADJ-OUT", "TRANSFER"));
         } else {
             List<String> normalized = transactions.stream().filter(Objects::nonNull)
                     .map(value -> value.trim().toUpperCase(Locale.ROOT)).filter(value -> !value.isEmpty())

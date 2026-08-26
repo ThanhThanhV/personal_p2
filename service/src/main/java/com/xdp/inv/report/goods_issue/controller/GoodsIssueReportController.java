@@ -58,7 +58,7 @@ public class GoodsIssueReportController {
             @Parameter(description = "Số phiếu mỗi trang, tối đa 50; mỗi phiếu trả toàn bộ giao dịch", example = "10")
             @RequestParam(name = "size", defaultValue = "10") @Min(1) @Max(50) Integer size,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false,
-                    description = "Bộ lọc chứng từ, vật tư, kho, lô và tài khoản; để trống lấy GI/ADJ-OUT và loại GI-RET")
+                    description = "Bộ lọc chứng từ, vật tư, kho, lô và tài khoản; để trống lấy GI/ADJ-OUT/TRANSFER và loại GI-RET")
             @Valid @RequestBody(required = false) GoodsIssueReportRequest request) {
         try {
             return ResponseUtils.handlerSuccess(
@@ -85,7 +85,7 @@ public class GoodsIssueReportController {
             @Parameter(description = "Người thực hiện", example = "system")
             @RequestHeader(name = "uid", defaultValue = "system") String requester,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false,
-                    description = "Bộ lọc giống API tìm kiếm; để trống lấy GI/ADJ-OUT và loại GI-RET")
+                    description = "Bộ lọc giống API tìm kiếm; để trống lấy GI/ADJ-OUT/TRANSFER và loại GI-RET")
             @Valid @RequestBody(required = false) GoodsIssueReportRequest request) {
         try {
             return ResponseUtils.handlerSuccess(service.export(RequestContext.of(companyId, requester), request));

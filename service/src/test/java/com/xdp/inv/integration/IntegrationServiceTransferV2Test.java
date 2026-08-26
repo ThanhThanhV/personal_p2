@@ -1,11 +1,19 @@
 package com.xdp.inv.integration;
 
 import com.xdp.inv.dto.response.AccountResponse;
+import com.xdp.inv.integration.dto.GlSyncResult;
+import com.xdp.inv.integration.dto.GlSyncStatus;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.service.InvHeaderService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.tenant.TenantManager;
+import com.xdp.kafka.dto.EventRequest;
+import com.xdp.kafka.service.EventPublish;
 import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,16 +38,33 @@ class IntegrationServiceTransferV2Test {
     private InvTransactionRepo transactionRepo;
     private InvAccountingRepo accountingRepo;
     private SiteClient siteClient;
+    private InvHeaderService headerService;
+    private TenantManager tenantManager;
+    private EventPublish eventPublish;
 
     @BeforeEach
     void setUp() {
-        service = new IntegrationService();
+        headerService = mock(InvHeaderService.class);
+        tenantManager = mock(TenantManager.class);
+        service = new IntegrationService() {
+            @Override
+            public InvHeaderService getInvHeaderService() {
+                return headerService;
+            }
+
+            @Override
+            public TenantManager getTenantManager() {
+                return tenantManager;
+            }
+        };
         transactionRepo = mock(InvTransactionRepo.class);
         accountingRepo = mock(InvAccountingRepo.class);
         siteClient = mock(SiteClient.class);
+        eventPublish = mock(EventPublish.class);
         service.invTransactionRepo = transactionRepo;
         service.invAccountingRepo = accountingRepo;
         service.siteClient = siteClient;
+        service.eventPublish = eventPublish;
     }
 
     @Test
@@ -48,6 +73,14 @@ class IntegrationServiceTransferV2Test {
         assertThat(service.isTransferV2Header("transfer")).isTrue();
         assertThat(service.isTransferV2Header("TRN")).isFalse();
         assertThat(service.isTransferV2Header("GI")).isFalse();
+    }
+
+    @Test
+    void transferV2IsNotClassifiedAsLegacyWhenTransTypeContainsTrn() {
+        assertThat(service.isLegacyTransferHeader(
+                ApplicationConstants.TransactionType.TRANSFER.getValue(),
+                "INV_TRN_INTERNAL"
+        )).isFalse();
     }
 
     @Test
@@ -109,6 +142,66 @@ class IntegrationServiceTransferV2Test {
         assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L)).isEmpty();
         verify(accountingRepo, never())
                 .getInvAccountByTransactionIds(1L, Set.of(10L));
+    }
+
+    @Test
+    void doesNotPublishEmptyTransferGl() {
+        InvHeader header = InvHeader.builder()
+                .id(20L)
+                .code("TRF-20")
+                .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
+                .transType("INV_TRN_INTERNAL")
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
+        when(headerService.findById(CONTEXT, 20L)).thenReturn(header);
+        when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
+                .thenReturn(Stream.empty());
+
+        GlSyncResult result = service.syncErpGL(CONTEXT, 20L);
+
+        assertThat(result.status()).isEqualTo(GlSyncStatus.SKIPPED);
+        assertThat(result.reason()).isEqualTo(
+                IntegrationService.REASON_NO_ELIGIBLE_ACCOUNTING);
+        verify(eventPublish, never()).publish(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.<EventRequest>any(),
+                org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void reportsNotApprovedHeaderAsSkipped() {
+        InvHeader header = InvHeader.builder()
+                .id(20L)
+                .code("TRF-20")
+                .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
+                .status(ApplicationConstants.STATUS_PENDING)
+                .build();
+        when(headerService.findById(CONTEXT, 20L)).thenReturn(header);
+
+        GlSyncResult result = service.syncErpGL(CONTEXT, 20L);
+
+        assertThat(result.status()).isEqualTo(GlSyncStatus.SKIPPED);
+        assertThat(result.reason()).isEqualTo(IntegrationService.REASON_NOT_APPROVED);
+    }
+
+    @Test
+    void dtoPathDoesNotPublishEmptyGl() {
+        InvHeaderDTO header = InvHeaderDTO.builder()
+                .id(20L)
+                .code("TRF-20")
+                .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
+                .build();
+
+        GlSyncResult result = service.syncErpGL(
+                CONTEXT, header, List.of(), List.of());
+
+        assertThat(result.status()).isEqualTo(GlSyncStatus.SKIPPED);
+        verify(eventPublish, never()).publish(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.<EventRequest>any(),
+                org.mockito.ArgumentMatchers.anyString());
     }
 
     private SiteDTO priceManagedSite(Long id) {
