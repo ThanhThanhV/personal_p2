@@ -388,7 +388,8 @@ public class TransferCalculationHandler
                     processItemSiteHistories,
                     sourceUnitCost,
                     targetTransactionDTO.getPricingMethod(),
-                    targetTransactionDTO.getStandardCost()
+                    targetTransactionDTO.getStandardCost(),
+                    dto.getInvTransactionId()
             );
         });
 

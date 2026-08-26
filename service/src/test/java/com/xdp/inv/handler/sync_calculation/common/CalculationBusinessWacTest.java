@@ -244,13 +244,14 @@ class CalculationBusinessWacTest {
         target.setSiteId(200L);
         target.setStandardCost(new BigDecimal("80"));
         Map<String, ItemSiteDTO> sites = new HashMap<>(Map.of(KEY, source, targetKey, target));
+        List<ItemSiteHistoryDTO> histories = new ArrayList<>();
 
         CalculationBusiness.processItemSiteForTransfer(
                 context, KEY, targetKey, header,
                 Map.of(KEY, new BigDecimal("5")),
                 Map.of(targetKey, new BigDecimal("5")),
-                sites, new ArrayList<>(), new BigDecimal("100"),
-                "STANDARD_COST", new BigDecimal("80")
+                sites, histories, new BigDecimal("100"),
+                "STANDARD_COST", new BigDecimal("80"), 16L
         );
 
         assertThat(source.getAvailable()).isEqualByComparingTo("5");
@@ -259,6 +260,25 @@ class CalculationBusinessWacTest {
         assertThat(target.getAverageCost())
                 .isEqualByComparingTo("166.6666666666666666666666666666667");
         assertThat(target.getStandardCost()).isEqualByComparingTo("80");
+        assertThat(histories).allSatisfy(history ->
+                assertThat(history.getTransactionIds()).containsExactly(16L));
+    }
+
+    @Test
+    void transferRejectsNegativeSourceItemSite() {
+        String targetKey = new CalculationBusiness.ItemSiteKey("KG", 500L, 200L).toKey();
+        ItemSiteDTO source = site("2", "100");
+        ItemSiteDTO target = site("0", "100");
+        target.setSiteId(200L);
+        Map<String, ItemSiteDTO> sites = new HashMap<>(Map.of(KEY, source, targetKey, target));
+
+        assertThatThrownBy(() -> CalculationBusiness.processItemSiteForTransfer(
+                context, KEY, targetKey, header,
+                Map.of(KEY, new BigDecimal("5")),
+                Map.of(targetKey, new BigDecimal("5")),
+                sites, new ArrayList<>(), new BigDecimal("100"),
+                "MOVING_AVERAGE", null, 18L))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -275,7 +295,7 @@ class CalculationBusinessWacTest {
                 Map.of(KEY, new BigDecimal("5")),
                 Map.of(targetKey, new BigDecimal("5")),
                 sites, new ArrayList<>(), new BigDecimal("100"),
-                "MANUAL_SPECIFIC_COST", null
+                "MANUAL_SPECIFIC_COST", null, 17L
         );
 
         assertThat(source.getAvailable()).isEqualByComparingTo("5");

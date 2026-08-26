@@ -79,6 +79,7 @@ class TransferItemSiteCalculationTest {
                 histories,
                 new BigDecimal("4"),
                 null,
+                null,
                 null
         );
     }

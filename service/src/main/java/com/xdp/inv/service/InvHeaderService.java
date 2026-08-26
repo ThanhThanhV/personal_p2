@@ -22,6 +22,7 @@ import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.integration.TransferSerialDispatcher;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -111,6 +112,7 @@ public class InvHeaderService {
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
     private final WmsSerialService wmsSerialService;
+    final TransferSerialDispatcher transferSerialDispatcher;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -848,7 +850,22 @@ public class InvHeaderService {
                 }
         );
 
-        for (Map.Entry<Long, BigDecimal> entry : currentQuantityByLot.entrySet()) {
+        Map<Long, BigDecimal> effectivePendingByLot = new HashMap<>(pendingQtyMap);
+        requestHoldByLot.forEach((lotId, quantity) ->
+                effectivePendingByLot.merge(lotId, quantity, BigDecimal::add));
+        validateAggregatedLotAvailability(
+                lotMasterMap,
+                effectivePendingByLot,
+                currentQuantityByLot
+        );
+    }
+
+    static void validateAggregatedLotAvailability(
+            Map<Long, LotMaster> lotMasterMap,
+            Map<Long, BigDecimal> pendingQtyMap,
+            Map<Long, BigDecimal> currentQtyMap
+    ) {
+        for (Map.Entry<Long, BigDecimal> entry : currentQtyMap.entrySet()) {
             Long lotId = entry.getKey();
             LotMaster lotMaster = lotMasterMap.get(lotId);
             if (lotMaster == null) {
@@ -856,13 +873,7 @@ public class InvHeaderService {
             }
 
             BigDecimal pendingQty = pendingQtyMap.getOrDefault(lotId, BigDecimal.ZERO);
-            BigDecimal requestHold = requestHoldByLot.getOrDefault(
-                    lotId,
-                    BigDecimal.ZERO
-            );
-            BigDecimal totalRequestedQty = pendingQty
-                    .add(entry.getValue())
-                    .add(requestHold);
+            BigDecimal totalRequestedQty = pendingQty.add(entry.getValue());
 
             if (totalRequestedQty.compareTo(Optional.ofNullable(lotMaster.getAvailable()).orElse(BigDecimal.ZERO)) > 0) {
                 throw new BusinessException(ValidationCode.lot_transaction_validate_insufficient_availability);
@@ -931,6 +942,8 @@ public class InvHeaderService {
         }
 
         if (transfer) {
+            lockKeys.add(RedisLockService.LockKeyBuilder.invHeader(
+                    context.getCompanyId(), id));
             List<LotTransaction> transferTransactions = findTransferTransactions(
                     context,
                     id
@@ -1265,6 +1278,8 @@ public class InvHeaderService {
         List<InvTransaction> transactions = findInvTransactions(context, rootId);
 
         if (transfer) {
+            lockKeys.add(RedisLockService.LockKeyBuilder.invHeader(
+                    context.getCompanyId(), rootId));
             List<LotTransaction> transferTransactions = findTransferTransactions(
                     context,
                     rootId
@@ -1652,6 +1667,8 @@ public class InvHeaderService {
         }
 
         if (transfer) {
+            lockKeySet.add(RedisLockService.LockKeyBuilder.invHeader(
+                    context.getCompanyId(), id));
             List<LotTransaction> transferTransactions = findTransferTransactions(
                     context,
                     id
@@ -2618,8 +2635,11 @@ public class InvHeaderService {
             case "GR":
                 wmsSerialService.createReceiptSerialDraft(context, invHeader.getId());
                 break;
-            case "TRN", "TRANSFER":
+            case "TRN":
                 wmsSerialService.createTransferSerialDraft(context, invHeader.getId());
+                break;
+            case "TRANSFER":
+                transferSerialDispatcher.createDraft(context, invHeader.getId());
                 break;
             default:
                 log.info("Invalid transaction type for creating serial");
@@ -2636,8 +2656,11 @@ public class InvHeaderService {
             case "GR":
                 wmsSerialService.updateReceiptSerialDraft(context, invHeader.getId());
                 break;
-            case "TRN", "TRANSFER":
+            case "TRN":
                 wmsSerialService.updateTransferSerialDraft(context, invHeader.getId());
+                break;
+            case "TRANSFER":
+                transferSerialDispatcher.updateDraft(context, invHeader.getId());
                 break;
             default:
                 log.info("Invalid transaction type for update serial");

@@ -2,7 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.wms.operation.service.WmsSerialService;
+import com.xdp.inv.integration.TransferSerialDispatcher;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -53,11 +53,11 @@ class InvHeaderServiceTransferTest {
     }
 
     @Test
-    void transferV2ReusesExistingTransferSerialDraftLifecycle() {
+    void transferV2UsesOptionalTransferSerialDispatcher() {
         InvHeaderService service = mock(
                 InvHeaderService.class, Answers.CALLS_REAL_METHODS);
-        WmsSerialService serialService = mock(WmsSerialService.class);
-        ReflectionTestUtils.setField(service, "wmsSerialService", serialService);
+        TransferSerialDispatcher dispatcher = mock(TransferSerialDispatcher.class);
+        ReflectionTestUtils.setField(service, "transferSerialDispatcher", dispatcher);
         RequestContext context = RequestContext.of(1L, "test");
         InvHeader header = InvHeader.builder()
                 .id(100L)
@@ -71,8 +71,8 @@ class InvHeaderServiceTransferTest {
                     service, "updateSerial", context, header);
         });
 
-        verify(serialService).createTransferSerialDraft(context, 100L);
-        verify(serialService).updateTransferSerialDraft(context, 100L);
+        verify(dispatcher).createDraft(context, 100L);
+        verify(dispatcher).updateDraft(context, 100L);
     }
 
     private LotTransaction transaction(
