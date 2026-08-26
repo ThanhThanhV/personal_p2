@@ -893,7 +893,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                END,
+                ih.productionOrderId,
+                ih.productionOrderCode
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -924,7 +926,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                           END,
+                ih.productionOrderId,
+                ih.productionOrderCode
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -955,7 +959,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                        END,
+                ih.productionOrderId,
+                ih.productionOrderCode
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid

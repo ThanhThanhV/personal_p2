@@ -203,7 +203,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         String documentNo, Instant documentDate, BigDecimal totalAmount, Instant expiredDate, String description,
                         Map<String, Object> data,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
-                        String updateBy, Long version, Integer status, Boolean cancelable
+                        String updateBy, Long version, Integer status, Boolean cancelable, Long productionOrderId, String productionOrderCode
     ) {
         this.id = id;
         this.code = code;
@@ -228,6 +228,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.description = description;
         this.data = data;
         this.cancelable = cancelable;
+        this.productionOrderId = productionOrderId;
+        this.productionOrderCode = productionOrderCode;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
