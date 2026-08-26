@@ -53,6 +53,10 @@ public class RedisLockService {
         public static String lot(Long cid, String lotCode) {
             return String.format("lock:company_id:%d:lot_code:%s", cid, lotCode);
         }
+
+        public static String invHeader(Long cid, Long headerId) {
+            return String.format("lock:company_id:%d:inv_header_id:%d", cid, headerId);
+        }
     }
 
     /**

@@ -81,6 +81,12 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     Long locationId;
 
+    Long toSiteId;
+
+    Long toWarehouseId;
+
+    Long toLocationId;
+
     // Duong dan Vi tri trong kho
     String locationPath;
 
@@ -191,6 +197,9 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .coaId(transactionDTO.getCoaId())
                 .sobId(transactionDTO.getSobId())
                 .locationId(transactionDTO.getLocationId())
+                .toSiteId(transactionDTO.getToSiteId())
+                .toWarehouseId(transactionDTO.getToWarehouseId())
+                .toLocationId(transactionDTO.getToLocationId())
                 .locationPath(transactionDTO.getLocationPath())
                 .locationType(transactionDTO.getLocationType())
                 .refHeaderCode(oldHeader.getCode())
@@ -237,6 +246,9 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
         this.locationId = dto.getLocationId();
+        this.toSiteId = dto.getToSiteId();
+        this.toWarehouseId = dto.getToWarehouseId();
+        this.toLocationId = dto.getToLocationId();
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();

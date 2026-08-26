@@ -25,9 +25,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * @deprecated Export legacy cho TRN dựa trên lot_transaction. Luồng TRANSFER dùng
+ * {@link TransferV2ExportHandler} dựa trên inv_transaction nguồn/đích.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@Deprecated(forRemoval = true)
 public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, LotTransactionDTO> {
 
     final InvHeaderRepo invHeaderRepo;

@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.InvRequest;
+import com.xdp.inv.dto.response.TransferV2DetailResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
 import com.xdp.inv.handler.export.ExportRequest;
@@ -16,6 +17,9 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
@@ -175,6 +179,29 @@ public class InvHeaderController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invHeaderService.findByIdV2(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/transfer/{id}")
+    @Operation(
+            summary = "Get TRANSFER detail by header ID",
+            description = "Returns the TRANSFER header and transaction lines with source/target storage, accounting and lot pairs",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "TRANSFER detail",
+                    content = @Content(schema = @Schema(implementation = TransferV2DetailResponse.class)))
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findTransferDetail(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "InvHeader ID of a TRANSFER document") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    invHeaderService.findTransferDetail(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

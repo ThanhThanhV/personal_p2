@@ -55,6 +55,18 @@ public interface ItemTransactionResponse {
 
     String getWarehouseCode();
 
+    Long getToSiteId();
+
+    String getToSiteCode();
+
+    Long getToWarehouseId();
+
+    String getToWarehouseCode();
+
+    Long getToLocationId();
+
+    String getToLocationCode();
+
     /**
      * Lấy ID của site nguồn
      */

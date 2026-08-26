@@ -7,9 +7,11 @@ import com.xdp.inv.integration.dto.GlTransHeaderDTO;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.SiteService;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -19,6 +21,7 @@ import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +33,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 //GeneralLedger
@@ -69,18 +74,18 @@ public class IntegrationService {
                 return;
             }*/
 
-            // Loai dieu chuyen thi khong day sang
-            String transfer = ApplicationConstants.TransactionType.TRN.name();
-
-            if (transfer.equalsIgnoreCase(invHeader.getTransaction())
+            String legacyTransfer = ApplicationConstants.TransactionType.TRN.name();
+            if (legacyTransfer.equalsIgnoreCase(invHeader.getTransaction())
                     || Optional.ofNullable(invHeader.getTransType())
-                    .map(t -> t.toUpperCase().contains(transfer.toUpperCase()))
+                    .map(t -> t.toUpperCase().contains(legacyTransfer))
                     .orElse(false)) {
-                log.error("---> IntegrationService.syncErpGL() ---> (I) ---> transfer: {}", transfer);
+                log.info("---> IntegrationService.syncErpGL() ---> Skip legacy transfer: {}", legacyTransfer);
                 return;
             }
 
-            List<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(context, invHeader.getId());
+            List<AccountResponse> responseStream = isTransferV2(invHeader.getTransaction())
+                    ? loadTransferV2AccountsForHeader(context, invHeader.getId())
+                    : invAccountingService.getInvAccountByHeader(context, invHeader.getId());
             List<CoElement> elements = new ArrayList<>();
             List<Long> invAccountIds = new ArrayList<>();
             if (responseStream != null && !responseStream.isEmpty()) {
@@ -136,7 +141,10 @@ public class IntegrationService {
                 return;
             }*/
 
-            GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, invAccountingDTOs, elements);
+            List<InvAccountingDTO> accountingRows = isTransferV2(invHeaderDTO.getTransaction())
+                    ? filterTransferV2Accounting(context, invHeaderDTO, invAccountingDTOs)
+                    : invAccountingDTOs;
+            GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, accountingRows, elements);
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
             eventRequest.setCompanyId(context.getCompanyId());
             eventRequest.setEvent(event);
@@ -181,6 +189,83 @@ public class IntegrationService {
 
     public InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
+    }
+
+    private InvTransactionService getInvTransactionService() {
+        return StaticContextAccessor.getBean(InvTransactionService.class);
+    }
+
+    private boolean isTransferV2(String transaction) {
+        return ApplicationConstants.TransactionType.TRANSFER.getValue()
+                .equalsIgnoreCase(transaction);
+    }
+
+    private List<AccountResponse> loadTransferV2AccountsForHeader(
+            RequestContext context,
+            Long headerId
+    ) {
+        Set<Long> validTransactionIds = getInvTransactionService()
+                .findByHeaderId(context, headerId).stream()
+                .filter(transaction -> isPriceManagedTransfer(context, transaction))
+                .map(InvTransaction::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (validTransactionIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        try (Stream<AccountResponse> stream = invAccountingService
+                .getAccountByTransactionIds(context, validTransactionIds)) {
+            return stream.toList();
+        }
+    }
+
+    private List<InvAccountingDTO> filterTransferV2Accounting(
+            RequestContext context,
+            InvHeaderDTO header,
+            List<InvAccountingDTO> accountingRows
+    ) {
+        if (ObjectUtils.isEmpty(accountingRows)) {
+            return Collections.emptyList();
+        }
+        Set<Long> validTransactionIds;
+        if (ObjectUtils.isNotEmpty(header.getTransactions())) {
+            validTransactionIds = header.getTransactions().stream()
+                    .filter(transaction -> isPriceManagedTransfer(context, transaction))
+                    .map(InvTransactionDTO::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+        } else {
+            validTransactionIds = getInvTransactionService()
+                    .findByHeaderId(context, header.getId()).stream()
+                    .filter(transaction -> isPriceManagedTransfer(context, transaction))
+                    .map(InvTransaction::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+        }
+        return accountingRows.stream()
+                .filter(accounting -> accounting.getInvTransactionId() != null
+                        && validTransactionIds.contains(accounting.getInvTransactionId()))
+                .toList();
+    }
+
+    private boolean isPriceManagedTransfer(
+            RequestContext context,
+            InvTransaction transaction
+    ) {
+        return transaction.getSiteId() != null
+                && transaction.getToSiteId() != null
+                && Boolean.TRUE.equals(siteService.hasManagePrice(context, transaction.getSiteId()))
+                && Boolean.TRUE.equals(siteService.hasManagePrice(context, transaction.getToSiteId()));
+    }
+
+    private boolean isPriceManagedTransfer(
+            RequestContext context,
+            InvTransactionDTO transaction
+    ) {
+        return transaction.getSiteId() != null
+                && transaction.getToSiteId() != null
+                && Boolean.TRUE.equals(siteService.hasManagePrice(context, transaction.getSiteId()))
+                && Boolean.TRUE.equals(siteService.hasManagePrice(context, transaction.getToSiteId()));
     }
 
     public TenantManager getTenantManager() {

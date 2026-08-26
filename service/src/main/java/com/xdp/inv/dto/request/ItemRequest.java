@@ -58,6 +58,10 @@ public class ItemRequest implements Serializable {
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
     String pricingMethod;
 
+    @Builder.Default
+    @Schema(description = "Hàng hóa có quản lý lô nghiệp vụ hay không")
+    Boolean lotManaged = false;
+
     @Schema(description = "Vật tư/hàng hóa loại")
     String itemType;
 

@@ -635,6 +635,45 @@ public class InvAccountingService {
         return invAccountingRepo.findByCompanyIdAndInvTransactionId(context.getCompanyId(), invTransaction.getId());
     }
 
+    @Transactional(readOnly = true)
+    public Map<Long, List<InvAccountingDTO>> getDTOMapByTransactionIds(
+            RequestContext context,
+            Set<Long> transactionIds
+    ) {
+        if (ObjectUtils.isEmpty(transactionIds)) {
+            return Map.of();
+        }
+        try (Stream<InvAccounting> stream = invAccountingRepo.getInvAccounting(
+                context.getCompanyId(), transactionIds)) {
+            return stream
+                    .map(this::toDTO)
+                    .collect(Collectors.groupingBy(InvAccountingDTO::getInvTransactionId));
+        }
+    }
+
+    private InvAccountingDTO toDTO(InvAccounting accounting) {
+        return InvAccountingDTO.builder()
+                .id(accounting.getId())
+                .invTransactionId(accounting.getInvTransactionId())
+                .accounting(accounting.getAccounting())
+                .segmentId(accounting.getSegmentId())
+                .type(accounting.getType())
+                .refType(accounting.getRefType())
+                .amount(accounting.getAmount())
+                .coaId(accounting.getCoaId())
+                .sobId(accounting.getSobId())
+                .description(accounting.getDescription())
+                .secondaryCostElementId(accounting.getSecondaryCostElementId())
+                .companyId(accounting.getCompanyId())
+                .createDate(accounting.getCreateDate())
+                .createBy(accounting.getCreateBy())
+                .modifiedDate(accounting.getModifiedDate())
+                .updateBy(accounting.getUpdateBy())
+                .version(accounting.getVersion())
+                .status(accounting.getStatus())
+                .build();
+    }
+
     /**
      * Xóa InvAccounting theo ID
      */

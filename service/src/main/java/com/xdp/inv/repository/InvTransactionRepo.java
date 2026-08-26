@@ -67,6 +67,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.locationId AS locationId,
                     location.code AS locationCode,
                     trans.lotId AS lotId,
+                    lot.code AS lotCode,
                     trans.locationPath AS locationPath,
                     trans.locationType AS locationType,
                     trans.quantity AS quantity,
@@ -83,6 +84,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     INNER JOIN Site site ON site.id = trans.siteId
                     INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
                     LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                    LEFT JOIN LotMaster lot ON lot.id = trans.lotId
                 WHERE i.companyId = :companyId
                   AND trans.invHeaderId = :invHeaderId
                 ORDER BY trans.createDate DESC
@@ -110,6 +112,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.locationId AS locationId,
                     location.code AS locationCode,
                     trans.lotId AS lotId,
+                    lot.code AS lotCode,
                     trans.locationPath AS locationPath,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
@@ -129,6 +132,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 INNER JOIN Site site ON site.id = trans.siteId
                 INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
                 LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
                 WHERE i.companyId = :companyId
                   AND trans.invHeaderId IN :headerIds
                 ORDER BY trans.createDate DESC
@@ -792,6 +796,60 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     Stream<InvTransactionDTO> findByHeaderIds(
             @Param("cid") Long cid,
             @Param("invHeaderIds") Set<Long> invHeaderIds
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
+                trans.invHeaderId, trans.lotId, lot.code,
+                trans.itemId, item.code, item.name, item.unit, item.shelfLife,
+                COALESCE(trans.pricingMethod, item.pricingMethod),
+                header.transCode, header.transType, header.transaction, header.transDate,
+                trans.siteId, site.code, site.name,
+                trans.warehouseId, warehouse.code, warehouse.name,
+                trans.credit, trans.debit, trans.coaId, trans.sobId,
+                trans.locationId, location.code, location.name,
+                trans.toSiteId, toSite.code, toSite.name,
+                trans.toWarehouseId, toWarehouse.code, toWarehouse.name,
+                trans.toLocationId, toLocation.code, toLocation.name,
+                trans.locationPath, trans.locationType, trans.quantity,
+                trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
+                trans.packagingSelectionSource,
+                COALESCE(trans.standardCost, item.standardCost),
+                trans.unitCost, trans.totalAmount,
+                trans.state, trans.description, header.status,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status
+            )
+            FROM InvTransaction trans
+            INNER JOIN InvHeader header
+                ON header.id = trans.invHeaderId
+               AND header.companyId = trans.companyId
+            INNER JOIN Item item
+                ON item.id = trans.itemId AND item.companyId = trans.companyId
+            INNER JOIN Site site
+                ON site.id = trans.siteId AND site.companyId = trans.companyId
+            INNER JOIN Warehouse warehouse
+                ON warehouse.id = trans.warehouseId AND warehouse.companyId = trans.companyId
+            LEFT JOIN WarehouseLocation location
+                ON location.id = trans.locationId AND location.companyId = trans.companyId
+            LEFT JOIN Site toSite
+                ON toSite.id = trans.toSiteId AND toSite.companyId = trans.companyId
+            LEFT JOIN Warehouse toWarehouse
+                ON toWarehouse.id = trans.toWarehouseId AND toWarehouse.companyId = trans.companyId
+            LEFT JOIN WarehouseLocation toLocation
+                ON toLocation.id = trans.toLocationId AND toLocation.companyId = trans.companyId
+            LEFT JOIN LotMaster lot
+                ON lot.id = trans.lotId AND lot.companyId = trans.companyId
+            WHERE trans.companyId = :cid
+              AND trans.invHeaderId IN :invHeaderIds
+              AND UPPER(header.transaction) = UPPER(:transactionType)
+            ORDER BY trans.createDate ASC, trans.id ASC
+            """)
+    Stream<InvTransactionDTO> findTransferByHeaderIds(
+            @Param("cid") Long cid,
+            @Param("invHeaderIds") Set<Long> invHeaderIds,
+            @Param("transactionType") String transactionType
     );
 
     @Query("""

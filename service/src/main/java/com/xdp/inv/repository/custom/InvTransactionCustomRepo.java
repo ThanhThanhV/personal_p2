@@ -29,7 +29,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     private static final List<String> INSERT_COLUMNS = List.of(
             "company_id", "create_by", "create_date", "modified_date", "status", "update_by", "version",
             "id", "code", "inv_header_id", "lot_id", "item_id", "pricing_method", "site_id", "warehouse_id",
-            "credit", "debit", "coa_id", "sob_id", "location_id", "location_path", "location_type",
+            "credit", "debit", "coa_id", "sob_id", "location_id", "to_site_id", "to_warehouse_id", "to_location_id", "location_path", "location_type",
             "ref_id", "ref_code", "ref_header_code", "quantity", "unit", "item_packaging_id",
             "packaging_code", "packaging_barcode", "packaging_selection_source", "unit_cost", "standard_cost", "total_amount", "cost_variance_amount",
             "adjust_diff_amount", "state", "description"
@@ -58,7 +58,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?,
                 pricing_method = COALESCE(?, pricing_method), \s
                 site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, \s
-                location_id = ?, location_path = ?, location_type = ?, \s
+                location_id = ?, to_site_id = ?, to_warehouse_id = ?, to_location_id = ?, location_path = ?, location_type = ?, \s
                 ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?,
                 item_packaging_id = ?, packaging_code = ?, packaging_barcode = ?, packaging_selection_source = ?, unit_cost = ?,
                 standard_cost = COALESCE(?, standard_cost), total_amount = ?, cost_variance_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
@@ -157,6 +157,9 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getCoaId(),
                 dto.getSobId(),
                 dto.getLocationId(),
+                dto.getToSiteId(),
+                dto.getToWarehouseId(),
+                dto.getToLocationId(),
                 DbSanitizer.clean(dto.getLocationPath()),
                 DbSanitizer.clean(dto.getLocationType()),
                 dto.getRefId(),
@@ -194,6 +197,9 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
                 dto.getCoaId(),
                 dto.getSobId(),
                 dto.getLocationId(),
+                dto.getToSiteId(),
+                dto.getToWarehouseId(),
+                dto.getToLocationId(),
                 DbSanitizer.clean(dto.getLocationPath()),
                 DbSanitizer.clean(dto.getLocationType()),
                 dto.getRefId(),

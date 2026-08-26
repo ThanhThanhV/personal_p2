@@ -624,6 +624,32 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                          @Param("siteId") Long siteId,
                                                          @Param("status") Integer status);
 
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.itemId = :itemId
+              AND lot.warehouseId = :warehouseId
+              AND lot.siteId = :siteId
+              AND (
+                    ((:locationId IS NULL OR :locationId = 0)
+                        AND (lot.locationId IS NULL OR lot.locationId = 0))
+                    OR lot.locationId = :locationId
+              )
+              AND lot.unit = :unit
+              AND lot.status = :status
+              AND lot.available > 0
+            """)
+    List<LotMaster> findAvailableLotsForTransferV2(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("unit") String unit,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("status") Integer status
+    );
+
     /**
      * Tìm tất cả lot khả dụng cho phân bổ theo FEFO (expiredDate ASC)
      */
