@@ -2,6 +2,7 @@ package com.xdp.inv.report.closing_stock.service;
 
 import com.xdp.inv.dto.request.ItemInfo;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.PricingPeriodBalance;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.model.WarehouseMonthlySummary;
@@ -12,6 +13,7 @@ import com.xdp.inv.service.report.InventoryReportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -34,14 +37,157 @@ public class ClosingStockV2Service {
 
     private final WarehouseMonthlySummaryRepo monthlySummaryRepo;
     private final ItemWarehouseHistoryRepo historyRepo;
+    private final InvTransactionRepo invTransactionRepo;
+    private final LotTransactionRepo lotTransactionRepo;
+    private final PricingPeriodBalanceRepo pricingPeriodBalanceRepo;
     private final ItemRepo itemRepo;
     private final WarehouseRepo warehouseRepo;
     private final SiteRepo siteRepo;
     private final InventoryReportService inventoryReportService;
 
-    record Key(Long itemId, Long siteId, Long warehouseId) {
+    record Key(Long itemId, Long siteId, Long warehouseId) {}
+    record SiteKey(Long itemId, Long siteId) {}
+
+    // -------------------------------------------------------------------------
+    // /closing-stock — logic mới: SL từ inv_transaction, avgCost từ PricingPeriodBalance
+    // -------------------------------------------------------------------------
+    @Transactional(readOnly = true)
+    public List<ClosingStockV2Response> searchByInvTx(RequestContext ctx, ClosingStockV2Request request) {
+        if (request == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.closing_stock_v2_report_request_required);
+        if (request.getFromDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.closing_stock_v2_report_from_date_required);
+        if (request.getToDate() == null) throw new BusinessException(
+                ApplicationConstants.ValidationCode.closing_stock_v2_report_to_date_required);
+
+        Long companyId = ctx.getCompanyId();
+        Instant fromInstant = request.getFromDate();
+        Instant toInstant = request.getToDate();
+
+        List<Site> allSites = siteRepo.findByCompanyId(companyId);
+
+        List<Long> siteIds = new ArrayList<>();
+        if (request.getSiteIds() != null) siteIds.addAll(request.getSiteIds());
+        if (request.getSiteCodes() != null && !request.getSiteCodes().isEmpty()) {
+            allSites.stream()
+                    .filter(s -> request.getSiteCodes().contains(s.getCode()))
+                    .map(Site::getId)
+                    .forEach(siteIds::add);
+        }
+        siteIds = siteIds.stream().distinct().collect(Collectors.toList());
+
+        List<Long> itemIds = resolveItemIds(companyId, request);
+
+        boolean siteIdsEmpty = siteIds.isEmpty();
+        boolean itemIdsEmpty = itemIds.isEmpty();
+        if (siteIdsEmpty && itemIdsEmpty) return Collections.emptyList();
+
+        List<Long> safeSiteIds = siteIdsEmpty ? List.of(0L) : siteIds;
+        List<Long> safeItemIds = itemIdsEmpty ? List.of(0L) : itemIds;
+
+        // Tháng chốt liền trước fromDate
+        LocalDate fromLocalDate = fromInstant.atZone(VN_ZONE).toLocalDate();
+        LocalDate firstDayOfFromMonth = fromLocalDate.withDayOfMonth(1);
+        LocalDate previousMonth = firstDayOfFromMonth.minusMonths(1);
+        LocalDate lastClosedMonth = monthlySummaryRepo.findLatestClosedMonthBefore(companyId, firstDayOfFromMonth);
+        if (lastClosedMonth != null && !lastClosedMonth.equals(previousMonth)) lastClosedMonth = null;
+
+        // Opening SL từ warehouse_monthly_summary (group by itemId, siteId — bỏ warehouse)
+        Map<SiteKey, BigDecimal> summaryQtyMap = new HashMap<>();
+        Instant gapStart = firstDayOfFromMonth.atStartOfDay(VN_ZONE).toInstant();
+
+        if (lastClosedMonth != null) {
+            List<WarehouseMonthlySummary> summaryRows = monthlySummaryRepo.findClosingByMonthWithFilters(
+                    companyId, lastClosedMonth, List.of(0L), true, safeItemIds, itemIdsEmpty);
+            for (WarehouseMonthlySummary s : summaryRows) {
+                if (!siteIdsEmpty && !siteIds.contains(s.getSiteId())) continue;
+                SiteKey key = new SiteKey(s.getItemId(), s.getSiteId());
+                summaryQtyMap.merge(key, s.getClosingQty() != null ? s.getClosingQty() : BigDecimal.ZERO, BigDecimal::add);
+            }
+        }
+
+        // Gap + Period SL từ inv_transaction và lot_transaction (1 query mỗi loại)
+        Map<SiteKey, BigDecimal> gapQtyMap = new HashMap<>();
+        Map<SiteKey, BigDecimal> periodQtyMap = new HashMap<>();
+
+        for (Object[] row : invTransactionRepo.findGapAndPeriodBySiteInRange(
+                companyId, gapStart, fromInstant, toInstant,
+                safeItemIds, itemIdsEmpty, safeSiteIds, siteIdsEmpty,
+                TransactionType.INBOUND_TYPES, TransactionType.OUTBOUND_TYPES, TransactionType.TRANSFER_TYPES)) {
+            SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            BigDecimal gapNet = row[2] != null ? (BigDecimal) row[2] : BigDecimal.ZERO;
+            BigDecimal periodIn = row[4] != null ? (BigDecimal) row[4] : BigDecimal.ZERO;
+            BigDecimal periodOut = row[6] != null ? (BigDecimal) row[6] : BigDecimal.ZERO;
+            gapQtyMap.merge(key, gapNet, BigDecimal::add);
+            periodQtyMap.merge(key, periodIn.subtract(periodOut), BigDecimal::add);
+        }
+
+        for (Object[] row : lotTransactionRepo.findTrnDiffSiteGapAndPeriod(
+                companyId, gapStart, fromInstant, toInstant,
+                safeItemIds, itemIdsEmpty, safeSiteIds, siteIdsEmpty,
+                TransactionType.TRANSFER_TYPES)) {
+            SiteKey key = new SiteKey(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            BigDecimal gapNet = (row[2] != null ? (BigDecimal) row[2] : BigDecimal.ZERO)
+                    .subtract(row[4] != null ? (BigDecimal) row[4] : BigDecimal.ZERO);
+            BigDecimal periodNet = (row[6] != null ? (BigDecimal) row[6] : BigDecimal.ZERO)
+                    .subtract(row[8] != null ? (BigDecimal) row[8] : BigDecimal.ZERO);
+            gapQtyMap.merge(key, gapNet, BigDecimal::add);
+            periodQtyMap.merge(key, periodNet, BigDecimal::add);
+        }
+
+        Set<SiteKey> allKeys = new HashSet<>();
+        allKeys.addAll(summaryQtyMap.keySet());
+        allKeys.addAll(gapQtyMap.keySet());
+        allKeys.addAll(periodQtyMap.keySet());
+        if (allKeys.isEmpty()) return Collections.emptyList();
+
+        // avgCost từ PricingPeriodBalance level=SITE tháng toDate
+        String toPeriod = toInstant.atZone(VN_ZONE).format(DateTimeFormatter.ofPattern("yyyy-MM"));
+        Map<Long, Map<Long, BigDecimal>> avgCostMap = new HashMap<>();
+        for (PricingPeriodBalance pb : pricingPeriodBalanceRepo.findByPeriodAndCompanyIdAndLevel(toPeriod, companyId, "SITE")) {
+            if (pb.getAverageCost() != null) {
+                avgCostMap.computeIfAbsent(pb.getItemId(), k -> new HashMap<>())
+                        .put(pb.getSiteId(), pb.getAverageCost());
+            }
+        }
+
+//        Set<Long> neededItemIds = allKeys.stream().map(SiteKey::itemId).collect(Collectors.toSet());
+        Map<Long, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMap(companyId);
+        Map<Long, String> siteCodeMap = allSites.stream().collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
+        Map<Long, String> siteNameMap = allSites.stream().collect(Collectors.toMap(Site::getId, Site::getName, (a, b) -> a));
+
+        List<ClosingStockV2Response> result = new ArrayList<>(allKeys.size());
+        for (SiteKey key : allKeys) {
+            BigDecimal closingSL = summaryQtyMap.getOrDefault(key, BigDecimal.ZERO)
+                    .add(gapQtyMap.getOrDefault(key, BigDecimal.ZERO))
+                    .add(periodQtyMap.getOrDefault(key, BigDecimal.ZERO));
+            BigDecimal avgCost = avgCostMap.getOrDefault(key.itemId(), Collections.emptyMap())
+                    .getOrDefault(key.siteId(), BigDecimal.ZERO);
+            BigDecimal closingGT = closingSL.multiply(avgCost);
+
+            ItemInfo itemInfo = itemInfoMap.get(key.itemId());
+            result.add(ClosingStockV2Response.builder()
+                    .itemCode(itemInfo != null ? itemInfo.getCode() : null)
+                    .itemName(itemInfo != null ? itemInfo.getName() : null)
+                    .unitName(itemInfo != null ? itemInfo.getUnitName() : null)
+                    .itemGroup(itemInfo != null ? itemInfo.getGoodsGroupName() : null)
+                    .itemType(itemInfo != null ? itemInfo.getGoodsTypeName() : null)
+                    .siteCode(siteCodeMap.get(key.siteId()))
+                    .siteName(siteNameMap.get(key.siteId()))
+                    .slTonCuoi(closingSL)
+                    .gtTonCuoi(closingGT)
+                    .averageCost(avgCost)
+                    .build());
+        }
+
+        result.sort(Comparator.comparing(ClosingStockV2Response::getItemCode, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ClosingStockV2Response::getSiteCode, Comparator.nullsLast(Comparator.naturalOrder())));
+        return result;
     }
 
+    // -------------------------------------------------------------------------
+    // /closing-stock-test — logic cũ: SL+GT từ item_warehouse_history
+    // -------------------------------------------------------------------------
     @Transactional(readOnly = true)
     public List<ClosingStockV2Response> search(RequestContext ctx, ClosingStockV2Request request) {
         if (request == null) throw new BusinessException(
@@ -55,7 +201,6 @@ public class ClosingStockV2Service {
         Instant fromInstant = request.getFromDate();
         Instant toInstant = request.getToDate();
 
-        // Resolve filter: nếu cả site lẫn item đều rỗng → return [] tránh query toàn bộ
         List<Long> siteIds = resolveSiteIds(companyId, request);
         List<Long> itemIds = resolveItemIds(companyId, request);
 
@@ -69,26 +214,19 @@ public class ClosingStockV2Service {
         List<Long> safeWarehouseIds = warehouseIdsEmpty ? List.of(0L) : warehouseIds;
         List<Long> safeItemIds = itemIdsEmpty ? List.of(0L) : itemIds;
 
-        // Chỉ lấy đúng tháng liền trước fromDate. Tháng xa hơn → null → opening = 0
         LocalDate fromLocalDate = fromInstant.atZone(VN_ZONE).toLocalDate();
         LocalDate firstDayOfFromMonth = fromLocalDate.withDayOfMonth(1);
         LocalDate previousMonth = firstDayOfFromMonth.minusMonths(1);
         LocalDate lastClosedMonth = monthlySummaryRepo.findLatestClosedMonthBefore(companyId, firstDayOfFromMonth);
-        if (lastClosedMonth != null && !lastClosedMonth.equals(previousMonth)) {
-            lastClosedMonth = null;
-        }
+        if (lastClosedMonth != null && !lastClosedMonth.equals(previousMonth)) lastClosedMonth = null;
 
-        // Opening base: closingQty + closingAmount từ summary tháng liền trước
         Map<Key, BigDecimal> summaryQtyMap = new HashMap<>();
         Map<Key, BigDecimal> summaryAmtMap = new HashMap<>();
         Instant gapStart;
 
         if (lastClosedMonth != null) {
             List<WarehouseMonthlySummary> summaryRows = monthlySummaryRepo.findClosingByMonthWithFilters(
-                    companyId, lastClosedMonth,
-                    safeWarehouseIds, warehouseIdsEmpty,
-                    safeItemIds, itemIdsEmpty
-            );
+                    companyId, lastClosedMonth, safeWarehouseIds, warehouseIdsEmpty, safeItemIds, itemIdsEmpty);
             for (WarehouseMonthlySummary s : summaryRows) {
                 Key key = new Key(s.getItemId(), s.getSiteId(), s.getWarehouseId());
                 summaryQtyMap.merge(key, s.getClosingQty() != null ? s.getClosingQty() : BigDecimal.ZERO, BigDecimal::add);
@@ -99,7 +237,6 @@ public class ClosingStockV2Service {
             gapStart = null;
         }
 
-        // Gap [đầu tháng, fromDate): biến động SL+GT nếu fromDate giữa tháng
         Map<Key, BigDecimal> gapQtyMap = new HashMap<>();
         Map<Key, BigDecimal> gapAmtMap = new HashMap<>();
         if (gapStart != null && gapStart.isBefore(fromInstant)) {
@@ -115,7 +252,6 @@ public class ClosingStockV2Service {
             }
         }
 
-        // Period [fromDate, toDate]: SL từ item_warehouse_history, GT từ lot_history
         Map<Key, BigDecimal> periodQtyMap = toNetQtyMap(historyRepo.findNetQtyInRange(
                 companyId, fromInstant, toInstant, safeItemIds, itemIdsEmpty, safeWarehouseIds, warehouseIdsEmpty));
 
@@ -130,7 +266,6 @@ public class ClosingStockV2Service {
         allKeys.addAll(summaryQtyMap.keySet());
         allKeys.addAll(gapQtyMap.keySet());
         allKeys.addAll(periodQtyMap.keySet());
-
         if (allKeys.isEmpty()) return Collections.emptyList();
 
         Map<Long, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMap(companyId);
@@ -141,7 +276,6 @@ public class ClosingStockV2Service {
         Map<Long, String> warehouseCodeMap = warehouseRepo.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(Warehouse::getId, Warehouse::getCode, (a, b) -> a));
 
-        // closingSL = opening + gap + period; closingGT = openingGT + gapGT + periodGT
         List<ClosingStockV2Response> result = new ArrayList<>(allKeys.size());
         for (Key key : allKeys) {
             BigDecimal closingSL = summaryQtyMap.getOrDefault(key, BigDecimal.ZERO)
@@ -211,8 +345,6 @@ public class ClosingStockV2Service {
             }
         }
         ids = ids.stream().distinct().collect(Collectors.toList());
-
-        // If no explicit warehouse filter but siteIds provided → expand to all warehouses in those sites
         if (ids.isEmpty() && !siteIds.isEmpty()) {
             try (Stream<Warehouse> stream = warehouseRepo.findByCompanyIdAndSiteIdInAndStatus(
                     companyId, siteIds, 1)) {
