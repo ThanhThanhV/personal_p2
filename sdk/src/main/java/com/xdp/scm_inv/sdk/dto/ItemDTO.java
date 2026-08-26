@@ -75,6 +75,10 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
     String pricingMethod;
 
+    @Builder.Default
+    @Schema(description = "Hàng hóa có quản lý lô nghiệp vụ hay không")
+    Boolean lotManaged = false;
+
     // Chi phi tieu chuan (Danh cho Phuong phap tinh gia = SC)
     @Schema(description = "Giá tiêu chuẩn")
     BigDecimal standardCost;

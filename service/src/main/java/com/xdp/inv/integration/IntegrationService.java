@@ -28,6 +28,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -88,10 +89,14 @@ public class IntegrationService {
                 throw new BusinessException("Phiếu kho #" + invHeader.getCode() + " chưa được duyệt, không thể đồng bộ sang GL");
             }
 
-            boolean isTransfer = isTransferHeader(invHeader.getTransaction(), invHeader.getTransType());
-            List<AccountResponse> responseStream = isTransfer
-                    ? loadTransferAccountsForHeader(context, headerId)
-                    : loadStandardAccountsForHeader(context, headerId);
+            boolean isTransferV2 = isTransferV2Header(invHeader.getTransaction());
+            boolean isLegacyTransfer = isLegacyTransferHeader(
+                    invHeader.getTransaction(), invHeader.getTransType());
+            List<AccountResponse> responseStream = isTransferV2
+                    ? loadTransferV2AccountsForHeader(context, headerId)
+                    : isLegacyTransfer
+                      ? loadTransferAccountsForHeader(context, headerId)
+                      : loadStandardAccountsForHeader(context, headerId);
 
             if (ObjectUtils.isEmpty(responseStream)) {
                 log.info("---> IntegrationService.syncErpGL() ---> No price-managed accounting entries for header: {}", headerId);
@@ -194,10 +199,62 @@ public class IntegrationService {
 
     // ==================== HELPER METHODS ====================
 
-    private boolean isTransferHeader(String transaction, String transType) {
+    boolean isTransferV2Header(String transaction) {
+        return ApplicationConstants.TransactionType.TRANSFER.getValue()
+                .equalsIgnoreCase(transaction);
+    }
+
+    private boolean isLegacyTransferHeader(String transaction, String transType) {
         String transfer = ApplicationConstants.TransactionType.TRN.name();
         return transfer.equalsIgnoreCase(transaction)
                 || Optional.ofNullable(transType).map(t -> t.toUpperCase().contains(transfer)).orElse(false);
+    }
+
+    private boolean isTransferHeader(String transaction, String transType) {
+        return isTransferV2Header(transaction)
+                || isLegacyTransferHeader(transaction, transType);
+    }
+
+    /**
+     * TRANSFER V2 hạch toán theo inv_transaction, không theo từng lot_transaction.
+     * Chỉ đẩy GL khi cả site nguồn và site đích của một dòng đều quản lý giá,
+     * tương đương quy tắc "toàn bộ cặp" của TRN legacy.
+     */
+    List<AccountResponse> loadTransferV2AccountsForHeader(
+            RequestContext context,
+            Long headerId
+    ) {
+        List<InvTransaction> transactions;
+        try (Stream<InvTransaction> stream = invTransactionRepo
+                .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+            transactions = stream.toList();
+        }
+        if (ObjectUtils.isEmpty(transactions)) {
+            return Collections.emptyList();
+        }
+
+        Set<Long> siteIds = transactions.stream()
+                .flatMap(transaction -> Stream.of(
+                        transaction.getSiteId(), transaction.getToSiteId()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> priceManagedSiteIds = getPriceManagedSiteIds(context, siteIds);
+        Set<Long> validTransactionIds = transactions.stream()
+                .filter(transaction -> transaction.getSiteId() != null
+                        && transaction.getToSiteId() != null
+                        && priceManagedSiteIds.contains(transaction.getSiteId())
+                        && priceManagedSiteIds.contains(transaction.getToSiteId()))
+                .map(InvTransaction::getId)
+                .collect(Collectors.toSet());
+
+        if (ObjectUtils.isEmpty(validTransactionIds)) {
+            return Collections.emptyList();
+        }
+        try (Stream<AccountResponse> stream = invAccountingRepo
+                .getInvAccountByTransactionIds(
+                        context.getCompanyId(), validTransactionIds)) {
+            return stream.toList();
+        }
     }
 
     private List<AccountResponse> loadTransferAccountsForHeader(RequestContext context, Long headerId) {
@@ -264,6 +321,45 @@ public class IntegrationService {
             InvHeaderDTO headerDTO,
             List<InvAccountingDTO> invAccountingDTOs
     ) {
+        if (isTransferV2Header(headerDTO.getTransaction())) {
+            List<InvTransactionDTO> transactions = headerDTO.getTransactions();
+            if (ObjectUtils.isEmpty(transactions) && headerDTO.getId() != null) {
+                try (Stream<InvTransaction> stream = invTransactionRepo
+                        .findByCompanyIdAndInvHeaderId(
+                                context.getCompanyId(), headerDTO.getId())) {
+                    transactions = stream.map(transaction -> {
+                        InvTransactionDTO dto = new InvTransactionDTO();
+                        dto.setId(transaction.getId());
+                        dto.setSiteId(transaction.getSiteId());
+                        dto.setToSiteId(transaction.getToSiteId());
+                        return dto;
+                    }).toList();
+                }
+            }
+            if (ObjectUtils.isEmpty(transactions)) {
+                return Collections.emptyList();
+            }
+            Set<Long> siteIds = transactions.stream()
+                    .flatMap(transaction -> Stream.of(
+                            transaction.getSiteId(), transaction.getToSiteId()))
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            Set<Long> priceManagedSiteIds = getPriceManagedSiteIds(context, siteIds);
+            Set<Long> validTransactionIds = transactions.stream()
+                    .filter(transaction -> transaction.getSiteId() != null
+                            && transaction.getToSiteId() != null
+                            && priceManagedSiteIds.contains(transaction.getSiteId())
+                            && priceManagedSiteIds.contains(transaction.getToSiteId()))
+                    .map(InvTransactionDTO::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            return invAccountingDTOs.stream()
+                    .filter(accounting -> accounting.getInvTransactionId() != null
+                            && validTransactionIds.contains(
+                            accounting.getInvTransactionId()))
+                    .toList();
+        }
+
         boolean isTransfer = isTransferHeader(headerDTO.getTransaction(), headerDTO.getTransType());
         if (isTransfer) {
             List<LotTransactionDTO> lotTransactions = headerDTO.getLotTransactions();

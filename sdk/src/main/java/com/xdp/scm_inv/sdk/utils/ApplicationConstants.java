@@ -709,7 +709,8 @@ public class ApplicationConstants extends Constants {
         GR("GR"),
         GI("GI"),
         ADJ("ADJ"),
-        TRN("TRN");
+        TRN("TRN"),
+        TRANSFER("TRANSFER");
 
         private final String value;
 
@@ -1269,6 +1270,8 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_invalid_transfer_pair("4202", "lot_transaction.validate.invalid_transfer_pair", "lot_transaction.validate.invalid_transfer_pair"),
         lot_transaction_validate_duplicate_transfer_ref_code("4203", "lot_transaction.validate.duplicate_transfer_ref_code", "lot_transaction.validate.duplicate_transfer_ref_code"),
         lot_transaction_validate_not_equals_transfer_quantity("4204", "lot_transaction.validate.not_equals_transfer_quantity", "lot_transaction.validate.not_equals_transfer_quantity"),
+        lot_transaction_validate_not_found_inv_transaction("4205", "lot_transaction.validate.not_found.inv_transaction", "lot_transaction.validate.not_found.inv_transaction"),
+        lot_transaction_validate_not_found_transfer_pair("4206", "lot_transaction.validate.not_found.transfer_pair", "lot_transaction.validate.not_found.transfer_pair"),
 
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
@@ -1432,6 +1435,9 @@ public class ApplicationConstants extends Constants {
         inv_transaction_validate_not_blank_site_id("9011", "inv_transaction.validate.not_blank.site_id", "inv_transaction.validate.not_blank.site_id"),
         inv_transaction_validate_not_blank_warehouse_id("9012", "inv_transaction.validate.not_blank.warehouse_id", "inv_transaction.validate.not_blank.warehouse_id"),
         inv_transaction_validate_invalid_avg_cost_negative("9100", "inv_transaction.validate.invalid.avg_cost.negative", "inv_transaction.validate.invalid.avg_cost.negative"),
+        inv_transaction_validate_not_found_detail("9101", "inv_transaction.validate.not_found_detail", "inv_transaction.validate.not_found_detail"),
+        inv_transaction_validate_not_equals_transfer_lot_quantity("9102", "inv_transaction.validate.not_equals.transfer_lot_quantity", "inv_transaction.validate.not_equals.transfer_lot_quantity"),
+        inv_transaction_validate_required_transfer_storage("9103", "inv_transaction.validate.required.transfer_storage", "inv_transaction.validate.required.transfer_storage"),
 
         // Inv Accounting
         inv_accounting_item_transaction_required("4087", "inv_accounting_item_transaction_required", "inv_accounting_item_transaction_required"),
@@ -1447,6 +1453,8 @@ public class ApplicationConstants extends Constants {
         inv_accounting_validate_not_found_account_credit("9201", "inv_accounting.validate.not_found.account.credit", "inv_accounting.validate.not_found.account.credit"),
         inv_accounting_validate_not_found_account_debit("9202", "inv_accounting.validate.not_found.account.debit", "inv_accounting.validate.not_found.account.debit"),
         inv_accounting_import_validate_not_found_account("9203", "inv_accounting.import.validate.not_found.account", "inv_accounting.import.validate.not_found.account"),
+        inv_accounting_validate_invalid_transfer_pair("9204", "inv_accounting.validate.invalid.transfer_pair", "inv_accounting.validate.invalid.transfer_pair"),
+        inv_accounting_validate_not_found_account_code("9205", "inv_accounting.validate.not_found.account.code", "inv_accounting.validate.not_found.account.code"),
 
         // Inv Audit
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
