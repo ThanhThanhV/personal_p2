@@ -460,6 +460,42 @@ public class InventoryReportService {
         return map;
     }
 
+    public Map<Long, ItemInfo> fetchItemInfoMapByIds(Long companyId, Set<Long> itemIds) {
+        if (itemIds == null || itemIds.isEmpty()) return fetchItemInfoMap(companyId);
+
+        Map<String, String> categoryNameMap = categoryRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(c -> c.getId() + "_" + c.getType(), Category::getName));
+
+        Map<String, UnitInfo> unitMap;
+        try {
+            unitMap = unitSharedService.getAllUnitInfoByCompany(companyId, "all", 1).stream()
+                    .collect(Collectors.toMap(UnitInfo::getCode, Function.identity(),
+                            (existing, replacement) -> existing));
+        } catch (Exception e) {
+            log.error("Cannot load unit info for company {}", companyId, e);
+            unitMap = Collections.emptyMap();
+        }
+
+        List<Item> items;
+        try (var stream = itemRepo.findByCompanyIdAndIds(companyId, itemIds)) {
+            items = stream.toList();
+        }
+
+        Map<Long, ItemInfo> map = new HashMap<>(items.size());
+        for (Item item : items) {
+            String unitName = Optional.ofNullable(item.getUnit())
+                    .map(unitMap::get).map(UnitInfo::getName).orElse("");
+            String goodsGroupName = Optional.ofNullable(item.getGoodsGroupId())
+                    .map(id -> categoryNameMap.get(id + "_goods-group")).orElse("");
+            String goodsTypeName = Optional.ofNullable(item.getGoodsTypeId())
+                    .map(id -> categoryNameMap.get(id + "_goods-type")).orElse("");
+            map.put(item.getId(), new ItemInfo(
+                    item.getCode(), item.getName(), unitName,
+                    goodsGroupName, goodsTypeName, item.getPricingMethod()));
+        }
+        return map;
+    }
+
     private Map<ItemSiteKey, BigDecimal> fetchOpeningAverageCosts(
             Long companyId,
             Instant asOf,

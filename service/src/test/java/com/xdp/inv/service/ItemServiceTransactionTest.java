@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.md.ItemSyncRequest;
+import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemAttributeRepo;
@@ -12,8 +13,10 @@ import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.EntityReferenceResolver;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,25 +28,33 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class ItemServiceTransactionTest {
 
     private final ItemRepo itemRepo = mock(ItemRepo.class);
+    private final ItemExchangeRepo exchangeRepo = mock(ItemExchangeRepo.class);
+    private final ItemExchangeRepo itemExchangeRepo = mock(ItemExchangeRepo.class);
+    private final ItemAttributeRepo itemAttributeRepo = mock(ItemAttributeRepo.class);
     private final CategoryService categoryService = mock(CategoryService.class);
     private final ItemClient itemClient = mock(ItemClient.class);
+    private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     private final ItemService service = new ItemService(
             itemRepo,
-            mock(ItemExchangeRepo.class),
+            exchangeRepo,
             categoryService,
             mock(CategoryInfoService.class),
             mock(CodeGeneratorService.class),
             mock(ItemAttributeService.class),
-            mock(ItemExchangeRepo.class),
+            itemExchangeRepo,
             mock(ItemWarehouseRepo.class),
             mock(ItemExchangeService.class),
             mock(SupportService.class),
@@ -52,8 +63,8 @@ class ItemServiceTransactionTest {
             itemClient,
             mock(ItemCustomRepo.class),
             mock(ItemSiteCustomRepo.class),
-            mock(ItemAttributeRepo.class),
-            mock(ApplicationEventPublisher.class)
+            itemAttributeRepo,
+            publisher
     );
 
     @BeforeEach
@@ -123,6 +134,147 @@ class ItemServiceTransactionTest {
 
         rollbackRegisteredSynchronizations();
         verifyNoInteractions(itemClient);
+    }
+
+    @Test
+    void syncRejectsPricingMethodChangeBeforeSavingItem() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .pricingMethod("FIFO")
+                .build();
+        ItemSyncRequest request = newItemRequest();
+        request.setPricingMethod("AVERAGE");
+
+        when(itemRepo.findByCompanyIdAndCode(10L, "ITEM-01"))
+                .thenReturn(Optional.of(existing));
+        assertThatThrownBy(() -> service.syncMdItem(
+                RequestContext.of(10L, "md-sync"),
+                request,
+                Set.of("pricingMethod")
+        )).isInstanceOf(BusinessException.class);
+
+        verify(itemRepo, never()).save(any(Item.class));
+    }
+
+    @Test
+    void importUpdateReturnsFieldErrorWhenPricingMethodChanges() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .pricingMethod("FIFO")
+                .build();
+        ItemRequest request = ItemRequest.builder()
+                        .id(100L)
+                        .code("ITEM-01")
+                        .name("Item")
+                        .unit("EA")
+                        .pricingMethod("AVERAGE")
+                        .build();
+
+        Map<Long, Object> errors = service.validateItems(
+                RequestContext.of(10L, "import-user"),
+                true,
+                false,
+                List.of(request),
+                Map.of("ITEM-01", existing),
+                Map.of(),
+                Map.of(),
+                Map.of()
+        );
+
+        assertThat(errors.get(100L).toString())
+                .contains("pricingMethod");
+    }
+
+    @Test
+    void regularUpdateKeepsCurrentPricingMethodWhenRequestOmitsIt() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .name("Old name")
+                .unit("EA")
+                .pricingMethod("AVERAGE")
+                .build();
+        ItemRequest request = ItemRequest.builder()
+                .code("ITEM-01")
+                .name("New name")
+                .unit("EA")
+                .itemType("item")
+                .build();
+
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L)))
+                .thenReturn(Stream.empty());
+        when(itemAttributeRepo.findByCompanyIdAndItemId(10L, 100L))
+                .thenReturn(Stream.empty());
+
+        service.update(RequestContext.of(10L, "api-user"), 100L, request);
+
+        assertThat(request.getPricingMethod()).isEqualTo("AVERAGE");
+        assertThat(existing.getPricingMethod()).isEqualTo("AVERAGE");
+    }
+
+    @Test
+    void regularUpdateAllowsAverageToMovingAverage() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .pricingMethod("AVERAGE")
+                .build();
+        ItemRequest request = ItemRequest.builder()
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .itemType("item")
+                .pricingMethod("moving_average")
+                .build();
+
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+        when(itemRepo.save(existing)).thenReturn(existing);
+        when(itemExchangeRepo.getItemExchangeDTOByIds(10L, Set.of(100L)))
+                .thenReturn(Stream.empty());
+        when(itemAttributeRepo.findByCompanyIdAndItemId(10L, 100L))
+                .thenReturn(Stream.empty());
+
+        service.update(RequestContext.of(10L, "api-user"), 100L, request);
+
+        assertThat(request.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
+        assertThat(existing.getPricingMethod()).isEqualTo("MOVING_AVERAGE");
+        verify(itemRepo).save(existing);
+    }
+
+    @Test
+    void regularUpdateRejectsPricingMethodChangeBeforeSavingItem() {
+        Item existing = Item.builder()
+                .id(100L)
+                .companyId(10L)
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .pricingMethod("FIFO")
+                .build();
+        ItemRequest request = ItemRequest.builder()
+                .code("ITEM-01")
+                .name("Item")
+                .unit("EA")
+                .itemType("item")
+                .pricingMethod("AVERAGE")
+                .build();
+        when(itemRepo.findByCompanyIdAndId(10L, 100L)).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> service.update(
+                RequestContext.of(10L, "api-user"), 100L, request))
+                .isInstanceOf(BusinessException.class);
+
+        verify(itemRepo, never()).save(any(Item.class));
     }
 
     @Test

@@ -250,6 +250,8 @@ public class SyncInvoiceService {
             if (item != null) {
                 tran.setItemId(item.getId());
                 tran.setItemCode(item.getCode());
+                // Snapshot theo Item tại thời điểm phát sinh giao dịch.
+                tran.setPricingMethod(item.getPricingMethod());
             }
             if (site != null) {
                 tran.setSiteId(site.getId());
@@ -756,7 +758,6 @@ public class SyncInvoiceService {
         }
 
         if (isNoCost(pricingMethodByMap, itemKey)) {
-            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
             itemSiteDTO.setStandardCost(BigDecimal.ZERO);
         }
 

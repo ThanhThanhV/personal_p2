@@ -1,7 +1,7 @@
-package com.xdp.inv.report.closing_stock_v2.controller;
+package com.xdp.inv.report.closing_stock.controller;
 
-import com.xdp.inv.report.closing_stock_v2.dto.ClosingStockV2Request;
-import com.xdp.inv.report.closing_stock_v2.service.ClosingStockV2Service;
+import com.xdp.inv.report.closing_stock.dto.ClosingStockV2Request;
+import com.xdp.inv.report.closing_stock.service.ClosingStockV2Service;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
@@ -23,8 +23,8 @@ public class ClosingStockV2Controller {
 
     @PostMapping("/closing-stock")
     @ActionMapping(action = Permission.VIEW)
-    @Operation(summary = "Tồn cuối kỳ: kết hợp WarehouseMonthlySummary (tháng chốt) + history (gap + period)")
-    public ResponseEntity<?> search(
+    @Operation(summary = "Tồn cuối kỳ: chỉ dùng tháng liền trước, closingAmount từ summary")
+    public ResponseEntity<?> closingStock(
             @RequestHeader(name = "cid") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Valid @RequestBody(required = false) ClosingStockV2Request request

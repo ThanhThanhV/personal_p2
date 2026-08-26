@@ -11,6 +11,7 @@ import com.xdp.inv.report.common.ReportPaging;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceReportRequest;
 import com.xdp.inv.report.inventory.dto.InventoryBalanceSort;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -108,7 +109,7 @@ public class ClosingInventoryReportService {
     private void allocateGroup(List<Row> group, ReportScalePolicy.Scale scale,
                                List<ClosingInventoryReportRow> result) {
         Row first = group.get(0);
-        boolean average = "AVERAGE".equalsIgnoreCase(first.pricingMethod());
+        boolean average = ApplicationConstants.PricingMethod.isAverage(first.pricingMethod());
         BigDecimal siteQty = first.siteClosingQty();
         BigDecimal siteAmount = scale.amount(siteQty.signum() == 0 ? ZERO : first.siteClosingAmount());
         // Tồn âm là lỗi dữ liệu nguồn. Không tự ép về 0 vì sẽ che giấu sai lệch nghiệp vụ.

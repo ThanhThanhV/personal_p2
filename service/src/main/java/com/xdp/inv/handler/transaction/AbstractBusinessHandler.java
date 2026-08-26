@@ -9,6 +9,7 @@ import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -16,7 +17,9 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessageText;
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Slf4j
@@ -34,8 +37,9 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
 
         for (H record : request.getTransactions()) {
             try {
-                validateCommon(header, record, showError, infoMessages);
-                processRecord(context, header, record, refResponse, showError, infoMessages);
+                if (validateCommon(header, record, showError, infoMessages)) {
+                    processRecord(context, header, record, refResponse, showError, infoMessages);
+                }
             } catch (BusinessException e) {
                 throw new BusinessException(e.getMessage());
             }
@@ -51,13 +55,49 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             Map<Long, List<InfoMessageDTO>> infoMessages
     );
 
-    protected void validateCommon(
+    /**
+     * Validate va chuan hoa unit tuy chon cua mot dong transaction.
+     * Null duoc giu nguyen de cac handler co co che fallback hien tai xu ly;
+     * chuoi rong hoac chi co khoang trang van la loi.
+     */
+    protected boolean validateAndNormalizeUnit(
+            String unit,
+            Consumer<String> normalizedUnitSetter,
+            Long checkId,
+            String field,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        if (unit == null) {
+            return true;
+        }
+
+        if (!showError) {
+            normalizedUnitSetter.accept(CodeValidator.validateAndNormalizeUnit(unit));
+            return true;
+        }
+
+        String message = CodeValidator.checkValidateUnit(unit);
+        if (message != null) {
+            handleInfoMessageText(true, infoMessages, checkId, field, message);
+            return false;
+        }
+
+        normalizedUnitSetter.accept(CodeValidator.normalizeUnit(unit));
+        return true;
+    }
+
+    protected boolean validateCommon(
             InvHeader header,
             H record,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        Long checkId = record.getCheckId();
+        Long checkId = record.getCheckId() != null ? record.getCheckId() : record.getId();
+        boolean validUnit = validateAndNormalizeUnit(
+                record.getUnit(), record::setUnit,
+                checkId, "unit", showError, infoMessages
+        );
 
         if (ObjectUtils.isEmpty(record.getItemCode()) && record.getItemId() == null) {
             handleInfoMessages(
@@ -74,6 +114,8 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity
             );
         }
+
+        return validUnit;
     }
 
     protected String buildGITransactionKey(InvTransactionDTO dto) {

@@ -105,7 +105,7 @@ public class AdjustCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSync,
+            boolean isSourceOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -154,6 +154,13 @@ public class AdjustCalculationHandler
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
+            Map<String, Object> unitValidation =
+                    validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
+            if ("error".equals(unitValidation.get("status"))) {
+                result.setValidate(unitValidation);
+                return;
+            }
+
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
@@ -330,12 +337,12 @@ public class AdjustCalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSync
+            boolean isSourceOther
     ) {
         // Luu du lieu Ton kho
         itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-        if (isSync) {
+        if (isSourceOther) {
             // Luu du lieu Giao dich
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 

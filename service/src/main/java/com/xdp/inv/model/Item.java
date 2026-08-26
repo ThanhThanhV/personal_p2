@@ -56,6 +56,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                     "stock",
                     "goodsTypeId",
                     "goodsGroupId",
+                    "pricingMethod",
                     "unit",
                     "netWeight",
                     "tagType",
@@ -250,6 +251,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 ? request.getGoodsTypeId() : goodsTypeId;
         Long nextGoodsGroupId = mdFields.contains("goodsGroupId")
                 ? request.getGoodsGroupId() : goodsGroupId;
+        String nextPricingMethod = mdFields.contains("pricingMethod")
+                ? request.getPricingMethod() : pricingMethod;
         String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
         Double nextNetWeight = mdFields.contains("netWeight") ? request.getNetWeight() : netWeight;
         String nextTagType = mdFields.contains("tagType") ? request.getTagType() : tagType;
@@ -261,6 +264,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 && Objects.equals(stock, nextStock)
                 && Objects.equals(goodsTypeId, nextGoodsTypeId)
                 && Objects.equals(goodsGroupId, nextGoodsGroupId)
+                && Objects.equals(pricingMethod, nextPricingMethod)
                 && Objects.equals(unit, nextUnit)
                 && Objects.equals(netWeight, nextNetWeight)
                 && Objects.equals(tagType, nextTagType)
@@ -274,6 +278,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setStock(nextStock);
         this.setGoodsTypeId(nextGoodsTypeId);
         this.setGoodsGroupId(nextGoodsGroupId);
+        this.setPricingMethod(nextPricingMethod);
         this.setUnit(nextUnit);
         this.setNetWeight(nextNetWeight);
         this.setTagType(nextTagType);

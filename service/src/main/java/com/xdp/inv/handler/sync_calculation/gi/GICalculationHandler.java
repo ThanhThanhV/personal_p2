@@ -212,9 +212,11 @@ public class GICalculationHandler
                 ));
     }
 
-    private void prepareLotTransactionData(
+    private Map<String, Object> prepareLotTransactionData(
             RequestContext context,
             List<LotTransactionDTO> lotTransactions,
+            Map<String, Object> validate,
+            boolean isThrow,
             boolean isCompany,
             Set<Long> siteIds,
             Set<Long> warehouseIds,
@@ -226,21 +228,29 @@ public class GICalculationHandler
             Map<String, LotTransactionDTO> lastLotTransactionMap,
             Map<String, BigDecimal> totalAvailableMap,
             Map<String, String> pricingMethodByMap,
-            Map<Long, String> pricingMethodItemByMap
+            Map<Long, String> pricingMethodItemByMap,
+            Map<Long, InvTransactionDTO> invTransactionMap
     ) {
         for (LotTransactionDTO tranDTO : lotTransactions) {
+            // Không quét thêm danh sách: ưu tiên snapshot của giao dịch cha ngay
+            // trong vòng lặp đang chuẩn bị dữ liệu lot. Query đã fallback Item cho dữ liệu cũ.
+            InvTransactionDTO parentTransaction = invTransactionMap.get(tranDTO.getInvTransactionId());
+            if (parentTransaction != null
+                    && ObjectUtils.isNotEmpty(parentTransaction.getPricingMethod())) {
+                tranDTO.setPricingMethod(parentTransaction.getPricingMethod());
+            }
+
+            Map<String, Object> unitValidation =
+                    validateAndNormalizeCalculationUnit(tranDTO, validate, isThrow);
+            if ("error".equals(unitValidation.get("status"))) {
+                return unitValidation;
+            }
+
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getLocationId()).ifPresent(locationIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
-
-            if (tranDTO.getUnit() != null) {
-                tranDTO.setUnit(tranDTO.getUnit().trim());
-            }
-            if (tranDTO.getUnitBase() != null) {
-                tranDTO.setUnitBase(tranDTO.getUnitBase().trim());
-            }
 
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 BigDecimal baseQty = itemExchangeService.convertQuantity(
@@ -272,6 +282,7 @@ public class GICalculationHandler
 
             lastLotTransactionMap.put(itemSiteKey, tranDTO);
         }
+        return validate;
     }
 
     private Map<String, List<LotMasterDTO>> loadLotMasterData(
@@ -491,6 +502,22 @@ public class GICalculationHandler
         });
     }
 
+    /**
+     * AVERAGE và MOVING_AVERAGE cùng xuất theo WAC realtime của item_site.
+     * Phiếu trả hàng vẫn hoàn nguyên theo giá gốc của lô để không làm sai giá trị tồn.
+     */
+    static BigDecimal resolveIssueUnitCost(
+            String pricingMethod,
+            boolean isGiRet,
+            BigDecimal lotUnitCost,
+            BigDecimal itemSiteAverageCost
+    ) {
+        if (ApplicationConstants.PricingMethod.isAverage(pricingMethod) && !isGiRet) {
+            return Optional.ofNullable(itemSiteAverageCost).orElse(BigDecimal.ZERO);
+        }
+        return Optional.ofNullable(lotUnitCost).orElse(BigDecimal.ZERO);
+    }
+
     static BigDecimal calculateLotAmount(BigDecimal quantity, BigDecimal unitCost) {
         return Optional.ofNullable(quantity).orElse(BigDecimal.ZERO)
                 .multiply(Optional.ofNullable(unitCost).orElse(BigDecimal.ZERO));
@@ -522,7 +549,7 @@ public class GICalculationHandler
             String key = buildItemSiteKey(isCompany, itemSiteDTO);
 
             BigDecimal priorAvgCost = priorAvgCostByKey.getOrDefault(key, BigDecimal.ZERO);
-            BigDecimal returnQty   = returnQtyByKey.getOrDefault(key, BigDecimal.ZERO);
+            BigDecimal returnQty = returnQtyByKey.getOrDefault(key, BigDecimal.ZERO);
             BigDecimal returnValue = returnValueByKey.getOrDefault(key, BigDecimal.ZERO);
 
             if (returnQty.compareTo(BigDecimal.ZERO) == 0) {
@@ -597,7 +624,7 @@ public class GICalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
-            boolean isSync,
+            boolean isSourceOther,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -631,8 +658,8 @@ public class GICalculationHandler
 
         // GI_RET: maps to accumulate per-itemSite return data for avg recalculation
         Map<String, BigDecimal> priorAvgCostByItemSiteKey = new HashMap<>();
-        Map<String, BigDecimal> returnQtyByItemSiteKey    = new HashMap<>();
-        Map<String, BigDecimal> returnValueByItemSiteKey  = new HashMap<>();
+        Map<String, BigDecimal> returnQtyByItemSiteKey = new HashMap<>();
+        Map<String, BigDecimal> returnValueByItemSiteKey = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
@@ -648,9 +675,11 @@ public class GICalculationHandler
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<Long, String> pricingMethodItemByMap = new HashMap<>();
 
-        prepareLotTransactionData(
+        Map<String, Object> unitValidation = prepareLotTransactionData(
                 context,
                 lotTransactions,
+                validate,
+                isThrow,
                 isCompany,
                 siteIds,
                 warehouseIds,
@@ -662,8 +691,13 @@ public class GICalculationHandler
                 lastLotTransactionMap,
                 totalAvailableByMap,
                 pricingMethodByMap,
-                pricingMethodItemByMap
+                pricingMethodItemByMap,
+                invTransactionMap
         );
+        result.setValidate(unitValidation);
+        if ("error".equals(unitValidation.get("status"))) {
+            return;
+        }
 
         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap =
                 itemWarehouseService.getItemWarehouseDTOByIdsMap(
@@ -753,18 +787,23 @@ public class GICalculationHandler
                 String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
                 BigDecimal unitCostToUse = Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
 
-                if (ApplicationConstants.PricingMethod.AVERAGE.name().equals(pricingMethod)) {
+                if (ApplicationConstants.PricingMethod.isAverage(pricingMethod)) {
                     String itemSiteKeyForAccum = CalculationBusiness.buildKeyItemSite(isCompany, dto);
+
+                    unitCostToUse = resolveIssueUnitCost(
+                            pricingMethod,
+                            isGiRet,
+                            dto.getUnitCost(),
+                            itemSiteDTO.getAverageCost()
+                    );
 
                     if (isGiRet) {
                         // GI_RET: dùng giá gốc của lô (unitCost từ lot_master khi nhập hàng)
                         // để tính lại giá trung bình site sau khi trả hàng
-                        unitCostToUse = Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
                         log.debug("---> GICalculationHandler: GI_RET AVG | lotCode={} lotUnitCost={} qty={}",
                                 dto.getLotCode(), unitCostToUse, qty);
                     } else {
                         // GI thông thường: xuất theo giá TB hiện tại -> avg không đổi
-                        unitCostToUse = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(BigDecimal.ZERO);
                         dto.setUnitCost(unitCostToUse);
                     }
 
@@ -786,7 +825,6 @@ public class GICalculationHandler
                         listLotMasterDTO,
                         header,
                         itemWarehouseKey,
-                        isSync,
                         processLotHistories,
                         pricingMethodItemByMap,
                         updateLotMasterDTOByMap
@@ -820,7 +858,7 @@ public class GICalculationHandler
                         MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
             }
 
-            if (!isSync) {
+            if (!isSourceOther) {
                 itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
             }
         });
@@ -991,9 +1029,9 @@ public class GICalculationHandler
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
-            boolean isSync
+            boolean isSourceOther
     ) {
-        if (isSync) {
+        if (isSourceOther) {
             // Luu du lieu Giao dich
             log.info("---> [GI][SAVE-OPT][6a] inv_transaction: save {} records", rs.getInvTransactions() != null ? rs.getInvTransactions().size() : 0);
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());

@@ -3,6 +3,7 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -86,6 +87,20 @@ public class LotTransaction extends PersistableEntity<Long> {
     String reason;
 
     String action;
+
+    @PrePersist
+    @PreUpdate
+    void validateRequiredReferences() {
+        if (itemId == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
+        }
+        if (siteId == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_transaction_not_blank_site_code);
+        }
+        if (warehouseId == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_transaction_not_blank_warehouse_code);
+        }
+    }
 
     public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, BigDecimal quantity, BigDecimal unitCost) {
         return LotTransaction.builder()

@@ -34,6 +34,20 @@ class CalculationBusinessWacTest {
     }
 
     @Test
+    void noCostReceiptStillMaintainsRealtimeAverageCost() {
+        ItemSiteDTO site = site("10", "100");
+        InvTransactionDTO receipt = transaction(11L, "10", "300", "3000");
+
+        CalculationBusiness.processItemSiteForGR(context, header, KEY,
+                new HashMap<>(Map.of(KEY, site)), Map.of(), Map.of(KEY, "NO_COST"),
+                Map.of(KEY, receipt), List.of(receipt), new ArrayList<>());
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("20");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("200");
+        assertThat(site.getStandardCost()).isEqualByComparingTo("0");
+    }
+
+    @Test
     void normalIssueKeepsAverageCostAndOnlyReducesQuantity() {
         ItemSiteDTO site = site("20", "200");
         InvTransactionDTO issue = transaction(2L, "5", "200", "1000");
@@ -87,6 +101,24 @@ class CalculationBusinessWacTest {
 
         assertThat(site.getAvailable()).isEqualByComparingTo("20");
         assertThat(site.getAverageCost()).isEqualByComparingTo("240");
+    }
+
+    @Test
+    void noCostAdjustmentStillMaintainsRealtimeAverageCost() {
+        ItemSiteDTO site = site("20", "200");
+        InvTransactionDTO increase = transaction(12L, "5", "400", "2000");
+
+        CalculationBusiness.processItemSiteForAdjust(
+                context, header, KEY, new HashMap<>(Map.of(KEY, site)), Map.of(),
+                Map.of(KEY, "NO_COST"), Map.of(KEY, increase), List.of(increase),
+                new ArrayList<>(), true, InvTransactionDTO::getQuantity,
+                InvTransactionDTO::getUnitCost, InvTransactionDTO::getTotalAmount,
+                InvTransactionDTO::getStandardCost, InvTransactionDTO::getId
+        );
+
+        assertThat(site.getAvailable()).isEqualByComparingTo("25");
+        assertThat(site.getAverageCost()).isEqualByComparingTo("240");
+        assertThat(site.getStandardCost()).isEqualByComparingTo("0");
     }
 
     private ItemSiteDTO site(String available, String averageCost) {

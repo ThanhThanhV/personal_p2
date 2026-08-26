@@ -134,6 +134,7 @@ public class ApplicationConstants extends Constants {
         SC("SC"), // Gia tieu chuan
         LOT("LOT"), // Dich danh
         AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen
+        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan, xu ly nhu AVERAGE
         PERIODIC_AVERAGE("PERIODIC_AVERAGE"), // Trung binh, Binh quan gia quyen theo thang
         FIFO("FIFO"), // Nhap truoc xuat truoc
         LIFO("LIFO"), // Nhap sau xuat truoc
@@ -152,6 +153,13 @@ public class ApplicationConstants extends Constants {
                 }
             }
             throw new BusinessException("Không tìm thấy Pricing Method cho giá trị: " + value);
+        }
+
+        /** AVERAGE cũ và MOVING_AVERAGE dùng chung toàn bộ luồng WAC realtime. */
+        public static boolean isAverage(String value) {
+            return value != null
+                    && (AVERAGE.value.equalsIgnoreCase(value)
+                    || MOVING_AVERAGE.value.equalsIgnoreCase(value));
         }
     }
 
@@ -328,6 +336,21 @@ public class ApplicationConstants extends Constants {
             }
             throw new IllegalArgumentException("Không tìm thấy Transfer Type cho giá trị: " + value);
         }
+
+        // Nhập kho thực sự (tăng tồn site): GR thuần, GR từ PO, trả hàng GI, hàng bán trả lại, điều chỉnh tăng
+        public static final List<String> INBOUND_TYPES = List.of(
+                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue()
+        );
+
+        // Xuất kho thực sự (giảm tồn site): GI thuần, GI từ SO, SI, điều chỉnh giảm
+        public static final List<String> OUTBOUND_TYPES = List.of(
+                GI.getValue(), GI_SO.getValue(), SI.getValue(), ADJ_OUT.getValue()
+        );
+
+        // Điều chuyển kho (xử lý riêng)
+        public static final List<String> TRANSFER_TYPES = List.of(
+                TRN.getValue(), TRANSFER.getValue()
+        );
     }
 
     @Getter
@@ -1109,6 +1132,8 @@ public class ApplicationConstants extends Constants {
         not_blank_start_date("1121", "common.validate.not_blank.start_date", "common.validate.not_blank.start_date"),
         not_blank_end_date("1122", "common.validate.not_blank.end_date", "common.validate.not_blank.end_date"),
         not_blank_deadline("1123", "common.validate.not_blank.deadline", "common.validate.not_blank.deadline"),
+        not_blank_unit("1124", "common.validate.not_blank.unit", "common.validate.not_blank.unit"),
+        not_blank_pricing_method("1125", "common.validate.not_blank.pricing_method", "common.validate.not_blank.pricing_method"),
         // Not Found
         not_found_type("1201", "common.validate.not_found.type", "common.validate.not_found.type"),
         not_found_type_category("1202", "common.validate.not_found.type.category", "common.validate.not_found.type.category"),
@@ -1138,6 +1163,7 @@ public class ApplicationConstants extends Constants {
         not_support_status("1301", "common.validate.not_support.status", "common.validate.not_support.status"),
         not_support_state("1302", "common.validate.not_support.state", "common.validate.not_support.state"),
         not_support_state_alike("1303", "common.validate.not_support.state_alike", "common.validate.not_support.state_alike"),
+        unsupported_pricing_method("1304", "common.validate.unsupported.pricing_method", "common.validate.unsupported.pricing_method"),
         // Exists
         exists_code("1601", "common.validate.exists.code", "common.validate.exists.code"),
         exists_data("1602", "common.validate.exists.data", "common.validate.exists.data"),
@@ -1150,6 +1176,8 @@ public class ApplicationConstants extends Constants {
         invalid_data_type("1801", "common.validate.invalid.data_type", "common.validate.invalid.data_type"),
         invalid_code_utf_8("1802", "common.validate.invalid.code.utf_8", "common.validate.invalid.code.utf_8"),
         invalid_code_special("1803", "common.validate.invalid.code.special", "common.validate.invalid.code.special"),
+        invalid_unit_format("1804", "common.validate.invalid.unit.format", "common.validate.invalid.unit.format"),
+        invalid_pricing_method_format("1805", "common.validate.invalid.pricing_method.format", "common.validate.invalid.pricing_method.format"),
         // Workflow
         workflow_config_not_found("2101", "workflow_config.validate.not_found", "workflow_config.validate.not_found"),
         workflow_config_not_blank_code("2102", "workflow_config.validate.not_blank.code", "workflow_config.validate.not_blank.code"),
@@ -1249,6 +1277,7 @@ public class ApplicationConstants extends Constants {
         item_validate_not_found_attribute("6308", "item.validate.not_found.attribute", "item.validate.not_found.attribute"),
         item_validate_not_change_code("6400", "item.validate.not_change.code", "item.validate.not_change.code"),
         item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
+        item_validate_not_change_pricing_method("6402", "item.validate.not_change.pricing_method", "item.validate.not_change.pricing_method"),
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
         item_validate_check_with_stock("6502", "item.validate.check_with.stock", "item.validate.check_with.stock"),
@@ -1648,6 +1677,26 @@ public class ApplicationConstants extends Constants {
         inventory_alert_report_to_date_required("14012", "inventory_alert_report.to_date.required", "inventory_alert_report.to_date.required"),
         inventory_alert_report_checkpoint_not_found("14013", "inventory_alert_report.checkpoint.not_found", "inventory_alert_report.checkpoint.not_found"),
         inventory_alert_report_period_invalid("14013", "inventory_alert_report.period.invalid", "inventory_alert_report.period.invalid"),
+
+        // Closing Stock V2 Report
+        closing_stock_v2_report_request_required("14014", "closing_stock_v2_report.request.required", "closing_stock_v2_report.request.required"),
+        closing_stock_v2_report_from_date_required("14015", "closing_stock_v2_report.from_date.required", "closing_stock_v2_report.from_date.required"),
+        closing_stock_v2_report_to_date_required("14016", "closing_stock_v2_report.to_date.required", "closing_stock_v2_report.to_date.required"),
+
+        // Inventory Movement Site Report
+        inventory_movement_site_report_request_required("14017", "inventory_movement_site_report.request.required", "inventory_movement_site_report.request.required"),
+        inventory_movement_site_report_from_date_required("14018", "inventory_movement_site_report.from_date.required", "inventory_movement_site_report.from_date.required"),
+        inventory_movement_site_report_to_date_required("14019", "inventory_movement_site_report.to_date.required", "inventory_movement_site_report.to_date.required"),
+
+        // Inventory Movement Summary Report
+        inventory_movement_summary_report_request_required("14020", "inventory_movement_summary_report.request.required", "inventory_movement_summary_report.request.required"),
+        inventory_movement_summary_report_from_date_required("14021", "inventory_movement_summary_report.from_date.required", "inventory_movement_summary_report.from_date.required"),
+        inventory_movement_summary_report_to_date_required("14022", "inventory_movement_summary_report.to_date.required", "inventory_movement_summary_report.to_date.required"),
+
+        // Stock Card Report
+        stock_card_report_request_required("14023", "stock_card_report.request.required", "stock_card_report.request.required"),
+        stock_card_report_from_date_required("14024", "stock_card_report.from_date.required", "stock_card_report.from_date.required"),
+        stock_card_report_to_date_required("14025", "stock_card_report.to_date.required", "stock_card_report.to_date.required"),
         ;
 
 

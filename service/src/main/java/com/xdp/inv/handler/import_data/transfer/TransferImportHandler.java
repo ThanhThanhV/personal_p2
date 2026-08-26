@@ -61,22 +61,35 @@ public class TransferImportHandler extends AbstractImportHandler {
             ImportErrors errors
     ) {
         LotTransactionDTO lot = (LotTransactionDTO) record;
+        Long checkId = Optional.ofNullable(lot.getCheckId()).orElse(lot.getId());
+        if (!validateAndNormalizeImportUnit(
+                lot.getUnit(), lot::setUnit,
+                checkId, "unit", errors
+        )) {
+            return;
+        }
         if (ObjectUtils.isEmpty(lot.getItemCode()) && lot.getItemId() == null) {
-            errors.addTransaction(lot.getCheckId(), "item",
+            errors.addTransaction(checkId, "item",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_item_code);
         }
         if (ObjectUtils.isEmpty(lot.getLotCode()) && lot.getLotId() == null) {
-            errors.addTransaction(lot.getCheckId(), "lot",
+            errors.addTransaction(checkId, "lot",
                     ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
         if (lot.getQuantity() == null || lot.getQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-            errors.addTransaction(lot.getCheckId(), "quantity",
+            errors.addTransaction(checkId, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity);
         }
-        if (lot.getLotTransactionTransferDTO() == null) {
-            errors.addTransaction(lot.getCheckId(), "lotTransactionTransferDTO",
+        LotTransactionTransferDTO transfer = lot.getLotTransactionTransferDTO();
+        if (transfer == null) {
+            errors.addTransaction(checkId, "lotTransactionTransferDTO",
                     ApplicationConstants.ValidationCode.data_not_found);
+            return;
         }
+        validateAndNormalizeImportUnit(
+                transfer.getUnit(), transfer::setUnit,
+                checkId, "toUnit", errors
+        );
     }
 
     @Override

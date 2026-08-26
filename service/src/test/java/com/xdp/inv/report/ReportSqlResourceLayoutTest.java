@@ -2,6 +2,7 @@ package com.xdp.inv.report;
 
 import com.xdp.inv.report.inventory.repository.InventoryBalanceReportCustomRepo;
 import com.xdp.inv.report.goods_receipt.repository.GoodsReceiptReportRepository;
+import com.xdp.inv.report.goods_issue.repository.GoodsIssueReportRepository;
 import com.xdp.inv.report.inventory_alert.repository.InventoryAlertReportRepository;
 import com.xdp.inv.report.item_history.repository.ItemHistoryReportCustomRepository;
 import com.xdp.inv.report.warehouse_monthly.repository.WarehouseMonthlyReportRepository;
@@ -25,6 +26,8 @@ class ReportSqlResourceLayoutTest {
                 ":companyId", ":fromMonth", ":toMonth", ":groupBy", ":limit", ":offset", "{schema}");
         assertSql(GoodsReceiptReportRepository.SQL_RESOURCE,
                 ":companyId", ":fromDocumentDate", ":toDocumentDate", ":limit", ":offset", "{schema}");
+        assertSql(GoodsIssueReportRepository.SQL_RESOURCE,
+                ":companyId", ":fromDocumentDate", ":toDocumentDate", ":limit", ":offset", "{schema}");
         assertSql(InventoryAlertReportRepository.SQL_RESOURCE,
                 ":companyId", ":checkpointMonth", ":deltaStart", ":asOf", ":limit", ":offset", "{schema}");
     }
@@ -43,6 +46,18 @@ class ReportSqlResourceLayoutTest {
                 .contains("COALESCE(lt.unit_cost, 0)")
                 .doesNotContain("SELECT ish.average_cost", "SELECT history.unit_cost")
                 .contains("ORDER BY create_date DESC, id DESC");
+    }
+
+    @Test
+    void movingAverageUsesTheSameBranchesAsAverageInNewReportSql() throws Exception {
+        assertThat(readSql(InventoryBalanceReportCustomRepo.SQL_RESOURCE))
+                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+        assertThat(readSql(ItemHistoryReportCustomRepository.SQL_RESOURCE))
+                .contains("'AVERAGE', 'MOVING_AVERAGE'");
+        assertThat(readSql(InventoryAlertReportRepository.SQL_RESOURCE))
+                .contains("'AVERAGE', 'MOVING_AVERAGE', 'PERIODIC_AVERAGE'");
+        assertThat(readSql("report/closing_inventory/sql/closing_inventory_report.sql"))
+                .contains("'AVERAGE', 'MOVING_AVERAGE'");
     }
 
     private void assertSql(String path, String... requiredTokens) throws Exception {
