@@ -2,17 +2,14 @@ package com.xdp.inv.integration;
 
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.service.InvAccountingService;
+import com.xdp.inv.service.SiteService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.client.SiteClient;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -28,26 +25,26 @@ class IntegrationServiceTransferV2Test {
 
     private IntegrationService service;
     private InvTransactionRepo transactionRepo;
-    private InvAccountingRepo accountingRepo;
-    private SiteClient siteClient;
+    private InvAccountingService accountingService;
+    private SiteService siteService;
 
     @BeforeEach
     void setUp() {
         service = new IntegrationService();
         transactionRepo = mock(InvTransactionRepo.class);
-        accountingRepo = mock(InvAccountingRepo.class);
-        siteClient = mock(SiteClient.class);
+        accountingService = mock(InvAccountingService.class);
+        siteService = mock(SiteService.class);
         service.invTransactionRepo = transactionRepo;
-        service.invAccountingRepo = accountingRepo;
-        service.siteClient = siteClient;
+        service.invAccountingService = accountingService;
+        service.siteService = siteService;
     }
 
     @Test
     void recognizesOnlyTransferV2TransactionType() {
-        assertThat(service.isTransferV2Header("TRANSFER")).isTrue();
-        assertThat(service.isTransferV2Header("transfer")).isTrue();
-        assertThat(service.isTransferV2Header("TRN")).isFalse();
-        assertThat(service.isTransferV2Header("GI")).isFalse();
+        assertThat(service.isTransferV2("TRANSFER")).isTrue();
+        assertThat(service.isTransferV2("transfer")).isTrue();
+        assertThat(service.isTransferV2("TRN")).isFalse();
+        assertThat(service.isTransferV2("GI")).isFalse();
     }
 
     @Test
@@ -58,11 +55,9 @@ class IntegrationServiceTransferV2Test {
         AccountResponse credit = mock(AccountResponse.class);
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
-        when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
-                .thenReturn(Map.of(
-                        100L, priceManagedSite(100L),
-                        200L, priceManagedSite(200L)));
-        when(accountingRepo.getInvAccountByTransactionIds(1L, Set.of(10L)))
+        when(siteService.hasManagePrice(CONTEXT, 100L)).thenReturn(true);
+        when(siteService.hasManagePrice(CONTEXT, 200L)).thenReturn(true);
+        when(accountingService.getAccountByTransactionIds(CONTEXT, Set.of(10L)))
                 .thenReturn(Stream.of(debit, credit));
 
         assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L))
@@ -75,23 +70,12 @@ class IntegrationServiceTransferV2Test {
                 .id(10L).siteId(100L).toSiteId(200L).build();
         when(transactionRepo.findByCompanyIdAndInvHeaderId(1L, 20L))
                 .thenReturn(Stream.of(transaction));
-        when(siteClient.getMapByIds(CONTEXT, Set.of(100L, 200L)))
-                .thenReturn(Map.of(
-                        100L, priceManagedSite(100L),
-                        200L, SiteDTO.builder().id(200L).config(Map.of()).build()));
+        when(siteService.hasManagePrice(CONTEXT, 100L)).thenReturn(true);
+        when(siteService.hasManagePrice(CONTEXT, 200L)).thenReturn(false);
 
         assertThat(service.loadTransferV2AccountsForHeader(CONTEXT, 20L))
                 .isEmpty();
-        verify(accountingRepo, never())
-                .getInvAccountByTransactionIds(1L, Set.of(10L));
-    }
-
-    private SiteDTO priceManagedSite(Long id) {
-        return SiteDTO.builder()
-                .id(id)
-                .config(Map.of(
-                        "manage",
-                        List.of(ApplicationConstants.ManageType.PRICE.key())))
-                .build();
+        verify(accountingService, never())
+                .getAccountByTransactionIds(CONTEXT, Set.of(10L));
     }
 }

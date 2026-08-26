@@ -8,6 +8,7 @@ import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
@@ -49,6 +50,9 @@ public class IntegrationService {
 
     @Autowired
     SiteService siteService;
+
+    @Autowired
+    InvTransactionRepo invTransactionRepo;
 
     @Autowired
     EventPublish eventPublish;
@@ -191,25 +195,24 @@ public class IntegrationService {
         return StaticContextAccessor.getBean(InvHeaderService.class);
     }
 
-    private InvTransactionService getInvTransactionService() {
-        return StaticContextAccessor.getBean(InvTransactionService.class);
-    }
-
-    private boolean isTransferV2(String transaction) {
+    boolean isTransferV2(String transaction) {
         return ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equalsIgnoreCase(transaction);
     }
 
-    private List<AccountResponse> loadTransferV2AccountsForHeader(
+    List<AccountResponse> loadTransferV2AccountsForHeader(
             RequestContext context,
             Long headerId
     ) {
-        Set<Long> validTransactionIds = getInvTransactionService()
-                .findByHeaderId(context, headerId).stream()
-                .filter(transaction -> isPriceManagedTransfer(context, transaction))
-                .map(InvTransaction::getId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        Set<Long> validTransactionIds;
+        try (Stream<InvTransaction> stream = invTransactionRepo
+                .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+            validTransactionIds = stream
+                    .filter(transaction -> isPriceManagedTransfer(context, transaction))
+                    .map(InvTransaction::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+        }
         if (validTransactionIds.isEmpty()) {
             return Collections.emptyList();
         }
@@ -235,12 +238,15 @@ public class IntegrationService {
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
         } else {
-            validTransactionIds = getInvTransactionService()
-                    .findByHeaderId(context, header.getId()).stream()
-                    .filter(transaction -> isPriceManagedTransfer(context, transaction))
-                    .map(InvTransaction::getId)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
+            try (Stream<InvTransaction> stream = invTransactionRepo
+                    .findByCompanyIdAndInvHeaderId(
+                            context.getCompanyId(), header.getId())) {
+                validTransactionIds = stream
+                        .filter(transaction -> isPriceManagedTransfer(context, transaction))
+                        .map(InvTransaction::getId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+            }
         }
         return accountingRows.stream()
                 .filter(accounting -> accounting.getInvTransactionId() != null
