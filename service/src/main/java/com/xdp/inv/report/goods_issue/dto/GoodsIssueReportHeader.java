@@ -10,7 +10,7 @@ import java.util.List;
 public record GoodsIssueReportHeader(
         @Schema(description = "ID phiếu kho")
         Long headerId,
-        @Schema(description = "Nhóm nghiệp vụ", allowableValues = {"GI", "ADJ-OUT"})
+        @Schema(description = "Nhóm nghiệp vụ", allowableValues = {"GI", "ADJ-OUT", "TRANSFER"})
         String transaction,
         @Schema(description = "Loại phiếu xuất, lấy từ inv_header.trans_type", example = "GI-OTHER")
         String transactionType,

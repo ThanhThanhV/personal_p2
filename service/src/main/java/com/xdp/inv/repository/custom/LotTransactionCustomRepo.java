@@ -64,12 +64,18 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             LEFT JOIN {db_schema}.inv_transaction invt
                                 ON invt.id = main.inv_transaction_id
                                 AND invt.company_id = main.company_id
-                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
-                            LEFT JOIN {db_schema}.site site ON site.id = main.site_id
-                            LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
-                            LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
+                            LEFT JOIN {db_schema}.item it
+                                ON it.id = main.item_id AND it.company_id = main.company_id
+                            LEFT JOIN {db_schema}.lot_master lm
+                                ON lm.id = main.lot_id AND lm.company_id = main.company_id
+                            LEFT JOIN {db_schema}.site site
+                                ON site.id = main.site_id AND site.company_id = main.company_id
+                            LEFT JOIN {db_schema}.warehouse warehouse
+                                ON warehouse.id = main.warehouse_id AND warehouse.company_id = main.company_id
+                            LEFT JOIN {db_schema}.warehouse_location location
+                                ON location.id = main.location_id AND location.company_id = main.company_id
                         WHERE main.company_id = :cid
+                            AND main.status <> 0
                             AND (-1 IN (:ids) OR main.id IN (:ids))
                             AND (-1 IN (:headerIds) OR main.inv_header_id IN (:headerIds))
                         ORDER BY main.create_date DESC
@@ -108,32 +114,41 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 LEFT JOIN {db_schema}.inv_transaction invt
                                     ON invt.id = main.inv_transaction_id
                                     AND invt.company_id = main.company_id
-                                LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                                LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
-                                LEFT JOIN {db_schema}.site site ON site.id = main.site_id
-                                LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
-                                LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
+                                LEFT JOIN {db_schema}.item it
+                                    ON it.id = main.item_id AND it.company_id = main.company_id
+                                LEFT JOIN {db_schema}.lot_master lm
+                                    ON lm.id = main.lot_id AND lm.company_id = main.company_id
+                                LEFT JOIN {db_schema}.site site
+                                    ON site.id = main.site_id AND site.company_id = main.company_id
+                                LEFT JOIN {db_schema}.warehouse warehouse
+                                    ON warehouse.id = main.warehouse_id AND warehouse.company_id = main.company_id
+                                LEFT JOIN {db_schema}.warehouse_location location
+                                    ON location.id = main.location_id AND location.company_id = main.company_id
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
                                     AND target.company_id = main.company_id
+                                    AND target.inv_header_id = main.inv_header_id
+                                    AND target.inv_transaction_id IS NOT DISTINCT FROM main.inv_transaction_id
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
-                                    AND main.ref_code LIKE 'TRANSFER_%'
+                                    AND target.status <> 0
                                     AND target.id != main.id
-                                LEFT JOIN {db_schema}.site targetSite ON targetSite.id = target.site_id
-                                LEFT JOIN {db_schema}.lot_master targetLot ON targetLot.id = target.lot_id
-                                LEFT JOIN {db_schema}.item targetItem ON targetItem.id = target.item_id
-                                LEFT JOIN {db_schema}.warehouse targetWarehouse ON targetWarehouse.id = target.warehouse_id
-                                LEFT JOIN {db_schema}.warehouse_location targetLocation ON targetLocation.id = target.location_id
-                                LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
+                                LEFT JOIN {db_schema}.site targetSite
+                                    ON targetSite.id = target.site_id AND targetSite.company_id = target.company_id
+                                LEFT JOIN {db_schema}.lot_master targetLot
+                                    ON targetLot.id = target.lot_id AND targetLot.company_id = target.company_id
+                                LEFT JOIN {db_schema}.item targetItem
+                                    ON targetItem.id = target.item_id AND targetItem.company_id = target.company_id
+                                LEFT JOIN {db_schema}.warehouse targetWarehouse
+                                    ON targetWarehouse.id = target.warehouse_id AND targetWarehouse.company_id = target.company_id
+                                LEFT JOIN {db_schema}.warehouse_location targetLocation
+                                    ON targetLocation.id = target.location_id AND targetLocation.company_id = target.company_id
+                                JOIN {db_schema}.inv_header ih
+                                    ON ih.id = main.inv_header_id AND ih.company_id = main.company_id
+                                   AND ih.transaction IN ('TRN', 'TRANSFER')
                             WHERE main.company_id = :cid
+                                AND main.status <> 0
                                 AND (-1 IN (:ids) OR main.id IN (:ids))
                                 AND (-1 IN (:headerIds) OR main.inv_header_id IN (:headerIds))
-                                AND (
-                                  main.ref_type != 'target'
-                                  OR main.ref_code IS NULL -- Dong du lieu thuong khong phai transfer
-                                  OR main.ref_code NOT LIKE 'TRANSFER_%' -- Khong phai la loai dieu chuyen
-                                  OR main.ref_type = 'source'
-                              )
                             ORDER BY main.create_date DESC
                         """);
             }
@@ -186,11 +201,16 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             LEFT JOIN {db_schema}.inv_transaction invt
                                 ON invt.id = main.inv_transaction_id
                                 AND invt.company_id = main.company_id
-                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
-                            LEFT JOIN {db_schema}.site site ON site.id = main.site_id
-                            LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
-                            LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
+                            LEFT JOIN {db_schema}.item it
+                                ON it.id = main.item_id AND it.company_id = main.company_id
+                            LEFT JOIN {db_schema}.lot_master lm
+                                ON lm.id = main.lot_id AND lm.company_id = main.company_id
+                            LEFT JOIN {db_schema}.site site
+                                ON site.id = main.site_id AND site.company_id = main.company_id
+                            LEFT JOIN {db_schema}.warehouse warehouse
+                                ON warehouse.id = main.warehouse_id AND warehouse.company_id = main.company_id
+                            LEFT JOIN {db_schema}.warehouse_location location
+                                ON location.id = main.location_id AND location.company_id = main.company_id
                         WHERE main.company_id = :cid
                             AND (
                                 (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -241,24 +261,39 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 LEFT JOIN {db_schema}.inv_transaction invt
                                     ON invt.id = main.inv_transaction_id
                                     AND invt.company_id = main.company_id
-                                LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                                LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
-                                LEFT JOIN {db_schema}.site site ON site.id = main.site_id
-                                LEFT JOIN {db_schema}.warehouse warehouse ON warehouse.id = main.warehouse_id
-                                LEFT JOIN {db_schema}.warehouse_location location ON location.id = main.location_id
+                                LEFT JOIN {db_schema}.item it
+                                    ON it.id = main.item_id AND it.company_id = main.company_id
+                                LEFT JOIN {db_schema}.lot_master lm
+                                    ON lm.id = main.lot_id AND lm.company_id = main.company_id
+                                LEFT JOIN {db_schema}.site site
+                                    ON site.id = main.site_id AND site.company_id = main.company_id
+                                LEFT JOIN {db_schema}.warehouse warehouse
+                                    ON warehouse.id = main.warehouse_id AND warehouse.company_id = main.company_id
+                                LEFT JOIN {db_schema}.warehouse_location location
+                                    ON location.id = main.location_id AND location.company_id = main.company_id
                                 JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
                                     AND target.company_id = main.company_id
+                                    AND target.inv_header_id = main.inv_header_id
+                                    AND target.inv_transaction_id IS NOT DISTINCT FROM main.inv_transaction_id
                                     AND target.ref_type = 'target'
                                     AND main.ref_type = 'source'
-                                    AND main.ref_code LIKE 'TRANSFER_%'
+                                    AND target.status <> 0
                                     AND target.id != main.id
-                                LEFT JOIN {db_schema}.site targetSite ON targetSite.id = target.site_id
-                                LEFT JOIN {db_schema}.lot_master targetLot ON targetLot.id = target.lot_id
-                                LEFT JOIN {db_schema}.item targetItem ON targetItem.id = target.item_id
-                                LEFT JOIN {db_schema}.warehouse targetWarehouse ON targetWarehouse.id = target.warehouse_id
-                                LEFT JOIN {db_schema}.warehouse_location targetLocation ON targetLocation.id = target.location_id
-                                LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
+                                LEFT JOIN {db_schema}.site targetSite
+                                    ON targetSite.id = target.site_id AND targetSite.company_id = target.company_id
+                                LEFT JOIN {db_schema}.lot_master targetLot
+                                    ON targetLot.id = target.lot_id AND targetLot.company_id = target.company_id
+                                LEFT JOIN {db_schema}.item targetItem
+                                    ON targetItem.id = target.item_id AND targetItem.company_id = target.company_id
+                                LEFT JOIN {db_schema}.warehouse targetWarehouse
+                                    ON targetWarehouse.id = target.warehouse_id AND targetWarehouse.company_id = target.company_id
+                                LEFT JOIN {db_schema}.warehouse_location targetLocation
+                                    ON targetLocation.id = target.location_id AND targetLocation.company_id = target.company_id
+                                JOIN {db_schema}.inv_header ih
+                                    ON ih.id = main.inv_header_id AND ih.company_id = main.company_id
+                                   AND ih.transaction IN ('TRN', 'TRANSFER')
                             WHERE main.company_id = :cid
+                                AND main.status <> 0
                                 AND (
                                     (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                         OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -270,12 +305,6 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                                 AND (main.inv_header_id = :invHeaderId)
                                 AND (main.status = :status OR :status = -1)
-                                AND (
-                                  main.ref_type != 'target'
-                                  OR main.ref_code IS NULL -- Dong du lieu thuong khong phai transfer
-                                  OR main.ref_code NOT LIKE 'TRANSFER_%' -- Khong phai la loai dieu chuyen
-                                  OR main.ref_type = 'source'
-                              )
                             ORDER BY main.create_date DESC
                             LIMIT :limit OFFSET :offset
                         """);
@@ -309,8 +338,10 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         String countSql = ("""
                     SELECT COUNT(*)
                     FROM {db_schema}.lot_transaction main
-                        LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                        LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                        LEFT JOIN {db_schema}.item it
+                            ON it.id = main.item_id AND it.company_id = main.company_id
+                        LEFT JOIN {db_schema}.lot_master lm
+                            ON lm.id = main.lot_id AND lm.company_id = main.company_id
                     WHERE main.company_id = :cid
                         AND (
                             (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -329,16 +360,23 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             countSql = ("""
                         SELECT COUNT(*)
                         FROM {db_schema}.lot_transaction main
-                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
-                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                            LEFT JOIN {db_schema}.item it
+                                ON it.id = main.item_id AND it.company_id = main.company_id
+                            LEFT JOIN {db_schema}.lot_master lm
+                                ON lm.id = main.lot_id AND lm.company_id = main.company_id
                             JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
                                 AND target.company_id = main.company_id
+                                AND target.inv_header_id = main.inv_header_id
+                                AND target.inv_transaction_id IS NOT DISTINCT FROM main.inv_transaction_id
                                 AND target.ref_type = 'target'
                                 AND main.ref_type = 'source'
-                                AND main.ref_code LIKE 'TRANSFER_%'
+                                AND target.status <> 0
                                 AND target.id != main.id
-                            LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
+                            JOIN {db_schema}.inv_header ih
+                                ON ih.id = main.inv_header_id AND ih.company_id = main.company_id
+                               AND ih.transaction IN ('TRN', 'TRANSFER')
                         WHERE main.company_id = :cid
+                            AND main.status <> 0
                             AND (
                                 (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -350,12 +388,6 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                             AND (main.inv_header_id = :invHeaderId)
                             AND (main.status = :status OR :status = -1)
-                            AND (
-                              main.ref_type != 'target'
-                              OR main.ref_code IS NULL -- Dong du lieu thuong khong phai transfer
-                              OR main.ref_code NOT LIKE 'TRANSFER_%' -- Khong phai la loai dieu chuyen
-                              OR main.ref_type = 'source'
-                          )
                     """);
         }
 

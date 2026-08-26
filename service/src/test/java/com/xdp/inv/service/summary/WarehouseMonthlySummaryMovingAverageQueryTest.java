@@ -92,4 +92,19 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
                 .contains("ORDER BY lt1.create_date ASC, lt1.id ASC")
                 .contains("lt1.standard_cost > 0");
     }
+
+    @Test
+    void transferV2AmountUsesEachSourceAndTargetLotExactlyOnce() throws Exception {
+        String amountSql = WarehouseMonthlySummaryRepo.class
+                .getMethod("sumAmountByMonth", Long.class, Instant.class, Instant.class)
+                .getAnnotation(Query.class)
+                .value();
+
+        assertThat(amountSql)
+                .contains("ih.transaction IN ('TRN', 'TRANSFER')")
+                .contains("WHEN UPPER(lt.ref_type) = 'SOURCE'")
+                .contains("WHEN UPPER(lt.ref_type) = 'TARGET'")
+                .contains("JOIN scm_inv_service.lot_transaction lt")
+                .doesNotContain("JOIN scm_inv_service.inv_transaction it\n                    ON it.inv_header_id = ih.id\n                   AND it.company_id = ih.company_id\n                JOIN scm_inv_service.lot_transaction lt\n                    ON lt.inv_header_id = ih.id");
+    }
 }

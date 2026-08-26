@@ -32,6 +32,26 @@ class GrMigrationServiceTest {
     }
 
     @Test
+    void scanUsedLotsIncludesTransferV2AndScopesEveryJoinByCompany() {
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of());
+
+        grMigrationService.scanUsedLots(RequestContext.of(10L, "test-user"),
+                MigrateRequest.ScanUsedLotsRequest.builder().build());
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).queryForList(sql.capture(), anyMap());
+        assertThat(sql.getValue())
+                .contains("'TRN', 'TRANSFER'")
+                .contains("lt.company_id = ih.company_id")
+                .contains("lt.inv_header_id = ih.id")
+                .contains("LEFT JOIN scm_inv_service.inv_transaction it")
+                .contains("it.company_id = lt.company_id")
+                .contains("lm.company_id = lt.company_id")
+                .contains("it.id IS NULL OR it.status <> 0")
+                .contains("lt.status <> 0");
+    }
+
+    @Test
     @DisplayName("Rollback GR với cờ check = true (Dry Run) sẽ trả về trạng thái hợp lệ khi lô chưa bị sử dụng")
     void rollbackGrData_dryRun_success() {
         RequestContext context = RequestContext.of(10L, "test-user");
@@ -115,6 +135,10 @@ class GrMigrationServiceTest {
                 .hasMessageContaining("Rollback failed due to validation errors")
                 .hasMessageContaining("GI-2026-9999");
 
+        verify(jdbcTemplate).queryForList(argThat(sql -> sql != null
+                && sql.contains("ih.id = lt.inv_header_id")
+                && sql.contains("LEFT JOIN scm_inv_service.inv_transaction it")
+                && sql.contains("'TRN', 'TRANSFER'")), anyMap());
         verify(jdbcTemplate, never()).update(contains("DELETE FROM"), anyMap());
     }
 

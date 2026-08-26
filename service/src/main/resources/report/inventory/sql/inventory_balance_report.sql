@@ -275,13 +275,27 @@
                                         lt.location_type AS location_type,
                                         lt.item_id,
                                         lt.unit AS unit,
-                                        (UPPER(COALESCE(item.pricing_method, ''))
+                                        (UPPER(COALESCE(lt.pricing_method, item.pricing_method, ''))
                                             <> 'MOVING_AVERAGE') AS fixed_export,
                                         CASE
                                             WHEN UPPER(lt.ref_type) = 'SOURCE'
-                                                THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
+                                                THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                                    CASE
+                                                        WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                                            THEN COALESCE(lt.standard_cost, item.standard_cost)
+                                                        WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                                            THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                                        ELSE lt.unit_cost
+                                                    END, 0))
                                             WHEN UPPER(lt.ref_type) = 'TARGET'
-                                                THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
+                                                THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                                    CASE
+                                                        WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                                            THEN COALESCE(lt.standard_cost, item.standard_cost)
+                                                        WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                                            THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                                        ELSE lt.unit_cost
+                                                    END, 0))
                                             ELSE 0
                                         END AS amount
                                     FROM {schema}.inv_header ih
@@ -294,7 +308,7 @@
                                     WHERE ih.company_id = :companyId
                                       AND ih.status = 1
                                       AND lt.status <> 0
-                                      AND ih.transaction = 'TRN'
+                                      AND ih.transaction IN ('TRN', 'TRANSFER')
                                       AND ih.trans_date >= ms.month_start
                                       AND ih.trans_date < LEAST(ms.month_start + interval '1 month', :asOf)
                                 
