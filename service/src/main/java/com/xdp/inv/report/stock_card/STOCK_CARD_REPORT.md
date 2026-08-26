@@ -4,37 +4,51 @@
 
 ---
 
-## ⚠️ Tình huống tiềm ẩn cần lưu ý
+## Nguồn dữ liệu
 
-### 1. SPLIT / MERGE lô — runningQty / runningAmount bị sai
+| Phần | Nguồn |
+|------|-------|
+| Opening (tồn đầu) | `warehouse_monthly_summary` — tháng chốt liền trước |
+| Gap SL + GT [đầu tháng, fromDate) | `inv_transaction` (non-TRN) + `lot_transaction` SOURCE/TARGET (TRN khác site) |
+| Period detail rows [fromDate, toDate) | `inv_transaction` rows + `lot_transaction` rows (TRN khác site) |
+| Cancel document | Loại cả phiếu gốc (`canceled=TRUE`) lẫn phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
+| SPLIT / MERGE | Bỏ qua — không tạo `inv_transaction` |
+| TRN cùng site | Bỏ qua — net = 0, không rời site |
 
-SPLIT và MERGE ghi vào cả `item_warehouse_history` lẫn `lot_history` **cả 2 chiều** (DECREASE + INCREASE). Nếu cùng `(item, site)`, mỗi chiều xuất hiện là 1 dòng giao dịch riêng trong thẻ kho → `slPsNhap` và `slPsXuat` bị phồng, dù hàng không thực sự nhập/xuất khỏi site.
-
-`slTonCuoi` và `gtTonCuoi` vẫn đúng vì net = 0.
-
-> **Nếu muốn loại trừ:** thêm `AND action NOT IN ('SPLIT','MERGE')` vào CTE `tx_qty` và `tx_amt`.
-
----
-
-### 2. TRN cùng site (điều chuyển inter-warehouse same site)
-
-Khi điều chuyển hàng giữa 2 kho trong cùng 1 site:
-```
-item_warehouse_history: KhoA DECREASE + KhoB INCREASE (cùng siteId)
-lot_history:            siteId=Site1 DECREASE + siteId=Site1 INCREASE
-```
-Báo cáo group by `(itemId, siteId)` sẽ thấy cả 2 dòng → `slPsNhap` và `slPsXuat` bị phồng.
-
-- `slTonCuoi` / `gtTonCuoi` → **đúng** (net = 0)
-- `slPsNhap` / `slPsXuat` → **bị phồng** so với nghiệp vụ thực
-
-> **Chưa xác nhận:** hệ thống có dùng TRN cùng site không — cần xác nhận với team.
+> **Giới hạn:** `inv_transaction` chỉ có cho phiếu qua luồng `calculateSync` (isSourceOther=true). Phiếu tạo thủ công trực tiếp trên UI INV sẽ không xuất hiện trong thẻ kho.
 
 ---
 
-### 3. `closingAmount` trong `warehouse_monthly_summary`
+## ⚠️ Điểm cần lưu ý
 
-Báo cáo dùng thẳng `closingAmount` từ summary cho `openingGT`. Độ chính xác phụ thuộc vào quá trình chốt tháng:
+### 1. Phiếu thủ công INV không xuất hiện
+
+Chỉ phiếu có `inv_transaction` (từ service ngoài: scm-po, scm-so...) mới có trong thẻ kho. Phiếu GR/GI tạo thủ công trên UI INV không có `inv_transaction` → không xuất hiện.
+
+### 2. Chứng từ hủy — lọc đúng 2 chiều
+
+- `canceled=TRUE` → bỏ phiếu gốc bị hủy
+- `ref_type='DOCUMENT-CANCEL'` → bỏ phiếu hủy
+
+Cả hai đều bị loại, tránh trừ double.
+
+### 3. TRN khác site — lấy từ `lot_transaction`
+
+`inv_transaction` không ghi TRN. TRN khác site được detect bằng CTE `COUNT(DISTINCT site_id) > 1` trên `lot_transaction`, rồi lấy theo `ref_type`:
+- `ref_type='target'` → INCREASE (nhập vào site đích)
+- `ref_type='source'` → DECREASE (xuất khỏi site nguồn)
+
+Amount = `unit_cost × quantity`. Nếu `unit_cost` null → amount = 0.
+
+### 4. TRN cùng site — bỏ qua hoàn toàn
+
+`COUNT(DISTINCT site_id) = 1` → không lọt vào CTE → bỏ qua.
+
+### 5. SPLIT / MERGE — bỏ qua hoàn toàn
+
+Không tạo `inv_transaction` → tự nhiên bị loại.
+
+### 6. `closingAmount` trong `warehouse_monthly_summary`
 
 | Phương pháp | Khả năng `closingAmount` đúng |
 |---|---|
@@ -43,12 +57,6 @@ Báo cáo dùng thẳng `closingAmount` từ summary cho `openingGT`. Độ chí
 | NO_COST | ✅ Nên = 0 |
 | PERIODIC_AVERAGE | ⚠️ Chỉ tính cuối kỳ, mid-month có thể = 0 |
 | LOT / LIFO / FEFO | ⚠️ Chưa xác nhận |
-
----
-
-### 4. Gap GT query phụ thuộc `inv_header`
-
-Query `findNetAmountBySiteInRange` JOIN `inv_header` để lọc `trans_date`. Nếu có giao dịch trong `lot_history` không có `inv_header_id` hợp lệ → bị bỏ qua → gap GT có thể thiếu.
 
 ---
 
@@ -64,9 +72,139 @@ Query `findNetAmountBySiteInRange` JOIN `inv_header` để lọc `trans_date`. N
 ```
 
 **Quy tắc filter:**
-- `fromDate`, `toDate`, `itemCodes` là **bắt buộc** (validate trong service)
-- `siteCodes` rỗng / không truyền → lấy tất cả site của công ty
-- Không có filter kho — báo cáo gom tất cả kho trong site lại, group by `(itemId, siteId)`
+- `fromDate`, `toDate`, `itemCodes` là **bắt buộc**
+- `siteCodes` rỗng → `siteIdsEmpty=true` → query không filter site (lấy tất cả site)
+- Không có filter kho — group by `(itemId, siteId)`
+
+---
+
+## Ví dụ dữ liệu
+
+**Item BEV00032** — AVERAGE (WAC) | **Item BEV00599** — FIFO
+Site: **NM01**, `fromDate = 15/07/2026`, `toDate = 01/08/2026`
+
+| Ngày | Loại | Item | SL | total_amount |
+|------|------|------|----|-------------|
+| 30/06 | *(chốt T6)* | BEV00032 | tồn=80 | closingAmount=832,000đ |
+| 30/06 | *(chốt T6)* | BEV00599 | tồn=60 | closingAmount=540,000đ |
+| 05/07 | GR | BEV00032 | +20 | 240,000đ |
+| 08/07 | GR | BEV00599 | +40 | 600,000đ |
+| 10/07 | GI | BEV00032 | -10 | 104,000đ |
+| 20/07 | GR | BEV00032 | +50 | 650,000đ |
+| 22/07 | GI | BEV00599 | -20 | 300,000đ |
+| 25/07 | GI | BEV00032 | -30 | 338,010đ |
+| 28/07 | GR | BEV00599 | +30 | 540,000đ |
+
+---
+
+## Luồng tính toán
+
+### Bước 1 — Resolve filter
+
+```
+itemCodes = ["BEV00032","BEV00599"] → itemIds = [101, 102]
+siteCodes = ["NM01"]               → siteIds = [1]
+siteCodes rỗng                     → siteIdsEmpty=true
+```
+
+### Bước 2 — Tìm tháng chốt liền trước
+
+```
+fromLocalDate       = 2026-07-15
+firstDayOfFromMonth = 2026-07-01
+previousMonth       = 2026-06-01
+
+lastClosedMonth = 2026-06 ✅ → dùng
+gapStart        = 2026-07-01 00:00 VN
+```
+
+### Bước 3 — Opening từ `warehouse_monthly_summary`
+
+```
+Query WHERE month = 2026-06, warehouseIdsEmpty=true
+Filter siteId trong Java (nếu siteIds không rỗng)
+Sum closingQty + closingAmount theo (itemId, siteId)
+
+(BEV00032, NM01) → closingQty=80,  closingAmount=832,000đ
+(BEV00599, NM01) → closingQty=60,  closingAmount=540,000đ
+```
+
+### Bước 4 — Gap [gapStart, fromDate): net SL + GT
+
+**`inv_transaction` (non-TRN, non-canceled) — `findGapAndPeriodBySiteInRange` với toDate=fromDate:**
+```
+→ col[2]=gap_net_qty, col[3]=gap_net_amt
+
+BEV00032: +20(05/07) - 10(10/07) → net_qty=+10, net_amt=+136,000đ
+BEV00599: +40(08/07)             → net_qty=+40, net_amt=+600,000đ
+```
+
+**`lot_transaction` TRN khác site — `findTrnDiffSiteGapAndPeriod` với toDate=fromDate:**
+```
+→ col[2]-col[4]=gap_net_qty, col[3]-col[5]=gap_net_amt
+(Cộng thêm nếu có TRN điều chuyển giữa các site trong khoảng gap)
+```
+
+```
+openingSL: BEV00032=90, BEV00599=100
+openingGT: BEV00032=968,000đ, BEV00599=1,140,000đ
+```
+
+### Bước 5 — Period detail rows [fromDate, toDate)
+
+**Query 1 — `findDetailRowsByItemSiteInRange` (inv_transaction, non-TRN, non-canceled):**
+```
+Kết quả: [item_id, site_id, action, command(INCREASE/DECREASE), qty, amount,
+          header_id, header_code, description, trans_date]
+
+command = 'INCREASE' nếu transaction IN (INBOUND_TYPES)
+command = 'DECREASE' nếu transaction IN (OUTBOUND_TYPES)
+```
+
+**Query 2 — `findTrnDiffSiteDetailRows` (lot_transaction, TRN khác site):**
+```
+CTE: SELECT inv_header_id WHERE COUNT(DISTINCT site_id) > 1
+ref_type='target' → command='INCREASE'
+ref_type='source' → command='DECREASE'
+amount = unit_cost × quantity
+```
+
+**Merge + sort theo (item_id, site_id, trans_date ASC):**
+```
+BEV00032: [GR 20/07 +50/650,000], [GI 25/07 -30/338,010]
+BEV00599: [GI 22/07 -20/300,000], [GR 28/07 +30/540,000]
+```
+
+### Bước 6 — Build running balance
+
+```
+BEV00032:
+  OPENING          runningQty=90   runningAmount=968,000
+  GR 20/07 +50     runningQty=140  runningAmount=1,618,000
+  GI 25/07 -30     runningQty=110  runningAmount=1,279,990
+
+BEV00599:
+  OPENING          runningQty=100  runningAmount=1,140,000
+  GI 22/07 -20     runningQty=80   runningAmount=840,000
+  GR 28/07 +30     runningQty=110  runningAmount=1,380,000
+```
+
+---
+
+## Tóm tắt công thức
+
+```
+openingSL  = summaryQtyMap[item,site] + gapQtyMap[item,site]
+openingGT  = summaryAmtMap[item,site] + gapAmtMap[item,site]
+
+slPsNhap   = SUM INCREASE qty  (inv_transaction INBOUND + TRN target)
+gtPsNhap   = SUM INCREASE amount
+slPsXuat   = SUM DECREASE qty  (inv_transaction OUTBOUND + TRN source)
+gtPsXuat   = SUM DECREASE amount
+
+slTonCuoi  = runningQty sau giao dịch cuối
+gtTonCuoi  = runningAmount sau giao dịch cuối
+```
 
 ---
 
@@ -101,172 +239,11 @@ Query `findNetAmountBySiteInRange` JOIN `inv_header` để lọc `trans_date`. N
 ]
 ```
 
-**Cấu trúc response:**
-- Mỗi phần tử = 1 cặp `(item, site)`
-- `rows[0]` luôn là dòng `OPENING` (không có invHeader, là điểm mốc tồn đầu kỳ)
-- `rows[1..n]` là các giao dịch thực tế trong kỳ, sắp xếp theo `trans_date ASC`
+- `rows[0]` luôn là dòng `OPENING`
+- `rows[1..n]` là giao dịch thực tế, sort `trans_date ASC`
 - Kết quả sort theo `itemCode ASC`, `siteCode ASC`
 
 ---
-
-## Ví dụ dữ liệu dùng chung
-
-**Item BEV00032** — pricingMethod = `AVERAGE` (WAC)  
-**Item BEV00599** — pricingMethod = `FIFO`  
-Site: **NM01**, filter: `fromDate = 15/07/2026`, `toDate = 01/08/2026`
-
-| Ngày | Loại | Item | SL | total_amount |
-|------|------|------|----|-------------|
-| 30/06 | *(chốt kỳ T6)* | BEV00032 | tồn=80 | closingAmount=832,000đ |
-| 30/06 | *(chốt kỳ T6)* | BEV00599 | tồn=60 | closingAmount=540,000đ |
-| 05/07 | GR | BEV00032 | +20 | 240,000đ |
-| 08/07 | GR | BEV00599 | +40 | 600,000đ |
-| 10/07 | GI | BEV00032 | -10 | 104,000đ |
-| 20/07 | GR | BEV00032 | +50 | 650,000đ |
-| 22/07 | GI | BEV00599 | -20 | 300,000đ |
-| 25/07 | GI | BEV00032 | -30 | 338,010đ |
-| 28/07 | GR | BEV00599 | +30 | 540,000đ |
-
----
-
-## Luồng tính toán
-
-### Bước 1 — Resolve filter
-
-```
-itemCodes = ["BEV00032","BEV00599"] → itemIds = [101, 102]
-siteCodes = ["NM01"]               → siteIds = [1]
-siteCodes rỗng → lấy tất cả site
-```
-
-### Bước 2 — Tìm đúng tháng liền trước fromDate
-
-```
-fromLocalDate       = 2026-07-15
-firstDayOfFromMonth = 2026-07-01
-previousMonth       = 2026-06-01
-
-lastClosedMonth = findLatestClosedMonthBefore(companyId, 2026-07-01)
-               = 2026-06
-
-Kiểm tra: lastClosedMonth == previousMonth? ✅ → dùng
-          Nếu trả về 2026-03 (T4,T5,T6 chưa chốt) → null → opening = 0
-```
-
-### Bước 3 — Opening SL + GT từ `closingQty` / `closingAmount`
-
-```
-Query warehouse_monthly_summary WHERE month = 2026-06
-→ Group by (itemId, siteId) — gom tất cả kho trong site
-
-summaryQtyMap:
-  (BEV00032, NM01) → closingQty    = 80 thùng
-  (BEV00599, NM01) → closingQty    = 60 thùng
-
-summaryAmtMap:
-  (BEV00032, NM01) → closingAmount = 832,000đ
-  (BEV00599, NM01) → closingAmount = 540,000đ
-
-gapStart = 2026-07-01 00:00 VN
-```
-
-### Bước 4 — Gap [đầu tháng, fromDate): SL từ `item_warehouse_history`, GT từ `lot_history`
-
-```
-SL gap (item_warehouse_history, group by itemId+siteId):
-  WHERE trans_date >= 2026-07-01 AND trans_date < 2026-07-15
-  BEV00032: +20 (05/07) - 10 (10/07) = +10
-  BEV00599: +40 (08/07)              = +40
-
-GT gap (lot_history JOIN inv_header, group by itemId+siteId):
-  WHERE ih.trans_date >= 2026-07-01 AND ih.trans_date < 2026-07-15
-  BEV00032: +240,000 - 104,000 = +136,000đ
-  BEV00599: +600,000đ
-
-openingSL:
-  BEV00032: 80 + 10  = 90 thùng
-  BEV00599: 60 + 40  = 100 thùng
-
-openingGT:
-  BEV00032: 832,000 + 136,000 = 968,000đ
-  BEV00599: 540,000 + 600,000 = 1,140,000đ
-```
-
-### Bước 5 — Period transactions: CTE query lấy SL + GT trong kỳ
-
-```sql
--- Filter date đẩy TRONG CTE qua JOIN inv_header để DB dùng index trước
-WITH tx_qty AS (
-    SELECT iwh.inv_header_id, iwh.item_id, iwh.site_id,
-           iwh.action, iwh.command, SUM(iwh.quantity) AS qty,
-           ih.code, ih.description, ih.trans_date
-    FROM item_warehouse_history iwh
-    JOIN inv_header ih ON ih.id = iwh.inv_header_id
-        AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
-    WHERE ...
-    GROUP BY ...
-),
-tx_amt AS (
-    SELECT lh.inv_header_id, lh.item_id, lh.site_id,
-           lh.command, SUM(COALESCE(lh.total_amount, 0)) AS amount
-    FROM lot_history lh
-    JOIN inv_header ih ON ih.id = lh.inv_header_id
-        AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
-    WHERE ...
-    GROUP BY ...
-)
-SELECT q.*, COALESCE(a.amount, 0)
-FROM tx_qty q LEFT JOIN tx_amt a ON ...
-ORDER BY item_id, site_id, trans_date, inv_header_id
-```
-
-```
-BEV00032 / NM01:
-  [GR 20/07] INCREASE qty=50  amount=650,000đ  header=GR-000123
-  [GI 25/07] DECREASE qty=30  amount=338,010đ  header=GI-000456
-
-BEV00599 / NM01:
-  [GI 22/07] DECREASE qty=20  amount=300,000đ  header=GI-000789
-  [GR 28/07] INCREASE qty=30  amount=540,000đ  header=GR-000999
-```
-
-### Bước 6 — Build response: running balance per (item, site)
-
-```
-BEV00032 / NM01:
-  row[0] OPENING        runningQty=90   runningAmount=968,000
-  row[1] GR 20/07 +50  runningQty=140  runningAmount=1,618,000
-  row[2] GI 25/07 -30  runningQty=110  runningAmount=1,279,990
-
-  slPsNhap=50  gtPsNhap=650,000
-  slPsXuat=30  gtPsXuat=338,010
-  slTonCuoi=110  gtTonCuoi=1,279,990
-
-BEV00599 / NM01:
-  row[0] OPENING        runningQty=100  runningAmount=1,140,000
-  row[1] GI 22/07 -20  runningQty=80   runningAmount=840,000
-  row[2] GR 28/07 +30  runningQty=110  runningAmount=1,380,000
-
-  slPsNhap=30  gtPsNhap=540,000
-  slPsXuat=20  gtPsXuat=300,000
-  slTonCuoi=110  gtTonCuoi=1,380,000
-```
-
-## Tóm tắt công thức
-
-```
-openingSL  = summaryQtyMap[item,site] + gapQtyMap[item,site]
-openingGT  = summaryAmtMap[item,site] + gapAmtMap[item,site]
-
-gtTonDau   = openingGT
-slPsNhap   = SUM INCREASE qty trong kỳ
-gtPsNhap   = SUM INCREASE amount trong kỳ
-slPsXuat   = SUM DECREASE qty trong kỳ
-gtPsXuat   = SUM DECREASE amount trong kỳ
-
-slTonCuoi  = runningQty sau giao dịch cuối cùng
-gtTonCuoi  = runningAmount sau giao dịch cuối cùng
-```
 
 ## Kết quả ví dụ
 
@@ -275,15 +252,30 @@ gtTonCuoi  = runningAmount sau giao dịch cuối cùng
 | BEV00032 | NM01 | 90 | 968,000 | 50 | 650,000 | 30 | 338,010 | 110 | 1,279,990 |
 | BEV00599 | NM01 | 100 | 1,140,000 | 30 | 540,000 | 20 | 300,000 | 110 | 1,380,000 |
 
+---
+
 ## Các bảng liên quan
 
 | Bảng | Dùng để |
 |------|---------|
 | `warehouse_monthly_summary` | `closingQty` + `closingAmount` tháng liền trước |
-| `item_warehouse_history` | SL gap [gapStart, fromDate) + SL trong kỳ (CTE tx_qty) |
-| `lot_history` | GT gap [gapStart, fromDate) + GT trong kỳ (CTE tx_amt) |
-| `inv_header` | Nối để filter `trans_date`, lấy `code`, `description` |
-| `item`, `site` | Master data (code, name, group, type) |
+| `inv_transaction` | Gap net SL+GT + period detail rows (non-TRN) |
+| `inv_header` | Filter trans_date, transaction type, canceled, ref_type; lấy code |
+| `lot_transaction` | Gap + period detail rows cho TRN khác site (SOURCE/TARGET) |
+| `item`, `site` | Master data |
+
+---
+
+## So sánh với `inventory-movement-site`
+
+| | `inventory-movement-site` | `stock-card` |
+|---|---|---|
+| **Granularity** | 1 row per (item, site) — aggregate | 1 row per giao dịch — có running balance |
+| **Mục đích** | Tổng hợp xuất nhập tồn | Thẻ kho chi tiết từng phiếu |
+| **Nguồn period** | `inv_transaction` aggregate | `inv_transaction` individual rows |
+| **TRN khác site** | `lot_transaction` aggregate | `lot_transaction` individual rows |
+| **Filter bắt buộc** | itemCodes hoặc siteCodes | itemCodes (bắt buộc) |
+| **rows chi tiết** | Không | Có (`List<StockCardRow>`) |
 
 ---
 
@@ -291,20 +283,14 @@ gtTonCuoi  = runningAmount sau giao dịch cuối cùng
 
 | Tình huống | Hành vi |
 |-----------|---------|
-| Không có kỳ chốt nào | opening = 0, không scan toàn bộ history |
+| Không có kỳ chốt nào | opening = 0 |
 | Tháng chốt xa hơn tháng liền trước | Bỏ qua → opening = 0 |
 | `fromDate` = đầu tháng | Không có gap |
-| Item/site có opening nhưng không có GD trong kỳ | Vẫn xuất hiện, `rows` chỉ có `OPENING` |
-| `lot_history.total_amount` null | `COALESCE(0)` |
-| `closingAmount` = 0 trong summary | openingGT = gap GT only |
-| `siteCodes` rỗng | Lấy tất cả site |
-
-## So sánh với `inventory-movement-site`
-
-| | `inventory-movement-site` | `stock-card` |
-|---|---|---|
-| **Granularity** | 1 row per (item, site) | 1 row per giao dịch, có running balance |
-| **Mục đích** | Tổng hợp xuất nhập tồn | Thẻ kho chi tiết từng phiếu |
-| **Số DB query** | 2–3 query | 3–4 query (thêm CTE giao dịch) |
-| **Filter bắt buộc** | itemCodes hoặc siteCodes | itemCodes (bắt buộc) |
-| **rows chi tiết** | Không | Có (`List<StockCardRow>`) |
+| Item có opening nhưng không có GD trong kỳ | Xuất hiện, `rows` chỉ có `OPENING` |
+| SPLIT / MERGE | Bỏ qua — không tạo `inv_transaction` |
+| TRN cùng site | Bỏ qua — net = 0 |
+| TRN khác site | Dùng `lot_transaction` SOURCE/TARGET |
+| `unit_cost` null trong `lot_transaction` | amount = 0 |
+| Chứng từ hủy | Loại cả phiếu gốc (`canceled=TRUE`) và phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
+| Phiếu thủ công INV | Không có `inv_transaction` → không xuất hiện trong thẻ kho |
+| `siteCodes` rỗng | `siteIdsEmpty=true` → lấy tất cả site |

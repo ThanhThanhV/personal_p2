@@ -702,4 +702,55 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("siteIdsEmpty") boolean siteIdsEmpty,
             @Param("transferTypes") List<String> transferTypes
     );
+
+    /**
+     * Trả về từng dòng TRN khác site trong khoảng [fromDate, toDate) cho stock card.
+     * CTE phát hiện header có COUNT(DISTINCT site_id) > 1.
+     *
+     * Kết quả: [item_id(0), site_id(1), action(2), command(3=INCREASE/DECREASE),
+     *           qty(4), amount(5), header_id(6), header_code(7), description(8), trans_date(9)]
+     */
+    @Query(value = """
+            WITH diff_site_headers AS (
+                SELECT lt.inv_header_id
+                FROM scm_inv_service.lot_transaction lt
+                JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+                    AND ih.company_id = :companyId AND ih.status = 1
+                    AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                    AND ih.transaction IN (:transferTypes)
+                    AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                    AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+                WHERE lt.company_id = :companyId
+                GROUP BY lt.inv_header_id
+                HAVING COUNT(DISTINCT lt.site_id) > 1
+            )
+            SELECT
+                lt.item_id,
+                lt.site_id,
+                ih.transaction                                                        AS action,
+                CASE WHEN lt.ref_type = 'target' THEN 'INCREASE' ELSE 'DECREASE' END AS command,
+                lt.quantity,
+                COALESCE(lt.unit_cost, 0) * lt.quantity                               AS amount,
+                ih.id,
+                ih.code,
+                lt.description,
+                ih.trans_date
+            FROM scm_inv_service.lot_transaction lt
+            JOIN scm_inv_service.inv_header ih ON ih.id = lt.inv_header_id
+            WHERE lt.inv_header_id IN (SELECT inv_header_id FROM diff_site_headers)
+              AND lt.company_id = :companyId
+              AND lt.ref_type IN ('source', 'target')
+              AND (:itemIdsEmpty = true OR lt.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
+            ORDER BY lt.item_id, lt.site_id, ih.trans_date
+            """, nativeQuery = true)
+    List<Object[]> findTrnDiffSiteDetailRows(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("transferTypes") List<String> transferTypes
+    );
 }

@@ -180,8 +180,8 @@ public class InventoryMovementSiteService {
 
         if (allKeys.isEmpty()) return Collections.emptyList();
 
-        Set<Long> neededItemIds = allKeys.stream().map(SiteKey::itemId).collect(Collectors.toSet());
-        Map<Long, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMapByIds(companyId, neededItemIds);
+//        Set<Long> neededItemIds = allKeys.stream().map(SiteKey::itemId).collect(Collectors.toSet());
+        Map<Long, ItemInfo> itemInfoMap = inventoryReportService.fetchItemInfoMap(companyId);
         Map<Long, String> siteNameMap = inventoryReportService.fetchSiteNameMap(companyId);
         Map<Long, String> siteCodeMap = allSites.stream()
                 .collect(Collectors.toMap(Site::getId, Site::getCode, (a, b) -> a));
