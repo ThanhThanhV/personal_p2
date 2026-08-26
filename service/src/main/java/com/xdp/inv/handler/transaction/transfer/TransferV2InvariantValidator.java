@@ -98,14 +98,14 @@ public final class TransferV2InvariantValidator {
                     .equals(a.getType())).count();
             long creditCount = accounts.stream().filter(a -> ApplicationConstants.AccountType.CREDIT.name()
                     .equals(a.getType())).count();
-            boolean invalidAccountData = value(transaction.getTotalAmount())
-                    .compareTo(BigDecimal.ZERO) <= 0
+            boolean invalidAccountData = invalidAmount(
+                    transaction.getPricingMethod(), transaction.getTotalAmount())
                     || isBlank(transaction.getDebit())
                     || isBlank(transaction.getCredit())
                     || accounts.stream().anyMatch(account ->
                     !Objects.equals(transactionId, account.getInvTransactionId())
                             || isBlank(account.getAccounting())
-                            || value(account.getAmount()).compareTo(BigDecimal.ZERO) <= 0
+                            || invalidAmount(transaction.getPricingMethod(), account.getAmount())
                             || compare(account.getAmount(), transaction.getTotalAmount()) != 0)
                     || accounts.stream().filter(account ->
                             ApplicationConstants.AccountType.DEBIT.name()
@@ -198,14 +198,14 @@ public final class TransferV2InvariantValidator {
                     .equals(a.getType())).count();
             long creditCount = accounts.stream().filter(a -> ApplicationConstants.AccountType.CREDIT.name()
                     .equals(a.getType())).count();
-            boolean invalidAccountData = value(transaction.getTotalAmount())
-                    .compareTo(BigDecimal.ZERO) <= 0
+            boolean invalidAccountData = invalidAmount(
+                    transaction.getPricingMethod(), transaction.getTotalAmount())
                     || isBlank(transaction.getDebit())
                     || isBlank(transaction.getCredit())
                     || accounts.stream().anyMatch(account ->
                     !Objects.equals(transactionId, account.getInvTransactionId())
                             || isBlank(account.getAccounting())
-                            || value(account.getAmount()).compareTo(BigDecimal.ZERO) <= 0
+                            || invalidAmount(transaction.getPricingMethod(), account.getAmount())
                             || compare(account.getAmount(), transaction.getTotalAmount()) != 0)
                     || accounts.stream().filter(account ->
                             ApplicationConstants.AccountType.DEBIT.name()
@@ -227,6 +227,15 @@ public final class TransferV2InvariantValidator {
 
     private static boolean isSource(LotTransactionDTO row) {
         return ApplicationConstants.TransferType.SOURCE.getValue().equals(row.getRefType());
+    }
+
+    /** NO_COST vẫn bắt buộc đủ cặp Nợ/Có, nhưng giá trị hợp lệ của cặp là 0. */
+    private static boolean invalidAmount(String pricingMethod, BigDecimal amount) {
+        BigDecimal normalized = value(amount);
+        boolean noCost = ApplicationConstants.PricingMethod.NO_COST.getValue().equals(
+                ApplicationConstants.PricingMethod.canonicalValue(pricingMethod));
+        return normalized.compareTo(BigDecimal.ZERO) < 0
+                || (!noCost && normalized.compareTo(BigDecimal.ZERO) == 0);
     }
 
     private static boolean isTarget(LotTransactionDTO row) {

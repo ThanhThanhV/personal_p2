@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync_calculation.transfer;
 
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
+import com.xdp.inv.integration.TransferSerialDispatcher;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -8,6 +9,7 @@ import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -19,6 +21,9 @@ import java.util.stream.Collectors;
 /** Approval/calculation strategy riêng cho transaction type TRANSFER. */
 @Component
 public class TransferV2CalculationHandler extends TransferCalculationHandler {
+
+    @Autowired
+    TransferSerialDispatcher transferSerialDispatcher;
 
     @Override
     public String getType() {
@@ -33,7 +38,11 @@ public class TransferV2CalculationHandler extends TransferCalculationHandler {
             boolean isThrow
     ) {
         validateSourceWarehouseAvailability(context, header);
-        return super.calculate(context, prevStatus, header, isThrow);
+        Map<String, Object> result = super.calculate(context, prevStatus, header, isThrow);
+        if (!"error".equals(result.get("status"))) {
+            transferSerialDispatcher.approve(context, header.getId());
+        }
+        return result;
     }
 
     /**

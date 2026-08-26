@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -46,7 +47,11 @@ public class TransferV2TransactionHandler extends BaseGRTransactionHandler {
         return business;
     }
 
-    /** Tuần tự hóa việc sửa cùng một phiếu với luồng gửi/phê duyệt trên mọi pod. */
+    /**
+     * Giữ khóa tới khi transaction commit/rollback. Ngoài khóa phiếu, khóa cả
+     * pricing bucket và kho nguồn/đích để hai phiếu AUTO không cùng phân bổ một
+     * snapshot tồn kho.
+     */
     @Override
     @Transactional
     public java.util.Map<Long, List<InfoMessageDTO>> processSave(
@@ -54,14 +59,47 @@ public class TransferV2TransactionHandler extends BaseGRTransactionHandler {
             InvHeader header,
             TransactionRequest<InvTransactionDTO> request
     ) {
-        String documentLock = RedisLockService.LockKeyBuilder.invHeader(
-                context.getCompanyId(), header.getId());
-        return redisLockService.executeMultiLock(
-                List.of(documentLock),
-                () -> super.processSave(context, header, request),
-                2,
-                100
-        );
+        redisLockService.acquireItemLocksUntilTransactionCompletion(
+                buildSaveLockKeys(context, header, request));
+        return super.processSave(context, header, request);
+    }
+
+    private List<String> buildSaveLockKeys(
+            RequestContext context,
+            InvHeader header,
+            TransactionRequest<InvTransactionDTO> request
+    ) {
+        Long companyId = context.getCompanyId();
+        Set<String> keys = new LinkedHashSet<>();
+        keys.add(RedisLockService.LockKeyBuilder.invHeader(companyId, header.getId()));
+        if (request == null || ObjectUtils.isEmpty(request.getTransactions())) {
+            return List.copyOf(keys);
+        }
+        for (InvTransactionDTO row : request.getTransactions()) {
+            addStorageLocks(keys, companyId, row.getItemCode(), row.getSiteCode(), row.getWarehouseCode());
+            addStorageLocks(keys, companyId, row.getItemCode(), row.getToSiteCode(), row.getToWarehouseCode());
+            if (ObjectUtils.isNotEmpty(row.getLotCode())) {
+                keys.add(RedisLockService.LockKeyBuilder.lot(companyId, row.getLotCode()));
+            }
+        }
+        return keys.stream().sorted().toList();
+    }
+
+    private void addStorageLocks(
+            Set<String> keys,
+            Long companyId,
+            String itemCode,
+            String siteCode,
+            String warehouseCode
+    ) {
+        if (ObjectUtils.isEmpty(itemCode) || ObjectUtils.isEmpty(siteCode)) {
+            return;
+        }
+        keys.add(RedisLockService.LockKeyBuilder.itemSite(companyId, itemCode, siteCode));
+        if (ObjectUtils.isNotEmpty(warehouseCode)) {
+            keys.add(RedisLockService.LockKeyBuilder.itemWarehouse(
+                    companyId, itemCode, siteCode, warehouseCode));
+        }
     }
 
     @Override

@@ -23,6 +23,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
@@ -90,6 +91,11 @@ public class IntegrationService {
             List<AccountResponse> responseStream = isTransferV2(invHeader.getTransaction())
                     ? loadTransferV2AccountsForHeader(context, invHeader.getId())
                     : invAccountingService.getInvAccountByHeader(context, invHeader.getId());
+            if (ObjectUtils.isEmpty(responseStream)) {
+                log.info("---> IntegrationService.syncErpGL() ---> Skip empty GL | headerId={} code={} type={}",
+                        invHeader.getId(), invHeader.getCode(), invHeader.getTransaction());
+                return;
+            }
             List<CoElement> elements = new ArrayList<>();
             List<Long> invAccountIds = new ArrayList<>();
             if (responseStream != null && !responseStream.isEmpty()) {
@@ -107,6 +113,10 @@ public class IntegrationService {
             log.info("publish topic {} msg {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
         } catch (Exception ex) {
             log.error("sync erp gl error", ex);
+            if (ex instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new IllegalStateException("ERP GL synchronization failed", ex);
         }
     }
 
@@ -204,15 +214,22 @@ public class IntegrationService {
             RequestContext context,
             Long headerId
     ) {
-        Set<Long> validTransactionIds;
+        List<InvTransaction> transactions;
         try (Stream<InvTransaction> stream = invTransactionRepo
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
-            validTransactionIds = stream
-                    .filter(transaction -> isPriceManagedTransfer(context, transaction))
+            transactions = stream.toList();
+        }
+        Set<Long> priceManagedSiteIds = loadPriceManagedSiteIds(
+                context,
+                transactions.stream()
+                        .flatMap(transaction -> Stream.of(transaction.getSiteId(), transaction.getToSiteId()))
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet()));
+        Set<Long> validTransactionIds = transactions.stream()
+                    .filter(transaction -> isGlEligibleTransfer(transaction, priceManagedSiteIds))
                     .map(InvTransaction::getId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
-        }
         if (validTransactionIds.isEmpty()) {
             return Collections.emptyList();
         }
@@ -232,21 +249,35 @@ public class IntegrationService {
         }
         Set<Long> validTransactionIds;
         if (ObjectUtils.isNotEmpty(header.getTransactions())) {
+            Set<Long> priceManagedSiteIds = loadPriceManagedSiteIds(
+                    context,
+                    header.getTransactions().stream()
+                            .flatMap(transaction -> Stream.of(transaction.getSiteId(), transaction.getToSiteId()))
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet()));
             validTransactionIds = header.getTransactions().stream()
-                    .filter(transaction -> isPriceManagedTransfer(context, transaction))
+                    .filter(transaction -> isGlEligibleTransfer(transaction, priceManagedSiteIds))
                     .map(InvTransactionDTO::getId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
         } else {
+            List<InvTransaction> transactions;
             try (Stream<InvTransaction> stream = invTransactionRepo
                     .findByCompanyIdAndInvHeaderId(
                             context.getCompanyId(), header.getId())) {
-                validTransactionIds = stream
-                        .filter(transaction -> isPriceManagedTransfer(context, transaction))
+                transactions = stream.toList();
+            }
+            Set<Long> priceManagedSiteIds = loadPriceManagedSiteIds(
+                    context,
+                    transactions.stream()
+                            .flatMap(transaction -> Stream.of(transaction.getSiteId(), transaction.getToSiteId()))
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet()));
+            validTransactionIds = transactions.stream()
+                        .filter(transaction -> isGlEligibleTransfer(transaction, priceManagedSiteIds))
                         .map(InvTransaction::getId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet());
-            }
         }
         return accountingRows.stream()
                 .filter(accounting -> accounting.getInvTransactionId() != null
@@ -254,24 +285,34 @@ public class IntegrationService {
                 .toList();
     }
 
-    private boolean isPriceManagedTransfer(
-            RequestContext context,
-            InvTransaction transaction
-    ) {
-        return transaction.getSiteId() != null
-                && transaction.getToSiteId() != null
-                && Boolean.TRUE.equals(siteService.hasManagePrice(context, transaction.getSiteId()))
-                && Boolean.TRUE.equals(siteService.hasManagePrice(context, transaction.getToSiteId()));
+    private Set<Long> loadPriceManagedSiteIds(RequestContext context, Set<Long> siteIds) {
+        if (ObjectUtils.isEmpty(siteIds)) {
+            return Collections.emptySet();
+        }
+        return siteService.getMapByIds(context, siteIds).values().stream()
+                .filter(Objects::nonNull)
+                .filter(site -> SiteService.hasManageType(
+                        site.getConfig(), ApplicationConstants.ManageType.PRICE.key()))
+                .map(SiteDTO::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
-    private boolean isPriceManagedTransfer(
-            RequestContext context,
-            InvTransactionDTO transaction
-    ) {
+    private boolean isGlEligibleTransfer(InvTransaction transaction, Set<Long> priceManagedSiteIds) {
         return transaction.getSiteId() != null
                 && transaction.getToSiteId() != null
-                && Boolean.TRUE.equals(siteService.hasManagePrice(context, transaction.getSiteId()))
-                && Boolean.TRUE.equals(siteService.hasManagePrice(context, transaction.getToSiteId()));
+                && transaction.getTotalAmount().compareTo(java.math.BigDecimal.ZERO) > 0
+                && priceManagedSiteIds.contains(transaction.getSiteId())
+                && priceManagedSiteIds.contains(transaction.getToSiteId());
+    }
+
+    private boolean isGlEligibleTransfer(InvTransactionDTO transaction, Set<Long> priceManagedSiteIds) {
+        return transaction.getSiteId() != null
+                && transaction.getToSiteId() != null
+                && Optional.ofNullable(transaction.getTotalAmount()).orElse(java.math.BigDecimal.ZERO)
+                .compareTo(java.math.BigDecimal.ZERO) > 0
+                && priceManagedSiteIds.contains(transaction.getSiteId())
+                && priceManagedSiteIds.contains(transaction.getToSiteId());
     }
 
     public TenantManager getTenantManager() {

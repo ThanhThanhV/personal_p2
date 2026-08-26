@@ -21,12 +21,14 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.integration.TransferSerialDispatcher;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -88,6 +90,7 @@ public class InvHeaderService {
     final InvHeaderRepo repo;
     final InvTransactionRepo invTransactionRepo;
     final LotTransactionRepo lotTransactionRepo;
+    final LotTransactionCustomRepo lotTransactionCustomRepo;
     final ItemWarehouseRepo itemWarehouseRepo;
     final TransactionTypeMappingService transactionTypeMappingService;
     // final SiteService siteService;
@@ -96,6 +99,8 @@ public class InvHeaderService {
     final SupportService supportService;
     final UnitSharedService unitSharedService;
     final TransactionTypeSharedService transactionTypeSharedService;
+    final RedisLockService redisLockService;
+    final TransferSerialDispatcher transferSerialDispatcher;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -230,6 +235,9 @@ public class InvHeaderService {
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
 
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, header, transType, request);
+        if (TransactionType.TRANSFER.getValue().equals(header.getTransaction())) {
+            transferSerialDispatcher.createDraft(context, header.getId());
+        }
 
         dto.setId(header.getId());
         return new InvResponse().buildInfoResponse(dto, infoMessages);
@@ -365,6 +373,9 @@ public class InvHeaderService {
 
         String transType = dto.getTransType().toUpperCase(Locale.ROOT);
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
+        if (TransactionType.TRANSFER.getValue().equals(entity.getTransaction())) {
+            transferSerialDispatcher.updateDraft(context, entity.getId());
+        }
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
@@ -751,24 +762,38 @@ public class InvHeaderService {
                         (a, b) -> a
                 ));
 
-        // 4. Validate without N+1 query loop calls
-        for (LotTransaction lt : currentLotTransactions) {
-            if (!Objects.equals(lt.getRefType(), ApplicationConstants.TransferType.SOURCE.getValue())) {
-                continue;
-            }
+        // 4. Gom toàn bộ SOURCE của chính phiếu theo lot. Một transaction AUTO
+        // có thể chia nhiều cặp và nhiều transaction có thể cùng dùng một lot;
+        // kiểm từng row riêng lẻ sẽ bỏ lọt tổng yêu cầu vượt available.
+        Map<Long, BigDecimal> currentQtyMap = currentLotTransactions.stream()
+                .filter(lt -> Objects.equals(
+                        lt.getRefType(), ApplicationConstants.TransferType.SOURCE.getValue()))
+                .filter(lt -> lt.getLotId() != null)
+                .collect(Collectors.groupingBy(
+                        LotTransaction::getLotId,
+                        Collectors.reducing(
+                                BigDecimal.ZERO,
+                                lt -> Optional.ofNullable(lt.getQuantity()).orElse(BigDecimal.ZERO),
+                                BigDecimal::add)));
 
-            Long lotId = lt.getLotId();
-            if (lotId == null) {
-                continue;
-            }
+        validateAggregatedLotAvailability(lotMasterMap, pendingQtyMap, currentQtyMap);
+    }
 
+    /** Tách pure invariant để kiểm thử trường hợp nhiều dòng cùng dùng một lot. */
+    static void validateAggregatedLotAvailability(
+            Map<Long, LotMaster> lotMasterMap,
+            Map<Long, BigDecimal> pendingQtyMap,
+            Map<Long, BigDecimal> currentQtyMap
+    ) {
+        for (Map.Entry<Long, BigDecimal> entry : currentQtyMap.entrySet()) {
+            Long lotId = entry.getKey();
             LotMaster lotMaster = lotMasterMap.get(lotId);
             if (lotMaster == null) {
                 throw new BusinessException(ValidationCode.lot_transaction_validate_not_found_lot);
             }
 
             BigDecimal pendingQty = pendingQtyMap.getOrDefault(lotId, BigDecimal.ZERO);
-            BigDecimal totalRequestedQty = pendingQty.add(Optional.ofNullable(lt.getQuantity()).orElse(BigDecimal.ZERO));
+            BigDecimal totalRequestedQty = pendingQty.add(entry.getValue());
 
             if (totalRequestedQty.compareTo(Optional.ofNullable(lotMaster.getAvailable()).orElse(BigDecimal.ZERO)) > 0) {
                 throw new BusinessException(ValidationCode.lot_transaction_validate_insufficient_availability);
@@ -779,6 +804,11 @@ public class InvHeaderService {
     @Transactional
     public InvHeader startRequest(RequestContext context, Long id) {
         InvHeader invHeader = findById(context, id);
+        if (TransactionType.TRANSFER.getValue().equals(invHeader.getTransaction())) {
+            acquireTransferDocumentLock(context, id);
+            entityManager.clear();
+            invHeader = findById(context, id);
+        }
         log.info("---> InvHeaderService.startRequest() ---> Start | companyId={} headerId={} headerCode={} " +
                         "transaction={} refType={} status={}",
                 context.getCompanyId(), invHeader.getId(), invHeader.getCode(), invHeader.getTransaction(),
@@ -806,6 +836,11 @@ public class InvHeaderService {
         // Kiem tra chan trung lap / dieu chuyen am cho giao dich TRN
         if (Objects.equals(invHeader.getTransaction(), TransactionType.TRN.getValue())
                 || Objects.equals(invHeader.getTransaction(), TransactionType.TRANSFER.getValue())) {
+            if (Objects.equals(invHeader.getTransaction(), TransactionType.TRANSFER.getValue())) {
+                acquireTransferStockLocks(context, invHeader.getId());
+                entityManager.clear();
+                validateTransaction(context, invHeader);
+            }
             validatePendingLotAvailableForTransfer(context, invHeader);
         }
 
@@ -904,6 +939,10 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.invalid_request);
         }
         InvHeaderDTO headerDTO = getById(context, id);
+        if (TransactionType.TRANSFER.getValue().equals(headerDTO.getTransaction())) {
+            acquireTransferDocumentLock(context, id);
+            headerDTO = getById(context, id);
+        }
         log.info("---> InvHeaderService.finishRequest() ---> Callback | companyId={} headerId={} headerCode={} " +
                         "transaction={} refType={} currentStatus={} requestedStatus={}",
                 context.getCompanyId(), id, headerDTO.getCode(), headerDTO.getTransaction(),
@@ -920,8 +959,59 @@ public class InvHeaderService {
 
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
+            if (TransactionType.TRANSFER.getValue().equals(headerDTO.getTransaction())) {
+                acquireTransferStockLocks(context, id);
+                entityManager.clear();
+                headerDTO = getById(context, id);
+                // Refresh snapshot sau khi chờ stock lock nhưng vẫn phải giữ
+                // transition workflow đang được callback yêu cầu.
+                headerDTO.setStatus(status);
+                headerDTO.setModifiedDate(Instant.now());
+            }
             processSync(context, headerDTO, prevStatus);
         }
+    }
+
+    /**
+     * Khóa phiếu được dùng chung bởi save, gửi duyệt và callback approve. Khóa
+     * được nhả sau transaction completion nên không có khe hở trước thời điểm
+     * database commit.
+     */
+    private void acquireTransferDocumentLock(RequestContext context, Long headerId) {
+        redisLockService.acquireItemLocksUntilTransactionCompletion(List.of(
+                RedisLockService.LockKeyBuilder.invHeader(context.getCompanyId(), headerId)));
+    }
+
+    /**
+     * Khóa cùng namespace với các writer tồn kho khác: lot nguồn, item-site và
+     * item-warehouse của cả hai vế. Sau khi chờ khóa, caller luôn đọc/validate
+     * lại snapshot trong chính transaction hiện tại.
+     */
+    private void acquireTransferStockLocks(RequestContext context, Long headerId) {
+        List<LotTransactionDTO> rows = lotTransactionCustomRepo.getListBy(
+                context,
+                Set.of(headerId),
+                ApplicationConstants.LotAction.TRANSFER.name(),
+                Set.of(-1L));
+        Set<String> keys = new LinkedHashSet<>();
+        for (LotTransactionDTO row : rows) {
+            if (ObjectUtils.isNotEmpty(row.getItemCode()) && ObjectUtils.isNotEmpty(row.getSiteCode())) {
+                keys.add(RedisLockService.LockKeyBuilder.itemSite(
+                        context.getCompanyId(), row.getItemCode(), row.getSiteCode()));
+                if (ObjectUtils.isNotEmpty(row.getWarehouseCode())) {
+                    keys.add(RedisLockService.LockKeyBuilder.itemWarehouse(
+                            context.getCompanyId(), row.getItemCode(), row.getSiteCode(), row.getWarehouseCode()));
+                }
+            }
+            if (ApplicationConstants.TransferType.SOURCE.getValue().equals(row.getRefType())
+                    && ObjectUtils.isNotEmpty(row.getLotCode())) {
+                keys.add(RedisLockService.LockKeyBuilder.lot(context.getCompanyId(), row.getLotCode()));
+            }
+        }
+        if (keys.isEmpty()) {
+            throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
+        }
+        redisLockService.acquireItemLocksUntilTransactionCompletion(keys.stream().sorted().toList());
     }
 
     /**
