@@ -2242,17 +2242,8 @@ public class InvHeaderService {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
                 handler.approved(context, List.of(headerDTO));
             } else {
-                // Suppress in-batch GL sync — updateStatus chưa commit khi saveBatchAll chạy.
-                // syncErpGL (REQUIRES_NEW) mở connection mới → thấy status cũ → lỗi "chưa được duyệt".
-                // Defer sang afterCommit để GL sync chạy sau khi TX commit thành công.
-                AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
-                try {
-                    getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
-                } finally {
-                    AbstractCalculationHandler.SKIP_GL_SYNC.remove();
-                }
                 // TRANSFER V2 đã được post đầy đủ bởi strategy TRANSFER ở trên và
-                // không đi qua lifecycle WMS/TRN cũ. Tránh calculate lần thứ hai.
+                // không đi qua lifecycle WMS/TRN cũ. Không calculate lại tại đây.
                 if (TransactionType.TRANSFER.getValue().equals(transaction)) {
                     return;
                 }
@@ -2281,21 +2272,14 @@ public class InvHeaderService {
                     getWmsTaskService().validatePickingCompletedForGi(context, code);
                 }
 
-                // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
-                // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-                String calculationType = requestPickingGoodsIssue
-                        ? PickingGICalculationHandler.TYPE
-                        : transaction;
-                // Suppress in-batch GL sync — updateStatus chưa commit khi saveBatchAll chạy.
-                // syncErpGL (REQUIRES_NEW) mở connection mới → thấy status cũ → lỗi "chưa được duyệt".
-                // Defer sang afterCommit để GL sync chạy sau khi TX commit thành công.
-                AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
-                try {
-                    getCalculationHandlerFactory().calculate(
-                            context, calculationType, prevStatus, headerDTO, true);
-                } finally {
-                    AbstractCalculationHandler.SKIP_GL_SYNC.remove();
-                }
+                calculateApprovedDocumentOnce(
+                        getCalculationHandlerFactory(),
+                        context,
+                        transaction,
+                        prevStatus,
+                        headerDTO,
+                        requestPickingGoodsIssue
+                );
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void afterCommit() {
@@ -2361,6 +2345,27 @@ public class InvHeaderService {
             // Log được lưu bằng transaction độc lập để không bị rollback theo
             // transaction cập nhật tồn/chứng từ khi quá trình đồng bộ thất bại.
             getLogSyncDataService().saveLog(logSyncData);
+        }
+    }
+
+    static void calculateApprovedDocumentOnce(
+            CalculationHandlerFactory calculationHandlerFactory,
+            RequestContext context,
+            String transaction,
+            Integer prevStatus,
+            InvHeaderDTO headerDTO,
+            boolean requestPickingGoodsIssue
+    ) {
+        String calculationType = requestPickingGoodsIssue
+                ? PickingGICalculationHandler.TYPE
+                : transaction;
+        // updateStatus chưa commit; GL phải được defer sang afterCommit bên caller.
+        AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
+        try {
+            calculationHandlerFactory.calculate(
+                    context, calculationType, prevStatus, headerDTO, true);
+        } finally {
+            AbstractCalculationHandler.SKIP_GL_SYNC.remove();
         }
     }
 
