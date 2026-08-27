@@ -27,7 +27,7 @@ class GrSyncHandlerTest {
     }
 
     @Test
-    void prefersFinalUnitCostWhenPresent() {
+    void fallsBackToFinalUnitCostWhenUnitCostDoesNotMatch() {
         JsonObject source = transaction("10", "11", "2", "22");
         InvTransactionDTO transaction = source.mapTo(InvTransactionDTO.class);
 
@@ -35,6 +35,29 @@ class GrSyncHandlerTest {
 
         assertEquals(new BigDecimal("11"), transaction.getUnitCost());
         assertEquals(new BigDecimal("22"), transaction.getTotalAmount());
+    }
+
+    @Test
+    void keepsUnitCostWhenBothCostsArePresentAndUnitCostMatches() {
+        JsonObject source = transaction("10", "11", "2", "20");
+        InvTransactionDTO transaction = source.mapTo(InvTransactionDTO.class);
+
+        handler.validateAndNormalizeGrTransaction(source, transaction);
+
+        assertEquals(new BigDecimal("10"), transaction.getUnitCost());
+        assertEquals(new BigDecimal("20"), transaction.getTotalAmount());
+    }
+
+    @Test
+    void acceptsDiscountedGrTransactionUsingSnakeCaseFinalUnitCost() {
+        JsonObject source = transaction("27000", null, "1", "25000.00011")
+                .put("final_unit_cost", new BigDecimal("25000.00011"));
+        InvTransactionDTO transaction = source.mapTo(InvTransactionDTO.class);
+
+        handler.validateAndNormalizeGrTransaction(source, transaction);
+
+        assertEquals(new BigDecimal("25000.00011"), transaction.getUnitCost());
+        assertEquals(new BigDecimal("25000.00011"), transaction.getTotalAmount());
     }
 
     @Test
@@ -49,6 +72,15 @@ class GrSyncHandlerTest {
     @Test
     void rejectsMismatchedTotalAmount() {
         JsonObject source = transaction("10", null, "2", "19.99");
+
+        assertValidationCode(
+                ApplicationConstants.ValidationCode.transaction_validate_total_amount_mismatch,
+                () -> handler.validateAndNormalizeGrTransaction(source, source.mapTo(InvTransactionDTO.class)));
+    }
+
+    @Test
+    void rejectsTotalAmountWhenNeitherCostMatches() {
+        JsonObject source = transaction("10", "11", "2", "19.99");
 
         assertValidationCode(
                 ApplicationConstants.ValidationCode.transaction_validate_total_amount_mismatch,

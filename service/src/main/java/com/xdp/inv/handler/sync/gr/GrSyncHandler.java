@@ -163,7 +163,7 @@ public class GrSyncHandler extends BaseSyncHandler {
 
     /**
      * Validate du lieu tien tu GR truoc khi copyTransaction tinh lai totalAmount.
-     * Neu co finalUnitCost thi uu tien gia nay; neu khong co thi dung unitCost.
+     * Thu unitCost truoc; neu khong khop totalAmount thi thu finalUnitCost.
      */
     void validateAndNormalizeGrTransaction(JsonObject source, InvTransactionDTO transaction) {
         String rowReference = resolveRowReference(source, transaction);
@@ -180,14 +180,12 @@ public class GrSyncHandler extends BaseSyncHandler {
                     rowReference);
         }
 
-        BigDecimal finalUnitCost = firstDecimal(source, "finalUnitCost", "final_unit_cost");
-        BigDecimal unitCost = finalUnitCost != null
-                ? finalUnitCost
-                : firstDecimal(source, "unitCost", "unit_cost");
+        BigDecimal unitCost = firstDecimal(source, "unitCost", "unit_cost");
         if (unitCost == null) {
             unitCost = transaction.getUnitCost();
         }
-        if (unitCost == null) {
+        BigDecimal finalUnitCost = firstDecimal(source, "finalUnitCost", "final_unit_cost");
+        if (unitCost == null && finalUnitCost == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_unit_cost);
         }
 
@@ -199,15 +197,27 @@ public class GrSyncHandler extends BaseSyncHandler {
             throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_total_amount);
         }
 
-        BigDecimal calculatedTotalAmount = unitCost.multiply(quantity);
-        if (calculatedTotalAmount.compareTo(sourceTotalAmount) != 0) {
+        BigDecimal effectiveUnitCost = unitCost;
+        BigDecimal calculatedTotalAmount = unitCost != null ? unitCost.multiply(quantity) : null;
+        if (calculatedTotalAmount == null || calculatedTotalAmount.compareTo(sourceTotalAmount) != 0) {
+            BigDecimal finalCalculatedTotalAmount = finalUnitCost != null
+                    ? finalUnitCost.multiply(quantity)
+                    : null;
+            if (finalCalculatedTotalAmount != null
+                    && finalCalculatedTotalAmount.compareTo(sourceTotalAmount) == 0) {
+                effectiveUnitCost = finalUnitCost;
+                calculatedTotalAmount = finalCalculatedTotalAmount;
+            }
+        }
+
+        if (calculatedTotalAmount == null || calculatedTotalAmount.compareTo(sourceTotalAmount) != 0) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.transaction_validate_total_amount_mismatch,
-                    rowReference, unitCost, quantity, calculatedTotalAmount, sourceTotalAmount);
+                    rowReference, effectiveUnitCost, quantity, calculatedTotalAmount, sourceTotalAmount);
         }
 
         transaction.setQuantity(quantity);
-        transaction.setUnitCost(unitCost);
+        transaction.setUnitCost(effectiveUnitCost);
         transaction.setTotalAmount(sourceTotalAmount);
     }
 
