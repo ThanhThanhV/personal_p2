@@ -48,7 +48,10 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        Long checkId = Optional.ofNullable(request.getCheckId()).orElse(request.getId());
+        Long checkId = Optional.ofNullable(request.getCheckId())
+                .orElseGet(() -> Optional.ofNullable(request.getId())
+                        .orElseGet(() -> SnowflakeId.getInstance().nextId()));
+        request.setCheckId(checkId);
         if (!ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equalsIgnoreCase(header.getTransaction())) {
             throw new BusinessException(
@@ -174,7 +177,10 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
             return;
         }
 
-        InvTransactionDTO transaction = refs.getInvTransactionDTOMap().get(request.getId());
+        // Dòng create chưa có id. Map tham chiếu là ConcurrentHashMap nên không
+        // chấp nhận null key; chỉ lookup khi đây thực sự là dòng update.
+        InvTransactionDTO transaction = findExistingTransaction(
+                refs.getInvTransactionDTOMap(), request.getId());
         if (transaction == null) {
             request.setInvHeaderId(header.getId());
             transaction = InvTransactionDTO.create(context, header.getTransaction(), request);
@@ -187,6 +193,23 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         transaction.setRate(conversion.rate());
         transaction.setLotId(specific ? allocations.getFirst().lot().getId() : null);
 
+        /*
+         * ĐỊNH GIÁ TRANSFER V2 (backend tự tính, không tin unitCost/totalAmount từ FE)
+         *
+         * Nguồn giá: unit_cost hiện tại của từng lot nguồn đã được phân bổ.
+         *   amount_i        = allocated_quantity_i * source_lot_i.unit_cost
+         *   totalAmount     = SUM(amount_i)
+         *   unitCost        = totalAmount / baseQuantity
+         *
+         * Vì một dòng inv_transaction có thể lấy từ nhiều lot với giá khác nhau,
+         * unitCost trên inv_transaction là giá bình quân gia quyền; còn từng cặp
+         * lot_transaction SOURCE/TARGET giữ nguyên unitCost và unitCostAtTime của
+         * lot nguồn tương ứng để truy vết. Hai dòng inv_accounting DEBIT/CREDIT
+         * phía dưới đều dùng transaction.totalAmount làm amount và phải cân nhau.
+         *
+         * Ví dụ: 1 lot x 800.000 + 2 lot x 1.100.000 => totalAmount=3.000.000,
+         * baseQuantity=3 và unitCost=1.000.000.
+         */
         BigDecimal totalAmount = allocations.stream()
                 .map(allocation -> allocation.quantity().multiply(costOf(allocation.lot())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -247,6 +270,15 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
 
         refs.getInvTransactionDTOMap().put(transaction.getId(), transaction);
         refs.setTotalAmount(refs.getTotalAmount().add(totalAmount));
+    }
+
+    static InvTransactionDTO findExistingTransaction(
+            Map<Long, InvTransactionDTO> transactions,
+            Long transactionId
+    ) {
+        return transactionId == null || transactions == null
+                ? null
+                : transactions.get(transactionId);
     }
 
     private List<Allocation> allocateSpecific(

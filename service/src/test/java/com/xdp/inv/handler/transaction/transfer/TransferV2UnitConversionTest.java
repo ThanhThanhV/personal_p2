@@ -14,10 +14,40 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TransferV2UnitConversionTest {
+
+    @Test
+    void createLineDoesNotLookupConcurrentMapWithNullId() {
+        Map<Long, InvTransactionDTO> transactions = new ConcurrentHashMap<>();
+
+        assertThat(TransferV2TransactionBusiness.findExistingTransaction(
+                transactions, null)).isNull();
+    }
+
+    @Test
+    void invalidCreateLineWithoutIdOrCheckIdReturnsCorrelatedBusinessError() {
+        TransferV2TransactionBusiness business = new TransferV2TransactionBusiness(
+                null, null, null, null, null);
+        InvTransactionDTO line = InvTransactionDTO.builder()
+                .itemCode("MISSING").quantity(BigDecimal.ONE).unit("EA").build();
+        Map<Long, List<InfoMessageDTO>> messages = new ConcurrentHashMap<>();
+
+        business.processBusiness(
+                RequestContext.of(1L, "test"),
+                InvHeader.builder().transaction("TRANSFER").build(),
+                TransactionRequest.<InvTransactionDTO>builder()
+                        .showError(true).transactions(List.of(line)).build(),
+                new RefTransactionResponse(),
+                messages
+        );
+
+        assertThat(line.getCheckId()).isNotNull();
+        assertThat(messages).containsKey(line.getCheckId());
+    }
 
     @Test
     void acceptsBaseUnitCaseInsensitively() {

@@ -208,6 +208,15 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Override
     public ImportResult importData(RequestContext context, List<InvHeaderDTO> headers) {
+        if (ObjectUtils.isEmpty(headers) || headers.stream().anyMatch(Objects::isNull)) {
+            throw new BusinessException(ValidationCode.request_required);
+        }
+        boolean hasNullRecord = headers.stream()
+                .map(this::getImportRecords)
+                .anyMatch(records -> records.stream().anyMatch(Objects::isNull));
+        if (hasNullRecord) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
         ImportErrors errors = new ImportErrors();
         int successCount = 0;
 
@@ -279,7 +288,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
     }
 
     public void initHeader(RequestContext context, InvHeaderDTO header) {
-        String transType = header.getTransType().toUpperCase();
+        if (header == null || ObjectUtils.isEmpty(header.getTransType())) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction_type);
+        }
+        String transType = header.getTransType().toUpperCase(Locale.ROOT);
         String transaction = resolveImportTransaction(transType);
 
         header.setId(SnowflakeId.getInstance().nextId());
@@ -666,7 +678,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             return;
         }
 
-        TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(transCode);
+        TransactionTypeDTO transactionTypeDTO = Optional.ofNullable(response.getTransactionTypeDTOMap())
+                .orElseGet(Map::of)
+                .get(transCode);
         if (ObjectUtils.isEmpty(transactionTypeDTO)) {
             errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_found_trans_code);
             return;
@@ -745,7 +759,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         String formatDate = DateUtils.formatDate(transDate, DateUtils.PATTERN_DATE_FORMAT_DMY);
 
         // 1. Gan ky hach toan
-        PeriodDTO periodDTO = response.getPeriodDTOMap().get(formatDate);
+        PeriodDTO periodDTO = Optional.ofNullable(response.getPeriodDTOMap())
+                .orElseGet(Map::of)
+                .get(formatDate);
         if (ObjectUtils.isEmpty(periodDTO) || ObjectUtils.isEmpty(periodDTO.getCode())) {
             errors.addHeader(checkId, "period", ValidationCode.inv_header_validate_not_found_period);
         } else {
@@ -753,7 +769,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
 
         // 2. Check dong / mo ky
-        CheckPeriodDTO checkPeriodDTO = response.getCheckPeriodDTOMap().get(formatDate);
+        CheckPeriodDTO checkPeriodDTO = Optional.ofNullable(response.getCheckPeriodDTOMap())
+                .orElseGet(Map::of)
+                .get(formatDate);
         if (ObjectUtils.isEmpty(checkPeriodDTO)) {
             errors.addHeader(checkId, "period", ValidationCode.inv_header_validate_not_found_check_period);
         } else if (!checkPeriodDTO.isOpen()) {
@@ -802,7 +820,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "unitCost", ValidationCode.transaction_validate_not_blank_unit_cost);
         }
 
-        ItemDTO itemDTO = response.getItemDTOMap().get(itemId);
+        ItemDTO itemDTO = Optional.ofNullable(response.getItemDTOMap())
+                .orElseGet(Map::of)
+                .get(itemId);
         if (itemDTO == null || ObjectUtils.isEmpty(itemDTO.getId())) {
             errors.addTransaction(checkId, "item", ValidationCode.item_validate_not_found);
             return;
@@ -817,6 +837,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setPricingMethod(itemDTO.getPricingMethod());
         transaction.setStandardCost(itemDTO.getStandardCost());
         transaction.setUnitBase(itemDTO.getUnit());
+
+        if (ObjectUtils.isEmpty(itemDTO.getUnit())) {
+            errors.addTransaction(checkId, "unit",
+                    ValidationCode.item_validate_not_found_unit_base);
+            return;
+        }
 
         // Don vi tinh
         Set<String> units = new HashSet<>();

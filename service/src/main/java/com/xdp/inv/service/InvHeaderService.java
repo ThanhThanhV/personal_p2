@@ -381,9 +381,13 @@ public class InvHeaderService {
 
     @Transactional
     public InvResponse updateV2(RequestContext context, Long id, InvRequest request) {
+        if (request == null || request.getHeader() == null || id == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
         InvHeaderDTO dto = request.getHeader();
         InvHeader entity = findById(context, id);
         validate(context, dto, entity, true);
+        validateAndBindTransactionType(context, dto);
         // Validate from processSave
         validateProcessSave(entity);
 
@@ -420,21 +424,40 @@ public class InvHeaderService {
     ) {
         if (ApplicationConstants.TransactionType.TRN.getValue()
                 .equalsIgnoreCase(header.getTransaction())) {
-            if (ObjectUtils.isEmpty(request.getLotItem())) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+            TransactionRequest<LotTransactionDTO> lotItem = request.getLotItem();
+            if (!hasDetailWork(lotItem)) {
+                return Collections.emptyMap();
             }
             return getTransactionProcessor().process(
-                    context, transType, header, request.getLotItem());
+                    context, transType, header, lotItem);
         }
-        if (ObjectUtils.isEmpty(request.getItem())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        TransactionRequest<InvTransactionDTO> item = request.getItem();
+        if (!hasDetailWork(item)) {
+            return Collections.emptyMap();
         }
         String routingType = ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equalsIgnoreCase(header.getTransaction())
                 ? ApplicationConstants.TransactionType.TRANSFER.getValue()
                 : transType;
         return getTransactionProcessor().process(
-                context, routingType, header, request.getItem());
+                context, routingType, header, item);
+    }
+
+    /**
+     * Header-only draft is valid. Sentinel deleteIds=-1 is the SDK default and
+     * does not represent detail work; only rows or persisted positive IDs do.
+     */
+    static boolean hasDetailWork(TransactionRequest<?> details) {
+        if (details == null) {
+            return false;
+        }
+        if (ObjectUtils.isNotEmpty(details.getTransactions())) {
+            return true;
+        }
+        return Optional.ofNullable(details.getDeleteIds()).orElseGet(Set::of)
+                .stream()
+                .filter(Objects::nonNull)
+                .anyMatch(id -> id > 0);
     }
 
     /*public void updateSite(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
@@ -835,6 +858,9 @@ public class InvHeaderService {
 
     @Transactional
     public InvHeader startRequest(RequestContext context, Long id) {
+        if (id == null || id <= 0) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
         InvHeader invHeader = findById(context, id);
         if (TransactionType.TRANSFER.getValue().equals(invHeader.getTransaction())) {
             acquireTransferDocumentLock(context, id);
@@ -966,6 +992,9 @@ public class InvHeaderService {
 
     @Transactional
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
+        if (request == null || status == null || request.getRootId() == null) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
         Long id = Optional.ofNullable(request.getRootId()).orElse(0L);
         if (CompareUtil.compare(id, 0L)) {
             throw new BusinessException(ValidationCode.invalid_request);
@@ -990,11 +1019,17 @@ public class InvHeaderService {
         headerDTO.setModifiedDate(Instant.now());
 
         // Xu ly Phe duyet du lieu
-        if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
+        if (Objects.equals(status, ApplicationConstants.STATUS_APPROVED)) {
             if (TransactionType.TRANSFER.getValue().equals(headerDTO.getTransaction())) {
                 acquireTransferStockLocks(context, id);
                 entityManager.clear();
                 headerDTO = getById(context, id);
+                InvHeader approvalHeader = findById(context, id);
+                // Callback approval phải kiểm tra lại toàn bộ transaction, cặp
+                // lot và Nợ/Có sau khi đã giữ stock lock. Dữ liệu thiếu/hỏng sẽ
+                // trả BusinessException trước khi calculation chạm vào tồn kho.
+                validateTransaction(context, approvalHeader);
+                validatePendingLotAvailableForTransfer(context, approvalHeader);
                 // Refresh snapshot sau khi chờ stock lock nhưng vẫn phải giữ
                 // transition workflow đang được callback yêu cầu.
                 headerDTO.setStatus(status);
@@ -1010,6 +1045,9 @@ public class InvHeaderService {
      * database commit.
      */
     private void acquireTransferDocumentLock(RequestContext context, Long headerId) {
+        if (context == null || context.getCompanyId() == null || headerId == null) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
         redisLockService.acquireItemLocksUntilTransactionCompletion(List.of(
                 RedisLockService.LockKeyBuilder.invHeader(context.getCompanyId(), headerId)));
     }
@@ -1020,6 +1058,9 @@ public class InvHeaderService {
      * lại snapshot trong chính transaction hiện tại.
      */
     private void acquireTransferStockLocks(RequestContext context, Long headerId) {
+        if (context == null || context.getCompanyId() == null || headerId == null) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
         List<LotTransactionDTO> rows = lotTransactionCustomRepo.getListBy(
                 context,
                 Set.of(headerId),
@@ -1384,7 +1425,10 @@ public class InvHeaderService {
     }
 
     private void validate(RequestContext context, InvHeaderDTO dto, InvHeader entity, boolean isUpdate) {
-        validateRequired(context, dto.getTransCode(), dto.getTransDate(), dto.getDocumentDate(), dto.getCurrency(), dto.getPeriod(), dto.getInvoiceNo());
+        if (dto == null) {
+            throw new BusinessException(ValidationCode.request_required);
+        }
+        validateRequired(context, dto.getTransCode(), dto.getNullableTransDate(), dto.getDocumentDate(), dto.getCurrency(), dto.getPeriod(), dto.getInvoiceNo());
 
         if (isUpdate) {
             if (!Objects.equals(dto.getCode(), entity.getCode())) {

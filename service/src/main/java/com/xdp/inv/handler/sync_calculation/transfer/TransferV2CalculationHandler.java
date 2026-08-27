@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -37,6 +38,10 @@ public class TransferV2CalculationHandler extends TransferCalculationHandler {
             InvHeaderDTO header,
             boolean isThrow
     ) {
+        if (context == null || header == null || header.getId() == null) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.request_required);
+        }
         validateSourceWarehouseAvailability(context, header);
         Map<String, Object> result = super.calculate(context, prevStatus, header, isThrow);
         if (!"error".equals(result.get("status"))) {
@@ -54,18 +59,29 @@ public class TransferV2CalculationHandler extends TransferCalculationHandler {
             RequestContext context,
             InvHeaderDTO header
     ) {
-        List<LotTransactionDTO> sources = lotTransactionCustomRepo.getListBy(
-                        context,
-                        Set.of(header.getId()),
-                        ApplicationConstants.LotAction.TRANSFER.name(),
-                        Set.of(-1L)
-                ).stream()
+        List<LotTransactionDTO> lotRows = lotTransactionCustomRepo.getListBy(
+                context,
+                Set.of(header.getId()),
+                ApplicationConstants.LotAction.TRANSFER.name(),
+                Set.of(-1L));
+        if (lotRows == null || lotRows.stream().anyMatch(Objects::isNull)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.lot_transaction_validate_invalid_transfer_pair);
+        }
+        List<LotTransactionDTO> sources = lotRows.stream()
                 .filter(row -> ApplicationConstants.TransferType.SOURCE.getValue()
                         .equals(row.getRefType()))
                 .toList();
         if (sources.isEmpty()) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.inv_header_validate_required_transaction);
+        }
+        if (sources.stream().anyMatch(row -> row.getSiteId() == null
+                || row.getWarehouseId() == null || row.getItemId() == null
+                || row.getQuantity() == null
+                || row.getQuantity().compareTo(BigDecimal.ZERO) <= 0)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.inv_transaction_validate_required_transfer_storage);
         }
 
         Set<Long> siteIds = sources.stream().map(LotTransactionDTO::getSiteId)
@@ -74,8 +90,9 @@ public class TransferV2CalculationHandler extends TransferCalculationHandler {
                 .collect(Collectors.toSet());
         Set<Long> itemIds = sources.stream().map(LotTransactionDTO::getItemId)
                 .collect(Collectors.toSet());
-        Map<String, ItemWarehouseDTO> warehouses = itemWarehouseService
-                .getItemWarehouseDTOByIdsMap(context, siteIds, warehouseIds, itemIds);
+        Map<String, ItemWarehouseDTO> warehouses = Optional.ofNullable(itemWarehouseService
+                .getItemWarehouseDTOByIdsMap(context, siteIds, warehouseIds, itemIds))
+                .orElseGet(Map::of);
         Map<String, BigDecimal> requestedByBucket = sources.stream().collect(Collectors.toMap(
                 CalculationBusiness::buildKeyItemWarehouseSource,
                 row -> Optional.ofNullable(row.getQuantity()).orElse(BigDecimal.ZERO),
