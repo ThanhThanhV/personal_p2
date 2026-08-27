@@ -70,7 +70,8 @@ public class GrImportHandler extends AbstractImportHandler {
         // Build du lieu tai khoan
         invAccountingService.buildInvAccounting(
                 context, header, transaction, itemDTO,
-                transCoaDTO, response.getInvAccountingDTOs(), errors
+                transCoaDTO, response.getInvAccountingDTOs(), errors,
+                response.getPostableAccountCodes()
         );
     }
 

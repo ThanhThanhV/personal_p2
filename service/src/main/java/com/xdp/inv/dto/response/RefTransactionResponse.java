@@ -87,6 +87,9 @@ public class RefTransactionResponse {
     @Builder.Default
     Map<String, CheckPeriodDTO> checkPeriodDTOMap = new HashMap<>();
 
+    /** Snapshot tai khoan cap la ACTIVE, load mot lan cho ca request/batch. */
+    Set<String> postableAccountCodes;
+
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
