@@ -34,6 +34,32 @@ public class TransferV2ImportHandler extends AbstractImportHandler {
     }
 
     @Override
+    protected void validateImportStructure(InvHeaderDTO header, ImportErrors errors) {
+        if (ObjectUtils.isNotEmpty(header.getLotTransactions())) {
+            errors.addHeader(
+                    header.getCheckId(),
+                    "lotTransactions",
+                    ApplicationConstants.ValidationCode.inv_header_validate_not_equals_transaction
+            );
+        }
+    }
+
+    @Override
+    protected boolean supportsImportTransaction(String transactionType) {
+        return ApplicationConstants.TransactionType.TRANSFER.getValue()
+                .equalsIgnoreCase(transactionType)
+                || ApplicationConstants.TransactionType.TRN.getValue()
+                .equalsIgnoreCase(transactionType);
+    }
+
+    @Override
+    protected String resolveImportTransaction(String transType) {
+        // Handler da duoc factory chon bang type=TRANSFER; transType TRN chi la
+        // snapshot legacy cua Master Data, khong duoc dung de route ve V1.
+        return ApplicationConstants.TransactionType.TRANSFER.getValue();
+    }
+
+    @Override
     protected void enrichReferences(
             RequestContext context,
             List<InvHeaderDTO> headers,

@@ -212,6 +212,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
         RefTransactionResponse response = initData(context, headers);
 
         for (InvHeaderDTO header : headers) {
+            // Header-only import duoc phep. Tung handler chi chan khi payload co
+            // detail nhung lai dung sai contract (vi du TRN nhan transactions V2).
+            validateImportStructure(header, errors);
+            if (errors.getHeaders().containsKey(header.getCheckId())) {
+                continue;
+            }
+
             // Validate header
             try {
                 validateHeader(header, response, errors);
@@ -266,11 +273,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     public void initHeader(RequestContext context, InvHeaderDTO header) {
         String transType = header.getTransType().toUpperCase();
-        String transaction =
-                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
-                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
-                        ? transType
-                        : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+        String transaction = resolveImportTransaction(transType);
 
         header.setId(SnowflakeId.getInstance().nextId());
         header.setTransaction(transaction);
@@ -308,6 +311,24 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     protected List<? extends BaseTransactionDTO> getImportRecords(InvHeaderDTO header) {
         return Optional.ofNullable(header.getTransactions()).orElseGet(List::of);
+    }
+
+    /** Validate cấu trúc detail đặc thù; mặc định cho phép import chỉ có header. */
+    protected void validateImportStructure(InvHeaderDTO header, ImportErrors errors) {
+        // No-op.
+    }
+
+    /** Resolve transaction routing từ snapshot type của Master Data. */
+    protected String resolveImportTransaction(String transType) {
+        return (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue())
+                || transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                ? transType
+                : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+    }
+
+    /** Cho phép handler chuyên biệt khai báo alias type tương thích. */
+    protected boolean supportsImportTransaction(String transactionType) {
+        return getType().name().equalsIgnoreCase(transactionType);
     }
 
     protected void initImportRecord(
@@ -381,7 +402,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     }
                     header.setCheckId(header.getId());
                     idCollector.addTransCode(header.getTransCode());
-                    idCollector.addDate(header.getTransDate());
+                    idCollector.addDate(header.getNullableTransDate());
 
                     for (BaseTransactionDTO transaction : getImportRecords(header)) {
                         if (transaction.getId() == null) {
@@ -656,7 +677,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                                   ? transType
                                   : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
 
-        if (!getType().name().equalsIgnoreCase(transactionType)) {
+        if (!supportsImportTransaction(transactionType)) {
             errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_equals_transaction);
             return;
         }
@@ -703,7 +724,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
                                          RefTransactionResponse response,
                                          ImportErrors errors
     ) {
-        Instant transDate = header.getTransDate();
+        // getTransDate() cua DTO co fallback Instant.now(); import phai doc gia
+        // tri raw de khong bien input null thanh ngay hien tai va bo qua validate.
+        Instant transDate = header.getNullableTransDate();
 
         if (ObjectUtils.isEmpty(transDate)) {
             errors.addHeader(checkId, "transDate", ValidationCode.inv_header_validate_required_trans_date);
@@ -857,7 +880,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             Connection connection, RequestContext context, RefTransactionResponse response
     ) {
         List<InvTransactionDTO> records = new ArrayList<>(response.getInvTransactionDTOMap().values());
-        invTransactionCustomRepo.processSaveAll(connection, context, records);
+        if (ObjectUtils.isNotEmpty(records)) {
+            invTransactionCustomRepo.processSaveAll(connection, context, records);
+        }
     }
 
     protected abstract void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response);

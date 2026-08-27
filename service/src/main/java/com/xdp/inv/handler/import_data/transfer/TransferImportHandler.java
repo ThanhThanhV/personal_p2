@@ -46,6 +46,17 @@ public class TransferImportHandler extends AbstractImportHandler {
     }
 
     @Override
+    protected void validateImportStructure(InvHeaderDTO header, ImportErrors errors) {
+        if (ObjectUtils.isNotEmpty(header.getTransactions())) {
+            errors.addHeader(
+                    header.getCheckId(),
+                    "transactions",
+                    ApplicationConstants.ValidationCode.inv_header_validate_not_equals_transaction
+            );
+        }
+    }
+
+    @Override
     protected void initImportRecord(
             RequestContext context, InvHeaderDTO header, BaseTransactionDTO record
     ) {
@@ -131,8 +142,11 @@ public class TransferImportHandler extends AbstractImportHandler {
             Connection connection, RequestContext context,
             RefTransactionResponse response
     ) {
-        lotTransactionCustomRepo.processSaveAll(connection, context,
-                new ArrayList<>(response.getLotTransactionDTOMap().values()));
+        List<LotTransactionDTO> rows = new ArrayList<>(
+                response.getLotTransactionDTOMap().values());
+        if (ObjectUtils.isNotEmpty(rows)) {
+            lotTransactionCustomRepo.processSaveAll(connection, context, rows);
+        }
     }
 
     @Override
@@ -152,7 +166,11 @@ public class TransferImportHandler extends AbstractImportHandler {
             RefTransactionResponse response
     ) {
         super.saveBatchAll(context, headers, response);
-        response.getHeaderIds().forEach(headerId ->
+        response.getLotTransactionDTOMap().values().stream()
+                .map(LotTransactionDTO::getInvHeaderId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .forEach(headerId ->
                 invHeaderRepo.updateTotalAmountByLotTrans(
                         context.getCompanyId(), headerId,
                         ApplicationConstants.TransferType.SOURCE.getValue(), Set.of(-1L)));

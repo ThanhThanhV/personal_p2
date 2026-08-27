@@ -2,6 +2,9 @@ package com.xdp.inv.handler.import_data.transfer;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -11,11 +14,48 @@ import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class TransferV2ImportHandlerUnitValidationTest {
+
+    @Test
+    void acceptsLegacyTrnMasterTypeButRoutesImportToTransferV2() {
+        ExposedHandler handler = new ExposedHandler();
+
+        assertThat(handler.supports("TRN")).isTrue();
+        assertThat(handler.supports("TRANSFER")).isTrue();
+        assertThat(handler.route("TRN")).isEqualTo("TRANSFER");
+    }
+
+    @Test
+    void nullTransactionDateRejectsHeaderAndNeverPersists() {
+        AtomicBoolean persisted = new AtomicBoolean();
+        HeaderValidationHandler handler = new HeaderValidationHandler(persisted);
+        InvHeaderDTO header = InvHeaderDTO.builder()
+                .id(1L).checkId(1L)
+                .transCode("TRANSFER-INTERNAL")
+                .transDate(null)
+                .documentDate(Instant.parse("2026-08-27T00:00:00Z"))
+                .currency("VND")
+                .transactions(List.of(InvTransactionDTO.builder()
+                        .id(10L).checkId(10L).itemCode("ITEM-1").build()))
+                .build();
+        assertThat(header.getNullableTransDate()).isNull();
+
+        ImportResult result = handler.importData(
+                RequestContext.of(1L, "test"), List.of(header));
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getErrors().getHeaders().get(1L))
+                .anySatisfy(error -> assertThat(error.getField()).isEqualTo("transDate"));
+        assertThat(persisted).isFalse();
+    }
 
     @Test
     void acceptsAndNormalizesAnActiveExchangeUnit() {
@@ -87,6 +127,44 @@ class TransferV2ImportHandlerUnitValidationTest {
                     response,
                     errors
             );
+        }
+
+        boolean supports(String transactionType) {
+            return supportsImportTransaction(transactionType);
+        }
+
+        String route(String transType) {
+            return resolveImportTransaction(transType);
+        }
+    }
+
+    private static class HeaderValidationHandler extends TransferV2ImportHandler {
+        private final AtomicBoolean persisted;
+
+        HeaderValidationHandler(AtomicBoolean persisted) {
+            super(null);
+            this.persisted = persisted;
+        }
+
+        @Override
+        public RefTransactionResponse initData(
+                RequestContext context,
+                List<InvHeaderDTO> headers
+        ) {
+            TransactionTypeDTO type = mock(TransactionTypeDTO.class);
+            when(type.getType()).thenReturn("TRANSFER");
+            RefTransactionResponse response = new RefTransactionResponse();
+            response.getTransactionTypeDTOMap().put("TRANSFER-INTERNAL", type);
+            return response;
+        }
+
+        @Override
+        protected void saveBatchAll(
+                RequestContext context,
+                List<InvHeaderDTO> headers,
+                RefTransactionResponse response
+        ) {
+            persisted.set(true);
         }
     }
 }
