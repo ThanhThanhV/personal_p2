@@ -123,7 +123,6 @@ public class IntegrationService {
                 log.info("---> IntegrationService.syncErpGL() ---> No price-managed accounting entries for header: {}", headerId);
                 return GlSyncResult.skipped(headerId, REASON_NO_ELIGIBLE_ACCOUNTING);
             }
-
             Set<String> resolvedPostableAccountCodes = postableAccountCodes == null
                     ? accountUsageValidator.loadPostableAccountCodes(
                     context, "IntegrationService.syncErpGL.headerId=" + headerId)
