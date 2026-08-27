@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.dto;
 // import com.fasterxml.jackson.annotation.JsonFormat;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -179,6 +180,15 @@ public class InvHeaderDTO extends XDPBaseDTO {
         return ObjectUtils.isEmpty(transDate)
                 ? Instant.now()
                 : transDate;
+    }
+
+    /**
+     * Trả đúng giá trị client truyền để các biên import/validation phân biệt
+     * được ngày giao dịch bị thiếu với fallback hiện hữu của getTransDate().
+     */
+    @JsonIgnore
+    public Instant getNullableTransDate() {
+        return transDate;
     }
 
     public void buildConfigWorkflow() {
