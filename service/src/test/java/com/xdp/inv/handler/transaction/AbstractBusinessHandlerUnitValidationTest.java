@@ -32,6 +32,33 @@ class AbstractBusinessHandlerUnitValidationTest {
     }
 
     @Test
+    void emptyInfoMessagesMeansValidProcessing() {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        InvTransactionDTO row = validRow("EA");
+
+        Map<Long, List<InfoMessageDTO>> messages = process(handler, row, true);
+
+        assertThat(messages).isEmpty();
+        assertThat(handler.processed).isTrue();
+    }
+
+    @Test
+    void nullInfoMessageCollectorIsAnInvalidInternalContract() {
+        TestBusinessHandler handler = new TestBusinessHandler();
+        InvHeader header = new InvHeader();
+        header.setTransaction("GR");
+        TransactionRequest<InvTransactionDTO> request = TransactionRequest.<InvTransactionDTO>builder()
+                .showError(true)
+                .transactions(List.of(validRow("EA")))
+                .build();
+
+        assertThatThrownBy(() -> handler.processBusiness(
+                null, header, request, new RefTransactionResponse(), null))
+                .isInstanceOf(BusinessException.class);
+        assertThat(handler.processed).isFalse();
+    }
+
+    @Test
     void shouldAddRowMessageAndSkipInvalidRecord() {
         TestBusinessHandler handler = new TestBusinessHandler();
         InvTransactionDTO row = validRow("A B");

@@ -16,6 +16,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Collections;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -33,9 +34,24 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             RefTransactionResponse refResponse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        if (header == null || request == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+        // refResponse và infoMessages là context/output nội bộ do handler cha
+        // khởi tạo, không phải field bắt buộc của payload. Map rỗng nghĩa là dữ
+        // liệu hợp lệ; chỉ null mới là contract xử lý không hợp lệ.
+        if (refResponse == null || infoMessages == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
+        if (request.getTransactions() == null) {
+            request.setTransactions(Collections.emptyList());
+        }
         boolean showError = request.isShowError();
 
         for (H record : request.getTransactions()) {
+            if (record == null) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+            }
             try {
                 if (validateCommon(header, record, showError, infoMessages)) {
                     processRecord(context, header, record, refResponse, showError, infoMessages);

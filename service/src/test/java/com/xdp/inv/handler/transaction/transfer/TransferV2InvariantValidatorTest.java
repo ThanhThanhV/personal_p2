@@ -40,6 +40,26 @@ class TransferV2InvariantValidatorTest {
     }
 
     @Test
+    void nullBoundaryDataReturnsBusinessErrorInsteadOfTechnicalNullPointer() {
+        assertThrows(BusinessException.class,
+                () -> TransferV2InvariantValidator.validate(null, List.of()));
+        assertThrows(BusinessException.class,
+                () -> TransferV2InvariantValidator.validate(new RefTransactionResponse(), null));
+        assertThrows(BusinessException.class,
+                () -> TransferV2InvariantValidator.validatePersisted(null, List.of(), List.of()));
+    }
+
+    @Test
+    void nullPairCodeReturnsBusinessErrorInsteadOfGroupingFailure() {
+        RefTransactionResponse response = response("10");
+        LotTransactionDTO source = lot(11L, null, "source", "10");
+
+        assertThrows(BusinessException.class,
+                () -> TransferV2InvariantValidator.validate(response, List.of(
+                        source, lot(12L, "P1", "target", "10"))));
+    }
+
+    @Test
     void rejectsNullOrNonPositiveLotQuantityBeforePersistence() {
         RefTransactionResponse response = response("10");
         LotTransactionDTO source = lot(11L, "P1", "source", "10");

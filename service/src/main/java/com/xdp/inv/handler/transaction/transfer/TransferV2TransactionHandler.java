@@ -76,6 +76,10 @@ public class TransferV2TransactionHandler extends BaseGRTransactionHandler {
             return List.copyOf(keys);
         }
         for (InvTransactionDTO row : request.getTransactions()) {
+            if (row == null) {
+                throw new com.xdp.lib.exceptions.BusinessException(
+                        ApplicationConstants.ValidationCode.invalid_request);
+            }
             addStorageLocks(keys, companyId, row.getItemCode(), row.getSiteCode(), row.getWarehouseCode());
             addStorageLocks(keys, companyId, row.getItemCode(), row.getToSiteCode(), row.getToWarehouseCode());
             if (ObjectUtils.isNotEmpty(row.getLotCode())) {
