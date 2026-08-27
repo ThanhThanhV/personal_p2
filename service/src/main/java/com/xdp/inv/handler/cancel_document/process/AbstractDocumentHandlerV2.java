@@ -12,6 +12,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -55,6 +56,8 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
     protected SupportService supportService;
     @Autowired
     protected IntegrationService integrationService;
+    @Autowired
+    protected AccountUsageValidator accountUsageValidator;
 
     protected InvHeaderService headerService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
@@ -125,7 +128,7 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
                 buildCreationDetails(context, sourceHeader, sourceTx, cancelHeader, cancelTx, creation);
             }
         }
-        saveCreation(creation);
+        saveCreation(context, creation);
     }
 
     /**
@@ -179,7 +182,9 @@ public abstract class AbstractDocumentHandlerV2 implements DocumentHandler {
             headers.forEach(header -> integrationService.syncCancelErpGL(context, header));
     }
 
-    private void saveCreation(DocumentResult result) {
+    private void saveCreation(RequestContext context, DocumentResult result) {
+        accountUsageValidator.validateEntities(
+                context, result.getAccountings(), "CancelDocumentV2.create");
         headerRepo.saveAll(result.getHeaders());
         transactionRepo.saveAll(result.getTransactions());
         if (!result.getAccountings().isEmpty()) accountingRepo.saveAll(result.getAccountings());

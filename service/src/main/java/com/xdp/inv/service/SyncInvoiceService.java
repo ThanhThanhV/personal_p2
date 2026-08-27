@@ -68,6 +68,7 @@ public class SyncInvoiceService {
     final ItemSiteService itemSiteService;
     final ConfigService configService;
     final RedisLockService redisLockService;
+    final AccountUsageValidator accountUsageValidator;
 
     final SiteClient siteClient;
     final WarehouseClient warehouseClient;
@@ -185,6 +186,8 @@ public class SyncInvoiceService {
                 .itemWarehouseMap(itemWarehouseMap)
                 .itemSiteMap(itemSiteMap)
                 .transCoaMap(transCoaMap)
+                .postableAccountCodes(accountUsageValidator.loadPostableAccountCodes(
+                        context, "SyncInvoiceService.prepareData"))
                 .isCompany(isCompany)
                 // errors
                 .errors(new HashMap<>())
@@ -317,6 +320,9 @@ public class SyncInvoiceService {
                                 context, request, header, tran, itemDTO, transCoa,
                                 invAccountings, isThrow
                         );
+                        invAccountingService.validateTransactionPostingAccounts(
+                                context, tran, request.getPostableAccountCodes(),
+                                "SyncInvoiceService.transaction");
 
                         invTransactions.add(tran);
 
@@ -942,7 +948,7 @@ public class SyncInvoiceService {
             invHeaderCustomRepo.processSaveAll(conn, context, req.getHeaders());
 
             // Process Sync GL
-            syncGL(context, header, req.getInvAccountings());
+            syncGL(context, header, req.getInvAccountings(), req.getPostableAccountCodes());
 
             conn.commit();
         } catch (Exception e) {
@@ -958,7 +964,10 @@ public class SyncInvoiceService {
         }
     }
 
-    public void syncGL(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> invAccountings) {
+    public void syncGL(
+            RequestContext context, InvHeaderDTO header,
+            List<InvAccountingDTO> invAccountings, Set<String> postableAccountCodes
+    ) {
         Map<Boolean, List<InvAccountingDTO>> partitioned = invAccountings.stream()
                 .collect(Collectors.partitioningBy(acc ->
                         Objects.equals(ApplicationConstants.ItemAccountType.COGS.getValue(), acc.getRefType())
@@ -967,11 +976,14 @@ public class SyncInvoiceService {
         List<InvAccountingDTO> cogsAccounts = partitioned.get(true);
         List<InvAccountingDTO> normalAccounts = partitioned.get(false);
 
-        syncByType(context, header, normalAccounts);
-        syncByType(context, header, cogsAccounts);
+        syncByType(context, header, normalAccounts, postableAccountCodes);
+        syncByType(context, header, cogsAccounts, postableAccountCodes);
     }
 
-    private void syncByType(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> accounts) {
+    private void syncByType(
+            RequestContext context, InvHeaderDTO header,
+            List<InvAccountingDTO> accounts, Set<String> postableAccountCodes
+    ) {
         if (accounts == null || accounts.isEmpty()) return;
 
         List<Long> ids = accounts.stream()
@@ -980,7 +992,7 @@ public class SyncInvoiceService {
 
         List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
 
-        integrationService.syncErpGL(context, header, accounts, elements);
+        integrationService.syncErpGL(context, header, accounts, elements, postableAccountCodes);
     }
 
     public DataSource getDataSource(RequestContext context) {

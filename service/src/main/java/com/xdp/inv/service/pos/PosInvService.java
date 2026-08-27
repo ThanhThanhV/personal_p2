@@ -60,6 +60,7 @@ public class PosInvService {
     private final ApplicationEventPublisher eventPublisher;
     private final SharedBomAPI sharedBomAPI;
     private final ErpMdModuleService erpMdModuleService;
+    private final com.xdp.inv.service.AccountUsageValidator accountUsageValidator;
 
     // ==================== CREATE ====================
 
@@ -94,12 +95,16 @@ public class PosInvService {
             }
 
             TransactionRequest<InvTransactionDTO> transactionRequest = new TransactionRequest<>();
+            Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                    context, "PosInvService.processCreate");
+            transactionRequest.setPostableAccountCodes(postableAccountCodes);
             transactionRequest.setTransactions(transactionDTOs);
 
             InvHeader invHeader = invHeaderService.createInvHeaderForPos(context, headerDTO, transactionRequest);
 
             InvHeaderDTO approvedDTO = invHeaderService.getById(context, invHeader.getId());
-            invHeaderService.processSyncForPos(context, approvedDTO, ApplicationConstants.STATUS_NEW);
+            invHeaderService.processSyncForPos(
+                    context, approvedDTO, ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
             log.info("---> PosInvService.processCreate() ---> APPROVED + GL synced. invHeaderId={}, billId={}", invHeader.getId(), billId);
 
@@ -460,15 +465,20 @@ public class PosInvService {
 
             // Tạo B1 + B2 + B3 cho từng FB item (tất cả trong 1 TX)
             List<Long> allHeaderIds = new ArrayList<>();
+            Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                    context, "PosInvService.processBomCreate");
             for (DoDetailsDTO fbDetail : fbDetails) {
                 Item fbItem = itemMap.get(fbDetail.getItemId());
                 BomSharedDTO bom = bomByItemCode.get(fbItem.getCode());
-                List<Long> ids = processSingleBomItem(context, doHeaderDTO, fbDetail, fbItem, bom, invOrgMap, warehouseById, tranGI, tranGR, tranGI_FG, accountDTOMap);
+                List<Long> ids = processSingleBomItem(
+                        context, doHeaderDTO, fbDetail, fbItem, bom, invOrgMap, warehouseById,
+                        tranGI, tranGR, tranGI_FG, accountDTOMap, postableAccountCodes);
                 allHeaderIds.addAll(ids);
             }
 
             // Publish GL sync event — fire AFTER_COMMIT, không ảnh hưởng TX kho
-            eventPublisher.publishEvent(new BomGLSyncEvent(this, context, allHeaderIds));
+            eventPublisher.publishEvent(new BomGLSyncEvent(
+                    this, context, allHeaderIds, postableAccountCodes));
             publishBomStatus(companyId, billId, PosEventConstants.INTEGRATION_STATUS_SUCCESS, null);
             log.info("---> PosInvService.processBomCreate() ---> DONE billId={}", billId);
 
@@ -483,7 +493,8 @@ public class PosInvService {
                                       DoDetailsDTO fbDetail, Item fbItem, BomSharedDTO bom,
                                       Map<String, Long> invOrgMap, Map<Long, Warehouse> warehouseById,
                                       TransCoaDTO tranGI, TransCoaDTO tranGR, TransCoaDTO tranGI_FG,
-                                      Map<Long, ErpAccountDTO> accountDTOMap) {
+                                      Map<Long, ErpAccountDTO> accountDTOMap,
+                                      Set<String> postableAccountCodes) {
         Long companyId = context.getCompanyId();
         String billId = doHeaderDTO.getBillId();
         String billPrefix = extractBillIdPrefix(billId);
@@ -585,28 +596,37 @@ public class PosInvService {
         InvHeaderDTO step1Header = buildBomInvHeader(doHeaderDTO, "BOM-NVL",
                 PosEventConstants.GI_BOM_NVL_TRANS_TYPE, GI_POS_TRANS_CODE, PosEventConstants.GI_TRANSACTION);
         TransactionRequest<InvTransactionDTO> b1Req = new TransactionRequest<>();
+        b1Req.setPostableAccountCodes(postableAccountCodes);
         b1Req.setTransactions(buildNvlTransactions(companyId, nvlMaterials, nvlItemById, itemSiteByItemId,
                 nvlGoodsGroupMap, actualQtyByMaterialId, warehouse, siteCode, giDebitAccount));
         InvHeader step1 = invHeaderService.createInvHeaderForPos(context, step1Header, b1Req, PosEventConstants.GI_BOM_NVL_TRANS_TYPE);
-        invHeaderService.processCalculationOnlyForPos(context, invHeaderService.getById(context, step1.getId()), ApplicationConstants.STATUS_NEW);
+        invHeaderService.processCalculationOnlyForPos(
+                context, invHeaderService.getById(context, step1.getId()),
+                ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
         // B2: Nhập TP (GR / INV-03 / GR-BOM-FG)
         InvHeaderDTO step2Header = buildBomInvHeader(doHeaderDTO, "BOM-GR",
                 PosEventConstants.GR_BOM_FG_TRANS_TYPE, GR_BOM_FG_TRANS_CODE, PosEventConstants.GR_TRANSACTION);
         TransactionRequest<InvTransactionDTO> b2Req = new TransactionRequest<>();
+        b2Req.setPostableAccountCodes(postableAccountCodes);
         b2Req.setTransactions(List.of(buildFgTransaction(companyId, fbDetail, fbItem, warehouse, siteCode, totalNvlAmount,
                 fbGoodsGroup.getAccountId(), grCreditAccount)));
         InvHeader step2 = invHeaderService.createInvHeaderForPos(context, step2Header, b2Req, PosEventConstants.GR_BOM_FG_TRANS_TYPE);
-        invHeaderService.processCalculationOnlyForPos(context, invHeaderService.getById(context, step2.getId()), ApplicationConstants.STATUS_NEW);
+        invHeaderService.processCalculationOnlyForPos(
+                context, invHeaderService.getById(context, step2.getId()),
+                ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
         // B3: Xuất TP (GI / IN005 / GI-BOM-FG)
         InvHeaderDTO step3Header = buildBomInvHeader(doHeaderDTO, "BOM-GI",
                 PosEventConstants.GI_BOM_FG_TRANS_TYPE, GI_BOM_FG_TRANS_CODE, PosEventConstants.GI_TRANSACTION);
         TransactionRequest<InvTransactionDTO> b3Req = new TransactionRequest<>();
+        b3Req.setPostableAccountCodes(postableAccountCodes);
         b3Req.setTransactions(List.of(buildFgTransaction(companyId, fbDetail, fbItem, warehouse, siteCode, totalNvlAmount,
                 giFgDebitAccount, fbGoodsGroup.getAccountId())));
         InvHeader step3 = invHeaderService.createInvHeaderForPos(context, step3Header, b3Req, PosEventConstants.GI_BOM_FG_TRANS_TYPE);
-        invHeaderService.processCalculationOnlyForPos(context, invHeaderService.getById(context, step3.getId()), ApplicationConstants.STATUS_NEW);
+        invHeaderService.processCalculationOnlyForPos(
+                context, invHeaderService.getById(context, step3.getId()),
+                ApplicationConstants.STATUS_NEW, postableAccountCodes);
 
         log.info("---> processSingleBomItem ---> Done B1={}, B2={}, B3={}, itemCode={}, billId={}",
                 step1.getId(), step2.getId(), step3.getId(), fbItem.getCode(), billId);

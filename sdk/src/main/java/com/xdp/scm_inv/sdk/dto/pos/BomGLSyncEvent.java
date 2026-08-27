@@ -5,6 +5,7 @@ import lombok.Getter;
 import org.springframework.context.ApplicationEvent;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Event fire AFTER_COMMIT của processBomCreate để trigger GL sync.
@@ -15,10 +16,15 @@ public class BomGLSyncEvent extends ApplicationEvent {
 
     private final RequestContext context;
     private final List<Long> headerIds;
+    private final Set<String> postableAccountCodes;
 
-    public BomGLSyncEvent(Object source, RequestContext context, List<Long> headerIds) {
+    public BomGLSyncEvent(
+            Object source, RequestContext context, List<Long> headerIds,
+            Set<String> postableAccountCodes
+    ) {
         super(source);
         this.context = context;
         this.headerIds = headerIds;
+        this.postableAccountCodes = postableAccountCodes;
     }
 }

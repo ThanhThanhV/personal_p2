@@ -109,6 +109,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
         // Lay thong tin tai khoan tu ERP
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
+        Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                context, "InvoiceAdjustSyncHandler.processSync");
 
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
@@ -144,12 +146,15 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
+            invAccountingService.validateTransactionPostingAccounts(
+                    context, transaction, postableAccountCodes, "InvoiceAdjustSyncHandler.transaction");
         });
 
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)
                 .invAccountings(invAccountingDTOs)
+                .postableAccountCodes(postableAccountCodes)
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
                 .build();
 
@@ -167,7 +172,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         elements = coElementService.getByInvAccountIds(context, invAccountIds);
         List<InvAccounting> invAccountingS = invAccountingService.getByIds(context, invAccountIds);
         // Day du lieu tai khoan sang GL
-        syncErpGL(context, headerDTO, invAccountingDTOs, elements);
+        syncErpGL(context, headerDTO, invAccountingDTOs, elements, postableAccountCodes);
 
         return result;
     }

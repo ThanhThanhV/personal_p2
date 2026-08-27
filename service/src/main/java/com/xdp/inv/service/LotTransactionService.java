@@ -122,6 +122,11 @@ public class LotTransactionService {
     @Transactional
     public Map<String, Object> testCalculate(RequestContext context, Long invHeaderId) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+        invHeaderService.validateApprovalPostingAccounts(
+                context,
+                MapperUtils.copy(invHeader, new InvHeaderDTO()),
+                "LotTransactionService.testCalculate"
+        );
         return calculationHandlerFactory.calculate(context, invHeader.getTransaction(), invHeader.getStatus(), invHeader, true);
     }
 
