@@ -39,6 +39,8 @@ public interface InvHeaderProjection {
     Long getVersion();
     Integer getStatus();
     Boolean getCancelable();
+    Long getProductionOrderId();
+    String getProductionOrderCode();
 
     default InvHeaderDTO toDTO() {
         Map<String, Object> data = null;
@@ -51,7 +53,7 @@ public interface InvHeaderProjection {
                 getCurrency(), getExchangeRate(), getExchangeType(), getExchangeEffectDate(),
                 getInvoiceNo(), getDocumentNo(), getDocumentDate(), getTotalAmount(), getExpiredDate(),
                 getDescription(), data, getCompanyId(), getCreateDate(), getCreateBy(), getModifiedDate(),
-                getUpdateBy(), getVersion(), getStatus(), getCancelable()
+                getUpdateBy(), getVersion(), getStatus(), getCancelable(), getProductionOrderId(), getProductionOrderCode()
         );
     }
 }

@@ -1521,8 +1521,12 @@ public class GrPoMigrationService {
     }
 
     private BigDecimal resolveAliasedGrUnitCost(Map<String, Object> row) {
-        BigDecimal finalCost = getBigDecimal(row, "source_final_unit_cost");
-        return finalCost != null ? finalCost : getBigDecimal(row, "source_unit_cost");
+        return resolveMatchingGrUnitCost(
+                row,
+                "source_unit_cost",
+                "source_final_unit_cost",
+                "source_quantity",
+                "source_total_amount");
     }
 
     private void updateInventoryHeaderTotals(Long companyId, String requester, Set<Long> headerIds) {
@@ -3639,12 +3643,44 @@ public class GrPoMigrationService {
         return null;
     }
 
-    /**
-     * GR khong thue dung unit_cost; GR co thue co final_unit_cost va dung gia sau thue nay.
-     */
+    /** Chon unit_cost neu khop tong tien; neu khong khop moi thu final_unit_cost. */
     private BigDecimal resolveGrUnitCost(Map<String, Object> transaction) {
-        BigDecimal finalUnitCost = getBigDecimal(transaction, "final_unit_cost");
-        return finalUnitCost != null ? finalUnitCost : getBigDecimal(transaction, "unit_cost");
+        return resolveMatchingGrUnitCost(
+                transaction,
+                "unit_cost",
+                "final_unit_cost",
+                "quantity",
+                "total_amount");
+    }
+
+    private BigDecimal resolveMatchingGrUnitCost(
+            Map<String, Object> transaction,
+            String unitCostKey,
+            String finalUnitCostKey,
+            String quantityKey,
+            String totalAmountKey
+    ) {
+        BigDecimal unitCost = getBigDecimal(transaction, unitCostKey);
+        BigDecimal finalUnitCost = getBigDecimal(transaction, finalUnitCostKey);
+        BigDecimal quantity = getBigDecimal(transaction, quantityKey);
+        BigDecimal totalAmount = getBigDecimal(transaction, totalAmountKey);
+
+        if (matchesTotalAmount(unitCost, quantity, totalAmount)) {
+            return unitCost;
+        }
+        if (matchesTotalAmount(finalUnitCost, quantity, totalAmount)) {
+            return finalUnitCost;
+        }
+
+        // Tra ve gia goc neu ca hai deu khong khop de validator bao mismatch ro rang.
+        return unitCost != null ? unitCost : finalUnitCost;
+    }
+
+    private boolean matchesTotalAmount(BigDecimal unitCost, BigDecimal quantity, BigDecimal totalAmount) {
+        return unitCost != null
+                && quantity != null
+                && totalAmount != null
+                && unitCost.multiply(quantity).compareTo(totalAmount) == 0;
     }
 
     /** Tong tien doi chieu luon lay tu gr_transaction.total_amount. */

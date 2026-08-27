@@ -11,11 +11,16 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance, Long> {
 
     List<PricingPeriodBalance> findByCompanyIdAndPeriod(Long companyId, String period);
+
+    /** Gia von binh quan thuc te 1 NVL cua ky o cap Cong ty (level=COMPANY) - dung cho 621 KH (MaterialCostingGateway). */
+    Optional<PricingPeriodBalance> findFirstByCompanyIdAndItemIdAndPeriodAndLevel(
+            Long companyId, Long itemId, String period, String level);
 
     List<PricingPeriodBalance> findByPricingConfigIdAndPeriodAndCompanyIdAndLevel(
             Long pricingConfigId,

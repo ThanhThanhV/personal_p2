@@ -140,6 +140,98 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO(
+                ih.id, ih.code, ih.transType, ih.status, ih.transDate, ih.documentDate,
+                ih.productionOrderId,
+                it.itemId, i.code, i.name, it.quantity, it.unit, it.siteId, it.warehouseId
+            )
+            FROM InvHeader ih
+            JOIN InvTransaction it ON it.invHeaderId = ih.id AND it.companyId = ih.companyId
+            LEFT JOIN Item i ON i.id = it.itemId AND i.companyId = ih.companyId
+            WHERE ih.companyId = :companyId
+              AND ih.transType = 'GR-PROD'
+              AND ih.transDate >= :fromDate
+              AND ih.transDate <= :toDate
+              AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+            ORDER BY ih.transDate ASC, ih.code ASC
+            """)
+    List<com.xdp.scm_inv.sdk.dto.GrProdReceiptLineDTO> findGrProdReceiptLines(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate
+    );
+
+    /**
+     * Tap ma phieu (trong danh sach truyen vao) co ton tai chung tu huy tro toi - dung tinh cot
+     * "canceled". Dung chung cho ca GR-PROD (findGrProdReceiptLines) va GI-PROD
+     * (findGiProdIssueLines) - query khong phu thuoc prefix ma phieu.
+     */
+    @Query("""
+            SELECT c.refCode
+            FROM InvHeader c
+            WHERE c.companyId = :companyId
+              AND c.refType = 'DOCUMENT-CANCEL'
+              AND c.refCode IN :docCodes
+            """)
+    Set<String> findCanceledDocumentCodes(@Param("companyId") Long companyId, @Param("docCodes") Set<String> docCodes);
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.GiProdIssueLineDTO(
+                ih.id, ih.code, ih.transType, ih.status, ih.transDate, ih.documentDate,
+                ih.productionOrderId,
+                it.itemId, i.code, i.name, it.quantity, it.unit, it.siteId, it.warehouseId,
+                it.unitCost, it.totalAmount
+            )
+            FROM InvHeader ih
+            JOIN InvTransaction it ON it.invHeaderId = ih.id AND it.companyId = ih.companyId
+            LEFT JOIN Item i ON i.id = it.itemId AND i.companyId = ih.companyId
+            WHERE ih.companyId = :companyId
+              AND ih.transType = 'GI-PROD'
+              AND ih.transDate >= :fromDate
+              AND ih.transDate <= :toDate
+              AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+              AND (:itemId IS NULL OR it.itemId = :itemId)
+            ORDER BY ih.transDate ASC, ih.code ASC
+            """)
+    List<com.xdp.scm_inv.sdk.dto.GiProdIssueLineDTO> findGiProdIssueLines(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemId") Long itemId
+    );
+
+    /**
+     * SL da xuat ban (GI-SO) trong ky, gom san (SUM) theo item - nguon Q_xuat cho B11a (cum Gia
+     * thanh mrp-service, dieu chinh hoi to 632/155). Loai bo ca dong la chung tu huy (refType nam
+     * tren chinh dong do) lan dong GOC da bi 1 chung tu huy khac tro toi (NOT EXISTS).
+     */
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.SoldQuantityLineDTO(
+                it.itemId, i.code, SUM(it.quantity)
+            )
+            FROM InvHeader ih
+            JOIN InvTransaction it ON it.invHeaderId = ih.id AND it.companyId = ih.companyId
+            LEFT JOIN Item i ON i.id = it.itemId AND i.companyId = ih.companyId
+            WHERE ih.companyId = :companyId
+              AND ih.transType = 'GI-SO'
+              AND ih.transDate >= :fromDate
+              AND ih.transDate <= :toDate
+              AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+              AND NOT EXISTS (
+                  SELECT 1 FROM InvHeader c
+                  WHERE c.companyId = ih.companyId
+                    AND c.refType = 'DOCUMENT-CANCEL'
+                    AND c.refCode = ih.code
+              )
+            GROUP BY it.itemId, i.code
+            """)
+    List<com.xdp.scm_inv.sdk.dto.SoldQuantityLineDTO> findSoldQuantities(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate
+    );
+
     @Query(value = """
             SELECT
                 ih.id AS id,
@@ -801,7 +893,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                END,
+                ih.productionOrderId,
+                ih.productionOrderCode
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -832,7 +926,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                           END,
+                ih.productionOrderId,
+                ih.productionOrderCode
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid
@@ -863,7 +959,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         )
                     THEN TRUE
                     ELSE FALSE
-                END
+                        END,
+                ih.productionOrderId,
+                ih.productionOrderCode
             )
             FROM InvHeader ih
             WHERE ih.companyId = :cid

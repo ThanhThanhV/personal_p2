@@ -73,7 +73,8 @@ public class ExecuteErpMdService extends AbstractExternalService {
         CHECK_PERIOD_IS_OPEN_BATCH("CHECK_PERIOD_IS_OPEN_BATCH", "/erp/period/check-period-is-open/batch"),
         TERM("ERP_TERM", "/erp/term/list"),
         TAX("ERP_TAX", "/erp/tax/list"),
-        ACCOUNT("ERP_ACCOUNT", "/erp/account/list");
+        ACCOUNT("ERP_ACCOUNT", "/erp/account/list"),
+        LEAF_ACCOUNT("ERP_LEAF_ACCOUNT", "/erp/account/leaf-account/list");
 
         private final String key;
         private final String path;
@@ -376,6 +377,28 @@ public class ExecuteErpMdService extends AbstractExternalService {
         }
 
         return result;
+    }
+
+    /**
+     * Danh sach tai khoan cap la dang hoat dong duoc phep dung de dinh khoan.
+     * Khong cache de viec ngung su dung tai khoan tren MD co hieu luc ngay.
+     */
+    public List<AccountRefDTO> getActiveLeafAccounts(RequestContext context) {
+        MdContextPath api = MdContextPath.LEAF_ACCOUNT;
+        String url = UriComponentsBuilder
+                .fromUriString(serviceBaseUrl())
+                .path(api.getPath())
+                .queryParam("status", ApplicationConstants.STATUS_ACTIVE)
+                .build()
+                .toUriString();
+
+        log.info("[LEAF_ACCOUNT][MD_REQUEST] companyId={} url={}", context.getCompanyId(), url);
+        List<AccountRefDTO> accounts = fetch(context, url, HttpMethod.GET, null,
+                new ParameterizedTypeReference<>() {
+                });
+        log.info("[LEAF_ACCOUNT][MD_RESPONSE] companyId={} accountCount={}",
+                context.getCompanyId(), accounts == null ? null : accounts.size());
+        return accounts;
     }
 
     public List<AccountDTO> getAllErpAccountByCompany(Long cid, String uid) {

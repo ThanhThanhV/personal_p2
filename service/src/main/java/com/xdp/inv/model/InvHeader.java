@@ -53,6 +53,10 @@ public class InvHeader extends PersistableEntity<Long> {
 
     String refCode;
 
+    Long productionOrderId;
+
+    String productionOrderCode;
+
     // Ma giao dich
     @Column(nullable = false, length = 30)
     String code;
@@ -148,6 +152,8 @@ public class InvHeader extends PersistableEntity<Long> {
                 .application(Optional.ofNullable(dto.getApplication()).orElse(ApplicationConstants.Application.scm_inv_service.getValue()))
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
+                .productionOrderId(dto.getProductionOrderId())
+                .productionOrderCode(dto.getProductionOrderCode())
                 .code(dto.getCode())
                 .transCode(dto.getTransCode())
                 .transType(dto.getTransType())
@@ -243,6 +249,8 @@ public class InvHeader extends PersistableEntity<Long> {
         this.application = dto.getApplication();
         this.refType = dto.getRefType();
         this.refCode = dto.getRefCode();
+        this.productionOrderId = dto.getProductionOrderId();
+        this.productionOrderCode = dto.getProductionOrderCode();
         this.transCode = dto.getTransCode();
         this.transType = dto.getTransType();
         this.transaction = transaction;

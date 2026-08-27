@@ -48,7 +48,8 @@ Mọi lịch sử đều áp dụng đúng command: `INCREASE` cho nhập/hủy 
 
 API đối chiếu ở cả hai cấp:
 
-1. Từng dòng: `final_unit_cost` (nếu có, ngược lại `unit_cost`) nhân `quantity` phải bằng `gr_transaction.total_amount`.
+1. Từng dòng: thử `unit_cost * quantity` trước; nếu không khớp thì thử
+   `final_unit_cost * quantity`. Một trong hai giá phải bằng `gr_transaction.total_amount`.
 2. Đầu phiếu: `gr_header.total_amount` phải bằng tổng `gr_transaction.total_amount`.
 3. Dữ liệu Kho: `inv_header.total_amount` phải bằng tổng tiền hợp lệ nhận từ các dòng GR.
 

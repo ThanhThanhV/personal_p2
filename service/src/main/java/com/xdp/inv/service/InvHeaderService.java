@@ -101,6 +101,7 @@ public class InvHeaderService {
     final TransactionTypeSharedService transactionTypeSharedService;
     final RedisLockService redisLockService;
     final TransferSerialDispatcher transferSerialDispatcher;
+    final AccountUsageValidator accountUsageValidator;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -148,6 +149,37 @@ public class InvHeaderService {
 
     private LogSyncDataService getLogSyncDataService() {
         return StaticContextAccessor.getBean(LogSyncDataService.class);
+    }
+
+    private InvAccountingService getInvAccountingService() {
+        return StaticContextAccessor.getBean(InvAccountingService.class);
+    }
+
+    Set<String> validateApprovalPostingAccounts(
+            RequestContext context, InvHeaderDTO headerDTO, String source
+    ) {
+        return validateApprovalPostingAccounts(context, headerDTO, source, null);
+    }
+
+    private Set<String> validateApprovalPostingAccounts(
+            RequestContext context, InvHeaderDTO headerDTO, String source,
+            Set<String> preloadedPostableAccountCodes
+    ) {
+        List<com.xdp.inv.dto.response.AccountResponse> accounts =
+                getInvAccountingService().getInvAccountByHeader(context, headerDTO.getId());
+        if (accounts.isEmpty()) {
+            return preloadedPostableAccountCodes == null ? Set.of() : preloadedPostableAccountCodes;
+        }
+        Set<String> postableAccountCodes = preloadedPostableAccountCodes == null
+                ? accountUsageValidator.loadPostableAccountCodes(context, source)
+                : preloadedPostableAccountCodes;
+        accountUsageValidator.validateCodes(
+                context,
+                accounts.stream().map(com.xdp.inv.dto.response.AccountResponse::getAccounting).toList(),
+                postableAccountCodes,
+                source
+        );
+        return postableAccountCodes;
     }
 
     @Transactional(readOnly = true)
@@ -1024,7 +1056,18 @@ public class InvHeaderService {
      */
     @Transactional
     public void processSyncForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
-        processSync(context, headerDTO, prevStatus);
+        processSync(context, headerDTO, prevStatus, null);
+        // flush+clear: đảm bảo JPA L1 cache không stale cho bước cancel tiếp theo (BOM cancel B3→B2→B1)
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    @Transactional
+    public void processSyncForPos(
+            RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus,
+            Set<String> postableAccountCodes
+    ) {
+        processSync(context, headerDTO, prevStatus, postableAccountCodes);
         // flush+clear: đảm bảo JPA L1 cache không stale cho bước cancel tiếp theo (BOM cancel B3→B2→B1)
         entityManager.flush();
         entityManager.clear();
@@ -1036,6 +1079,14 @@ public class InvHeaderService {
      */
     @Transactional
     public void processCalculationOnlyForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
+        processCalculationOnlyForPos(context, headerDTO, prevStatus, null);
+    }
+
+    @Transactional
+    public void processCalculationOnlyForPos(
+            RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus,
+            Set<String> postableAccountCodes
+    ) {
         String transaction = headerDTO.getTransaction();
         String refType = headerDTO.getRefType();
         String code = headerDTO.getCode();
@@ -1047,6 +1098,10 @@ public class InvHeaderService {
         AbstractCalculationHandler.SKIP_GL_SYNC.set(true);
         try {
             supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
+
+            validateApprovalPostingAccounts(
+                    context, headerDTO, "InvHeaderService.processCalculationOnlyForPos",
+                    postableAccountCodes);
 
             boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
             if (isCancelDocument) {
@@ -1085,6 +1140,13 @@ public class InvHeaderService {
     }
 
     private void processSync(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
+        processSync(context, headerDTO, prevStatus, null);
+    }
+
+    private void processSync(
+            RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus,
+            Set<String> preloadedPostableAccountCodes
+    ) {
         String transaction = headerDTO.getTransaction();
         String refType = headerDTO.getRefType();
         boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
@@ -1099,6 +1161,10 @@ public class InvHeaderService {
         try {
             // Kiem tra chan ky
             supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
+
+            Set<String> postableAccountCodes = validateApprovalPostingAccounts(
+                    context, headerDTO, "InvHeaderService.processSync",
+                    preloadedPostableAccountCodes);
 
             if (isCancelDocument) {
                 DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
@@ -1117,7 +1183,8 @@ public class InvHeaderService {
                     @Override
                     public void afterCommit() {
                         try {
-                            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
+                            StaticContextAccessor.getBean(IntegrationService.class)
+                                    .syncErpGL(context, id, postableAccountCodes);
                         } catch (Exception e) {
                             log.error("---> processSync afterCommit GL sync FAILED. headerId={}: {}", id, e.getMessage());
                         }
@@ -1133,7 +1200,8 @@ public class InvHeaderService {
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
             // Phiếu hủy phải rollback và trả lỗi cho workflow; không được log rồi coi như duyệt thành công.
             if (isCancelDocument
-                    || TransactionType.TRANSFER.getValue().equals(transaction)) {
+                    || TransactionType.TRANSFER.getValue().equals(transaction)
+                    || e instanceof BusinessException) {
                 if (e instanceof RuntimeException runtimeException) throw runtimeException;
                 throw new IllegalStateException("Inventory approval failed", e);
             }

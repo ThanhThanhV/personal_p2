@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -11,16 +12,19 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class InvAccountingServiceTest {
 
     private static final RequestContext CONTEXT = RequestContext.of(1L, "test");
 
-    private final InvAccountingService service = new InvAccountingService(null, null, null, null, null);
+    private final InvAccountingService service = new InvAccountingService(
+            null, null, null, null, null, new AccountUsageValidator(null));
 
     @Test
     void processInvAccountingRejectsBothMissingAccountsForGr() {
@@ -125,6 +129,30 @@ class InvAccountingServiceTest {
         assertTrue(response.getDeleteTransactionIds().isEmpty());
     }
 
+    @Test
+    void processInvAccountingReturnsRowMessageForInvalidLeafAccountWhenShowError() {
+        InvTransactionDTO transaction = transactionWithItem();
+        transaction.setCredit("331");
+        RefTransactionResponse response = responseWithItem();
+        response.setPostableAccountCodes(Set.of("1561"));
+        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
+
+        assertFalse(service.processInvAccounting(
+                CONTEXT, "GR", transaction, response, true, infoMessages));
+        assertEquals("accounting", infoMessages.get(1L).getFirst().getField());
+    }
+
+    @Test
+    void processInvAccountingThrowsForInvalidLeafAccountWhenShowErrorDisabled() {
+        InvTransactionDTO transaction = transactionWithItem();
+        transaction.setCredit("331");
+        RefTransactionResponse response = responseWithItem();
+        response.setPostableAccountCodes(Set.of("1561"));
+
+        assertThrows(BusinessException.class, () -> service.processInvAccounting(
+                CONTEXT, "GR", transaction, response, false, new HashMap<>()));
+    }
+
     private InvTransactionDTO transactionWithItem() {
         InvTransactionDTO transaction = new InvTransactionDTO();
         transaction.setId(1L);
@@ -136,6 +164,7 @@ class InvAccountingServiceTest {
     private RefTransactionResponse responseWithItem() {
         RefTransactionResponse response = new RefTransactionResponse();
         response.getItemDTOMap().put("ITEM-01", itemWithInventoryAccount());
+        response.setPostableAccountCodes(Set.of("331", "632", "1561"));
         return response;
     }
 
