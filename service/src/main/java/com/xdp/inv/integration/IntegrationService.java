@@ -8,6 +8,7 @@ import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.CoElementService;
+import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.SiteService;
@@ -46,6 +47,9 @@ public class IntegrationService {
     SiteService siteService;
 
     @Autowired
+    AccountUsageValidator accountUsageValidator;
+
+    @Autowired
     EventPublish eventPublish;
 
     @Value("${nspace.service.erp.gl.sync.topic:erp-accounting-service-v2}")
@@ -56,6 +60,11 @@ public class IntegrationService {
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public void syncErpGL(RequestContext context, Long header) {
+        syncErpGL(context, header, null);
+    }
+
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public void syncErpGL(RequestContext context, Long header, Set<String> postableAccountCodes) {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
             InvHeader invHeader = getInvHeaderService().findById(context, header);
@@ -81,6 +90,15 @@ public class IntegrationService {
             }
 
             List<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(context, invHeader.getId());
+            Set<String> resolvedPostableAccountCodes = postableAccountCodes == null
+                    ? accountUsageValidator.loadPostableAccountCodes(
+                            context, "IntegrationService.syncErpGL.headerId=" + header)
+                    : postableAccountCodes;
+            accountUsageValidator.validateCodes(
+                    context,
+                    responseStream.stream().map(AccountResponse::getAccounting).toList(),
+                    resolvedPostableAccountCodes,
+                    "IntegrationService.syncErpGL.headerId=" + header);
             List<CoElement> elements = new ArrayList<>();
             List<Long> invAccountIds = new ArrayList<>();
             if (responseStream != null && !responseStream.isEmpty()) {
@@ -96,33 +114,68 @@ public class IntegrationService {
             eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
             eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest, invHeader.getCode());
             log.info("publish topic {} msg {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+        } catch (BusinessException ex) {
+            log.warn("[LEAF_ACCOUNT][SYNC_GL_REJECT] companyId={} headerId={} error={}",
+                    context.getCompanyId(), header, ex.getMessage(), ex);
+            throw ex;
         } catch (Exception ex) {
             log.error("sync erp gl error", ex);
+            throw new BusinessException("Sync ERP-GL failed", ex);
         }
     }
 
     public void syncErpGLBatch(RequestContext context, List<Long> headerIds) {
         if (headerIds == null || headerIds.isEmpty()) return;
         log.info("[syncErpGLBatch] Start batch sync {} headers, cid={}", headerIds.size(), context.getCompanyId());
+        Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                context, "IntegrationService.syncErpGLBatch");
         int success = 0, skip = 0, fail = 0;
+        List<Long> rejectedHeaderIds = new ArrayList<>();
+        List<Long> failedHeaderIds = new ArrayList<>();
         for (Long headerId : headerIds) {
             try {
-                syncErpGL(context, headerId);
+                syncErpGL(context, headerId, postableAccountCodes);
                 success++;
             } catch (BusinessException be) {
                 log.warn("[syncErpGLBatch] Skipped headerId={}: {}", headerId, be.getMessage());
                 skip++;
+                rejectedHeaderIds.add(headerId);
             } catch (Exception ex) {
                 log.error("[syncErpGLBatch] Failed headerId={}", headerId, ex);
                 fail++;
+                failedHeaderIds.add(headerId);
             }
         }
         log.info("[syncErpGLBatch] Done: success={}, skipped={}, failed={}", success, skip, fail);
+        if (!rejectedHeaderIds.isEmpty() || !failedHeaderIds.isEmpty()) {
+            throw new BusinessException(String.format(
+                    "Sync ERP-GL batch failed; rejectedHeaderIds=%s, failedHeaderIds=%s",
+                    rejectedHeaderIds, failedHeaderIds));
+        }
     }
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
+        Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                context, "IntegrationService.syncErpGL.dtoHeaderId=" + invHeaderDTO.getId());
+        syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements, postableAccountCodes);
+    }
+
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public void syncErpGL(
+            RequestContext context,
+            InvHeaderDTO invHeaderDTO,
+            List<InvAccountingDTO> invAccountingDTOs,
+            List<CoElement> elements,
+            Set<String> postableAccountCodes
+    ) {
         try {
+            accountUsageValidator.validateCodes(
+                    context,
+                    invAccountingDTOs.stream().map(InvAccountingDTO::getAccounting).toList(),
+                    postableAccountCodes,
+                    "IntegrationService.syncErpGL.dtoHeaderId=" + invHeaderDTO.getId());
+
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
 
             /*if (ObjectUtils.isEmpty(invHeaderDTO.getSiteCode())) {
@@ -143,8 +196,13 @@ public class IntegrationService {
             eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
             eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
             log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+        } catch (BusinessException e) {
+            log.warn("[LEAF_ACCOUNT][SYNC_GL_REJECT] companyId={} headerId={} error={}",
+                    context.getCompanyId(), invHeaderDTO.getId(), e.getMessage(), e);
+            throw e;
         } catch (Exception e) {
             log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
+            throw new BusinessException("Sync ERP-GL failed", e);
         }
     }
 
@@ -176,6 +234,7 @@ public class IntegrationService {
             log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), data);
         } catch (Exception e) {
             log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
+            throw new BusinessException("Sync cancel ERP-GL failed", e);
         }
     }
 

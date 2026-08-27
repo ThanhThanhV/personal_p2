@@ -104,6 +104,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected IntegrationService integrationService;
 
     @Autowired
+    protected AccountUsageValidator accountUsageValidator;
+
+    @Autowired
     protected PoReceivingBalanceService poReceivingBalanceService;
 
     @Autowired
@@ -216,7 +219,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 result.getTransactions().size(), result.getAccountings().size(),
                 result.getLotTransactions().size());
 
-        saveAll(result);
+        saveAll(context, result);
         log.info("---> CancelDocument.create() ---> Saved | type={} companyId={} cancelHeaderIds={} cancelHeaderCodes={}",
                 getType(), context.getCompanyId(),
                 result.getHeaders().stream().map(InvHeader::getId).toList(),
@@ -778,10 +781,13 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         return supportService.getTransactionTypeMap(context, transCodes);
     }
 
-    protected void saveAll(DocumentResult result) {
+    protected void saveAll(RequestContext context, DocumentResult result) {
         if (ObjectUtils.isEmpty(result)) {
             throw new BusinessException(ValidationCode.not_found_data_save);
         }
+
+        accountUsageValidator.validateEntities(
+                context, result.getAccountings(), "CancelDocument.create");
 
         invHeaderRepo.saveAll(result.getHeaders());
         invTransactionRepo.saveAll(result.getTransactions());

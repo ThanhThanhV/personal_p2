@@ -10,6 +10,7 @@ import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.inv.service.PricingConfigService;
 import com.xdp.inv.service.PricingRunService;
 import com.xdp.inv.utils.CloneUtils;
@@ -44,6 +45,7 @@ public class PeriodicPricingService {
     private final InvHeaderService invHeaderService;
     private final PricingRunService pricingRunService;
     private final IntegrationService integrationService;
+    private final AccountUsageValidator accountUsageValidator;
     private final PricingPeriodBalanceRepo balanceRepo;
     private final InvTransactionRepo invTransactionRepo;
     private final LotTransactionRepo lotTransactionRepo;
@@ -255,10 +257,12 @@ public class PeriodicPricingService {
 
         List<Long> failed = new ArrayList<>();
         List<Long> success = new ArrayList<>();
+        Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                context, "PeriodicPricingService.syncGL");
 
         for (Long id : result.getHeaderIdsNeedSync()) {
             try {
-                integrationService.syncErpGL(context, id);
+                integrationService.syncErpGL(context, id, postableAccountCodes);
                 success.add(id);
             } catch (Exception ex) {
                 log.error("Sync ERP failed. HeaderId={}", id, ex);

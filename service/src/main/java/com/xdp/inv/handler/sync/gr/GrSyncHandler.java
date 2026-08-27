@@ -108,6 +108,8 @@ public class GrSyncHandler extends BaseSyncHandler {
 
         log.info("---> [B3-GR] [B3d] getTransByCode() → transCode={}", headerDTO.getTransCode());
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
+        Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                context, "GrSyncHandler.processSync");
         log.info("---> [B3-GR] [B3d] → transCoa getGetAllAccount={}",
                 transCoaDTO != null ? transCoaDTO.getGetAllAccount() : "null");
 
@@ -123,6 +125,8 @@ public class GrSyncHandler extends BaseSyncHandler {
             transaction.setUnitBase(itemDTO.getUnit());
             transaction.setPricingMethod(itemDTO.getPricingMethod());
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
+            invAccountingService.validateTransactionPostingAccounts(
+                    context, transaction, postableAccountCodes, "GrSyncHandler.transaction");
         });
         log.info("---> [B3-GR] [B3e] → {} accounting entries built", invAccountingDTOs.size());
 
@@ -130,6 +134,7 @@ public class GrSyncHandler extends BaseSyncHandler {
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)
                 .invAccountings(invAccountingDTOs)
+                .postableAccountCodes(postableAccountCodes)
                 .build();
 
         // [B3f] handleProcess: syncAuto=true → calculateSync (tính AVG + lưu)
@@ -152,7 +157,7 @@ public class GrSyncHandler extends BaseSyncHandler {
         }
         elements = coElementService.getByInvAccountIds(context, invAccountIds);
         log.info("---> [B3-GR] [B3g] syncErpGL() → {} accounting | {} coElements", invAccountingDTOs.size(), elements.size());
-        syncErpGL(context, headerDTO, invAccountingDTOs, elements);
+        syncErpGL(context, headerDTO, invAccountingDTOs, elements, postableAccountCodes);
 
         log.info("---> [B3-GR] GrSyncHandler.processSync() | DONE | invCode={}", headerDTO.getCode());
         log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
