@@ -95,6 +95,30 @@ class GrPoMigrationServiceTest {
     }
 
     @Test
+    void keepsUnitCostWhenBothCostsExistAndUnitCostMatchesTotalAmount() throws Exception {
+        Map<String, Object> transaction = transaction(new BigDecimal("10"));
+        transaction.put("final_unit_cost", new BigDecimal("11"));
+        transaction.put("quantity", new BigDecimal("2"));
+        transaction.put("total_amount", new BigDecimal("20"));
+
+        List<String> errors = validate(transaction);
+
+        assertFalse(errors.stream().anyMatch(error -> error.contains("total amount")));
+    }
+
+    @Test
+    void validatesDiscountedTransactionUsingFinalUnitCostFallback() throws Exception {
+        Map<String, Object> transaction = transaction(new BigDecimal("27000"));
+        transaction.put("final_unit_cost", new BigDecimal("25000.00011"));
+        transaction.put("quantity", BigDecimal.ONE);
+        transaction.put("total_amount", new BigDecimal("25000.00011"));
+
+        List<String> errors = validate(transaction);
+
+        assertFalse(errors.stream().anyMatch(error -> error.contains("total amount")));
+    }
+
+    @Test
     void rejectsTaxAmountMismatch() throws Exception {
         Map<String, Object> transaction = transaction(new BigDecimal("10"));
         transaction.put("final_unit_cost", new BigDecimal("11"));
