@@ -98,6 +98,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected InvAccountingService invAccountingService;
 
     @Autowired
+    protected AccountUsageValidator accountUsageValidator;
+
+    @Autowired
     protected ItemExchangeService itemExchangeService;
 
     @Autowired
@@ -248,6 +251,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
                 // Xu ly nghiep vu Giao dich
                 processImportRecord(context, header, transaction, response, errors);
+                if (errors.getTransactions().containsKey(transaction.getCheckId())) {
+                    hasTransactionError = true;
+                    continue;
+                }
 
                 // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
                 storeImportRecord(response, transaction);
@@ -490,6 +497,8 @@ public abstract class AbstractImportHandler implements ImportHandler {
             response.setItemDTOMap(items);
             response.setSiteDTOMap(sites);
             response.setWarehouseDTOMap(warehouses);
+            response.setPostableAccountCodes(accountUsageValidator.loadPostableAccountCodes(
+                    context, getClass().getSimpleName() + ".loadReferences"));
 
             // Cau hinh theo Hang hoa hoac Nha may
             response.setCompany(configService.isCompany(context));

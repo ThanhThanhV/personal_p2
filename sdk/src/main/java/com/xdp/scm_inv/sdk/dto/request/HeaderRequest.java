@@ -41,6 +41,9 @@ public class HeaderRequest {
     @Builder.Default
     Map<String, WarehouseDTO> warehouseDTOMap = new HashMap<>();
 
+    /** Snapshot ma tai khoan cap la ACTIVE cua batch. */
+    Set<String> postableAccountCodes;
+
     @Schema(description = "Is công ty")
     boolean isCompany;
 

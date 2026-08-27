@@ -1455,6 +1455,7 @@ public class ApplicationConstants extends Constants {
         inv_accounting_import_validate_not_found_account("9203", "inv_accounting.import.validate.not_found.account", "inv_accounting.import.validate.not_found.account"),
         inv_accounting_validate_invalid_transfer_pair("9204", "inv_accounting.validate.invalid.transfer_pair", "inv_accounting.validate.invalid.transfer_pair"),
         inv_accounting_validate_not_found_account_code("9205", "inv_accounting.validate.not_found.account.code", "inv_accounting.validate.not_found.account.code"),
+        inv_accounting_account_not_postable("9206", "inv_accounting.account.not_postable", "inv_accounting.account.not_postable"),
 
         // Inv Audit
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),

@@ -92,6 +92,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected ExecuteErpMdService executeErpMdService;
 
     @Autowired
+    protected AccountUsageValidator accountUsageValidator;
+
+    @Autowired
     protected SharedGrTransactionAPI sharedGrTransactionAPI;
 
     @Autowired
@@ -124,6 +127,15 @@ public abstract class BaseSyncHandler implements SyncHandler {
         } catch (Exception e) {
             log.error("---> BaseSyncHandler.syncErpGL() ---> Error syncing ERP GL: {}", e.getMessage(), e);
         }
+    }
+
+    protected void syncErpGL(
+            RequestContext context, InvHeaderDTO invHeaderDTO,
+            List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements,
+            Set<String> postableAccountCodes
+    ) {
+        integrationService.syncErpGL(
+                context, invHeaderDTO, invAccountingDTOs, elements, postableAccountCodes);
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
