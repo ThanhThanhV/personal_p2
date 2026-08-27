@@ -29,16 +29,34 @@ public final class TransferV2InvariantValidator {
     }
 
     public static void validate(RefTransactionResponse response, List<LotTransactionDTO> lotRows) {
+        if (response == null || lotRows == null) {
+            invalid(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction);
+        }
+        if (lotRows.stream().anyMatch(Objects::isNull)) {
+            invalid(ApplicationConstants.ValidationCode.lot_transaction_validate_invalid_transfer_pair);
+        }
         if (lotRows.stream().anyMatch(row -> row.getInvTransactionId() == null)) {
             invalid(ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_inv_transaction);
+        }
+        if (lotRows.stream().anyMatch(row -> isBlank(row.getRefCode()))) {
+            invalid(ApplicationConstants.ValidationCode.lot_transaction_validate_invalid_transfer_pair);
         }
         Set<Long> changedIds = lotRows.stream()
                 .map(LotTransactionDTO::getInvTransactionId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
+        if (response.getInvTransactionDTOMap() == null) {
+            invalid(ApplicationConstants.ValidationCode.inv_transaction_validate_not_found_detail);
+        }
         Map<Long, List<LotTransactionDTO>> lotsByTransaction = lotRows.stream()
                 .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
-        Map<Long, List<InvAccountingDTO>> accountsByTransaction = response.getInvAccountingDTOs().stream()
+        List<InvAccountingDTO> accountingRows = response.getInvAccountingDTOs();
+        if (accountingRows == null || accountingRows.stream().anyMatch(Objects::isNull)
+                || accountingRows.stream().anyMatch(account -> account.getInvTransactionId() == null)) {
+            invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair);
+        }
+        Map<Long, List<InvAccountingDTO>> accountsByTransaction = accountingRows.stream()
+                .filter(account -> account.getInvTransactionId() != null)
                 .collect(Collectors.groupingBy(InvAccountingDTO::getInvTransactionId));
 
         for (Long transactionId : changedIds) {
@@ -92,9 +110,9 @@ public final class TransferV2InvariantValidator {
             }
 
             BigDecimal sourceQuantity = rows.stream().filter(TransferV2InvariantValidator::isSource)
-                    .map(LotTransactionDTO::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+                    .map(row -> value(row.getQuantity())).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal targetQuantity = rows.stream().filter(TransferV2InvariantValidator::isTarget)
-                    .map(LotTransactionDTO::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+                    .map(row -> value(row.getQuantity())).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (compare(sourceQuantity, transaction.getQuantity()) != 0
                     || compare(targetQuantity, transaction.getQuantity()) != 0) {
                 invalid(ApplicationConstants.ValidationCode.inv_transaction_validate_not_equals_transfer_lot_quantity,
@@ -139,15 +157,32 @@ public final class TransferV2InvariantValidator {
             List<LotTransaction> lotRows,
             List<InvAccounting> accountingRows
     ) {
-        if (transactions.isEmpty()) {
+        if (transactions == null || transactions.isEmpty()) {
             invalid(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction);
+        }
+        if (lotRows == null || accountingRows == null) {
+            invalid(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction);
+        }
+        if (transactions.stream().anyMatch(Objects::isNull)) {
+            invalid(ApplicationConstants.ValidationCode.inv_transaction_validate_not_found_detail);
+        }
+        if (lotRows.stream().anyMatch(Objects::isNull)) {
+            invalid(ApplicationConstants.ValidationCode.lot_transaction_validate_invalid_transfer_pair);
         }
         if (lotRows.stream().anyMatch(row -> row.getInvTransactionId() == null)) {
             invalid(ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_inv_transaction);
         }
+        if (lotRows.stream().anyMatch(row -> isBlank(row.getRefCode()))) {
+            invalid(ApplicationConstants.ValidationCode.lot_transaction_validate_invalid_transfer_pair);
+        }
+        if (accountingRows.stream().anyMatch(Objects::isNull)
+                || accountingRows.stream().anyMatch(account -> account.getInvTransactionId() == null)) {
+            invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair);
+        }
         Map<Long, List<LotTransaction>> lotsByTransaction = lotRows.stream()
                 .collect(Collectors.groupingBy(LotTransaction::getInvTransactionId));
         Map<Long, List<InvAccounting>> accountsByTransaction = accountingRows.stream()
+                .filter(account -> account.getInvTransactionId() != null)
                 .collect(Collectors.groupingBy(InvAccounting::getInvTransactionId));
 
         for (InvTransaction transaction : transactions) {
@@ -199,10 +234,10 @@ public final class TransferV2InvariantValidator {
             }
             BigDecimal sourceQuantity = rows.stream()
                     .filter(row -> ApplicationConstants.TransferType.SOURCE.getValue().equals(row.getRefType()))
-                    .map(LotTransaction::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+                    .map(row -> value(row.getQuantity())).reduce(BigDecimal.ZERO, BigDecimal::add);
             BigDecimal targetQuantity = rows.stream()
                     .filter(row -> ApplicationConstants.TransferType.TARGET.getValue().equals(row.getRefType()))
-                    .map(LotTransaction::getQuantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+                    .map(row -> value(row.getQuantity())).reduce(BigDecimal.ZERO, BigDecimal::add);
             if (compare(sourceQuantity, transaction.getQuantity()) != 0
                     || compare(targetQuantity, transaction.getQuantity()) != 0) {
                 invalid(ApplicationConstants.ValidationCode.inv_transaction_validate_not_equals_transfer_lot_quantity,

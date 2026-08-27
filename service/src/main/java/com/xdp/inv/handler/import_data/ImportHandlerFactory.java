@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import org.apache.commons.lang3.ObjectUtils;
 
 @Component
 public class ImportHandlerFactory {
@@ -27,7 +29,19 @@ public class ImportHandlerFactory {
     }
 
     public ImportResult importData(RequestContext context, ImportRequest request) {
-        ApplicationConstants.TransactionType type = ApplicationConstants.TransactionType.fromValue(request.getType());
+        if (request == null || ObjectUtils.isEmpty(request.getType())
+                || ObjectUtils.isEmpty(request.getHeaders())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+        if (request.getHeaders().stream().anyMatch(Objects::isNull)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
+        ApplicationConstants.TransactionType type;
+        try {
+            type = ApplicationConstants.TransactionType.fromValue(request.getType());
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
         ImportHandler handler = handlerMap.get(type);
         if (handler == null) {
             throw new BusinessException("Unsupported transaction type: " + type);

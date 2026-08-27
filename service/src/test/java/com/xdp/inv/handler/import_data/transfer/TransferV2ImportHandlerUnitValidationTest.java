@@ -11,6 +11,8 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -55,6 +57,27 @@ class TransferV2ImportHandlerUnitValidationTest {
         assertThat(result.getErrors().getHeaders().get(1L))
                 .anySatisfy(error -> assertThat(error.getField()).isEqualTo("transDate"));
         assertThat(persisted).isFalse();
+    }
+
+    @Test
+    void validHeaderWithoutTransactionsIsPersistedWithoutDetailValidation() {
+        AtomicBoolean persisted = new AtomicBoolean();
+        HeaderOnlyHandler handler = new HeaderOnlyHandler(persisted);
+        InvHeaderDTO header = InvHeaderDTO.builder()
+                .id(1L).checkId(1L)
+                .transCode("TRANSFER-INTERNAL")
+                .transDate(Instant.parse("2026-08-27T00:00:00Z"))
+                .documentDate(Instant.parse("2026-08-27T00:00:00Z"))
+                .currency("VND")
+                .transactions(List.of())
+                .build();
+
+        ImportResult result = handler.importData(
+                RequestContext.of(1L, "test"), List.of(header));
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.getSuccessCount()).isEqualTo(1);
+        assertThat(persisted).isTrue();
     }
 
     @Test
@@ -156,6 +179,48 @@ class TransferV2ImportHandlerUnitValidationTest {
             RefTransactionResponse response = new RefTransactionResponse();
             response.getTransactionTypeDTOMap().put("TRANSFER-INTERNAL", type);
             return response;
+        }
+
+        @Override
+        protected void saveBatchAll(
+                RequestContext context,
+                List<InvHeaderDTO> headers,
+                RefTransactionResponse response
+        ) {
+            persisted.set(true);
+        }
+    }
+
+    private static class HeaderOnlyHandler extends TransferV2ImportHandler {
+        private final AtomicBoolean persisted;
+
+        HeaderOnlyHandler(AtomicBoolean persisted) {
+            super(null);
+            this.persisted = persisted;
+        }
+
+        @Override
+        public RefTransactionResponse initData(
+                RequestContext context,
+                List<InvHeaderDTO> headers
+        ) {
+            TransactionTypeDTO type = mock(TransactionTypeDTO.class);
+            when(type.getType()).thenReturn("TRN");
+            RefTransactionResponse response = new RefTransactionResponse();
+            response.getTransactionTypeDTOMap().put("TRANSFER-INTERNAL", type);
+            response.getPeriodDTOMap().put("27-08-2026",
+                    PeriodDTO.builder().code("202608").open(true).build());
+            response.getCheckPeriodDTOMap().put("27-08-2026",
+                    CheckPeriodDTO.builder().date("27-08-2026").open(true).build());
+            return response;
+        }
+
+        @Override
+        public void initHeader(RequestContext context, InvHeaderDTO header) {
+            header.setId(100L);
+            header.setTransaction("TRANSFER");
+            header.setCompanyId(context.getCompanyId());
+            header.setStatus(5);
         }
 
         @Override
