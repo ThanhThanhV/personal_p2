@@ -93,6 +93,9 @@ quả ổn định khi thêm, xóa hoặc sắp xếp dòng.
   `available = onHand - allocated`.
 - `warehouseHeldBase = max(onHand - available, 0)` được trả riêng để UI phát
   hiện dữ liệu giữ thực tế lệch với cột `allocated`.
+- Tồn cấp kho và tồn cấp vị trí là hai bucket độc lập. Khi `locationId` rỗng,
+  API chỉ đọc bản ghi `location_id IS NULL/0`; khi có `locationId`, API chỉ đọc
+  đúng vị trí đó và không cộng dồn các vị trí lên kho cha.
 - `warehouseAvailableAfterPendingBase = max(warehouseAvailableBase - pendingTransferBase, 0)`.
 - `transferableAvailableBase = min(lotAvailableBase, warehouseAvailableAfterPendingBase)`.
 - Các trường `*ByUnit` được quy đổi bằng cùng đồ thị đơn vị với bước lưu

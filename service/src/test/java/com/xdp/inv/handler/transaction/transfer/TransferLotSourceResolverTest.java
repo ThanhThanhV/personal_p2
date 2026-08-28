@@ -114,13 +114,14 @@ class TransferLotSourceResolverTest {
     }
 
     @Test
-    void warehouseManagedSiteIgnoresLegacyLotLocation() {
+    void warehouseManagedSiteRejectsLegacyLocationLotInsteadOfRollingItUp() {
         site.setIsLocation(false);
         InvTransactionDTO row = InvTransactionDTO.builder().lotId(10L).build();
+        Map<Long, List<InfoMessageDTO>> errors = new LinkedHashMap<>();
 
-        assertThat(resolver.resolve(context, row, true, new LinkedHashMap<>())).isTrue();
-        assertThat(row.getLocationId()).isNull();
-        assertThat(row.getLocationCode()).isNull();
+        assertThat(resolver.resolve(context, row, true, errors)).isFalse();
+        assertThat(errors.values()).flatExtracting(value -> value)
+                .anySatisfy(error -> assertThat(error.getField()).isEqualTo("location"));
     }
 
     @Test

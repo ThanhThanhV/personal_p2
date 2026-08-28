@@ -828,8 +828,12 @@ public class TransferSourceAvailabilityService {
     private StorageKey storageKeyOf(ItemWarehouse inventory, BulkReferences references) {
         Site site = references.sitesById().get(inventory.getSiteId());
         if (site == null) return null;
-        Long locationId = Boolean.TRUE.equals(site.getIsLocation())
-                ? normalizeLocation(inventory.getLocationId()) : null;
+        Long inventoryLocationId = normalizeLocation(inventory.getLocationId());
+        boolean siteUsesLocation = Boolean.TRUE.equals(site.getIsLocation());
+        // Tồn cấp kho và tồn cấp vị trí là hai bucket độc lập. Không ép bản ghi
+        // vị trí về key kho và cũng không dùng bản ghi kho cho một site vị trí.
+        if (siteUsesLocation != (inventoryLocationId != null)) return null;
+        Long locationId = siteUsesLocation ? inventoryLocationId : null;
         return new StorageKey(inventory.getItemId(), inventory.getSiteId(),
                 inventory.getWarehouseId(), locationId);
     }
@@ -837,8 +841,10 @@ public class TransferSourceAvailabilityService {
     private StorageKey storageKeyOf(LotMaster lot, BulkReferences references) {
         Site site = references.sitesById().get(lot.getSiteId());
         if (site == null) return null;
-        Long locationId = Boolean.TRUE.equals(site.getIsLocation())
-                ? normalizeLocation(lot.getLocationId()) : null;
+        Long lotLocationId = normalizeLocation(lot.getLocationId());
+        boolean siteUsesLocation = Boolean.TRUE.equals(site.getIsLocation());
+        if (siteUsesLocation != (lotLocationId != null)) return null;
+        Long locationId = siteUsesLocation ? lotLocationId : null;
         return new StorageKey(lot.getItemId(), lot.getSiteId(), lot.getWarehouseId(), locationId);
     }
 

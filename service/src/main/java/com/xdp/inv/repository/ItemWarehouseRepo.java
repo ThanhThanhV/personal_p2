@@ -81,7 +81,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     OR (site.is_location = TRUE AND NULLIF(source.location_id, 0) = :locationId)
               )
               AND (
-                    COALESCE(site.is_location, FALSE) = FALSE
+                    (COALESCE(site.is_location, FALSE) = FALSE
+                        AND source.location_id = 0)
                     OR (site.is_location = TRUE
                         AND source.location_id <> 0
                         AND location.status = :status
@@ -114,8 +115,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
               AND iw.unit = :unit
               AND iw.status = :status
               AND (
-                    :locationId IS NULL
-                    OR iw.locationId = :locationId
+                    (:locationId IS NULL AND (iw.locationId IS NULL OR iw.locationId = 0))
+                    OR (:locationId IS NOT NULL AND iw.locationId = :locationId)
               )
             """)
     TransferWarehouseBalanceResponse getBalanceForTransfer(
@@ -136,11 +137,18 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     @Query("""
             SELECT iw
             FROM ItemWarehouse iw
+            JOIN Site site ON site.id = iw.siteId
             WHERE iw.companyId = :companyId
               AND iw.itemId IN :itemIds
               AND iw.siteId IN :siteIds
               AND iw.warehouseId IN :warehouseIds
               AND iw.status = :status
+              AND (
+                    (COALESCE(site.isLocation, FALSE) = FALSE
+                        AND (iw.locationId IS NULL OR iw.locationId = 0))
+                    OR (site.isLocation = TRUE
+                        AND iw.locationId IS NOT NULL AND iw.locationId <> 0)
+              )
             """)
     List<ItemWarehouse> findTransferBalancesBulk(
             @Param("companyId") Long companyId,

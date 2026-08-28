@@ -9,6 +9,7 @@ import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
+import com.xdp.inv.model.WarehouseLocation;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -372,6 +373,105 @@ class TransferSourceAvailabilityServiceTest {
                 anyLong(), anyLong(), anyLong(), anyLong(), any(), anyString(), anyInt());
         verify(lotMasterRepo, never()).findAvailableLotsForTransferV2(
                 anyLong(), anyLong(), anyString(), anyLong(), anyLong(), any(), anyInt());
+    }
+
+    @Test
+    void bulkWarehouseBucketDoesNotRollUpLocationBalancesOrLots() {
+        Item item = Item.builder().id(10L).code("ITEM-1").unit("EA")
+                .stock(true).companyId(1L).status(1).build();
+        Warehouse warehouse = Warehouse.builder().id(20L).code("WH-1").siteId(30L)
+                .companyId(1L).status(1).build();
+        Site site = Site.builder().id(30L).code("SITE-1").isLocation(false)
+                .companyId(1L).status(1).build();
+        ItemWarehouse warehouseBalance = ItemWarehouse.builder()
+                .itemId(10L).siteId(30L).warehouseId(20L).locationId(null).unit("EA")
+                .onHand(new BigDecimal("10")).available(new BigDecimal("10")).status(1).build();
+        ItemWarehouse locationBalance = ItemWarehouse.builder()
+                .itemId(10L).siteId(30L).warehouseId(20L).locationId(50L).unit("EA")
+                .onHand(new BigDecimal("100")).available(new BigDecimal("100")).status(1).build();
+        LotMaster warehouseLot = LotMaster.builder()
+                .id(40L).itemId(10L).siteId(30L).warehouseId(20L).locationId(null).unit("EA")
+                .available(new BigDecimal("8")).status(1).build();
+        LotMaster locationLot = LotMaster.builder()
+                .id(41L).itemId(10L).siteId(30L).warehouseId(20L).locationId(50L).unit("EA")
+                .available(new BigDecimal("80")).status(1).build();
+
+        when(itemRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-1"))).thenReturn(List.of(item));
+        when(warehouseRepo.findByCompanyIdAndCodeIn(1L, Set.of("WH-1")))
+                .thenReturn(Stream.of(warehouse));
+        when(siteRepo.findAllByCompanyIdAndIdIn(1L, Set.of(30L))).thenReturn(List.of(site));
+        when(itemExchangeService.findMapByItemIds(CONTEXT, Set.of(10L))).thenReturn(Map.of());
+        when(itemWarehouseRepo.findTransferBalancesBulk(
+                1L, Set.of(10L), Set.of(30L), Set.of(20L), 1))
+                .thenReturn(List.of(warehouseBalance, locationBalance));
+        when(lotMasterRepo.findTransferLotsBulk(
+                1L, Set.of(10L), Set.of(30L), Set.of(20L), 1))
+                .thenReturn(List.of(warehouseLot, locationLot));
+        when(lotTransactionRepo.sumPendingQuantities(1L, Set.of(40L), 0L))
+                .thenReturn(List.of());
+
+        var response = service.getBulkAvailabilities(CONTEXT,
+                TransferSourceBulkAvailabilityRequest.builder().rows(List.of(
+                        TransferSourceAvailabilityRequest.builder()
+                                .itemCode("ITEM-1").warehouseCode("WH-1").build()
+                )).build()).getRows().getFirst();
+
+        assertThat(response.getWarehouseOnHandBase()).isEqualByComparingTo("10");
+        assertThat(response.getWarehouseAvailableBase()).isEqualByComparingTo("10");
+        assertThat(response.getLotAvailableBase()).isEqualByComparingTo("8");
+        assertThat(response.getTransferableAvailableBase()).isEqualByComparingTo("8");
+    }
+
+    @Test
+    void bulkLocationBucketDoesNotIncludeWarehouseLevelBalancesOrLots() {
+        Item item = Item.builder().id(10L).code("ITEM-1").unit("EA")
+                .stock(true).companyId(1L).status(1).build();
+        Warehouse warehouse = Warehouse.builder().id(20L).code("WH-1").siteId(30L)
+                .companyId(1L).status(1).build();
+        Site site = Site.builder().id(30L).code("SITE-1").isLocation(true)
+                .companyId(1L).status(1).build();
+        WarehouseLocation location = WarehouseLocation.builder()
+                .id(50L).code("LOC-1").warehouseId(20L).isLeaf(true)
+                .companyId(1L).status(1).build();
+        ItemWarehouse warehouseBalance = ItemWarehouse.builder()
+                .itemId(10L).siteId(30L).warehouseId(20L).locationId(null).unit("EA")
+                .onHand(new BigDecimal("100")).available(new BigDecimal("100")).status(1).build();
+        ItemWarehouse locationBalance = ItemWarehouse.builder()
+                .itemId(10L).siteId(30L).warehouseId(20L).locationId(50L).unit("EA")
+                .onHand(new BigDecimal("10")).available(new BigDecimal("10")).status(1).build();
+        LotMaster warehouseLot = LotMaster.builder()
+                .id(40L).itemId(10L).siteId(30L).warehouseId(20L).locationId(null).unit("EA")
+                .available(new BigDecimal("80")).status(1).build();
+        LotMaster locationLot = LotMaster.builder()
+                .id(41L).itemId(10L).siteId(30L).warehouseId(20L).locationId(50L).unit("EA")
+                .available(new BigDecimal("8")).status(1).build();
+
+        when(itemRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-1"))).thenReturn(List.of(item));
+        when(warehouseLocationRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("LOC-1")))
+                .thenReturn(List.of(location));
+        when(warehouseRepo.findAllByCompanyIdAndIdIn(1L, Set.of(20L)))
+                .thenReturn(List.of(warehouse));
+        when(siteRepo.findAllByCompanyIdAndIdIn(1L, Set.of(30L))).thenReturn(List.of(site));
+        when(itemExchangeService.findMapByItemIds(CONTEXT, Set.of(10L))).thenReturn(Map.of());
+        when(itemWarehouseRepo.findTransferBalancesBulk(
+                1L, Set.of(10L), Set.of(30L), Set.of(20L), 1))
+                .thenReturn(List.of(warehouseBalance, locationBalance));
+        when(lotMasterRepo.findTransferLotsBulk(
+                1L, Set.of(10L), Set.of(30L), Set.of(20L), 1))
+                .thenReturn(List.of(warehouseLot, locationLot));
+        when(lotTransactionRepo.sumPendingQuantities(1L, Set.of(41L), 0L))
+                .thenReturn(List.of());
+
+        var response = service.getBulkAvailabilities(CONTEXT,
+                TransferSourceBulkAvailabilityRequest.builder().rows(List.of(
+                        TransferSourceAvailabilityRequest.builder()
+                                .itemCode("ITEM-1").locationCode("LOC-1").build()
+                )).build()).getRows().getFirst();
+
+        assertThat(response.getWarehouseOnHandBase()).isEqualByComparingTo("10");
+        assertThat(response.getWarehouseAvailableBase()).isEqualByComparingTo("10");
+        assertThat(response.getLotAvailableBase()).isEqualByComparingTo("8");
+        assertThat(response.getTransferableAvailableBase()).isEqualByComparingTo("8");
     }
 
     @Test
