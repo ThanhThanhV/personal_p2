@@ -1,9 +1,11 @@
 package com.xdp.inv.handler.transaction.transfer;
 
 import com.xdp.inv.dto.request.TransferSourceAvailabilityRequest;
+import com.xdp.inv.dto.request.TransferSourceBulkAvailabilityRequest;
 import com.xdp.inv.dto.request.TransferSourceOptionsRequest;
 import com.xdp.inv.dto.response.TransferWarehouseBalanceResponse;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
@@ -29,7 +31,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,6 +47,7 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -79,9 +85,11 @@ class TransferSourceAvailabilityServiceTest {
                         .fromUnit("BOX").toUnit("EA").rate(new BigDecimal("2")).build()))
                 .build();
         Warehouse warehouse = Warehouse.builder()
-                .id(20L).code("WH-1").siteId(30L).companyId(1L).status(1).build();
+                .id(20L).code("WH-1").name("Warehouse 1").siteId(30L)
+                .companyId(1L).status(1).build();
         Site site = Site.builder()
-                .id(30L).code("SITE-1").isLocation(false).companyId(1L).status(1).build();
+                .id(30L).code("SITE-1").name("Site 1").isLocation(false)
+                .companyId(1L).status(1).build();
         LotMaster laterLot = LotMaster.builder()
                 .id(102L).code("LOT-2").available(new BigDecimal("4"))
                 .receiverDate(Instant.parse("2026-02-01T00:00:00Z")).build();
@@ -120,6 +128,10 @@ class TransferSourceAvailabilityServiceTest {
         assertThat(responses.get(1).getCheckId()).isEqualTo(-1002L);
         assertThat(response.getBaseUnit()).isEqualTo("EA");
         assertThat(response.getSelectedUnit()).isEqualTo("BOX");
+        assertThat(response.getItemName()).isEqualTo("Item 1");
+        assertThat(response.getSiteName()).isEqualTo("Site 1");
+        assertThat(response.getWarehouseName()).isEqualTo("Warehouse 1");
+        assertThat(response.getLocationName()).isNull();
         assertThat(response.getUnits()).containsExactly("EA", "BOX");
         assertThat(response.getLotCount()).isEqualTo(2);
         assertThat(response.getLotAvailableBeforePendingBase()).isEqualByComparingTo("12");
@@ -262,5 +274,193 @@ class TransferSourceAvailabilityServiceTest {
         verify(itemWarehouseRepo).findTransferSourceCandidates(
                 eq(1L), eq(10L), eq(30L), nullable(Long.class), nullable(Long.class),
                 eq(1), any(org.springframework.data.domain.Pageable.class));
+    }
+
+    @Test
+    void singularUiEndpointRoutesItemOnlyPayloadToSourceOptions() {
+        Item item = Item.builder().id(10L).code("ITEM-1").unit("EA").stock(true)
+                .companyId(1L).status(1).build();
+        when(itemRepo.findByCompanyIdAndCode(1L, "ITEM-1")).thenReturn(Optional.of(item));
+        when(itemWarehouseRepo.findTransferSourceCandidates(
+                eq(1L), eq(10L), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                eq(1), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(List.of());
+
+        Object response = service.getAvailabilityForUi(
+                CONTEXT,
+                TransferSourceAvailabilityRequest.builder()
+                        .itemCode(" ITEM-1 ")
+                        .build());
+
+        assertThat(response).isInstanceOf(List.class);
+        assertThat((List<?>) response).isEmpty();
+        verify(itemWarehouseRepo).findTransferSourceCandidates(
+                eq(1L), eq(10L), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                eq(1), any(org.springframework.data.domain.Pageable.class));
+    }
+
+    @Test
+    void bulkDeduplicatesTenThousandRowsAndUsesSetBasedQueries() {
+        Item item = Item.builder()
+                .id(10L).code("ITEM-1").name("Item 1").unit("EA")
+                .stock(true).lotManaged(false).pricingMethod("FIFO")
+                .companyId(1L).status(1).build();
+        Warehouse warehouse = Warehouse.builder()
+                .id(20L).code("WH-1").name("Warehouse 1").siteId(30L)
+                .companyId(1L).status(1).build();
+        Site site = Site.builder()
+                .id(30L).code("SITE-1").name("Site 1").isLocation(false)
+                .companyId(1L).status(1).build();
+        ItemExchangeDTO exchange = ItemExchangeDTO.builder()
+                .itemId(10L).fromUnit("BOX").toUnit("EA")
+                .rate(new BigDecimal("2")).status(1).build();
+        ItemWarehouse inventory = ItemWarehouse.builder()
+                .itemId(10L).siteId(30L).warehouseId(20L).unit("EA")
+                .onHand(new BigDecimal("100")).available(new BigDecimal("90"))
+                .allocated(new BigDecimal("10")).allocatedSo(new BigDecimal("6"))
+                .allocatedGi(new BigDecimal("4")).status(1).build();
+        LotMaster lot = LotMaster.builder()
+                .id(40L).itemId(10L).siteId(30L).warehouseId(20L).unit("EA")
+                .available(new BigDecimal("80")).status(1).build();
+
+        when(itemRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-1")))
+                .thenReturn(List.of(item));
+        when(warehouseRepo.findByCompanyIdAndCodeIn(1L, Set.of("WH-1")))
+                .thenReturn(Stream.of(warehouse));
+        when(siteRepo.findAllByCompanyIdAndIdIn(1L, Set.of(30L)))
+                .thenReturn(List.of(site));
+        when(itemExchangeService.findMapByItemIds(CONTEXT, Set.of(10L)))
+                .thenReturn(Map.of(10L, List.of(exchange)));
+        when(itemWarehouseRepo.findTransferBalancesBulk(
+                1L, Set.of(10L), Set.of(30L), Set.of(20L), 1))
+                .thenReturn(List.of(inventory));
+        when(lotMasterRepo.findTransferLotsBulk(
+                1L, Set.of(10L), Set.of(30L), Set.of(20L), 1))
+                .thenReturn(List.of(lot));
+        when(lotTransactionRepo.sumPendingQuantities(1L, Set.of(40L), 0L))
+                .thenReturn(Collections.singletonList(
+                        new Object[]{40L, new BigDecimal("20")}));
+
+        TransferSourceAvailabilityRequest row = TransferSourceAvailabilityRequest.builder()
+                .checkId(-1L).itemCode("item-1").warehouseCode("wh-1").unit("box")
+                .build();
+        var response = service.getBulkAvailabilities(CONTEXT,
+                TransferSourceBulkAvailabilityRequest.builder()
+                        .rows(Collections.nCopies(10_000, row)).build());
+
+        assertThat(response.getTotalRows()).isEqualTo(10_000);
+        assertThat(response.getUniqueSourceCount()).isEqualTo(1);
+        assertThat(response.getValidRows()).isEqualTo(10_000);
+        assertThat(response.getInvalidRows()).isZero();
+        assertThat(response.getRows()).hasSize(10_000);
+        assertThat(response.getRows().getFirst().getLotAvailableBase())
+                .isEqualByComparingTo("60");
+        assertThat(response.getRows().getFirst().getWarehouseAvailableAfterPendingBase())
+                .isEqualByComparingTo("70");
+        assertThat(response.getRows().getFirst().getTransferableAvailable())
+                .isEqualByComparingTo("30");
+        assertThat(response.getRows().getFirst().getItemName()).isEqualTo("Item 1");
+        assertThat(response.getRows().getFirst().getSiteName()).isEqualTo("Site 1");
+        assertThat(response.getRows().getFirst().getWarehouseName()).isEqualTo("Warehouse 1");
+        assertThat(response.getRows().getFirst().getLocationName()).isNull();
+
+        verify(itemWarehouseRepo, times(1)).findTransferBalancesBulk(
+                anyLong(), any(), any(), any(), anyInt());
+        verify(lotMasterRepo, times(1)).findTransferLotsBulk(
+                anyLong(), any(), any(), any(), anyInt());
+        verify(itemWarehouseRepo, never()).getBalanceForTransfer(
+                anyLong(), anyLong(), anyLong(), anyLong(), any(), anyString(), anyInt());
+        verify(lotMasterRepo, never()).findAvailableLotsForTransferV2(
+                anyLong(), anyLong(), anyString(), anyLong(), anyLong(), any(), anyInt());
+    }
+
+    @Test
+    void bulkReturnsReferenceErrorsPerRowWithoutFailingValidRows() {
+        Item item = Item.builder().id(10L).code("ITEM-1").unit("EA")
+                .stock(true).companyId(1L).status(1).build();
+        Warehouse warehouse = Warehouse.builder().id(20L).code("WH-1").siteId(30L)
+                .companyId(1L).status(1).build();
+        Site site = Site.builder().id(30L).code("SITE-1").isLocation(false)
+                .companyId(1L).status(1).build();
+
+        when(itemRepo.findAllByCompanyIdAndCodeIn(
+                1L, Set.of("ITEM-1", "MISSING"))).thenReturn(List.of(item));
+        when(warehouseRepo.findByCompanyIdAndCodeIn(1L, Set.of("WH-1")))
+                .thenReturn(Stream.of(warehouse));
+        when(siteRepo.findAllByCompanyIdAndIdIn(1L, Set.of(30L)))
+                .thenReturn(List.of(site));
+        when(itemExchangeService.findMapByItemIds(CONTEXT, Set.of(10L)))
+                .thenReturn(Map.of());
+        when(itemWarehouseRepo.findTransferBalancesBulk(
+                anyLong(), any(), any(), any(), anyInt())).thenReturn(List.of());
+        when(lotMasterRepo.findTransferLotsBulk(
+                anyLong(), any(), any(), any(), anyInt())).thenReturn(List.of());
+
+        var response = service.getBulkAvailabilities(CONTEXT,
+                TransferSourceBulkAvailabilityRequest.builder().rows(List.of(
+                        TransferSourceAvailabilityRequest.builder()
+                                .checkId(-1L).itemCode("ITEM-1").warehouseCode("WH-1").build(),
+                        TransferSourceAvailabilityRequest.builder()
+                                .checkId(-2L).itemCode("MISSING").warehouseCode("WH-1").build()
+                )).build());
+
+        assertThat(response.getValidRows()).isEqualTo(1);
+        assertThat(response.getInvalidRows()).isEqualTo(1);
+        assertThat(response.getRows().getFirst().getValid()).isTrue();
+        assertThat(response.getRows().get(1).getValid()).isFalse();
+        assertThat(response.getRows().get(1).getInfoMessages())
+                .extracting("field").containsExactly("item");
+    }
+
+    @Test
+    void bulkSplitsUniqueSourcesIntoBoundedQueryChunks() {
+        Item item = Item.builder().id(10L).code("ITEM-1").unit("EA")
+                .stock(true).companyId(1L).status(1).build();
+        Site site = Site.builder().id(30L).code("SITE-1").isLocation(false)
+                .companyId(1L).status(1).build();
+        List<Warehouse> warehouses = new java.util.ArrayList<>();
+        List<TransferSourceAvailabilityRequest> rows = new java.util.ArrayList<>();
+        for (int index = 0; index <= TransferSourceAvailabilityService.BULK_QUERY_CHUNK_SIZE; index++) {
+            String code = "WH-" + index;
+            warehouses.add(Warehouse.builder().id(1_000L + index).code(code).siteId(30L)
+                    .companyId(1L).status(1).build());
+            rows.add(TransferSourceAvailabilityRequest.builder()
+                    .checkId((long) index).itemCode("ITEM-1").warehouseCode(code).build());
+        }
+
+        when(itemRepo.findAllByCompanyIdAndCodeIn(1L, Set.of("ITEM-1")))
+                .thenReturn(List.of(item));
+        when(warehouseRepo.findByCompanyIdAndCodeIn(eq(1L), any()))
+                .thenReturn(warehouses.stream());
+        when(siteRepo.findAllByCompanyIdAndIdIn(1L, Set.of(30L)))
+                .thenReturn(List.of(site));
+        when(itemExchangeService.findMapByItemIds(CONTEXT, Set.of(10L)))
+                .thenReturn(Map.of());
+        when(itemWarehouseRepo.findTransferBalancesBulk(
+                anyLong(), any(), any(), any(), anyInt())).thenReturn(List.of());
+        when(lotMasterRepo.findTransferLotsBulk(
+                anyLong(), any(), any(), any(), anyInt())).thenReturn(List.of());
+
+        var response = service.getBulkAvailabilities(CONTEXT,
+                TransferSourceBulkAvailabilityRequest.builder().rows(rows).build());
+
+        assertThat(response.getUniqueSourceCount())
+                .isEqualTo(TransferSourceAvailabilityService.BULK_QUERY_CHUNK_SIZE + 1);
+        verify(itemWarehouseRepo, times(2)).findTransferBalancesBulk(
+                anyLong(), any(), any(), any(), anyInt());
+        verify(lotMasterRepo, times(2)).findTransferLotsBulk(
+                anyLong(), any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void rejectsBulkLargerThanTenThousandRows() {
+        assertThatThrownBy(() -> service.getBulkAvailabilities(
+                CONTEXT,
+                TransferSourceBulkAvailabilityRequest.builder()
+                        .rows(Collections.nCopies(
+                                TransferSourceAvailabilityService.MAX_BULK_SIZE + 1,
+                                TransferSourceAvailabilityRequest.builder().build()))
+                        .build()))
+                .isInstanceOf(BusinessException.class);
     }
 }

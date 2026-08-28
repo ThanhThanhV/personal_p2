@@ -659,6 +659,25 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("status") Integer status
     );
 
+    /** Đọc các lô khả dụng cho một chunk nguồn TRANSFER, không khóa repository. */
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.itemId IN :itemIds
+              AND lot.siteId IN :siteIds
+              AND lot.warehouseId IN :warehouseIds
+              AND lot.status = :status
+              AND lot.available > 0
+            """)
+    List<LotMaster> findTransferLotsBulk(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
+
     /**
      * Tìm tất cả lot khả dụng cho phân bổ theo FEFO (expiredDate ASC)
      */

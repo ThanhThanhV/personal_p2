@@ -168,6 +168,28 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("status") Integer status
     );
 
+    /**
+     * Đọc tồn cho nhiều nguồn TRANSFER trong một query. Các tập ID chỉ là miền
+     * ứng viên; service ghép lại đúng tuple item/site/warehouse/location để
+     * tránh Cartesian input và hỗ trợ site quản lý theo kho có dữ liệu vị trí cũ.
+     */
+    @Query("""
+            SELECT iw
+            FROM ItemWarehouse iw
+            WHERE iw.companyId = :companyId
+              AND iw.itemId IN :itemIds
+              AND iw.siteId IN :siteIds
+              AND iw.warehouseId IN :warehouseIds
+              AND iw.status = :status
+            """)
+    List<ItemWarehouse> findTransferBalancesBulk(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
+
     @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :cid AND i.code IN :itemCodes AND w.code IN :warehouseCodes AND s.code IN :siteCodes")
     Stream<ItemWarehouse> findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(
             @Param("cid") Long cid, @Param("itemCodes") Set<String> itemCodes,

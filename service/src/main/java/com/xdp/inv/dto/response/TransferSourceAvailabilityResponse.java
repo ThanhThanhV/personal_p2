@@ -44,17 +44,26 @@ public class TransferSourceAvailabilityResponse {
     @Schema(description = "Mã nhà máy")
     String siteCode;
 
+    @Schema(description = "Tên nhà máy")
+    String siteName;
+
     @Schema(description = "ID kho nguồn")
     Long warehouseId;
 
     @Schema(description = "Mã kho nguồn")
     String warehouseCode;
 
+    @Schema(description = "Tên kho nguồn")
+    String warehouseName;
+
     @Schema(description = "ID vị trí nguồn; null khi quản lý tồn theo kho")
     Long locationId;
 
     @Schema(description = "Mã vị trí nguồn; null khi quản lý tồn theo kho")
     String locationCode;
+
+    @Schema(description = "Tên vị trí nguồn; null khi quản lý tồn theo kho")
+    String locationName;
 
     @Schema(description = "Đơn vị gốc của hàng hóa")
     String baseUnit;

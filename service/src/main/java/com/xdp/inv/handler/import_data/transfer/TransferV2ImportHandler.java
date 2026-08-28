@@ -3,6 +3,7 @@ package com.xdp.inv.handler.import_data.transfer;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.handler.transaction.transfer.TransferLotSourceResolver;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2TransactionBusiness;
 import com.xdp.inv.model.InvHeader;
@@ -23,9 +24,28 @@ import java.util.stream.Collectors;
 public class TransferV2ImportHandler extends AbstractImportHandler {
 
     private final TransferV2TransactionBusiness business;
+    private final TransferLotSourceResolver lotSourceResolver;
 
-    public TransferV2ImportHandler(TransferV2TransactionBusiness business) {
+    public TransferV2ImportHandler(
+            TransferV2TransactionBusiness business,
+            TransferLotSourceResolver lotSourceResolver
+    ) {
         this.business = business;
+        this.lotSourceResolver = lotSourceResolver;
+    }
+
+    @Override
+    protected void preprocessImportRecords(
+            RequestContext context, List<InvHeaderDTO> headers, ImportErrors errors
+    ) {
+        Map<Long, List<InfoMessageDTO>> messages = new LinkedHashMap<>();
+        headers.stream()
+                .map(InvHeaderDTO::getTransactions)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .filter(Objects::nonNull)
+                .forEach(row -> lotSourceResolver.resolve(context, row, true, messages));
+        errors.addTransactionErrors(messages);
     }
 
     @Override

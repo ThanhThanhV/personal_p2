@@ -2,8 +2,10 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.request.TransferSourceAvailabilityRequest;
+import com.xdp.inv.dto.request.TransferSourceBulkAvailabilityRequest;
 import com.xdp.inv.dto.request.TransferSourceOptionsRequest;
 import com.xdp.inv.dto.response.TransferSourceAvailabilityResponse;
+import com.xdp.inv.dto.response.TransferSourceBulkAvailabilityResponse;
 import com.xdp.inv.dto.response.TransferV2DetailResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
@@ -225,12 +227,12 @@ public class InvHeaderController {
     @PostMapping("/transfer/source-availability")
     @Operation(
             summary = "Get TRANSFER source availability for UI",
-            description = "Validates item/warehouse/location and returns warehouse availability, lot availability, "
-                    + "transferable quantity and unit conversions",
+            description = "Supports progressive selection. With warehouse/location it returns one exact snapshot; "
+                    + "with only item/site it returns the matching source list. Both forms include warehouse and lot "
+                    + "availability, transferable quantity and unit conversions.",
             responses = @ApiResponse(
                     responseCode = "200",
-                    description = "TRANSFER source availability",
-                    content = @Content(schema = @Schema(implementation = TransferSourceAvailabilityResponse.class)))
+                    description = "Exact TRANSFER source snapshot or progressive source list")
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getTransferSourceAvailability(
@@ -241,7 +243,7 @@ public class InvHeaderController {
             @Valid @RequestBody TransferSourceAvailabilityRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getAvailability(
+            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getAvailabilityForUi(
                     RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -269,6 +271,34 @@ public class InvHeaderController {
         try {
             return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getAvailabilities(
                     RequestContext.of(cid, uid), requests));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/transfer/source-availabilities/bulk")
+    @Operation(
+            summary = "Get TRANSFER source availability summaries for a large document",
+            description = "Accepts up to 10,000 exact source rows, resolves references in bulk, "
+                    + "deduplicates storage sources and returns summary values without detailed lots. "
+                    + "Invalid references are reported per row in infoMessages.",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "TRANSFER bulk source availability",
+                    content = @Content(schema = @Schema(
+                            implementation = TransferSourceBulkAvailabilityResponse.class)))
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getTransferSourceAvailabilitiesBulk(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody TransferSourceBulkAvailabilityRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getBulkAvailabilities(
+                    RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
