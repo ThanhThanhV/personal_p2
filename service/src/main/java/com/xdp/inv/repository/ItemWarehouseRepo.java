@@ -25,7 +25,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             SELECT DISTINCT
                 source.item_id AS "itemId",
                 source.warehouse_id AS "warehouseId",
-                NULLIF(source.location_id, 0) AS "locationId"
+                CASE
+                    WHEN site.is_location = TRUE THEN NULLIF(source.location_id, 0)
+                    ELSE NULL
+                END AS "locationId"
             FROM (
                 SELECT
                     iw.item_id,
@@ -71,20 +74,25 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
               ON location.id = NULLIF(source.location_id, 0)
              AND location.company_id = :companyId
             WHERE (:itemId IS NULL OR source.item_id = :itemId)
+              AND (:siteId IS NULL OR source.site_id = :siteId)
               AND (:warehouseId IS NULL OR source.warehouse_id = :warehouseId)
-              AND (:locationId IS NULL OR NULLIF(source.location_id, 0) = :locationId)
               AND (
-                    (COALESCE(site.is_location, FALSE) = FALSE AND source.location_id = 0)
+                    :locationId IS NULL
+                    OR (site.is_location = TRUE AND NULLIF(source.location_id, 0) = :locationId)
+              )
+              AND (
+                    COALESCE(site.is_location, FALSE) = FALSE
                     OR (site.is_location = TRUE
                         AND source.location_id <> 0
                         AND location.status = :status
                         AND location.is_leaf = TRUE)
               )
-            ORDER BY source.item_id, source.warehouse_id, NULLIF(source.location_id, 0)
+            ORDER BY 1, 2, 3
             """, nativeQuery = true)
     List<TransferSourceCandidateResponse> findTransferSourceCandidates(
             @Param("companyId") Long companyId,
             @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
             @Param("locationId") Long locationId,
             @Param("status") Integer status,
@@ -106,7 +114,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
               AND iw.unit = :unit
               AND iw.status = :status
               AND (
-                    (:locationId IS NULL AND iw.locationId IS NULL)
+                    :locationId IS NULL
                     OR iw.locationId = :locationId
               )
             """)

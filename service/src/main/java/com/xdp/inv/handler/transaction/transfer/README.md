@@ -30,6 +30,12 @@ hoa và ưu tiên resolve; nếu truyền đồng thời code và ID thì hai gi
 đúng cùng một bản ghi trong tenant. `locationCode/locationId` có thể tự suy ra
 kho, nên FE không bắt buộc gửi lại kho khi đã chọn vị trí.
 
+`siteCode/siteId` được dùng làm điều kiện lọc khi UI mới chọn nhà máy. Với API
+batch, dòng chỉ có `itemCode + siteCode` được tự động route sang source-options
+và bung thành các kho/vị trí phù hợp; không còn bị validation nguồn exact chặn.
+API singular `source-availability` vẫn cần kho hoặc vị trí vì response của nó là
+một object nguồn chính xác, không phải danh sách.
+
 Màn hình có nhiều dòng dùng `POST /inv-header/transfer/source-availabilities`
 với một mảng tối đa 200 phần tử. Kết quả giữ nguyên thứ tự request và mỗi phần
 tử vẫn trả đầy đủ trường `lots`. FE nên truyền `checkId` của dòng để ghép kết

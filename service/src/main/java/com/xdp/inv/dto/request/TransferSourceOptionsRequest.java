@@ -27,6 +27,12 @@ public class TransferSourceOptionsRequest {
     @Schema(description = "Mã hàng hóa; có thể dùng thay itemId")
     String itemCode;
 
+    @Schema(description = "ID nhà máy để giới hạn danh sách nguồn")
+    Long siteId;
+
+    @Schema(description = "Mã nhà máy để giới hạn danh sách nguồn")
+    String siteCode;
+
     @Schema(description = "ID kho; có thể để trống khi mới chọn hàng hóa hoặc đã chọn vị trí")
     Long warehouseId;
 
