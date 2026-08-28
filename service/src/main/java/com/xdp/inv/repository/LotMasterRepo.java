@@ -642,8 +642,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
               AND lot.warehouseId = :warehouseId
               AND lot.siteId = :siteId
               AND (
-                    (:locationId IS NULL OR :locationId = 0)
-                    OR lot.locationId = :locationId
+                    ((:locationId IS NULL OR :locationId = 0)
+                        AND (lot.locationId IS NULL OR lot.locationId = 0))
+                    OR ((:locationId IS NOT NULL AND :locationId <> 0)
+                        AND lot.locationId = :locationId)
               )
               AND lot.unit = :unit
               AND lot.status = :status
@@ -663,12 +665,19 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT lot
             FROM LotMaster lot
+            JOIN Site site ON site.id = lot.siteId
             WHERE lot.companyId = :companyId
               AND lot.itemId IN :itemIds
               AND lot.siteId IN :siteIds
               AND lot.warehouseId IN :warehouseIds
               AND lot.status = :status
               AND lot.available > 0
+              AND (
+                    (COALESCE(site.isLocation, FALSE) = FALSE
+                        AND (lot.locationId IS NULL OR lot.locationId = 0))
+                    OR (site.isLocation = TRUE
+                        AND lot.locationId IS NOT NULL AND lot.locationId <> 0)
+              )
             """)
     List<LotMaster> findTransferLotsBulk(
             @Param("companyId") Long companyId,

@@ -5,6 +5,7 @@ import com.xdp.inv.integration.dto.ErpGL;
 import com.xdp.inv.integration.dto.GlSyncResult;
 import com.xdp.inv.integration.dto.GlSyncStatus;
 import com.xdp.inv.integration.dto.GlTransHeaderDTO;
+import com.xdp.inv.handler.transaction.transfer.TransferAccountingPolicy;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -339,7 +340,11 @@ public class IntegrationService {
         Set<Long> validTransactionIds = transactions.stream()
                 .filter(transaction -> transaction.getSiteId() != null
                         && transaction.getToSiteId() != null
-                        && transaction.getTotalAmount().compareTo(java.math.BigDecimal.ZERO) > 0
+                        && TransferAccountingPolicy.requiresPosting(
+                                transaction.getSiteId(), transaction.getToSiteId())
+                        && Optional.ofNullable(transaction.getTotalAmount())
+                        .orElse(java.math.BigDecimal.ZERO)
+                        .compareTo(java.math.BigDecimal.ZERO) > 0
                         && priceManagedSiteIds.contains(transaction.getSiteId())
                         && priceManagedSiteIds.contains(transaction.getToSiteId()))
                 .map(InvTransaction::getId)
@@ -447,6 +452,8 @@ public class IntegrationService {
             Set<Long> validTransactionIds = transactions.stream()
                     .filter(transaction -> transaction.getSiteId() != null
                             && transaction.getToSiteId() != null
+                            && TransferAccountingPolicy.requiresPosting(
+                            transaction.getSiteId(), transaction.getToSiteId())
                             && Optional.ofNullable(transaction.getTotalAmount())
                             .orElse(java.math.BigDecimal.ZERO)
                             .compareTo(java.math.BigDecimal.ZERO) > 0

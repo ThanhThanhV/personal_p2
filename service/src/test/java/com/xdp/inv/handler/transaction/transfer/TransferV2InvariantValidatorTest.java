@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.transaction.transfer;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
@@ -26,6 +27,57 @@ class TransferV2InvariantValidatorTest {
         );
 
         assertDoesNotThrow(() -> TransferV2InvariantValidator.validate(response, rows));
+    }
+
+    @Test
+    void acceptsSameSiteWarehouseMovementWithoutAccounting() {
+        RefTransactionResponse response = response("10");
+        InvTransactionDTO transaction = response.getInvTransactionDTOMap().get(1L);
+        transaction.setToSiteId(transaction.getSiteId());
+        transaction.setToWarehouseId(21L);
+        transaction.setDebit(null);
+        transaction.setCredit(null);
+        response.getInvAccountingDTOs().clear();
+        List<LotTransactionDTO> rows = List.of(
+                lot(11L, "P1", "source", "10"),
+                lot(12L, "P1", "target", "10")
+        );
+        rows.getLast().setSiteId(transaction.getSiteId());
+
+        assertDoesNotThrow(() -> TransferV2InvariantValidator.validate(response, rows));
+    }
+
+    @Test
+    void rejectsSameSiteMovementWithAccountingRows() {
+        RefTransactionResponse response = response("10");
+        InvTransactionDTO transaction = response.getInvTransactionDTOMap().get(1L);
+        transaction.setToSiteId(transaction.getSiteId());
+        List<LotTransactionDTO> rows = List.of(
+                lot(11L, "P1", "source", "10"),
+                lot(12L, "P1", "target", "10")
+        );
+        rows.getLast().setSiteId(transaction.getSiteId());
+
+        assertThrows(BusinessException.class,
+                () -> TransferV2InvariantValidator.validate(response, rows));
+    }
+
+    @Test
+    void persistedBoundaryAcceptsSameSiteMovementWithoutAccounting() {
+        InvTransaction transaction = InvTransaction.builder()
+                .id(1L).itemId(100L).invHeaderId(2L).unit("EA")
+                .siteId(10L).warehouseId(20L)
+                .toSiteId(10L).toWarehouseId(21L)
+                .quantity(BigDecimal.TEN).unitCost(BigDecimal.TEN)
+                .totalAmount(new BigDecimal("100"))
+                .build();
+        List<LotTransaction> rows = List.of(
+                persistedLot(11L, "P1", "source", 10L, 20L, 200L),
+                persistedLot(12L, "P1", "target", 10L, 21L, 0L)
+        );
+
+        assertDoesNotThrow(() -> TransferV2InvariantValidator.validatePersisted(
+                List.of(transaction), rows, List.of()));
     }
 
     @Test
@@ -241,6 +293,17 @@ class TransferV2InvariantValidatorTest {
                 .siteId(target ? 11L : 10L)
                 .warehouseId(target ? 21L : 20L)
                 .lotId(target ? 0L : 200L)
+                .build();
+    }
+
+    private LotTransaction persistedLot(
+            Long id, String pair, String type,
+            Long siteId, Long warehouseId, Long lotId
+    ) {
+        return LotTransaction.builder()
+                .id(id).invTransactionId(1L).refCode(pair).refType(type)
+                .itemId(100L).unit("EA").quantity(BigDecimal.TEN)
+                .siteId(siteId).warehouseId(warehouseId).lotId(lotId)
                 .build();
     }
 }
