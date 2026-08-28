@@ -96,6 +96,11 @@ public class TransferLotSourceResolver {
                     || !Objects.equals(location.getWarehouseId(), warehouse.getId())) {
                 return sourceMismatch(showError, messages, checkId, "location");
             }
+        } else if (lot.getLocationId() != null && lot.getLocationId() != 0L) {
+            // Dữ liệu vị trí không được coi là tồn cấp kho. Nếu cấu hình site
+            // đang dùng kho nhưng lot vẫn mang location legacy thì phải sửa dữ
+            // liệu, không được âm thầm cộng/điều chuyển lot đó ở bucket kho.
+            return sourceMismatch(showError, messages, checkId, "location");
         }
 
         if (!matches(row.getItemId(), item.getId()) || !matches(row.getItemCode(), item.getCode())) {
