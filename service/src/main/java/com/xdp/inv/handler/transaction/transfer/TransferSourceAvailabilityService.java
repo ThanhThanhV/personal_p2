@@ -73,6 +73,7 @@ public class TransferSourceAvailabilityService {
     ) {
         if (context == null || request == null
                 || (!hasReference(request.getItemCode(), request.getItemId())
+                    && !hasReference(request.getSiteCode(), request.getSiteId())
                     && !hasReference(request.getWarehouseCode(), request.getWarehouseId())
                     && !hasReference(request.getLocationCode(), request.getLocationId()))) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
@@ -89,6 +90,8 @@ public class TransferSourceAvailabilityService {
         Long companyId = context.getCompanyId();
         Item selectedItem = resolveItem(
                 companyId, request.getItemCode(), request.getItemId(), false);
+        Site selectedSite = resolveSite(
+                companyId, request.getSiteCode(), request.getSiteId(), false);
         WarehouseLocation selectedLocation = resolveLocationReference(
                 companyId, request.getLocationCode(), request.getLocationId(), false);
         Warehouse selectedWarehouse = resolveWarehouse(
@@ -102,11 +105,21 @@ public class TransferSourceAvailabilityService {
             }
             selectedWarehouse = locationWarehouse;
         }
+        if (selectedWarehouse != null) {
+            Site warehouseSite = resolveSite(
+                    companyId, null, selectedWarehouse.getSiteId(), true);
+            if (selectedSite != null && !Objects.equals(selectedSite.getId(), warehouseSite.getId())) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
+            }
+            selectedSite = warehouseSite;
+        }
 
         List<TransferSourceCandidateResponse> candidates =
                 itemWarehouseRepo.findTransferSourceCandidates(
                         companyId,
                         selectedItem == null ? null : selectedItem.getId(),
+                        selectedSite == null ? null : selectedSite.getId(),
                         selectedWarehouse == null ? null : selectedWarehouse.getId(),
                         selectedLocation == null ? null : selectedLocation.getId(),
                         ApplicationConstants.STATUS_ACTIVE,
@@ -139,18 +152,22 @@ public class TransferSourceAvailabilityService {
         if (requests.size() > MAX_BATCH_SIZE || requests.stream().anyMatch(Objects::isNull)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
-        // Các dòng trùng tổ hợp nguồn dùng chung một snapshot để tránh truy vấn
-        // lặp. Response vẫn giữ nguyên thứ tự và checkId riêng của từng dòng.
+        // Batch được UI gọi ngay từ lúc mới chọn item/site. Dòng chưa có kho/vị
+        // trí được bung qua source-options; dòng đủ nguồn dùng snapshot exact.
         Map<SourceKey, TransferSourceAvailabilityResponse> snapshots = new LinkedHashMap<>();
-        return requests.stream()
-                .map(request -> {
+        List<TransferSourceAvailabilityResponse> responses = new java.util.ArrayList<>();
+        for (TransferSourceAvailabilityRequest request : requests) {
+            if (!hasStorageReference(request)) {
+                responses.addAll(getSourceOptions(context, toOptionsRequest(request)));
+            } else {
                     SourceKey key = SourceKey.of(request);
                     TransferSourceAvailabilityResponse snapshot = snapshots.computeIfAbsent(
                             key,
                             ignored -> getAvailability(context, request));
-                    return snapshot.toBuilder().checkId(request.getCheckId()).build();
-                })
-                .toList();
+                responses.add(snapshot.toBuilder().checkId(request.getCheckId()).build());
+            }
+        }
+        return List.copyOf(responses);
     }
 
     @Transactional(readOnly = true)
@@ -191,11 +208,13 @@ public class TransferSourceAvailabilityService {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
         final Warehouse resolvedWarehouse = warehouse;
-        Site site = siteRepo.findByCompanyIdAndId(companyId, resolvedWarehouse.getSiteId())
-                .filter(this::isActive)
-                .orElseThrow(() -> new BusinessException(
-                        ApplicationConstants.ValidationCode.inv_header_validate_not_found_site_detail,
-                        resolvedWarehouse.getSiteId()));
+        Site site = resolveSite(companyId, request.getSiteCode(), request.getSiteId(), false);
+        Site warehouseSite = resolveSite(companyId, null, resolvedWarehouse.getSiteId(), true);
+        if (site != null && !Objects.equals(site.getId(), warehouseSite.getId())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_equals_site_id);
+        }
+        site = warehouseSite;
         WarehouseLocation location = resolveLocation(site, resolvedWarehouse, requestedLocation);
 
         String baseUnit = CodeValidator.validateAndNormalizeUnit(item.getUnit());
@@ -494,6 +513,40 @@ public class TransferSourceAvailabilityService {
         return warehouse;
     }
 
+    private Site resolveSite(
+            Long companyId,
+            String siteCode,
+            Long siteId,
+            boolean required
+    ) {
+        Site byCode = ObjectUtils.isEmpty(siteCode) ? null
+                : siteRepo.findByCompanyIdAndCode(
+                        companyId, normalizeCode(siteCode)).orElse(null);
+        Site byId = siteId == null ? null
+                : siteRepo.findByCompanyIdAndId(companyId, siteId).orElse(null);
+        if (ObjectUtils.isNotEmpty(siteCode) && byCode == null
+                || siteId != null && byId == null
+                || byCode != null && byId != null && !Objects.equals(byCode.getId(), byId.getId())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.inv_header_validate_not_found_site_detail,
+                    ObjectUtils.isNotEmpty(siteCode) ? siteCode : siteId);
+        }
+        Site site = byCode != null ? byCode : byId;
+        if (site == null) {
+            if (required) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.inv_header_validate_not_found_site);
+            }
+            return null;
+        }
+        if (!isActive(site)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.inv_header_validate_not_found_site_detail,
+                    site.getCode());
+        }
+        return site;
+    }
+
     private WarehouseLocation resolveLocationReference(
             Long companyId,
             String locationCode,
@@ -529,6 +582,31 @@ public class TransferSourceAvailabilityService {
 
     private static boolean hasReference(String code, Long id) {
         return ObjectUtils.isNotEmpty(code) || id != null && id != 0L;
+    }
+
+    private static boolean hasStorageReference(TransferSourceAvailabilityRequest request) {
+        return request != null
+                && (hasReference(request.getWarehouseCode(), request.getWarehouseId())
+                    || hasReference(request.getLocationCode(), request.getLocationId()));
+    }
+
+    private static TransferSourceOptionsRequest toOptionsRequest(
+            TransferSourceAvailabilityRequest request
+    ) {
+        return TransferSourceOptionsRequest.builder()
+                .checkId(request.getCheckId())
+                .invHeaderId(request.getInvHeaderId())
+                .itemId(request.getItemId())
+                .itemCode(request.getItemCode())
+                .siteId(request.getSiteId())
+                .siteCode(request.getSiteCode())
+                .warehouseId(request.getWarehouseId())
+                .warehouseCode(request.getWarehouseCode())
+                .locationId(request.getLocationId())
+                .locationCode(request.getLocationCode())
+                .unit(request.getUnit())
+                .limit(MAX_BATCH_SIZE)
+                .build();
     }
 
     private static String normalizeCode(String code) {
@@ -576,6 +654,8 @@ public class TransferSourceAvailabilityService {
             Long invHeaderId,
             Long itemId,
             String itemCode,
+            Long siteId,
+            String siteCode,
             Long warehouseId,
             String warehouseCode,
             Long locationId,
@@ -586,9 +666,10 @@ public class TransferSourceAvailabilityService {
             String normalizedUnit = request == null || request.getUnit() == null
                     ? null : request.getUnit().trim().toUpperCase(Locale.ROOT);
             return request == null
-                    ? new SourceKey(null, null, null, null, null, null, null, null)
+                    ? new SourceKey(null, null, null, null, null, null, null, null, null, null)
                     : new SourceKey(
                             request.getInvHeaderId(), request.getItemId(), normalizeCode(request.getItemCode()),
+                            request.getSiteId(), normalizeCode(request.getSiteCode()),
                             request.getWarehouseId(), normalizeCode(request.getWarehouseCode()),
                             TransferSourceAvailabilityService.normalizeLocation(request.getLocationId()),
                             normalizeCode(request.getLocationCode()), normalizedUnit);

@@ -37,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -189,14 +190,16 @@ class TransferSourceAvailabilityServiceTest {
                 .companyId(1L).status(1).build();
         Warehouse warehouse = Warehouse.builder().id(20L).code("WH-1").siteId(40L)
                 .companyId(1L).status(1).build();
+        Site site = Site.builder().id(40L).code("SITE-1").companyId(1L).status(1).build();
         com.xdp.inv.model.WarehouseLocation location =
                 com.xdp.inv.model.WarehouseLocation.builder()
                         .id(30L).code("LOC-1").warehouseId(20L).companyId(1L).status(1).build();
         when(itemRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(item));
         when(warehouseRepo.findByCompanyIdAndId(1L, 20L)).thenReturn(Optional.of(warehouse));
+        when(siteRepo.findByCompanyIdAndId(1L, 40L)).thenReturn(Optional.of(site));
         when(warehouseLocationRepo.findByCompanyIdAndId(1L, 30L)).thenReturn(Optional.of(location));
         when(itemWarehouseRepo.findTransferSourceCandidates(
-                anyLong(), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                anyLong(), nullable(Long.class), nullable(Long.class), nullable(Long.class), nullable(Long.class),
                 anyInt(), any(org.springframework.data.domain.Pageable.class)))
                 .thenReturn(List.of());
 
@@ -208,7 +211,7 @@ class TransferSourceAvailabilityServiceTest {
                 TransferSourceOptionsRequest.builder().locationId(30L).build())).isEmpty();
 
         verify(itemWarehouseRepo, times(3)).findTransferSourceCandidates(
-                anyLong(), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                anyLong(), nullable(Long.class), nullable(Long.class), nullable(Long.class), nullable(Long.class),
                 anyInt(), any(org.springframework.data.domain.Pageable.class));
     }
 
@@ -237,5 +240,27 @@ class TransferSourceAvailabilityServiceTest {
                 TransferSourceAvailabilityRequest.builder()
                         .itemCode("ITEM-1").itemId(11L).warehouseCode("WH-1").build()))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void batchWithItemAndSiteCodesRoutesToOptionsInsteadOfRequiredError() {
+        Item item = Item.builder().id(10L).code("ITEM-1").unit("EA").stock(true)
+                .companyId(1L).status(1).build();
+        Site site = Site.builder().id(30L).code("SITE-1").companyId(1L).status(1).build();
+        when(itemRepo.findByCompanyIdAndCode(1L, "ITEM-1")).thenReturn(Optional.of(item));
+        when(siteRepo.findByCompanyIdAndCode(1L, "SITE-1")).thenReturn(Optional.of(site));
+        when(itemWarehouseRepo.findTransferSourceCandidates(
+                eq(1L), eq(10L), eq(30L), nullable(Long.class), nullable(Long.class),
+                eq(1), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(List.of());
+
+        var response = service.getAvailabilities(CONTEXT, List.of(
+                TransferSourceAvailabilityRequest.builder()
+                        .checkId(-1L).itemCode("item-1").siteCode("site-1").build()));
+
+        assertThat(response).isEmpty();
+        verify(itemWarehouseRepo).findTransferSourceCandidates(
+                eq(1L), eq(10L), eq(30L), nullable(Long.class), nullable(Long.class),
+                eq(1), any(org.springframework.data.domain.Pageable.class));
     }
 }

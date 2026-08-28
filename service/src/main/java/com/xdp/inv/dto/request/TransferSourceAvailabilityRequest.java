@@ -26,6 +26,12 @@ public class TransferSourceAvailabilityRequest {
     @Schema(description = "Mã hàng hóa; được ưu tiên khi truyền cùng itemId", example = "IP_ZIMJI_001")
     String itemCode;
 
+    @Schema(description = "ID nhà máy dùng để lọc nguồn khi chưa chọn kho", example = "677102219674880")
+    Long siteId;
+
+    @Schema(description = "Mã nhà máy dùng để lọc nguồn khi chưa chọn kho", example = "NM_HP_01")
+    String siteCode;
+
     @Schema(description = "ID kho nguồn; có thể thay bằng warehouseCode hoặc suy ra từ vị trí",
             example = "677102509389056")
     Long warehouseId;
