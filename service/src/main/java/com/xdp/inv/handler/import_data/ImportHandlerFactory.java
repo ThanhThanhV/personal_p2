@@ -40,11 +40,15 @@ public class ImportHandlerFactory {
         try {
             type = ApplicationConstants.TransactionType.fromValue(request.getType());
         } catch (IllegalArgumentException exception) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.unsupported_type,
+                    request.getType());
         }
         ImportHandler handler = handlerMap.get(type);
         if (handler == null) {
-            throw new BusinessException("Unsupported transaction type: " + type);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.unsupported_type,
+                    type.getValue());
         }
         return handler.importData(context, request.getHeaders());
     }

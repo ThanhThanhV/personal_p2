@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class TransferCalculationHandlerTest {
 
-    private final TransferCalculationHandler handler = new TransferCalculationHandler();
+    private final TransferV2CalculationHandler handler = new TransferV2CalculationHandler();
 
     @Test
     void acceptsExactlyOneSourceAndOneTargetForEachReference() {

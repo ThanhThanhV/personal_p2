@@ -394,6 +394,7 @@ public class InvHeaderService {
     @Transactional
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
         InvHeader entity = findByIdInternal(context, id);
+        rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
 
         // Cap nhap Site
@@ -422,6 +423,7 @@ public class InvHeaderService {
         }
         InvHeaderDTO dto = request.getHeader();
         InvHeader entity = findByIdInternal(context, id);
+        rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
         validateAndBindTransactionType(context, dto);
         // Validate from processSave
@@ -457,14 +459,9 @@ public class InvHeaderService {
             String transType,
             InvRequest request
     ) {
-        if (ApplicationConstants.TransactionType.TRN.getValue()
-                .equalsIgnoreCase(header.getTransaction())) {
-            TransactionRequest<LotTransactionDTO> lotItem = request.getLotItem();
-            if (!hasDetailWork(lotItem)) {
-                return Collections.emptyMap();
-            }
-            return getTransactionProcessor().process(
-                    context, transType, header, lotItem);
+        if (request.getLotItem() != null) {
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_legacy_transfer_not_supported);
         }
         TransactionRequest<InvTransactionDTO> item = request.getItem();
         if (!hasDetailWork(item)) {
@@ -726,6 +723,7 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public TransferV2DetailResponse findTransferDetail(RequestContext context, Long id) {
         InvHeaderDTO header = getByIdInternal(context, id);
+        rejectLegacyTransfer(header.getTransaction());
         if (!TransactionType.TRANSFER.getValue().equalsIgnoreCase(header.getTransaction())) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_equals_transaction);
         }
@@ -976,6 +974,7 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.invalid_request);
         }
         InvHeader snapshot = findByIdInternal(context, id);
+        rejectLegacyTransfer(snapshot.getTransaction());
         log.info("---> InvHeaderService.startRequest() ---> Start | companyId={} headerId={} headerCode={} " +
                         "transaction={} refType={} status={}",
                 context.getCompanyId(), snapshot.getId(), snapshot.getCode(), snapshot.getTransaction(),
@@ -1059,8 +1058,7 @@ public class InvHeaderService {
 
     private boolean isTransfer(InvHeader header) {
         return header != null
-                && (TransactionType.TRN.getValue().equals(header.getTransaction())
-                    || TransactionType.TRANSFER.getValue().equals(header.getTransaction()));
+                && TransactionType.TRANSFER.getValue().equals(header.getTransaction());
     }
 
     private boolean isWmsRequestTransfer(InvHeader header) {
@@ -1268,12 +1266,9 @@ public class InvHeaderService {
             }
         }
 
-        // Kiem tra chan trung lap / dieu chuyen am cho giao dich TRN
-        if (Objects.equals(invHeader.getTransaction(), TransactionType.TRN.getValue())
-                || Objects.equals(invHeader.getTransaction(), TransactionType.TRANSFER.getValue())) {
-            if (Objects.equals(invHeader.getTransaction(), TransactionType.TRN.getValue())) {
-                transferRequestExecutionService.claim(context, invHeader);
-            }
+        // TRANSFER V2: claim request WMS (nếu có) và kiểm tra lại tồn dưới multi-lock bên ngoài.
+        if (Objects.equals(invHeader.getTransaction(), TransactionType.TRANSFER.getValue())) {
+            transferRequestExecutionService.claim(context, invHeader);
             validatePendingLotAvailableForTransfer(context, invHeader);
         }
 
@@ -1584,8 +1579,8 @@ public class InvHeaderService {
         if (CompareUtil.compare(id, 0L)) {
             throw new BusinessException(ValidationCode.invalid_request);
         }
-
         InvHeader snapshot = findByIdInternal(context, id);
+        rejectLegacyTransfer(snapshot.getTransaction());
         boolean goodsReceipt = Objects.equals(
                 snapshot.getTransaction(),
                 TransactionType.GR.getValue()
@@ -2418,8 +2413,7 @@ public class InvHeaderService {
                 TransactionType.GR.name().equals(trans) ||
                         TransactionType.GI.name().equals(trans);
 
-        boolean isTransfer = TransactionType.TRN.getValue().equals(trans)
-                || TransactionType.TRANSFER.getValue().equals(trans);
+        boolean isTransfer = TransactionType.TRANSFER.getValue().equals(trans);
 
         boolean isAdj =
                 TransactionType.ADJ_IN.getValue().equals(transType) ||
@@ -2640,6 +2634,25 @@ public class InvHeaderService {
         }
 
         dto.setTransType(type);
+        // Contract điều chuyển V1 đã ngừng hỗ trợ. lotTransactions vẫn tồn tại
+        // trên DTO để đọc lịch sử, nhưng không được dùng làm command tạo/cập nhật.
+        boolean legacyTransaction = TransactionType.TRN.getValue()
+                .equalsIgnoreCase(dto.getTransaction());
+        boolean legacyDetails = type.toUpperCase(Locale.ROOT)
+                .startsWith(TransactionType.TRN.getValue())
+                && ObjectUtils.isNotEmpty(dto.getLotTransactions());
+        if (legacyTransaction || legacyDetails) {
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_legacy_transfer_not_supported);
+        }
+    }
+
+    /** TRN chỉ còn được đọc cho lịch sử; mọi command mới phải dùng TRANSFER V2. */
+    private void rejectLegacyTransfer(String transaction) {
+        if (TransactionType.TRN.getValue().equalsIgnoreCase(transaction)) {
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_legacy_transfer_not_supported);
+        }
     }
 
     public BigDecimal calculateTotalAmount(List<LotTransactionDTO> dtos) {

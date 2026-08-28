@@ -278,7 +278,7 @@ class WmsTransferRequestExecutionServiceTest {
         return InvHeader.builder()
                 .id(700L)
                 .companyId(1L)
-                .transaction(ApplicationConstants.TransactionType.TRN.getValue())
+                .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
                 .requestSourceType(
                         ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                 )
