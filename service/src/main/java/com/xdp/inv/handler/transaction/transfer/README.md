@@ -24,6 +24,12 @@ vụ điều chuyển. Đây chỉ là snapshot tương thích; request phải c
 hóa, kho nguồn và vị trí nguồn. Nhà máy được suy ra từ kho. `locationId` bắt
 buộc với nhà máy quản lý vị trí và phải để trống với nhà máy quản lý theo kho.
 
+Ba API nguồn đều chấp nhận code hoặc ID: `itemCode/itemId`,
+`warehouseCode/warehouseId`, `locationCode/locationId`. Code được chuẩn hóa chữ
+hoa và ưu tiên resolve; nếu truyền đồng thời code và ID thì hai giá trị phải trỏ
+đúng cùng một bản ghi trong tenant. `locationCode/locationId` có thể tự suy ra
+kho, nên FE không bắt buộc gửi lại kho khi đã chọn vị trí.
+
 Màn hình có nhiều dòng dùng `POST /inv-header/transfer/source-availabilities`
 với một mảng tối đa 200 phần tử. Kết quả giữ nguyên thứ tự request và mỗi phần
 tử vẫn trả đầy đủ trường `lots`. FE nên truyền `checkId` của dòng để ghép kết
@@ -34,8 +40,8 @@ quả ổn định khi thêm, xóa hoặc sắp xếp dòng.
   {
     "checkId": -1001,
     "invHeaderId": null,
-    "itemId": 643885243717376,
-    "warehouseId": 677102509389056,
+    "itemCode": "IP_ZIMJI_001",
+    "warehouseCode": "WH_HP_01",
     "locationId": null,
     "unit": "BAO"
   },
@@ -54,8 +60,8 @@ quả ổn định khi thêm, xóa hoặc sắp xếp dòng.
 {
   "checkId": -1001,
   "invHeaderId": null,
-  "itemId": 643885243717376,
-  "warehouseId": 677102509389056,
+  "itemCode": "IP_ZIMJI_001",
+  "warehouseCode": "WH_HP_01",
   "locationId": null,
   "unit": "BAO"
 }
@@ -102,9 +108,9 @@ trả tối đa `limit` tổ hợp chính xác:
 {
   "checkId": -1001,
   "invHeaderId": null,
-  "itemId": 643885243717376,
-  "warehouseId": null,
-  "locationId": null,
+  "itemCode": "IP_ZIMJI_001",
+  "warehouseCode": null,
+  "locationCode": null,
   "unit": "BAO",
   "limit": 100
 }

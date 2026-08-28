@@ -24,11 +24,20 @@ public class TransferSourceOptionsRequest {
     @Schema(description = "ID hàng hóa; có thể để trống khi mới chọn kho")
     Long itemId;
 
+    @Schema(description = "Mã hàng hóa; có thể dùng thay itemId")
+    String itemCode;
+
     @Schema(description = "ID kho; có thể để trống khi mới chọn hàng hóa hoặc đã chọn vị trí")
     Long warehouseId;
 
+    @Schema(description = "Mã kho; có thể dùng thay warehouseId")
+    String warehouseCode;
+
     @Schema(description = "ID vị trí; nếu có sẽ tự xác định kho")
     Long locationId;
+
+    @Schema(description = "Mã vị trí; có thể dùng thay locationId và tự xác định kho")
+    String locationCode;
 
     @Schema(description = "Đơn vị UI chọn; chỉ dùng khi đã có itemId")
     String unit;
