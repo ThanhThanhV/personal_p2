@@ -227,12 +227,12 @@ public class InvHeaderController {
     @PostMapping("/transfer/source-availability")
     @Operation(
             summary = "Get TRANSFER source availability for UI",
-            description = "Validates item/warehouse/location and returns warehouse availability, lot availability, "
-                    + "transferable quantity and unit conversions",
+            description = "Supports progressive selection. With warehouse/location it returns one exact snapshot; "
+                    + "with only item/site it returns the matching source list. Both forms include warehouse and lot "
+                    + "availability, transferable quantity and unit conversions.",
             responses = @ApiResponse(
                     responseCode = "200",
-                    description = "TRANSFER source availability",
-                    content = @Content(schema = @Schema(implementation = TransferSourceAvailabilityResponse.class)))
+                    description = "Exact TRANSFER source snapshot or progressive source list")
     )
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getTransferSourceAvailability(
@@ -243,7 +243,7 @@ public class InvHeaderController {
             @Valid @RequestBody TransferSourceAvailabilityRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getAvailability(
+            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getAvailabilityForUi(
                     RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

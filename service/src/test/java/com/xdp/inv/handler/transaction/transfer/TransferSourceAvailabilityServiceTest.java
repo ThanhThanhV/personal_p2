@@ -85,9 +85,11 @@ class TransferSourceAvailabilityServiceTest {
                         .fromUnit("BOX").toUnit("EA").rate(new BigDecimal("2")).build()))
                 .build();
         Warehouse warehouse = Warehouse.builder()
-                .id(20L).code("WH-1").siteId(30L).companyId(1L).status(1).build();
+                .id(20L).code("WH-1").name("Warehouse 1").siteId(30L)
+                .companyId(1L).status(1).build();
         Site site = Site.builder()
-                .id(30L).code("SITE-1").isLocation(false).companyId(1L).status(1).build();
+                .id(30L).code("SITE-1").name("Site 1").isLocation(false)
+                .companyId(1L).status(1).build();
         LotMaster laterLot = LotMaster.builder()
                 .id(102L).code("LOT-2").available(new BigDecimal("4"))
                 .receiverDate(Instant.parse("2026-02-01T00:00:00Z")).build();
@@ -126,6 +128,10 @@ class TransferSourceAvailabilityServiceTest {
         assertThat(responses.get(1).getCheckId()).isEqualTo(-1002L);
         assertThat(response.getBaseUnit()).isEqualTo("EA");
         assertThat(response.getSelectedUnit()).isEqualTo("BOX");
+        assertThat(response.getItemName()).isEqualTo("Item 1");
+        assertThat(response.getSiteName()).isEqualTo("Site 1");
+        assertThat(response.getWarehouseName()).isEqualTo("Warehouse 1");
+        assertThat(response.getLocationName()).isNull();
         assertThat(response.getUnits()).containsExactly("EA", "BOX");
         assertThat(response.getLotCount()).isEqualTo(2);
         assertThat(response.getLotAvailableBeforePendingBase()).isEqualByComparingTo("12");
@@ -271,15 +277,40 @@ class TransferSourceAvailabilityServiceTest {
     }
 
     @Test
+    void singularUiEndpointRoutesItemOnlyPayloadToSourceOptions() {
+        Item item = Item.builder().id(10L).code("ITEM-1").unit("EA").stock(true)
+                .companyId(1L).status(1).build();
+        when(itemRepo.findByCompanyIdAndCode(1L, "ITEM-1")).thenReturn(Optional.of(item));
+        when(itemWarehouseRepo.findTransferSourceCandidates(
+                eq(1L), eq(10L), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                eq(1), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(List.of());
+
+        Object response = service.getAvailabilityForUi(
+                CONTEXT,
+                TransferSourceAvailabilityRequest.builder()
+                        .itemCode(" ITEM-1 ")
+                        .build());
+
+        assertThat(response).isInstanceOf(List.class);
+        assertThat((List<?>) response).isEmpty();
+        verify(itemWarehouseRepo).findTransferSourceCandidates(
+                eq(1L), eq(10L), nullable(Long.class), nullable(Long.class), nullable(Long.class),
+                eq(1), any(org.springframework.data.domain.Pageable.class));
+    }
+
+    @Test
     void bulkDeduplicatesTenThousandRowsAndUsesSetBasedQueries() {
         Item item = Item.builder()
                 .id(10L).code("ITEM-1").name("Item 1").unit("EA")
                 .stock(true).lotManaged(false).pricingMethod("FIFO")
                 .companyId(1L).status(1).build();
         Warehouse warehouse = Warehouse.builder()
-                .id(20L).code("WH-1").siteId(30L).companyId(1L).status(1).build();
+                .id(20L).code("WH-1").name("Warehouse 1").siteId(30L)
+                .companyId(1L).status(1).build();
         Site site = Site.builder()
-                .id(30L).code("SITE-1").isLocation(false).companyId(1L).status(1).build();
+                .id(30L).code("SITE-1").name("Site 1").isLocation(false)
+                .companyId(1L).status(1).build();
         ItemExchangeDTO exchange = ItemExchangeDTO.builder()
                 .itemId(10L).fromUnit("BOX").toUnit("EA")
                 .rate(new BigDecimal("2")).status(1).build();
@@ -328,6 +359,10 @@ class TransferSourceAvailabilityServiceTest {
                 .isEqualByComparingTo("70");
         assertThat(response.getRows().getFirst().getTransferableAvailable())
                 .isEqualByComparingTo("30");
+        assertThat(response.getRows().getFirst().getItemName()).isEqualTo("Item 1");
+        assertThat(response.getRows().getFirst().getSiteName()).isEqualTo("Site 1");
+        assertThat(response.getRows().getFirst().getWarehouseName()).isEqualTo("Warehouse 1");
+        assertThat(response.getRows().getFirst().getLocationName()).isNull();
 
         verify(itemWarehouseRepo, times(1)).findTransferBalancesBulk(
                 anyLong(), any(), any(), any(), anyInt());

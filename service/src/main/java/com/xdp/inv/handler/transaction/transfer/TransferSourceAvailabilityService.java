@@ -184,6 +184,27 @@ public class TransferSourceAvailabilityService {
     }
 
     /**
+     * Entry point linh hoạt cho UI chọn nguồn từng bước.
+     *
+     * <p>Khi đã có kho/vị trí, response là một snapshot nguồn chính xác như
+     * contract cũ. Khi mới có item/site, response là danh sách các nguồn phù
+     * hợp. Nhờ vậy UI không cần đổi URL giữa lúc chọn item và lúc chọn đủ
+     * nguồn, đồng thời các caller exact hiện tại không bị đổi response.</p>
+     */
+    @Transactional(readOnly = true)
+    public Object getAvailabilityForUi(
+            RequestContext context,
+            TransferSourceAvailabilityRequest request
+    ) {
+        if (context == null || request == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+        return hasStorageReference(request)
+                ? getAvailability(context, request)
+                : getSourceOptions(context, toOptionsRequest(request));
+    }
+
+    /**
      * Tra summary tồn cho tối đa 10.000 dòng TRANSFER.
      *
      * <p>Khác endpoint chi tiết, luồng này resolve toàn bộ tham chiếu một lần,
@@ -385,10 +406,13 @@ public class TransferSourceAvailabilityService {
                 .pricingMethod(pricingMethod)
                 .siteId(site.getId())
                 .siteCode(site.getCode())
+                .siteName(site.getName())
                 .warehouseId(warehouse.getId())
                 .warehouseCode(warehouse.getCode())
+                .warehouseName(warehouse.getName())
                 .locationId(location == null ? null : location.getId())
                 .locationCode(location == null ? null : location.getCode())
+                .locationName(location == null ? null : location.getName())
                 .baseUnit(baseUnit)
                 .selectedUnit(selectedUnit)
                 .units(units)
@@ -845,10 +869,13 @@ public class TransferSourceAvailabilityService {
                 .pricingMethod(pricingMethod)
                 .siteId(row.site().getId())
                 .siteCode(row.site().getCode())
+                .siteName(row.site().getName())
                 .warehouseId(row.warehouse().getId())
                 .warehouseCode(row.warehouse().getCode())
+                .warehouseName(row.warehouse().getName())
                 .locationId(row.location() == null ? null : row.location().getId())
                 .locationCode(row.location() == null ? null : row.location().getCode())
+                .locationName(row.location() == null ? null : row.location().getName())
                 .baseUnit(row.baseUnit())
                 .selectedUnit(row.selectedUnit())
                 .lotCount(snapshot.lotCount())

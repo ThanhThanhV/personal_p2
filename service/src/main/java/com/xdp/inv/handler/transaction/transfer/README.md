@@ -24,6 +24,11 @@ vụ điều chuyển. Đây chỉ là snapshot tương thích; request phải c
 hóa, kho nguồn và vị trí nguồn. Nhà máy được suy ra từ kho. `locationId` bắt
 buộc với nhà máy quản lý vị trí và phải để trống với nhà máy quản lý theo kho.
 
+Endpoint này cũng hỗ trợ chọn dần trên cùng URL: nếu payload mới chỉ có
+`itemCode/itemId` hoặc thêm `siteCode/siteId`, API trả danh sách các nguồn phù
+hợp như `source-options`; khi đã có kho/vị trí, API giữ response object snapshot
+chính xác để tương thích caller hiện tại.
+
 Ba API nguồn đều chấp nhận code hoặc ID: `itemCode/itemId`,
 `warehouseCode/warehouseId`, `locationCode/locationId`. Code được chuẩn hóa chữ
 hoa và ưu tiên resolve; nếu truyền đồng thời code và ID thì hai giá trị phải trỏ
@@ -33,8 +38,8 @@ kho, nên FE không bắt buộc gửi lại kho khi đã chọn vị trí.
 `siteCode/siteId` được dùng làm điều kiện lọc khi UI mới chọn nhà máy. Với API
 batch, dòng chỉ có `itemCode + siteCode` được tự động route sang source-options
 và bung thành các kho/vị trí phù hợp; không còn bị validation nguồn exact chặn.
-API singular `source-availability` vẫn cần kho hoặc vị trí vì response của nó là
-một object nguồn chính xác, không phải danh sách.
+API `source-availability` không còn bắt buộc kho/vị trí tại bước mới chọn item;
+nó chỉ trả object chính xác khi payload đã xác định được một nguồn.
 
 Màn hình có nhiều dòng dùng `POST /inv-header/transfer/source-availabilities`
 với một mảng tối đa 200 phần tử. Kết quả giữ nguyên thứ tự request và mỗi phần
@@ -75,6 +80,9 @@ quả ổn định khi thêm, xóa hoặc sắp xếp dòng.
 
 - `invHeaderId` chỉ truyền khi sửa phiếu để không trừ lượng pending của chính
   phiếu đang mở.
+- Mọi nguồn hợp lệ đều trả đủ `itemId/code/name`, `siteId/code/name`,
+  `warehouseId/code/name` và `locationId/code/name`. Ba trường location cùng
+  `null` khi nhà máy quản lý tồn theo kho.
 - `lotAvailableBeforePendingBase` là tồn vật lý trên các lô.
 - `pendingTransferBase` là lượng SOURCE của phiếu trạng thái chờ xử lý.
 - `lotAvailableBase = max(lot.available - pending, 0)` cộng theo các lô.
