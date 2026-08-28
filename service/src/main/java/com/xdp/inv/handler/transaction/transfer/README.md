@@ -8,7 +8,11 @@ Từ ngày 2026-08-28, runtime chỉ hỗ trợ luồng điều chuyển V2 vớ
 - Phê duyệt/tính tồn: `TransferV2CalculationHandler`.
 - Export: `TransferV2ExportHandler`.
 - Mỗi `inv_transaction` sinh một hoặc nhiều cặp `lot_transaction` SOURCE/TARGET
-  và đúng một cặp `inv_accounting` DEBIT/CREDIT.
+  để ghi nhận đầy đủ nguồn/đích.
+- Cùng nhà máy (khác kho hoặc khác vị trí): không sinh `inv_accounting`, không
+  post GL; tồn, lô, giá và lịch sử vẫn được xử lý đầy đủ.
+- Khác nhà máy: bắt buộc đúng một cặp `inv_accounting` DEBIT/CREDIT cân nhau và
+  chỉ các dòng này được post GL. Một phiếu hỗn hợp chỉ gửi các dòng khác nhà máy.
 
 Luồng V1 `TRN` dựa trên payload `lotItem` đã bị gỡ khỏi đăng ký runtime, không
 được dùng để tạo, import, cập nhật hay phê duyệt phiếu mới. Các query có chứa

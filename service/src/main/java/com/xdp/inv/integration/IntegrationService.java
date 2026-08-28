@@ -10,12 +10,12 @@ import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.handler.transaction.transfer.TransferAccountingPolicy;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.inv.service.SiteService;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
@@ -25,7 +25,6 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
@@ -54,9 +53,6 @@ public class IntegrationService {
 
     @Autowired
     CoElementService coElementService;
-
-    @Autowired
-    SiteService siteService;
 
     @Autowired
     InvTransactionRepo invTransactionRepo;
@@ -304,14 +300,8 @@ public class IntegrationService {
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
             transactions = stream.toList();
         }
-        Set<Long> priceManagedSiteIds = loadPriceManagedSiteIds(
-                context,
-                transactions.stream()
-                        .flatMap(transaction -> Stream.of(transaction.getSiteId(), transaction.getToSiteId()))
-                        .filter(Objects::nonNull)
-                        .collect(Collectors.toSet()));
         Set<Long> validTransactionIds = transactions.stream()
-                    .filter(transaction -> isGlEligibleTransfer(transaction, priceManagedSiteIds))
+                    .filter(this::isGlEligibleTransfer)
                     .map(InvTransaction::getId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
@@ -334,14 +324,8 @@ public class IntegrationService {
         }
         Set<Long> validTransactionIds;
         if (ObjectUtils.isNotEmpty(header.getTransactions())) {
-            Set<Long> priceManagedSiteIds = loadPriceManagedSiteIds(
-                    context,
-                    header.getTransactions().stream()
-                            .flatMap(transaction -> Stream.of(transaction.getSiteId(), transaction.getToSiteId()))
-                            .filter(Objects::nonNull)
-                            .collect(Collectors.toSet()));
             validTransactionIds = header.getTransactions().stream()
-                    .filter(transaction -> isGlEligibleTransfer(transaction, priceManagedSiteIds))
+                    .filter(this::isGlEligibleTransfer)
                     .map(InvTransactionDTO::getId)
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
@@ -352,14 +336,8 @@ public class IntegrationService {
                             context.getCompanyId(), header.getId())) {
                 transactions = stream.toList();
             }
-            Set<Long> priceManagedSiteIds = loadPriceManagedSiteIds(
-                    context,
-                    transactions.stream()
-                            .flatMap(transaction -> Stream.of(transaction.getSiteId(), transaction.getToSiteId()))
-                            .filter(Objects::nonNull)
-                            .collect(Collectors.toSet()));
             validTransactionIds = transactions.stream()
-                        .filter(transaction -> isGlEligibleTransfer(transaction, priceManagedSiteIds))
+                        .filter(this::isGlEligibleTransfer)
                         .map(InvTransaction::getId)
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet());
@@ -370,34 +348,22 @@ public class IntegrationService {
                 .toList();
     }
 
-    private Set<Long> loadPriceManagedSiteIds(RequestContext context, Set<Long> siteIds) {
-        if (ObjectUtils.isEmpty(siteIds)) {
-            return Collections.emptySet();
-        }
-        return siteService.getMapByIds(context, siteIds).values().stream()
-                .filter(Objects::nonNull)
-                .filter(site -> SiteService.hasManageType(
-                        site.getConfig(), ApplicationConstants.ManageType.PRICE.key()))
-                .map(SiteDTO::getId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-    }
-
-    private boolean isGlEligibleTransfer(InvTransaction transaction, Set<Long> priceManagedSiteIds) {
+    private boolean isGlEligibleTransfer(InvTransaction transaction) {
         return transaction.getSiteId() != null
                 && transaction.getToSiteId() != null
-                && transaction.getTotalAmount().compareTo(java.math.BigDecimal.ZERO) > 0
-                && priceManagedSiteIds.contains(transaction.getSiteId())
-                && priceManagedSiteIds.contains(transaction.getToSiteId());
-    }
-
-    private boolean isGlEligibleTransfer(InvTransactionDTO transaction, Set<Long> priceManagedSiteIds) {
-        return transaction.getSiteId() != null
-                && transaction.getToSiteId() != null
+                && TransferAccountingPolicy.requiresPosting(
+                        transaction.getSiteId(), transaction.getToSiteId())
                 && Optional.ofNullable(transaction.getTotalAmount()).orElse(java.math.BigDecimal.ZERO)
-                .compareTo(java.math.BigDecimal.ZERO) > 0
-                && priceManagedSiteIds.contains(transaction.getSiteId())
-                && priceManagedSiteIds.contains(transaction.getToSiteId());
+                .compareTo(java.math.BigDecimal.ZERO) > 0;
+    }
+
+    private boolean isGlEligibleTransfer(InvTransactionDTO transaction) {
+        return transaction.getSiteId() != null
+                && transaction.getToSiteId() != null
+                && TransferAccountingPolicy.requiresPosting(
+                        transaction.getSiteId(), transaction.getToSiteId())
+                && Optional.ofNullable(transaction.getTotalAmount()).orElse(java.math.BigDecimal.ZERO)
+                .compareTo(java.math.BigDecimal.ZERO) > 0;
     }
 
     private void publishEvent(RequestContext context, GlTransHeaderDTO glHeader) {

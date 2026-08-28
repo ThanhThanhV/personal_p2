@@ -204,8 +204,9 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
          * Vì một dòng inv_transaction có thể lấy từ nhiều lot với giá khác nhau,
          * unitCost trên inv_transaction là giá bình quân gia quyền; còn từng cặp
          * lot_transaction SOURCE/TARGET giữ nguyên unitCost và unitCostAtTime của
-         * lot nguồn tương ứng để truy vết. Hai dòng inv_accounting DEBIT/CREDIT
-         * phía dưới đều dùng transaction.totalAmount làm amount và phải cân nhau.
+         * lot nguồn tương ứng để truy vết. Khi nguồn/đích khác nhà máy, hai dòng
+         * inv_accounting DEBIT/CREDIT dùng transaction.totalAmount và phải cân
+         * nhau; cùng nhà máy chỉ dịch chuyển kho/vị trí nên không hạch toán GL.
          *
          * Ví dụ: 1 lot x 800.000 + 2 lot x 1.100.000 => totalAmount=3.000.000,
          * baseQuantity=3 và unitCost=1.000.000.
@@ -216,40 +217,48 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         transaction.setTotalAmount(totalAmount);
         transaction.setUnitCost(totalAmount.divide(baseQuantity, MathContext.DECIMAL128));
 
-        String inventoryAccount = ObjectUtils.isNotEmpty(item.getAccountId())
-                ? item.getAccountId() : request.getDebit();
-        String debit = ObjectUtils.isNotEmpty(request.getDebit()) ? request.getDebit() : inventoryAccount;
-        String credit = ObjectUtils.isNotEmpty(request.getCredit()) ? request.getCredit() : inventoryAccount;
-        if (ObjectUtils.isEmpty(debit) || ObjectUtils.isEmpty(credit)) {
-            handleInfoMessages(showError, infoMessages, checkId,
-                    ObjectUtils.isEmpty(debit) ? "debit" : "credit",
-                    ObjectUtils.isEmpty(debit)
-                            ? ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit
-                            : ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit);
-            return;
-        }
-        if (!accountExists(context, debit)) {
-            handleInfoMessages(showError, infoMessages, checkId, "debit",
-                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_code,
-                    debit, ApplicationConstants.AccountType.DEBIT.name());
-            return;
-        }
-        if (!accountExists(context, credit)) {
-            handleInfoMessages(showError, infoMessages, checkId, "credit",
-                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_code,
-                    credit, ApplicationConstants.AccountType.CREDIT.name());
-            return;
-        }
-        transaction.setDebit(debit);
-        transaction.setCredit(credit);
-
+        // Luôn đánh dấu transaction để xóa cặp accounting/lot cũ khi cập nhật.
+        // Với dòng đổi từ khác site về cùng site, thao tác này bảo đảm không để
+        // lại bút toán cũ dù payload FE vẫn còn debit/credit.
         refs.getDeleteTransactionIds().add(transaction.getId());
-        refs.getInvAccountingDTOs().add(InvAccountingDTO.create(
-                context, transaction, ApplicationConstants.AccountType.DEBIT.name(), debit,
-                "TRANSFER V2 debit for transaction " + transaction.getId()));
-        refs.getInvAccountingDTOs().add(InvAccountingDTO.create(
-                context, transaction, ApplicationConstants.AccountType.CREDIT.name(), credit,
-                "TRANSFER V2 credit for transaction " + transaction.getId()));
+        if (TransferAccountingPolicy.requiresPosting(
+                transaction.getSiteId(), transaction.getToSiteId())) {
+            String inventoryAccount = ObjectUtils.isNotEmpty(item.getAccountId())
+                    ? item.getAccountId() : request.getDebit();
+            String debit = ObjectUtils.isNotEmpty(request.getDebit()) ? request.getDebit() : inventoryAccount;
+            String credit = ObjectUtils.isNotEmpty(request.getCredit()) ? request.getCredit() : inventoryAccount;
+            if (ObjectUtils.isEmpty(debit) || ObjectUtils.isEmpty(credit)) {
+                handleInfoMessages(showError, infoMessages, checkId,
+                        ObjectUtils.isEmpty(debit) ? "debit" : "credit",
+                        ObjectUtils.isEmpty(debit)
+                                ? ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_debit
+                                : ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_credit);
+                return;
+            }
+            if (!accountExists(context, debit)) {
+                handleInfoMessages(showError, infoMessages, checkId, "debit",
+                        ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_code,
+                        debit, ApplicationConstants.AccountType.DEBIT.name());
+                return;
+            }
+            if (!accountExists(context, credit)) {
+                handleInfoMessages(showError, infoMessages, checkId, "credit",
+                        ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account_code,
+                        credit, ApplicationConstants.AccountType.CREDIT.name());
+                return;
+            }
+            transaction.setDebit(debit);
+            transaction.setCredit(credit);
+            refs.getInvAccountingDTOs().add(InvAccountingDTO.create(
+                    context, transaction, ApplicationConstants.AccountType.DEBIT.name(), debit,
+                    "TRANSFER V2 debit for transaction " + transaction.getId()));
+            refs.getInvAccountingDTOs().add(InvAccountingDTO.create(
+                    context, transaction, ApplicationConstants.AccountType.CREDIT.name(), credit,
+                    "TRANSFER V2 credit for transaction " + transaction.getId()));
+        } else {
+            transaction.setDebit(null);
+            transaction.setCredit(null);
+        }
 
         // Một dòng nghiệp vụ có thể lấy từ nhiều lot. Mỗi phần phân bổ luôn tạo
         // một cặp SOURCE/TARGET cùng refCode để calculation post nguyên tử hai vế.

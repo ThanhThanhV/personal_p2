@@ -119,14 +119,26 @@ public final class TransferV2InvariantValidator {
                         transactionId);
             }
 
+            if (invalidAmount(transaction.getPricingMethod(), transaction.getTotalAmount())) {
+                invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
+                        transactionId);
+            }
             List<InvAccountingDTO> accounts = accountsByTransaction.getOrDefault(transactionId, List.of());
+            boolean requiresPosting = TransferAccountingPolicy.requiresPosting(
+                    transaction.getSiteId(), transaction.getToSiteId());
+            if (!requiresPosting) {
+                if (!accounts.isEmpty() || !isBlank(transaction.getDebit())
+                        || !isBlank(transaction.getCredit())) {
+                    invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
+                            transactionId);
+                }
+                continue;
+            }
             long debitCount = accounts.stream().filter(a -> ApplicationConstants.AccountType.DEBIT.name()
                     .equals(a.getType())).count();
             long creditCount = accounts.stream().filter(a -> ApplicationConstants.AccountType.CREDIT.name()
                     .equals(a.getType())).count();
-            boolean invalidAccountData = invalidAmount(
-                    transaction.getPricingMethod(), transaction.getTotalAmount())
-                    || isBlank(transaction.getDebit())
+            boolean invalidAccountData = isBlank(transaction.getDebit())
                     || isBlank(transaction.getCredit())
                     || accounts.stream().anyMatch(account ->
                     !Objects.equals(transactionId, account.getInvTransactionId())
@@ -243,14 +255,26 @@ public final class TransferV2InvariantValidator {
                         transactionId);
             }
 
+            if (invalidAmount(transaction.getPricingMethod(), transaction.getTotalAmount())) {
+                invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
+                        transactionId);
+            }
             List<InvAccounting> accounts = accountsByTransaction.getOrDefault(transactionId, List.of());
+            boolean requiresPosting = TransferAccountingPolicy.requiresPosting(
+                    transaction.getSiteId(), transaction.getToSiteId());
+            if (!requiresPosting) {
+                if (!accounts.isEmpty() || !isBlank(transaction.getDebit())
+                        || !isBlank(transaction.getCredit())) {
+                    invalid(ApplicationConstants.ValidationCode.inv_accounting_validate_invalid_transfer_pair,
+                            transactionId);
+                }
+                continue;
+            }
             long debitCount = accounts.stream().filter(a -> ApplicationConstants.AccountType.DEBIT.name()
                     .equals(a.getType())).count();
             long creditCount = accounts.stream().filter(a -> ApplicationConstants.AccountType.CREDIT.name()
                     .equals(a.getType())).count();
-            boolean invalidAccountData = invalidAmount(
-                    transaction.getPricingMethod(), transaction.getTotalAmount())
-                    || isBlank(transaction.getDebit())
+            boolean invalidAccountData = isBlank(transaction.getDebit())
                     || isBlank(transaction.getCredit())
                     || accounts.stream().anyMatch(account ->
                     !Objects.equals(transactionId, account.getInvTransactionId())
@@ -279,7 +303,7 @@ public final class TransferV2InvariantValidator {
         return ApplicationConstants.TransferType.SOURCE.getValue().equals(row.getRefType());
     }
 
-    /** NO_COST vẫn bắt buộc đủ cặp Nợ/Có, nhưng giá trị hợp lệ của cặp là 0. */
+    /** NO_COST cho phép giá trị điều chuyển bằng 0; các phương pháp khác phải có giá trị dương. */
     private static boolean invalidAmount(String pricingMethod, BigDecimal amount) {
         BigDecimal normalized = value(amount);
         boolean noCost = ApplicationConstants.PricingMethod.NO_COST.getValue().equals(
