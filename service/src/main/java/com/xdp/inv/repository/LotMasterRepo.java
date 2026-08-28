@@ -642,8 +642,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
               AND lot.warehouseId = :warehouseId
               AND lot.siteId = :siteId
               AND (
-                    ((:locationId IS NULL OR :locationId = 0)
-                        AND (lot.locationId IS NULL OR lot.locationId = 0))
+                    (:locationId IS NULL OR :locationId = 0)
                     OR lot.locationId = :locationId
               )
               AND lot.unit = :unit
