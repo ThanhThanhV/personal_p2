@@ -220,6 +220,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         ImportErrors errors = new ImportErrors();
         int successCount = 0;
 
+        prepareImportCorrelations(headers);
+        preprocessImportRecords(context, headers, errors);
+
         // Khoi tao va lay du lieu
         RefTransactionResponse response = initData(context, headers);
 
@@ -315,7 +318,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 .orElse(BigDecimal.ZERO);
 
         transaction.setTotalAmount(quantity.multiply(unitCost));
-        transaction.setCheckId(transaction.getId());
+        Long checkId = transaction.getCheckId() != null
+                ? transaction.getCheckId()
+                : transaction.getId() != null
+                ? transaction.getId()
+                : SnowflakeId.getInstance().nextId();
+        transaction.setCheckId(checkId);
         transaction.setId(SnowflakeId.getInstance().nextId());
         transaction.setSiteCode(transaction.getSiteCode());
         transaction.setInvHeaderId(header.getId());
@@ -335,6 +343,22 @@ public abstract class AbstractImportHandler implements ImportHandler {
     /** Validate cấu trúc detail đặc thù; mặc định cho phép import chỉ có header. */
     protected void validateImportStructure(InvHeaderDTO header, ImportErrors errors) {
         // No-op.
+    }
+
+    /** Chuẩn hóa record đặc thù trước collect reference; mặc định không xử lý. */
+    protected void preprocessImportRecords(
+            RequestContext context, List<InvHeaderDTO> headers, ImportErrors errors
+    ) {
+        // No-op.
+    }
+
+    private void prepareImportCorrelations(List<InvHeaderDTO> headers) {
+        headers.forEach(header -> getImportRecords(header).forEach(record -> {
+            if (record.getCheckId() == null) {
+                record.setCheckId(record.getId() != null
+                        ? record.getId() : SnowflakeId.getInstance().nextId());
+            }
+        }));
     }
 
     /** Resolve transaction routing từ snapshot type của Master Data. */

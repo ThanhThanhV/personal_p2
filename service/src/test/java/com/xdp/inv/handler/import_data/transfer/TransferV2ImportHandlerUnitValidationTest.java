@@ -3,6 +3,7 @@ package com.xdp.inv.handler.import_data.transfer;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.inv.handler.transaction.transfer.TransferLotSourceResolver;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -136,7 +137,7 @@ class TransferV2ImportHandlerUnitValidationTest {
 
     private static class ExposedHandler extends TransferV2ImportHandler {
         ExposedHandler() {
-            super(null);
+            super(null, mock(TransferLotSourceResolver.class));
         }
 
         void validate(
@@ -165,7 +166,7 @@ class TransferV2ImportHandlerUnitValidationTest {
         private final AtomicBoolean persisted;
 
         HeaderValidationHandler(AtomicBoolean persisted) {
-            super(null);
+            super(null, mock(TransferLotSourceResolver.class));
             this.persisted = persisted;
         }
 
@@ -195,7 +196,7 @@ class TransferV2ImportHandlerUnitValidationTest {
         private final AtomicBoolean persisted;
 
         HeaderOnlyHandler(AtomicBoolean persisted) {
-            super(null);
+            super(null, mock(TransferLotSourceResolver.class));
             this.persisted = persisted;
         }
 

@@ -542,8 +542,12 @@ public class TransferV2TransactionBusiness extends AbstractBusinessHandler<InvTr
         return Objects.equals(transaction.getItemId(), lot.getItemId())
                 && Objects.equals(transaction.getSiteId(), lot.getSiteId())
                 && Objects.equals(transaction.getWarehouseId(), lot.getWarehouseId())
-                && Objects.equals(normalizeLocation(transaction.getLocationId()),
-                                  normalizeLocation(lot.getLocationId()))
+                // Site quản lý cấp kho luôn được chuẩn hóa locationId=null. Một
+                // số lot legacy vẫn còn locationId; khi đó warehouse là bucket
+                // tồn kho chuẩn và location cũ không được làm hỏng TRANSFER.
+                && (normalizeLocation(transaction.getLocationId()) == null
+                    || Objects.equals(normalizeLocation(transaction.getLocationId()),
+                                      normalizeLocation(lot.getLocationId())))
                 && Objects.equals(transaction.getUnit(), lot.getUnit())
                 && Objects.equals(ApplicationConstants.STATUS_ACTIVE, lot.getStatus());
     }

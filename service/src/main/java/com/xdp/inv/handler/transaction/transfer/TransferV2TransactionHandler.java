@@ -6,6 +6,7 @@ import com.xdp.inv.handler.transaction.gr.BaseGRTransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
@@ -20,7 +21,9 @@ import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Persistence boundary riêng của TRANSFER V2; không nhận bất kỳ type TRN nào. */
 @Component
@@ -28,13 +31,16 @@ public class TransferV2TransactionHandler extends BaseGRTransactionHandler {
 
     private final TransferV2TransactionBusiness business;
     private final RedisLockService redisLockService;
+    private final TransferLotSourceResolver lotSourceResolver;
 
     public TransferV2TransactionHandler(
             TransferV2TransactionBusiness business,
-            RedisLockService redisLockService
+            RedisLockService redisLockService,
+            TransferLotSourceResolver lotSourceResolver
     ) {
         this.business = business;
         this.redisLockService = redisLockService;
+        this.lotSourceResolver = lotSourceResolver;
     }
 
     @Override
@@ -59,6 +65,19 @@ public class TransferV2TransactionHandler extends BaseGRTransactionHandler {
             InvHeader header,
             TransactionRequest<InvTransactionDTO> request
     ) {
+        Map<Long, List<InfoMessageDTO>> messages = new ConcurrentHashMap<>();
+        if (request != null && ObjectUtils.isNotEmpty(request.getTransactions())) {
+            for (InvTransactionDTO row : request.getTransactions()) {
+                if (row == null) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.invalid_request);
+                }
+                lotSourceResolver.resolve(context, row, request.isShowError(), messages);
+            }
+        }
+        if (ObjectUtils.isNotEmpty(messages)) {
+            return messages;
+        }
         redisLockService.acquireItemLocksUntilTransactionCompletion(
                 buildSaveLockKeys(context, header, request));
         return super.processSave(context, header, request);
