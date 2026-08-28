@@ -1,7 +1,6 @@
 package com.xdp.inv.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,18 +20,25 @@ public class TransferSourceAvailabilityRequest {
             example = "69285")
     Long invHeaderId;
 
-    @NotNull
-    @Schema(description = "ID hàng hóa", example = "643885243717376", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "ID hàng hóa; có thể thay bằng itemCode", example = "643885243717376")
     Long itemId;
 
-    @NotNull
-    @Schema(description = "ID kho nguồn; nhà máy được suy ra từ kho", example = "677102509389056",
-            requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Mã hàng hóa; được ưu tiên khi truyền cùng itemId", example = "IP_ZIMJI_001")
+    String itemCode;
+
+    @Schema(description = "ID kho nguồn; có thể thay bằng warehouseCode hoặc suy ra từ vị trí",
+            example = "677102509389056")
     Long warehouseId;
+
+    @Schema(description = "Mã kho nguồn; được ưu tiên khi truyền cùng warehouseId", example = "WH_HP_01")
+    String warehouseCode;
 
     @Schema(description = "ID vị trí nguồn. Bắt buộc khi nhà máy quản lý vị trí; để trống khi quản lý theo kho",
             example = "677102509389057")
     Long locationId;
+
+    @Schema(description = "Mã vị trí nguồn; có thể thay cho locationId", example = "ZONE1")
+    String locationCode;
 
     @Schema(description = "Đơn vị UI đang chọn. Để trống để sử dụng đơn vị gốc của hàng hóa", example = "BAO")
     String unit;

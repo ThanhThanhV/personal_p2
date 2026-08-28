@@ -88,9 +88,9 @@ class TransferSourceAvailabilityServiceTest {
                 .id(101L).code("LOT-1").available(new BigDecimal("8"))
                 .receiverDate(Instant.parse("2026-01-01T00:00:00Z")).build();
 
-        when(itemRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(item));
+        when(itemRepo.findByCompanyIdAndCode(1L, "ITEM-1")).thenReturn(Optional.of(item));
         when(itemExchangeService.getItemWithExchanges(CONTEXT, 10L)).thenReturn(Optional.of(itemDTO));
-        when(warehouseRepo.findByCompanyIdAndId(1L, 20L)).thenReturn(Optional.of(warehouse));
+        when(warehouseRepo.findByCompanyIdAndCode(1L, "WH-1")).thenReturn(Optional.of(warehouse));
         when(siteRepo.findByCompanyIdAndId(1L, 30L)).thenReturn(Optional.of(site));
         when(lotMasterRepo.findAvailableLotsForTransferV2(
                 anyLong(), anyLong(), anyString(), anyLong(), anyLong(), any(), anyInt()))
@@ -109,9 +109,9 @@ class TransferSourceAvailabilityServiceTest {
 
         var responses = service.getAvailabilities(CONTEXT, List.of(
                 TransferSourceAvailabilityRequest.builder()
-                        .checkId(-1001L).itemId(10L).warehouseId(20L).unit("box").build(),
+                        .checkId(-1001L).itemCode("item-1").warehouseCode("wh-1").unit("box").build(),
                 TransferSourceAvailabilityRequest.builder()
-                        .checkId(-1002L).itemId(10L).warehouseId(20L).unit(" BOX ").build()));
+                        .checkId(-1002L).itemCode(" ITEM-1 ").warehouseCode(" WH-1 ").unit(" BOX ").build()));
         var response = responses.getFirst();
 
         assertThat(responses).hasSize(2);
@@ -185,6 +185,16 @@ class TransferSourceAvailabilityServiceTest {
 
     @Test
     void supportsProgressiveItemWarehouseAndLocationOnlySearches() {
+        Item item = Item.builder().id(10L).code("ITEM-1").unit("EA").stock(true)
+                .companyId(1L).status(1).build();
+        Warehouse warehouse = Warehouse.builder().id(20L).code("WH-1").siteId(40L)
+                .companyId(1L).status(1).build();
+        com.xdp.inv.model.WarehouseLocation location =
+                com.xdp.inv.model.WarehouseLocation.builder()
+                        .id(30L).code("LOC-1").warehouseId(20L).companyId(1L).status(1).build();
+        when(itemRepo.findByCompanyIdAndId(1L, 10L)).thenReturn(Optional.of(item));
+        when(warehouseRepo.findByCompanyIdAndId(1L, 20L)).thenReturn(Optional.of(warehouse));
+        when(warehouseLocationRepo.findByCompanyIdAndId(1L, 30L)).thenReturn(Optional.of(location));
         when(itemWarehouseRepo.findTransferSourceCandidates(
                 anyLong(), nullable(Long.class), nullable(Long.class), nullable(Long.class),
                 anyInt(), any(org.springframework.data.domain.Pageable.class)))
@@ -210,6 +220,22 @@ class TransferSourceAvailabilityServiceTest {
         assertThatThrownBy(() -> service.getSourceOptions(
                 CONTEXT, TransferSourceOptionsRequest.builder()
                         .warehouseId(20L).unit("EA").build()))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void rejectsMismatchedItemCodeAndId() {
+        Item byCode = Item.builder().id(10L).code("ITEM-1").unit("EA").stock(true)
+                .companyId(1L).status(1).build();
+        Item byId = Item.builder().id(11L).code("ITEM-2").unit("EA").stock(true)
+                .companyId(1L).status(1).build();
+        when(itemRepo.findByCompanyIdAndCode(1L, "ITEM-1")).thenReturn(Optional.of(byCode));
+        when(itemRepo.findByCompanyIdAndId(1L, 11L)).thenReturn(Optional.of(byId));
+
+        assertThatThrownBy(() -> service.getAvailability(
+                CONTEXT,
+                TransferSourceAvailabilityRequest.builder()
+                        .itemCode("ITEM-1").itemId(11L).warehouseCode("WH-1").build()))
                 .isInstanceOf(BusinessException.class);
     }
 }
