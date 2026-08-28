@@ -34,6 +34,7 @@ public class TransactionProcessor {
         if (ObjectUtils.isEmpty(type) || invHeader == null || request == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
+        String upperType = type.toUpperCase(Locale.ROOT);
         if (request.getTransactions() == null) {
             request.setTransactions(Collections.emptyList());
         }
@@ -43,8 +44,6 @@ public class TransactionProcessor {
         if (handlers == null || handlers.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
-        String upperType = type.toUpperCase(Locale.ROOT);
-
         BaseTransactionHandler<H> handler = (BaseTransactionHandler<H>) handlers.stream()
                 .filter(h -> h.getTypes().stream().anyMatch(t -> {
                     if (t.endsWith("*")) {
@@ -53,7 +52,9 @@ public class TransactionProcessor {
                     return upperType.equals(t);
                 }))
                 .findFirst()
-                .orElseThrow(() -> new BusinessException("---> No handler for type: " + type));
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.unsupported_type,
+                        type));
 
         // 3, Log thong tin bat dau
         log.info("---> Start processing [{}] with {} records", type, request.getTransactions().size());

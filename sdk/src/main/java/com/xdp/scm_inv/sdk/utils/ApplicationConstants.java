@@ -1210,6 +1210,7 @@ public class ApplicationConstants extends Constants {
         not_support_state("1302", "common.validate.not_support.state", "common.validate.not_support.state"),
         not_support_state_alike("1303", "common.validate.not_support.state_alike", "common.validate.not_support.state_alike"),
         unsupported_pricing_method("1304", "common.validate.unsupported.pricing_method", "common.validate.unsupported.pricing_method"),
+        unsupported_type("1305", "common.validate.unsupported.type.title", "common.validate.unsupported.type"),
         // Exists
         exists_code("1601", "common.validate.exists.code", "common.validate.exists.code"),
         exists_data("1602", "common.validate.exists.data", "common.validate.exists.data"),
@@ -1409,6 +1410,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_change_site_with_trans_type("8205", "inv_header.validate.not_change.site.with.trans_type", "inv_header.validate.not_change.site.with.trans_type"),
         inv_header_validate_not_change_site_with_cancel_document("8206", "inv_header.validate.not_change.site.with.cancel_document", "inv_header.validate.not_change.site.with.cancel_document"),
         inv_header_validate_not_equals_transaction("8300", "inv_header.validate.not_equals.transaction", "inv_header.validate.not_equals.transaction"),
+        inv_header_validate_legacy_transfer_not_supported("8301", "inv_header.validate.legacy_transfer_not_supported", "inv_header.validate.legacy_transfer_not_supported"),
         inv_header_validate_not_action_transaction_cancel_document("8400", "inv_header.validate.not_action.transaction.cancel_document", "inv_header.validate.not_action.transaction.cancel_document"),
         inv_header_validate_not_action_transaction_only_warehouse("8401", "inv_header.validate.not_action.transaction.only_warehouse", "inv_header.validate.not_action.transaction.only_warehouse"),
         inv_header_validate_not_action_transaction_canceled("8402", "inv_header.validate.not_action.transaction.canceled", "inv_header.validate.not_action.transaction.canceled"),

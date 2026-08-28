@@ -28,20 +28,15 @@ import java.util.stream.Collectors;
 /**
  * Calculation engine dùng chung cho điều chuyển nguyên tử.
  *
- * <p>Class này không đăng ký Spring bean và không sở hữu type. Hai adapter
- * {@link LegacyTransferCalculationHandler} và {@link TransferV2CalculationHandler}
- * đăng ký độc lập cho {@code TRN} và {@code TRANSFER}.</p>
+ * <p>Class này chỉ là calculation engine dùng lại bởi
+ * {@link TransferV2CalculationHandler}. Luồng TRN V1 đã ngừng hỗ trợ và không
+ * còn adapter đăng ký runtime.</p>
  */
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class TransferCalculationHandler
+public abstract class TransferCalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
-
-    @Override
-    public String getType() {
-        return ApplicationConstants.TransactionType.TRN.name();
-    }
 
     @Override
     @Transactional

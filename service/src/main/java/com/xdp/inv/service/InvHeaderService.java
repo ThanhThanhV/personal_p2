@@ -358,6 +358,7 @@ public class InvHeaderService {
     @Transactional
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
         InvHeader entity = findById(context, id);
+        rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
 
         // Cap nhap Site
@@ -386,6 +387,7 @@ public class InvHeaderService {
         }
         InvHeaderDTO dto = request.getHeader();
         InvHeader entity = findById(context, id);
+        rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
         validateAndBindTransactionType(context, dto);
         // Validate from processSave
@@ -422,14 +424,9 @@ public class InvHeaderService {
             String transType,
             InvRequest request
     ) {
-        if (ApplicationConstants.TransactionType.TRN.getValue()
-                .equalsIgnoreCase(header.getTransaction())) {
-            TransactionRequest<LotTransactionDTO> lotItem = request.getLotItem();
-            if (!hasDetailWork(lotItem)) {
-                return Collections.emptyMap();
-            }
-            return getTransactionProcessor().process(
-                    context, transType, header, lotItem);
+        if (request.getLotItem() != null) {
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_legacy_transfer_not_supported);
         }
         TransactionRequest<InvTransactionDTO> item = request.getItem();
         if (!hasDetailWork(item)) {
@@ -692,6 +689,7 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public TransferV2DetailResponse findTransferDetail(RequestContext context, Long id) {
         InvHeaderDTO header = getById(context, id);
+        rejectLegacyTransfer(header.getTransaction());
         if (!TransactionType.TRANSFER.getValue().equalsIgnoreCase(header.getTransaction())) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_equals_transaction);
         }
@@ -862,6 +860,7 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.invalid_request);
         }
         InvHeader invHeader = findById(context, id);
+        rejectLegacyTransfer(invHeader.getTransaction());
         if (TransactionType.TRANSFER.getValue().equals(invHeader.getTransaction())) {
             acquireTransferDocumentLock(context, id);
             entityManager.clear();
@@ -891,14 +890,11 @@ public class InvHeaderService {
             getItemWarehouseAllocationService().processGI(context, invHeader);
         }
 
-        // Kiem tra chan trung lap / dieu chuyen am cho giao dich TRN
-        if (Objects.equals(invHeader.getTransaction(), TransactionType.TRN.getValue())
-                || Objects.equals(invHeader.getTransaction(), TransactionType.TRANSFER.getValue())) {
-            if (Objects.equals(invHeader.getTransaction(), TransactionType.TRANSFER.getValue())) {
-                acquireTransferStockLocks(context, invHeader.getId());
-                entityManager.clear();
-                validateTransaction(context, invHeader);
-            }
+        // TRANSFER V2: khóa và đọc lại tồn trước khi gửi workflow.
+        if (Objects.equals(invHeader.getTransaction(), TransactionType.TRANSFER.getValue())) {
+            acquireTransferStockLocks(context, invHeader.getId());
+            entityManager.clear();
+            validateTransaction(context, invHeader);
             validatePendingLotAvailableForTransfer(context, invHeader);
         }
 
@@ -1000,6 +996,7 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.invalid_request);
         }
         InvHeaderDTO headerDTO = getById(context, id);
+        rejectLegacyTransfer(headerDTO.getTransaction());
         if (TransactionType.TRANSFER.getValue().equals(headerDTO.getTransaction())) {
             acquireTransferDocumentLock(context, id);
             headerDTO = getById(context, id);
@@ -1290,8 +1287,7 @@ public class InvHeaderService {
                 TransactionType.GR.name().equals(trans) ||
                         TransactionType.GI.name().equals(trans);
 
-        boolean isTransfer = TransactionType.TRN.getValue().equals(trans)
-                || TransactionType.TRANSFER.getValue().equals(trans);
+        boolean isTransfer = TransactionType.TRANSFER.getValue().equals(trans);
 
         boolean isAdj =
                 TransactionType.ADJ_IN.getValue().equals(transType) ||
@@ -1499,6 +1495,25 @@ public class InvHeaderService {
         }
 
         dto.setTransType(type);
+        // Contract điều chuyển V1 đã ngừng hỗ trợ. lotTransactions vẫn tồn tại
+        // trên DTO để đọc lịch sử, nhưng không được dùng làm command tạo/cập nhật.
+        boolean legacyTransaction = TransactionType.TRN.getValue()
+                .equalsIgnoreCase(dto.getTransaction());
+        boolean legacyDetails = type.toUpperCase(Locale.ROOT)
+                .startsWith(TransactionType.TRN.getValue())
+                && ObjectUtils.isNotEmpty(dto.getLotTransactions());
+        if (legacyTransaction || legacyDetails) {
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_legacy_transfer_not_supported);
+        }
+    }
+
+    /** TRN chỉ còn được đọc cho lịch sử; mọi command mới phải dùng TRANSFER V2. */
+    private void rejectLegacyTransfer(String transaction) {
+        if (TransactionType.TRN.getValue().equalsIgnoreCase(transaction)) {
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_legacy_transfer_not_supported);
+        }
     }
 
     public BigDecimal calculateTotalAmount(List<LotTransactionDTO> dtos) {

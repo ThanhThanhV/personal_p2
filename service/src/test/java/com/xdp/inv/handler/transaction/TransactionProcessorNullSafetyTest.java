@@ -26,6 +26,16 @@ class TransactionProcessorNullSafetyTest {
     }
 
     @Test
+    void rejectsUnsupportedRoutingBeforeBusinessProcessing() {
+        assertThrows(BusinessException.class, () -> processor.process(
+                RequestContext.of(1L, "test"), "TRN",
+                InvHeader.builder().build(), new TransactionRequest<InvTransactionDTO>()));
+        assertThrows(BusinessException.class, () -> processor.process(
+                RequestContext.of(1L, "test"), "TRN-INTERNAL",
+                InvHeader.builder().build(), new TransactionRequest<InvTransactionDTO>()));
+    }
+
+    @Test
     void rejectsNullTransactionElementBeforeHandlerLookup() {
         TransactionRequest<InvTransactionDTO> request = new TransactionRequest<>();
         request.setTransactions(java.util.Arrays.asList((InvTransactionDTO) null));

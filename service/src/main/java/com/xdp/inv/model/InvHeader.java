@@ -277,7 +277,7 @@ public class InvHeader extends PersistableEntity<Long> {
 
     /**
      * TRANSFER V2 tạm thời dùng chung cấu hình transaction type TRN trong Master
-     * Data. Chỉ preserve alias khi caller đã chọn rõ TRANSFER; V1 vẫn route TRN.
+     * Data. TRN chỉ là snapshot cấu hình; mọi phiếu mới phải lưu route TRANSFER.
      */
     static String resolveTransaction(String transType, String requestedTransaction) {
         String normalizedType = transType.toUpperCase();
@@ -285,8 +285,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 || normalizedType.equals(TransactionType.ADJ_OUT.getValue()))
                 ? normalizedType
                 : normalizedType.split("-")[0];
-        return TransactionType.TRANSFER.getValue().equalsIgnoreCase(requestedTransaction)
-                && TransactionType.TRN.getValue().equalsIgnoreCase(derived)
+        return TransactionType.TRN.getValue().equalsIgnoreCase(derived)
                 ? TransactionType.TRANSFER.getValue()
                 : derived;
     }

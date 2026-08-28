@@ -1,0 +1,116 @@
+# Điều chuyển kho
+
+Từ ngày 2026-08-28, runtime chỉ hỗ trợ luồng điều chuyển V2 với
+`inv_header.transaction = TRANSFER`.
+
+- Lưu chi tiết: `TransferV2TransactionHandler` và `InvTransactionDTO`.
+- Import: `TransferV2ImportHandler`, payload `type = TRANSFER`.
+- Phê duyệt/tính tồn: `TransferV2CalculationHandler`.
+- Export: `TransferV2ExportHandler`.
+- Mỗi `inv_transaction` sinh một hoặc nhiều cặp `lot_transaction` SOURCE/TARGET
+  và đúng một cặp `inv_accounting` DEBIT/CREDIT.
+
+Luồng V1 `TRN` dựa trên payload `lotItem` đã bị gỡ khỏi đăng ký runtime, không
+được dùng để tạo, import, cập nhật hay phê duyệt phiếu mới. Các query có chứa
+`TRN` vẫn được giữ để đọc dữ liệu lịch sử và phục vụ báo cáo/chuyển đổi dữ liệu.
+
+Master Data hiện có thể vẫn trả `TransactionTypeDTO.type = TRN` cho mã nghiệp
+vụ điều chuyển. Đây chỉ là snapshot tương thích; request phải chỉ định
+`transaction = TRANSFER`, và dữ liệu lưu phải route theo `TRANSFER`.
+
+## API tồn nguồn cho UI
+
+`POST /inv-header/transfer/source-availability` được gọi sau khi UI chọn hàng
+hóa, kho nguồn và vị trí nguồn. Nhà máy được suy ra từ kho. `locationId` bắt
+buộc với nhà máy quản lý vị trí và phải để trống với nhà máy quản lý theo kho.
+
+Màn hình có nhiều dòng dùng `POST /inv-header/transfer/source-availabilities`
+với một mảng tối đa 200 phần tử. Kết quả giữ nguyên thứ tự request và mỗi phần
+tử vẫn trả đầy đủ trường `lots`. FE nên truyền `checkId` của dòng để ghép kết
+quả ổn định khi thêm, xóa hoặc sắp xếp dòng.
+
+```json
+[
+  {
+    "checkId": -1001,
+    "invHeaderId": null,
+    "itemId": 643885243717376,
+    "warehouseId": 677102509389056,
+    "locationId": null,
+    "unit": "BAO"
+  },
+  {
+    "checkId": -1002,
+    "invHeaderId": null,
+    "itemId": 643885243717377,
+    "warehouseId": 677102509389056,
+    "locationId": null,
+    "unit": "THUNG"
+  }
+]
+```
+
+```json
+{
+  "checkId": -1001,
+  "invHeaderId": null,
+  "itemId": 643885243717376,
+  "warehouseId": 677102509389056,
+  "locationId": null,
+  "unit": "BAO"
+}
+```
+
+- `invHeaderId` chỉ truyền khi sửa phiếu để không trừ lượng pending của chính
+  phiếu đang mở.
+- `lotAvailableBeforePendingBase` là tồn vật lý trên các lô.
+- `pendingTransferBase` là lượng SOURCE của phiếu trạng thái chờ xử lý.
+- `lotAvailableBase = max(lot.available - pending, 0)` cộng theo các lô.
+- `warehouseOnHandBase` là tồn vật lý của `item_warehouse`.
+- `warehouseAllocatedBase` là tổng giữ chỗ; `warehouseAllocatedSoBase` và
+  `warehouseAllocatedGiBase` cho biết phần giữ theo SO/GI.
+- `warehouseAvailableBase` là tồn kho có thể sử dụng sau giữ chỗ, theo invariant
+  `available = onHand - allocated`.
+- `warehouseHeldBase = max(onHand - available, 0)` được trả riêng để UI phát
+  hiện dữ liệu giữ thực tế lệch với cột `allocated`.
+- `warehouseAvailableAfterPendingBase = max(warehouseAvailableBase - pendingTransferBase, 0)`.
+- `transferableAvailableBase = min(lotAvailableBase, warehouseAvailableAfterPendingBase)`.
+- Các trường `*ByUnit` được quy đổi bằng cùng đồ thị đơn vị với bước lưu
+  TRANSFER; `transferableAvailable` là số tối đa theo `selectedUnit` để UI kiểm
+  tra ô số lượng.
+- `lotSelectionRequired=true` khi item quản lý lô và phương pháp giá là `LOT`
+  hoặc `MANUAL_SPECIFIC_COST`. Các trường hợp khác backend tự phân bổ theo thứ
+  tự FIFO/LIFO/FEFO đã cấu hình.
+
+API này chỉ là snapshot hỗ trợ nhập liệu. Khi gửi duyệt và phê duyệt, backend
+vẫn khóa Redis và kiểm tra lại tồn kho/tồn lô để chống hai người xử lý đồng thời.
+
+### Chọn nguồn từng bước
+
+`POST /inv-header/transfer/source-options` phục vụ lúc UI chưa chọn đủ nguồn và
+trả tối đa `limit` tổ hợp chính xác:
+
+- Chỉ `itemId`: trả hàng đó theo các kho/vị trí đang có dữ liệu tồn.
+- Chỉ `warehouseId`: trả các hàng hóa theo vị trí trong kho.
+- `itemId + warehouseId` chưa có vị trí: nếu nhà máy quản lý vị trí thì bung
+  theo từng vị trí; nếu quản lý theo kho thì trả một dòng cấp kho.
+- Chỉ `locationId`: tự suy ra kho và trả các hàng tại vị trí đó.
+- Khi có `unit`, bắt buộc có `itemId`; nếu chưa chọn item, mỗi kết quả dùng đơn
+  vị gốc riêng của hàng hóa.
+
+```json
+{
+  "checkId": -1001,
+  "invHeaderId": null,
+  "itemId": 643885243717376,
+  "warehouseId": null,
+  "locationId": null,
+  "unit": "BAO",
+  "limit": 100
+}
+```
+
+Danh sách ứng viên được hợp nhất từ `item_warehouse` và `lot_master`. Vì vậy
+nguồn vẫn xuất hiện khi chỉ một trong hai bảng còn tồn, giúp UI hiển thị và đối
+chiếu trường hợp tồn kho với tồn lô không khớp. Mỗi phần tử kết quả có cùng
+contract với API availability, bao gồm chi tiết `lots` và cấu phần giữ chỗ kho.
