@@ -2,8 +2,10 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.request.TransferSourceAvailabilityRequest;
+import com.xdp.inv.dto.request.TransferSourceBulkAvailabilityRequest;
 import com.xdp.inv.dto.request.TransferSourceOptionsRequest;
 import com.xdp.inv.dto.response.TransferSourceAvailabilityResponse;
+import com.xdp.inv.dto.response.TransferSourceBulkAvailabilityResponse;
 import com.xdp.inv.dto.response.TransferV2DetailResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
@@ -269,6 +271,34 @@ public class InvHeaderController {
         try {
             return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getAvailabilities(
                     RequestContext.of(cid, uid), requests));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/transfer/source-availabilities/bulk")
+    @Operation(
+            summary = "Get TRANSFER source availability summaries for a large document",
+            description = "Accepts up to 10,000 exact source rows, resolves references in bulk, "
+                    + "deduplicates storage sources and returns summary values without detailed lots. "
+                    + "Invalid references are reported per row in infoMessages.",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "TRANSFER bulk source availability",
+                    content = @Content(schema = @Schema(
+                            implementation = TransferSourceBulkAvailabilityResponse.class)))
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getTransferSourceAvailabilitiesBulk(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody TransferSourceBulkAvailabilityRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getBulkAvailabilities(
+                    RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

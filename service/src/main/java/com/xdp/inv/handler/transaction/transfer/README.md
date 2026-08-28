@@ -126,3 +126,39 @@ Danh sách ứng viên được hợp nhất từ `item_warehouse` và `lot_mast
 nguồn vẫn xuất hiện khi chỉ một trong hai bảng còn tồn, giúp UI hiển thị và đối
 chiếu trường hợp tồn kho với tồn lô không khớp. Mỗi phần tử kết quả có cùng
 contract với API availability, bao gồm chi tiết `lots` và cấu phần giữ chỗ kho.
+
+### Bulk summary cho phiếu lớn
+
+`POST /inv-header/transfer/source-availabilities/bulk` nhận tối đa 10.000 dòng
+nguồn chính xác. Endpoint này dành cho trường hợp màn hình đang giữ toàn bộ danh
+sách giao dịch nhưng cần cập nhật snapshot tồn một lần:
+
+```json
+{
+  "invHeaderId": 69285,
+  "rows": [
+    {
+      "checkId": -1001,
+      "itemCode": "IP_ZIMJI_001",
+      "warehouseCode": "WH_HP_01",
+      "unit": "BAO"
+    }
+  ]
+}
+```
+
+- Mỗi dòng phải có item và kho hoặc vị trí. Luồng chọn dần vẫn dùng
+  `source-options`.
+- Code/ID được resolve theo batch và kiểm tra cùng tenant như API chi tiết.
+- Các dòng trùng `item + site + warehouse + location` chỉ đọc tồn/lô một lần.
+- Nguồn duy nhất được chia chunk 500; tham chiếu và lot ID chia chunk 1.000.
+- Response giữ đúng thứ tự bằng `rowIndex` và `checkId`.
+- Dòng sai trả `valid=false` cùng `infoMessages`; các dòng hợp lệ khác vẫn có
+  kết quả.
+- Response chỉ chứa summary theo đơn vị gốc và `selectedUnit`, không lặp danh
+  sách `lots`. Khi cần xem lô, gọi API availability chi tiết cho riêng dòng.
+- `uniqueSourceCount` cho biết số nguồn thực tế sau khi gom trùng, dùng để theo
+  dõi tải của request.
+
+Bulk API là snapshot read-only và không khóa Redis. Gửi duyệt/phê duyệt vẫn đọc
+lại giao dịch từ database, gom nhu cầu và khóa Redis trước khi kiểm tra tồn.
