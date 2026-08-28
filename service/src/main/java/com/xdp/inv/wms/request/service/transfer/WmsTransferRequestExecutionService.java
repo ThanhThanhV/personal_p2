@@ -930,7 +930,7 @@ public class WmsTransferRequestExecutionService {
 
     private boolean isWmsRequestTransfer(InvHeader header) {
         return header != null
-                && ApplicationConstants.TransactionType.TRN.getValue()
+                && ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equals(header.getTransaction())
                 && ApplicationConstants.InventoryRequestSource.WMS_REQUEST.getCode()
                 .equals(header.getRequestSourceType());

@@ -35,11 +35,13 @@ public class TransferV2ImportHandler extends AbstractImportHandler {
 
     @Override
     protected void validateImportStructure(InvHeaderDTO header, ImportErrors errors) {
-        if (ObjectUtils.isNotEmpty(header.getLotTransactions())) {
+        if (ApplicationConstants.TransactionType.TRN.getValue()
+                .equalsIgnoreCase(header.getTransaction())
+                || ObjectUtils.isNotEmpty(header.getLotTransactions())) {
             errors.addHeader(
                     header.getCheckId(),
                     "lotTransactions",
-                    ApplicationConstants.ValidationCode.inv_header_validate_not_equals_transaction
+                    ApplicationConstants.ValidationCode.inv_header_validate_legacy_transfer_not_supported
             );
         }
     }

@@ -25,12 +25,12 @@ class InvHeaderTransferRoutingTest {
     }
 
     @Test
-    void legacyTrnWithoutExplicitTransferStillUsesV1Routing() {
+    void legacyMasterTypeWithoutExplicitAliasStillRoutesToTransferV2() {
         InvHeader header = InvHeader.of(CONTEXT, InvHeaderDTO.builder()
                 .transCode("INV-21").transType("TRN")
                 .build());
 
-        assertThat(header.getTransaction()).isEqualTo("TRN");
+        assertThat(header.getTransaction()).isEqualTo("TRANSFER");
     }
 
     @Test

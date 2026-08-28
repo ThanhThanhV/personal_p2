@@ -35,4 +35,13 @@ class ImportHandlerFactoryNullSafetyTest {
         assertThrows(BusinessException.class,
                 () -> factory.importData(RequestContext.of(1L, "test"), nullHeader));
     }
+
+    @Test
+    void rejectsRecognizedTypeWithoutRegisteredHandler() {
+        ImportRequest request = ImportRequest.builder()
+                .type("TRN").headers(List.of(new InvHeaderDTO())).build();
+
+        assertThrows(BusinessException.class,
+                () -> factory.importData(RequestContext.of(1L, "test"), request));
+    }
 }

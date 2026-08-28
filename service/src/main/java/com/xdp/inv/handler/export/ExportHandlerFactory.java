@@ -28,10 +28,22 @@ public class ExportHandlerFactory {
 
     @Transactional
     public ExportResult exportData(RequestContext context, ExportRequest request) {
-        ApplicationConstants.BusinessType type = ApplicationConstants.BusinessType.fromValue(request.getType());
+        if (request == null || ObjectUtils.isEmpty(request.getType())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+        ApplicationConstants.BusinessType type;
+        try {
+            type = ApplicationConstants.BusinessType.fromValue(request.getType());
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.unsupported_type,
+                    request.getType());
+        }
         ExportHandler handler = handlerMap.get(type);
         if (ObjectUtils.isEmpty(handler)) {
-            throw new BusinessException("---> Unsupported transaction type: " + type.getValue());
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.unsupported_type,
+                    type.getValue());
         }
         return handler.process(context, request);
     }
