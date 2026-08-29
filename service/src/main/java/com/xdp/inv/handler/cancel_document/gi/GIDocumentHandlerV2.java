@@ -2,6 +2,7 @@ package com.xdp.inv.handler.cancel_document.gi;
 
 import com.xdp.inv.handler.cancel_document.DocumentResult;
 import com.xdp.inv.handler.cancel_document.process.AbstractDocumentHandlerV2;
+import com.xdp.inv.handler.cancel_document.process.CancellationDownstreamGuard;
 import com.xdp.inv.handler.cancel_document.process.CancellationSourceData;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -31,6 +32,8 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
 
     @Autowired
     private PoReceivingBalanceService receivingBalanceService;
+    @Autowired
+    private CancellationDownstreamGuard downstreamGuard;
 
     @Override
     public String getType() {
@@ -87,6 +90,12 @@ public class GIDocumentHandlerV2 extends AbstractDocumentHandlerV2 {
                 }
             }
         }
+        // Chạy ở cả create và approved vì phụ thuộc có thể phát sinh khi phiếu hủy chờ duyệt.
+        validateDownstream(context, source);
+    }
+
+    protected void validateDownstream(RequestContext context, CancellationSourceData source) {
+        downstreamGuard.validateGi(context, source);
     }
 
     @Override

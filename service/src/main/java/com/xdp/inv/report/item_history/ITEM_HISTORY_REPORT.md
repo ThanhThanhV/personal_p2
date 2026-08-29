@@ -191,6 +191,8 @@ trên giao dịch; `unitExchanges` là toàn bộ quy tắc quy đổi active c�
 
 `UNION` trong CTE `raw_transactions` loại các dòng giống hoàn toàn. CTE `grouped` sau đó tổng hợp theo đầy đủ
 chiều giao dịch, bao gồm hàng hóa, site, kho, lô, chứng từ, ngày, loại, trạng thái hủy, tham chiếu và đơn vị.
+Khi nhiều lớp giá được gom vào cùng một dòng, `unitCost = tổng amount / tổng quantity`; không cộng các đơn giá
+với nhau. Nếu tổng quantity bằng 0 thì `unitCost=null` để tránh chia cho 0 và tránh tạo một giá không có ý nghĩa.
 
 ## 6. Validation và message
 

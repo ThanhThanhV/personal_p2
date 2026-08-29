@@ -1416,6 +1416,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_action_transaction_cancel_document("8400", "inv_header.validate.not_action.transaction.cancel_document", "inv_header.validate.not_action.transaction.cancel_document"),
         inv_header_validate_not_action_transaction_only_warehouse("8401", "inv_header.validate.not_action.transaction.only_warehouse", "inv_header.validate.not_action.transaction.only_warehouse"),
         inv_header_validate_not_action_transaction_canceled("8402", "inv_header.validate.not_action.transaction.canceled", "inv_header.validate.not_action.transaction.canceled"),
+        inv_header_validate_cancel_document_downstream_inventory_movement("8403", "inv_header.validate.cancel_document.downstream_inventory_movement", "inv_header.validate.cancel_document.downstream_inventory_movement"),
         inv_header_validate_max_length_invoice_no("8500", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
         inv_header_validate_exists_code("8600", "inv_header.validate.exists.code", "inv_header.validate.exists.code"),
         inv_header_validate_exists_ref_code("8601", "inv_header.validate.exists.ref_code", "inv_header.validate.exists.ref_code"),
