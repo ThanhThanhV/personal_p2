@@ -219,26 +219,55 @@ public class InventoryCancellationPlanner {
         });
         Map<String, BigDecimal> costs = new HashMap<>();
         queryByIds(jdbc, """
-                SELECT tx.inv_header_id,s.id item_site_id,SUM(COALESCE(tx.base_quantity,tx.quantity)) qty,
-                       SUM(CASE
-                             WHEN ih.transaction LIKE 'GI%' OR ih.transaction='ADJ-OUT'
-                               THEN COALESCE(lta.actual_amount,tx.total_amount,0)
-                             ELSE COALESCE(tx.total_amount,0)
-                           END) amount
-                FROM scm_inv_service.inv_transaction tx
-                JOIN scm_inv_service.inv_header ih
-                  ON ih.company_id=tx.company_id AND ih.id=tx.inv_header_id
-                JOIN scm_inv_service.item_site s
-                  ON s.company_id=tx.company_id AND s.item_id=tx.item_id AND s.site_id=tx.site_id
-                 AND LOWER(s.unit)=LOWER(COALESCE(tx.base_unit,tx.unit))
-                LEFT JOIN (
-                    SELECT company_id,inv_transaction_id,
-                           SUM(COALESCE(quantity,0) * COALESCE(unit_cost_at_time,unit_cost,0)) actual_amount
-                    FROM scm_inv_service.lot_transaction
-                    GROUP BY company_id,inv_transaction_id
-                ) lta ON lta.company_id=tx.company_id AND lta.inv_transaction_id=tx.id
-                WHERE tx.company_id=:companyId AND s.id IN (:ids)
-                GROUP BY tx.inv_header_id,s.id
+                WITH movement_value AS (
+                    SELECT tx.inv_header_id,s.id item_site_id,
+                           SUM(COALESCE(tx.quantity,0)) qty,
+                           SUM(CASE
+                                 WHEN ih.transaction LIKE 'GI%' OR ih.transaction='ADJ-OUT'
+                                   THEN COALESCE(lta.actual_amount,tx.total_amount,0)
+                                 ELSE COALESCE(tx.total_amount,0)
+                               END) amount
+                    FROM scm_inv_service.inv_transaction tx
+                    JOIN scm_inv_service.inv_header ih
+                      ON ih.company_id=tx.company_id AND ih.id=tx.inv_header_id
+                    JOIN scm_inv_service.item_site s
+                      ON s.company_id=tx.company_id AND s.item_id=tx.item_id
+                     AND s.site_id=tx.site_id
+                     AND LOWER(s.unit)=LOWER(tx.unit)
+                    LEFT JOIN (
+                        SELECT company_id,inv_transaction_id,
+                               SUM(COALESCE(quantity,0)
+                                   * COALESCE(unit_cost_at_time,unit_cost,0)) actual_amount
+                        FROM scm_inv_service.lot_transaction
+                        GROUP BY company_id,inv_transaction_id
+                    ) lta ON lta.company_id=tx.company_id AND lta.inv_transaction_id=tx.id
+                    WHERE tx.company_id=:companyId AND s.id IN (:ids)
+                      AND ih.transaction NOT IN ('TRN','TRANSFER')
+                    GROUP BY tx.inv_header_id,s.id
+
+                    UNION ALL
+
+                    -- TRANSFER phải định giá theo site của chính SOURCE/TARGET.
+                    -- Không join qua inv_transaction nguồn vì một dòng có thể sinh N cặp lot.
+                    SELECT lt.inv_header_id,s.id item_site_id,
+                           SUM(COALESCE(lt.quantity,0)) qty,
+                           SUM(COALESCE(lt.quantity,0)
+                               * COALESCE(lt.unit_cost_at_time,lt.unit_cost,0)) amount
+                    FROM scm_inv_service.lot_transaction lt
+                    JOIN scm_inv_service.inv_header ih
+                      ON ih.company_id=lt.company_id AND ih.id=lt.inv_header_id
+                    JOIN scm_inv_service.item_site s
+                      ON s.company_id=lt.company_id AND s.item_id=lt.item_id
+                     AND s.site_id=lt.site_id
+                     AND LOWER(s.unit)=LOWER(lt.unit)
+                    WHERE lt.company_id=:companyId AND s.id IN (:ids)
+                      AND ih.transaction IN ('TRN','TRANSFER')
+                      AND UPPER(COALESCE(lt.ref_type,'')) IN ('SOURCE','TARGET')
+                    GROUP BY lt.inv_header_id,s.id
+                )
+                SELECT inv_header_id,item_site_id,SUM(qty) qty,SUM(amount) amount
+                FROM movement_value
+                GROUP BY inv_header_id,item_site_id
                 """, context.getCompanyId(), masters.keySet()).forEach(row -> {
             BigDecimal qty = decimal(row.get("qty"));
             costs.put(longValue(row.get("inv_header_id")) + "_" + longValue(row.get("item_site_id")),

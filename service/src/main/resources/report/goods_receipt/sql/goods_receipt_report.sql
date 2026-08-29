@@ -27,7 +27,7 @@ filter_lines AS NOT MATERIALIZED (
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0))
                 ELSE COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0)) END amount,
-           it.description
+           TRUE requires_accounting, it.description
     FROM candidate_headers ih
     JOIN {schema}.inv_transaction it
       ON it.inv_header_id = ih.id AND it.company_id = :companyId AND it.status = 1
@@ -43,13 +43,13 @@ filter_lines AS NOT MATERIALIZED (
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -(COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0))
                 ELSE COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0) END,
-           target.reason
+           (source.site_id IS DISTINCT FROM target.site_id) requires_accounting, target.reason
     FROM candidate_headers ih
     JOIN {schema}.lot_transaction target
       ON target.inv_header_id = ih.id AND target.company_id = :companyId
      AND target.status IN (1, 5) AND target.ref_type = 'target'
     LEFT JOIN LATERAL (
-        SELECT candidate.warehouse_id
+        SELECT candidate.site_id, candidate.warehouse_id
         FROM {schema}.lot_transaction candidate
         WHERE candidate.inv_header_id = target.inv_header_id AND candidate.company_id = :companyId
           AND candidate.status IN (1, 5) AND candidate.ref_code = target.ref_code
@@ -117,7 +117,7 @@ receipt_lines AS MATERIALIZED (
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0))
                 ELSE COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0)) END amount,
-           it.description
+           TRUE requires_accounting, it.description
     FROM page_header_ids page
     JOIN candidate_headers ih ON ih.id = page.header_id AND ih.transaction IN ('GR', 'ADJ-IN')
     JOIN {schema}.inv_transaction it
@@ -133,7 +133,7 @@ receipt_lines AS MATERIALIZED (
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -(COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0))
                 ELSE COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0) END,
-           target.reason
+           (source.site_id IS DISTINCT FROM target.site_id) requires_accounting, target.reason
     FROM page_header_ids page
     JOIN candidate_headers ih ON ih.id = page.header_id
       AND ih.transaction IN ('TRN', 'TRANSFER')
@@ -141,7 +141,7 @@ receipt_lines AS MATERIALIZED (
       ON target.inv_header_id = ih.id AND target.company_id = :companyId
      AND target.status IN (1, 5) AND target.ref_type = 'target'
     LEFT JOIN LATERAL (
-        SELECT candidate.warehouse_id
+        SELECT candidate.site_id, candidate.warehouse_id
         FROM {schema}.lot_transaction candidate
         WHERE candidate.inv_header_id = target.inv_header_id AND candidate.company_id = :companyId
           AND candidate.status IN (1, 5) AND candidate.ref_code = target.ref_code
@@ -219,13 +219,13 @@ SELECT header.*,
        COALESCE(account.material_accounts, '[]') material_accounts,
        COALESCE(account.counterpart_accounts, '[]') counterpart_accounts,
        CASE
-           WHEN line.inv_transaction_id IS NULL THEN 'NOT_APPLICABLE'
+           WHEN NOT line.requires_accounting OR line.inv_transaction_id IS NULL THEN 'NOT_APPLICABLE'
            WHEN COALESCE(account.debit_count, 0) = 0 OR COALESCE(account.credit_count, 0) = 0 THEN 'MISSING'
            WHEN account.debit_total <> account.credit_total THEN 'UNBALANCED'
            WHEN account.debit_count > 1 OR account.credit_count > 1 THEN 'MULTIPLE_ACCOUNTS'
            ELSE 'BALANCED'
        END accounting_status,
-       CASE WHEN line.inv_transaction_id IS NOT NULL
+       CASE WHEN line.requires_accounting AND line.inv_transaction_id IS NOT NULL
                   AND COALESCE(account.debit_count, 0) > 0 AND COALESCE(account.credit_count, 0) > 0
                   AND account.debit_total = account.credit_total
             THEN TRUE ELSE FALSE END accounting_balanced

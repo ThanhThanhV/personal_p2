@@ -77,6 +77,11 @@ public class RedisLockService {
             return String.format("lock:company_id:%d:inv_header_id:%d", cid, headerId);
         }
 
+        /** Khóa tuần tự toàn bộ thao tác sync/resync/rollback GR-PO của một tenant. */
+        public static String grPoMigration(Long cid) {
+            return String.format("lock:migration:gr-po:company:%d", cid);
+        }
+
         public static String wmsTask(Long cid, Long taskId) {
             return String.format("lock:company_id:%d:wms_task:%d", cid, taskId);
         }

@@ -176,7 +176,7 @@ này; bảng tổng hợp tháng đã hấp thụ kết quả nghiệp vụ củ
 |---|---|---|
 | `loadInboundK[ByFilter]` | GR, lấy lượng/tiền từ `lot_history`, DECREASE mang dấu âm | `item_warehouse_history.command` tạo lượng tăng; nhánh GR trong `money_movement` tạo giá trị tăng. Cặp GR và DOCUMENT-CANCEL bị loại cả hai theo nghiệp vụ đã chốt. |
 | `loadOutboundAlertK[ByFilter]` | GI hàng AVERAGE, query cũ phụ thuộc `pricing_period_balance` | Summary định giá phần giảm AVERAGE bằng WAC tháng và lưu `export_amount`; báo cáo chỉ đọc số đã chốt. |
-| `loadOtherOutboundK[ByFilter]` | GI hàng không AVERAGE | Summary giữ giá lô thực tế. Query cũ bản filter đang nhân `ppb.average_cost` dù nhánh này là non-AVERAGE; báo cáo mới không kế thừa sai lệch đó. |
+| `loadOtherOutboundK[ByFilter]` | GI hàng không AVERAGE | STANDARD_COST lấy snapshot cost của lớp xuất; MANUAL_SPECIFIC_COST lấy giá vốn thủ công; FIFO/LIFO/FEFO/LOT lấy giá lịch sử lô. Query cũ bản filter đang nhân `ppb.average_cost` dù nhánh này là non-AVERAGE; báo cáo mới không kế thừa sai lệch đó. |
 | `loadAdjustment[ByFilter]` | ADJ-IN/ADJ-OUT thường | History quyết định lượng tăng/giảm; money query đảo chiều đúng cho `DOCUMENT-CANCEL`. |
 | `loadStockTakeAdjustment[ByFilter]` | ADJ phát sinh từ kiểm kê | Cùng được hấp thụ theo command. Query cũ nạp cả adjustment thường và adjustment kiểm kê rồi deduplicate ở Java, có nguy cơ chọn dòng tùy thứ tự. |
 | `loadTransfer[ByFilter]` | Điều chuyển SOURCE/TARGET | Summary đọc trực tiếp `lot_transaction`: SOURCE giảm, TARGET tăng và cùng giá trị. Query cũ bắt buộc join `inv_transaction`, trong khi transfer có case chỉ có `lot_transaction`. |
@@ -194,9 +194,10 @@ vào tồn cuối. Summary lưu `import` và `export` đều là số dương; b
 closing = opening + import - export
 ```
 
-Hủy GI là một chuyển động tăng nên nằm ở phía nhập/tăng của summary. Hủy GR theo cặp
-GR–DOCUMENT-CANCEL được bỏ cả hai phía theo nghiệp vụ đã chốt trước đây. Vì vậy cơ cấu cột nhập/xuất
-theo từng tháng có thể khác query cũ, nhưng tồn cuối và giá trị cuối phải đúng diễn biến kho.
+Cặp GI–DOCUMENT-CANCEL và GR–DOCUMENT-CANCEL được loại cả hai phía, kể cả khi hai chứng từ nằm ở
+hai tháng khác nhau; chúng không tạo nhập/xuất giả trong báo cáo. Điều chuyển `TRN`/`TRANSFER` luôn nằm ở
+nhóm giá trị xuất cố định: SOURCE giảm, TARGET tăng và hai vế giữ cùng giá trị. Vì vậy cơ cấu cột
+nhập/xuất theo từng tháng có thể khác query cũ, nhưng tồn cuối và giá trị cuối phải đúng diễn biến kho.
 
 ### Những lỗi cũ không được mang sang
 

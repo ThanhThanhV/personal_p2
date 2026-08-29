@@ -1,0 +1,64 @@
+package com.xdp.inv.migrate.controller;
+
+import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
+
+import com.xdp.inv.migrate.dto.inventory.InventoryV2MergeRequest;
+import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
+import com.xdp.inv.migrate.service.inventory.InventoryV2MergeService;
+import com.xdp.inv.utils.ApplicationPermission;
+import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.ResponseUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+import java.util.Set;
+@Slf4j
+@RestController
+@RequestMapping("/migrate-data")
+@RequiredArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@Tag(name = "Inventory V2 Migration")
+public class InventoryV2MigrationController {
+
+    private static final Set<String> PERMITTED_KEYS = MigrationKeyPolicy.allowedKeys();
+
+    final InventoryV2MergeService inventoryV2MergeService;
+    @PostMapping("/wac/merge-v2")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Đồng bộ toàn phần các cặp bảng tồn kho V2 sang bảng gốc",
+            description = "Upsert toàn bộ bản ghi V2 theo ID vào bảng gốc và xóa các bản ghi của cùng company_id "
+                    + "không còn trong V2. Hỗ trợ ITEM_SITE, ITEM_WAREHOUSE và LOT. Mặc định check=true; "
+                    + "tất cả cặp được chọn được ghi trong cùng một transaction.")
+    public ResponseEntity<?> merge(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody InventoryV2MergeRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException("Request body is required for merge-v2 operation.");
+            }
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+            return ResponseUtils.handlerSuccess(
+                    inventoryV2MergeService.merge(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            log.error("Failed to execute mergeInventoryV2: {}", e.getMessage(), e);
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    // --- GI Rollback Endpoints ---
+}

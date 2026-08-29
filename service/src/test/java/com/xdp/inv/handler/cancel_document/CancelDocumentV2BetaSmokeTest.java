@@ -1,10 +1,14 @@
 package com.xdp.inv.handler.cancel_document;
 
+import com.xdp.inv.handler.cancel_document.process.InventoryCancellationPlanner;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
+import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
 
@@ -15,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CancelDocumentV2BetaSmokeTest {
 
     @Test
-    void auditsGrCancellationEligibilityWithoutChangingBetaData() {
+    void auditsGrCancellationEligibilityWithoutChangingBetaData() throws Exception {
         NamedParameterJdbcTemplate jdbc = jdbc();
         long companyId = Long.parseLong(System.getenv("AUDIT_CID"));
         Map<String, Object> params = Map.of("companyId", companyId);
@@ -89,14 +93,63 @@ class CancelDocumentV2BetaSmokeTest {
                 LIMIT 10
                 """, params);
 
+        // Chạy đúng các bảng/cột và điều kiện lõi của CancellationDependencyRepo.
+        // Đây là audit read-only để bắt lỗi SQL/schema trước khi deploy.
+        Map<String, Object> giDownstreamAudit = jdbc.queryForMap("""
+                WITH source_headers AS (
+                    SELECT h.id,h.create_date
+                    FROM scm_inv_service.inv_header h
+                    WHERE h.company_id=:companyId AND h.transaction='GI' AND h.status=1
+                ), source_item_sites AS (
+                    SELECT DISTINCT source.id source_header_id,
+                           source.create_date source_create_date,item_site.id item_site_id
+                    FROM source_headers source
+                    JOIN scm_inv_service.inv_transaction tx
+                      ON tx.company_id=:companyId AND tx.inv_header_id=source.id
+                    JOIN scm_inv_service.item_site item_site
+                      ON item_site.company_id=tx.company_id AND item_site.item_id=tx.item_id
+                     AND item_site.site_id=tx.site_id
+                     AND LOWER(item_site.unit)=LOWER(tx.unit)
+                )
+                SELECT COUNT(DISTINCT blocking.id) blocking_document_count
+                FROM source_item_sites source
+                JOIN scm_inv_service.item_site_history history
+                  ON history.company_id=:companyId AND history.item_site_id=source.item_site_id
+                 AND history.status=1
+                 AND (history.create_date>source.source_create_date
+                      OR (history.create_date=source.source_create_date
+                          AND history.inv_header_id>source.source_header_id))
+                JOIN scm_inv_service.inv_header blocking
+                  ON blocking.company_id=history.company_id AND blocking.id=history.inv_header_id
+                WHERE blocking.status=1 AND COALESCE(blocking.canceled,FALSE)=FALSE
+                  AND COALESCE(blocking.ref_type,'')<>'DOCUMENT-CANCEL'
+                  AND blocking.transaction IN ('TRANSFER','ADJ-IN','ADJ-OUT')
+                  AND blocking.id<>source.source_header_id
+                """, params);
+
+        // Gọi planner thật với một ID không tồn tại: toàn bộ native SQL vẫn được
+        // PostgreSQL parse/execute nhưng không có master/history nào bị thay đổi.
+        ItemSiteDTO probeSite = new ItemSiteDTO();
+        probeSite.setId(Long.MIN_VALUE + 10L);
+        DocumentResult probe = new DocumentResult();
+        probe.setItemSites(List.of(probeSite));
+        try (Connection connection = jdbc.getJdbcTemplate().getDataSource().getConnection()) {
+            assertThat(new InventoryCancellationPlanner().prepare(connection,
+                    RequestContext.of(companyId, "cancel-document-read-only-audit"), probe))
+                    .isNotNull();
+        }
+
         assertThat(((Number) audit.get("gr_lot_count")).longValue()).isNotNegative();
         assertThat(((Number) audit.get("eligible_lot_count")).longValue()).isNotNegative();
+        assertThat(((Number) giDownstreamAudit.get("blocking_document_count")).longValue())
+                .isNotNegative();
         assertThat(eligibleSamples).allSatisfy(row ->
                 assertThat(row.get("available").toString()).isEqualTo(row.get("quantity").toString()));
 
         System.out.println("CANCEL_DOCUMENT_V2_BETA_AUDIT=" + audit);
         System.out.println("CANCEL_DOCUMENT_V2_BETA_USAGE_BY_TYPE=" + usageByType);
         System.out.println("CANCEL_DOCUMENT_V2_BETA_ELIGIBLE_SAMPLES=" + eligibleSamples);
+        System.out.println("CANCEL_DOCUMENT_V2_GI_DOWNSTREAM_AUDIT=" + giDownstreamAudit);
     }
 
     private NamedParameterJdbcTemplate jdbc() {

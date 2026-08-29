@@ -205,6 +205,11 @@ class GIDocumentHandlerV2Test {
     }
 
     private static final class TestHandler extends GIDocumentHandlerV2 {
+        @Override
+        protected void validateDownstream(RequestContext context, CancellationSourceData source) {
+            // Unit test tính toán; hàng rào truy vấn phụ thuộc được test riêng.
+        }
+
         void validateSource(CancellationSourceData source) {
             validate(RequestContext.of(10L, "test"), source, true);
         }

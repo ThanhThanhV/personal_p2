@@ -192,7 +192,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                               AND UPPER(COALESCE(item.pricing_method, ''))
                                   = 'MOVING_AVERAGE'
                               AND UPPER(COALESCE(movement_header.trans_type, '')) <> 'GI-RET'
-                              AND UPPER(COALESCE(movement_header.transaction, '')) NOT IN ('SPLIT', 'MERGE')
+                              AND UPPER(COALESCE(movement_header.transaction, ''))
+                                  NOT IN ('SPLIT', 'MERGE', 'TRN', 'TRANSFER')
                          THEN ABS(COALESCE(h.quantity, 0))
                          ELSE 0
                     END
@@ -204,7 +205,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                                    UPPER(COALESCE(item.pricing_method, ''))
                                        <> 'MOVING_AVERAGE'
                                 OR UPPER(COALESCE(movement_header.trans_type, '')) = 'GI-RET'
-                                OR UPPER(COALESCE(movement_header.transaction, '')) IN ('SPLIT', 'MERGE')
+                                OR UPPER(COALESCE(movement_header.transaction, ''))
+                                    IN ('SPLIT', 'MERGE', 'TRN', 'TRANSFER')
                               )
                          THEN ABS(COALESCE(h.quantity, 0))
                          ELSE 0
@@ -545,24 +547,23 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     lt.location_type AS location_type,
                     lt.item_id,
                     lt.unit AS unit,
-                    (UPPER(COALESCE(lt.pricing_method, item.pricing_method, ''))
-                        <> 'MOVING_AVERAGE') AS fixed_export,
+                    TRUE AS fixed_export,
                     CASE
                         WHEN UPPER(lt.ref_type) = 'SOURCE'
                             THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
                                 CASE
-                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                    WHEN item.pricing_method = 'STANDARD_COST'
                                         THEN COALESCE(lt.standard_cost, item.standard_cost)
-                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                    WHEN item.pricing_method = 'MANUAL_SPECIFIC_COST'
                                         THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
                                     ELSE lt.unit_cost
                                 END, 0))
                         WHEN UPPER(lt.ref_type) = 'TARGET'
                             THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
                                 CASE
-                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                    WHEN item.pricing_method = 'STANDARD_COST'
                                         THEN COALESCE(lt.standard_cost, item.standard_cost)
-                                    WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                    WHEN item.pricing_method = 'MANUAL_SPECIFIC_COST'
                                         THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
                                     ELSE lt.unit_cost
                                 END, 0))
