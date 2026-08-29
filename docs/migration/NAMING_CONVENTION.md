@@ -8,6 +8,8 @@ SQL, transaction, lock hoặc công thức nghiệp vụ.
 
 ```text
 com.xdp.inv.migrate
+├── constant
+│   └── MigrationConstants
 ├── controller
 │   ├── GrMigrationController
 │   ├── GrPoMigrationController
@@ -95,7 +97,31 @@ Các base hiện có:
 GR, GI và TRANSFER. Việc giữ chúng tại DTO domain tránh thay đổi hành vi builder và
 deserialize của payload hiện tại.
 
-## 4. Ma trận endpoint và code
+### 3.1. Quy tắc kiểu số
+
+- Trường request biểu diễn số lượng, đơn giá, thành tiền, tỷ lệ hoặc giá vốn phải dùng
+  `BigDecimal`; không dùng `Double`/`Float`.
+- Dữ liệu JDBC số thập phân phải chuyển bằng `BigDecimal` hoặc chuỗi thập phân;
+  không đi qua `doubleValue()`/`floatValue()`.
+- Không dùng `setScale` hoặc `RoundingMode` trong migration để làm tròn dữ liệu nghiệp vụ.
+- Phép chia bắt buộc dùng `MigrationConstants.DECIMAL_CONTEXT`; không cắt số thập phân
+  thêm lần nữa trước khi truyền xuống JDBC.
+
+## 4. Quy ước constants
+
+Các giá trị type/state dùng từ hai service trở lên phải khai báo tại
+`constant.MigrationConstants`, không lặp chuỗi trong từng service. Các nhóm hiện có:
+
+- `TransactionType`, `TransactionDirection`, `ReferenceType`.
+- `Command`, `Allocation`, `AccountingSide`.
+- `RollbackMode`, `MigrationMethod`, `ResultState`.
+- `PairSide`, `InventoryEntityType`, `Application`, `PricingPipeline`.
+- `DECIMAL_CONTEXT` là precision tính toán dùng chung.
+
+Chuỗi trong SQL text block vẫn có thể xuất hiện như literal khi là cú pháp/filter cố định;
+Java branching, response mode và tham số ghi DB phải lấy từ `MigrationConstants`.
+
+## 5. Ma trận endpoint và code
 
 URL được giữ nguyên để không ảnh hưởng FE hoặc tích hợp ngoài.
 
@@ -107,7 +133,7 @@ URL được giữ nguyên để không ảnh hưởng FE hoặc tích hợp ngo
 | `/migrate-data/transfer/**` | `TransferMigrationController` | `TransferMigrationService` |
 | `/migrate-data/wac/**` | `WacMigrationController` hoặc `InventoryV2MigrationController` | service `wac`/`inventory` |
 
-## 5. Quy tắc mở rộng
+## 6. Quy tắc mở rộng
 
 Khi thêm domain mới:
 

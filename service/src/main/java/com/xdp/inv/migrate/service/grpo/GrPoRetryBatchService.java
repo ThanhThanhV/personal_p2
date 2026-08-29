@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.grpo;
 
+import com.xdp.inv.migrate.constant.MigrationConstants;
+
 import com.xdp.inv.migrate.dto.grpo.GrPoRetryBatchRequest;
 
 import com.xdp.inv.model.LogSyncData;
@@ -28,8 +30,8 @@ import java.util.Set;
 public class GrPoRetryBatchService {
 
     private static final int MAX_BATCH_SIZE = 500;
-    private static final String TYPE_GR_PO = "GR-PO";
-    private static final String METHOD_RETRY_BATCH = "RETRY_BATCH";
+    private static final String TYPE_GR_PO = MigrationConstants.TransactionType.GR_PO;
+    private static final String METHOD_RETRY_BATCH = MigrationConstants.MigrationMethod.RETRY_BATCH;
 
     private final GrPoMigrationService migrationService;
     private final LogSyncDataService logSyncDataService;
@@ -50,7 +52,7 @@ public class GrPoRetryBatchService {
                         Duration.between(started, Instant.now()).toMillis());
                 details.add(detail);
                 String status = String.valueOf(detail.get("status"));
-                if ("SUCCESS".equals(status)) success++;
+                if (MigrationConstants.ResultState.SUCCESS.equals(status)) success++;
                 else if ("SKIPPED".equals(status)) skipped++;
                 else failed++;
             } catch (Exception exception) {

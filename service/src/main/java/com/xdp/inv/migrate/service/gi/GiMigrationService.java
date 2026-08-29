@@ -6,6 +6,7 @@ import com.xdp.inv.migrate.dto.gi.GiAdjustRequest;
 import com.xdp.inv.migrate.dto.gi.GiDeleteRequest;
 import com.xdp.inv.migrate.dto.gi.GiRegenerateRequest;
 import com.xdp.inv.migrate.dto.gi.GiRollbackRequest;
+import com.xdp.inv.migrate.constant.MigrationConstants;
 import com.xdp.inv.migrate.dto.wac.ItemSiteTarget;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 
@@ -69,7 +70,7 @@ import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 @Service
 public class GiMigrationService {
 
-    private static final String CMD_INCREASE = "INCREASE";
+    private static final String CMD_INCREASE = MigrationConstants.Command.INCREASE;
     // MANUAL_SPECIFIC_COST: total_amount là giá xuất thủ công; WAC phải dùng giá trị gốc của lô.
     static final String WAC_TRANSACTION_AMOUNT_SQL = "CASE WHEN COALESCE(tx.pricing_method, '') = 'MANUAL_SPECIFIC_COST' "
             + "THEN COALESCE(tx.total_amount, 0) - COALESCE(tx.cost_variance_amount, 0) "
@@ -212,7 +213,7 @@ public class GiMigrationService {
                 preview.put("code", code);
                 preview.put("currentStatus", status);
                 preview.put("keepDocument", keepDocument);
-                preview.put("mode", keepDocument ? "KEEP_FOR_REAPPROVAL" : "DELETE_DOCUMENT");
+                preview.put("mode", MigrationConstants.RollbackMode.of(keepDocument));
                 preview.put("targetStatus", keepDocument ? 5 : null);
                 preview.put("affectedWarehouseIds", affectedWhIds);
                 preview.put("affectedItemSiteIds", affectedSiteIds);
@@ -389,7 +390,7 @@ public class GiMigrationService {
 
                     BigDecimal qty = nvl(totalQty);
                     BigDecimal amt = nvl(totalAmount);
-                    BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, java.math.MathContext.DECIMAL128) : BigDecimal.ZERO;
+                    BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, MigrationConstants.DECIMAL_CONTEXT) : BigDecimal.ZERO;
 
                     if (headerId != null && siteIdKey != null) {
                         txCostMap.put(headerId + "_" + siteIdKey, weightedCost);
@@ -460,7 +461,8 @@ public class GiMigrationService {
                                 standardCost = c;
                             }
                         } else {
-                            BigDecimal outboundCost = headerTransaction != null && headerTransaction.startsWith("GI")
+                            BigDecimal outboundCost = headerTransaction != null
+                                    && headerTransaction.startsWith(MigrationConstants.TransactionType.GI)
                                     && !"GI-RET".equalsIgnoreCase(headerTransType)
                                     ? averageCost : c;
                             state = WacCalculator.decrease(state, q, outboundCost);
@@ -640,7 +642,7 @@ public class GiMigrationService {
             result.put("checkOnly", false);
             result.put("invHeaderId", invHeaderId);
             result.put("keepDocument", keepDocument);
-            result.put("mode", keepDocument ? "KEEP_FOR_REAPPROVAL" : "DELETE_DOCUMENT");
+            result.put("mode", MigrationConstants.RollbackMode.of(keepDocument));
             result.put("targetStatus", keepDocument ? 5 : null);
             result.put("readyForRegenerationOrApproval", keepDocument);
             result.put("giReturn", isGiReturn(transactionType, transType));
@@ -864,7 +866,8 @@ public class GiMigrationService {
 
                 for (Map<String, Object> alloc : allocations) {
                     String state = getString(alloc, "state");
-                    if ("HOLD".equalsIgnoreCase(state) || "CONFIRMED".equalsIgnoreCase(state)) {
+                    if (MigrationConstants.Allocation.HOLD.equalsIgnoreCase(state)
+                            || MigrationConstants.Allocation.CONFIRMED.equalsIgnoreCase(state)) {
                         Long iwId = getLong(alloc, "item_warehouse_id");
                         BigDecimal remainingQty = getBigDecimal(alloc, "remaining_quantity");
                         BigDecimal q = remainingQty != null ? remainingQty
@@ -990,7 +993,8 @@ public class GiMigrationService {
 
     private boolean isActiveGiAllocation(Map<String, Object> allocation) {
         String state = getString(allocation, "state");
-        return "HOLD".equalsIgnoreCase(state) || "CONFIRMED".equalsIgnoreCase(state);
+        return MigrationConstants.Allocation.HOLD.equalsIgnoreCase(state)
+                || MigrationConstants.Allocation.CONFIRMED.equalsIgnoreCase(state);
     }
 
     private BigDecimal getAllocationRemainingQuantity(Map<String, Object> allocation) {
@@ -1396,7 +1400,8 @@ public class GiMigrationService {
 
                         if (status == 2) {
                             String allocState = getString(alloc, "state");
-                            if ("HOLD".equalsIgnoreCase(allocState) || "CONFIRMED".equalsIgnoreCase(allocState)) {
+                            if (MigrationConstants.Allocation.HOLD.equalsIgnoreCase(allocState)
+                                    || MigrationConstants.Allocation.CONFIRMED.equalsIgnoreCase(allocState)) {
                                 Long iwId = getLong(alloc, "item_warehouse_id");
                                 BigDecimal executedQty = nvl(getBigDecimal(alloc, "executed_quantity"));
                                 BigDecimal releaseQty = Optional.ofNullable(
@@ -1587,7 +1592,8 @@ public class GiMigrationService {
                         Long allocId = getLong(alloc, "id");
                         if (status == 2) {
                             String allocState = getString(alloc, "state");
-                            if ("HOLD".equalsIgnoreCase(allocState) || "CONFIRMED".equalsIgnoreCase(allocState)) {
+                            if (MigrationConstants.Allocation.HOLD.equalsIgnoreCase(allocState)
+                                    || MigrationConstants.Allocation.CONFIRMED.equalsIgnoreCase(allocState)) {
                                 BigDecimal executedQty = nvl(getBigDecimal(alloc, "executed_quantity"));
                                 BigDecimal reservedQty = nvl(getBigDecimal(alloc, "reserved_quantity"));
                                 BigDecimal remainingQty = Optional.ofNullable(
@@ -1806,7 +1812,7 @@ public class GiMigrationService {
 
                     BigDecimal qty = nvl(totalQty);
                     BigDecimal amt = nvl(totalAmount);
-                    BigDecimal cost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, java.math.MathContext.DECIMAL128) : BigDecimal.ZERO;
+                    BigDecimal cost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, MigrationConstants.DECIMAL_CONTEXT) : BigDecimal.ZERO;
 
                     siteHistDirectUpdates.add(new MapSqlParameterSource()
                             .addValue("invHeaderId", invHeaderId)
@@ -1946,7 +1952,7 @@ public class GiMigrationService {
 
                         BigDecimal qty = nvl(totalQty);
                         BigDecimal amt = nvl(totalAmount);
-                        BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, java.math.MathContext.DECIMAL128) : BigDecimal.ZERO;
+                        BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, MigrationConstants.DECIMAL_CONTEXT) : BigDecimal.ZERO;
 
                         if (headerId != null && siteIdKey != null) {
                             txCostMap.put(headerId + "_" + siteIdKey, weightedCost);
@@ -2018,7 +2024,8 @@ public class GiMigrationService {
                                     standardCost = c;
                                 }
                             } else {
-                                BigDecimal outboundCost = headerTransaction != null && headerTransaction.startsWith("GI")
+                                BigDecimal outboundCost = headerTransaction != null
+                                        && headerTransaction.startsWith(MigrationConstants.TransactionType.GI)
                                         && !"GI-RET".equalsIgnoreCase(headerTransType)
                                         ? averageCost : c;
                                 state = WacCalculator.decrease(state, q, outboundCost);
@@ -2388,7 +2395,7 @@ public class GiMigrationService {
 
             BigDecimal newBaseQuantity = oldQuantity.compareTo(BigDecimal.ZERO) > 0
                     ? newQuantity.multiply(oldBaseQuantity)
-                    .divide(oldQuantity, java.math.MathContext.DECIMAL128)
+                    .divide(oldQuantity, MigrationConstants.DECIMAL_CONTEXT)
                     : newQuantity;
             transaction.setQuantity(newQuantity);
             transaction.setBaseQuantity(newBaseQuantity);
@@ -2518,7 +2525,8 @@ public class GiMigrationService {
         result.put("adjustedTransactionIds", adjustedIds);
         result.put("deletedTransactionIds", deleteIds);
         result.put("pricingPipeline", reapprove
-                ? "GI_CANONICAL_SAVE_AND_APPROVE" : "GI_CANONICAL_SAVE");
+                ? MigrationConstants.PricingPipeline.GI_CANONICAL_SAVE_AND_APPROVE
+                : MigrationConstants.PricingPipeline.GI_CANONICAL_SAVE);
         result.put("glSynced", false);
         return result;
     }
@@ -2815,7 +2823,8 @@ public class GiMigrationService {
     }
 
     private boolean isGiDocument(String transaction, String transType) {
-        return "GI".equalsIgnoreCase(transaction) || isGiReturn(transaction, transType);
+        return MigrationConstants.TransactionType.GI.equalsIgnoreCase(transaction)
+                || isGiReturn(transaction, transType);
     }
 
     private boolean isGiReturn(String transaction, String transType) {

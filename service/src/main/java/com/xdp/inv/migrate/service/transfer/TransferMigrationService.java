@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.transfer;
 
+import com.xdp.inv.migrate.constant.MigrationConstants;
+
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 
 import com.xdp.inv.migrate.dto.transfer.TransferRollbackRequest;
@@ -34,8 +36,8 @@ import java.util.*;
 public class TransferMigrationService {
 
     private static final Set<String> PERMITTED_KEYS = MigrationKeyPolicy.allowedKeys();
-    private static final String SOURCE = "source";
-    private static final String TARGET = "target";
+    private static final String SOURCE = MigrationConstants.PairSide.SOURCE;
+    private static final String TARGET = MigrationConstants.PairSide.TARGET;
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
@@ -716,7 +718,7 @@ public class TransferMigrationService {
             }
             BigDecimal reverseQuantity = rows.stream().map(row -> {
                 BigDecimal quantity = decimalValue(row.get("quantity"));
-                return "DECREASE".equalsIgnoreCase(stringValue(row.get("command")))
+                return MigrationConstants.Command.DECREASE.equalsIgnoreCase(stringValue(row.get("command")))
                         ? quantity : quantity.negate();
             }).reduce(BigDecimal.ZERO, BigDecimal::add);
             result.put(parentId, new RestoreSnapshot(
@@ -906,7 +908,7 @@ public class TransferMigrationService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("status", "success");
         result.put("checkOnly", true);
-        result.put("mode", keepDocument ? "KEEP_FOR_REAPPROVAL" : "DELETE_DOCUMENT");
+        result.put("mode", MigrationConstants.RollbackMode.of(keepDocument));
         result.put("codes", headers.stream().map(row -> stringValue(row.get("code"))).toList());
         result.put("headerIds", headers.stream().map(row -> longValue(row.get("id"))).toList());
         result.put("transactionIds", transactionIds);

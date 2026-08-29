@@ -5,6 +5,7 @@ import com.xdp.inv.migrate.dto.gr.GrAdjustRowRequest;
 import com.xdp.inv.migrate.dto.gr.GrAdjustRequest;
 import com.xdp.inv.migrate.dto.gr.GrRollbackRequest;
 import com.xdp.inv.migrate.dto.gr.GrUsedLotScanRequest;
+import com.xdp.inv.migrate.constant.MigrationConstants;
 import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoAdjustRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
@@ -57,7 +58,7 @@ import java.util.concurrent.locks.ReentrantLock;
 @Service
 public class GrMigrationService {
 
-    private static final String CMD_INCREASE = "INCREASE";
+    private static final String CMD_INCREASE = MigrationConstants.Command.INCREASE;
     // total_amount luôn là giá trị thực tế, không phụ thuộc phương pháp tính giá.
     static final String WAC_TRANSACTION_AMOUNT_SQL = "COALESCE(tx.total_amount, 0)";
     private final NamedParameterJdbcTemplate jdbcTemplate;
@@ -285,7 +286,7 @@ public class GrMigrationService {
                 }
 
                 // 1.2 Ràng buộc transaction: Không cho phép rollback trực tiếp phiếu loại GR-PO qua API kho nội tại
-                if (transType != null && "GR-PO".equalsIgnoreCase(transType.trim())) {
+                if (transType != null && MigrationConstants.TransactionType.GR_PO.equalsIgnoreCase(transType.trim())) {
                     throw new IllegalArgumentException(String.format(
                             "Phiếu nhập kho [%s] có loại giao dịch GR-PO, không được phép rollback qua API kho nội tại. Vui lòng sử dụng API rollback GR-PO tương ứng.",
                             code
@@ -413,7 +414,7 @@ public class GrMigrationService {
                     Long siteId = getLong(use, "site_id");
                     Long whId = getLong(use, "warehouse_id");
                     Long locId = getLong(use, "location_id");
-                    Double qty = getDouble(use, "quantity");
+                    BigDecimal qty = getBigDecimal(use, "quantity");
                     String unit = getString(use, "unit");
 
                     String errMsg = String.format("Lot [%s] đang được sử dụng ở phiếu [%s] (loại: %s) - item_id: %s, site_id: %s, warehouse_id: %s, location_id: %s, số lượng: %s %s",
@@ -684,7 +685,7 @@ public class GrMigrationService {
 
                         BigDecimal qty = nvl(totalQty);
                         BigDecimal amt = nvl(totalAmount);
-                        BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, java.math.MathContext.DECIMAL128) : BigDecimal.ZERO;
+                        BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, MigrationConstants.DECIMAL_CONTEXT) : BigDecimal.ZERO;
 
                         if (headerId != null && siteIdKey != null) {
                             txCostMap.put(headerId + "_" + siteIdKey, weightedCost);
@@ -756,7 +757,8 @@ public class GrMigrationService {
                                     standardCost = c;
                                 }
                             } else {
-                                BigDecimal outboundCost = headerTransaction != null && headerTransaction.startsWith("GI")
+                                BigDecimal outboundCost = headerTransaction != null
+                                        && headerTransaction.startsWith(MigrationConstants.TransactionType.GI)
                                         && !"GI-RET".equalsIgnoreCase(headerTransType)
                                         ? averageCost : c;
                                 state = WacCalculator.decrease(state, q, outboundCost);
@@ -827,20 +829,6 @@ public class GrMigrationService {
         }
     }
 
-    private Double getDouble(Map<String, Object> map, String key) {
-        if (map == null) return null;
-        Object val = map.get(key);
-        if (val instanceof Number) return ((Number) val).doubleValue();
-        if (val != null) {
-            try {
-                return Double.parseDouble(val.toString());
-            } catch (NumberFormatException e) {
-                return null;
-            }
-        }
-        return null;
-    }
-
     @Transactional(rollbackFor = Exception.class)
     Map<String, Object> adjustInternalGr(RequestContext context, GrAdjustRequest request) {
         if (request == null) {
@@ -887,8 +875,8 @@ public class GrMigrationService {
             // GR-PO lay PO lam nguon su that. INV chi doi chieu va tai tao ban nhap tu
             // du lieu PO da duoc cap nhat truoc; tuyet doi khong sua nguoc PO tu payload INV.
             if (isPoApplication(application)
-                    || "GR-PO".equalsIgnoreCase(getString(header, "transaction"))
-                    || "GR-PO".equalsIgnoreCase(getString(header, "trans_type"))) {
+                    || MigrationConstants.TransactionType.GR_PO.equalsIgnoreCase(getString(header, "transaction"))
+                    || MigrationConstants.TransactionType.GR_PO.equalsIgnoreCase(getString(header, "trans_type"))) {
                 throw new IllegalArgumentException(String.format(
                         "Phiếu GR-PO [%s] phải được điều chỉnh nguồn PO trước, sau đó xử lý qua API adjust GR-PO; không được điều chỉnh trực tiếp từ dữ liệu INV.",
                         code));
@@ -1068,9 +1056,9 @@ public class GrMigrationService {
                     }
 
                 } else {
-                    BigDecimal newQty = adjItem.getNewQuantity() != null ? BigDecimal.valueOf(adjItem.getNewQuantity()) : oldQty;
+                    BigDecimal newQty = adjItem.getNewQuantity() != null ? adjItem.getNewQuantity() : oldQty;
                     BigDecimal newActualCost = adjItem.getNewUnitCost() != null
-                            ? BigDecimal.valueOf(adjItem.getNewUnitCost()) : oldActualCost;
+                            ? adjItem.getNewUnitCost() : oldActualCost;
 
                     if (nvl(newQty).compareTo(BigDecimal.ZERO) <= 0) {
                         validationErrors.add("Số lượng mới phải lớn hơn 0 cho item " + finalItemId);
@@ -1303,7 +1291,7 @@ public class GrMigrationService {
 
                     BigDecimal qty = nvl(totalQty);
                     BigDecimal amt = nvl(totalAmount);
-                    BigDecimal cost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, java.math.MathContext.DECIMAL128) : BigDecimal.ZERO;
+                    BigDecimal cost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, MigrationConstants.DECIMAL_CONTEXT) : BigDecimal.ZERO;
 
                     siteHistDirectUpdates.add(new MapSqlParameterSource()
                             .addValue("invHeaderId", invHeaderId)
@@ -1434,7 +1422,7 @@ public class GrMigrationService {
 
                     BigDecimal qty = nvl(totalQty);
                     BigDecimal amt = nvl(totalAmount);
-                    BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, java.math.MathContext.DECIMAL128) : BigDecimal.ZERO;
+                    BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, MigrationConstants.DECIMAL_CONTEXT) : BigDecimal.ZERO;
 
                     if (headerId != null && siteIdKey != null) {
                         txCostMap.put(headerId + "_" + siteIdKey, weightedCost);
@@ -1506,7 +1494,8 @@ public class GrMigrationService {
                                 standardCost = c;
                             }
                         } else {
-                            BigDecimal outboundCost = headerTransaction != null && headerTransaction.startsWith("GI")
+                            BigDecimal outboundCost = headerTransaction != null
+                                    && headerTransaction.startsWith(MigrationConstants.TransactionType.GI)
                                     && !"GI-RET".equalsIgnoreCase(headerTransType)
                                     ? averageCost : c;
                             state = WacCalculator.decrease(state, q, outboundCost);

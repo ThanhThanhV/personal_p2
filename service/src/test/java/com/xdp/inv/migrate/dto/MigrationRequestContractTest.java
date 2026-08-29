@@ -73,7 +73,29 @@ class MigrationRequestContractTest {
         assertThat(request.getItems()).singleElement().satisfies(item -> {
             assertThat(item.getTransactionId()).isEqualTo(10L);
             assertThat(item.getSourceTransactionId()).isEqualTo(20L);
-            assertThat(item.getNewQuantity()).isEqualTo(5D);
+            assertThat(item.getNewQuantity()).isEqualByComparingTo("5");
+        });
+    }
+
+    @Test
+    void adjustmentDecimalFieldsPreserveJsonPrecisionWithoutDoubleConversion() throws Exception {
+        GrPoAdjustRequest request = objectMapper.readValue("""
+                {
+                  "code": "GR-PO-PRECISION",
+                  "key": "zimji",
+                  "items": [{
+                    "transactionId": 10,
+                    "newQuantity": 12345678901234567890.123456789012345678,
+                    "newUnitCost": 98765432109876543210.987654321098765432
+                  }]
+                }
+                """, GrPoAdjustRequest.class);
+
+        assertThat(request.getItems()).singleElement().satisfies(item -> {
+            assertThat(item.getNewQuantity())
+                    .isEqualByComparingTo("12345678901234567890.123456789012345678");
+            assertThat(item.getNewUnitCost())
+                    .isEqualByComparingTo("98765432109876543210.987654321098765432");
         });
     }
 }

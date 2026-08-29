@@ -1,6 +1,7 @@
 package com.xdp.inv.migrate.service.wac;
 
 import com.xdp.inv.migrate.service.inventory.InventoryV2RebuildService;
+import com.xdp.inv.migrate.constant.MigrationConstants;
 
 import com.xdp.inv.migrate.dto.wac.ItemSiteTarget;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
@@ -21,7 +22,6 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
@@ -47,9 +47,9 @@ import java.util.concurrent.TimeUnit;
 @Transactional
 public class WacMigrationService {
 
-    private static final String CMD_INCREASE = "INCREASE";
-    private static final String CMD_DECREASE = "DECREASE";
-    private static final String REF_TYPE_DOC_CANCEL = "DOCUMENT-CANCEL";
+    private static final String CMD_INCREASE = MigrationConstants.Command.INCREASE;
+    private static final String CMD_DECREASE = MigrationConstants.Command.DECREASE;
+    private static final String REF_TYPE_DOC_CANCEL = MigrationConstants.ReferenceType.DOCUMENT_CANCEL;
     private static final BigDecimal DEFAULT_DIFFERENCE_TOLERANCE = new BigDecimal("0.000001");
     private final NamedParameterJdbcTemplate jdbcTemplate;
     @Autowired(required = false)
@@ -359,7 +359,7 @@ public class WacMigrationService {
 
                 BigDecimal weightedCost = BigDecimal.ZERO;
                 if (totalQty != null && totalQty.compareTo(BigDecimal.ZERO) > 0 && totalAmount != null) {
-                    weightedCost = totalAmount.divide(totalQty, MathContext.DECIMAL128);
+                    weightedCost = totalAmount.divide(totalQty, MigrationConstants.DECIMAL_CONTEXT);
                 }
 
                 if (headerId != null && itemSiteId != null) {
@@ -432,7 +432,7 @@ public class WacMigrationService {
                     throw new IllegalStateException("Invalid TARGET lot quantity for TRANSFER "
                             + "header/transaction/itemSite " + headerId + "/" + transactionId + "/" + itemSiteId);
                 }
-                BigDecimal unitCost = totalAmount.divide(totalQty, MathContext.DECIMAL128);
+                BigDecimal unitCost = totalAmount.divide(totalQty, MigrationConstants.DECIMAL_CONTEXT);
                 transferCostByTransactionMap.put(
                         headerId + "_" + itemSiteId + "_" + transactionId, unitCost);
                 String headerSiteKey = headerId + "_" + itemSiteId;
@@ -445,7 +445,7 @@ public class WacMigrationService {
                             "Invalid aggregated TARGET lot quantity for TRANSFER " + key);
                 }
                 txCostMap.put(key, transferAmountByHeaderSite.getOrDefault(key, BigDecimal.ZERO)
-                        .divide(quantity, MathContext.DECIMAL128));
+                        .divide(quantity, MigrationConstants.DECIMAL_CONTEXT));
             });
 
             // 1.2 Lập map danh sách inv_transaction.id cho từng (inv_header_id, site_id)
@@ -1355,7 +1355,7 @@ public class WacMigrationService {
                         }
                         totalAmt = q.multiply(avgCost);
                         invUnitCost = nvl(transactionQty).signum() == 0 ? BigDecimal.ZERO
-                                : totalAmt.divide(transactionQty.abs(), MathContext.DECIMAL128);
+                                : totalAmt.divide(transactionQty.abs(), MigrationConstants.DECIMAL_CONTEXT);
                         lotTxUpdates.add(new MapSqlParameterSource()
                                 .addValue("invTransactionId", txId)
                                 .addValue("unitCost", avgCost)
@@ -1369,7 +1369,7 @@ public class WacMigrationService {
                         }
                         totalAmt = lotAmount;
                         invUnitCost = nvl(transactionQty).signum() == 0 ? BigDecimal.ZERO
-                                : totalAmt.divide(transactionQty.abs(), MathContext.DECIMAL128);
+                                : totalAmt.divide(transactionQty.abs(), MigrationConstants.DECIMAL_CONTEXT);
                         if (ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod)) {
                             costVarianceAmount = totalAmt.subtract(lotInventoryAmount);
                         }
@@ -1710,7 +1710,7 @@ public class WacMigrationService {
         if (map == null) return null;
         Object val = map.get(key);
         if (val instanceof BigDecimal bd) return bd;
-        if (val instanceof Number num) return BigDecimal.valueOf(num.doubleValue());
+        if (val instanceof Number num) return new BigDecimal(num.toString());
         if (val != null) {
             try {
                 return new BigDecimal(val.toString());
@@ -1748,12 +1748,12 @@ public class WacMigrationService {
         // GI-RET là trả hàng nhà cung cấp trong luồng hiện tại: xuất khỏi kho theo
         // giá gốc lô. Không dùng danh sách INBOUND_TYPES vì enum cũ xếp GI-RET vào nhập.
         if (isGiReturnTransaction(transaction, transType)) return false;
-        return normalizedTransaction.equals("GR")
+        return normalizedTransaction.equals(MigrationConstants.TransactionType.GR)
                 || normalizedTransaction.startsWith("GR-")
                 || normalizedTransaction.equals("INV-GR")
                 || normalizedTransaction.equals("SR")
                 || normalizedTransaction.equals("ADJ-IN")
-                || normalizedTransType.equals("GR")
+                || normalizedTransType.equals(MigrationConstants.TransactionType.GR)
                 || normalizedTransType.startsWith("GR-")
                 || normalizedTransType.equals("INV-GR")
                 || normalizedTransType.equals("SR")
@@ -1764,12 +1764,12 @@ public class WacMigrationService {
         String normalizedTransaction = normalizeTransactionType(transaction);
         String normalizedTransType = normalizeTransactionType(transType);
         return isGiReturnTransaction(transaction, transType)
-                || normalizedTransaction.equals("GI")
+                || normalizedTransaction.equals(MigrationConstants.TransactionType.GI)
                 || normalizedTransaction.startsWith("GI-")
                 || normalizedTransaction.equals("INV-GI")
                 || normalizedTransaction.equals("SI")
                 || normalizedTransaction.equals("ADJ-OUT")
-                || normalizedTransType.equals("GI")
+                || normalizedTransType.equals(MigrationConstants.TransactionType.GI)
                 || normalizedTransType.startsWith("GI-")
                 || normalizedTransType.equals("INV-GI")
                 || normalizedTransType.equals("SI")

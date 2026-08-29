@@ -600,7 +600,8 @@ class GrPoMigrationServiceTest {
         Object plan = newSourceReconcilePlan(Set.of(100L));
         GrAdjustRowRequest request = GrAdjustRowRequest.builder()
                 .transactionId(200L).sourceTransactionId(100L)
-                .newQuantity(1D).newUnitCost(99D).build();
+                .newQuantity(java.math.BigDecimal.ONE)
+                .newUnitCost(java.math.BigDecimal.valueOf(99)).build();
 
         validateRequestedChanges(plan, List.of(request),
                 Map.of(200L, Map.of("id", 200L, "ref_id", 100L)),

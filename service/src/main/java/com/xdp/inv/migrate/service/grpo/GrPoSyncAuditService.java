@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.grpo;
 
+import com.xdp.inv.migrate.constant.MigrationConstants;
+
 import com.xdp.inv.migrate.dto.grpo.GrPoSyncAuditRequest;
 
 import com.xdp.lib.dto.RequestContext;
@@ -25,7 +27,7 @@ public class GrPoSyncAuditService {
     static final String NOT_IN_INV = "NOT_IN_INV";
     static final String SYNC_ERROR = "SYNC_ERROR";
     static final String SYNCED = "SYNCED";
-    private static final String SOURCE_APPLICATION = "scm-po-service";
+    private static final String SOURCE_APPLICATION = MigrationConstants.Application.PO_SERVICE;
     private static final Set<String> VALID_STATES = Set.of(NOT_IN_INV, SYNC_ERROR, SYNCED);
 
     private final NamedParameterJdbcTemplate jdbcTemplate;

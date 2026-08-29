@@ -1,5 +1,7 @@
 package com.xdp.inv.migrate.service.inventory;
 
+import com.xdp.inv.migrate.constant.MigrationConstants;
+
 import com.xdp.inv.migrate.dto.wac.ItemSiteTarget;
 import com.xdp.inv.migrate.dto.wac.WacRecalculateRequest;
 
@@ -13,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -22,11 +23,11 @@ import java.util.concurrent.atomic.AtomicLong;
 @RequiredArgsConstructor
 public class InventoryV2RebuildService {
 
-    public static final String ITEM_SITE = "ITEM_SITE";
-    public static final String ITEM_WAREHOUSE = "ITEM_WAREHOUSE";
-    public static final String LOT = "LOT";
+    public static final String ITEM_SITE = MigrationConstants.InventoryEntityType.ITEM_SITE;
+    public static final String ITEM_WAREHOUSE = MigrationConstants.InventoryEntityType.ITEM_WAREHOUSE;
+    public static final String LOT = MigrationConstants.InventoryEntityType.LOT;
     private static final Set<String> SUPPORTED = Set.of(ITEM_SITE, ITEM_WAREHOUSE, LOT);
-    private static final MathContext UNIT_MATH = MathContext.DECIMAL128;
+    private static final java.math.MathContext UNIT_MATH = MigrationConstants.DECIMAL_CONTEXT;
     private static final List<String> QUANTITY_COLUMNS = List.of(
             "quantity", "available", "on_hand", "allocated", "allocated_so", "allocated_gi",
             "quantity_po", "quantity_pp");

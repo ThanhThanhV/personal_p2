@@ -7,6 +7,7 @@ import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoRollbackRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoSyncRequest;
+import com.xdp.inv.migrate.constant.MigrationConstants;
 
 import com.xdp.inv.migrate.service.support.MigrationPricingSupport;
 
@@ -54,19 +55,19 @@ import java.util.concurrent.locks.ReentrantLock;
 public class GrPoMigrationService {
 
     // Khai báo các hằng số chuỗi cho gọn gàng và dễ quản lý
-    private static final String APP_NAME = "scm-po-service";
-    private static final String REF_TYPE_GR = "GR";
-    private static final String TRANS_TYPE_IN = "IN";
-    private static final String TYPE_AVAILABLE = "GR-PO";
-    private static final String ACTION_GR = "GR";
-    private static final String CMD_INCREASE = "INCREASE";
-    private static final String CMD_DECREASE = "DECREASE";
-    private static final String METHOD_MIGRATION = "MIGRATION";
-    private static final String METHOD_ROLLBACK = "ROLLBACK";
-    private static final String STATE_SUCCESS = "SUCCESS";
-    private static final String STATE_FAILED = "FAILED";
-    private static final String ACC_TYPE_DEBIT = "DEBIT";
-    private static final String ACC_TYPE_CREDIT = "CREDIT";
+    private static final String APP_NAME = MigrationConstants.Application.PO_SERVICE;
+    private static final String REF_TYPE_GR = MigrationConstants.ReferenceType.GR;
+    private static final String TRANS_TYPE_IN = MigrationConstants.TransactionDirection.IN;
+    private static final String TYPE_AVAILABLE = MigrationConstants.TransactionType.GR_PO;
+    private static final String ACTION_GR = MigrationConstants.TransactionType.GR;
+    private static final String CMD_INCREASE = MigrationConstants.Command.INCREASE;
+    private static final String CMD_DECREASE = MigrationConstants.Command.DECREASE;
+    private static final String METHOD_MIGRATION = MigrationConstants.MigrationMethod.MIGRATION;
+    private static final String METHOD_ROLLBACK = MigrationConstants.MigrationMethod.ROLLBACK;
+    private static final String STATE_SUCCESS = MigrationConstants.ResultState.SUCCESS;
+    private static final String STATE_FAILED = MigrationConstants.ResultState.FAILED;
+    private static final String ACC_TYPE_DEBIT = MigrationConstants.AccountingSide.DEBIT;
+    private static final String ACC_TYPE_CREDIT = MigrationConstants.AccountingSide.CREDIT;
     private static final String ACCOUNT_VALIDATION_SOURCE = "GR_PO_MIGRATION";
     private static final String DOCUMENT_NO_PREFIX = "GR-";
     static final String LOT_TRANSACTION_INSERT_SQL =
@@ -909,7 +910,7 @@ public class GrPoMigrationService {
                     Long siteId = getLong(use, "site_id");
                     Long whId = getLong(use, "warehouse_id");
                     Long locId = getLong(use, "location_id");
-                    Double qty = getDouble(use, "quantity");
+                    BigDecimal qty = getBigDecimal(use, "quantity");
                     String unit = getString(use, "unit");
 
                     String errMsg = String.format("Lot [%s] đang được sử dụng ở phiếu [%s] (loại: %s) - item_id: %s, site_id: %s, warehouse_id: %s, location_id: %s, số lượng: %s %s",
@@ -955,7 +956,7 @@ public class GrPoMigrationService {
                 res.put("code", code);
                 res.put("checkOnly", isCheckOnly);
                 res.put("keepDocument", keepDocument);
-                res.put("mode", keepDocument ? "KEEP_FOR_REAPPROVAL" : "DELETE_DOCUMENT");
+                res.put("mode", MigrationConstants.RollbackMode.of(keepDocument));
                 res.put("targetStatus", keepDocument ? 5 : null);
 
                 if (!codeToHeaderId.containsKey(code)) {
@@ -1194,7 +1195,7 @@ public class GrPoMigrationService {
 
                             BigDecimal qty = nvl(totalQty);
                             BigDecimal amt = nvl(totalAmount);
-                            BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, java.math.MathContext.DECIMAL128) : BigDecimal.ZERO;
+                            BigDecimal weightedCost = qty.compareTo(BigDecimal.ZERO) > 0 ? amt.divide(qty, MigrationConstants.DECIMAL_CONTEXT) : BigDecimal.ZERO;
 
                             if (headerId != null && siteIdKey != null) {
                                 txCostMap.put(headerId + "_" + siteIdKey, weightedCost);
@@ -1292,7 +1293,8 @@ public class GrPoMigrationService {
                                 String oldDataJson = toJson(oldSiteData);
 
                                 boolean normalGiIssue = CMD_DECREASE.equalsIgnoreCase(cmd)
-                                        && headerTransaction != null && headerTransaction.startsWith("GI")
+                                        && headerTransaction != null
+                                        && headerTransaction.startsWith(MigrationConstants.TransactionType.GI)
                                         && !"DOCUMENT-CANCEL".equalsIgnoreCase(headerRefType)
                                         && !"GI-RET".equalsIgnoreCase(headerTransType);
                                 if (normalGiIssue) {
@@ -1651,7 +1653,7 @@ public class GrPoMigrationService {
             BigDecimal convertedCost = sourceCost;
             if (!normalizeUnit(getString(source, "unit")).equals(normalizeUnit(item.unit))) {
                 convertedCost = sourceQuantity.multiply(sourceCost)
-                        .divide(convertedQuantity, java.math.MathContext.DECIMAL128);
+                        .divide(convertedQuantity, MigrationConstants.DECIMAL_CONTEXT);
             }
             BigDecimal convertedTotal = convertedQuantity.multiply(convertedCost);
             plan.quantityBySourceId.put(sourceId, convertedQuantity);
@@ -1743,10 +1745,8 @@ public class GrPoMigrationService {
                         + " phải truyền đủ newQuantity và newUnitCost để đối chiếu với nguồn PO");
                 continue;
             }
-            BigDecimal requestedQuantity = requested.getNewQuantity() == null ? null
-                    : BigDecimal.valueOf(requested.getNewQuantity());
-            BigDecimal requestedCost = requested.getNewUnitCost() == null ? null
-                    : BigDecimal.valueOf(requested.getNewUnitCost());
+            BigDecimal requestedQuantity = requested.getNewQuantity();
+            BigDecimal requestedCost = requested.getNewUnitCost();
             BigDecimal sourceQuantity = getBigDecimal(source, "quantity");
             BigDecimal sourceCost = resolveGrUnitCost(source);
             if (requestedQuantity != null && requestedQuantity.compareTo(sourceQuantity) != 0) {
@@ -1982,7 +1982,7 @@ public class GrPoMigrationService {
                 BigDecimal convertedQty = convertQuantityInMemory(itemId, getString(row, "source_unit"), item.unit, sourceQty, exchanges);
                 BigDecimal convertedCost = sourceCost;
                 if (!Objects.equals(normalizeUnit(getString(row, "source_unit")), normalizeUnit(item.unit))) {
-                    convertedCost = sourceQty.multiply(sourceCost).divide(convertedQty, java.math.MathContext.DECIMAL128);
+                    convertedCost = sourceQty.multiply(sourceCost).divide(convertedQty, MigrationConstants.DECIMAL_CONTEXT);
                 }
                 BigDecimal convertedTotal = convertedQty.multiply(convertedCost);
                 boolean lotTransactionNeedsRepair = Boolean.TRUE.equals(row.get("lot_transaction_needs_repair"));
@@ -2727,7 +2727,7 @@ public class GrPoMigrationService {
             BigDecimal amount = nvl(getBigDecimal(row, "amount"));
             if (quantity.compareTo(BigDecimal.ZERO) > 0) {
                 costs.put(getLong(row, "inv_header_id") + "_" + getLong(row, "item_site_id"),
-                        amount.divide(quantity, java.math.MathContext.DECIMAL128));
+                        amount.divide(quantity, MigrationConstants.DECIMAL_CONTEXT));
             }
         }
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
@@ -2773,7 +2773,8 @@ public class GrPoMigrationService {
             String headerTransType = getString(row, "header_trans_type");
             String headerRefType = getString(row, "header_ref_type");
             boolean normalGiIssue = CMD_DECREASE.equalsIgnoreCase(command)
-                    && headerTransaction != null && headerTransaction.startsWith("GI")
+                    && headerTransaction != null
+                    && headerTransaction.startsWith(MigrationConstants.TransactionType.GI)
                     && !"DOCUMENT-CANCEL".equalsIgnoreCase(headerRefType)
                     && !"GI-RET".equalsIgnoreCase(headerTransType);
             if (normalGiIssue) cost = average;
@@ -2968,7 +2969,7 @@ public class GrPoMigrationService {
             BigDecimal convertedCost = txCostObj != null ? txCostObj : BigDecimal.ZERO;
             boolean unitEquals = txUnit != null && txUnit.equalsIgnoreCase(item.unit);
             if (txQty.compareTo(BigDecimal.ZERO) > 0 && !unitEquals && convertedQty.compareTo(BigDecimal.ZERO) > 0) {
-                convertedCost = (txQty.multiply(txCost)).divide(convertedQty, java.math.MathContext.DECIMAL128);
+                convertedCost = (txQty.multiply(txCost)).divide(convertedQty, MigrationConstants.DECIMAL_CONTEXT);
             }
 
             Long invTxId = SnowflakeId.getInstance().nextId();
@@ -3470,7 +3471,7 @@ public class GrPoMigrationService {
                 .addValue("modifiedDate", context.getRequestTime())
 
                 .addValue("status", 1)
-                .addValue("sourceType", "GR")
+                .addValue("sourceType", MigrationConstants.TransactionType.GR)
                 .addValue("sourceCode", grCode)
                 .addValue("sourceTransId", getLong(tx, "id"))
                 .addValue("targetType", "INV-GR")
@@ -3506,7 +3507,7 @@ public class GrPoMigrationService {
                 .addValue("period", getString(headerRow, "period"))
                 .addValue("transDate", receiverDate)
                 .addValue("currency", getString(headerRow, "currency"))
-                .addValue("exchangeRate", getDouble(headerRow, "exchange_rate"))
+                .addValue("exchangeRate", getBigDecimal(headerRow, "exchange_rate"))
                 .addValue("exchangeType", getString(headerRow, "exchange_type"))
                 .addValue("exchangeEffectDate", headerRow.get("exchange_effect_date"))
                 .addValue("documentNo", documentNo)
@@ -3658,7 +3659,7 @@ public class GrPoMigrationService {
                         errors.add("Transaction row [ID: " + txId + "] - Unit conversion from '" + txUnit + "' to base unit '" + item.unit + "' is missing or invalid in exchange setup");
                         continue;
                     } else {
-                        convertedQty = qtyObj.divide(reverseRate, java.math.MathContext.DECIMAL128);
+                        convertedQty = qtyObj.divide(reverseRate, MigrationConstants.DECIMAL_CONTEXT);
                     }
                 } else {
                     convertedQty = qtyObj.multiply(rate);
@@ -3959,7 +3960,7 @@ public class GrPoMigrationService {
         ItemExchangeKey reverseKey = new ItemExchangeKey(itemId, toUnit, fromUnit);
         BigDecimal reverseRate = exchangeMap.get(reverseKey);
         if (reverseRate != null && reverseRate.compareTo(BigDecimal.ZERO) > 0) {
-            return quantity.divide(reverseRate, java.math.MathContext.DECIMAL128);
+            return quantity.divide(reverseRate, MigrationConstants.DECIMAL_CONTEXT);
         }
 
         return quantity;
@@ -4512,12 +4513,6 @@ public class GrPoMigrationService {
                 RedisLockService.LockKeyBuilder.grPoMigration(companyId)));
     }
 
-    private Double getDouble(Map<String, Object> row, String key) {
-
-        Object val = row.get(key);
-        return val != null ? ((Number) val).doubleValue() : null;
-    }
-
     private String getString(Map<String, Object> row, String key) {
         Object val = row.get(key);
         return val != null ? val.toString() : null;
@@ -4640,12 +4635,12 @@ public class GrPoMigrationService {
                 Long txId = getLong(tx, "id");
                 Long itemId = getLong(tx, "item_id");
                 String itemCode = getString(tx, "item_code");
-                Double originalQty = getDouble(tx, "quantity");
+                BigDecimal originalQty = getBigDecimal(tx, "quantity");
                 String unit = getString(tx, "unit");
                 Long warehouseId = getLong(tx, "warehouse_id");
                 Long refId = getLong(tx, "ref_id");
 
-                Double poQtyObj = null;
+                BigDecimal poQtyObj = null;
                 String poUnit = null;
                 if (refId != null) {
                     try {
@@ -4654,7 +4649,7 @@ public class GrPoMigrationService {
                         poTxParams.put("refId", refId);
                         List<Map<String, Object>> poTxs = jdbcTemplate.queryForList(poTxSql, poTxParams);
                         if (!poTxs.isEmpty()) {
-                            poQtyObj = getDouble(poTxs.getFirst(), "quantity");
+                            poQtyObj = getBigDecimal(poTxs.getFirst(), "quantity");
                             poUnit = getString(poTxs.getFirst(), "unit");
                         }
                     } catch (Exception e) {
@@ -4662,7 +4657,10 @@ public class GrPoMigrationService {
                     }
                 }
 
-                double conversionRate = (poQtyObj != null && poQtyObj > 0 && originalQty != null) ? (originalQty / poQtyObj) : 1.0;
+                BigDecimal conversionRate = poQtyObj != null
+                        && poQtyObj.compareTo(BigDecimal.ZERO) > 0 && originalQty != null
+                        ? originalQty.divide(poQtyObj, MigrationConstants.DECIMAL_CONTEXT)
+                        : BigDecimal.ONE;
 
                 Map<String, Object> detail = new HashMap<>();
                 detail.put("itemId", itemId);
@@ -4681,22 +4679,24 @@ public class GrPoMigrationService {
                 if (!lots.isEmpty()) {
                     Map<String, Object> lot = lots.getFirst();
                     String lotCode = getString(lot, "code");
-                    Double lotQtyObj = getDouble(lot, "quantity");
-                    Double lotAvailObj = getDouble(lot, "available");
+                    BigDecimal lotQtyObj = getBigDecimal(lot, "quantity");
+                    BigDecimal lotAvailObj = getBigDecimal(lot, "available");
 
-                    double lotQty = lotQtyObj != null ? lotQtyObj : 0.0;
-                    double lotAvail = lotAvailObj != null ? lotAvailObj : 0.0;
-                    double lotUsed = lotQty - lotAvail;
+                    BigDecimal lotQty = lotQtyObj != null ? lotQtyObj : BigDecimal.ZERO;
+                    BigDecimal lotAvail = lotAvailObj != null ? lotAvailObj : BigDecimal.ZERO;
+                    BigDecimal lotUsed = lotQty.subtract(lotAvail);
 
                     detail.put("lotCode", lotCode);
                     detail.put("lotOriginalQty", lotQty);
                     detail.put("lotAvailableQty", lotAvail);
                     detail.put("lotUsedQty", lotUsed);
-                    detail.put("isLotUsed", lotUsed > 0);
+                    detail.put("isLotUsed", lotUsed.compareTo(BigDecimal.ZERO) > 0);
 
                     // Quy đổi ngược về đơn vị gốc của PO
-                    double lotAvailInPo = conversionRate > 0 ? lotAvail / conversionRate : lotAvail;
-                    double lotUsedInPo = conversionRate > 0 ? lotUsed / conversionRate : lotUsed;
+                    BigDecimal lotAvailInPo = conversionRate.compareTo(BigDecimal.ZERO) > 0
+                            ? lotAvail.divide(conversionRate, MigrationConstants.DECIMAL_CONTEXT) : lotAvail;
+                    BigDecimal lotUsedInPo = conversionRate.compareTo(BigDecimal.ZERO) > 0
+                            ? lotUsed.divide(conversionRate, MigrationConstants.DECIMAL_CONTEXT) : lotUsed;
                     detail.put("lotAvailableInPoUnit", lotAvailInPo);
                     detail.put("lotUsedInPoUnit", lotUsedInPo);
                 } else {
@@ -4713,8 +4713,8 @@ public class GrPoMigrationService {
                 whParams.put("unit", unit);
                 List<Map<String, Object>> whs = jdbcTemplate.queryForList(whSql, whParams);
                 if (!whs.isEmpty()) {
-                    detail.put("warehouseAvailable", getDouble(whs.getFirst(), "available"));
-                    detail.put("warehouseOnHand", getDouble(whs.getFirst(), "on_hand"));
+                    detail.put("warehouseAvailable", getBigDecimal(whs.getFirst(), "available"));
+                    detail.put("warehouseOnHand", getBigDecimal(whs.getFirst(), "on_hand"));
                 }
 
                 // Query Item Site
@@ -4727,7 +4727,7 @@ public class GrPoMigrationService {
                 siteParams.put("unit", unit);
                 List<Map<String, Object>> sites = jdbcTemplate.queryForList(siteSql, siteParams);
                 if (!sites.isEmpty()) {
-                    detail.put("siteAvailable", getDouble(sites.getFirst(), "available"));
+                    detail.put("siteAvailable", getBigDecimal(sites.getFirst(), "available"));
                 }
 
                 usageDetails.add(detail);

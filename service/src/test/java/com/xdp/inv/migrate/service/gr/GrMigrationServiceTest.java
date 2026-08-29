@@ -90,8 +90,8 @@ class GrMigrationServiceTest {
                 .code("GR-PO-001")
                 .items(List.of(GrAdjustRowRequest.builder()
                         .transactionId(1001L)
-                        .newQuantity(2D)
-                        .newUnitCost(50D)
+                        .newQuantity(java.math.BigDecimal.valueOf(2))
+                        .newUnitCost(java.math.BigDecimal.valueOf(50))
                         .build()))
                 .build();
         Map<String, Object> header = new HashMap<>();
