@@ -2,10 +2,8 @@ package com.xdp.inv.migrate;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -13,8 +11,6 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -40,17 +36,14 @@ public class TransferMigrationService {
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final RedisLockService redisLockService;
-    private final IntegrationService integrationService;
 
     public TransferMigrationService(
             NamedParameterJdbcTemplate jdbcTemplate,
-            RedisLockService redisLockService,
-            IntegrationService integrationService
+            RedisLockService redisLockService
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = new ObjectMapper();
         this.redisLockService = redisLockService;
-        this.integrationService = integrationService;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -71,7 +64,7 @@ public class TransferMigrationService {
 
         Long companyId = context.getCompanyId();
         List<Map<String, Object>> headers = jdbcTemplate.queryForList("""
-                SELECT id, code, transaction, status, canceled, data::text AS data_json
+                SELECT id, code, transaction, status, canceled
                 FROM scm_inv_service.inv_header
                 WHERE company_id=:companyId AND code IN (:codes)
                 ORDER BY id
@@ -89,7 +82,7 @@ public class TransferMigrationService {
         // Header có thể đổi trạng thái trong lúc chờ Redis lock; luôn đọc
         // và validate lại snapshot sau khi đã giữ khóa dùng chung.
         headers = jdbcTemplate.queryForList("""
-                SELECT id, code, transaction, status, canceled, data::text AS data_json
+                SELECT id, code, transaction, status, canceled
                 FROM scm_inv_service.inv_header
                 WHERE company_id=:companyId AND id IN (:headerIds)
                 ORDER BY id
@@ -165,8 +158,6 @@ public class TransferMigrationService {
         restoreItemSites(sitePlans, companyId, context.getRequester());
         restoreItemWarehouses(warehousePlans, companyId, context.getRequester());
         restoreLots(lotPlans, companyId, context.getRequester());
-
-        scheduleGlCancellation(context, headers);
 
         Map<String, Object> result = new LinkedHashMap<>(preview);
         result.put("checkOnly", false);
@@ -745,8 +736,7 @@ public class TransferMigrationService {
     }
 
     private void prepareDocumentForReapproval(Map<String, Object> params) {
-        // Giữ nguyên invoice_no và data.erpGL* để còn dấu vết/retry hủy GL nếu
-        // publish sau commit thất bại. Lần duyệt kế tiếp sẽ cập nhật reference GL mới.
+        // Migration tồn kho không can thiệp invoice_no, metadata hoặc đồng bộ GL.
         jdbcTemplate.update("""
                 UPDATE scm_inv_service.inv_header
                 SET status=5, update_by=:requester, modified_date=NOW(),
@@ -921,8 +911,6 @@ public class TransferMigrationService {
         result.put("createdItemSiteIdsToDelete", createdIds(sitePlans));
         result.put("createdItemWarehouseIdsToDelete", createdIds(warehousePlans));
         result.put("createdLotIdsToDelete", createdIds(lotPlans));
-        result.put("glCancellationRequired", headers.stream()
-                .anyMatch(header -> hasGlReference(parseOldData(header.get("data_json")))));
         result.put("message", "TRANSFER rollback validation completed; no data changed");
         return result;
     }
@@ -930,41 +918,6 @@ public class TransferMigrationService {
     private List<Long> createdIds(Map<Long, RestoreSnapshot> plans) {
         return plans.values().stream().filter(RestoreSnapshot::createdByTransfer)
                 .map(RestoreSnapshot::parentId).toList();
-    }
-
-    private void scheduleGlCancellation(RequestContext context, List<Map<String, Object>> headers) {
-        List<InvHeaderDTO> posted = headers.stream().<InvHeaderDTO>map(header -> {
-            Map<String, Object> data = parseOldData(header.get("data_json"));
-            if (!hasGlReference(data)) return null;
-            return InvHeaderDTO.builder()
-                    .id(longValue(header.get("id")))
-                    .code(stringValue(header.get("code")))
-                    .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
-                    .data(data).build();
-        }).filter(Objects::nonNull).toList();
-        if (posted.isEmpty()) return;
-        Runnable cancel = () -> posted.forEach(header -> {
-            try {
-                integrationService.syncCancelErpGL(context, header);
-            } catch (Exception exception) {
-                log.error("TRANSFER rollback committed but ERP GL cancellation failed headerId={}",
-                        header.getId(), exception);
-            }
-        });
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    cancel.run();
-                }
-            });
-        } else {
-            cancel.run();
-        }
-    }
-
-    private boolean hasGlReference(Map<String, Object> data) {
-        return data.get("erpGLId") != null || data.get("erpGLCode") != null;
     }
 
     private Set<Long> parentIds(List<Map<String, Object>> histories) {

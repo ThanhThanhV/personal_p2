@@ -795,9 +795,8 @@ Luôn chạy dry-run trước:
 - Trước khi ghi, master hiện tại phải khớp tuyệt đối history cuối của TRANSFER.
   Nếu writer legacy/direct SQL đã đổi item-site, item-warehouse hoặc lot mà
   không ghi history, API vẫn phát hiện và dừng.
-- Phiếu có GL được publish sự kiện hủy sau khi transaction kho commit. Response
-  `glCancellationRequired=true` thể hiện có GL cần hủy; metadata GL cũ vẫn được
-  giữ trên header ở chế độ giữ chứng từ để còn đối soát/retry khi cần.
+- Migration TRANSFER chỉ xử lý chứng từ và tồn kho; không publish, hủy, cập nhật
+  metadata hoặc can thiệp GL. GL do luồng chuyên trách khác xử lý.
 
 Sau khi dry-run hợp lệ, đổi `check=false`. Không dùng endpoint này cho `TRN`
 legacy hoặc phiếu chưa duyệt.

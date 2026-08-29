@@ -1,6 +1,5 @@
 package com.xdp.inv.migrate;
 
-import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,16 +22,13 @@ class TransferMigrationServiceTest {
 
     private NamedParameterJdbcTemplate jdbcTemplate;
     private RedisLockService redisLockService;
-    private IntegrationService integrationService;
     private TransferMigrationService service;
 
     @BeforeEach
     void setUp() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         redisLockService = mock(RedisLockService.class);
-        integrationService = mock(IntegrationService.class);
-        service = new TransferMigrationService(
-                jdbcTemplate, redisLockService, integrationService);
+        service = new TransferMigrationService(jdbcTemplate, redisLockService);
     }
 
     @Test
@@ -44,8 +40,7 @@ class TransferMigrationServiceTest {
                 RequestContext.of(137L, "tester"), request(true, true));
 
         assertThat(result).containsEntry("checkOnly", true)
-                .containsEntry("mode", "KEEP_FOR_REAPPROVAL")
-                .containsEntry("glCancellationRequired", true);
+                .containsEntry("mode", "KEEP_FOR_REAPPROVAL");
         assertThat(new HashSet<>((Collection<?>) result.get("affectedLotIds")))
                 .isEqualTo(Set.of(31L, 32L, 33L));
         assertThat(new ArrayList<>((Collection<?>) result.get("createdLotIdsToDelete")))
@@ -108,20 +103,6 @@ class TransferMigrationServiceTest {
         order.verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.lot_transaction"), anyMap());
         order.verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.inv_transaction"), anyMap());
         order.verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.inv_header"), anyMap());
-    }
-
-    @Test
-    @DisplayName("Phiếu đã đẩy GL phát sự kiện hủy bằng đúng reference sau khi hoàn tồn")
-    void postedGlIsCancelled() {
-        stubValidTransfer();
-        RequestContext context = RequestContext.of(137L, "tester");
-
-        service.rollbackTransfer(context, request(true, false));
-
-        verify(integrationService).syncCancelErpGL(eq(context), argThat(header ->
-                Objects.equals(header.getId(), 100L)
-                        && Objects.equals(header.getData().get("erpGLId"), 987)
-                        && Objects.equals(header.getData().get("erpGLCode"), "GL-001")));
     }
 
     @Test
@@ -308,8 +289,7 @@ class TransferMigrationServiceTest {
                 .hasMessageContaining("Chỉ hỗ trợ rollback TRANSFER V2");
 
         reset(jdbcTemplate);
-        service = new TransferMigrationService(
-                jdbcTemplate, redisLockService, integrationService);
+        service = new TransferMigrationService(jdbcTemplate, redisLockService);
         when(jdbcTemplate.queryForList(contains("WHERE company_id=:companyId AND code IN"), anyMap()))
                 .thenReturn(List.of(header("TRANSFER", 5)));
         assertThatThrownBy(() -> service.rollbackTransfer(
@@ -435,7 +415,6 @@ class TransferMigrationServiceTest {
         row.put("transaction", transaction);
         row.put("status", status);
         row.put("canceled", false);
-        row.put("data_json", "{\"erpGLId\":987,\"erpGLCode\":\"GL-001\"}");
         return row;
     }
 
