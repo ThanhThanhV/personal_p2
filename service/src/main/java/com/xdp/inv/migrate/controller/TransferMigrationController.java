@@ -1,8 +1,7 @@
 package com.xdp.inv.migrate.controller;
 
 import com.xdp.inv.migrate.dto.transfer.TransferRollbackRequest;
-
-import com.xdp.inv.migrate.dto.transfer.TransferRollbackRequest;
+import com.xdp.inv.migrate.dto.transfer.TransferSyncRequest;
 import com.xdp.inv.migrate.policy.MigrationKeyPolicy;
 import com.xdp.inv.migrate.service.transfer.TransferMigrationService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -21,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 import java.util.Set;
+
 @Slf4j
 @RestController
 @RequestMapping("/migrate-data")
@@ -32,6 +32,38 @@ public class TransferMigrationController {
     private static final Set<String> PERMITTED_KEYS = MigrationKeyPolicy.allowedKeys();
 
     final TransferMigrationService transferMigrationService;
+
+    @PostMapping("/transfer/sync")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Đồng bộ lại phiếu TRANSFER V2 nháp/chờ duyệt",
+            description = "Chỉ nhận status=5 hoặc status=2. Engine migration độc lập kiểm tra cặp SOURCE/TARGET, "
+                    + "tồn lô, kho/vị trí, hạch toán rồi cập nhật lot_master, item_warehouse, item_site, "
+                    + "WAC và toàn bộ history như một lần phê duyệt. check=true chỉ dry-run.")
+    public ResponseEntity<?> sync(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody TransferSyncRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException(
+                        "Request body is required for sync-transfer operation.");
+            }
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+            request.setKey(key);
+            return ResponseUtils.handlerSuccess(transferMigrationService.sync(
+                    RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/transfer/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Rollback phiếu điều chuyển TRANSFER V2 đã phê duyệt",

@@ -16,6 +16,7 @@ import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoRollbackRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoSyncRequest;
+import com.xdp.inv.migrate.dto.transfer.TransferSyncRequest;
 
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.AfterEach;
@@ -34,6 +35,8 @@ class MigrationControllerTest {
     private GrMigrationService grMigrationService;
     private GrPoMigrationController grPoController;
     private GiMigrationController giController;
+    private TransferMigrationService transferMigrationService;
+    private TransferMigrationController transferController;
 
     @BeforeEach
     void setUp() {
@@ -44,6 +47,8 @@ class MigrationControllerTest {
                 mock(GrPoRetryBatchService.class),
                 grMigrationService);
         giController = new GiMigrationController(giMigrationService);
+        transferMigrationService = mock(TransferMigrationService.class);
+        transferController = new TransferMigrationController(transferMigrationService);
     }
 
     @Test
@@ -106,6 +111,19 @@ class MigrationControllerTest {
         org.assertj.core.api.Assertions.assertThat(regenerate.getKey()).isEqualTo("vip.hieuboy");
         org.assertj.core.api.Assertions.assertThat(delete.getKey()).isEqualTo("vip.hieuboy");
         org.assertj.core.api.Assertions.assertThat(adjust.getKey()).isEqualTo("vip.hieuboy");
+    }
+
+    @Test
+    void transferSyncEndpointPropagatesKeyAndContext() {
+        TransferSyncRequest request = TransferSyncRequest.builder()
+                .codes(java.util.List.of("TRF-001")).build();
+        when(transferMigrationService.sync(any(), same(request))).thenReturn(Map.of());
+
+        transferController.sync(137L, "tester", "vip.hieuboy", request);
+
+        verify(transferMigrationService).sync(
+                argThat(context -> isExpectedContext(context, 137L, "tester")), same(request));
+        org.assertj.core.api.Assertions.assertThat(request.getKey()).isEqualTo("vip.hieuboy");
     }
 
     private boolean isExpectedContext(RequestContext context, Long companyId, String requester) {

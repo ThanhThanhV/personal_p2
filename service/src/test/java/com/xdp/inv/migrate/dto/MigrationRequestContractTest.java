@@ -6,6 +6,7 @@ import com.xdp.inv.migrate.dto.gr.GrAdjustRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoAdjustRequest;
 import com.xdp.inv.migrate.dto.grpo.GrPoRollbackRequest;
 import com.xdp.inv.migrate.dto.transfer.TransferRollbackRequest;
+import com.xdp.inv.migrate.dto.transfer.TransferSyncRequest;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +49,22 @@ class MigrationRequestContractTest {
         String json = objectMapper.writeValueAsString(request);
         assertThat(json).contains("\"codes\":[\"TRF-001\"]");
         assertThat(json).contains("\"key\":\"zimji\"");
+    }
+
+    @Test
+    void transferSyncKeepsCodesKeyAndDryRunContract() throws Exception {
+        TransferSyncRequest request = objectMapper.readValue("""
+                {
+                  "codes": ["TRF-001", "TRF-002"],
+                  "key": "zimji",
+                  "check": true
+                }
+                """, TransferSyncRequest.class);
+
+        assertThat(request.getCodes()).containsExactly("TRF-001", "TRF-002");
+        assertThat(request.getKey()).isEqualTo("zimji");
+        assertThat(request.getCheck()).isTrue();
+        assertThat(TransferSyncRequest.builder().build().getCheck()).isFalse();
     }
 
     @Test

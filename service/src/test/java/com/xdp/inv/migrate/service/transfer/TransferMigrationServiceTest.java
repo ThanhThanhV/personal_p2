@@ -3,8 +3,10 @@ package com.xdp.inv.migrate.service.transfer;
 import com.xdp.inv.migrate.service.transfer.TransferMigrationService;
 
 import com.xdp.inv.migrate.dto.transfer.TransferRollbackRequest;
+import com.xdp.inv.migrate.dto.transfer.TransferSyncRequest;
 
 import com.xdp.inv.service.RedisLockService;
+import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,13 +28,129 @@ class TransferMigrationServiceTest {
 
     private NamedParameterJdbcTemplate jdbcTemplate;
     private RedisLockService redisLockService;
+    private AccountUsageValidator accountUsageValidator;
     private TransferMigrationService service;
 
     @BeforeEach
     void setUp() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         redisLockService = mock(RedisLockService.class);
-        service = new TransferMigrationService(jdbcTemplate, redisLockService);
+        accountUsageValidator = mock(AccountUsageValidator.class);
+        service = new TransferMigrationService(
+                jdbcTemplate, redisLockService, accountUsageValidator);
+    }
+
+    @Test
+    @DisplayName("Sync TRANSFER chỉ nhận trạng thái nháp 5 hoặc chờ duyệt 2")
+    void syncOnlyAcceptsDraftOrPending() {
+        service.validateSyncHeaders(List.of("TRF-001"), List.of(syncHeader(5)));
+        service.validateSyncHeaders(List.of("TRF-001"), List.of(syncHeader(2)));
+
+        assertThatThrownBy(() -> service.validateSyncHeaders(
+                List.of("TRF-001"), List.of(syncHeader(1))))
+                .hasMessageContaining("status=5 hoặc status=2");
+    }
+
+    @Test
+    @DisplayName("Preflight sync bắt buộc tổng cặp lot bằng đúng lượng giao dịch")
+    void syncPairQuantityMustMatchTransaction() {
+        Map<String, Object> pair = validSyncPair();
+        service.validateSyncPairs(List.of(syncHeader(5)), List.of(pair));
+
+        pair.put("transaction_quantity", new BigDecimal("11"));
+        assertThatThrownBy(() -> service.validateSyncPairs(
+                List.of(syncHeader(5)), List.of(pair)))
+                .hasMessageContaining("không bằng inv_transaction.quantity");
+    }
+
+    @Test
+    @DisplayName("WAC đích dùng đúng giá trị các lớp lot và không làm tròn thủ công")
+    void targetWacUsesExactIncomingLotAmount() {
+        BigDecimal result = service.calculateIncomingAverageCost(
+                new BigDecimal("3"), new BigDecimal("10"),
+                new BigDecimal("2"), new BigDecimal("37"));
+
+        assertThat(result).isEqualByComparingTo("13.4");
+    }
+
+    @Test
+    @DisplayName("Dry-run sync độc lập dựng đủ hai vế lot/kho/site mà không ghi DB")
+    void syncDryRunBuildsCompleteIndependentPlan() {
+        stubValidSyncDryRun();
+        TransferSyncRequest request = TransferSyncRequest.builder()
+                .codes(List.of("TRF-001")).key("vip.hieuboy").check(true).build();
+
+        Map<String, Object> result = service.sync(
+                RequestContext.of(137L, "tester"), request);
+
+        assertThat(result).containsEntry("checkOnly", true)
+                .containsEntry("operation", "SYNC")
+                .containsEntry("pairCount", 1)
+                .containsEntry("lotHistoryRows", 2)
+                .containsEntry("itemWarehouseHistoryRows", 2)
+                .containsEntry("itemSiteHistoryRows", 2);
+        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
+        verify(redisLockService, times(2)).acquireItemLocksUntilTransactionCompletion(anyList());
+    }
+
+    @Test
+    @DisplayName("Sync ghi đủ master/history, cập nhật cặp lot và đưa header về đã duyệt")
+    void syncExecutesCompletePlanAndPostValidation() {
+        stubValidSyncDryRun();
+        when(jdbcTemplate.queryForMap(argThat(sql -> sql != null
+                        && sql.contains("approved_headers")), anyMap()))
+                .thenReturn(Map.of(
+                        "approved_headers", 1L,
+                        "active_transactions", 1L,
+                        "posted_lot_rows", 2L,
+                        "lot_history_count", 2L,
+                        "warehouse_history_count", 2L,
+                        "site_history_count", 2L,
+                        "invalid_lot_rows", 0L));
+        when(jdbcTemplate.queryForObject(argThat(sql -> sql != null
+                        && sql.contains("id IN (:itemSiteIds)")), anyMap(), eq(Integer.class)))
+                .thenReturn(0);
+        when(jdbcTemplate.queryForObject(argThat(sql -> sql != null
+                        && sql.contains("invalid_accounting")), anyMap(), eq(Integer.class)))
+                .thenReturn(0);
+
+        Map<String, Object> result = service.sync(
+                RequestContext.of(137L, "tester"), TransferSyncRequest.builder()
+                        .codes(List.of("TRF-001")).key("vip.hieuboy").check(false).build());
+
+        assertThat(result).containsEntry("checkOnly", false)
+                .containsEntry("status", "SUCCESS");
+        verify(jdbcTemplate).batchUpdate(contains("INSERT INTO scm_inv_service.lot_history"),
+                argThat((SqlParameterSource[] rows) -> rows.length == 2));
+        verify(jdbcTemplate).batchUpdate(contains("INSERT INTO scm_inv_service.item_warehouse_history"),
+                argThat((SqlParameterSource[] rows) -> rows.length == 2));
+        verify(jdbcTemplate).batchUpdate(contains("INSERT INTO scm_inv_service.item_site_history"),
+                argThat((SqlParameterSource[] rows) -> rows.length == 2));
+        verify(jdbcTemplate).batchUpdate(argThat(sql -> sql != null
+                        && sql.contains("UPDATE scm_inv_service.inv_header")
+                        && sql.contains("status=1")), any(SqlParameterSource[].class));
+    }
+
+    @Test
+    @DisplayName("Sync chặn lot đã bị các phiếu draft/pending khác giữ vượt tồn")
+    void syncRejectsQuantityReservedByOtherDocuments() {
+        stubValidSyncDryRun();
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("AS pending_quantity")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "lot_id", 301L,
+                        "pending_quantity", new BigDecimal("95"))));
+
+        assertThatThrownBy(() -> service.sync(
+                RequestContext.of(137L, "tester"), TransferSyncRequest.builder()
+                        .codes(List.of("TRF-001")).key("vip.hieuboy").check(true).build()))
+                .hasMessageContaining("phiếu khác giữ")
+                .hasMessageContaining("pending=95")
+                .hasMessageContaining("requested=10");
+
+        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
     }
 
     @Test
@@ -307,7 +425,8 @@ class TransferMigrationServiceTest {
                 .hasMessageContaining("Chỉ hỗ trợ rollback TRANSFER V2");
 
         reset(jdbcTemplate);
-        service = new TransferMigrationService(jdbcTemplate, redisLockService);
+        service = new TransferMigrationService(
+                jdbcTemplate, redisLockService, accountUsageValidator);
         when(jdbcTemplate.queryForList(contains("WHERE company_id=:companyId AND code IN"), anyMap()))
                 .thenReturn(List.of(header("TRANSFER", 5)));
         assertThatThrownBy(() -> service.rollback(
@@ -330,6 +449,209 @@ class TransferMigrationServiceTest {
                 List.of(history(99L, "INCREASE", "1", Map.of())), Set.of(99L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("thiếu old_data");
+    }
+
+    private Map<String, Object> syncHeader(int status) {
+        Map<String, Object> row = header("TRANSFER", status);
+        row.put("trans_date", Date.from(Instant.parse("2026-08-29T00:00:00Z")));
+        row.put("trans_code", "INV-21");
+        return row;
+    }
+
+    private Map<String, Object> validSyncPair() {
+        Map<String, Object> row = new HashMap<>();
+        row.put("header_id", 100L);
+        row.put("inv_transaction_id", 101L);
+        row.put("item_id", 1L);
+        row.put("ref_code", "PAIR-1");
+        row.put("source_row_id", 201L);
+        row.put("target_row_id", 202L);
+        row.put("source_lot_id", 301L);
+        row.put("target_lot_id", 0L);
+        row.put("source_item_id", 1L);
+        row.put("target_item_id", 1L);
+        row.put("source_site_id", 10L);
+        row.put("source_warehouse_id", 20L);
+        row.put("source_location_id", null);
+        row.put("target_site_id", 11L);
+        row.put("target_warehouse_id", 21L);
+        row.put("target_location_id", null);
+        row.put("transaction_site_id", 10L);
+        row.put("transaction_warehouse_id", 20L);
+        row.put("transaction_location_id", null);
+        row.put("transaction_to_site_id", 11L);
+        row.put("transaction_to_warehouse_id", 21L);
+        row.put("transaction_to_location_id", null);
+        row.put("source_unit", "EA");
+        row.put("target_unit", "EA");
+        row.put("transaction_unit", "EA");
+        row.put("source_quantity", new BigDecimal("10"));
+        row.put("target_quantity", new BigDecimal("10"));
+        row.put("transaction_quantity", new BigDecimal("10"));
+        return row;
+    }
+
+    private void stubValidSyncDryRun() {
+        Map<String, Object> header = syncHeader(5);
+        header.put("document_date", Date.from(Instant.parse("2026-08-29T00:00:00Z")));
+        header.put("create_date", Date.from(Instant.parse("2026-08-29T00:00:00Z")));
+        header.put("trans_type", "INV-21");
+        header.put("type", "INV-21");
+        header.put("total_amount", new BigDecimal("100"));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.inv_header")
+                        && sql.contains("SELECT id, code, transaction")), anyMap()))
+                .thenReturn(List.of(header));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("site_history_count")
+                        && sql.contains("warehouse_history_count")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "site_history_count", 0L,
+                        "warehouse_history_count", 0L,
+                        "lot_history_count", 0L)));
+
+        Map<String, Object> pair = validSyncPair();
+        pair.put("header_code", "TRF-001");
+        pair.put("movement_date", Date.from(Instant.parse("2026-08-29T00:00:00Z")));
+        pair.put("header_trans_code", "INV-21");
+        pair.put("header_trans_type", "INV-21");
+        pair.put("pricing_method", "FIFO");
+        pair.put("standard_cost", new BigDecimal("10"));
+        pair.put("transaction_amount", new BigDecimal("100"));
+        pair.put("debit", "1561");
+        pair.put("credit", "1562");
+        pair.put("coa_id", 501L);
+        pair.put("sob_id", 502L);
+        pair.put("source_location_type", "warehouse");
+        pair.put("target_location_type", "warehouse");
+        pair.put("saved_source_unit_cost", new BigDecimal("10"));
+        pair.put("saved_source_unit_cost_at_time", new BigDecimal("10"));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("JOIN scm_inv_service.lot_transaction source")), anyMap()))
+                .thenReturn(List.of(pair));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("COUNT(lt.id) AS lot_row_count")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "inv_transaction_id", 101L,
+                        "lot_row_count", 2L,
+                        "source_count", 1L,
+                        "target_count", 1L,
+                        "pair_count", 1L,
+                        "invalid_count", 0L)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT item.code AS item_code")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "item_code", "ITEM-1", "site_code", "SITE-A",
+                        "warehouse_code", "WH-A", "lot_code", "LOT-A")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.lot_master")
+                        && sql.contains("FOR UPDATE")), anyMap()))
+                .thenReturn(List.of(syncLot()));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("AS pending_quantity")), anyMap()))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_warehouse")
+                        && sql.contains("FOR UPDATE")), anyMap()))
+                .thenReturn(List.of(
+                        syncWarehouse(401L, 10L, 20L, "100", "100"),
+                        syncWarehouse(402L, 11L, 21L, "20", "20")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_site")
+                        && sql.contains("FOR UPDATE")), anyMap()))
+                .thenReturn(List.of(
+                        syncSite(501L, 10L, "100", "10"),
+                        syncSite(502L, 11L, "20", "20")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.inv_accounting ia")
+                        && sql.contains("FOR UPDATE")), anyMap()))
+                .thenReturn(List.of(
+                        accounting(601L, "DEBIT", "1561"),
+                        accounting(602L, "CREDIT", "1562")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT config::text")), anyMap(), eq(String.class)))
+                .thenReturn(List.of("{\"type\":\"SITE\"}"));
+        when(jdbcTemplate.queryForObject(argThat(sql -> sql != null
+                        && sql.contains("WHERE company_id=:companyId AND code=:code")),
+                anyMap(), eq(Integer.class))).thenReturn(0);
+    }
+
+    private Map<String, Object> syncLot() {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", 301L);
+        row.put("code", "LOT-A");
+        row.put("status", 1);
+        row.put("trans_code", "GR-01");
+        row.put("trans_type", "GR");
+        row.put("type", "available");
+        row.put("inv_header_id", 1L);
+        row.put("inv_transaction_id", 2L);
+        row.put("index", 1L);
+        row.put("item_id", 1L);
+        row.put("site_id", 10L);
+        row.put("warehouse_id", 20L);
+        row.put("receiver_date", Date.from(Instant.parse("2026-08-01T00:00:00Z")));
+        row.put("expired_date", Date.from(Instant.parse("2027-08-01T00:00:00Z")));
+        row.put("location_id", null);
+        row.put("location_type", "warehouse");
+        row.put("quantity", new BigDecimal("100"));
+        row.put("available", new BigDecimal("100"));
+        row.put("unit", "EA");
+        row.put("unit_cost", new BigDecimal("10"));
+        row.put("total_amount", new BigDecimal("1000"));
+        row.put("description", "source");
+        return row;
+    }
+
+    private Map<String, Object> syncWarehouse(
+            Long id, Long siteId, Long warehouseId, String available, String onHand
+    ) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", id);
+        row.put("status", 1);
+        row.put("item_id", 1L);
+        row.put("site_id", siteId);
+        row.put("warehouse_id", warehouseId);
+        row.put("location_id", null);
+        row.put("location_type", "warehouse");
+        row.put("unit", "EA");
+        row.put("available", new BigDecimal(available));
+        row.put("on_hand", new BigDecimal(onHand));
+        row.put("allocated", BigDecimal.ZERO);
+        row.put("allocated_so", BigDecimal.ZERO);
+        row.put("allocated_gi", BigDecimal.ZERO);
+        row.put("quantity_po", BigDecimal.ZERO);
+        row.put("quantity_pp", BigDecimal.ZERO);
+        return row;
+    }
+
+    private Map<String, Object> syncSite(
+            Long id, Long siteId, String available, String averageCost
+    ) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("id", id);
+        row.put("status", 1);
+        row.put("type", "available");
+        row.put("site_id", siteId);
+        row.put("item_id", 1L);
+        row.put("unit", "EA");
+        row.put("available", new BigDecimal(available));
+        row.put("last_cost", new BigDecimal(averageCost));
+        row.put("average_cost", new BigDecimal(averageCost));
+        row.put("standard_cost", new BigDecimal(averageCost));
+        row.put("description", "site");
+        return row;
+    }
+
+    private Map<String, Object> accounting(Long id, String type, String code) {
+        return Map.of(
+                "id", id,
+                "inv_transaction_id", 101L,
+                "account_type", type,
+                "accounting", code,
+                "amount", new BigDecimal("100"),
+                "coa_id", 501L,
+                "sob_id", 502L);
     }
 
     private void stubValidTransfer() {

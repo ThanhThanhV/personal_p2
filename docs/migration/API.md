@@ -979,6 +979,57 @@ Ma trận quyết định an toàn:
 | Writer sửa master không có history | Chặn do master lệch snapshot history cuối |
 | Không có bất kỳ phát sinh nào | Cho phép rollback theo mode đã chọn |
 
+### 4.6 Đồng bộ lại TRANSFER V2 nháp/chờ duyệt
+
+```http
+POST /migrate-data/transfer/sync
+cid: 137
+uid: <user-id>
+Content-Type: application/json
+```
+
+Luôn dry-run trước:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "codes": ["TRF-2026-0001"],
+  "check": true
+}
+```
+
+Nếu kết quả hợp lệ, gọi lại với `check=false`. API chỉ nhận phiếu
+`transaction=TRANSFER`, chưa canceled và có `status=5` hoặc `status=2`; trạng
+thái khác bị chặn. Đây là engine JDBC riêng của package migration, không gọi
+`TransferV2CalculationHandler` hoặc `InvHeaderService.finishRequest`.
+
+Trình tự xử lý:
+
+1. Lấy Redis lock chung của header, item-site, item-warehouse và lot nguồn; đọc
+   lại trạng thái sau lock và khóa các master DB bằng `FOR UPDATE`.
+2. Chặn nếu phiếu còn history cũ, thiếu transaction, cặp SOURCE/TARGET không cân,
+   tổng lượng lot khác lượng giao dịch, trộn cấp kho/vị trí, điều chuyển chính nó,
+   target đã có lot hoặc lot nguồn không đủ tồn/đổi giá. Tồn khả dụng của từng
+   lot còn được trừ lượng đang bị các chứng từ trạng thái `2/5` khác giữ; tổng
+   lượng của nhiều dòng trong chính batch sync cũng được cộng trước khi so tồn.
+3. Kiểm tra chính sách hạch toán: cùng nhà máy không có Nợ/Có; khác nhà máy bắt
+   buộc đúng một cặp DEBIT/CREDIT, đủ COA/SOB, mã tài khoản khớp transaction và
+   cả hai tài khoản phải là tài khoản cấp lá đang hoạt động từ MD.
+4. Với mỗi cặp, giảm lot nguồn và tạo một lot đích mới; mã lot migration có dạng
+   `MTR-<headerId>-<targetLotTransactionId>`. Cập nhật lại `lot_id`, giá lớp lot
+   và trạng thái của cả hai dòng lot transaction.
+5. Giảm/tăng đúng bucket `item_warehouse` cấp kho hoặc vị trí và sinh hai history.
+6. Gom các cặp theo `inv_transaction`: nguồn chỉ giảm lượng, không tính lại giá;
+   đích khác pricing bucket tính WAC từ tổng giá trị các lớp lot. Cùng pricing
+   bucket trừ rồi cộng lại nên lượng và giá cuối không đổi nhưng vẫn có đủ trace.
+7. Tính tiền từ lớp lot lên `inv_transaction`, `inv_accounting` và `inv_header`,
+   chuyển chứng từ về `status=1`, rồi đối soát lại số dòng history, cặp lot,
+   tổng tiền Nợ/Có và tồn âm. Bất kỳ sai lệch nào rollback toàn transaction.
+
+Response dry-run trả `headerIds`, `transactionIds`, `pairCount`, danh sách lot
+đích dự kiến, số history từng bảng và tổng tiền từng header. Migration không
+publish GL; lifecycle GL được xử lý ở phase tích hợp riêng.
+
 ---
 
 ## 5. Quy trình khuyến nghị

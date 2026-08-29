@@ -4,6 +4,44 @@
 > Quy chuẩn package, DTO và tên method được mô tả tại
 > [`NAMING_CONVENTION.md`](./NAMING_CONVENTION.md).
 
+## TRẠNG THÁI CHỐT VÀ PHẠM VI PHÁT TRIỂN TIẾP (2026-08-29)
+
+Bộ migration hiện tại được chốt để vận hành các chức năng đã công bố trong tài
+liệu này:
+
+- `GR`: điều chỉnh và rollback GR nội bộ; facade route đúng nghiệp vụ GR-PO.
+- `GR-PO`: check, sync từ PO, resync, adjust và rollback; có đối chiếu nguồn PO,
+  `ref_usage`, tồn kho, lịch sử, WAC và cặp `inv_accounting` Nợ/Có.
+- `GI`: rollback, delete, adjust và regenerate; xử lý allocation, phân bổ nhiều
+  lô, giá xuất theo pricing method, tồn kho, lịch sử và `inv_accounting`.
+- `TRANSFER V2`: rollback an toàn theo hai chế độ `keepDocument` và sync lại
+  phiếu `status=5/2` bằng engine migration độc lập; hoàn nguyên hoặc tái dựng đủ
+  nguồn/đích, master, history, WAC và hạch toán.
+- `WAC` và Inventory V2: kiểm tra, replay giá/tồn và merge snapshot theo các API
+  đã mô tả.
+
+Các phần **chủ động để phase sau**, không được hiểu là hành vi hiện đã có:
+
+1. Migration riêng cho giao dịch điều chỉnh kho `ADJ-IN`/`ADJ-OUT` (điều chỉnh
+   tăng/giảm): để phase sau. Các migration GR/GI/TRANSFER hiện tại vẫn chặn an
+   toàn nếu có chứng từ điều chỉnh phát sinh phía sau chạm vào cùng tồn/lô.
+2. Lifecycle ERP-GL cho migration: dữ liệu `inv_accounting`, COA/SOB và cặp Nợ/Có
+   đã được chuẩn bị để luồng tích hợp GL sử dụng, nhưng migration không trực tiếp
+   publish create/cancel. Phase GL sau phải điều phối theo thứ tự commit INV → tạo
+   GL; khi adjust/resync/rollback/delete thì hủy GL cũ thành công trước, xử lý INV,
+   rồi tạo lại GL nếu chứng từ được duyệt lại. Phải có idempotency, retry và đối
+   soát trạng thái để tránh GL mồ côi hoặc đẩy trùng.
+
+Cho đến khi phase GL được triển khai, không dùng migration để sửa/xóa một chứng từ
+đã được đẩy GL thật nếu chưa có quy trình hủy GL tương ứng bên ngoài.
+
+`TRANSFER V2` không có migration điều chỉnh từng dòng. `rollback` là điểm phục
+hồi: `keepDocument=true` hoàn tồn/history, giữ chứng từ và đưa phiếu về nháp;
+`keepDocument=false` xóa hoàn toàn. Phiếu giữ lại được chạy lại bằng
+`POST /migrate-data/transfer/sync`; endpoint này chỉ nhận `status=5/2` và tự dựng
+lại toàn bộ tồn/lô/history/WAC bằng code migration riêng, không gọi calculation
+handler của runtime.
+
 ---
 
 ## 📑 MỤC LỤC TÀI LIỆU

@@ -108,6 +108,7 @@ public final class MigrationConstants {
 
     public static final class MigrationMethod {
         public static final String MIGRATION = "MIGRATION";
+        public static final String SYNC = "SYNC";
         public static final String ROLLBACK = "ROLLBACK";
         public static final String RETRY_BATCH = "RETRY_BATCH";
 
