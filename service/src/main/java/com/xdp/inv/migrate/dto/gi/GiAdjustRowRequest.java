@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -23,10 +25,10 @@ public class GiAdjustRowRequest {
     private Long warehouseId;
 
     @Schema(description = "Số lượng mới", example = "150.0")
-    private Double newQuantity;
+    private BigDecimal newQuantity;
 
     @Schema(description = "Đơn giá mới", example = "12500.0")
-    private Double newUnitCost;
+    private BigDecimal newUnitCost;
 
     @Schema(description = "ID lô mới để gán lại", example = "123456")
     private Long newLotId;

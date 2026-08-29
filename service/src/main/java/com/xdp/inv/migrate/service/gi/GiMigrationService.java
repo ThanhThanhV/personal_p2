@@ -35,6 +35,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import com.xdp.inv.handler.transaction.gi.GITransactionHandler;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.service.InvTransactionService;
+import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
@@ -90,6 +91,8 @@ public class GiMigrationService {
     private InvHeaderRepo invHeaderRepo;
     @Autowired
     private InvTransactionService invTransactionService;
+    @Autowired
+    private InvHeaderService invHeaderService;
 
     private static final Set<String> PERMITTED_KEYS = MigrationKeyPolicy.allowedKeys();
 
@@ -182,6 +185,19 @@ public class GiMigrationService {
             List<String> affectedGrCodes = jdbcTemplate.queryForList(affectedGrSql,
                     Map.of("companyId", companyId, "invHeaderId", invHeaderId), String.class);
 
+            // Allocation thuộc chính phiếu GI không được dependency validator coi là dữ liệu
+            // phía sau. Vì vậy rollback phải tự hoàn reservation còn hiệu lực trước khi xóa
+            // allocation, nếu không allocated_gi/allocated/available sẽ bị treo sai trên master.
+            List<Map<String, Object>> ownGiAllocations = loadGiAllocations(companyId, invHeaderId);
+            List<Long> affectedAllocationIds = ownGiAllocations.stream()
+                    .map(row -> getLong(row, "id"))
+                    .filter(Objects::nonNull)
+                    .toList();
+            BigDecimal allocationReleaseQuantity = ownGiAllocations.stream()
+                    .filter(this::isActiveGiAllocation)
+                    .map(this::getAllocationRemainingQuantity)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
             GiRollbackDependencyValidator.ValidationSummary dependencySummary =
                     dependencyValidator.validate(companyId, invHeaderId, code);
             // Mặc định giữ chứng từ để tương thích client cũ. Chỉ xóa hẳn khi
@@ -202,6 +218,8 @@ public class GiMigrationService {
                 preview.put("affectedItemSiteIds", affectedSiteIds);
                 preview.put("affectedLotIds", affectedLotIds);
                 preview.put("affectedGrCodes", affectedGrCodes);
+                preview.put("affectedAllocationIds", affectedAllocationIds);
+                preview.put("allocationReleaseQuantity", allocationReleaseQuantity);
                 preview.put("giReturn", isGiReturn(transactionType, transType));
                 preview.put("dependencyValidation", dependencySummary);
                 preview.put("historyRowsExist", !affectedWhIds.isEmpty() || !affectedSiteIds.isEmpty() || !affectedLotIds.isEmpty());
@@ -226,9 +244,9 @@ public class GiMigrationService {
             // 3.5 Query and delete reference usages in PO's ref_usage
             jdbcTemplate.update("DELETE FROM " + poSchema + ".ref_usage WHERE company_id = :companyId AND target_trans_id IN (SELECT id FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND inv_header_id = :invHeaderId)", Map.of("companyId", companyId, "invHeaderId", invHeaderId));
 
-            // Allocation là dữ liệu thực thi của lần duyệt cũ. Validator đã chặn
-            // HOLD/CONFIRMED; xóa các dòng còn lại để lần duyệt sau không tái
-            // sử dụng reservation/execution cũ.
+            // Hoàn reservation HOLD/CONFIRMED trước khi xóa allocation. RELEASED/CANCELLED
+            // không còn giữ tồn nên chỉ cần xóa dấu vết thực thi của lần duyệt cũ.
+            releaseActiveGiAllocations(companyId, code, requester, ownGiAllocations);
             jdbcTemplate.update("""
                     DELETE FROM scm_inv_service.item_warehouse_allocation
                     WHERE company_id = :companyId AND header_id = :invHeaderId AND type = 'GI'
@@ -957,6 +975,132 @@ public class GiMigrationService {
         return iw;
     }
 
+    private List<Map<String, Object>> loadGiAllocations(Long companyId, Long invHeaderId) {
+        return jdbcTemplate.queryForList("""
+                SELECT id, item_warehouse_id, reserved_quantity, executed_quantity,
+                       remaining_quantity, state
+                FROM scm_inv_service.item_warehouse_allocation
+                WHERE company_id = :companyId
+                  AND header_id = :headerId
+                  AND type = 'GI'
+                  AND status <> 0
+                ORDER BY id
+                """, Map.of("companyId", companyId, "headerId", invHeaderId));
+    }
+
+    private boolean isActiveGiAllocation(Map<String, Object> allocation) {
+        String state = getString(allocation, "state");
+        return "HOLD".equalsIgnoreCase(state) || "CONFIRMED".equalsIgnoreCase(state);
+    }
+
+    private BigDecimal getAllocationRemainingQuantity(Map<String, Object> allocation) {
+        BigDecimal remaining = getBigDecimal(allocation, "remaining_quantity");
+        return remaining != null
+                ? remaining
+                : nvl(getBigDecimal(allocation, "reserved_quantity"))
+                .subtract(nvl(getBigDecimal(allocation, "executed_quantity")));
+    }
+
+    /**
+     * Hoàn phần tồn đang bị GI giữ trước khi xóa allocation của lần duyệt cũ.
+     *
+     * <p>Công thức master sau khi hoàn:</p>
+     * <pre>
+     * allocatedGi = allocatedGi - remainingAllocation
+     * allocated   = allocatedSo + allocatedGi
+     * available   = onHand - allocated
+     * </pre>
+     *
+     * Dữ liệu âm, thiếu warehouse master hoặc master không đủ lượng đang giữ đều
+     * fail-closed để tránh xóa allocation nhưng để lại tồn kho sai.
+     */
+    private void releaseActiveGiAllocations(
+            Long companyId,
+            String code,
+            String requester,
+            List<Map<String, Object>> allocations) {
+        Map<Long, Map<String, Object>> iwCache = new HashMap<>();
+        Set<Long> modifiedIwIds = new LinkedHashSet<>();
+
+        for (Map<String, Object> allocation : allocations) {
+            if (!isActiveGiAllocation(allocation)) {
+                continue;
+            }
+
+            Long allocationId = getLong(allocation, "id");
+            Long itemWarehouseId = getLong(allocation, "item_warehouse_id");
+            BigDecimal remaining = getAllocationRemainingQuantity(allocation);
+            if (remaining.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalStateException("Không thể rollback GI " + code
+                        + ": allocation " + allocationId
+                        + " có remaining/reserved-executed âm=" + remaining
+                        + ". Cần đối soát allocation trước khi rollback.");
+            }
+            if (remaining.compareTo(BigDecimal.ZERO) == 0) {
+                continue;
+            }
+            if (itemWarehouseId == null) {
+                throw new IllegalStateException("Không thể rollback GI " + code
+                        + ": allocation " + allocationId + " còn giữ " + remaining
+                        + " nhưng thiếu item_warehouse_id.");
+            }
+
+            Map<String, Object> itemWarehouse = getOrLoadItemWarehouse(
+                    companyId, itemWarehouseId, iwCache);
+            if (itemWarehouse == null) {
+                throw new IllegalStateException("Không thể rollback GI " + code
+                        + ": không tìm thấy item_warehouse " + itemWarehouseId
+                        + " của allocation " + allocationId + ".");
+            }
+
+            BigDecimal oldAllocatedGi = nvl(getBigDecimal(itemWarehouse, "allocated_gi"));
+            BigDecimal oldAllocated = nvl(getBigDecimal(itemWarehouse, "allocated"));
+            BigDecimal allocatedSo = nvl(getBigDecimal(itemWarehouse, "allocated_so"));
+            BigDecimal onHand = nvl(getBigDecimal(itemWarehouse, "on_hand"));
+            if (oldAllocatedGi.compareTo(remaining) < 0 || oldAllocated.compareTo(remaining) < 0) {
+                throw new IllegalStateException("Không thể rollback GI " + code
+                        + ": allocation " + allocationId + " còn giữ " + remaining
+                        + " nhưng item_warehouse " + itemWarehouseId
+                        + " chỉ có allocatedGi=" + oldAllocatedGi
+                        + ", allocated=" + oldAllocated
+                        + ". Cần đối soát allocation trước khi rollback.");
+            }
+
+            BigDecimal newAllocatedGi = oldAllocatedGi.subtract(remaining);
+            BigDecimal newAllocated = allocatedSo.add(newAllocatedGi);
+            BigDecimal newAvailable = onHand.subtract(newAllocated);
+            itemWarehouse.put("allocated_gi", newAllocatedGi);
+            itemWarehouse.put("allocated", newAllocated);
+            itemWarehouse.put("available", newAvailable);
+            modifiedIwIds.add(itemWarehouseId);
+        }
+
+        if (modifiedIwIds.isEmpty()) {
+            return;
+        }
+
+        List<MapSqlParameterSource> updates = new ArrayList<>();
+        for (Long itemWarehouseId : modifiedIwIds) {
+            Map<String, Object> itemWarehouse = iwCache.get(itemWarehouseId);
+            updates.add(new MapSqlParameterSource()
+                    .addValue("companyId", companyId)
+                    .addValue("id", itemWarehouseId)
+                    .addValue("allocatedGi", getBigDecimal(itemWarehouse, "allocated_gi"))
+                    .addValue("allocated", getBigDecimal(itemWarehouse, "allocated"))
+                    .addValue("available", getBigDecimal(itemWarehouse, "available"))
+                    .addValue("requester", requester));
+        }
+        safeBatchUpdate("""
+                UPDATE scm_inv_service.item_warehouse
+                SET allocated_gi = :allocatedGi,
+                    allocated = :allocated,
+                    available = :available,
+                    update_by = :requester,
+                    modified_date = NOW()
+                WHERE company_id = :companyId AND id = :id
+                """, updates);
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> adjust(RequestContext context, GiAdjustRequest request) {
         if (request == null) {
@@ -976,6 +1120,28 @@ public class GiMigrationService {
         List<GiAdjustRowRequest> itemsVal = request.getItems();
         if (itemsVal == null || itemsVal.isEmpty()) {
             throw new IllegalArgumentException("Items list is required for adjustment");
+        }
+        Set<Long> requestedTransactionIds = new HashSet<>();
+        for (GiAdjustRowRequest item : itemsVal) {
+            if (item == null || item.getTransactionId() == null) {
+                throw new IllegalArgumentException(
+                        "transactionId là bắt buộc cho mọi dòng điều chỉnh GI.");
+            }
+            if (!requestedTransactionIds.add(item.getTransactionId())) {
+                throw new IllegalArgumentException("transactionId " + item.getTransactionId()
+                        + " bị truyền trùng trong yêu cầu điều chỉnh.");
+            }
+            if (!Boolean.TRUE.equals(item.getDelete()) && item.getNewQuantity() != null
+                    && item.getNewQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Số lượng điều chỉnh của transaction "
+                        + item.getTransactionId()
+                        + " phải lớn hơn 0; muốn bỏ dòng phải truyền delete=true.");
+            }
+            if (item.getNewUnitCost() != null
+                    && item.getNewUnitCost().compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("Đơn giá điều chỉnh của transaction "
+                        + item.getTransactionId() + " không được nhỏ hơn 0.");
+            }
         }
 
         syncLock.lock();
@@ -1026,6 +1192,15 @@ public class GiMigrationService {
             }
             if (status == 1) {
                 dependencyValidator.validate(companyId, invHeaderId, code);
+                return adjustGiWithCanonicalPipeline(
+                        context, request, invHeaderId, code, itemsVal, true);
+            }
+            if (status == ApplicationConstants.STATUS_NEW) {
+                validateNoApprovedInventoryHistory(companyId, invHeaderId,
+                        "Không thể điều chỉnh GI nháp vì vẫn còn history tồn kho của lần duyệt trước");
+                validateNoActiveGiAllocation(companyId, invHeaderId);
+                return adjustGiWithCanonicalPipeline(
+                        context, request, invHeaderId, code, itemsVal, false);
             }
 
             // 2. Query all inv_transactions under this header
@@ -1284,13 +1459,13 @@ public class GiMigrationService {
                         continue;
                     }
                     affectedLotIds.addAll(actualOldLotIds);
-                    BigDecimal newQty = adjItem.getNewQuantity() != null ? BigDecimal.valueOf(adjItem.getNewQuantity()) : oldQty;
+                    BigDecimal newQty = adjItem.getNewQuantity() != null ? adjItem.getNewQuantity() : oldQty;
                     Long newLotId = adjItem.getNewLotId() != null ? adjItem.getNewLotId() : resolvedOldLotId;
                     String pricingMethod = getString(tx, "pricing_method");
                     boolean manualSpecificCost = ApplicationConstants.PricingMethod
                             .isManualSpecificCost(pricingMethod);
                     BigDecimal requestedUnitCost = adjItem.getNewUnitCost() == null
-                            ? null : BigDecimal.valueOf(adjItem.getNewUnitCost());
+                            ? null : adjItem.getNewUnitCost();
                     BigDecimal newActualCost = manualSpecificCost
                             ? oldActualCost
                             : Optional.ofNullable(requestedUnitCost).orElse(oldActualCost);
@@ -2136,6 +2311,278 @@ public class GiMigrationService {
         } finally {
             syncLock.unlock();
         }
+    }
+
+    /**
+     * Điều chỉnh GI đã duyệt bằng đúng pipeline lưu + duyệt chuẩn:
+     * rollback vật lý -> sửa input transaction -> sinh lại lot/accounting -> duyệt lại.
+     *
+     * <p>Không tự viết lại công thức giá tại migration:</p>
+     * <ul>
+     *   <li>FIFO/LIFO/FEFO tự phân bổ đủ số lượng qua nhiều lô.</li>
+     *   <li>LOT/MANUAL_SPECIFIC_COST chỉ dùng đúng lô được chọn.</li>
+     *   <li>NO_COST, STANDARD_COST, MOVING_AVERAGE và AVERAGE_PERIOD dùng engine GI chung.</li>
+     *   <li>Tổng tiền được roll-up lot_transaction -> inv_transaction -> inv_header.</li>
+     * </ul>
+     *
+     * Toàn bộ chạy trong transaction của adjust; bất kỳ bước nào lỗi sẽ hoàn tác cả
+     * rollback lẫn dữ liệu tái duyệt, không để phiếu ở trạng thái nửa vời.
+     */
+    private Map<String, Object> adjustGiWithCanonicalPipeline(
+            RequestContext context,
+            GiAdjustRequest request,
+            Long invHeaderId,
+            String code,
+            List<GiAdjustRowRequest> adjustments,
+            boolean reapprove) {
+        List<InvTransactionDTO> transactions = invTransactionService.getListDTOByHeaderIds(
+                context, Set.of(invHeaderId));
+        if (transactions == null || transactions.isEmpty()) {
+            throw new IllegalStateException("Phiếu GI " + code + " không có giao dịch để điều chỉnh.");
+        }
+
+        Map<Long, InvTransactionDTO> transactionById = transactions.stream()
+                .filter(Objects::nonNull)
+                .filter(transaction -> transaction.getId() != null)
+                .collect(java.util.stream.Collectors.toMap(
+                        InvTransactionDTO::getId,
+                        transaction -> transaction,
+                        (left, right) -> left,
+                        LinkedHashMap::new));
+        Set<Long> deleteIds = new LinkedHashSet<>();
+        Set<Long> adjustedIds = new LinkedHashSet<>();
+
+        for (GiAdjustRowRequest adjustment : adjustments) {
+            if (adjustment == null) {
+                throw new IllegalArgumentException("Dòng điều chỉnh GI không được để null.");
+            }
+            Long transactionId = adjustment.getTransactionId();
+            if (transactionId == null) {
+                throw new IllegalArgumentException(
+                        "transactionId là bắt buộc cho mọi dòng điều chỉnh GI.");
+            }
+            if (!adjustedIds.add(transactionId)) {
+                throw new IllegalArgumentException(
+                        "transactionId " + transactionId + " bị truyền trùng trong yêu cầu điều chỉnh.");
+            }
+
+            InvTransactionDTO transaction = transactionById.get(transactionId);
+            if (transaction == null) {
+                throw new IllegalArgumentException("Không tìm thấy inv_transaction " + transactionId
+                        + " thuộc phiếu GI " + code + ".");
+            }
+            if (Boolean.TRUE.equals(adjustment.getDelete())) {
+                deleteIds.add(transactionId);
+                continue;
+            }
+
+            BigDecimal oldQuantity = nvl(transaction.getQuantity());
+            BigDecimal oldBaseQuantity = transaction.getBaseQuantity() == null
+                    ? oldQuantity : transaction.getBaseQuantity();
+            BigDecimal newQuantity = adjustment.getNewQuantity() == null
+                    ? oldQuantity : adjustment.getNewQuantity();
+            if (newQuantity.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Số lượng điều chỉnh của transaction "
+                        + transactionId + " phải lớn hơn 0; muốn bỏ dòng phải truyền delete=true.");
+            }
+
+            BigDecimal newBaseQuantity = oldQuantity.compareTo(BigDecimal.ZERO) > 0
+                    ? newQuantity.multiply(oldBaseQuantity)
+                    .divide(oldQuantity, java.math.MathContext.DECIMAL128)
+                    : newQuantity;
+            transaction.setQuantity(newQuantity);
+            transaction.setBaseQuantity(newBaseQuantity);
+            transaction.setCheckId(transactionId);
+
+            String pricingMethod = transaction.getPricingMethod();
+            boolean specificLot = ApplicationConstants.PricingMethod
+                    .isSpecificLotSelection(pricingMethod);
+            boolean manualSpecificCost = ApplicationConstants.PricingMethod
+                    .isManualSpecificCost(pricingMethod);
+            BigDecimal requestedUnitCost = adjustment.getNewUnitCost() == null
+                    ? null : adjustment.getNewUnitCost();
+
+            if (!manualSpecificCost && requestedUnitCost != null) {
+                throw new IllegalArgumentException("Không được nhập đơn giá khi điều chỉnh transaction "
+                        + transactionId + " có phương pháp " + pricingMethod
+                        + "; đơn giá phải do engine GI xác định.");
+            }
+            if (requestedUnitCost != null && requestedUnitCost.compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("Đơn giá điều chỉnh của transaction "
+                        + transactionId + " không được nhỏ hơn 0.");
+            }
+
+            if (specificLot) {
+                Long selectedLotId = adjustment.getNewLotId() != null
+                        ? adjustment.getNewLotId()
+                        : resolveExistingSpecificLotId(transaction);
+                if (selectedLotId == null || selectedLotId <= 0) {
+                    throw new IllegalArgumentException("Transaction " + transactionId
+                            + " dùng phương pháp " + pricingMethod + " nên bắt buộc có một lô đích danh.");
+                }
+                LotMasterDTO selectedLot = loadSelectedLotForGiAdjustment(
+                        context.getCompanyId(), transaction, selectedLotId, newBaseQuantity, code);
+                if (manualSpecificCost) {
+                    BigDecimal manualCost = requestedUnitCost == null
+                            ? transaction.getUnitCost() : requestedUnitCost;
+                    selectedLot.setUnitCost(manualCost);
+                    transaction.setUnitCost(manualCost);
+                }
+                transaction.setLotId(selectedLotId);
+                transaction.setLotCode(selectedLot.getCode());
+                transaction.setLotMasterDTOs(List.of(selectedLot));
+            } else {
+                // Danh sách cũ chỉ dùng để buộc save handler xóa các lot_transaction cũ.
+                // Handler sẽ bỏ lựa chọn này và phân bổ lại từ lot_master theo pricing method.
+                transaction.setLotMasterDTOs(toSelectedLotsForRegeneration(transaction));
+                transaction.setLotId(null);
+                transaction.setLotCode(null);
+            }
+        }
+
+        List<InvTransactionDTO> retainedTransactions = transactions.stream()
+                .filter(transaction -> !deleteIds.contains(transaction.getId()))
+                .toList();
+        if (reapprove && retainedTransactions.isEmpty()) {
+            throw new IllegalArgumentException("Phiếu GI phải còn ít nhất một dòng giao dịch sau điều chỉnh.");
+        }
+        for (InvTransactionDTO transaction : retainedTransactions) {
+            transaction.setCheckId(transaction.getId());
+            if (transaction.getLotMasterDTOs() == null) {
+                transaction.setLotMasterDTOs(toSelectedLotsForRegeneration(transaction));
+            }
+        }
+
+        // Chỉ bắt đầu thay đổi DB sau khi toàn bộ request, transaction, lô và giá
+        // đã vượt qua kiểm tra tiền điều kiện ở phía trên. Phiếu đã duyệt phải hoàn
+        // vật lý về nháp trước; phiếu vốn đã ở status=5 không rollback lần nữa.
+        if (reapprove) {
+            rollback(context, GiRollbackRequest.builder()
+                    .key(request.getKey())
+                    .code(code)
+                    .keepDocument(true)
+                    .check(false)
+                    .build());
+        }
+
+        InvHeader draftHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), code)
+                .orElseThrow(() -> new IllegalStateException(
+                        "Không tìm thấy GI " + code + " sau khi rollback về nháp."));
+        if (!Objects.equals(draftHeader.getId(), invHeaderId)
+                || !Objects.equals(draftHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            throw new IllegalStateException("GI " + code
+                    + " không ở trạng thái nháp sau rollback; không thể điều chỉnh an toàn.");
+        }
+
+        TransactionRequest<InvTransactionDTO> transactionRequest = new TransactionRequest<>();
+        transactionRequest.setTransactions(retainedTransactions);
+        transactionRequest.setDeleteIds(deleteIds);
+        transactionRequest.setShowError(true);
+        Map<Long, List<InfoMessageDTO>> infoMessages = giTransactionHandler.processSave(
+                context, draftHeader, transactionRequest);
+        if (infoMessages != null && !infoMessages.isEmpty()) {
+            throw new IllegalStateException("Không thể điều chỉnh GI " + code
+                    + ": dữ liệu số lượng/lô/giá/tài khoản không hợp lệ. Chi tiết=" + infoMessages);
+        }
+
+        if (reapprove) {
+            int approvedHeaderRows = jdbcTemplate.update("""
+                    UPDATE scm_inv_service.inv_header
+                    SET status = 1, update_by = :requester, modified_date = NOW()
+                    WHERE company_id = :companyId AND id = :headerId AND status = 5
+                    """, Map.of(
+                    "companyId", context.getCompanyId(),
+                    "headerId", invHeaderId,
+                    "requester", context.getRequester()));
+            if (approvedHeaderRows != 1) {
+                throw new IllegalStateException("Không thể chuyển GI " + code
+                        + " từ nháp sang duyệt để chạy calculation; dữ liệu đã thay đổi đồng thời.");
+            }
+            com.xdp.scm_inv.sdk.dto.InvHeaderDTO approvedHeader =
+                    invHeaderService.getById(context, invHeaderId);
+            if (approvedHeader == null) {
+                throw new IllegalStateException("Không đọc được GI " + code
+                        + " để chạy lại calculation sau điều chỉnh.");
+            }
+            approvedHeader.setStatus(ApplicationConstants.STATUS_APPROVED);
+            invHeaderService.processCalculationOnlyForPos(
+                    context, approvedHeader, ApplicationConstants.STATUS_NEW);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", "success");
+        result.put("message", reapprove
+                ? "Điều chỉnh và tái duyệt thành công phiếu xuất GI: " + code
+                : "Điều chỉnh và sinh lại dữ liệu nháp thành công phiếu xuất GI: " + code);
+        result.put("transactionCount", retainedTransactions.size());
+        result.put("adjustedTransactionIds", adjustedIds);
+        result.put("deletedTransactionIds", deleteIds);
+        result.put("pricingPipeline", reapprove
+                ? "GI_CANONICAL_SAVE_AND_APPROVE" : "GI_CANONICAL_SAVE");
+        result.put("glSynced", false);
+        return result;
+    }
+
+    private Long resolveExistingSpecificLotId(InvTransactionDTO transaction) {
+        if (transaction.getLotId() != null && transaction.getLotId() > 0) {
+            return transaction.getLotId();
+        }
+        if (transaction.getLotTransactions() == null) {
+            return null;
+        }
+        Set<Long> lotIds = transaction.getLotTransactions().stream()
+                .filter(Objects::nonNull)
+                .filter(lot -> lot.getStatus() == null || lot.getStatus() != 0)
+                .map(com.xdp.scm_inv.sdk.dto.LotTransactionDTO::getLotId)
+                .filter(Objects::nonNull)
+                .filter(id -> id > 0)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        if (lotIds.size() != 1) {
+            return null;
+        }
+        return lotIds.iterator().next();
+    }
+
+    private LotMasterDTO loadSelectedLotForGiAdjustment(
+            Long companyId,
+            InvTransactionDTO transaction,
+            Long lotId,
+            BigDecimal quantity,
+            String code) {
+        List<Map<String, Object>> lots = jdbcTemplate.queryForList("""
+                SELECT id, code, item_id, site_id, warehouse_id, location_id,
+                       unit, unit_cost, available, status
+                FROM scm_inv_service.lot_master
+                WHERE company_id = :companyId AND id = :lotId
+                LIMIT 1
+                """, Map.of("companyId", companyId, "lotId", lotId));
+        if (lots.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy lô " + lotId
+                    + " để điều chỉnh GI " + code + ".");
+        }
+        Map<String, Object> row = lots.getFirst();
+        if (!Objects.equals(getLong(row, "item_id"), transaction.getItemId())
+                || !Objects.equals(getLong(row, "site_id"), transaction.getSiteId())
+                || !Objects.equals(getLong(row, "warehouse_id"), transaction.getWarehouseId())
+                || !Objects.equals(getLong(row, "location_id"), transaction.getLocationId())) {
+            throw new IllegalArgumentException("Lô " + lotId
+                    + " không thuộc đúng item/site/warehouse/location của transaction "
+                    + transaction.getId() + ".");
+        }
+
+        LotMasterDTO selected = new LotMasterDTO();
+        selected.setId(lotId);
+        selected.setCode(getString(row, "code"));
+        selected.setItemId(getLong(row, "item_id"));
+        selected.setSiteId(getLong(row, "site_id"));
+        selected.setWarehouseId(getLong(row, "warehouse_id"));
+        selected.setLocationId(getLong(row, "location_id"));
+        selected.setUnit(getString(row, "unit"));
+        selected.setQuantity(quantity);
+        selected.setAvailable(getBigDecimal(row, "available"));
+        selected.setUnitCost(getBigDecimal(row, "unit_cost"));
+        selected.setStatus(getInteger(row, "status"));
+        return selected;
     }
 
     private List<LotMasterDTO> toSelectedLotsForRegeneration(InvTransactionDTO transaction) {

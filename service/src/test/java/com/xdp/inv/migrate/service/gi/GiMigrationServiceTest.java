@@ -13,12 +13,14 @@ import com.xdp.inv.migrate.dto.gi.GiRollbackRequest;
 import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.InvTransactionService;
+import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.handler.transaction.gi.GITransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_invoice.sdk.api.SharedInvoiceAPI;
@@ -28,12 +30,15 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,6 +76,10 @@ class GiMigrationServiceTest {
                 .thenReturn(Collections.emptyList());
         when(jdbcTemplate.queryForList(contains("ref_usage"), anyMap(), eq(String.class)))
                 .thenReturn(Collections.emptyList());
+        when(jdbcTemplate.update(argThat(sql -> sql != null
+                && sql.contains("SET status = 1")
+                && sql.contains("WHERE company_id = :companyId AND id = :headerId AND status = 5")), anyMap()))
+                .thenReturn(1);
     }
 
     @Test
@@ -105,6 +114,104 @@ class GiMigrationServiceTest {
         verify(jdbcTemplate).update(contains("UPDATE scm_inv_service.lot_transaction SET status = 5"), anyMap());
         verify(jdbcTemplate).update(contains("UPDATE scm_inv_service.inv_accounting SET status = 5"), anyMap());
         verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.item_warehouse_allocation"), anyMap());
+    }
+
+    @Test
+    void rollbackReleasesActiveGiAllocationBeforeDeletingIt() {
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_warehouse_allocation")
+                        && sql.contains("header_id = :headerId")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "id", 700L,
+                        "item_warehouse_id", 800L,
+                        "reserved_quantity", BigDecimal.valueOf(5),
+                        "executed_quantity", BigDecimal.valueOf(2),
+                        "remaining_quantity", BigDecimal.valueOf(3),
+                        "state", "CONFIRMED")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_warehouse")
+                        && sql.contains("allocated_gi")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "id", 800L,
+                        "on_hand", BigDecimal.TEN,
+                        "allocated", BigDecimal.valueOf(5),
+                        "allocated_so", BigDecimal.valueOf(2),
+                        "allocated_gi", BigDecimal.valueOf(3),
+                        "available", BigDecimal.valueOf(5))));
+
+        service.rollback(RequestContext.of(10L, "tester"), GiRollbackRequest.builder()
+                .key("vip.hieuboy").code("GI-001").check(false).build());
+
+        ArgumentCaptor<SqlParameterSource[]> paramsCaptor =
+                ArgumentCaptor.forClass(SqlParameterSource[].class);
+        InOrder order = inOrder(jdbcTemplate);
+        order.verify(jdbcTemplate).batchUpdate(
+                contains("SET allocated_gi = :allocatedGi"), paramsCaptor.capture());
+        order.verify(jdbcTemplate).update(
+                contains("DELETE FROM scm_inv_service.item_warehouse_allocation"), anyMap());
+
+        SqlParameterSource releasedWarehouse = paramsCaptor.getValue()[0];
+        assertThat(releasedWarehouse.getValue("id")).isEqualTo(800L);
+        assertThat(releasedWarehouse.getValue("allocatedGi")).isEqualTo(BigDecimal.ZERO);
+        assertThat(releasedWarehouse.getValue("allocated")).isEqualTo(BigDecimal.valueOf(2));
+        assertThat(releasedWarehouse.getValue("available")).isEqualTo(BigDecimal.valueOf(8));
+    }
+
+    @Test
+    void rollbackDeletesReleasedAllocationWithoutChangingWarehouseReservation() {
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_warehouse_allocation")
+                        && sql.contains("header_id = :headerId")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "id", 700L,
+                        "item_warehouse_id", 800L,
+                        "reserved_quantity", BigDecimal.valueOf(5),
+                        "executed_quantity", BigDecimal.valueOf(5),
+                        "remaining_quantity", BigDecimal.ZERO,
+                        "state", "RELEASED")));
+
+        service.rollback(RequestContext.of(10L, "tester"), GiRollbackRequest.builder()
+                .key("vip.hieuboy").code("GI-001").check(false).build());
+
+        verify(jdbcTemplate, never()).batchUpdate(
+                contains("SET allocated_gi = :allocatedGi"), any(SqlParameterSource[].class));
+        verify(jdbcTemplate).update(
+                contains("DELETE FROM scm_inv_service.item_warehouse_allocation"), anyMap());
+    }
+
+    @Test
+    void rollbackFailsClosedWhenAllocationExceedsWarehouseReservation() {
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_warehouse_allocation")
+                        && sql.contains("header_id = :headerId")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "id", 700L,
+                        "item_warehouse_id", 800L,
+                        "reserved_quantity", BigDecimal.valueOf(4),
+                        "executed_quantity", BigDecimal.ZERO,
+                        "remaining_quantity", BigDecimal.valueOf(4),
+                        "state", "HOLD")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_warehouse")
+                        && sql.contains("allocated_gi")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "id", 800L,
+                        "on_hand", BigDecimal.TEN,
+                        "allocated", BigDecimal.valueOf(2),
+                        "allocated_so", BigDecimal.ONE,
+                        "allocated_gi", BigDecimal.ONE,
+                        "available", BigDecimal.valueOf(8))));
+
+        assertThatThrownBy(() -> service.rollback(RequestContext.of(10L, "tester"),
+                GiRollbackRequest.builder()
+                        .key("vip.hieuboy").code("GI-001").check(false).build()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("allocation 700")
+                .hasMessageContaining("allocatedGi=1")
+                .hasMessageContaining("Cần đối soát allocation trước khi rollback");
+
+        verify(jdbcTemplate, never()).update(
+                contains("DELETE FROM scm_inv_service.item_warehouse_allocation"), anyMap());
     }
 
     @Test
@@ -210,7 +317,7 @@ class GiMigrationServiceTest {
         GiAdjustRequest request = GiAdjustRequest.builder()
                 .key("vip.hieuboy").code("GI-001")
                 .items(List.of(GiAdjustRowRequest.builder()
-                        .transactionId(200L).newQuantity(2D).build()))
+                        .transactionId(200L).newQuantity(BigDecimal.valueOf(2)).build()))
                 .build();
 
         assertThatThrownBy(() -> service.adjust(RequestContext.of(10L, "tester"), request))
@@ -240,26 +347,170 @@ class GiMigrationServiceTest {
     }
 
     @Test
-    void adjustGiBlocksDirectMutationWhenTransactionWasAllocatedAcrossMultipleLots() {
-        stubDraftGiWithMultiLotTransaction();
+    void adjustApprovedFifoRollsBackRegeneratesMultipleLotsAndApprovesWithoutGl() {
+        InvHeaderRepo headerRepo = mock(InvHeaderRepo.class);
+        InvTransactionService transactionService = mock(InvTransactionService.class);
+        GITransactionHandler handler = mock(GITransactionHandler.class);
+        InvHeaderService headerService = mock(InvHeaderService.class);
+        ReflectionTestUtils.setField(service, "invHeaderRepo", headerRepo);
+        ReflectionTestUtils.setField(service, "invTransactionService", transactionService);
+        ReflectionTestUtils.setField(service, "giTransactionHandler", handler);
+        ReflectionTestUtils.setField(service, "invHeaderService", headerService);
 
-        GiAdjustRequest request = GiAdjustRequest.builder()
+        InvHeader draftHeader = new InvHeader();
+        draftHeader.setId(100L); draftHeader.setCode("GI-001");
+        draftHeader.setTransaction("GI"); draftHeader.setStatus(5);
+        when(headerRepo.findByCompanyIdAndCode(10L, "GI-001"))
+                .thenReturn(Optional.of(draftHeader));
+
+        LotTransactionDTO oldLayer1 = new LotTransactionDTO();
+        oldLayer1.setLotId(501L); oldLayer1.setLotCode("LOT-1");
+        oldLayer1.setQuantity(BigDecimal.valueOf(20)); oldLayer1.setUnit("EA");
+        oldLayer1.setStatus(5);
+        LotTransactionDTO oldLayer2 = new LotTransactionDTO();
+        oldLayer2.setLotId(502L); oldLayer2.setLotCode("LOT-2");
+        oldLayer2.setQuantity(BigDecimal.valueOf(20)); oldLayer2.setUnit("EA");
+        oldLayer2.setStatus(5);
+        InvTransactionDTO transaction = new InvTransactionDTO();
+        transaction.setId(200L); transaction.setInvHeaderId(100L);
+        transaction.setItemId(300L); transaction.setSiteId(40L);
+        transaction.setWarehouseId(400L); transaction.setUnit("EA");
+        transaction.setUnitBase("EA"); transaction.setQuantity(BigDecimal.valueOf(40));
+        transaction.setBaseQuantity(BigDecimal.valueOf(40));
+        transaction.setPricingMethod("FIFO");
+        transaction.setLotTransactions(List.of(oldLayer1, oldLayer2));
+        when(transactionService.getListDTOByHeaderIds(any(), eq(java.util.Set.of(100L))))
+                .thenReturn(List.of(transaction));
+        when(handler.processSave(any(), same(draftHeader), any())).thenReturn(Collections.emptyMap());
+
+        InvHeaderDTO approvedHeader = new InvHeaderDTO();
+        approvedHeader.setId(100L); approvedHeader.setCode("GI-001");
+        approvedHeader.setTransaction("GI"); approvedHeader.setStatus(1);
+        when(headerService.getById(any(), eq(100L))).thenReturn(approvedHeader);
+
+        Map<String, Object> result = service.adjust(RequestContext.of(10L, "tester"),
+                GiAdjustRequest.builder()
+                        .key("vip.hieuboy").code("GI-001")
+                        .items(List.of(GiAdjustRowRequest.builder()
+                                .transactionId(200L).newQuantity(BigDecimal.valueOf(100)).build()))
+                        .build());
+
+        ArgumentCaptor<TransactionRequest<InvTransactionDTO>> requestCaptor =
+                ArgumentCaptor.forClass(TransactionRequest.class);
+        verify(handler).processSave(any(), same(draftHeader), requestCaptor.capture());
+        InvTransactionDTO regenerated = requestCaptor.getValue().getTransactions().getFirst();
+        assertThat(regenerated.getQuantity()).isEqualByComparingTo("100");
+        assertThat(regenerated.getBaseQuantity()).isEqualByComparingTo("100");
+        assertThat(regenerated.getLotId()).isNull();
+        assertThat(regenerated.getLotMasterDTOs()).hasSize(2);
+        verify(headerService).processCalculationOnlyForPos(
+                any(), same(approvedHeader), eq(5));
+        assertThat(result).containsEntry("pricingPipeline", "GI_CANONICAL_SAVE_AND_APPROVE")
+                .containsEntry("glSynced", false);
+    }
+
+    @Test
+    void adjustApprovedManualSpecificCostKeepsExactLotAndAcceptsManualPrice() {
+        InvHeaderRepo headerRepo = mock(InvHeaderRepo.class);
+        InvTransactionService transactionService = mock(InvTransactionService.class);
+        GITransactionHandler handler = mock(GITransactionHandler.class);
+        InvHeaderService headerService = mock(InvHeaderService.class);
+        ReflectionTestUtils.setField(service, "invHeaderRepo", headerRepo);
+        ReflectionTestUtils.setField(service, "invTransactionService", transactionService);
+        ReflectionTestUtils.setField(service, "giTransactionHandler", handler);
+        ReflectionTestUtils.setField(service, "invHeaderService", headerService);
+
+        InvHeader draftHeader = new InvHeader();
+        draftHeader.setId(100L); draftHeader.setCode("GI-001");
+        draftHeader.setTransaction("GI"); draftHeader.setStatus(5);
+        when(headerRepo.findByCompanyIdAndCode(10L, "GI-001"))
+                .thenReturn(Optional.of(draftHeader));
+
+        InvTransactionDTO transaction = new InvTransactionDTO();
+        transaction.setId(200L); transaction.setInvHeaderId(100L);
+        transaction.setItemId(300L); transaction.setSiteId(40L);
+        transaction.setWarehouseId(400L); transaction.setLocationId(450L);
+        transaction.setUnit("EA"); transaction.setUnitBase("EA");
+        transaction.setQuantity(BigDecimal.valueOf(5));
+        transaction.setBaseQuantity(BigDecimal.valueOf(5));
+        transaction.setPricingMethod("MANUAL_SPECIFIC_COST");
+        transaction.setUnitCost(BigDecimal.TEN);
+        when(transactionService.getListDTOByHeaderIds(any(), eq(java.util.Set.of(100L))))
+                .thenReturn(List.of(transaction));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.lot_master")
+                        && sql.contains("WHERE company_id = :companyId AND id = :lotId")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "id", 503L, "code", "LOT-3", "item_id", 300L,
+                        "site_id", 40L, "warehouse_id", 400L, "location_id", 450L,
+                        "unit", "EA", "unit_cost", BigDecimal.valueOf(12),
+                        "available", BigDecimal.valueOf(50), "status", 1)));
+        when(handler.processSave(any(), same(draftHeader), any())).thenReturn(Collections.emptyMap());
+        InvHeaderDTO approvedHeader = new InvHeaderDTO();
+        approvedHeader.setId(100L); approvedHeader.setCode("GI-001");
+        approvedHeader.setTransaction("GI"); approvedHeader.setStatus(1);
+        when(headerService.getById(any(), eq(100L))).thenReturn(approvedHeader);
+
+        service.adjust(RequestContext.of(10L, "tester"), GiAdjustRequest.builder()
                 .key("vip.hieuboy").code("GI-001")
                 .items(List.of(GiAdjustRowRequest.builder()
-                        .transactionId(200L).newQuantity(3D).build()))
-                .build();
+                        .transactionId(200L).newQuantity(BigDecimal.valueOf(8))
+                        .newLotId(503L).newUnitCost(BigDecimal.valueOf(15)).build()))
+                .build());
 
-        assertThatThrownBy(() -> service.adjust(RequestContext.of(10L, "tester"), request))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("nhiều lot_transaction")
-                .hasMessageContaining("rollback phiếu về nháp")
-                .hasMessageContaining("regenerate GI");
+        ArgumentCaptor<TransactionRequest<InvTransactionDTO>> requestCaptor =
+                ArgumentCaptor.forClass(TransactionRequest.class);
+        verify(handler).processSave(any(), same(draftHeader), requestCaptor.capture());
+        InvTransactionDTO regenerated = requestCaptor.getValue().getTransactions().getFirst();
+        assertThat(regenerated.getLotId()).isEqualTo(503L);
+        assertThat(regenerated.getUnitCost()).isEqualByComparingTo("15");
+        assertThat(regenerated.getLotMasterDTOs()).singleElement().satisfies(selected -> {
+            assertThat(selected.getId()).isEqualTo(503L);
+            assertThat(selected.getQuantity()).isEqualByComparingTo("8");
+            assertThat(selected.getUnitCost()).isEqualByComparingTo("15");
+        });
+    }
+
+    @Test
+    void adjustRejectsNonPositiveQuantityBeforeAnyDatabaseWrite() {
+        assertThatThrownBy(() -> service.adjust(RequestContext.of(10L, "tester"),
+                GiAdjustRequest.builder()
+                        .key("vip.hieuboy").code("GI-001")
+                        .items(List.of(GiAdjustRowRequest.builder()
+                                .transactionId(200L).newQuantity(BigDecimal.valueOf(-1)).build()))
+                        .build()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("phải lớn hơn 0")
+                .hasMessageContaining("delete=true");
         verify(jdbcTemplate, never()).update(anyString(), anyMap());
     }
 
     @Test
+    void adjustDraftGiRegeneratesTransactionPreviouslyAllocatedAcrossMultipleLots() {
+        GITransactionHandler handler = stubDraftGiWithMultiLotTransaction();
+
+        GiAdjustRequest request = GiAdjustRequest.builder()
+                .key("vip.hieuboy").code("GI-001")
+                .items(List.of(GiAdjustRowRequest.builder()
+                        .transactionId(200L).newQuantity(BigDecimal.valueOf(3)).build()))
+                .build();
+
+        Map<String, Object> result = service.adjust(RequestContext.of(10L, "tester"), request);
+
+        ArgumentCaptor<TransactionRequest<InvTransactionDTO>> requestCaptor =
+                ArgumentCaptor.forClass(TransactionRequest.class);
+        verify(handler).processSave(any(), any(InvHeader.class), requestCaptor.capture());
+        InvTransactionDTO regenerated = requestCaptor.getValue().getTransactions().getFirst();
+        assertThat(regenerated.getQuantity()).isEqualByComparingTo("3");
+        assertThat(regenerated.getLotId()).isNull();
+        assertThat(regenerated.getLotMasterDTOs()).hasSize(2);
+        assertThat(result).containsEntry("pricingPipeline", "GI_CANONICAL_SAVE")
+                .containsEntry("glSynced", false);
+    }
+
+    @Test
     void adjustGiDeleteRemovesAllLotChildrenBeforeTransactionEvenWhenTransactionLotIdIsNull() {
-        stubDraftGiWithMultiLotTransaction();
+        GITransactionHandler handler = stubDraftGiWithMultiLotTransaction();
 
         service.adjust(RequestContext.of(10L, "tester"),
                 GiAdjustRequest.builder()
@@ -268,11 +519,11 @@ class GiMigrationServiceTest {
                                 .transactionId(200L).delete(true).build()))
                         .build());
 
-        InOrder deletionOrder = inOrder(jdbcTemplate);
-        deletionOrder.verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.inv_accounting"), anyMap());
-        deletionOrder.verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.lot_history"), anyMap());
-        deletionOrder.verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.lot_transaction"), anyMap());
-        deletionOrder.verify(jdbcTemplate).update(contains("DELETE FROM scm_inv_service.inv_transaction"), anyMap());
+        ArgumentCaptor<TransactionRequest<InvTransactionDTO>> requestCaptor =
+                ArgumentCaptor.forClass(TransactionRequest.class);
+        verify(handler).processSave(any(), any(InvHeader.class), requestCaptor.capture());
+        assertThat(requestCaptor.getValue().getTransactions()).isEmpty();
+        assertThat(requestCaptor.getValue().getDeleteIds()).containsExactly(200L);
     }
 
     @Test
@@ -411,7 +662,7 @@ class GiMigrationServiceTest {
                 .hasMessageContaining("Toàn bộ transaction được rollback");
     }
 
-    private void stubDraftGiWithMultiLotTransaction() {
+    private GITransactionHandler stubDraftGiWithMultiLotTransaction() {
         when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.inv_header"), anyMap()))
                 .thenReturn(List.of(Map.of(
                         "id", 100L, "code", "GI-001", "transaction", "GI", "status", 5,
@@ -433,5 +684,36 @@ class GiMigrationServiceTest {
                 .thenReturn(List.of(
                         Map.of("inv_transaction_id", 200L, "lot_id", 501L),
                         Map.of("inv_transaction_id", 200L, "lot_id", 502L)));
+
+        InvHeaderRepo headerRepo = mock(InvHeaderRepo.class);
+        InvTransactionService transactionService = mock(InvTransactionService.class);
+        GITransactionHandler handler = mock(GITransactionHandler.class);
+        ReflectionTestUtils.setField(service, "invHeaderRepo", headerRepo);
+        ReflectionTestUtils.setField(service, "invTransactionService", transactionService);
+        ReflectionTestUtils.setField(service, "giTransactionHandler", handler);
+
+        InvHeader draftHeader = new InvHeader();
+        draftHeader.setId(100L); draftHeader.setCode("GI-001");
+        draftHeader.setTransaction("GI"); draftHeader.setStatus(5);
+        when(headerRepo.findByCompanyIdAndCode(10L, "GI-001"))
+                .thenReturn(Optional.of(draftHeader));
+
+        LotTransactionDTO first = new LotTransactionDTO();
+        first.setLotId(501L); first.setLotCode("LOT-1");
+        first.setQuantity(BigDecimal.valueOf(2)); first.setUnit("EA"); first.setStatus(5);
+        LotTransactionDTO second = new LotTransactionDTO();
+        second.setLotId(502L); second.setLotCode("LOT-2");
+        second.setQuantity(BigDecimal.valueOf(3)); second.setUnit("EA"); second.setStatus(5);
+        InvTransactionDTO transaction = new InvTransactionDTO();
+        transaction.setId(200L); transaction.setInvHeaderId(100L);
+        transaction.setItemId(300L); transaction.setSiteId(40L);
+        transaction.setWarehouseId(400L); transaction.setUnit("EA");
+        transaction.setUnitBase("EA"); transaction.setQuantity(BigDecimal.valueOf(5));
+        transaction.setBaseQuantity(BigDecimal.valueOf(5)); transaction.setPricingMethod("FIFO");
+        transaction.setLotTransactions(List.of(first, second));
+        when(transactionService.getListDTOByHeaderIds(any(), eq(Set.of(100L))))
+                .thenReturn(List.of(transaction));
+        when(handler.processSave(any(), same(draftHeader), any())).thenReturn(Collections.emptyMap());
+        return handler;
     }
 }

@@ -880,13 +880,44 @@ Xóa một dòng:
 }
 ```
 
-Nếu phiếu đã duyệt, API cập nhật và replay lot, warehouse, item/site histories. Nếu phiếu chờ duyệt, API điều chỉnh allocated.
+`transactionId` là bắt buộc và không được xuất hiện trùng trong một request. `newQuantity` và
+`newUnitCost` dùng `BigDecimal`; số lượng phải lớn hơn `0`, muốn bỏ dòng phải truyền
+`delete=true`. Phiếu phải còn ít nhất một giao dịch sau điều chỉnh.
 
-- Nên truyền `transactionId`; nếu có nhiều dòng trùng item/kho, API không tự chọn dòng.
-- Dòng GI tự phân bổ nhiều `lot_transaction` có thể xóa toàn bộ dòng và các
-  history con. Không cho sửa trực tiếp quantity/giá/lô vì không thể suy diễn an toàn
-  cách chia lại số lượng; hãy rollback về nháp, sửa `inv_transaction`, sau đó
-  chạy `/gi/regenerate`.
+Với phiếu đã duyệt (`status=1`), API không sửa trực tiếp history/lô bằng một bộ công thức riêng.
+Trong cùng một DB transaction, API thực hiện tuần tự:
+
+1. Chặn nếu có movement, lot reference hoặc allocation của chứng từ khác phát sinh phía sau.
+2. Rollback vật lý GI về nháp, hoàn tồn và allocation của lần duyệt cũ.
+3. Áp dụng input điều chỉnh theo `transactionId`.
+4. Dùng `GITransactionHandler` để sinh lại toàn bộ `lot_transaction` và `inv_accounting`.
+5. Dùng calculation/approval GI chuẩn để cập nhật lot, warehouse, item-site và histories.
+6. Đưa phiếu lại trạng thái duyệt; migration không gọi đồng bộ GL.
+
+Quy tắc phân bổ và giá:
+
+| Pricing method | Lô | Giá xuất |
+|---|---|---|
+| `NO_COST` | Tự phân bổ đủ số lượng | `0` |
+| `STANDARD_COST` | Tự phân bổ đủ số lượng | Giá chuẩn cấu hình trên item/item-site; thiếu giá thì chặn |
+| `MOVING_AVERAGE`, `AVERAGE_PERIOD` | Tự phân bổ đủ số lượng | `item_site.average_cost` tại thời điểm tái duyệt |
+| `FIFO`, `LIFO`, `FEFO` | Tự tìm và có thể sinh nhiều dòng lô | Giá của từng lớp lô |
+| `LOT` | Chỉ đúng một lô đích danh | Giá gốc của lô |
+| `MANUAL_SPECIFIC_COST` | Chỉ đúng một lô đích danh | Cho nhập `newUnitCost`; bỏ trống giữ giá xuất cũ |
+
+Nhóm tự động hỗ trợ cả tăng và giảm số lượng: phân bổ cũ bị bỏ và engine tìm lại lô từ đầu,
+có thể sinh 1, 5, 20 hoặc nhiều `lot_transaction` miễn tổng lượng lô bằng đúng lượng giao dịch.
+LOT/MANUAL không tự tìm lô khác; nếu lô đích danh không đủ tồn thì toàn bộ điều chỉnh bị rollback.
+`newUnitCost` chỉ hợp lệ với `MANUAL_SPECIFIC_COST`; truyền giá cho phương pháp khác bị chặn.
+
+Tiền được tính từ dưới lên: tổng từng `lot_transaction` → `inv_transaction.total_amount` và
+`unit_cost = total_amount / quantity` → tổng các transaction thành `inv_header.total_amount`;
+`inv_accounting.amount` được sinh lại từ cùng giá trị giao dịch để chuẩn bị cho chức năng GL.
+
+Phiếu nháp `status=5` dùng cùng canonical save pipeline nhưng không rollback và không tái duyệt;
+vì vậy cũng sửa/xóa được giao dịch từng phân bổ qua nhiều lô. Phiếu chờ duyệt `status=2` giữ
+cơ chế điều chỉnh reservation: chênh lệch lượng được đối chiếu với `allocated_gi/available`
+trước khi cập nhật, không được làm tồn khả dụng âm.
 
 ### 4.5 Rollback TRANSFER V2 đã phê duyệt
 
