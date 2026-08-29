@@ -292,6 +292,8 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
 4. `GrPoMigrationService.java`:
    - Đồng bộ chứng từ GR-PO từ phân hệ PO sang Kho.
    - Hỗ trợ quét/resync phiếu đã đồng bộ bằng `POST /gr-po/resync`; hướng dẫn chi tiết tại [`GR_PO_RESYNC.md`](./GR_PO_RESYNC.md).
+   - Chỉ ghi tồn cấp kho, dùng Redis lock tenant, định khoản Nợ/Có fail-closed theo tài khoản lá
+     và không trực tiếp đẩy GL. DDL triển khai tại `db/manual/V20260829__secure_gr_po_migration.sql`.
 5. `GiMigrationService.java`:
    - Xử lý các tác vụ cho phiếu xuất kho GI: `rollbackGi`, `regenerateGiData`, `deleteGi`, `adjustGiData`.
 6. `TransferMigrationService.java`:

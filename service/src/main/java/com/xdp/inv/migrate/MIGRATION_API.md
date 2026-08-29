@@ -154,6 +154,21 @@ Chạy nền:
 
 API tạo/cập nhật `inv_header`, `inv_transaction`, kế toán, lot, warehouse, item/site, history, `ref_usage` và đồng bộ `PoReceivingBalance` sau commit.
 
+Quy tắc an toàn và phạm vi:
+
+- GR từ `scm-po-service` chỉ nhập tồn trực tiếp cấp kho: `location_id = null`,
+  `location_type = warehouse`. Trường `location` dạng chuỗi bên PO không phải ID vị trí INV.
+- Chỉ `gr_transaction.status = 1` được đồng bộ. Phiếu không có dòng hiệu lực bị từ chối.
+- Nợ lấy từ tài khoản tồn kho của nhóm hàng; Có lấy từ `TransCoa.accountRefType = 2`.
+  Thiếu `coaId`, `setOfBooksId`, một trong hai tài khoản, hoặc tài khoản không phải tài khoản lá
+  đang hoạt động thì toàn batch bị rollback. Không fallback `156/331`.
+- `inv_accounting` sinh đúng một dòng `DEBIT` và một dòng `CREDIT` cho mỗi transaction,
+  cùng số tiền bằng `inv_transaction.total_amount`. Migration không gọi đẩy GL.
+- Sync/resync/rollback thay đổi dữ liệu dùng Redis lock theo tenant và giữ khóa đến khi transaction
+  commit/rollback. Unique index nguồn GR-PO là hàng rào idempotency cuối cùng ở DB.
+- API chỉ kiểm tra schema, không chạy DDL trong transaction nghiệp vụ. Trước khi dùng cần chạy
+  `db/manual/V20260829__secure_gr_po_migration.sql` bởi deployment/DBA.
+
 Quy tắc giá:
 
 ```text

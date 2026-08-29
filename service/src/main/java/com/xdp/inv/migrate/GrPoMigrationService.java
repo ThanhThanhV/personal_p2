@@ -4,6 +4,8 @@ package com.xdp.inv.migrate;
 import com.xdp.inv.handler.sync_calculation.common.WacCalculator;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.service.AccountUsageValidator;
+import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.lib.dto.RequestContext;
@@ -56,8 +58,7 @@ public class GrPoMigrationService {
     private static final String STATE_FAILED = "FAILED";
     private static final String ACC_TYPE_DEBIT = "DEBIT";
     private static final String ACC_TYPE_CREDIT = "CREDIT";
-    private static final String DEFAULT_CREDIT_ACC = "331";
-    private static final String DEFAULT_DEBIT_ACC = "156";
+    private static final String ACCOUNT_VALIDATION_SOURCE = "GR_PO_MIGRATION";
     private static final String DOCUMENT_NO_PREFIX = "GR-";
     static final String LOT_TRANSACTION_INSERT_SQL =
             "INSERT INTO scm_inv_service.lot_transaction " +
@@ -81,25 +82,50 @@ public class GrPoMigrationService {
 
     private final ExecuteErpMdService executeErpMdService;
     private final PoReceivingBalanceService poReceivingBalanceService;
+    private final RedisLockService redisLockService;
+    private final AccountUsageValidator accountUsageValidator;
 
     @Autowired
-    public GrPoMigrationService(NamedParameterJdbcTemplate jdbcTemplate, ExecuteErpMdService executeErpMdService, PoReceivingBalanceService poReceivingBalanceService) {
+    public GrPoMigrationService(
+            NamedParameterJdbcTemplate jdbcTemplate,
+            ExecuteErpMdService executeErpMdService,
+            PoReceivingBalanceService poReceivingBalanceService,
+            RedisLockService redisLockService,
+            AccountUsageValidator accountUsageValidator
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.executeErpMdService = executeErpMdService;
         this.poReceivingBalanceService = poReceivingBalanceService;
+        this.redisLockService = redisLockService;
+        this.accountUsageValidator = accountUsageValidator;
     }
 
     /**
-     * Đảm bảo cột is_synced tồn tại bên bảng gr_header của PO.
+     * Xác nhận schema đã được triển khai đúng trước khi chạy nghiệp vụ.
+     * DDL phải được DBA/deployment chạy từ db/manual, tuyệt đối không ALTER TABLE
+     * trong transaction đồng bộ vì có thể khóa schema PO đang hoạt động.
      */
     public void ensureIsSyncedColumnExists() {
         try {
-            String sql = "ALTER TABLE " + poSchema + ".gr_header ADD COLUMN IF NOT EXISTS is_synced boolean DEFAULT false";
-            jdbcTemplate.getJdbcOperations().execute(sql);
-            log.info("Successfully executed: {}", sql);
+            Boolean exists = jdbcTemplate.queryForObject("""
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM information_schema.columns
+                        WHERE table_schema = :schema
+                          AND table_name = 'gr_header'
+                          AND column_name = 'is_synced'
+                    )
+                    """, Map.of("schema", poSchema), Boolean.class);
+            if (!Boolean.TRUE.equals(exists)) {
+                throw new IllegalStateException("Missing required column " + poSchema
+                        + ".gr_header.is_synced; apply GR-PO migration DDL before running sync");
+            }
         } catch (Exception e) {
-            log.error("Failed to alter PO gr_header table: {}", e.getMessage());
-            throw new IllegalStateException("Cannot prepare PO gr_header.is_synced column", e);
+            log.error("GR-PO schema preflight failed: {}", e.getMessage());
+            if (e instanceof IllegalStateException illegalStateException) {
+                throw illegalStateException;
+            }
+            throw new IllegalStateException("Cannot verify PO gr_header.is_synced column", e);
         }
 
     }
@@ -150,6 +176,11 @@ public class GrPoMigrationService {
         public String unit;
         public BigDecimal available;
         public BigDecimal onHand;
+        public BigDecimal allocated;
+        public BigDecimal allocatedSo;
+        public BigDecimal allocatedGi;
+        public BigDecimal quantityPo;
+        public BigDecimal quantityPp;
         public boolean isNew = false;
         public boolean isModified = false;
     }
@@ -193,6 +224,7 @@ public class GrPoMigrationService {
         public Map<ItemExchangeKey, BigDecimal> exchangeMap;
         public Set<String> existingInvHeaders;
         public Map<String, CoaMeta> coaMap;
+        public Set<String> postableAccountCodes;
         public Map<String, ItemWarehouseState> warehouseStateMap;
         public Map<String, ItemSiteState> siteStateMap;
         public Map<String, LotMasterState> lotStateMap;
@@ -252,16 +284,21 @@ public class GrPoMigrationService {
         Set<String> transCodes = new HashSet<>();
         Set<Long> siteIds = new HashSet<>();
         for (Map<String, Object> h : grHeaders) {
-            codes.add(getString(h, "code"));
-            transCodes.add(getString(h, "trans_code"));
-            siteIds.add(getLong(h, "site_id"));
+            String code = getString(h, "code");
+            String transCode = getString(h, "trans_code");
+            Long siteId = getLong(h, "site_id");
+            if (!isBlank(code)) codes.add(code);
+            if (!isBlank(transCode)) transCodes.add(transCode);
+            if (siteId != null) siteIds.add(siteId);
         }
 
         Set<Long> itemIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         for (Map<String, Object> tx : grTransactions) {
-            itemIds.add(getLong(tx, "item_id"));
-            warehouseIds.add(getLong(tx, "warehouse_id"));
+            Long itemId = getLong(tx, "item_id");
+            Long warehouseId = getLong(tx, "warehouse_id");
+            if (itemId != null) itemIds.add(itemId);
+            if (warehouseId != null) warehouseIds.add(warehouseId);
             Long sId = getLong(tx, "site_id");
             if (sId != null) {
                 siteIds.add(sId);
@@ -273,6 +310,8 @@ public class GrPoMigrationService {
         meta.exchangeMap = loadExchanges(companyId, itemIds);
         meta.existingInvHeaders = loadExistingInvHeaders(companyId, codes);
         meta.coaMap = loadTransCoas(context, transCodes);
+        meta.postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                context, ACCOUNT_VALIDATION_SOURCE);
         meta.warehouseStateMap = loadItemWarehouses(companyId, itemIds, siteIds, warehouseIds);
         meta.siteStateMap = loadItemSites(companyId, itemIds, siteIds, siteConfigType);
 
@@ -403,7 +442,8 @@ public class GrPoMigrationService {
             }
 
             List<Map<String, Object>> headerTransactions = transactionsByHeaderId.getOrDefault(grId, Collections.emptyList());
-            List<String> errors = validateBusinessInMemory(headerRow, headerTransactions, meta.itemMap, meta.coaMap, meta.exchangeMap);
+            List<String> errors = validateBusinessInMemory(headerRow, headerTransactions, meta.itemMap,
+                    meta.coaMap, meta.exchangeMap, meta.postableAccountCodes);
 
             if (!errors.isEmpty()) {
                 checkResult.put("status", "error");
@@ -561,8 +601,9 @@ public class GrPoMigrationService {
         long startTime = System.currentTimeMillis();
         syncLock.lock();
         try {
-            ensureIsSyncedColumnExists();
             Long companyId = context.getCompanyId();
+            acquireMigrationLock(companyId);
+            ensureIsSyncedColumnExists();
             reconcilePoSyncFlags(companyId, codes, context.getRequester());
 
             // Lấy danh sách phiếu PO chưa sync
@@ -714,8 +755,11 @@ public class GrPoMigrationService {
         long startTime = System.currentTimeMillis();
         syncLock.lock();
         try {
-            ensureIsSyncedColumnExists();
             Long companyId = context.getCompanyId();
+            if (!isCheckOnly) {
+                acquireMigrationLock(companyId);
+            }
+            ensureIsSyncedColumnExists();
             String requester = context.getRequester();
             Date now = new Date();
 
@@ -1311,6 +1355,9 @@ public class GrPoMigrationService {
         syncLock.lock();
         try {
             Long companyId = context.getCompanyId();
+            if (!checkOnly) {
+                acquireMigrationLock(companyId);
+            }
             String requester = context.getRequester();
             String codeFilter = codes.isEmpty() ? "" : " AND gh.code IN (:codes)";
             Map<String, Object> params = new HashMap<>();
@@ -1346,7 +1393,8 @@ public class GrPoMigrationService {
                                       OR lt.unit_cost IS NULL)
                            )) AS lot_transaction_needs_repair
                     FROM %s.gr_header gh
-                    JOIN %s.gr_transaction gt ON gt.company_id = gh.company_id AND gt.header_id = gh.id
+                    JOIN %s.gr_transaction gt ON gt.company_id = gh.company_id
+                       AND gt.header_id = gh.id AND gt.status = 1
                     JOIN scm_inv_service.inv_header ih
                       ON ih.company_id = gh.company_id AND ih.code = gh.code AND ih.application = '%s'
                     LEFT JOIN scm_inv_service.inv_transaction it
@@ -1362,7 +1410,8 @@ public class GrPoMigrationService {
                     SELECT it.ref_header_code AS gr_code, it.id AS inv_transaction_id, it.ref_id AS gr_transaction_id
                     FROM scm_inv_service.inv_transaction it
                     JOIN scm_inv_service.inv_header ih ON ih.company_id = it.company_id AND ih.id = it.inv_header_id
-                    LEFT JOIN %s.gr_transaction gt ON gt.company_id = it.company_id AND gt.id = it.ref_id
+                    LEFT JOIN %s.gr_transaction gt ON gt.company_id = it.company_id
+                       AND gt.id = it.ref_id AND gt.status = 1
                     WHERE it.company_id = :companyId AND it.ref_header_code IS NOT NULL
                       AND ih.application = '%s'
                       AND gt.id IS NULL%s
@@ -2212,7 +2261,8 @@ public class GrPoMigrationService {
         }
 
         // 2. Kiểm tra hợp lệ nghiệp vụ trên RAM
-        List<String> errors = validateBusinessInMemory(headerRow, grTransactions, meta.itemMap, meta.coaMap, meta.exchangeMap);
+        List<String> errors = validateBusinessInMemory(headerRow, grTransactions, meta.itemMap,
+                meta.coaMap, meta.exchangeMap, meta.postableAccountCodes);
         if (!errors.isEmpty()) {
             syncResult.put("status", "error");
             syncResult.put("message", "Validation error: " + errors);
@@ -2225,9 +2275,10 @@ public class GrPoMigrationService {
         // 3. Xử lý tạo thông tin phiếu nhập kho
         Long invHeaderId = SnowflakeId.getInstance().nextId();
         CoaMeta coa = meta.coaMap.get(transCode);
-        String creditAccountId = coa != null && coa.accountCode != null ? coa.accountCode : DEFAULT_CREDIT_ACC;
-        Long coaId = coa != null ? coa.coaId : 0L;
-        Long sobId = coa != null ? coa.sobId : 0L;
+        // validateBusinessInMemory đã fail-closed toàn bộ cấu hình tiền trước khi tới đây.
+        String creditAccountId = coa.accountCode.trim();
+        Long coaId = coa.coaId;
+        Long sobId = coa.sobId;
 
         BigDecimal totalAmountCalculated = BigDecimal.ZERO;
 
@@ -2314,6 +2365,11 @@ public class GrPoMigrationService {
                 iw.unit = item.unit;
                 iw.available = convertedQty;
                 iw.onHand = convertedQty;
+                iw.allocated = BigDecimal.ZERO;
+                iw.allocatedSo = BigDecimal.ZERO;
+                iw.allocatedGi = BigDecimal.ZERO;
+                iw.quantityPo = BigDecimal.ZERO;
+                iw.quantityPp = BigDecimal.ZERO;
                 iw.isNew = true;
                 meta.warehouseStateMap.put(iwKey, iw);
             } else {
@@ -2321,11 +2377,11 @@ public class GrPoMigrationService {
                 oldWarehouseData.put("id", iw.id);
                 oldWarehouseData.put("available", nvl(iw.available));
                 oldWarehouseData.put("onHand", nvl(iw.onHand));
-                oldWarehouseData.put("allocated", BigDecimal.ZERO);
-                oldWarehouseData.put("allocatedSo", BigDecimal.ZERO);
-                oldWarehouseData.put("allocatedGi", BigDecimal.ZERO);
-                oldWarehouseData.put("quantityPo", BigDecimal.ZERO);
-                oldWarehouseData.put("quantityPp", BigDecimal.ZERO);
+                oldWarehouseData.put("allocated", nvl(iw.allocated));
+                oldWarehouseData.put("allocatedSo", nvl(iw.allocatedSo));
+                oldWarehouseData.put("allocatedGi", nvl(iw.allocatedGi));
+                oldWarehouseData.put("quantityPo", nvl(iw.quantityPo));
+                oldWarehouseData.put("quantityPp", nvl(iw.quantityPp));
 
                 iw.available = nvl(iw.available).add(convertedQty);
                 iw.onHand = nvl(iw.onHand).add(convertedQty);
@@ -2435,7 +2491,7 @@ public class GrPoMigrationService {
             // Ghi nhận Lot Transaction
             buildLotTransactionParameters(batchParams.lotTxInserts, companyId, creator, context,
                     lotIdToUse, invHeaderId, invTxId, itemId, siteId,
-                    getLong(tx, "warehouse_id"), getLong(tx, "location_id"), getString(tx, "location_type"),
+                    getLong(tx, "warehouse_id"), null, "warehouse",
                     convertedQty, convertedCost, transCode, item);
 
 
@@ -2493,8 +2549,10 @@ public class GrPoMigrationService {
             BigDecimal convertedQty, BigDecimal convertedCost, BigDecimal txTotalAmount, String creditAccountId, Long coaId, Long sobId, Long lotId
     ) {
         Long warehouseId = getLong(tx, "warehouse_id");
-        Long locationId = getLong(tx, "location_id");
-        String locationType = locationId == null ? "warehouse" : getString(tx, "location_type");
+        // GR của scm-po-service chỉ nhập trực tiếp cấp kho; trường location chuỗi bên PO
+        // không phải warehouse_location ID và không được dùng để tạo bucket vị trí.
+        Long locationId = null;
+        String locationType = "warehouse";
 
         txInserts.add(new MapSqlParameterSource()
                 .addValue("id", invTxId)
@@ -2520,7 +2578,7 @@ public class GrPoMigrationService {
                 .addValue("unit", item.unit)
                 .addValue("unitCost", convertedCost)
                 .addValue("totalAmount", txTotalAmount)
-                .addValue("debit", item.accountId != null ? item.accountId : DEFAULT_DEBIT_ACC)
+                .addValue("debit", item.accountId.trim())
                 .addValue("credit", creditAccountId)
 
                 .addValue("coaId", coaId)
@@ -2547,8 +2605,8 @@ public class GrPoMigrationService {
                 .addValue("itemWarehouseId", iw.id)
                 .addValue("type", TYPE_AVAILABLE)
                 .addValue("warehouseId", getLong(tx, "warehouse_id"))
-                .addValue("locationId", getLong(tx, "location_id"))
-                .addValue("locationType", getLong(tx, "location_id") == null ? "warehouse" : getString(tx, "location_type"))
+                .addValue("locationId", null)
+                .addValue("locationType", "warehouse")
                 .addValue("siteId", siteId)
                 .addValue("itemId", itemId)
                 .addValue("invHeaderId", invHeaderId)
@@ -2558,9 +2616,9 @@ public class GrPoMigrationService {
                 .addValue("quantity", convertedQty)
                 .addValue("available", iw.available)
                 .addValue("onHand", iw.onHand)
-                .addValue("allocated", BigDecimal.ZERO)
-                .addValue("allocatedSo", BigDecimal.ZERO)
-                .addValue("allocatedGi", BigDecimal.ZERO)
+                .addValue("allocated", nvl(iw.allocated))
+                .addValue("allocatedSo", nvl(iw.allocatedSo))
+                .addValue("allocatedGi", nvl(iw.allocatedGi))
                 .addValue("action", ACTION_GR)
                 .addValue("command", CMD_INCREASE)
                 .addValue("week", DateUtils.getWeekCurrent())
@@ -2639,8 +2697,8 @@ public class GrPoMigrationService {
                 .addValue("itemId", item.id)
                 .addValue("siteId", siteId)
                 .addValue("warehouseId", getLong(tx, "warehouse_id"))
-                .addValue("locationId", getLong(tx, "location_id"))
-                .addValue("locationType", getLong(tx, "location_id") == null ? "warehouse" : getString(tx, "location_type"))
+                .addValue("locationId", null)
+                .addValue("locationType", "warehouse")
                 .addValue("receiverDate", receiverDate)
                 .addValue("expiredDate", expiredDate)
                 .addValue("quantity", convertedQty)
@@ -2668,8 +2726,8 @@ public class GrPoMigrationService {
                 .addValue("status", 1)
                 .addValue("lotMasterId", lotId)
                 .addValue("warehouseId", getLong(tx, "warehouse_id"))
-                .addValue("locationId", getLong(tx, "location_id"))
-                .addValue("locationType", getLong(tx, "location_id") == null ? "warehouse" : getString(tx, "location_type"))
+                .addValue("locationId", null)
+                .addValue("locationType", "warehouse")
                 .addValue("siteId", siteId)
                 .addValue("itemId", itemId)
                 .addValue("invHeaderId", invHeaderId)
@@ -2730,7 +2788,8 @@ public class GrPoMigrationService {
             List<MapSqlParameterSource> accountingInserts, Long companyId, String creator, RequestContext context,
             Long invTxId, ItemMeta item, String creditAccountId, Long coaId, Long sobId, BigDecimal txTotalAmount
     ) {
-        String debitHash = String.join("#", String.valueOf(companyId), String.valueOf(invTxId), ACC_TYPE_DEBIT, item.accountId != null ? item.accountId : DEFAULT_DEBIT_ACC, "");
+        String debitAccount = item.accountId.trim();
+        String debitHash = String.join("#", String.valueOf(companyId), String.valueOf(invTxId), ACC_TYPE_DEBIT, debitAccount, "");
         String creditHash = String.join("#", String.valueOf(companyId), String.valueOf(invTxId), ACC_TYPE_CREDIT, creditAccountId, "");
 
         accountingInserts.add(new MapSqlParameterSource()
@@ -2743,7 +2802,7 @@ public class GrPoMigrationService {
                 .addValue("status", 1)
                 .addValue("invTransactionId", invTxId)
                 .addValue("type", ACC_TYPE_DEBIT)
-                .addValue("accounting", item.accountId != null ? item.accountId : DEFAULT_DEBIT_ACC)
+                .addValue("accounting", debitAccount)
                 .addValue("hash", debitHash)
                 .addValue("amount", txTotalAmount)
                 .addValue("description", "Auto create accounting for transaction: " + invTxId + ", type: DEBIT")
@@ -2839,16 +2898,65 @@ public class GrPoMigrationService {
             List<Map<String, Object>> grTransactions,
             Map<Long, ItemMeta> itemMap,
             Map<String, CoaMeta> coaMap,
-            Map<ItemExchangeKey, BigDecimal> exchangeMap
+            Map<ItemExchangeKey, BigDecimal> exchangeMap,
+            Set<String> postableAccountCodes
     ) {
         List<String> errors = new ArrayList<>();
         Long grId = getLong(headerRow, "id");
         String transCode = getString(headerRow, "trans_code");
+        Set<String> allowedAccountCodes = postableAccountCodes == null
+                ? Collections.emptySet()
+                : postableAccountCodes;
+
+        if (grId == null) {
+            errors.add("Header ID is required");
+        }
+        if (isBlank(getString(headerRow, "code"))) {
+            errors.add("Header code is required");
+        }
+        if (headerRow.get("document_date") == null && headerRow.get("trans_date") == null) {
+            errors.add("Header document date or transaction date is required");
+        }
+        if (isBlank(getString(headerRow, "trans_type"))) {
+            errors.add("Header transaction type is required");
+        }
+        if (isBlank(getString(headerRow, "currency"))) {
+            errors.add("Header currency is required");
+        }
+        if (isBlank(getString(headerRow, "period"))) {
+            errors.add("Header accounting period is required");
+        }
+        BigDecimal exchangeRate = getBigDecimal(headerRow, "exchange_rate");
+        if (exchangeRate == null || exchangeRate.compareTo(BigDecimal.ZERO) <= 0) {
+            errors.add("Header exchange rate must be greater than 0");
+        }
+
+        long transactionCount = grTransactions.stream()
+                .filter(tx -> Objects.equals(grId, getLong(tx, "header_id")))
+                .count();
+        if (transactionCount == 0) {
+            errors.add("Header must contain at least one GR transaction");
+        }
 
         if (transCode == null || transCode.trim().isEmpty()) {
             errors.add("Header transaction code is required");
         } else if (!coaMap.containsKey(transCode)) {
             errors.add("Transaction code '" + transCode + "' accounting config (COA) is not setup in ERP/MD service");
+        } else {
+            CoaMeta coa = coaMap.get(transCode);
+            if (coa.coaId == null) {
+                errors.add("Transaction code '" + transCode + "' COA ID is required");
+            }
+            if (coa.sobId == null) {
+                errors.add("Transaction code '" + transCode + "' set of books ID is required");
+            }
+            if (isBlank(coa.accountCode)) {
+                errors.add("Transaction code '" + transCode
+                        + "' credit account (accountRefType=2) is required");
+            } else if (!allowedAccountCodes.contains(coa.accountCode.trim())) {
+                errors.add("Transaction code '" + transCode + "' credit account '"
+                        + coa.accountCode + "' is not an active posting account");
+            }
         }
 
         for (Map<String, Object> tx : grTransactions) {
@@ -2870,6 +2978,14 @@ public class GrPoMigrationService {
             if (item == null) {
                 errors.add("Transaction row [ID: " + txId + "] - Item ID " + itemId + " (" + txItemCode + ") does not exist in inventory system");
                 continue;
+            }
+            if (isBlank(item.accountId)) {
+                errors.add("Transaction row [ID: " + txId + "] - Item " + item.code
+                        + " inventory debit account is required on its goods group");
+            } else if (!allowedAccountCodes.contains(item.accountId.trim())) {
+                errors.add("Transaction row [ID: " + txId + "] - Item " + item.code
+                        + " inventory debit account '" + item.accountId
+                        + "' is not an active posting account");
             }
             BigDecimal qtyObj = getBigDecimal(tx, "quantity");
             if (qtyObj == null) {
@@ -2924,6 +3040,19 @@ public class GrPoMigrationService {
                 }
             }
         }
+
+        BigDecimal headerTotal = getBigDecimal(headerRow, "total_amount");
+        BigDecimal transactionTotal = grTransactions.stream()
+                .filter(tx -> Objects.equals(grId, getLong(tx, "header_id")))
+                .map(this::resolveGrTotalAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (headerTotal == null) {
+            errors.add("Header total amount is required");
+        } else if (headerTotal.compareTo(transactionTotal) != 0) {
+            errors.add("Header total amount mismatch: header=" + headerTotal
+                    + ", sum(active transactions)=" + transactionTotal);
+        }
         return errors;
     }
 
@@ -2955,12 +3084,12 @@ public class GrPoMigrationService {
                         .addValue("unit", wState.unit)
                         .addValue("available", wState.available)
                         .addValue("onHand", wState.onHand)
-                        .addValue("allocated", BigDecimal.ZERO)
-                        .addValue("allocatedSo", BigDecimal.ZERO)
-                        .addValue("allocatedGi", BigDecimal.ZERO)
+                        .addValue("allocated", nvl(wState.allocated))
+                        .addValue("allocatedSo", nvl(wState.allocatedSo))
+                        .addValue("allocatedGi", nvl(wState.allocatedGi))
 
-                        .addValue("quantityPo", BigDecimal.ZERO)
-                        .addValue("quantityPp", BigDecimal.ZERO)
+                        .addValue("quantityPo", nvl(wState.quantityPo))
+                        .addValue("quantityPp", nvl(wState.quantityPp))
                         .addValue("createBy", context.getRequester())
                         .addValue("updateBy", context.getRequester())
                         .addValue("createDate", context.getRequestTime())
@@ -3318,7 +3447,7 @@ public class GrPoMigrationService {
                 "unit_cost, final_unit_cost, total_amount, " +
                 "description " +
                 "FROM " + poSchema + ".gr_transaction " +
-                "WHERE company_id = :companyId AND header_id IN (:grHeaderIds) " +
+                "WHERE company_id = :companyId AND status = 1 AND header_id IN (:grHeaderIds) " +
                 "ORDER BY header_id, id";
 
         Map<String, Object> params = new HashMap<>();
@@ -3406,12 +3535,14 @@ public class GrPoMigrationService {
                         coa.coaId = transCoa.getCoaId();
                         coa.sobId = transCoa.getSetOfBooksId();
 
-                        // Tìm tài khoản Có (accountRefType = 2) từ items
-                        String creditAccount = DEFAULT_CREDIT_ACC;
+                        // GR: tài khoản Có lấy đúng cấu hình accountRefType=2.
+                        // Không fallback tài khoản vì đây là dữ liệu tiền.
+                        String creditAccount = null;
                         if (transCoa.getItems() != null) {
                             for (AccountRefDTO item : transCoa.getItems()) {
-                                if (item.getAccountRefType() != null && item.getAccountRefType() == 2) {
-                                    creditAccount = item.getAccountCode();
+                                if (Objects.equals(item.getAccountRefType(), 2)
+                                        && !isBlank(item.getAccountCode())) {
+                                    creditAccount = item.getAccountCode().trim();
                                     break;
                                 }
                             }
@@ -3531,10 +3662,15 @@ public class GrPoMigrationService {
     private Map<String, ItemWarehouseState> loadItemWarehouses(
             Long companyId, Set<Long> itemIds, Set<Long> siteIds, Set<Long> warehouseIds
     ) {
-        if (itemIds.isEmpty()) return Collections.emptyMap();
-        String sql = "SELECT id, site_id, warehouse_id, item_id, unit, available, on_hand " +
+        if (itemIds.isEmpty() || siteIds.isEmpty() || warehouseIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        String sql = "SELECT id, site_id, warehouse_id, item_id, unit, available, on_hand, " +
+                "allocated, allocated_so, allocated_gi, quantity_po, quantity_pp " +
                 "FROM scm_inv_service.item_warehouse " +
-                "WHERE company_id = :companyId AND item_id IN (:itemIds) AND site_id IN (:siteIds) AND warehouse_id IN (:warehouseIds)";
+                "WHERE company_id = :companyId AND item_id IN (:itemIds) " +
+                "AND site_id IN (:siteIds) AND warehouse_id IN (:warehouseIds) " +
+                "AND (location_id IS NULL OR location_id = 0)";
         Map<String, Object> params = new HashMap<>();
         params.put("companyId", companyId);
         params.put("itemIds", itemIds);
@@ -3553,16 +3689,28 @@ public class GrPoMigrationService {
             iw.unit = getString(row, "unit");
             iw.available = getBigDecimal(row, "available");
             iw.onHand = getBigDecimal(row, "on_hand");
+            iw.allocated = getBigDecimal(row, "allocated");
+            iw.allocatedSo = getBigDecimal(row, "allocated_so");
+            iw.allocatedGi = getBigDecimal(row, "allocated_gi");
+            iw.quantityPo = getBigDecimal(row, "quantity_po");
+            iw.quantityPp = getBigDecimal(row, "quantity_pp");
 
             String unitKey = iw.unit != null ? iw.unit : "";
             String key = iw.siteId + "_" + iw.warehouseId + "_" + iw.itemId + "_" + unitKey;
-            map.put(key, iw);
+            ItemWarehouseState duplicate = map.putIfAbsent(key, iw);
+            if (duplicate != null) {
+                throw new IllegalStateException("Duplicate warehouse-level item_warehouse bucket for key "
+                        + key + ": ids=" + duplicate.id + "," + iw.id);
+            }
         }
         return map;
     }
 
     private Map<String, ItemSiteState> loadItemSites(Long companyId, Set<Long> itemIds, Set<Long> siteIds, String siteConfigType) {
-        if (itemIds.isEmpty()) return Collections.emptyMap();
+        if (itemIds.isEmpty()
+                || (siteIds.isEmpty() && !"COMPANY".equalsIgnoreCase(siteConfigType))) {
+            return Collections.emptyMap();
+        }
 
         Set<Long> querySiteIds = new HashSet<>(siteIds);
         if ("COMPANY".equalsIgnoreCase(siteConfigType)) {
@@ -3723,6 +3871,18 @@ public class GrPoMigrationService {
 
     private BigDecimal nvl(BigDecimal val) {
         return val == null ? BigDecimal.ZERO : val;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private void acquireMigrationLock(Long companyId) {
+        if (companyId == null || companyId <= 0) {
+            throw new IllegalArgumentException("Company ID is required for GR-PO migration");
+        }
+        redisLockService.acquireItemLocksUntilTransactionCompletion(List.of(
+                RedisLockService.LockKeyBuilder.grPoMigration(companyId)));
     }
 
     private Double getDouble(Map<String, Object> row, String key) {

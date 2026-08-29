@@ -1,10 +1,13 @@
 package com.xdp.inv.migrate;
 
+import com.xdp.inv.service.AccountUsageValidator;
 import com.xdp.inv.service.PoReceivingBalanceService;
+import com.xdp.inv.service.RedisLockService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
@@ -25,7 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 
 class GrPoMigrationServiceTest {
@@ -41,10 +46,13 @@ class GrPoMigrationServiceTest {
         service = new GrPoMigrationService(
                 jdbcTemplate,
                 mock(ExecuteErpMdService.class),
-                mock(PoReceivingBalanceService.class));
+                mock(PoReceivingBalanceService.class),
+                mock(RedisLockService.class),
+                mock(AccountUsageValidator.class));
+        setField(service, "poSchema", "scm_po_service");
 
         validateBusiness = GrPoMigrationService.class.getDeclaredMethod(
-                "validateBusinessInMemory", Map.class, List.class, Map.class, Map.class, Map.class);
+                "validateBusinessInMemory", Map.class, List.class, Map.class, Map.class, Map.class, Set.class);
         validateBusiness.setAccessible(true);
 
         Class<?> itemMetaClass = Class.forName(GrPoMigrationService.class.getName() + "$ItemMeta");
@@ -54,6 +62,7 @@ class GrPoMigrationServiceTest {
         setField(itemMeta, "id", 10L);
         setField(itemMeta, "code", "ITEM-10");
         setField(itemMeta, "unit", "EA");
+        setField(itemMeta, "accountId", "1561");
         itemMap = Map.of(10L, itemMeta);
     }
 
@@ -62,6 +71,144 @@ class GrPoMigrationServiceTest {
         List<String> errors = validate(transaction(null));
 
         assertTrue(errors.stream().anyMatch(error -> error.contains("unit cost is required")));
+    }
+
+    @Test
+    void rejectsHeaderWithoutAnyTransaction() throws Exception {
+        List<String> errors = validate(validHeader(), List.of(), itemMap, validCoaMap(),
+                Set.of("1561", "3311"));
+
+        assertTrue(errors.stream().anyMatch(error -> error.contains("at least one GR transaction")));
+    }
+
+    @Test
+    void rejectsHeaderWithoutBusinessDate() throws Exception {
+        Map<String, Object> header = validHeader();
+        header.remove("document_date");
+        header.remove("trans_date");
+
+        List<String> errors = validate(header, List.of(transaction(BigDecimal.ONE)), itemMap,
+                validCoaMap(), Set.of("1561", "3311"));
+
+        assertTrue(errors.stream().anyMatch(error -> error.contains("document date or transaction date")));
+    }
+
+    @Test
+    void rejectsMissingInventoryDebitAccountInsteadOfFallingBack() throws Exception {
+        Object item = itemMap.get(10L);
+        setField(item, "accountId", null);
+
+        List<String> errors = validate(transaction(BigDecimal.ONE));
+
+        assertTrue(errors.stream().anyMatch(error -> error.contains("inventory debit account is required")));
+    }
+
+    @Test
+    void rejectsNonPostableCreditAccount() throws Exception {
+        List<String> errors = validate(validHeader(), List.of(transaction(BigDecimal.ONE)), itemMap,
+                validCoaMap(), Set.of("1561"));
+
+        assertTrue(errors.stream().anyMatch(error -> error.contains("credit account '3311' is not an active posting account")));
+    }
+
+    @Test
+    void rejectsHeaderTotalDifferentFromActiveTransactionTotal() throws Exception {
+        Map<String, Object> header = validHeader();
+        header.put("total_amount", new BigDecimal("99"));
+
+        List<String> errors = validate(header, List.of(transaction(BigDecimal.TEN)), itemMap,
+                validCoaMap(), Set.of("1561", "3311"));
+
+        assertTrue(errors.stream().anyMatch(error -> error.contains("Header total amount mismatch")));
+    }
+
+    @Test
+    void warehouseHistoryKeepsAllocationSnapshotAndAlwaysUsesWarehouseLevel() throws Exception {
+        Class<?> stateClass = Class.forName(GrPoMigrationService.class.getName() + "$ItemWarehouseState");
+        var constructor = stateClass.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Object state = constructor.newInstance();
+        setField(state, "id", 99L);
+        setField(state, "available", new BigDecimal("8"));
+        setField(state, "onHand", new BigDecimal("10"));
+        setField(state, "allocated", new BigDecimal("2"));
+        setField(state, "allocatedSo", new BigDecimal("1.25"));
+        setField(state, "allocatedGi", new BigDecimal("0.75"));
+        Method method = GrPoMigrationService.class.getDeclaredMethod(
+                "buildWarehouseHistoryParameters", List.class, Long.class, String.class, Instant.class,
+                stateClass, Map.class, Long.class, Long.class, Long.class, Long.class,
+                Class.forName(GrPoMigrationService.class.getName() + "$ItemMeta"),
+                BigDecimal.class, Date.class, String.class);
+        method.setAccessible(true);
+        List<MapSqlParameterSource> rows = new ArrayList<>();
+        Map<String, Object> tx = transaction(BigDecimal.ONE);
+        tx.put("location_id", 777L); // PO location không được biến thành bucket vị trí INV.
+
+        method.invoke(service, rows, 1L, "tester", Instant.parse("2026-08-29T00:00:00Z"),
+                state, tx, 20L, 10L, 30L, 40L, itemMap.get(10L), BigDecimal.ONE,
+                Date.from(Instant.parse("2026-08-29T00:00:00Z")), "{}");
+
+        MapSqlParameterSource row = rows.getFirst();
+        assertEquals(new BigDecimal("2"), row.getValue("allocated"));
+        assertEquals(new BigDecimal("1.25"), row.getValue("allocatedSo"));
+        assertEquals(new BigDecimal("0.75"), row.getValue("allocatedGi"));
+        assertEquals(null, row.getValue("locationId"));
+        assertEquals("warehouse", row.getValue("locationType"));
+    }
+
+    @Test
+    void buildsStableTenantScopedGrPoMigrationLockKey() {
+        assertEquals("lock:migration:gr-po:company:137",
+                RedisLockService.LockKeyBuilder.grPoMigration(137L));
+    }
+
+    @Test
+    void accountingUsesConfiguredDebitAndCreditWithEqualAmount() throws Exception {
+        Method method = GrPoMigrationService.class.getDeclaredMethod(
+                "buildAccountingParameters", List.class, Long.class, String.class, RequestContext.class,
+                Long.class, Class.forName(GrPoMigrationService.class.getName() + "$ItemMeta"),
+                String.class, Long.class, Long.class, BigDecimal.class);
+        method.setAccessible(true);
+        List<MapSqlParameterSource> rows = new ArrayList<>();
+
+        method.invoke(service, rows, 137L, "tester", RequestContext.of(137L, "tester"),
+                500L, itemMap.get(10L), "3311", 100L, 200L, new BigDecimal("250.50"));
+
+        assertEquals(2, rows.size());
+        assertEquals("DEBIT", rows.get(0).getValue("type"));
+        assertEquals("1561", rows.get(0).getValue("accounting"));
+        assertEquals("CREDIT", rows.get(1).getValue("type"));
+        assertEquals("3311", rows.get(1).getValue("accounting"));
+        assertEquals(new BigDecimal("250.50"), rows.get(0).getValue("amount"));
+        assertEquals(rows.get(0).getValue("amount"), rows.get(1).getValue("amount"));
+    }
+
+    @Test
+    void sourceQueryOnlyLoadsActivePoTransactions() throws Exception {
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of());
+        Method method = GrPoMigrationService.class.getDeclaredMethod(
+                "queryGrTransactions", Long.class, List.class);
+        method.setAccessible(true);
+
+        method.invoke(service, 137L, List.of(10L));
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).queryForList(sql.capture(), anyMap());
+        assertTrue(sql.getValue().contains("status = 1"));
+    }
+
+    @Test
+    void schemaPreflightNeverRunsRuntimeDdl() {
+        when(jdbcTemplate.queryForObject(anyString(), anyMap(), org.mockito.ArgumentMatchers.eq(Boolean.class)))
+                .thenReturn(true);
+
+        service.ensureIsSyncedColumnExists();
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).queryForObject(sql.capture(), anyMap(),
+                org.mockito.ArgumentMatchers.eq(Boolean.class));
+        assertTrue(sql.getValue().contains("information_schema.columns"));
+        assertFalse(sql.getValue().toUpperCase().contains("ALTER TABLE"));
     }
 
     @Test
@@ -334,18 +481,48 @@ class GrPoMigrationServiceTest {
 
     @SuppressWarnings("unchecked")
     private List<String> validate(Map<String, Object> transaction) throws Exception {
+        Map<String, Object> header = validHeader();
+        header.put("total_amount", transaction.get("total_amount"));
+        return validate(header, List.of(transaction), itemMap, validCoaMap(),
+                Set.of("1561", "3311"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> validate(
+            Map<String, Object> header,
+            List<Map<String, Object>> transactions,
+            Map<Long, Object> items,
+            Map<String, Object> coas,
+            Set<String> postableAccounts
+    ) throws Exception {
+        return (List<String>) validateBusiness.invoke(
+                service, header, transactions, items, coas, Map.of(), postableAccounts);
+    }
+
+    private Map<String, Object> validHeader() {
         Map<String, Object> header = new HashMap<>();
         header.put("id", 1L);
         header.put("site_id", 20L);
         header.put("trans_code", "GR-PO");
+        header.put("code", "GR-001");
+        header.put("trans_type", "GR");
+        header.put("currency", "VND");
+        header.put("period", "202608");
+        header.put("exchange_rate", BigDecimal.ONE);
+        header.put("total_amount", BigDecimal.ONE);
+        header.put("document_date", Date.from(Instant.parse("2026-08-29T00:00:00Z")));
+        return header;
+    }
 
-        return (List<String>) validateBusiness.invoke(
-                service,
-                header,
-                List.of(transaction),
-                itemMap,
-                Map.of("GR-PO", new Object()),
-                Map.of());
+    private Map<String, Object> validCoaMap() throws Exception {
+        Class<?> coaMetaClass = Class.forName(GrPoMigrationService.class.getName() + "$CoaMeta");
+        var coaConstructor = coaMetaClass.getDeclaredConstructor();
+        coaConstructor.setAccessible(true);
+        Object coaMeta = coaConstructor.newInstance();
+        setField(coaMeta, "accountCode", "3311");
+        setField(coaMeta, "coaId", 100L);
+        setField(coaMeta, "sobId", 200L);
+        return Map.of("GR-PO", coaMeta);
     }
 
     private Map<String, Object> transaction(BigDecimal unitCost) {
