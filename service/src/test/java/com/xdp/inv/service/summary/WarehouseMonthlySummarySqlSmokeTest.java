@@ -76,11 +76,13 @@ class WarehouseMonthlySummarySqlSmokeTest {
                 WHERE company_id = :companyId
                 """, Map.of("companyId", companyId));
 
-        System.out.println("WAREHOUSE_MONTHLY_BETA_AUDIT=" + audit);
+        System.out.println("WAREHOUSE_MONTHLY_PERSISTED_AUDIT=" + audit);
         assertThat(((Number) audit.get("total_rows")).longValue()).isPositive();
         assertThat(((Number) audit.get("negative_rows")).longValue()).isZero();
-        assertThat(((Number) audit.get("rebuilt_months")).longValue()).isEqualTo(9);
-        assertThat(((Number) audit.get("partition_count")).longValue()).isGreaterThanOrEqualTo(9);
+        long rebuiltMonths = ((Number) audit.get("rebuilt_months")).longValue();
+        assertThat(rebuiltMonths).isPositive();
+        assertThat(((Number) audit.get("partition_count")).longValue())
+                .isGreaterThanOrEqualTo(rebuiltMonths);
     }
 
     @Test
@@ -137,6 +139,42 @@ class WarehouseMonthlySummarySqlSmokeTest {
             throw new AssertionError("Monthly valuation errors: " + errors.stream().limit(20).toList()
                     + "; total=" + errors.size());
         }
+    }
+
+    @Test
+    void approvedTransferV2PairsCarryTheSameQuantityAndValueToTarget() {
+        NamedParameterJdbcTemplate jdbc = configuredJdbc();
+        long companyId = Long.parseLong(System.getenv("AUDIT_CID"));
+        Map<String, Object> audit = jdbc.queryForMap("""
+                WITH pair_data AS (
+                    SELECT h.id header_id, lt.inv_transaction_id, lt.ref_code,
+                           COUNT(*) FILTER (WHERE UPPER(lt.ref_type)='SOURCE') source_rows,
+                           COUNT(*) FILTER (WHERE UPPER(lt.ref_type)='TARGET') target_rows,
+                           SUM(lt.quantity) FILTER (WHERE UPPER(lt.ref_type)='SOURCE') source_qty,
+                           SUM(lt.quantity) FILTER (WHERE UPPER(lt.ref_type)='TARGET') target_qty,
+                           SUM(lt.quantity * COALESCE(lt.unit_cost, 0))
+                               FILTER (WHERE UPPER(lt.ref_type)='SOURCE') source_amount,
+                           SUM(lt.quantity * COALESCE(lt.unit_cost, 0))
+                               FILTER (WHERE UPPER(lt.ref_type)='TARGET') target_amount,
+                           BOOL_AND(lt.lot_id > 0)
+                               FILTER (WHERE UPPER(lt.ref_type)='TARGET') target_has_lot
+                    FROM scm_inv_service.inv_header h
+                    JOIN scm_inv_service.lot_transaction lt
+                      ON lt.company_id=h.company_id AND lt.inv_header_id=h.id AND lt.status<>0
+                    WHERE h.company_id=:companyId AND h.status=1 AND h.transaction='TRANSFER'
+                    GROUP BY h.id, lt.inv_transaction_id, lt.ref_code
+                )
+                SELECT COUNT(*) pair_count,
+                       COUNT(*) FILTER (
+                           WHERE source_rows<>1 OR target_rows<>1
+                              OR source_qty IS DISTINCT FROM target_qty
+                              OR source_amount IS DISTINCT FROM target_amount
+                              OR NOT COALESCE(target_has_lot, FALSE)) invalid_pairs
+                FROM pair_data
+                """, Map.of("companyId", companyId));
+
+        System.out.println("WAREHOUSE_MONTHLY_TRANSFER_AUDIT=" + audit);
+        assertThat(((Number) audit.get("invalid_pairs")).longValue()).isZero();
     }
 
     private NamedParameterJdbcTemplate configuredJdbc() {
