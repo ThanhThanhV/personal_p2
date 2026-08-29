@@ -30,15 +30,14 @@ import jakarta.annotation.PreDestroy;
 @Tag(name = "MigrateDataController", description = "Bộ điều phối đồng bộ và xác thực chứng từ GR từ PO sang Kho")
 public class MigrateDataController {
 
-    private static final Set<String> PERMITTED_KEYS = Set.of(
-            "zimji", "hieuboy", "hieuboyfc", "vip.hieuboy", "hieutocdai"
-    );
+    private static final Set<String> PERMITTED_KEYS = MigrationKeyPolicy.allowedKeys();
 
     final GrPoMigrationService grPoMigrationService;
     final GrPoSyncAuditService grPoSyncAuditService;
     final GrPoRetryBatchService grPoRetryBatchService;
     final GrMigrationService grMigrationService;
     final GiMigrationService giMigrationService;
+    final TransferMigrationService transferMigrationService;
     final WacMigrationService wacMigrationService;
     final InventoryV2MergeService inventoryV2MergeService;
     final ExecutorService asyncSyncExecutor = Executors.newSingleThreadExecutor();
@@ -472,6 +471,39 @@ public class MigrateDataController {
     }
 
     // --- GI Rollback Endpoints ---
+
+    @PostMapping("/transfer/rollback")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Rollback phiếu điều chuyển TRANSFER V2 đã phê duyệt",
+            description = "Hoàn nguyên chính xác item_site, item_warehouse, lot_master từ old_data và xóa "
+                    + "các history của phiếu. keepDocument=true giữ chứng từ, đưa header về status=5 và "
+                    + "đưa lot đích về lot_id=0 để phê duyệt lại; false xóa toàn bộ chứng từ. "
+                    + "check=true chỉ kiểm tra phạm vi và ràng buộc, không thay đổi dữ liệu. "
+                    + "Chỉ cho phép rollback khi phiếu là movement mới nhất trên toàn bộ master bị tác động.")
+    public ResponseEntity<?> rollbackTransfer(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.RollbackTransferRequest request
+    ) {
+        try {
+            if (request == null) {
+                throw new IllegalArgumentException(
+                        "Request body is required for rollback-transfer operation.");
+            }
+            String key = queryKey != null ? queryKey : request.getKey();
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
+            }
+            request.setKey(key);
+            return ResponseUtils.handlerSuccess(transferMigrationService.rollbackTransfer(
+                    RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PostMapping("/gi/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)

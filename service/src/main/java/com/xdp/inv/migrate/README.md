@@ -63,7 +63,9 @@ Mọi request gửi tới gói Migrate bắt buộc phải vượt qua **2 lớp
 
 2. **Khóa bảo mật Secret Key (`PERMITTED_KEYS`)**:
    - Các API tác động ghi/xóa dữ liệu (`/sync`, `/rollback`, `/adjust`, `/delete`) yêu cầu tham số `key` qua Request Body hoặc Query Parameter.
-   - Danh sách khóa hợp lệ: `"zimji"`, `"hieuboy"`, `"hieuboyfc"`, `"vip.hieuboy"`, `"hieutocdai"`.
+   - Danh sách khóa hợp lệ duy nhất: `"hieuboy"`, `"vip.hieuboy"`, `"zimji"`.
+   - Tất cả controller/service migration dùng chung `MigrationKeyPolicy`; không
+     được khai báo thêm whitelist riêng trong từng luồng.
    - Nếu `key` bị thiếu hoặc sai, hệ thống ngắt lệnh ngay lập tức với lỗi `400 Bad Request`: `"Unauthorized: Invalid or missing secret key"`.
 
 ---
@@ -292,7 +294,14 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
    - Hỗ trợ quét/resync phiếu đã đồng bộ bằng `POST /gr-po/resync`; hướng dẫn chi tiết tại [`GR_PO_RESYNC.md`](./GR_PO_RESYNC.md).
 5. `GiMigrationService.java`:
    - Xử lý các tác vụ cho phiếu xuất kho GI: `rollbackGi`, `regenerateGiData`, `deleteGi`, `adjustGiData`.
-6. `MigrateRequest.java`:
+6. `TransferMigrationService.java`:
+   - Rollback riêng cho `TRANSFER` V2 đã duyệt với hai chế độ giữ chứng từ để
+     duyệt lại hoặc xóa sạch chứng từ.
+   - Phục hồi snapshot item-site, item-warehouse, lot (kể cả lot đang inactive),
+     xóa master đích do phiếu tạo và chặn fail-closed nếu có movement phía sau.
+   - Dùng Redis lock phiếu/tồn chung namespace với save/approve TRANSFER và giữ
+     khóa đến khi transaction kết thúc; không dùng repository lock.
+7. `MigrateRequest.java`:
    - Khai báo toàn bộ DTO Request cho phân hệ Migration (bổ sung `useProd` & `targetTable`).
 
 ---

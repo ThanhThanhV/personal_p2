@@ -69,9 +69,7 @@ public class GiMigrationService {
     @Autowired
     private InvTransactionService invTransactionService;
 
-    private static final Set<String> PERMITTED_KEYS = Set.of(
-            "zimji", "hieuboy", "hieuboyfc", "vip.hieuboy", "hieutocdai"
-    );
+    private static final Set<String> PERMITTED_KEYS = MigrationKeyPolicy.allowedKeys();
 
     @Autowired
     public GiMigrationService(NamedParameterJdbcTemplate jdbcTemplate, PoReceivingBalanceService poReceivingBalanceService) {

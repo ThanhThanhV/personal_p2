@@ -296,6 +296,35 @@ public class MigrateRequest {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    @Schema(description = "Request rollback phiếu điều chuyển TRANSFER đã phê duyệt")
+    public static class RollbackTransferRequest {
+
+        @Schema(description = "Danh sách mã phiếu TRANSFER cần rollback",
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "[\"TRF-2026-0001\"]")
+        private List<String> codes;
+
+        @Schema(description = "Khóa bảo mật migration",
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "vip.hieuboy")
+        private String key;
+
+        @Schema(description = "Giữ inv_header/inv_transaction/inv_accounting/lot_transaction "
+                + "để phê duyệt lại. Header về status=5; false sẽ xóa sạch chứng từ.",
+                defaultValue = "true")
+        @Builder.Default
+        private Boolean keepDocument = true;
+
+        @Schema(description = "Chỉ kiểm tra và trả phạm vi ảnh hưởng, không ghi dữ liệu",
+                defaultValue = "false")
+        @Builder.Default
+        private Boolean check = false;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     @Schema(description = "Request DTO cho nghiệp vụ quét và tính lại giá trung bình WAC (item_site & item_site_history)")
     public static class RecalculateWacRequest {
 

@@ -55,7 +55,9 @@ cid: <company_id>
 uid: <user_id>
 ```
 
-- Các API thay đổi dữ liệu yêu cầu `key`. Có thể truyền trong JSON hoặc query string `?key=vip.hieuboy`.
+- Các API thay đổi dữ liệu yêu cầu `key`. Chỉ chấp nhận `hieuboy`,
+  `vip.hieuboy`, `zimji`; có thể truyền trong JSON hoặc query string
+  `?key=vip.hieuboy`. Danh sách được quản lý tập trung bởi `MigrationKeyPolicy`.
 - Không chạy đồng thời các API sync, resync, rollback hoặc WAC trên cùng company.
 - Luôn chạy chế độ kiểm tra trước nếu API hỗ trợ `check`.
 
@@ -750,6 +752,67 @@ Xóa một dòng:
 ```
 
 Nếu phiếu đã duyệt, API cập nhật và replay lot, warehouse, item/site histories. Nếu phiếu chờ duyệt, API điều chỉnh allocated.
+
+### 4.5 Rollback TRANSFER V2 đã phê duyệt
+
+```http
+POST /migrate-data/transfer/rollback
+cid: 137
+uid: <user-id>
+Content-Type: application/json
+```
+
+Luôn chạy dry-run trước:
+
+```json
+{
+  "key": "vip.hieuboy",
+  "codes": ["TRF-2026-0001"],
+  "keepDocument": true,
+  "check": true
+}
+```
+
+- `keepDocument=true`: xóa ba bảng history, hoàn nguyên các master, giữ
+  `inv_header`, `inv_transaction`, `inv_accounting`, `lot_transaction`; header
+  về `status=5`, transaction về `1`, accounting/lot transaction về `5`, riêng
+  `lot_transaction` vế `target` về `lot_id=0` để lần duyệt sau dựng lại lô đích.
+- `keepDocument=false`: ngoài history còn xóa chứng từ theo thứ tự
+  `inv_accounting → lot_transaction → inv_transaction → inv_header`.
+- Lô nguồn hiện đang `status=0` vẫn được tìm bằng `lot_history.lot_id` và được
+  hoàn lại `quantity`, `available`, `unit_cost`, `total_amount`, trạng thái.
+- Master đích có trước được trả đúng snapshot `old_data`; master do chính phiếu
+  tạo mới được xóa.
+- Nếu có movement không thuộc batch rollback phát sinh sau history đầu tiên của
+  batch trên bất kỳ item-site, item-warehouse hoặc lot nào, API dừng toàn bộ.
+  Muốn rollback nhiều phiếu liên tiếp phải truyền cả chuỗi phiếu tạo thành phần
+  đuôi liên tục của lịch sử.
+- Chặn cả GI/SO đang `HOLD`/`CONFIRMED` trên kho nguồn hoặc đích dù chưa xuất và
+  chưa sinh history. Thông báo trả allocation ID, loại, header/transaction ID,
+  số lượng giữ/đã dùng/còn lại và thông tin kho-vị trí.
+- Chặn cả phiếu nháp/chờ đã có `lot_transaction` trỏ vào lô nguồn/đích dù chưa
+  giữ kho hoặc chưa duyệt, tránh xóa lô đích rồi để tham chiếu mồ côi.
+- Trước khi ghi, master hiện tại phải khớp tuyệt đối history cuối của TRANSFER.
+  Nếu writer legacy/direct SQL đã đổi item-site, item-warehouse hoặc lot mà
+  không ghi history, API vẫn phát hiện và dừng.
+- Phiếu có GL được publish sự kiện hủy sau khi transaction kho commit. Response
+  `glCancellationRequired=true` thể hiện có GL cần hủy; metadata GL cũ vẫn được
+  giữ trên header ở chế độ giữ chứng từ để còn đối soát/retry khi cần.
+
+Sau khi dry-run hợp lệ, đổi `check=false`. Không dùng endpoint này cho `TRN`
+legacy hoặc phiếu chưa duyệt.
+
+Ma trận quyết định an toàn:
+
+| Phát sinh sau TRANSFER | Kết quả rollback |
+|---|---|
+| Nguồn có GR hoặc ADJ-IN | Chặn vì snapshot nguồn và WAC đã đổi |
+| Đích đã GI, TRANSFER tiếp hoặc ADJ-OUT | Chặn tuyệt đối; trả chi tiết phiếu đã tiêu thụ |
+| Đích có GR/ADJ-IN hoặc ADJ-OUT | Chặn vì chuỗi WAC/history đã đổi, dù tồn hiện tại vẫn đủ |
+| GI/SO mới chỉ giữ chỗ | Chặn cho đến khi allocation được release/cancel |
+| Phiếu nháp/chờ đã chọn lô nguồn/đích | Chặn đến khi xóa/đổi dòng tham chiếu lô |
+| Writer sửa master không có history | Chặn do master lệch snapshot history cuối |
+| Không có bất kỳ phát sinh nào | Cho phép rollback theo mode đã chọn |
 
 ---
 
