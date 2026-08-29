@@ -39,6 +39,7 @@ matching_headers AS MATERIALIZED (
           JOIN {schema}.lot_master lot ON lot.company_id=:companyId AND lot.id=lt.lot_id
           WHERE lt.company_id=:companyId AND lt.inv_transaction_id=it.id
             AND lt.status IN (1,5) AND lot.code IN (:lotCodes)
+            AND (ih.transaction<>'TRANSFER' OR UPPER(lt.ref_type)='SOURCE')
       ))
       AND ('#' IN (:materialAccounts) OR EXISTS (
           SELECT 1 FROM {schema}.inv_accounting account
@@ -60,6 +61,7 @@ matching_headers AS MATERIALIZED (
                JOIN {schema}.lot_master lot ON lot.company_id=:companyId AND lot.id=lt.lot_id
                WHERE lt.company_id=:companyId AND lt.inv_transaction_id=it.id
                  AND lt.status IN (1,5) AND LOWER(lot.code) LIKE :keyword
+                 AND (ih.transaction<>'TRANSFER' OR UPPER(lt.ref_type)='SOURCE')
            ))
 ),
 report_totals AS (
@@ -75,7 +77,7 @@ page_transactions AS MATERIALIZED (
     SELECT ih.id header_id,ih.transaction,ih.trans_type,ih.code document_code,
            ih.document_no,ih.invoice_no,ih.document_date,ih.description header_description,
            ih.ref_type,ih.ref_code,COALESCE(ih.canceled,FALSE) canceled,
-           it.id inv_transaction_id,it.code transaction_code,it.item_id,it.site_id,it.warehouse_id,
+           it.id inv_transaction_id,it.code transaction_code,it.item_id,it.site_id,it.to_site_id,it.warehouse_id,
            it.location_id,it.unit,it.pricing_method,it.quantity requested_quantity,
            it.unit_cost transaction_unit_cost,it.cost_variance_amount stored_cost_variance_amount,
            COALESCE(it.total_amount,COALESCE(it.quantity,0)*COALESCE(it.unit_cost,0)) stored_amount,
@@ -211,11 +213,16 @@ result_rows AS (
 SELECT result.*,
        ABS(ABS(COALESCE(result.requested_quantity,0))-ABS(result.quantity))<0.000001 quantity_matched,
        ABS(ABS(COALESCE(result.stored_amount,0))-ABS(result.amount))<0.000001 amount_matched,
-       CASE WHEN result.debit_count=0 OR result.credit_count=0 THEN 'MISSING'
+       CASE WHEN result.transaction='TRANSFER'
+                     AND COALESCE(result.to_site_id,result.site_id)=result.site_id
+                THEN 'NOT_APPLICABLE'
+            WHEN result.debit_count=0 OR result.credit_count=0 THEN 'MISSING'
             WHEN ABS(result.debit_total-result.credit_total)>=0.000001 THEN 'UNBALANCED'
             WHEN result.debit_count>1 OR result.credit_count>1 THEN 'MULTIPLE_ACCOUNTS'
             ELSE 'BALANCED' END accounting_status,
-       result.debit_count>0 AND result.credit_count>0
+       NOT (result.transaction='TRANSFER'
+                AND COALESCE(result.to_site_id,result.site_id)=result.site_id)
+           AND result.debit_count>0 AND result.credit_count>0
            AND ABS(result.debit_total-result.credit_total)<0.000001 accounting_balanced,
        totals.total_elements
 FROM report_totals totals

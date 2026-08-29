@@ -160,7 +160,10 @@ grouped AS (
     SELECT item_id, transaction_code, document_no, transaction_date, lot_id, site_id, warehouse_id,
            transaction_type, canceled, ref_code, ref_type, exchange_unit,
            SUM(COALESCE(quantity, 0)) quantity,
-           SUM(COALESCE(unit_cost, 0)) unit_cost,
+           CASE
+               WHEN SUM(COALESCE(quantity, 0)) = 0 THEN NULL
+               ELSE SUM(COALESCE(amount, 0)) / SUM(COALESCE(quantity, 0))
+           END unit_cost,
            SUM(COALESCE(amount, 0)) amount
     FROM raw_transactions
     GROUP BY item_id, transaction_code, document_no, transaction_date, lot_id, site_id, warehouse_id,

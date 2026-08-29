@@ -32,7 +32,8 @@
                                                   AND UPPER(COALESCE(item.pricing_method, ''))
                                                       = 'MOVING_AVERAGE'
                                                   AND UPPER(COALESCE(movement_header.trans_type, '')) <> 'GI-RET'
-                                                  AND UPPER(COALESCE(movement_header.transaction, '')) NOT IN ('SPLIT', 'MERGE')
+                                                  AND UPPER(COALESCE(movement_header.transaction, ''))
+                                                      NOT IN ('SPLIT', 'MERGE', 'TRN', 'TRANSFER')
                                              THEN ABS(COALESCE(h.quantity, 0))
                                              ELSE 0
                                         END
@@ -44,7 +45,8 @@
                                                        UPPER(COALESCE(item.pricing_method, ''))
                                                            <> 'MOVING_AVERAGE'
                                                     OR UPPER(COALESCE(movement_header.trans_type, '')) = 'GI-RET'
-                                                    OR UPPER(COALESCE(movement_header.transaction, '')) IN ('SPLIT', 'MERGE')
+                                                    OR UPPER(COALESCE(movement_header.transaction, ''))
+                                                       IN ('SPLIT', 'MERGE', 'TRN', 'TRANSFER')
                                                   )
                                              THEN ABS(COALESCE(h.quantity, 0))
                                              ELSE 0
@@ -61,6 +63,24 @@
                                   AND h.trans_date < LEAST(ms.month_start + interval '1 month', :asOf)
                                   AND h.status = 1
                                   AND (movement_header.id IS NULL OR movement_header.status = 1)
+                                  -- GI gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu.
+                                  -- Loại cả hai phía kể cả khi nằm ở hai tháng khác nhau.
+                                  AND NOT (
+                                        COALESCE(movement_header.transaction, '') = 'GI'
+                                    AND (
+                                           COALESCE(movement_header.canceled, FALSE) = TRUE
+                                        OR COALESCE(movement_header.ref_type, '') = 'DOCUMENT-CANCEL'
+                                        OR EXISTS (
+                                            SELECT 1
+                                            FROM {schema}.inv_header cancel_pair
+                                            WHERE cancel_pair.company_id = movement_header.company_id
+                                              AND cancel_pair.status = 1
+                                              AND cancel_pair.transaction = 'GI'
+                                              AND cancel_pair.ref_type = 'DOCUMENT-CANCEL'
+                                              AND cancel_pair.ref_code = movement_header.code
+                                        )
+                                    )
+                                  )
                                   -- GR gốc và phiếu DOCUMENT-CANCEL là một cặp triệt tiêu.
                                   -- Loại cả hai phía kể cả khi nằm ở hai tháng khác nhau.
                                   AND NOT (
@@ -165,7 +185,7 @@
                                     JOIN {schema}.item i
                                         ON i.id = it.item_id
                                        AND i.company_id = ih.company_id
-                                       AND i.pricing_method = 'MOVING_AVERAGE'
+                                       AND COALESCE(it.pricing_method, i.pricing_method) = 'MOVING_AVERAGE'
                                     JOIN {schema}.lot_history lth
                                         ON lth.inv_transaction_id = it.id
                                        AND lth.lot_id = lt.lot_id
@@ -177,12 +197,26 @@
                                       AND lt.status <> 0
                                       AND lth.status <> 0
                                       AND ih.transaction = 'GI'
+                                      AND NOT (
+                                            COALESCE(ih.canceled, FALSE) = TRUE
+                                         OR COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL'
+                                         OR EXISTS (
+                                             SELECT 1
+                                             FROM {schema}.inv_header cancel_pair
+                                             WHERE cancel_pair.company_id = ih.company_id
+                                               AND cancel_pair.status = 1
+                                               AND cancel_pair.transaction = 'GI'
+                                               AND cancel_pair.ref_type = 'DOCUMENT-CANCEL'
+                                               AND cancel_pair.ref_code = ih.code
+                                         )
+                                      )
                                       AND ih.trans_date >= ms.month_start
                                       AND ih.trans_date < LEAST(ms.month_start + interval '1 month', :asOf)
                                 
                                     UNION ALL
                                 
-                                    -- 3. GI của hàng không tính bình quân: giữ nguyên giá từng lô.
+                                    -- 3. GI không tính bình quân: Standard Cost dùng snapshot xuất;
+                                    -- FIFO/LIFO/FEFO/LOT giữ nguyên giá thực tế của lô.
                                     SELECT
                                         ih.company_id,
                                         lt.site_id,
@@ -194,9 +228,23 @@
                                         TRUE AS fixed_export,
                                         CASE
                                             WHEN lth.command = 'DECREASE'
-                                                THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
+                                                THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                                    CASE
+                                                        WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
+                                                            THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
+                                                        WHEN COALESCE(it.pricing_method, i.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                                            THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                                        ELSE price.unit_cost
+                                                    END, 0))
                                             WHEN lth.command = 'INCREASE'
-                                                THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(lt.unit_cost, 0))
+                                                THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
+                                                    CASE
+                                                        WHEN COALESCE(it.pricing_method, i.pricing_method) = 'STANDARD_COST'
+                                                            THEN COALESCE(lt.standard_cost, it.standard_cost, i.standard_cost)
+                                                        WHEN COALESCE(it.pricing_method, i.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                                            THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
+                                                        ELSE price.unit_cost
+                                                    END, 0))
                                             ELSE 0
                                         END AS amount
                                     FROM {schema}.inv_header ih
@@ -209,18 +257,40 @@
                                     JOIN {schema}.item i
                                         ON i.id = it.item_id
                                        AND i.company_id = ih.company_id
-                                       AND i.pricing_method <> 'MOVING_AVERAGE'
+                                       AND COALESCE(it.pricing_method, i.pricing_method) <> 'MOVING_AVERAGE'
                                     JOIN {schema}.lot_history lth
                                         ON lth.inv_transaction_id = it.id
                                        AND lth.lot_id = lt.lot_id
                                        AND lth.action = 'GI'
                                        AND lth.company_id = ih.company_id
+                                    LEFT JOIN LATERAL (
+                                        SELECT lh1.unit_cost
+                                        FROM {schema}.lot_history lh1
+                                        WHERE lh1.company_id = ih.company_id
+                                          AND lh1.lot_id = lt.lot_id
+                                          AND lh1.item_id = it.item_id
+                                        ORDER BY lh1.trans_date DESC
+                                        LIMIT 1
+                                    ) price ON TRUE
                                     WHERE ih.company_id = :companyId
                                       AND ih.status = 1
                                       AND it.status <> 0
                                       AND lt.status <> 0
                                       AND lth.status <> 0
                                       AND ih.transaction = 'GI'
+                                      AND NOT (
+                                            COALESCE(ih.canceled, FALSE) = TRUE
+                                         OR COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL'
+                                         OR EXISTS (
+                                             SELECT 1
+                                             FROM {schema}.inv_header cancel_pair
+                                             WHERE cancel_pair.company_id = ih.company_id
+                                               AND cancel_pair.status = 1
+                                               AND cancel_pair.transaction = 'GI'
+                                               AND cancel_pair.ref_type = 'DOCUMENT-CANCEL'
+                                               AND cancel_pair.ref_code = ih.code
+                                         )
+                                      )
                                       AND ih.trans_date >= ms.month_start
                                       AND ih.trans_date < LEAST(ms.month_start + interval '1 month', :asOf)
                                 
@@ -235,15 +305,31 @@
                                         COALESCE(lt.location_type, it.location_type) AS location_type,
                                         it.item_id,
                                         COALESCE(lt.unit, it.unit) AS unit,
-                                        (UPPER(COALESCE(item.pricing_method, ''))
+                                        (UPPER(COALESCE(it.pricing_method, item.pricing_method, ''))
                                             <> 'MOVING_AVERAGE') AS fixed_export,
                                         CASE
                                             WHEN (ih.transaction = 'ADJ-IN' AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL')
                                               OR (ih.transaction = 'ADJ-OUT' AND COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL')
-                                                THEN ABS(COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0))
+                                                THEN ABS(CASE
+                                                    WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                                        THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                                            lt.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                                    WHEN COALESCE(it.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                                        THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                                            lt.unit_cost_at_time, lt.unit_cost, it.unit_cost, 0)
+                                                    ELSE COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0)
+                                                END)
                                             WHEN (ih.transaction = 'ADJ-OUT' AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL')
                                               OR (ih.transaction = 'ADJ-IN' AND COALESCE(ih.ref_type, '') = 'DOCUMENT-CANCEL')
-                                                THEN -ABS(COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0))
+                                                THEN -ABS(CASE
+                                                    WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                                        THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                                            lt.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                                    WHEN COALESCE(it.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                                        THEN COALESCE(lt.quantity, it.quantity, 0) * COALESCE(
+                                                            lt.unit_cost_at_time, lt.unit_cost, it.unit_cost, 0)
+                                                    ELSE COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0)
+                                                END)
                                             ELSE 0
                                         END AS amount
                                     FROM {schema}.inv_header ih
@@ -267,6 +353,7 @@
                                     UNION ALL
                                 
                                     -- 5. Điều chuyển: SOURCE giảm, TARGET tăng và phải mang cùng giá trị.
+                                    -- STANDARD_COST lấy snapshot được kế thừa từ lô nguồn sang lô đích.
                                     SELECT
                                         ih.company_id,
                                         lt.site_id,
@@ -275,24 +362,23 @@
                                         lt.location_type AS location_type,
                                         lt.item_id,
                                         lt.unit AS unit,
-                                        (UPPER(COALESCE(lt.pricing_method, item.pricing_method, ''))
-                                            <> 'MOVING_AVERAGE') AS fixed_export,
+                                        TRUE AS fixed_export,
                                         CASE
                                             WHEN UPPER(lt.ref_type) = 'SOURCE'
                                                 THEN -ABS(COALESCE(lt.quantity, 0) * COALESCE(
                                                     CASE
-                                                        WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                                        WHEN item.pricing_method = 'STANDARD_COST'
                                                             THEN COALESCE(lt.standard_cost, item.standard_cost)
-                                                        WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                                        WHEN item.pricing_method = 'MANUAL_SPECIFIC_COST'
                                                             THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
                                                         ELSE lt.unit_cost
                                                     END, 0))
                                             WHEN UPPER(lt.ref_type) = 'TARGET'
                                                 THEN ABS(COALESCE(lt.quantity, 0) * COALESCE(
                                                     CASE
-                                                        WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                                        WHEN item.pricing_method = 'STANDARD_COST'
                                                             THEN COALESCE(lt.standard_cost, item.standard_cost)
-                                                        WHEN COALESCE(lt.pricing_method, item.pricing_method) = 'MANUAL_SPECIFIC_COST'
+                                                        WHEN item.pricing_method = 'MANUAL_SPECIFIC_COST'
                                                             THEN COALESCE(lt.unit_cost_at_time, lt.unit_cost)
                                                         ELSE lt.unit_cost
                                                     END, 0))
@@ -314,7 +400,7 @@
                                 
                                     UNION ALL
                                 
-                                    -- 6. Tách/gộp lô giữ nguyên giá trị thực tế của lô.
+                                    -- 6. Tách/gộp lô giữ nguyên đúng hệ giá của lô.
                                     SELECT
                                         ih.company_id,
                                         lh.site_id,
@@ -326,9 +412,19 @@
                                         TRUE AS fixed_export,
                                         CASE
                                             WHEN lh.command = 'INCREASE'
-                                                THEN ABS(COALESCE(lh.total_amount, 0))
+                                                THEN ABS(CASE
+                                                    WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                                        THEN COALESCE(lh.quantity, 0) * COALESCE(
+                                                            layer.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                                    ELSE COALESCE(lh.total_amount, 0)
+                                                END)
                                             WHEN lh.command = 'DECREASE'
-                                                THEN -ABS(COALESCE(lh.total_amount, 0))
+                                                THEN -ABS(CASE
+                                                    WHEN COALESCE(it.pricing_method, item.pricing_method) = 'STANDARD_COST'
+                                                        THEN COALESCE(lh.quantity, 0) * COALESCE(
+                                                            layer.standard_cost, it.standard_cost, item.standard_cost, 0)
+                                                    ELSE COALESCE(lh.total_amount, 0)
+                                                END)
                                             ELSE 0
                                         END AS amount
                                     FROM {schema}.inv_header ih
@@ -336,6 +432,26 @@
                                         ON lh.inv_header_id = ih.id
                                        AND lh.company_id = ih.company_id
                                        AND lh.action IN ('SPLIT', 'MERGE')
+                                    LEFT JOIN {schema}.inv_transaction it
+                                        ON it.id = lh.inv_transaction_id
+                                       AND it.company_id = ih.company_id
+                                    JOIN {schema}.item item
+                                        ON item.id = lh.item_id
+                                       AND item.company_id = ih.company_id
+                                    LEFT JOIN LATERAL (
+                                        SELECT lt1.standard_cost
+                                        FROM {schema}.lot_transaction lt1
+                                        JOIN {schema}.inv_header source_header
+                                          ON source_header.id = lt1.inv_header_id
+                                         AND source_header.company_id = lt1.company_id
+                                        WHERE lt1.company_id = ih.company_id
+                                          AND lt1.lot_id = lh.lot_id
+                                          AND lt1.standard_cost IS NOT NULL
+                                          AND lt1.standard_cost > 0
+                                          AND source_header.status = 1
+                                        ORDER BY lt1.create_date ASC, lt1.id ASC
+                                        LIMIT 1
+                                    ) layer ON TRUE
                                     WHERE ih.company_id = :companyId
                                       AND ih.status = 1
                                       AND lh.status <> 0

@@ -51,6 +51,9 @@ bản ghi vật tư khi một giao dịch có nhiều tài khoản Nợ/Có, đ�
   tiêu khi tổng hợp phát sinh. `unitCost` vẫn giữ số dương để thể hiện đơn giá gốc.
 - Dòng điều chuyển đọc `lot_transaction` đích/nguồn ở status `1` hoặc `5`. Dữ liệu beta xác nhận
   chứng từ TRN đã duyệt vẫn lưu cặp `source`/`target` ở status `5`.
+- Với `TRANSFER`, báo cáo ghép từng TARGET với SOURCE cùng `ref_code`. Điều chuyển cùng nhà máy trả
+  `accountingStatus=NOT_APPLICABLE` và `accountingBalanced=false`; khác nhà máy vẫn phải có đủ Nợ/Có
+  và cân bằng. Việc khử trùng `inv_transaction_id` bảo đảm nhiều cặp lô không nhân số tiền hạch toán.
 
 ## Tổng số lượng theo phiếu
 
