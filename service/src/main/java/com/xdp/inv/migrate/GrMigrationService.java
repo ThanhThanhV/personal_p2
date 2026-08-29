@@ -7,7 +7,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import com.xdp.inv.service.PoReceivingBalanceService;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -20,7 +20,9 @@ import java.util.*;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Dịch vụ điều chỉnh số lượng và đơn giá của phiếu nhập kho (GR) đã phê duyệt.
+ * Facade migration chung cho toàn bộ nghiệp vụ nhập kho GR, bao gồm GR nội bộ và GR-PO.
+ * Các API check/sync/resync/adjust/rollback đi qua lớp này; phần tích hợp nguồn PO được
+ * ủy quyền cho GrPoMigrationService, còn thuật toán điều chỉnh/replay dùng chung nằm tại đây.
  *
  * Nghiệp vụ chính:
  * 1. Nhận yêu cầu điều chỉnh các dòng giao dịch của phiếu GR (inv_header, status = 1 hoặc 2).
@@ -28,7 +30,7 @@ import java.util.concurrent.locks.ReentrantLock;
  *    (GI, TRN, TRANSFER, ADJ).
  *    Nếu lô đã bị dùng, hệ thống sẽ chặn đứng và trả về danh sách phiếu đang tiêu thụ lô đó.
  * 3. Thực hiện cập nhật trực tiếp dữ liệu mới vào các bảng giao dịch, hạch toán và lịch sử trực tiếp:
- *    - inv_transaction, lot_history, lot_transaction, item_warehouse_history, ref_usage, inv_accounting, inv_header.
+ *    - inv_transaction, lot_history, lot_transaction, item_warehouse_history, inv_accounting, inv_header.
  * 4. Đồng bộ số liệu lịch sử item_site_history của phiếu gốc bằng cách gộp số lượng và tính lại giá vốn trung bình của phiếu đó.
  * 5. Chạy lại tuần tự lũy kế (Sequential Recalculation) theo dòng lịch sử (id ASC):
  *    - item_warehouse_history & item_warehouse: Tính lại running available, running on-hand và old_data cho tất cả các phiếu liên quan phía sau.
@@ -49,13 +51,99 @@ public class GrMigrationService {
     private final ReentrantLock syncLock = new ReentrantLock();
     private final PoReceivingBalanceService poReceivingBalanceService;
 
-    @Value("${migrate.po-schema:scm_po_service}")
-    private String poSchema;
+    /**
+     * Provider phá vòng phụ thuộc có chủ đích:
+     * GrMigrationService là facade chung của toàn bộ GR, còn GrPoMigrationService
+     * là adapter chuyên đọc nguồn PO và tái tạo chứng từ INV từ nguồn đã được sửa trước.
+     */
+    @Autowired
+    private ObjectProvider<GrPoMigrationService> grPoMigrationServiceProvider;
 
     @Autowired
     public GrMigrationService(NamedParameterJdbcTemplate jdbcTemplate, PoReceivingBalanceService poReceivingBalanceService) {
         this.jdbcTemplate = jdbcTemplate;
         this.poReceivingBalanceService = poReceivingBalanceService;
+    }
+
+    private GrPoMigrationService grPoMigrationService() {
+        GrPoMigrationService service = grPoMigrationServiceProvider.getIfAvailable();
+        if (service == null) {
+            throw new IllegalStateException("GR-PO migration adapter is not available");
+        }
+        return service;
+    }
+
+    // ===== Facade chung cho GR; GR-PO được route sang adapter nguồn PO =====
+
+    public List<Map<String, Object>> checkData(RequestContext context, MigrateRequest.CheckRequest request) {
+        return grPoMigrationService().checkData(context, request);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> syncData(RequestContext context, MigrateRequest.SyncRequest request) {
+        return grPoMigrationService().syncData(context, request);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> resyncData(RequestContext context, MigrateRequest.ResyncRequest request) {
+        return grPoMigrationService().resyncData(context, request);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> adjustData(RequestContext context, MigrateRequest.AdjustGrRequest request) {
+        if (request != null && isGrPoVoucher(context.getCompanyId(), request.getCode())) {
+            return grPoMigrationService().adjustData(context, request);
+        }
+        return adjustGrData(context, request);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public List<Map<String, Object>> rollbackData(
+            RequestContext context, MigrateRequest.RollbackRequest request
+    ) {
+        return grPoMigrationService().rollbackData(context, request);
+    }
+
+    /** Route một request rollback GR chung, kể cả khi danh sách trộn GR nội bộ và GR-PO. */
+    @Transactional(rollbackFor = Exception.class)
+    public List<Map<String, Object>> rollbackData(
+            RequestContext context, MigrateRequest.RollbackGrRequest request
+    ) {
+        if (request == null || request.getCodes() == null || request.getCodes().isEmpty()) {
+            return rollbackGrData(context, request);
+        }
+        Set<String> poCodes = findGrPoVoucherCodes(context.getCompanyId(), request.getCodes());
+        List<String> internalCodes = request.getCodes().stream()
+                .filter(Objects::nonNull).filter(code -> !poCodes.contains(code)).toList();
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (!internalCodes.isEmpty()) {
+            result.addAll(rollbackGrData(context, MigrateRequest.RollbackGrRequest.builder()
+                    .codes(internalCodes).key(request.getKey()).keepDocument(request.getKeepDocument())
+                    .check(request.getCheck()).build()));
+        }
+        if (!poCodes.isEmpty()) {
+            result.addAll(grPoMigrationService().rollbackData(context, MigrateRequest.RollbackRequest.builder()
+                    .codes(new ArrayList<>(poCodes)).key(request.getKey())
+                    .keepDocument(Boolean.TRUE.equals(request.getKeepDocument()))
+                    .check(request.getCheck()).build()));
+        }
+        return result;
+    }
+
+    private boolean isGrPoVoucher(Long companyId, String code) {
+        return code != null && findGrPoVoucherCodes(companyId, List.of(code)).contains(code);
+    }
+
+    private Set<String> findGrPoVoucherCodes(Long companyId, Collection<String> codes) {
+        if (companyId == null || codes == null || codes.isEmpty()) return Collections.emptySet();
+        return new LinkedHashSet<>(jdbcTemplate.queryForList("""
+                SELECT code
+                FROM scm_inv_service.inv_header
+                WHERE company_id = :companyId AND code IN (:codes)
+                  AND (LOWER(REPLACE(COALESCE(application, ''), '_', '-')) = 'scm-po-service'
+                       OR UPPER(COALESCE(trans_type, '')) = 'GR-PO'
+                       OR UPPER(COALESCE(transaction, '')) = 'GR-PO')
+                """, Map.of("companyId", companyId, "codes", codes), String.class));
     }
 
     public List<Map<String, Object>> scanUsedLots(RequestContext context, MigrateRequest.ScanUsedLotsRequest request) {
@@ -121,7 +209,7 @@ public class GrMigrationService {
             throw new IllegalArgumentException("Danh sách mã phiếu (codes) không được rỗng.");
         }
 
-        boolean keepHeader = Boolean.TRUE.equals(request.getKeepHeader());
+        boolean keepDocument = Boolean.TRUE.equals(request.getKeepDocument());
         boolean isCheckOnly = Boolean.TRUE.equals(request.getCheck());
 
         syncLock.lock();
@@ -134,6 +222,7 @@ public class GrMigrationService {
             List<Map<String, Object>> headers = jdbcTemplate.queryForList(headerSql, Map.of("companyId", companyId, "codes", codes));
 
             Map<String, Long> codeToHeaderId = new HashMap<>();
+            Map<Long, String> headerIdToCode = new HashMap<>();
             List<Long> rollbackHeaderIds = new ArrayList<>();
             List<String> foundCodes = new ArrayList<>();
 
@@ -175,6 +264,7 @@ public class GrMigrationService {
                 }
 
                 codeToHeaderId.put(code, id);
+                headerIdToCode.put(id, code);
                 rollbackHeaderIds.add(id);
                 foundCodes.add(code);
             }
@@ -208,16 +298,24 @@ public class GrMigrationService {
 
             // 2. Tìm chi tiết giao dịch để lấy lot_id
             List<Long> rollbackTxIds = new ArrayList<>();
+            Map<Long, String> txIdToGrCode = new HashMap<>();
             Map<Long, List<String>> lotToGrCodes = new HashMap<>();
+            Map<String, List<String>> grCodeToErrors = new HashMap<>();
             if (!rollbackHeaderIds.isEmpty()) {
-                String txSql = "SELECT id, lot_id, ref_header_code FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)";
+                String txSql = """
+                        SELECT id, inv_header_id, lot_id, ref_header_code
+                        FROM scm_inv_service.inv_transaction
+                        WHERE company_id = :companyId AND inv_header_id IN (:rollbackHeaderIds)
+                        """;
                 List<Map<String, Object>> txs = jdbcTemplate.queryForList(txSql, Map.of("companyId", companyId, "rollbackHeaderIds", rollbackHeaderIds));
                 for (Map<String, Object> tx : txs) {
                     Long txId = getLong(tx, "id");
                     Long lotId = getLong(tx, "lot_id");
-                    String grCode = getString(tx, "ref_header_code");
+                    String grCode = headerIdToCode.get(getLong(tx, "inv_header_id"));
+                    if (grCode == null) grCode = getString(tx, "ref_header_code");
                     if (txId != null) {
                         rollbackTxIds.add(txId);
+                        if (grCode != null) txIdToGrCode.put(txId, grCode);
                     }
                     if (lotId != null && lotId > 0 && grCode != null) {
                         lotToGrCodes.computeIfAbsent(lotId, k -> new ArrayList<>()).add(grCode);
@@ -225,8 +323,24 @@ public class GrMigrationService {
                 }
             }
 
+            // Không chỉ lot: mọi movement phía sau trên cùng chuỗi item/site đều làm thay đổi
+            // tồn hoặc WAC. Chặn cả nhập, xuất, điều chỉnh tăng/giảm và điều chuyển.
+            Map<Long, List<String>> downstreamByTransaction = findUnsafeDownstreamMovements(
+                    companyId, rollbackTxIds);
+            downstreamByTransaction.forEach((transactionId, errors) -> {
+                String grCode = txIdToGrCode.get(transactionId);
+                if (grCode != null) {
+                    grCodeToErrors.computeIfAbsent(grCode, ignored -> new ArrayList<>()).addAll(errors);
+                }
+            });
+            findInvalidAccountingPairs(companyId, rollbackTxIds).forEach((transactionId, errors) -> {
+                String grCode = txIdToGrCode.get(transactionId);
+                if (grCode != null) {
+                    grCodeToErrors.computeIfAbsent(grCode, ignored -> new ArrayList<>()).addAll(errors);
+                }
+            });
+
             // Chặn rollback nếu lot đã được bất kỳ phiếu xuất/điều chuyển nào tiêu thụ.
-            Map<String, List<String>> grCodeToErrors = new HashMap<>();
             if (!lotToGrCodes.isEmpty() && !rollbackHeaderIds.isEmpty()) {
                 var checkSql = """
                         SELECT lt.lot_id, lm.code as lot_code, ih.code as doc_code, ih.transaction as doc_type,
@@ -341,7 +455,7 @@ public class GrMigrationService {
                     jdbcTemplate.update("DELETE FROM scm_inv_service.lot_transaction WHERE company_id = :companyId AND inv_transaction_id IN (:rollbackTxIds)", params);
                 }
 
-                if (keepHeader) {
+                if (keepDocument) {
                     // Nếu giữ lại thông tin đầu phiếu: GIỮ LẠI inv_header, inv_transaction và inv_accounting, chỉ chuyển trạng thái inv_header về 5 (Nháp)
                     jdbcTemplate.update("UPDATE scm_inv_service.inv_header SET status = 5, update_by = :requester, modified_date = NOW() WHERE company_id = :companyId AND id IN (:rollbackHeaderIds)", params);
                 } else {
@@ -712,7 +826,17 @@ public class GrMigrationService {
             String requester = context.getRequester();
 
             // 1. Query inv_header
-            String headerSql = "SELECT ih.id, ih.code, ih.status, (SELECT it.site_id FROM scm_inv_service.inv_transaction it WHERE it.inv_header_id = ih.id LIMIT 1) AS site_id, ih.trans_date, ih.application FROM scm_inv_service.inv_header ih WHERE ih.company_id = :companyId AND ih.code = :code LIMIT 1";
+            String headerSql = """
+                    SELECT ih.id, ih.code, ih.status,
+                           (SELECT it.site_id
+                            FROM scm_inv_service.inv_transaction it
+                            WHERE it.company_id = ih.company_id AND it.inv_header_id = ih.id
+                            LIMIT 1) AS site_id,
+                           ih.trans_date, ih.application, ih.transaction, ih.trans_type
+                    FROM scm_inv_service.inv_header ih
+                    WHERE ih.company_id = :companyId AND ih.code = :code
+                    LIMIT 1
+                    """;
             List<Map<String, Object>> headers = jdbcTemplate.queryForList(headerSql, Map.of("companyId", companyId, "code", code));
             if (headers.isEmpty()) {
                 throw new IllegalArgumentException("Không tìm thấy phiếu inv_header với mã: " + code);
@@ -722,6 +846,16 @@ public class GrMigrationService {
             Integer status = getInteger(header, "status");
             Long siteId = getLong(header, "site_id");
             String application = getString(header, "application");
+
+            // GR-PO lay PO lam nguon su that. INV chi doi chieu va tai tao ban nhap tu
+            // du lieu PO da duoc cap nhat truoc; tuyet doi khong sua nguoc PO tu payload INV.
+            if (isPoApplication(application)
+                    || "GR-PO".equalsIgnoreCase(getString(header, "transaction"))
+                    || "GR-PO".equalsIgnoreCase(getString(header, "trans_type"))) {
+                throw new IllegalArgumentException(String.format(
+                        "Phiếu GR-PO [%s] phải được điều chỉnh nguồn PO trước, sau đó xử lý qua API adjustData GR-PO; không được điều chỉnh trực tiếp từ dữ liệu INV.",
+                        code));
+            }
 
             if (status != 1 && status != 2) {
                 throw new IllegalArgumentException("Phiếu có trạng thái không hợp lệ để điều chỉnh (chỉ cho phép trạng thái đã duyệt 1 hoặc 2)");
@@ -758,33 +892,44 @@ public class GrMigrationService {
                 txMap.put(String.valueOf(getLong(tx, "id")), tx);
             }
 
+            Set<Long> requestedTransactionIds = new LinkedHashSet<>();
+            for (MigrateRequest.AdjustGrRequest.AdjustItem item : itemsVal) {
+                if (item == null) continue;
+                Map<String, Object> transaction = item.getTransactionId() == null
+                        ? txMap.get(item.getItemId() + "_" + item.getWarehouseId())
+                        : txMap.get(String.valueOf(item.getTransactionId()));
+                Long transactionId = getLong(transaction, "id");
+                if (transactionId != null) requestedTransactionIds.add(transactionId);
+            }
+            Map<Long, List<String>> downstreamMovements = findUnsafeDownstreamMovements(
+                    companyId, requestedTransactionIds);
+            if (!downstreamMovements.isEmpty()) {
+                throw new IllegalStateException("Không thể điều chỉnh phiếu GR nội bộ [" + code
+                        + "] vì dữ liệu tồn đã có biến động phía sau: " + downstreamMovements);
+            }
+            Map<Long, List<String>> accountingErrors = findInvalidAccountingPairs(
+                    companyId, requestedTransactionIds);
+            if (!accountingErrors.isEmpty()) {
+                throw new IllegalStateException("Không thể điều chỉnh phiếu GR nội bộ [" + code
+                        + "] vì cặp hạch toán không hợp lệ: " + accountingErrors);
+            }
+
             List<MapSqlParameterSource> txUpdates = new ArrayList<>();
             List<MapSqlParameterSource> accUpdates = new ArrayList<>();
             List<MapSqlParameterSource> lotHistoryUpdates = new ArrayList<>();
             List<MapSqlParameterSource> lotTxUpdates = new ArrayList<>();
             List<MapSqlParameterSource> whHistoryUpdates = new ArrayList<>();
-            List<MapSqlParameterSource> refUsageUpdates = new ArrayList<>();
-
-            List<MapSqlParameterSource> poTxUpdates = new ArrayList<>();
-            List<Long> poTxDeletions = new ArrayList<>();
-            BigDecimal poTotalAmountDiff = BigDecimal.ZERO;
-            String refHeaderCode = null;
-
             List<Long> txDeletions = new ArrayList<>();
             List<Long> accDeletions = new ArrayList<>();
             List<Long> lotHistoryDeletions = new ArrayList<>();
             List<Long> lotTxDeletions = new ArrayList<>();
 
             List<Long> whHistoryDeletions = new ArrayList<>();
-            List<Long> refUsageDeletions = new ArrayList<>();
-
             Set<Long> affectedWhIds = new HashSet<>();
             Set<Long> affectedSiteIds = new HashSet<>();
             Set<Long> affectedLotIds = new HashSet<>();
 
             List<String> validationErrors = new ArrayList<>();
-            BigDecimal totalAmountDiff = BigDecimal.ZERO;
-
             for (MigrateRequest.AdjustGrRequest.AdjustItem adjItem : itemsVal) {
                 if (adjItem == null) continue;
 
@@ -814,8 +959,6 @@ public class GrMigrationService {
                 BigDecimal oldCost = getBigDecimal(tx, "unit_cost");
                 BigDecimal oldTotal = getBigDecimal(tx, "total_amount");
                 BigDecimal oldActualCost = getBigDecimal(tx, "actual_unit_cost");
-                BigDecimal oldActualTotal = nvl(oldQty).multiply(nvl(oldActualCost));
-
                 // Check lot usage before adjusting or deleting
                 if (lotId != null && lotId > 0) {
                     var lotCheckSql = """
@@ -856,8 +999,6 @@ public class GrMigrationService {
                 }
 
                 if (isDelete) {
-                    totalAmountDiff = totalAmountDiff.subtract(nvl(oldTotal));
-
                     txDeletions.add(finalTxId);
                     accDeletions.add(finalTxId);
 
@@ -889,19 +1030,6 @@ public class GrMigrationService {
                         affectedSiteIds.add(siteIds.getFirst());
                     }
 
-                    refUsageDeletions.add(finalTxId);
-
-                    if ("scm_po_service".equalsIgnoreCase(application)) {
-                        Long refId = getLong(tx, "ref_id");
-                        String txRefHeaderCode = getString(tx, "ref_header_code");
-                        if (refId != null && refId > 0) {
-                            poTxDeletions.add(refId);
-                        }
-                        if (txRefHeaderCode != null) {
-                            refHeaderCode = txRefHeaderCode;
-                        }
-                        poTotalAmountDiff = poTotalAmountDiff.subtract(oldActualTotal);
-                    }
                 } else {
                     BigDecimal newQty = adjItem.getNewQuantity() != null ? BigDecimal.valueOf(adjItem.getNewQuantity()) : oldQty;
                     BigDecimal newActualCost = adjItem.getNewUnitCost() != null
@@ -916,8 +1044,6 @@ public class GrMigrationService {
                             getString(tx, "pricing_method"), getBigDecimal(tx, "standard_cost"),
                             newActualCost, finalItemId);
                     BigDecimal actualTotal = nvl(newQty).multiply(nvl(newActualCost));
-                    totalAmountDiff = totalAmountDiff.add(actualTotal.subtract(nvl(oldTotal)));
-
                     txUpdates.add(new MapSqlParameterSource()
                             .addValue("id", finalTxId)
                             .addValue("quantity", newQty)
@@ -977,26 +1103,6 @@ public class GrMigrationService {
                         affectedSiteIds.add(siteIds.getFirst());
                     }
 
-                    refUsageUpdates.add(new MapSqlParameterSource()
-                            .addValue("invTransactionId", finalTxId)
-                            .addValue("quantity", newQty)
-                            .addValue("requester", requester));
-
-                    if ("scm_po_service".equalsIgnoreCase(application)) {
-                        Long refId = getLong(tx, "ref_id");
-                        String txRefHeaderCode = getString(tx, "ref_header_code");
-                        if (refId != null && refId > 0) {
-                            poTxUpdates.add(new MapSqlParameterSource()
-                                    .addValue("id", refId)
-                                    .addValue("quantity", newQty)
-                                    .addValue("unitCost", newActualCost)
-                                    .addValue("totalAmount", actualTotal));
-                        }
-                        if (txRefHeaderCode != null) {
-                            refHeaderCode = txRefHeaderCode;
-                        }
-                        poTotalAmountDiff = poTotalAmountDiff.add(actualTotal.subtract(oldActualTotal));
-                    }
                 }
             }
 
@@ -1005,9 +1111,6 @@ public class GrMigrationService {
             }
 
             // Execute deletions
-            if (!txDeletions.isEmpty()) {
-                jdbcTemplate.update("DELETE FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND id IN (:ids)", Map.of("companyId", companyId, "ids", txDeletions));
-            }
             if (!accDeletions.isEmpty()) {
                 jdbcTemplate.update("DELETE FROM scm_inv_service.inv_accounting WHERE company_id = :companyId AND inv_transaction_id IN (:ids)", Map.of("companyId", companyId, "ids", accDeletions));
             }
@@ -1020,19 +1123,58 @@ public class GrMigrationService {
             if (!whHistoryDeletions.isEmpty()) {
                 jdbcTemplate.update("DELETE FROM scm_inv_service.item_warehouse_history WHERE company_id = :companyId AND id IN (:ids)", Map.of("companyId", companyId, "ids", whHistoryDeletions));
             }
-            if (!refUsageDeletions.isEmpty()) {
-                jdbcTemplate.update("DELETE FROM " + poSchema + ".ref_usage WHERE company_id = :companyId AND target_trans_id IN (:ids)", Map.of("companyId", companyId, "ids", refUsageDeletions));
+            if (!affectedLotIds.isEmpty() && !txDeletions.isEmpty()) {
+                Map<String, Object> lotDeleteParams = Map.of("companyId", companyId,
+                        "lotIds", affectedLotIds, "transactionIds", txDeletions,
+                        "requester", requester);
+                jdbcTemplate.update("""
+                        DELETE FROM scm_inv_service.lot_master lot
+                        WHERE lot.company_id = :companyId AND lot.id IN (:lotIds)
+                          AND lot.inv_transaction_id IN (:transactionIds)
+                          AND NOT EXISTS (
+                              SELECT 1 FROM scm_inv_service.lot_history history
+                              WHERE history.company_id = lot.company_id
+                                AND history.lot_id = lot.id AND history.status = 1
+                          )
+                        """, lotDeleteParams);
+                jdbcTemplate.update("""
+                        WITH source AS (
+                            SELECT DISTINCT ON (history.lot_id)
+                                   history.lot_id, history.inv_header_id, history.inv_transaction_id
+                            FROM scm_inv_service.lot_history history
+                            LEFT JOIN scm_inv_service.inv_header history_header
+                              ON history_header.company_id = history.company_id
+                             AND history_header.id = history.inv_header_id
+                            WHERE history.company_id = :companyId
+                              AND history.lot_id IN (:lotIds) AND history.status = 1
+                              AND UPPER(history.command) = 'INCREASE'
+                            ORDER BY history.lot_id,
+                                     COALESCE(history.trans_date, history_header.trans_date,
+                                              history.create_date), history.inv_header_id, history.id
+                        )
+                        UPDATE scm_inv_service.lot_master lot
+                        SET inv_header_id = source.inv_header_id,
+                            inv_transaction_id = source.inv_transaction_id,
+                            update_by = :requester, modified_date = NOW()
+                        FROM source
+                        WHERE lot.company_id = :companyId AND lot.id IN (:lotIds)
+                          AND lot.inv_transaction_id IN (:transactionIds)
+                          AND source.lot_id = lot.id
+                        """, lotDeleteParams);
+            }
+            if (!txDeletions.isEmpty()) {
+                jdbcTemplate.update("DELETE FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND id IN (:ids)", Map.of("companyId", companyId, "ids", txDeletions));
             }
 
             // Execute updates
             if (!txUpdates.isEmpty()) {
-                String updateTxSql = "UPDATE scm_inv_service.inv_transaction SET quantity = :quantity, base_quantity = :quantity, unit_cost = :unitCost, standard_cost = :standardCost, total_amount = :totalAmount, update_by = :requester, modified_date = NOW() WHERE id = :id";
-                safeBatchUpdate(updateTxSql, txUpdates);
+                String updateTxSql = "UPDATE scm_inv_service.inv_transaction SET quantity = :quantity, base_quantity = :quantity, unit_cost = :unitCost, standard_cost = :standardCost, total_amount = :totalAmount, update_by = :requester, modified_date = NOW() WHERE company_id = :companyId AND id = :id";
+                safeBatchUpdate(updateTxSql, txUpdates.stream().map(p -> p.addValue("companyId", companyId)).toList());
             }
 
             if (!accUpdates.isEmpty()) {
-                String updateAccSql = "UPDATE scm_inv_service.inv_accounting SET amount = :amount, update_by = :requester, modified_date = NOW() WHERE inv_transaction_id = :invTransactionId";
-                safeBatchUpdate(updateAccSql, accUpdates);
+                String updateAccSql = "UPDATE scm_inv_service.inv_accounting SET amount = :amount, update_by = :requester, modified_date = NOW() WHERE company_id = :companyId AND inv_transaction_id = :invTransactionId AND status <> 0";
+                safeBatchUpdate(updateAccSql, accUpdates.stream().map(p -> p.addValue("companyId", companyId)).toList());
 
             }
 
@@ -1077,47 +1219,19 @@ public class GrMigrationService {
                 safeBatchUpdate(updateWhHistSql, whHistoryUpdates);
             }
 
-            if (!refUsageUpdates.isEmpty()) {
-                String updateRefUsageSql = "UPDATE " + poSchema + ".ref_usage SET quantity = :quantity, base_quantity = :quantity, update_by = :requester, modified_date = NOW() WHERE target_trans_id = :invTransactionId";
-                safeBatchUpdate(updateRefUsageSql, refUsageUpdates);
-            }
-
-            if (totalAmountDiff.compareTo(BigDecimal.ZERO) != 0) {
-                String updateHeaderSql = "UPDATE scm_inv_service.inv_header SET total_amount = total_amount + :diff, update_by = :requester, modified_date = NOW() WHERE id = :id";
-                jdbcTemplate.update(updateHeaderSql, Map.of("diff", totalAmountDiff, "requester", requester, "id", invHeaderId));
-            }
-
-            Set<Long> affectedPoTxIds = new HashSet<>();
-            if ("scm_po_service".equalsIgnoreCase(application)) {
-                Set<Long> grTxIds = new HashSet<>();
-                grTxIds.addAll(poTxDeletions);
-                for (MapSqlParameterSource updateParams : poTxUpdates) {
-                    grTxIds.add((Long) updateParams.getValue("id"));
-                }
-                if (!grTxIds.isEmpty()) {
-                    String queryPoTxIdsSql = "SELECT DISTINCT ref_id FROM " + poSchema + ".gr_transaction WHERE company_id = :companyId AND id IN (:ids) AND ref_id IS NOT NULL";
-                    List<Long> poTxIds = jdbcTemplate.queryForList(queryPoTxIdsSql, Map.of("companyId", companyId, "ids", grTxIds), Long.class);
-                    affectedPoTxIds.addAll(poTxIds);
-                }
-
-                if (!poTxDeletions.isEmpty()) {
-                    jdbcTemplate.update("DELETE FROM " + poSchema + ".gr_transaction WHERE company_id = :companyId AND id IN (:ids)",
-                            Map.of("companyId", companyId, "ids", poTxDeletions));
-                }
-                if (!poTxUpdates.isEmpty()) {
-                    String updatePoTxSql = "UPDATE " + poSchema + ".gr_transaction SET quantity = :quantity, unit_cost = :unitCost, final_unit_cost = :unitCost, total_amount = :totalAmount, total_amount_after_tax = :totalAmount, modified_date = NOW(), update_by = :requester WHERE id = :id";
-                    safeBatchUpdate(updatePoTxSql, poTxUpdates);
-                }
-                if (poTotalAmountDiff.compareTo(BigDecimal.ZERO) != 0 && refHeaderCode != null) {
-                    String updatePoHeaderSql = "UPDATE " + poSchema + ".gr_header SET total_amount = total_amount + :diff, total_amount_after_tax = total_amount_after_tax + :diff, modified_date = NOW(), update_by = :requester WHERE company_id = :companyId AND code = :code";
-                    jdbcTemplate.update(updatePoHeaderSql, Map.of(
-                            "diff", poTotalAmountDiff,
-                            "requester", requester,
-                            "companyId", companyId,
-                            "code", refHeaderCode
-                    ));
-                }
-            }
+            // Luôn tổng hợp lại từ dòng còn hiệu lực, không cộng chênh lệch vào số cũ vì số cũ có thể đã lệch.
+            jdbcTemplate.update("""
+                    UPDATE scm_inv_service.inv_header ih
+                    SET total_amount = COALESCE((
+                            SELECT SUM(it.total_amount)
+                            FROM scm_inv_service.inv_transaction it
+                            WHERE it.company_id = ih.company_id
+                              AND it.inv_header_id = ih.id AND it.status <> 0
+                        ), 0),
+                        update_by = :requester, modified_date = NOW()
+                    WHERE ih.company_id = :companyId AND ih.id = :headerId
+                    """, Map.of("companyId", companyId, "headerId", invHeaderId,
+                    "requester", requester));
 
             // Direct update to item_site_history for the adjusted voucher and affected sites
             if (!affectedSiteIds.isEmpty()) {
@@ -1127,7 +1241,7 @@ public class GrMigrationService {
                                SUM(%s) AS total_amount
                         FROM scm_inv_service.inv_transaction tx
                         JOIN scm_inv_service.item_site is_table ON tx.company_id = is_table.company_id
-                            AND tx.site_id = is_table.site_id
+                            AND (is_table.site_id = 0 OR tx.site_id = is_table.site_id)
                             AND tx.item_id = is_table.item_id
                             AND (LOWER(COALESCE(tx.base_unit, tx.unit)) = LOWER(is_table.unit) OR (COALESCE(tx.base_unit, tx.unit) IS NULL AND is_table.unit IS NULL))
                         WHERE tx.company_id = :companyId AND tx.status <> 0 AND tx.inv_header_id = :invHeaderId AND is_table.id IN (:siteIds)
@@ -1197,8 +1311,16 @@ public class GrMigrationService {
             // 5.1 Recalculate Item Warehouse running balances and final quantities
             if (!affectedWhIds.isEmpty()) {
                 for (Long iwId : affectedWhIds) {
-                    String queryHist = "SELECT id, quantity, command FROM scm_inv_service.item_warehouse_history WHERE item_warehouse_id = :iwId AND status = 1 ORDER BY id ASC";
-                    List<Map<String, Object>> whHists = jdbcTemplate.queryForList(queryHist, Map.of("iwId", iwId));
+                    String queryHist = """
+                            SELECT h.id, h.quantity, h.command, h.allocated, h.allocated_so, h.allocated_gi
+                            FROM scm_inv_service.item_warehouse_history h
+                            LEFT JOIN scm_inv_service.inv_header ih
+                              ON ih.company_id = h.company_id AND ih.id = h.inv_header_id
+                            WHERE h.company_id = :companyId AND h.item_warehouse_id = :iwId AND h.status = 1
+                            ORDER BY COALESCE(h.trans_date, ih.trans_date, h.create_date), h.inv_header_id, h.id
+                            """;
+                    List<Map<String, Object>> whHists = jdbcTemplate.queryForList(queryHist,
+                            Map.of("companyId", companyId, "iwId", iwId));
 
                     BigDecimal runningAvailable = BigDecimal.ZERO;
                     BigDecimal runningOnHand = BigDecimal.ZERO;
@@ -1216,9 +1338,9 @@ public class GrMigrationService {
                         oldWhData.put("id", iwId);
                         oldWhData.put("available", runningAvailable);
                         oldWhData.put("onHand", runningOnHand);
-                        oldWhData.put("allocated", BigDecimal.ZERO);
-                        oldWhData.put("allocatedSo", BigDecimal.ZERO);
-                        oldWhData.put("allocatedGi", BigDecimal.ZERO);
+                        oldWhData.put("allocated", nvl(getBigDecimal(hist, "allocated")));
+                        oldWhData.put("allocatedSo", nvl(getBigDecimal(hist, "allocated_so")));
+                        oldWhData.put("allocatedGi", nvl(getBigDecimal(hist, "allocated_gi")));
                         oldWhData.put("quantityPo", BigDecimal.ZERO);
                         oldWhData.put("quantityPp", BigDecimal.ZERO);
 
@@ -1244,8 +1366,9 @@ public class GrMigrationService {
                         safeBatchUpdate(updateWhHistRunSql, whHistUpdates);
                     }
 
-                    String updateWhSql = "UPDATE scm_inv_service.item_warehouse SET on_hand = :onHand, available = :available - allocated, update_by = :requester, modified_date = NOW() WHERE id = :id";
-                    jdbcTemplate.update(updateWhSql, Map.of("onHand", runningOnHand, "available", runningAvailable, "requester", requester, "id", iwId));
+                    String updateWhSql = "UPDATE scm_inv_service.item_warehouse SET on_hand = :onHand, available = :available - COALESCE(allocated, 0), update_by = :requester, modified_date = NOW() WHERE company_id = :companyId AND id = :id";
+                    jdbcTemplate.update(updateWhSql, Map.of("companyId", companyId, "onHand", runningOnHand,
+                            "available", runningAvailable, "requester", requester, "id", iwId));
                 }
             }
 
@@ -1257,7 +1380,7 @@ public class GrMigrationService {
                                SUM(%s) AS total_amount
                         FROM scm_inv_service.inv_transaction tx
                         JOIN scm_inv_service.item_site is_table ON tx.company_id = is_table.company_id
-                            AND tx.site_id = is_table.site_id
+                            AND (is_table.site_id = 0 OR tx.site_id = is_table.site_id)
                             AND tx.item_id = is_table.item_id
                             AND (LOWER(COALESCE(tx.base_unit, tx.unit)) = LOWER(is_table.unit) OR (COALESCE(tx.base_unit, tx.unit) IS NULL AND is_table.unit IS NULL))
                         WHERE tx.company_id = :companyId AND tx.status <> 0 AND is_table.id IN (:siteIds)
@@ -1407,8 +1530,16 @@ public class GrMigrationService {
             // 5.3 Recalculate Lot Master and Lot History running available balance
             if (!affectedLotIds.isEmpty()) {
                 for (Long lotId : affectedLotIds) {
-                    String lotHistQuery = "SELECT id, quantity, command, unit_cost, total_amount FROM scm_inv_service.lot_history WHERE lot_id = :lotId AND status = 1 ORDER BY id ASC";
-                    List<Map<String, Object>> lotHists = jdbcTemplate.queryForList(lotHistQuery, Map.of("lotId", lotId));
+                    String lotHistQuery = """
+                            SELECT h.id, h.quantity, h.command, h.unit_cost, h.total_amount
+                            FROM scm_inv_service.lot_history h
+                            LEFT JOIN scm_inv_service.inv_header ih
+                              ON ih.company_id = h.company_id AND ih.id = h.inv_header_id
+                            WHERE h.company_id = :companyId AND h.lot_id = :lotId AND h.status = 1
+                            ORDER BY COALESCE(h.trans_date, ih.trans_date, h.create_date), h.inv_header_id, h.id
+                            """;
+                    List<Map<String, Object>> lotHists = jdbcTemplate.queryForList(lotHistQuery,
+                            Map.of("companyId", companyId, "lotId", lotId));
 
                     BigDecimal runningAvailable = BigDecimal.ZERO;
                     BigDecimal totalQty = BigDecimal.ZERO;
@@ -1462,7 +1593,7 @@ public class GrMigrationService {
                                 total_amount = :totalAmount,
                                 update_by = :requester,
                                 modified_date = NOW()
-                            WHERE id = :id
+                            WHERE company_id = :companyId AND id = :id
                             """;
                         lotMasterParams.put("unitCost", creationCost);
                         lotMasterParams.put("totalAmount", creationTotalAmount);
@@ -1473,19 +1604,13 @@ public class GrMigrationService {
                                 available = :available,
                                 update_by = :requester,
                                 modified_date = NOW()
-                            WHERE id = :id
+                            WHERE company_id = :companyId AND id = :id
                             """;
 
                     }
+                    lotMasterParams.put("companyId", companyId);
                     jdbcTemplate.update(updateLotMasterSql, lotMasterParams);
                 }
-            }
-
-            if ("scm_po_service".equalsIgnoreCase(application)) {
-                if (!affectedPoTxIds.isEmpty()) {
-                    poReceivingBalanceService.syncFromPoTransactionIds(context, affectedPoTxIds);
-                }
-                poReceivingBalanceService.syncFromGrHeaderCodes(context, Set.of(code));
             }
 
             Map<String, Object> result = new HashMap<>();
@@ -1497,6 +1622,118 @@ public class GrMigrationService {
         } finally {
             syncLock.unlock();
         }
+    }
+
+    /**
+     * Hàng rào an toàn cho GR nội bộ. Một movement phía sau cùng item/site (kể cả kho khác)
+     * đã nằm trong chuỗi tồn/WAC sau GR, nên adjust/rollback phiếu gốc sẽ làm sai số và tiền.
+     */
+    Map<Long, List<String>> findUnsafeDownstreamMovements(
+            Long companyId, Collection<Long> sourceTransactionIds
+    ) {
+        if (sourceTransactionIds == null || sourceTransactionIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                WITH source AS (
+                    SELECT it.id AS source_transaction_id, it.item_id, it.site_id,
+                           ih.id AS source_header_id,
+                           COALESCE(ih.trans_date, ih.document_date, ih.create_date) AS source_date
+                    FROM scm_inv_service.inv_transaction it
+                    JOIN scm_inv_service.inv_header ih
+                      ON ih.company_id = it.company_id AND ih.id = it.inv_header_id
+                    WHERE it.company_id = :companyId AND it.id IN (:transactionIds)
+                ), source_site AS (
+                    SELECT source.*, item_site.id AS item_site_id
+                    FROM source
+                    JOIN scm_inv_service.item_site item_site
+                      ON item_site.company_id = :companyId AND item_site.item_id = source.item_id
+                     AND (item_site.site_id = source.site_id OR item_site.site_id = 0)
+                )
+                SELECT DISTINCT source_site.source_transaction_id,
+                       later_header.code AS document_code,
+                       later_header.transaction AS document_type,
+                       COALESCE(later_header.trans_date, later_header.document_date,
+                                later_header.create_date) AS movement_date,
+                       later_history.command, later_history.quantity,
+                       later_history.item_id, later_history.item_site_id,
+                       later_transaction.warehouse_id, later_transaction.location_id
+                FROM source_site
+                JOIN scm_inv_service.item_site_history later_history
+                  ON later_history.company_id = :companyId
+                 AND later_history.item_site_id = source_site.item_site_id
+                 AND later_history.status = 1
+                JOIN scm_inv_service.inv_header later_header
+                  ON later_header.company_id = later_history.company_id
+                 AND later_header.id = later_history.inv_header_id
+                 AND later_header.status = 1
+                LEFT JOIN scm_inv_service.inv_transaction later_transaction
+                  ON later_transaction.company_id = later_history.company_id
+                 AND later_transaction.id = later_history.inv_transaction_id
+                 AND later_transaction.status <> 0
+                WHERE later_header.id <> source_site.source_header_id
+                  AND (COALESCE(later_header.trans_date, later_header.document_date,
+                                later_header.create_date), later_header.id, later_history.id)
+                      > (source_site.source_date, source_site.source_header_id, 0)
+                ORDER BY source_site.source_transaction_id, movement_date, document_code
+                """, Map.of("companyId", companyId, "transactionIds", sourceTransactionIds));
+        Map<Long, List<String>> result = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            Long sourceTransactionId = getLong(row, "source_transaction_id");
+            String detail = "phiếu [" + getString(row, "document_code") + "] (loại="
+                    + getString(row, "document_type") + ", ngày=" + row.get("movement_date")
+                    + ", item=" + getLong(row, "item_id") + ", itemSite="
+                    + getLong(row, "item_site_id") + ", kho=" + getLong(row, "warehouse_id")
+                    + ", vị trí=" + getLong(row, "location_id") + ", biến động="
+                    + getString(row, "command") + ", số lượng="
+                    + getBigDecimal(row, "quantity") + ")";
+            result.computeIfAbsent(sourceTransactionId, ignored -> new ArrayList<>()).add(detail);
+        }
+        return result;
+    }
+
+    Map<Long, List<String>> findInvalidAccountingPairs(
+            Long companyId, Collection<Long> transactionIds
+    ) {
+        if (transactionIds == null || transactionIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT it.id AS inv_transaction_id, it.total_amount,
+                       COUNT(ia.id) FILTER (WHERE ia.status <> 0) AS accounting_count,
+                       COUNT(ia.id) FILTER (WHERE ia.status <> 0 AND UPPER(ia.type) = 'DEBIT') AS debit_count,
+                       COUNT(ia.id) FILTER (WHERE ia.status <> 0 AND UPPER(ia.type) = 'CREDIT') AS credit_count,
+                       MIN(ia.amount) FILTER (WHERE ia.status <> 0 AND UPPER(ia.type) = 'DEBIT') AS debit_amount,
+                       MIN(ia.amount) FILTER (WHERE ia.status <> 0 AND UPPER(ia.type) = 'CREDIT') AS credit_amount,
+                       COUNT(ia.id) FILTER (WHERE ia.status <> 0 AND
+                           (ia.accounting IS NULL OR ia.coa_id IS NULL OR ia.sob_id IS NULL)) AS invalid_account_count
+                FROM scm_inv_service.inv_transaction it
+                LEFT JOIN scm_inv_service.inv_accounting ia
+                  ON ia.company_id = it.company_id AND ia.inv_transaction_id = it.id
+                WHERE it.company_id = :companyId AND it.id IN (:transactionIds)
+                GROUP BY it.id, it.total_amount
+                HAVING COUNT(ia.id) FILTER (WHERE ia.status <> 0) <> 2
+                    OR COUNT(ia.id) FILTER (WHERE ia.status <> 0 AND UPPER(ia.type) = 'DEBIT') <> 1
+                    OR COUNT(ia.id) FILTER (WHERE ia.status <> 0 AND UPPER(ia.type) = 'CREDIT') <> 1
+                    OR COUNT(ia.id) FILTER (WHERE ia.status <> 0 AND
+                       (ia.accounting IS NULL OR ia.coa_id IS NULL OR ia.sob_id IS NULL)) > 0
+                    OR MIN(ia.amount) FILTER (WHERE ia.status <> 0 AND UPPER(ia.type) = 'DEBIT')
+                       IS DISTINCT FROM it.total_amount
+                    OR MIN(ia.amount) FILTER (WHERE ia.status <> 0 AND UPPER(ia.type) = 'CREDIT')
+                       IS DISTINCT FROM it.total_amount
+                """, Map.of("companyId", companyId, "transactionIds", transactionIds));
+        Map<Long, List<String>> result = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            Long transactionId = getLong(row, "inv_transaction_id");
+            String detail = "giao dịch " + transactionId + " phải có đúng 1 DEBIT và 1 CREDIT, "
+                    + "đủ tài khoản/COA/SOB và cùng bằng total_amount; hiện tại transaction="
+                    + getBigDecimal(row, "total_amount") + ", debit="
+                    + getBigDecimal(row, "debit_amount") + ", credit="
+                    + getBigDecimal(row, "credit_amount") + ", số dòng="
+                    + getInteger(row, "accounting_count");
+            result.computeIfAbsent(transactionId, ignored -> new ArrayList<>()).add(detail);
+        }
+        return result;
     }
 
     private void safeBatchUpdate(String sql, List<MapSqlParameterSource> parameterSources) {
@@ -1528,6 +1765,14 @@ public class GrMigrationService {
         if (map == null) return null;
         Object val = map.get(key);
         return val != null ? val.toString() : null;
+    }
+
+    private boolean isPoApplication(String application) {
+        if (application == null) {
+            return false;
+        }
+        String normalized = application.trim().replace('_', '-');
+        return "scm-po-service".equalsIgnoreCase(normalized);
     }
 
     private BigDecimal getBigDecimal(Map<String, Object> map, String key) {

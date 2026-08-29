@@ -6,9 +6,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -23,12 +25,105 @@ class GrMigrationServiceTest {
     private NamedParameterJdbcTemplate jdbcTemplate;
     private PoReceivingBalanceService poReceivingBalanceService;
     private GrMigrationService grMigrationService;
+    private GrPoMigrationService grPoMigrationService;
 
     @BeforeEach
     void setUp() {
         jdbcTemplate = mock(NamedParameterJdbcTemplate.class);
         poReceivingBalanceService = mock(PoReceivingBalanceService.class);
         grMigrationService = new GrMigrationService(jdbcTemplate, poReceivingBalanceService);
+        grPoMigrationService = mock(GrPoMigrationService.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<GrPoMigrationService> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(grPoMigrationService);
+        ReflectionTestUtils.setField(grMigrationService, "grPoMigrationServiceProvider", provider);
+    }
+
+    @Test
+    void commonFacadeRoutesAllGrPoMigrationOperationsToPoAdapter() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        MigrateRequest.CheckRequest check = MigrateRequest.CheckRequest.builder().build();
+        MigrateRequest.SyncRequest sync = MigrateRequest.SyncRequest.builder().build();
+        MigrateRequest.ResyncRequest resync = MigrateRequest.ResyncRequest.builder().build();
+        MigrateRequest.AdjustGrRequest adjust = MigrateRequest.AdjustGrRequest.builder()
+                .code("GR-PO-001").items(List.of()).build();
+        MigrateRequest.RollbackRequest rollback = MigrateRequest.RollbackRequest.builder()
+                .codes(List.of("GR-PO-001")).build();
+        when(grPoMigrationService.checkData(context, check)).thenReturn(List.of());
+        when(grPoMigrationService.syncData(context, sync)).thenReturn(Map.of("operation", "sync"));
+        when(grPoMigrationService.resyncData(context, resync)).thenReturn(Map.of("operation", "resync"));
+        when(grPoMigrationService.adjustData(context, adjust)).thenReturn(Map.of("operation", "adjust"));
+        when(grPoMigrationService.rollbackData(context, rollback)).thenReturn(List.of());
+        when(jdbcTemplate.queryForList(contains("SELECT code"), anyMap(), eq(String.class)))
+                .thenReturn(List.of("GR-PO-001"));
+
+        grMigrationService.checkData(context, check);
+        assertThat(grMigrationService.syncData(context, sync)).containsEntry("operation", "sync");
+        assertThat(grMigrationService.resyncData(context, resync)).containsEntry("operation", "resync");
+        assertThat(grMigrationService.adjustData(context, adjust)).containsEntry("operation", "adjust");
+        grMigrationService.rollbackData(context, rollback);
+
+        verify(grPoMigrationService).checkData(context, check);
+        verify(grPoMigrationService).syncData(context, sync);
+        verify(grPoMigrationService).resyncData(context, resync);
+        verify(grPoMigrationService).adjustData(context, adjust);
+        verify(grPoMigrationService).rollbackData(context, rollback);
+    }
+
+    @Test
+    @DisplayName("Điều chỉnh GR nội bộ chặn GR-PO trước mọi thao tác ghi")
+    void adjustGrData_failsClosedForGrPo_beforeAnyWrite() {
+        RequestContext context = RequestContext.of(137L, "tester");
+        MigrateRequest.AdjustGrRequest request = MigrateRequest.AdjustGrRequest.builder()
+                .code("GR-PO-001")
+                .items(List.of(MigrateRequest.AdjustGrRequest.AdjustItem.builder()
+                        .transactionId(1001L)
+                        .newQuantity(2D)
+                        .newUnitCost(50D)
+                        .build()))
+                .build();
+        Map<String, Object> header = new HashMap<>();
+        header.put("id", 10L);
+        header.put("code", "GR-PO-001");
+        header.put("status", 1);
+        header.put("application", "scm_po_service");
+        header.put("transaction", "GR-PO");
+        when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.inv_header ih"), anyMap()))
+                .thenReturn(List.of(header));
+
+        assertThatThrownBy(() -> grMigrationService.adjustGrData(context, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("phải được điều chỉnh nguồn PO trước")
+                .hasMessageContaining("không được điều chỉnh trực tiếp từ dữ liệu INV");
+
+        verify(jdbcTemplate, never()).update(anyString(), anyMap());
+        verify(jdbcTemplate, never()).batchUpdate(anyString(), any(SqlParameterSource[].class));
+    }
+
+    @Test
+    void internalGrDownstreamBarrierAlsoBlocksIncreaseMovement() {
+        Map<String, Object> movement = new HashMap<>();
+        movement.put("source_transaction_id", 500L);
+        movement.put("document_code", "TRANSFER-0002");
+        movement.put("document_type", "TRANSFER");
+        movement.put("movement_date", "2026-08-29");
+        movement.put("command", "INCREASE");
+        movement.put("quantity", new BigDecimal("4"));
+        movement.put("item_id", 10L);
+        movement.put("item_site_id", 20L);
+        movement.put("warehouse_id", 30L);
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of(movement));
+
+        Map<Long, List<String>> errors = grMigrationService.findUnsafeDownstreamMovements(
+                137L, Set.of(500L));
+
+        assertThat(errors.get(500L).getFirst())
+                .contains("TRANSFER-0002")
+                .contains("biến động=INCREASE")
+                .contains("số lượng=4");
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).queryForList(sql.capture(), anyMap());
+        assertThat(sql.getValue()).doesNotContain("UPPER(later_history.command) = 'DECREASE'");
     }
 
     @Test
@@ -197,13 +292,13 @@ class GrMigrationServiceTest {
     }
 
     @Test
-    @DisplayName("Rollback GR thành công ở giữa dòng thời gian với keepHeader = true: Chuyển trạng thái phiếu về 5 (Nháp) và Recalculate lại toàn bộ lịch sử iw, lot, site còn lại")
-    void rollbackGrData_middleVoucher_keepHeader_recalculatesSequentialHistory() {
+    @DisplayName("Rollback GR thành công ở giữa dòng thời gian với keepDocument = true: Chuyển trạng thái phiếu về 5 (Nháp) và Recalculate lại toàn bộ lịch sử iw, lot, site còn lại")
+    void rollbackGrData_middleVoucher_keepDocument_recalculatesSequentialHistory() {
         RequestContext context = RequestContext.of(10L, "test-user");
         MigrateRequest.RollbackGrRequest request = MigrateRequest.RollbackGrRequest.builder()
                 .codes(List.of("GR-MIDDLE"))
                 .key("vip.hieuboy")
-                .keepHeader(true)
+                .keepDocument(true)
                 .check(false)
                 .build();
 
@@ -214,7 +309,9 @@ class GrMigrationServiceTest {
 
         // 2. Mock inv_transaction
         Map<String, Object> txMap = Map.of("id", 2002L, "lot_id", 500L, "ref_header_code", "GR-MIDDLE");
-        when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND inv_header_id IN"), anyMap()))
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.inv_transaction")
+                        && sql.contains("inv_header_id IN (:rollbackHeaderIds)")), anyMap()))
                 .thenReturn(List.of(txMap));
 
         // 3. Mock lot check -> Không bị dùng ở phiếu khác
@@ -255,7 +352,7 @@ class GrMigrationServiceTest {
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().get("status")).isEqualTo("success");
 
-        // Kiểm tra status của inv_header được cập nhật về 5 (Nháp) do keepHeader = true
+        // Kiểm tra status của inv_header được cập nhật về 5 (Nháp) do keepDocument = true
         verify(jdbcTemplate, times(1)).update(contains("UPDATE scm_inv_service.inv_header SET status = 5"), anyMap());
 
         // Kiểm tra lịch sử của phiếu bị xóa
@@ -270,13 +367,13 @@ class GrMigrationServiceTest {
     }
 
     @Test
-    @DisplayName("Rollback GR khi keepHeader = false: Xóa sạch bộ ba chứng từ (header, transaction, accounting) và cập nhật lại master (iw, lot, site)")
-    void rollbackGrData_keepHeaderFalse_deletesHeadersAndUpdatesMasters() {
+    @DisplayName("Rollback GR khi keepDocument = false: Xóa sạch bộ ba chứng từ (header, transaction, accounting) và cập nhật lại master (iw, lot, site)")
+    void rollbackGrData_keepDocumentFalse_deletesHeadersAndUpdatesMasters() {
         RequestContext context = RequestContext.of(10L, "test-user");
         MigrateRequest.RollbackGrRequest request = MigrateRequest.RollbackGrRequest.builder()
                 .codes(List.of("GR-DELETE"))
                 .key("vip.hieuboy")
-                .keepHeader(false)
+                .keepDocument(false)
                 .check(false)
                 .build();
 
@@ -287,7 +384,9 @@ class GrMigrationServiceTest {
 
         // 2. Mock inv_transaction
         Map<String, Object> txMap = Map.of("id", 2005L, "lot_id", 505L, "ref_header_code", "GR-DELETE");
-        when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.inv_transaction WHERE company_id = :companyId AND inv_header_id IN"), anyMap()))
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.inv_transaction")
+                        && sql.contains("inv_header_id IN (:rollbackHeaderIds)")), anyMap()))
                 .thenReturn(List.of(txMap));
 
         when(jdbcTemplate.queryForList(contains("FROM scm_inv_service.lot_transaction lt"), anyMap()))

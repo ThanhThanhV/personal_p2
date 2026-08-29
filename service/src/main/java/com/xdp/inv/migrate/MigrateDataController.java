@@ -32,7 +32,6 @@ public class MigrateDataController {
 
     private static final Set<String> PERMITTED_KEYS = MigrationKeyPolicy.allowedKeys();
 
-    final GrPoMigrationService grPoMigrationService;
     final GrPoSyncAuditService grPoSyncAuditService;
     final GrPoRetryBatchService grPoRetryBatchService;
     final GrMigrationService grMigrationService;
@@ -100,7 +99,7 @@ public class MigrateDataController {
     ) {
         try {
             RequestContext context = RequestContext.of(cid, uid);
-            return ResponseUtils.handlerSuccess(grPoMigrationService.checkData(context, request));
+            return ResponseUtils.handlerSuccess(grMigrationService.checkData(context, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -135,7 +134,7 @@ public class MigrateDataController {
                 final MigrateRequest.SyncRequest finalRequest = request;
                 asyncSyncExecutor.submit(() -> {
                     try {
-                        grPoMigrationService.syncData(context, finalRequest);
+                        grMigrationService.syncData(context, finalRequest);
                     } catch (Exception e) {
                         log.error("Async sync failed for company {} by user {}", cid, uid, e);
                     }
@@ -145,7 +144,7 @@ public class MigrateDataController {
                         "message", "Syncing task has been submitted to background execution"
                 ));
             } else {
-                return ResponseUtils.handlerSuccess(grPoMigrationService.syncData(context, request));
+                return ResponseUtils.handlerSuccess(grMigrationService.syncData(context, request));
             }
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -156,7 +155,7 @@ public class MigrateDataController {
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Quét và đồng bộ lại các phiếu GR-PO đã chuyển sang Kho",
             description = "Đối chiếu gr_transaction với inv_transaction theo ref_id/ref_header_code; "
-                    + "cập nhật lại số lượng, đơn giá, tổng tiền và replay toàn bộ lịch sử tồn/WAC phía sau. "
+                    + "chỉ cập nhật số lượng, đơn giá, tổng tiền khi chưa có bất kỳ movement tồn phía sau. "
                     + "Hỗ trợ check=true để chỉ xem chênh lệch.")
     public ResponseEntity<?> resync(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -170,16 +169,44 @@ public class MigrateDataController {
                 throw new IllegalArgumentException("Unauthorized: Invalid or missing resync key");
             }
             return ResponseUtils.handlerSuccess(
-                    grPoMigrationService.resyncData(RequestContext.of(cid, uid), request));
+                    grMigrationService.resyncData(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/gr-po/adjust")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    @Operation(summary = "Điều chỉnh số lượng/đơn giá hoặc xóa dòng GR-PO đã đồng bộ",
+            description = "Chỉ xử lý GR sinh từ scm-po-service và PO phải được sửa trước. Hệ thống khóa "
+                    + "theo công ty, đối chiếu toàn bộ row PO/INV, chặn mọi movement tồn phía sau và kiểm tra "
+                    + "đúng một cặp DEBIT/CREDIT. API không sửa PO, không đẩy GL; phiếu INV được đưa về nháp để duyệt lại.")
+    public ResponseEntity<?> adjustGrPo(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam(value = "key", required = false) String queryKey,
+            @RequestBody MigrateRequest.AdjustGrRequest request
+    ) {
+        try {
+            String key = queryKey != null ? queryKey : request != null ? request.getKey() : null;
+            if (key == null || !PERMITTED_KEYS.contains(key.trim())) {
+                throw new IllegalArgumentException("Unauthorized: Invalid or missing adjust key");
+            }
+            return ResponseUtils.handlerSuccess(
+                    grMigrationService.adjustData(RequestContext.of(cid, uid), request));
+        } catch (Exception exception) {
+            return ResponseUtils.handlerException(exception);
         }
     }
 
     @PostMapping("/gr-po/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Rollback (thu hồi) dữ liệu chứng từ đã đồng bộ",
-            description = "Thực hiện thu hồi các chứng từ GR đã đồng bộ. Đầu vào yêu cầu danh sách mã phiếu và khóa bảo mật key. Có thể chọn chế độ check trước thông qua cờ check.")
+            description = "Thu hồi GR-PO và hoàn lại tồn/history. keepDocument=false xóa hẳn chứng từ INV; "
+                    + "keepDocument=true giữ inv_header/inv_transaction/inv_accounting, đưa header về status=5, "
+                    + "xóa lot cũ để lần phê duyệt lại sinh lot mới và gán lại lot_id theo từng dòng. "
+                    + "Cả hai chế độ đều xóa ref_usage cũ và đặt PO gr_header.is_synced=false. "
+                    + "Có thể dry-run bằng check=true. API không xử lý GL.")
     public ResponseEntity<?> rollback(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -201,7 +228,7 @@ public class MigrateDataController {
             }
 
             RequestContext context = RequestContext.of(cid, uid);
-            return ResponseUtils.handlerSuccess(grPoMigrationService.rollbackData(context, request));
+            return ResponseUtils.handlerSuccess(grMigrationService.rollbackData(context, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -250,7 +277,7 @@ public class MigrateDataController {
             }
 
             RequestContext context = RequestContext.of(cid, uid);
-            return ResponseUtils.handlerSuccess(grMigrationService.adjustGrData(context, request));
+            return ResponseUtils.handlerSuccess(grMigrationService.adjustData(context, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -259,7 +286,7 @@ public class MigrateDataController {
     @PostMapping("/gr/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Rollback (thu hồi) phiếu nhập kho (GR) đã duyệt",
-            description = "Thực hiện thu hồi/rollback lịch sử kho của phiếu nhập GR. Nếu keepHeader/keepData = true thì chuyển trạng thái inv_header về 5 (nháp), ngược lại xóa toàn bộ chứng từ. Tự động chặn khi lô đã bị dùng bởi GI, TRN, TRANSFER hoặc ADJ.")
+            description = "Thực hiện thu hồi/rollback lịch sử kho của phiếu nhập GR. Nếu keepDocument=true thì giữ chứng từ và chuyển inv_header về trạng thái 5 (nháp); false sẽ xóa toàn bộ chứng từ. Tự động chặn khi có biến động tồn phía sau.")
     public ResponseEntity<?> rollbackGr(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -281,7 +308,7 @@ public class MigrateDataController {
             }
 
             RequestContext context = RequestContext.of(cid, uid);
-            return ResponseUtils.handlerSuccess(grMigrationService.rollbackGrData(context, request));
+            return ResponseUtils.handlerSuccess(grMigrationService.rollbackData(context, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

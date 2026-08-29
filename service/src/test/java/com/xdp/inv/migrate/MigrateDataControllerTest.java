@@ -14,20 +14,51 @@ import static org.mockito.Mockito.*;
 class MigrateDataControllerTest {
 
     private GiMigrationService giMigrationService;
+    private GrMigrationService grMigrationService;
     private MigrateDataController controller;
 
     @BeforeEach
     void setUp() {
         giMigrationService = mock(GiMigrationService.class);
+        grMigrationService = mock(GrMigrationService.class);
         controller = new MigrateDataController(
-                mock(GrPoMigrationService.class),
                 mock(GrPoSyncAuditService.class),
                 mock(GrPoRetryBatchService.class),
-                mock(GrMigrationService.class),
+                grMigrationService,
                 giMigrationService,
                 mock(TransferMigrationService.class),
                 mock(WacMigrationService.class),
                 mock(InventoryV2MergeService.class));
+    }
+
+    @Test
+    void grPoEndpointsUseCommonGrMigrationFacade() {
+        MigrateRequest.CheckRequest check = MigrateRequest.CheckRequest.builder().build();
+        MigrateRequest.SyncRequest sync = MigrateRequest.SyncRequest.builder()
+                .key("vip.hieuboy").build();
+        MigrateRequest.ResyncRequest resync = MigrateRequest.ResyncRequest.builder()
+                .key("vip.hieuboy").build();
+        MigrateRequest.AdjustGrRequest adjust = MigrateRequest.AdjustGrRequest.builder()
+                .key("vip.hieuboy").code("GR-PO-001").build();
+        MigrateRequest.RollbackRequest rollback = MigrateRequest.RollbackRequest.builder()
+                .key("vip.hieuboy").codes(java.util.List.of("GR-PO-001")).build();
+        when(grMigrationService.checkData(any(), same(check))).thenReturn(java.util.List.of());
+        when(grMigrationService.syncData(any(), same(sync))).thenReturn(Map.of());
+        when(grMigrationService.resyncData(any(), same(resync))).thenReturn(Map.of());
+        when(grMigrationService.adjustData(any(), same(adjust))).thenReturn(Map.of());
+        when(grMigrationService.rollbackData(any(), same(rollback))).thenReturn(java.util.List.of());
+
+        controller.check(137L, "tester", check);
+        controller.sync(137L, "tester", null, sync);
+        controller.resync(137L, "tester", null, resync);
+        controller.adjustGrPo(137L, "tester", null, adjust);
+        controller.rollback(137L, "tester", null, rollback);
+
+        verify(grMigrationService).checkData(any(), same(check));
+        verify(grMigrationService).syncData(any(), same(sync));
+        verify(grMigrationService).resyncData(any(), same(resync));
+        verify(grMigrationService).adjustData(any(), same(adjust));
+        verify(grMigrationService).rollbackData(any(), same(rollback));
     }
 
     @AfterEach

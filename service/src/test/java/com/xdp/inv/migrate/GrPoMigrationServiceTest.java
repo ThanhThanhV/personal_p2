@@ -184,6 +184,86 @@ class GrPoMigrationServiceTest {
     }
 
     @Test
+    void accountingPairValidationRejectsMissingCredit() {
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of(Map.of(
+                "inv_transaction_id", 500L,
+                "total_amount", new BigDecimal("250.50"),
+                "accounting_count", 1L,
+                "debit_count", 1L,
+                "credit_count", 0L,
+                "debit_amount", new BigDecimal("250.50"),
+                "invalid_account_count", 0L)));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service.validateAccountingPairs(137L, Set.of(500L), "test"));
+
+        assertTrue(exception.getMessage().contains("đúng 1 DEBIT và 1 CREDIT"));
+    }
+
+    @Test
+    void accountingPairValidationRejectsUnequalMoney() {
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of(Map.of(
+                "inv_transaction_id", 500L,
+                "total_amount", new BigDecimal("250.50"),
+                "accounting_count", 2L,
+                "debit_count", 1L,
+                "credit_count", 1L,
+                "debit_amount", new BigDecimal("250.50"),
+                "credit_amount", new BigDecimal("240.00"),
+                "invalid_account_count", 0L)));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service.validateAccountingPairs(137L, Set.of(500L), "test"));
+
+        assertTrue(exception.getMessage().contains("lệch tiền"));
+    }
+
+    @Test
+    void accountingPairValidationAcceptsBalancedPair() {
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of(Map.of(
+                "inv_transaction_id", 500L,
+                "total_amount", new BigDecimal("250.50"),
+                "accounting_count", 2L,
+                "debit_count", 1L,
+                "credit_count", 1L,
+                "debit_amount", new BigDecimal("250.50"),
+                "credit_amount", new BigDecimal("250.50"),
+                "invalid_account_count", 0L)));
+
+        service.validateAccountingPairs(137L, Set.of(500L), "test");
+    }
+
+    @Test
+    void downstreamBarrierReturnsDetailedDocumentInformationForAnyMovement() {
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of(Map.of(
+                "source_transaction_id", 500L,
+                "document_code", "ADJ-IN-0001",
+                "document_type", "ADJ",
+                "movement_date", "2026-08-29",
+                "command", "INCREASE",
+                "quantity", new BigDecimal("2"),
+                "item_id", 10L,
+                "item_site_id", 20L,
+                "warehouse_id", 30L)));
+
+        List<String> errors = service.findUnsafeDownstreamMovements(137L, Set.of(500L));
+
+        assertEquals(1, errors.size());
+        assertTrue(errors.getFirst().contains("ADJ-IN-0001"));
+        assertTrue(errors.getFirst().contains("biến động=INCREASE"));
+        assertTrue(errors.getFirst().contains("số lượng=2"));
+    }
+
+    @Test
+    void grPoAdjustRejectsWhenPoAndInventoryAreIdentical() {
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service.requirePoAdjustmentDifference("GR-PO-001", false));
+
+        assertTrue(exception.getMessage().contains("nguồn PO và dữ liệu Kho đang hoàn toàn giống nhau"));
+        assertTrue(exception.getMessage().contains("điều chỉnh và duyệt nguồn PO trước"));
+    }
+
+    @Test
     void sourceQueryOnlyLoadsActivePoTransactions() throws Exception {
         when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of());
         Method method = GrPoMigrationService.class.getDeclaredMethod(
@@ -195,6 +275,24 @@ class GrPoMigrationServiceTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbcTemplate).queryForList(sql.capture(), anyMap());
         assertTrue(sql.getValue().contains("status = 1"));
+    }
+
+    @Test
+    void syncCandidateQueryIgnoresPoMarkerAndRequiresMissingInventoryCode() throws Exception {
+        when(jdbcTemplate.queryForList(anyString(), anyMap())).thenReturn(List.of());
+        Method method = GrPoMigrationService.class.getDeclaredMethod(
+                "queryUnsyncedGrHeadersByCodes", Long.class, List.class);
+        method.setAccessible(true);
+
+        method.invoke(service, 137L, List.of("GR-PO-001"));
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).queryForList(sql.capture(), anyMap());
+        assertTrue(sql.getValue().contains("NOT EXISTS"));
+        assertTrue(sql.getValue().contains("ih.company_id = gh.company_id"));
+        assertTrue(sql.getValue().contains("ih.code = gh.code"));
+        assertFalse(sql.getValue().contains("is_synced"));
+        assertFalse(sql.getValue().contains("ih.application"));
     }
 
     @Test
@@ -477,6 +575,64 @@ class GrPoMigrationServiceTest {
                 1L, Set.of(500L), Map.of(100L, new BigDecimal("11")));
 
         assertTrue(errors.isEmpty());
+    }
+
+    @Test
+    void grPoAdjustRejectsDeleteWhileSourcePoRowIsStillActive() throws Exception {
+        Object plan = newSourceReconcilePlan(Set.of(100L));
+        MigrateRequest.AdjustGrRequest.AdjustItem request = MigrateRequest.AdjustGrRequest.AdjustItem.builder()
+                .transactionId(200L).sourceTransactionId(100L).delete(true).build();
+
+        validateRequestedChanges(plan, List.of(request),
+                Map.of(200L, Map.of("id", 200L, "ref_id", 100L)),
+                Map.of(100L, transaction(new BigDecimal("25"))));
+
+        assertTrue(planErrors(plan).stream().anyMatch(error -> error.contains("phải xóa bên PO trước")));
+    }
+
+    @Test
+    void grPoAdjustRejectsPayloadMoneyDifferentFromPoSource() throws Exception {
+        Object plan = newSourceReconcilePlan(Set.of(100L));
+        MigrateRequest.AdjustGrRequest.AdjustItem request = MigrateRequest.AdjustGrRequest.AdjustItem.builder()
+                .transactionId(200L).sourceTransactionId(100L)
+                .newQuantity(1D).newUnitCost(99D).build();
+
+        validateRequestedChanges(plan, List.of(request),
+                Map.of(200L, Map.of("id", 200L, "ref_id", 100L)),
+                Map.of(100L, transaction(new BigDecimal("25"))));
+
+        assertTrue(planErrors(plan).stream().anyMatch(error -> error.contains("lệch đơn giá")));
+    }
+
+    private Object newSourceReconcilePlan(Set<Long> changedSourceIds) throws Exception {
+        Class<?> type = Class.forName(GrPoMigrationService.class.getName() + "$SourceReconcilePlan");
+        var constructor = type.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Object plan = constructor.newInstance();
+        Field changed = type.getDeclaredField("changedSourceIds");
+        changed.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Set<Long> values = (Set<Long>) changed.get(plan);
+        values.addAll(changedSourceIds);
+        return plan;
+    }
+
+    private void validateRequestedChanges(
+            Object plan, List<MigrateRequest.AdjustGrRequest.AdjustItem> requests,
+            Map<Long, Map<String, Object>> inventory, Map<Long, Map<String, Object>> source
+    ) throws Exception {
+        Method method = GrPoMigrationService.class.getDeclaredMethod("validateRequestedChangesAgainstPo",
+                plan.getClass(), List.class, List.class, List.class);
+        method.setAccessible(true);
+        method.invoke(service, plan, requests,
+                new ArrayList<>(inventory.values()), new ArrayList<>(source.values()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> planErrors(Object plan) throws Exception {
+        Field errors = plan.getClass().getDeclaredField("validationErrors");
+        errors.setAccessible(true);
+        return (List<String>) errors.get(plan);
     }
 
     @SuppressWarnings("unchecked")

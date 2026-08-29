@@ -123,6 +123,12 @@ public class MigrateRequest {
 
         @Schema(description = "Chỉ kiểm tra ràng buộc mà không thực hiện xóa (Dry Run)", defaultValue = "false", example = "false")
         private Boolean check;
+
+        @Schema(description = "Giữ inv_header, inv_transaction và inv_accounting để phê duyệt lại. "
+                + "Header về status=5; lot và toàn bộ dữ liệu tồn/history của lần duyệt cũ bị xóa. "
+                + "false sẽ xóa hẳn chứng từ INV.", defaultValue = "false")
+        @Builder.Default
+        private Boolean keepDocument = false;
     }
 
     @Data
@@ -165,6 +171,10 @@ public class MigrateRequest {
         public static class AdjustItem {
             @Schema(description = "ID dòng giao dịch trong inv_transaction (Khuyên dùng)", example = "102930491023")
             private Long transactionId;
+
+            @Schema(description = "ID dòng nguồn gr_transaction bên PO. Bắt buộc khi dòng mới chưa có inv_transaction.",
+                    example = "102930491024")
+            private Long sourceTransactionId;
 
             @Schema(description = "ID sản phẩm (Dùng nếu không truyền transactionId)", example = "10001")
             private Long itemId;
@@ -289,9 +299,9 @@ public class MigrateRequest {
         @Schema(description = "Khóa bảo mật xác thực quyền", requiredMode = Schema.RequiredMode.REQUIRED, example = "vip.hieuboy")
         private String key;
 
-        @Schema(description = "Giữ lại thông tin đầu phiếu (inv_header, inv_transaction, inv_accounting) và chuyển trạng thái về 5 (Nháp). Nếu false sẽ xóa hẳn phiếu.", defaultValue = "true", example = "true")
+        @Schema(description = "Giữ lại chứng từ (inv_header, inv_transaction, inv_accounting) và chuyển trạng thái về 5 (Nháp). Nếu false sẽ xóa hẳn phiếu.", defaultValue = "true", example = "true")
         @Builder.Default
-        private Boolean keepHeader = true;
+        private Boolean keepDocument = true;
 
         @Schema(description = "Chỉ kiểm tra ràng buộc mà không thực hiện rollback (Dry Run)", defaultValue = "false", example = "false")
         @Builder.Default

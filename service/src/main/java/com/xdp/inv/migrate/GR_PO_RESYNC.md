@@ -59,11 +59,9 @@ Nếu (1) hoặc (2) lệch, dữ liệu nguồn PO không nhất quán nên res
 
 Toàn bộ resync chạy trong một transaction. Nếu một dòng không hợp lệ hoặc lượng mới làm âm tồn tại bất kỳ thời điểm nào trong lịch sử kho/lô, transaction bị rollback.
 
-Kiểm tra âm tồn được thực hiện ngay cả khi `check=true`. Ví dụ lô nhập 10 đã xuất đủ 10:
-
-- Nguồn đổi thành 9: báo lỗi vì replay sẽ tạo số dư `-1`; không được resync.
-- Nguồn vẫn là 10: số dư cuối lô là `available = 0`.
-- Nguồn tăng thành 11: hợp lệ nếu các kiểm tra giá và tổng tiền đều hợp lệ; số dư cuối lô là `available = 1`.
+Kiểm tra dependency và âm tồn được thực hiện ngay cả khi `check=true`. Nếu sau GR đã có bất kỳ
+movement nào cùng item/site (GR/GI, ADJ tăng/giảm hoặc TRANSFER nguồn/đích), resync ghi dữ liệu bị
+chặn và trả chi tiết phiếu phía sau. Phải xử lý các phiếu theo thứ tự mới nhất về cũ trước khi resync GR.
 
 Khi hết hàng, resync đặt `lot_master.available = 0`, `lot_master.quantity = 0`, `lot_master.total_amount = 0` và `lot_master.status = 0`. Nếu một giao dịch hủy xuất xuất hiện sau đó làm tồn tăng lại, replay đặt `status = 1` và tính lại tổng giá trị tồn của lô.
 
@@ -74,6 +72,9 @@ Các thay đổi cấu trúc sau được báo trong `structuralErrors` và khô
 - Quantity không dương, thiếu đơn giá/tổng tiền hoặc `price * quantity != total_amount`.
 
 Các trường hợp cấu trúc phải được xử lý theo quy trình nghiệp vụ riêng vì có thể thay đổi lot đã được nhiều chứng từ phía sau tham chiếu.
+Quy trình riêng là: sửa PO trước, sau đó gọi `/migrate-data/gr-po/adjust` với toàn bộ row chênh lệch.
+API adjust xác minh lại PO, hoàn tác tồn cũ và đưa phiếu INV về `status=5` để phê duyệt lại;
+tuyệt đối không sửa ngược bảng PO.
 
 ## Quy trình production đề nghị
 

@@ -9,7 +9,7 @@
 3. [Sơ Đồ Luồng Dữ Liệu (Mermaid Workflows & Diagrams)](#3-sơ-đồ-luồng-dữ-liệu-mermaid-workflows--diagrams)
 4. [Bảng Đặc Tả 10 REST API Endpoints (`MigrateDataController`)](#4-bảng-đặc-tả-10-rest-api-endpoints-migratedatacontroller)
 5. [Đặc Tả Quy Tắc Nghiệp Vụ & Thuật Toán Cốt Lõi](#5-đặc-tả-quy-tắc-nghiệp-vụ--thuật-toán-cốt-lõi)
-   * 5.1. Quy tắc xử lý `keepHeader` (Bộ ba chứng từ gốc vs Xóa sạch)
+   * 5.1. Quy tắc xử lý `keepDocument` (Bộ ba chứng từ gốc vs Xóa sạch)
    * 5.2. Thuật toán tính lại tuần tự Master Kho (`item_warehouse`), Master Lô (`lot_master`), Master Site (`item_site`)
    * 5.3. Quy tắc tính Đơn giá bình quân di động (WAC) & Chuẩn hóa đơn vị quy đổi (Base Quantity)
    * 5.4. Lớp chốt chặn Tồn kho âm (Negative Stock Guard) & Lot Usage Check
@@ -35,11 +35,11 @@ Gói `com.xdp.inv.migrate` đóng vai trò là **bộ công cụ điều phối,
                │                                    │
                ▼                                    ▼
 ┌──────────────────────────────┐   ┌──────────────────────────────┐   ┌──────────────────────────────┐
-│     GrPoMigrationService     │   │      GrMigrationService      │   │      GiMigrationService      │
-│  - GR-PO Check (Dry Run)     │   │  - GR Rollback (Middle)      │   │  - GI Rollback (Restores)    │
-│  - GR-PO Sync (Async/Sync)   │   │  - Lot Usage Scan            │   │  - GI Regenerate (Lot/Acc)   │
-│  - GR-PO Rollback            │   │  - GR Adjust Qty/Cost        │   │  - GI Delete (Draft/Pending) │
-│                              │   │  - WAC Recalculation         │   │  - GI Adjust Qty/Cost        │
+│      GrMigrationService      │   │     GR source adapters       │   │      GiMigrationService      │
+│  - Common GR facade          │──▶│  GrPoMigrationService        │   │  - GI Rollback (Restores)    │
+│  - Check/Sync/Resync         │   │  - PO queries/ref_usage      │   │  - GI Regenerate (Lot/Acc)   │
+│  - Adjust/Rollback           │   │  - GR-PO validation/locking  │   │  - GI Delete (Draft/Pending) │
+│  - Lot/WAC replay            │   │  - PO receiving balance      │   │  - GI Adjust Qty/Cost        │
 └──────────────┬───────────────┘   └──────────────┬───────────────┘   └──────────────┬───────────────┘
                │                                  │                                  │
                └──────────────────────────────────┼──────────────────────────────────┘
@@ -82,7 +82,7 @@ sequenceDiagram
     participant GrService as GrMigrationService
     participant DB as PostgreSQL DB
 
-    Client->>Controller: POST /migrate-data/gr/rollback (codes, key, keepHeader, check)
+    Client->>Controller: POST /migrate-data/gr/rollback (codes, key, keepDocument, check)
     Controller->>Controller: 1. Kiểm tra Secret Key & Context (cid, uid)
     Controller->>GrService: rollbackGrData(context, request)
     
@@ -98,9 +98,9 @@ sequenceDiagram
         else check == false (Thực thi)
             GrService->>DB: 5. Xóa dữ liệu lịch sử cũ (iw_history, lot_history, site_history, lot_tx)
             
-            alt keepHeader == true (Mặc định)
+            alt keepDocument == true (Mặc định)
                 GrService->>DB: GIỮ LẠI bộ ba inv_header, inv_transaction, inv_accounting -> Chuyển status = 5 (DRAFT)
-            else keepHeader == false
+            else keepDocument == false
                 GrService->>DB: XÓA SẠCH inv_accounting, inv_transaction, inv_header
             end
 
@@ -121,6 +121,7 @@ sequenceDiagram
 | 1 | `POST` | `/migrate-data/gr-po/check` | Dry Run Check GR-PO | Kiểm tra hợp lệ dữ liệu GR PO trước khi đồng bộ | ❌ |
 | 2 | `POST` | `/migrate-data/gr-po/sync` | Đồng bộ GR-PO | Đồng bộ chứng từ nhập kho từ PO sang Kho (Hỗ trợ Async) | ✅ |
 | 3 | `POST` | `/migrate-data/gr-po/rollback` | Rollback GR-PO | Thu hồi chứng từ GR-PO đã đồng bộ | ✅ |
+| 4 | `POST` | `/migrate-data/gr-po/adjust` | Điều chỉnh GR-PO | PO phải sửa trước; đối chiếu toàn bộ row, hoàn tồn và reconcile phiếu INV nháp/cặp Nợ-Có để phê duyệt lại, không sửa PO/đẩy GL | ✅ |
 | 4 | `POST` | `/migrate-data/gr/scan-used-lots` | Quét lô hàng đã dùng | Kiểm tra các phiếu GI/TRN/ADJ đã tiêu thụ lô hàng | ❌ |
 | 5 | `POST` | `/migrate-data/gr/adjust` | Điều chỉnh phiếu GR | Điều chỉnh số lượng, đơn giá, hoặc xóa dòng GR đã duyệt | ✅ |
 | 6 | `POST` | `/migrate-data/gr/rollback` | Rollback phiếu GR | Rollback phiếu GR nội tại kho & quét tính lại lịch sử | ✅ |
@@ -150,7 +151,7 @@ sequenceDiagram
 {
   "codes": ["GR-2026-0001", "GR-2026-0002"],
   "key": "vip.hieuboy",
-  "keepHeader": true,
+  "keepDocument": true,
   "check": false
 }
 ```
@@ -158,7 +159,7 @@ sequenceDiagram
 > [!NOTE]
 > **Ý NGHĨA CÁC TRƯỜNG DTO**:
 > - **`codes` (`List<String>`)**: Danh sách mã phiếu GR cần rollback (truyền 1 hoặc nhiều mã phiếu).
-> - **`keepHeader` (`Boolean`)**: 
+> - **`keepDocument` (`Boolean`)**:
 >   - `true` (Mặc định): **Giữ lại bộ ba chứng từ gốc** (`inv_header`, `inv_transaction`, `inv_accounting`) và chuyển trạng thái `inv_header.status = 5` (**Nháp / DRAFT**).
 >   - `false`: **Xóa sạch hoàn toàn** chứng từ gốc và bút toán kế toán khỏi CSDL.
 > - **`check` (`Boolean`)**: `true` = Chỉ kiểm tra không sửa DB (Dry Run); `false` = Thực thi rollback thực tế.
@@ -167,7 +168,7 @@ sequenceDiagram
 
 ## 5. ĐẶC TẢ QUY TẮC NGHIỆP VỤ & THUẬT TOÁN CỐT LÕI
 
-### 5.1. Quy Tắc Xử Lý `keepHeader` (Bộ Ba Chứng Từ Gốc vs Xóa Sạch)
+### 5.1. Quy Tắc Xử Lý `keepDocument` (Bộ Ba Chứng Từ Gốc vs Xóa Sạch)
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -180,7 +181,7 @@ sequenceDiagram
                                             │
                     ┌───────────────────────┴───────────────────────┐
                     │                                               │
-                    ▼ keepHeader = true                             ▼ keepHeader = false
+                    ▼ keepDocument = true                           ▼ keepDocument = false
 ┌───────────────────────────────────────┐       ┌───────────────────────────────────────┐
 │     GIỮ LẠI BỘ BA CHỨNG TỪ GỐC        │       │         XÓA SẠCH HOÀN TOÀN            │
 │  - inv_header (status = 5 DRAFT)      │       │  - DELETE FROM inv_accounting         │
@@ -261,8 +262,8 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
 | **TC-05** | Rollback phiếu bị tham chiếu | Nhập GR phiếu A $\rightarrow$ Tham chiếu phiếu A ở `ref_code` phiếu B $\rightarrow$ Rollback A | Trả về lỗi `400 Bad Request`: *"đang bị tham chiếu bởi các chứng từ khác"*. |
 | **TC-06** | Rollback phiếu đã xuất Lô | Nhập GR phiếu A (Lô L1) $\rightarrow$ Xuất GI phiếu B (Lô L1) $\rightarrow$ Gọi Rollback A | Trả về lỗi `400 Bad Request` liệt kê chi tiết phiếu GI đã xuất Lô L1. |
 | **TC-07** | Rollback phiếu làm âm kho | Nhập GR phiếu A (10 cái) $\rightarrow$ Xuất GI phiếu B (8 cái) $\rightarrow$ Gọi Rollback A | Trả về lỗi `400 Bad Request` do tồn kho sau khi rollback bị âm (-8 cái). |
-| **TC-08** | Rollback `keepHeader = true` | Rollback phiếu GR với `keepHeader = true` | Giữ nguyên `inv_header`, `inv_transaction`, `inv_accounting`. `inv_header.status` về 5 (Nháp). Recalculate lại kho/lô/site master. |
-| **TC-09** | Rollback `keepHeader = false` | Rollback phiếu GR với `keepHeader = false` | Xóa sạch `inv_header`, `inv_transaction`, `inv_accounting`. Recalculate lại kho/lô/site master. |
+| **TC-08** | Rollback `keepDocument = true` | Rollback phiếu GR với `keepDocument = true` | Giữ nguyên `inv_header`, `inv_transaction`, `inv_accounting`. `inv_header.status` về 5 (Nháp). Recalculate lại kho/lô/site master. |
+| **TC-09** | Rollback `keepDocument = false` | Rollback phiếu GR với `keepDocument = false` | Xóa sạch `inv_header`, `inv_transaction`, `inv_accounting`. Recalculate lại kho/lô/site master. |
 | **TC-10** | Dry Run Check (`check = true`) | Gọi `/gr/rollback` với `check = true` | Trả về danh sách phiếu hợp lệ mà không thực hiện thay đổi dữ liệu trong DB. |
 
 ---
@@ -287,11 +288,21 @@ if (runningAvailable.compareTo(BigDecimal.ZERO) < 0 || runningOnHand.compareTo(B
    - **Tự động kiểm tra bảng V2**: Kiểm tra sự tồn tại của bảng trước khi thực thi. Nếu chưa tạo bảng `v2`, API trả về mã lỗi `TABLE_NOT_FOUND` kèm câu lệnh SQL khởi tạo bảng.
    - Cập nhật tồn khả dụng lũy kế, `old_data` (trạng thái trước) và `transaction_ids` (mảng ID giao dịch) cho bản ghi lịch sử `item_site_history`, bảo tồn 100% thuộc tính audit.
 3. `GrMigrationService.java`:
-   - Xử lý nghiệp vụ chính cho phiếu nhập GR: `scanUsedLots`, `adjustGrData`, `rollbackGrData`.
+   - Facade chung của toàn bộ GR, bao gồm GR nội bộ và GR-PO: `checkData`, `syncData`,
+     `resyncData`, `adjustData`, `rollbackData`, `scanUsedLots`, `adjustGrData`, `rollbackGrData`.
+   - Controller luôn gọi qua facade này; adapter nguồn chỉ là chi tiết triển khai.
    - Chứa thuật toán quét tính lại lịch sử tuần tự lũy kế và ghi JDBC batch `safeBatchUpdate`.
+   - GR nội bộ không truy cập PO; adjust/rollback chỉ chạy khi chưa có movement phía sau cùng
+     item/site và cặp Nợ/Có còn cân bằng với thành tiền giao dịch.
 4. `GrPoMigrationService.java`:
-   - Đồng bộ chứng từ GR-PO từ phân hệ PO sang Kho.
+   - Adapter chuyên biệt được `GrMigrationService` điều phối để đồng bộ GR-PO từ PO sang Kho.
    - Hỗ trợ quét/resync phiếu đã đồng bộ bằng `POST /gr-po/resync`; hướng dẫn chi tiết tại [`GR_PO_RESYNC.md`](./GR_PO_RESYNC.md).
+   - `syncData` chỉ tạo phiếu chưa có; phiếu đã tồn tại được bỏ qua để bảo đảm idempotent.
+   - Adjust bắt buộc PO sửa trước và phải có chênh lệch thật; đối chiếu toàn bộ `ref_id`, row
+     thêm/sửa/xóa, quantity, unit cost, line total và header total rồi đưa INV về nháp để duyệt lại.
+   - Adjust/resync/rollback đều chặn khi có bất kỳ movement tăng/giảm phía sau cùng item/site.
+   - Rollback luôn xóa `ref_usage` của lần duyệt cũ và đặt PO `gr_header.is_synced=false`, kể cả
+     chế độ giữ chứng từ INV nháp; `syncData` vẫn bỏ qua mã đã có `inv_header` nên không tạo trùng.
    - Chỉ ghi tồn cấp kho, dùng Redis lock tenant, định khoản Nợ/Có fail-closed theo tài khoản lá
      và không trực tiếp đẩy GL. DDL triển khai tại `db/manual/V20260829__secure_gr_po_migration.sql`.
 5. `GiMigrationService.java`:

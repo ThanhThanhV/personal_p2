@@ -102,13 +102,12 @@ Trạng thái đã đồng bộ được xác định theo dữ liệu thật t�
 ```sql
 inv_header.company_id = gr_header.company_id
 AND inv_header.code = gr_header.code
-AND inv_header.application = 'scm-po-service'
 ```
 
-`gr_header.is_synced` chỉ là marker phụ. API check không phụ thuộc marker này. Trước khi sync, hệ thống
-tự đối chiếu hai bên: có `inv_header` thì sửa marker thành `true`; marker `true` nhưng thiếu `inv_header`
-thì sửa về `false` và đưa phiếu vào sync lại. Nhờ đó lỗi callback cập nhật PO hoặc rơi message Kafka
-không làm mất phiếu cần đồng bộ.
+`gr_header.is_synced` chỉ là marker phụ và không được dùng để loại phiếu khỏi tập sync. Điều kiện
+quyết định là tồn tại `inv_header` cùng `company_id + code`: marker `true` nhưng thiếu phiếu INV vẫn
+được đưa vào sync; đã có code trong INV thì bỏ qua để không tạo trùng. Trước khi sync, hệ thống còn
+đối chiếu lại marker theo phiếu GR-PO hiệu lực để sửa cờ sai do app chết, callback lỗi hoặc rơi Kafka.
 
 ### 1.2 Sync GR-PO lần đầu
 
@@ -230,9 +229,58 @@ Không tự động xử lý các thay đổi cấu trúc:
 - Thêm hoặc xóa `gr_transaction` sau khi đã sync.
 - Đổi item, site hoặc warehouse.
 
+Các trường hợp này dùng `/gr-po/adjust` sau khi PO đã lưu thay đổi thành công.
+
 Chi tiết: [`GR_PO_RESYNC.md`](./GR_PO_RESYNC.md).
 
-### 1.4 Rollback GR-PO migration
+### 1.4 Điều chỉnh GR-PO đã đồng bộ
+
+```http
+POST /migrate-data/gr-po/adjust
+```
+
+```json
+{
+  "key": "vip.hieuboy",
+  "code": "GR_20260714_00002",
+  "items": [
+    {
+      "transactionId": 677103431001345,
+      "sourceTransactionId": 677103431001300,
+      "newQuantity": 12,
+      "newUnitCost": 25000,
+      "delete": false
+    }
+  ]
+}
+```
+
+PO là nguồn sự thật và bắt buộc phải được sửa trước. API này không bao giờ cập nhật ngược
+`gr_header`/`gr_transaction`. Payload chỉ là bản xác nhận thay đổi và phải mô tả đúng toàn bộ tập row
+đang chênh giữa PO và INV:
+
+- Sửa dòng: truyền `transactionId`, `sourceTransactionId`, đủ `newQuantity/newUnitCost`; các giá trị phải khớp PO.
+- Thêm dòng: truyền `sourceTransactionId` của row PO mới, không truyền `transactionId`.
+- Xóa dòng: PO phải xóa hoặc đưa row về không hiệu lực trước; truyền `transactionId` cũ và `delete=true`.
+- Thay item/site/warehouse/unit được xử lý như xóa dòng INV cũ và tạo dòng INV mới nhưng vẫn giữ quan hệ `ref_id` với row PO.
+- Nếu toàn bộ PO và INV đang giống nhau, API từ chối điều chỉnh và yêu cầu sửa/duyệt PO trước;
+  không trả thành công giả cho một request không có chênh lệch.
+
+Hệ thống đối chiếu số row, từng `ref_id`, quantity, unit cost, `quantity * cost`, tổng đầu phiếu và
+cấu hình tài khoản. Nếu hợp lệ, hệ thống hoàn tác lần duyệt cũ, reconcile `inv_transaction` cùng đúng
+một cặp DEBIT/CREDIT về phiếu `status=5`. Người dùng phê duyệt lại để sinh lot/history/tồn mới.
+API không gọi GL và không ghi `ref_usage` lúc nháp; `ref_usage` được sinh lại khi phê duyệt.
+
+Điều chỉnh/resync/rollback bị chặn khi:
+
+- Dòng đã mất hoặc trùng cặp DEBIT/CREDIT, thiếu account/COA/SOB hay số tiền hai vế không khớp `inv_transaction.total_amount`.
+- PO không còn dòng hiệu lực hoặc tổng `gr_header` không bằng tổng row hiệu lực.
+- Chính lot đã được GI, ADJ hoặc TRANSFER sử dụng.
+- Cùng item/site đã có bất kỳ movement phía sau: GR/GI, ADJ tăng/giảm hoặc một vế TRANSFER,
+  kể cả dùng lot/kho khác; thay GR khi đó sẽ đổi timeline tồn, WAC, giá vốn và hạch toán chứng từ sau.
+- Số lượng mới làm âm timeline lot hoặc kho.
+
+### 1.5 Rollback GR-PO migration
 
 ```http
 POST /migrate-data/gr-po/rollback
@@ -244,7 +292,8 @@ Kiểm tra khả năng rollback:
 {
   "key": "vip.hieuboy",
   "codes": ["GR_20260714_00002"],
-  "check": true
+  "check": true,
+  "keepDocument": true
 }
 ```
 
@@ -254,11 +303,29 @@ Rollback thật:
 {
   "key": "vip.hieuboy",
   "codes": ["GR_20260714_00002"],
-  "check": false
+  "check": false,
+  "keepDocument": false
 }
 ```
 
-Rollback bị chặn nếu lot của phiếu đã được chứng từ khác sử dụng. Với phiếu đã có diễn biến phía sau, ưu tiên `/gr-po/resync` thay vì xóa và sync lại.
+Rollback bị chặn nếu lot của phiếu đã được chứng từ khác sử dụng hoặc cùng item/site đã có
+bất kỳ movement phía sau. Lỗi trả kèm mã/loại/ngày, thao tác tăng/giảm, item, site, kho,
+vị trí và số lượng của chứng từ gây phụ thuộc.
+
+Hai chế độ rollback:
+
+- `keepDocument=false` (mặc định, tương thích hành vi cũ): xóa `inv_accounting`,
+  `lot_transaction`, `inv_transaction`, `inv_header`; đồng thời xóa history/lot không còn sử dụng,
+  replay các bảng tồn và đặt `gr_header.is_synced=false`.
+- `keepDocument=true`: giữ `inv_header`, `inv_transaction`, `inv_accounting`; xóa
+  `lot_transaction`, history và lot không còn sử dụng, đặt `inv_transaction.lot_id=null`,
+  đưa `inv_header.status=5`; xóa `ref_usage` của lần duyệt cũ và đặt PO `gr_header.is_synced=false`.
+  `syncData` không tạo trùng vì luôn loại mọi mã đã có `inv_header`; sau khi phiếu được phê duyệt lại,
+  bước đối chiếu cờ nhận `status=1` và đặt lại `is_synced=true`.
+
+Sau chế độ giữ phiếu, FE mở phiếu INV và phê duyệt lại theo luồng GR thông thường.
+`GRCalculationHandler` sinh lot mới theo từng dòng, tạo lại lot/history/tồn và cập nhật lot mới vào
+`inv_transaction.lot_id`. Không gọi lại `/gr-po/sync` vì API sync sẽ nhận diện phiếu INV đang tồn tại.
 
 ---
 
@@ -327,7 +394,14 @@ Xóa dòng:
 }
 ```
 
-Có thể xác định dòng bằng `itemId + warehouseId` khi không có `transactionId`. API này có thể tác động ngược dữ liệu GR bên PO; với nhu cầu PO là nguồn chuẩn, nên sử dụng `/gr-po/resync`.
+Có thể xác định dòng bằng `itemId + warehouseId` khi không có `transactionId`, nhưng nên truyền
+`transactionId` để không mơ hồ khi có nhiều dòng cùng hàng hóa/kho. API này chỉ dùng cho GR nội bộ,
+không đọc và không cập nhật PO. Nếu phiếu là GR-PO, facade chuyển sang adapter GR-PO; gọi trực tiếp
+nhầm luồng nội bộ cũng bị chặn trước mọi thao tác ghi.
+
+Adjust/rollback GR nội bộ bị chặn nếu cùng item/site đã có bất kỳ movement phía sau hoặc cặp
+`inv_accounting` không còn đúng một DEBIT, một CREDIT và khớp `inv_transaction.total_amount`.
+Thông báo trả mã/loại/ngày phiếu phía sau, item/site/kho/vị trí, command và số lượng.
 
 ### 2.3 Rollback phiếu GR trong Kho
 
@@ -341,7 +415,7 @@ Kiểm tra:
 {
   "key": "vip.hieuboy",
   "codes": ["GR_20260714_00002"],
-  "keepHeader": true,
+  "keepDocument": true,
   "check": true
 }
 ```
@@ -352,12 +426,12 @@ Rollback và giữ đầu phiếu ở trạng thái nháp:
 {
   "key": "vip.hieuboy",
   "codes": ["GR_20260714_00002"],
-  "keepHeader": true,
+  "keepDocument": true,
   "check": false
 }
 ```
 
-Đặt `keepHeader=false` để xóa dữ liệu phiếu nếu nghiệp vụ cho phép.
+Đặt `keepDocument=false` để xóa dữ liệu phiếu nếu nghiệp vụ cho phép.
 
 ---
 
