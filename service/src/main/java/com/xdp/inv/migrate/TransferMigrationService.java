@@ -522,12 +522,14 @@ public class TransferMigrationService {
         validateCurrentMasterSnapshot("lot_master", "lot_history", "lot_id", """
                 master.available IS DISTINCT FROM latest.available
                 OR master.unit_cost IS DISTINCT FROM latest.unit_cost
-                OR master.total_amount IS DISTINCT FROM latest.total_amount
+                OR master.total_amount IS DISTINCT FROM
+                   (COALESCE(latest.available,0) * COALESCE(latest.unit_cost,0))
                 """, """
                 master.available AS current_available, latest.available AS expected_available,
                 master.unit_cost AS current_unit_cost, latest.unit_cost AS expected_unit_cost,
                 master.total_amount AS current_total_amount,
-                latest.total_amount AS expected_total_amount
+                (COALESCE(latest.available,0) * COALESCE(latest.unit_cost,0))
+                    AS expected_total_amount
                 """, params);
     }
 

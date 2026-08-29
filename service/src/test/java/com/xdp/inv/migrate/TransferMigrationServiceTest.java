@@ -280,6 +280,20 @@ class TransferMigrationServiceTest {
     }
 
     @Test
+    @DisplayName("Lot drift so sánh giá trị tồn sau movement, không so với giá trị movement")
+    void lotMasterSnapshotUsesAvailableValueInsteadOfMovementAmount() {
+        stubValidTransfer();
+
+        service.rollbackTransfer(
+                RequestContext.of(137L, "tester"), request(true, true));
+
+        verify(jdbcTemplate).queryForList(argThat(sql -> sql != null
+                && sql.contains("FROM scm_inv_service.lot_master master")
+                && sql.contains("COALESCE(latest.available,0) * COALESCE(latest.unit_cost,0)")
+                && !sql.contains("master.total_amount IS DISTINCT FROM latest.total_amount")), anyMap());
+    }
+
+    @Test
     @DisplayName("TRN legacy và phiếu chưa duyệt không được đi vào rollback TRANSFER V2")
     void wrongHeaderTypeOrStatusIsRejected() {
         when(jdbcTemplate.queryForList(contains("WHERE company_id=:companyId AND code IN"), anyMap()))
