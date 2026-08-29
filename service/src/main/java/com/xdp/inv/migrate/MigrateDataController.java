@@ -507,8 +507,8 @@ public class MigrateDataController {
 
     @PostMapping("/gi/rollback")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Hủy lịch sử kho của phiếu xuất kho (GI) đã phê duyệt",
-            description = "Thực hiện xóa các dòng lịch sử kho (item_warehouse_history, lot_history, item_site_history) của phiếu xuất kho GI và tính toán hoàn lại số lượng tồn kho/lô, giữ nguyên chứng từ đầu phiếu và các bút toán gốc.")
+    @Operation(summary = "Rollback lịch sử kho của phiếu GI/GI-RET đã phê duyệt",
+            description = "Chỉ rollback khi phiếu là movement cuối trên toàn bộ site, kho/vị trí và lô liên quan; chặn khi có history, lot reference hoặc allocation phía sau. GI-RET bị chặn nếu GR gốc đã có AP/credit note. keepDocument=true (mặc định) giữ inv_header/inv_transaction/lot_transaction/inv_accounting và đưa header về status=5; false hoàn tồn rồi xóa hẳn bộ chứng từ. Không can thiệp GL.")
     public ResponseEntity<?> rollbackGi(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -529,6 +529,7 @@ public class MigrateDataController {
                 throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
             }
 
+            request.setKey(key);
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(giMigrationService.rollbackGi(context, request));
         } catch (Exception e) {
@@ -560,6 +561,7 @@ public class MigrateDataController {
                 throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
             }
 
+            request.setKey(key);
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(giMigrationService.regenerateGiData(context, request));
         } catch (Exception e) {
@@ -570,7 +572,7 @@ public class MigrateDataController {
     @PostMapping("/gi/delete")
     @ActionMapping(action = ApplicationPermission.CREATE)
     @Operation(summary = "Xóa phiếu xuất kho GI ở trạng thái nháp, chờ duyệt, từ chối, hủy",
-            description = "Thực hiện xóa toàn bộ phiếu xuất kho GI khi ở trạng thái 2,3,4,5. Đồng thời hoàn lại số lượng giữ chỗ (allocated) trong ItemWarehouse nếu ở trạng thái chờ duyệt (status = 2). Không cho phép xóa phiếu đã phê duyệt (status = 1).")
+            description = "Xóa GI ở trạng thái 2,3,4,5; release chính xác mọi allocation HOLD/CONFIRMED còn lại và chặn nếu vẫn có history đã duyệt. Không cho phép xóa phiếu status = 1.")
     public ResponseEntity<?> deleteGi(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -591,6 +593,7 @@ public class MigrateDataController {
                 throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
             }
 
+            request.setKey(key);
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(giMigrationService.deleteGi(context, request));
         } catch (Exception e) {
@@ -600,8 +603,8 @@ public class MigrateDataController {
 
     @PostMapping("/gi/adjust")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Điều chỉnh số lượng/đơn giá hoặc xóa dòng của phiếu xuất kho (GI)",
-            description = "Thực hiện điều chỉnh số lượng/đơn giá, gán lại lô hàng hoặc xóa dòng của phiếu xuất GI ở mọi trạng thái. Tự động cập nhật số lượng giữ chỗ (allocated), cập nhật lịch sử kho và chạy sequential recalculation cho lô hàng, warehouse, và site nếu phiếu đã duyệt.")
+    @Operation(summary = "Điều chỉnh số lượng/đơn giá hoặc xóa dòng của phiếu GI/GI-RET",
+            description = "Hỗ trợ trạng thái 1,2,3,5; không sửa phiếu đã hủy. Với phiếu đã duyệt chỉ điều chỉnh khi không có giao dịch phía sau chạm cùng site, kho/vị trí hoặc lô. Dòng tự phân bổ nhiều lô chỉ cho phép xóa cả dòng; muốn đổi số lượng/giá/lô phải rollback về nháp và regenerate. Kiểm tra allocation, tồn âm, AP của GI-RET và replay bằng WAC engine dùng chung.")
     public ResponseEntity<?> adjustGi(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
@@ -622,6 +625,7 @@ public class MigrateDataController {
                 throw new IllegalArgumentException("Unauthorized: Invalid or missing secret key");
             }
 
+            request.setKey(key);
             RequestContext context = RequestContext.of(cid, uid);
             return ResponseUtils.handlerSuccess(giMigrationService.adjustGiData(context, request));
         } catch (Exception e) {

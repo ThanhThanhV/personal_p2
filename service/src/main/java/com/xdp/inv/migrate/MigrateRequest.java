@@ -198,6 +198,12 @@ public class MigrateRequest {
         @Schema(description = "Chỉ kiểm tra và trả dữ liệu sẽ bị tác động, không rollback", defaultValue = "false")
         @Builder.Default
         private Boolean check = false;
+
+        @Schema(description = "Giữ inv_header/inv_transaction/lot_transaction/inv_accounting "
+                + "để phê duyệt lại. Header về status=5; false sẽ xóa sạch chứng từ.",
+                defaultValue = "true")
+        @Builder.Default
+        private Boolean keepDocument = true;
     }
 
     @Data

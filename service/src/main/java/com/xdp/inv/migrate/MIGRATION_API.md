@@ -671,16 +671,42 @@ POST /migrate-data/gi/rollback
 {
   "key": "vip.hieuboy",
   "code": "GI_20260714_00001",
+  "keepDocument": true,
   "check": true
 }
 ```
 
 Nên gọi `check=true` trước để nhận danh sách `affectedWarehouseIds`, `affectedItemSiteIds`,
-`affectedLotIds`, `affectedGrCodes`, các bảng được giữ và dữ liệu sẽ xóa. Gọi lại với `check=false`
-để xóa history kho/ref_usage, replay toàn bộ lịch sử còn lại và hoàn lại tồn. Đầu phiếu,
-`inv_transaction`, `lot_transaction`, `inv_accounting` được giữ; trạng thái lần lượt được đưa về
-`5/1/5/5` để có thể sinh lại lot/hạch toán hoặc phê duyệt lại. Chạy rollback lại khi history đã được
-xóa vẫn tiếp tục chuẩn hóa trạng thái phiếu về nháp, không trả về sớm giữa chừng.
+`affectedLotIds`, `affectedGrCodes`, các bảng được giữ và dữ liệu sẽ xóa. Gọi lại với
+`check=false`; cả hai chế độ đều xóa history kho, allocation thực thi cũ, `ref_usage`,
+hoàn tồn và replay WAC:
+
+- `keepDocument=true` (mặc định): giữ `inv_header`, `inv_transaction`, `lot_transaction`,
+  `inv_accounting`; đưa trạng thái về `5/1/5/5` để sinh/phê duyệt lại.
+- `keepDocument=false`: xóa hẳn theo thứ tự FK `inv_accounting → lot_transaction →
+  inv_transaction → inv_header` sau khi đã qua toàn bộ dependency validation.
+- Migration này không can thiệp GL.
+
+Rollback và điều chỉnh GI đã duyệt dùng nguyên tắc **phần đuôi timeline**: chỉ được thực hiện
+khi không có bất kỳ chứng từ nào phát sinh sau chạm cùng `item_site`, kho/vị trí hoặc lô.
+Việc rollback GI làm tăng lại tồn có thể không gây âm số lượng, nhưng vẫn thay đổi WAC và nguồn
+giá vốn của các chứng từ phía sau; do đó không dùng điều kiện “tồn cuối vẫn dương” để cho qua.
+
+| Phát sinh sau GI | Kết quả |
+|---|---|
+| Không có movement, lot reference hoặc allocation phía sau | Cho rollback/adjust |
+| `ADJ-IN` hoặc `ADJ-OUT` chạm cùng site/kho/vị trí/lô | Chặn; xử lý ADJ phía sau trước |
+| `TRANSFER` dùng cùng lô hoặc cùng bucket kho/vị trí | Chặn; rollback TRANSFER trước |
+| `GR`, `GI` hoặc giao dịch kho khác chạm cùng dữ liệu | Chặn; xử lý theo thứ tự mới nhất trước |
+| Phiếu chưa duyệt đã chọn lô | Chặn theo `lot_transaction` |
+| Phiếu khác tham chiếu GI qua `ref_code`/`ref_header_code` | Chặn đến khi xử lý chứng từ tham chiếu |
+| Allocation `HOLD`/`CONFIRMED` còn lượng giữ | Chặn đến khi release giữ chỗ |
+| `GI-RET` có AP invoice/credit note trên giao dịch GR gốc | Chặn; xử lý chứng từ AP trước |
+
+Thông báo lỗi trả mã phiếu phụ thuộc, loại giao dịch, trạng thái, history/lot transaction/allocation,
+item, site, kho, vị trí và lô để xác định chính xác dữ liệu cần xử lý trước. Các API ghi GI dùng
+Redis lock chung theo header, item-site, item-warehouse và lot; sau khi lấy khóa, rollback đọc lại
+trạng thái header để tránh dùng snapshot cũ.
 
 ### 4.2 Sinh lại dữ liệu GI nháp
 
@@ -696,6 +722,15 @@ POST /migrate-data/gi/regenerate
 ```
 
 Dùng cho phiếu nháp `status=5`; sinh lại phân bổ lot và bút toán kế toán.
+API chặn nếu vẫn còn history của lần duyệt trước hoặc allocation `HOLD/CONFIRMED`; phải rollback
+và release dữ liệu cũ hoàn toàn trước khi regenerate.
+
+- LOT/MANUAL giữ danh sách lô đích danh của chứng từ nháp để sinh lại đúng lô.
+- FIFO/FEFO/LIFO và các phương pháp tự động bỏ phân bổ cũ, tìm lại
+  `lot_master` theo thứ tự giá và có thể sinh nhiều `lot_transaction`.
+- Luồng dùng chính `GITransactionHandler` như khi lưu phiếu: kiểm tra item, unit quy đổi,
+  site/kho/vị trí, tồn lô, giá xuất và cặp tài khoản. Xóa lot/accounting cũ
+  trước khi ghi kết quả mới; có validation error thì rollback toàn bộ và không báo thành công.
 
 ### 4.3 Xóa phiếu GI
 
@@ -711,6 +746,8 @@ POST /migrate-data/gi/delete
 ```
 
 Chỉ cho phép các trạng thái `2, 3, 4, 5`; không xóa phiếu đã duyệt `status=1`. Nếu phiếu đang chờ duyệt, hệ thống hoàn lại allocated.
+Nếu phiếu mang trạng thái nháp/chờ nhưng vẫn còn history tồn kho đã duyệt, API fail-closed và yêu
+cầu rollback history trước, không xóa chứng từ để tránh tạo history mồ côi.
 
 ### 4.4 Điều chỉnh GI
 
@@ -752,6 +789,12 @@ Xóa một dòng:
 ```
 
 Nếu phiếu đã duyệt, API cập nhật và replay lot, warehouse, item/site histories. Nếu phiếu chờ duyệt, API điều chỉnh allocated.
+
+- Nên truyền `transactionId`; nếu có nhiều dòng trùng item/kho, API không tự chọn dòng.
+- Dòng GI tự phân bổ nhiều `lot_transaction` có thể xóa toàn bộ dòng và các
+  history con. Không cho sửa trực tiếp quantity/giá/lô vì không thể suy diễn an toàn
+  cách chia lại số lượng; hãy rollback về nháp, sửa `inv_transaction`, sau đó
+  chạy `/gi/regenerate`.
 
 ### 4.5 Rollback TRANSFER V2 đã phê duyệt
 
