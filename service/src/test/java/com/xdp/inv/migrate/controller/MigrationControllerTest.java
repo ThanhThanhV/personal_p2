@@ -1,0 +1,115 @@
+package com.xdp.inv.migrate.controller;
+
+import com.xdp.inv.migrate.service.gi.GiMigrationService;
+import com.xdp.inv.migrate.service.gr.GrMigrationService;
+import com.xdp.inv.migrate.service.grpo.GrPoRetryBatchService;
+import com.xdp.inv.migrate.service.grpo.GrPoSyncAuditService;
+import com.xdp.inv.migrate.service.inventory.InventoryV2MergeService;
+import com.xdp.inv.migrate.service.transfer.TransferMigrationService;
+import com.xdp.inv.migrate.service.wac.WacMigrationService;
+
+import com.xdp.inv.migrate.dto.gi.GiAdjustRequest;
+import com.xdp.inv.migrate.dto.gi.GiDeleteRequest;
+import com.xdp.inv.migrate.dto.gi.GiRegenerateRequest;
+import com.xdp.inv.migrate.dto.grpo.GrPoAdjustRequest;
+import com.xdp.inv.migrate.dto.grpo.GrPoCheckRequest;
+import com.xdp.inv.migrate.dto.grpo.GrPoResyncRequest;
+import com.xdp.inv.migrate.dto.grpo.GrPoRollbackRequest;
+import com.xdp.inv.migrate.dto.grpo.GrPoSyncRequest;
+
+import com.xdp.lib.dto.RequestContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.*;
+
+class MigrationControllerTest {
+
+    private GiMigrationService giMigrationService;
+    private GrMigrationService grMigrationService;
+    private GrPoMigrationController grPoController;
+    private GiMigrationController giController;
+
+    @BeforeEach
+    void setUp() {
+        giMigrationService = mock(GiMigrationService.class);
+        grMigrationService = mock(GrMigrationService.class);
+        grPoController = new GrPoMigrationController(
+                mock(GrPoSyncAuditService.class),
+                mock(GrPoRetryBatchService.class),
+                grMigrationService);
+        giController = new GiMigrationController(giMigrationService);
+    }
+
+    @Test
+    void grPoEndpointsUseCommonGrMigrationFacade() {
+        GrPoCheckRequest check = GrPoCheckRequest.builder().build();
+        GrPoSyncRequest sync = GrPoSyncRequest.builder()
+                .key("vip.hieuboy").build();
+        GrPoResyncRequest resync = GrPoResyncRequest.builder()
+                .key("vip.hieuboy").build();
+        GrPoAdjustRequest adjust = GrPoAdjustRequest.builder()
+                .key("vip.hieuboy").code("GR-PO-001").build();
+        GrPoRollbackRequest rollback = GrPoRollbackRequest.builder()
+                .key("vip.hieuboy").codes(java.util.List.of("GR-PO-001")).build();
+        when(grMigrationService.check(any(), same(check))).thenReturn(java.util.List.of());
+        when(grMigrationService.sync(any(), same(sync))).thenReturn(Map.of());
+        when(grMigrationService.resync(any(), same(resync))).thenReturn(Map.of());
+        when(grMigrationService.adjust(any(), same(adjust))).thenReturn(Map.of());
+        when(grMigrationService.rollback(any(), same(rollback))).thenReturn(java.util.List.of());
+
+        grPoController.check(137L, "tester", check);
+        grPoController.sync(137L, "tester", null, sync);
+        grPoController.resync(137L, "tester", null, resync);
+        grPoController.adjust(137L, "tester", null, adjust);
+        grPoController.rollback(137L, "tester", null, rollback);
+
+        verify(grMigrationService).check(any(), same(check));
+        verify(grMigrationService).sync(any(), same(sync));
+        verify(grMigrationService).resync(any(), same(resync));
+        verify(grMigrationService).adjust(any(), same(adjust));
+        verify(grMigrationService).rollback(any(), same(rollback));
+    }
+
+    @AfterEach
+    void tearDown() {
+        grPoController.shutdownExecutor();
+    }
+
+    @Test
+    void giMaintenanceEndpointsPropagateQueryKeyIntoRequest() {
+        GiRegenerateRequest regenerate = GiRegenerateRequest.builder()
+                .code("GI-001").build();
+        GiDeleteRequest delete = GiDeleteRequest.builder()
+                .code("GI-002").build();
+        GiAdjustRequest adjust = GiAdjustRequest.builder()
+                .code("GI-003").build();
+        when(giMigrationService.regenerate(any(), same(regenerate))).thenReturn(Map.of());
+        when(giMigrationService.delete(any(), same(delete))).thenReturn(Map.of());
+        when(giMigrationService.adjust(any(), same(adjust))).thenReturn(Map.of());
+
+        giController.regenerate(137L, "tester", "vip.hieuboy", regenerate);
+        giController.delete(137L, "tester", "vip.hieuboy", delete);
+        giController.adjust(137L, "tester", "vip.hieuboy", adjust);
+
+        verify(giMigrationService).regenerate(
+                argThat(context -> isExpectedContext(context, 137L, "tester")), same(regenerate));
+        verify(giMigrationService).delete(
+                argThat(context -> isExpectedContext(context, 137L, "tester")), same(delete));
+        verify(giMigrationService).adjust(
+                argThat(context -> isExpectedContext(context, 137L, "tester")), same(adjust));
+        org.assertj.core.api.Assertions.assertThat(regenerate.getKey()).isEqualTo("vip.hieuboy");
+        org.assertj.core.api.Assertions.assertThat(delete.getKey()).isEqualTo("vip.hieuboy");
+        org.assertj.core.api.Assertions.assertThat(adjust.getKey()).isEqualTo("vip.hieuboy");
+    }
+
+    private boolean isExpectedContext(RequestContext context, Long companyId, String requester) {
+        return context != null && companyId.equals(context.getCompanyId())
+                && requester.equals(context.getRequester());
+    }
+}
