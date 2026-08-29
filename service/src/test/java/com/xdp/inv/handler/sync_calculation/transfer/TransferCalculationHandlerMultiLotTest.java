@@ -110,6 +110,18 @@ class TransferCalculationHandlerMultiLotTest {
         assertThat(sourceLots.get(101L).getAvailable()).isEqualByComparingTo("0");
         assertThat(sourceLots.get(102L).getAvailable()).isEqualByComparingTo("0");
         assertThat(sourceLots.get(103L).getAvailable()).isEqualByComparingTo("5");
+        assertThat(sourceLots.get(101L).getQuantity()).isEqualByComparingTo("0");
+        assertThat(sourceLots.get(102L).getQuantity()).isEqualByComparingTo("0");
+        assertThat(sourceLots.get(103L).getQuantity()).isEqualByComparingTo("5");
+        assertThat(sourceLots.get(101L).getTotalAmount()).isEqualByComparingTo("0");
+        assertThat(sourceLots.get(102L).getTotalAmount()).isEqualByComparingTo("0");
+        assertThat(sourceLots.get(103L).getTotalAmount()).isEqualByComparingTo("1500");
+        assertThat(sourceLots.get(101L).getStatus())
+                .isEqualTo(ApplicationConstants.STATUS_INACTIVE);
+        assertThat(sourceLots.get(102L).getStatus())
+                .isEqualTo(ApplicationConstants.STATUS_INACTIVE);
+        assertThat(sourceLots.get(103L).getStatus())
+                .isEqualTo(ApplicationConstants.STATUS_ACTIVE);
         assertThat(result.getLots().stream().filter(LotMasterDTO::isNew).toList())
                 .extracting(LotMasterDTO::getAvailable)
                 .containsExactlyInAnyOrder(
