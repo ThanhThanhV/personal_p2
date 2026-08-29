@@ -519,12 +519,15 @@ public class CalculationBusiness {
 
         BigDecimal receiptUnitCost = BigDecimal.ZERO;
 
-        if (sourceSiteDTO != null
+        // TRANSFER truyền vào giá bình quân gia quyền của đúng các lớp lot đã
+        // phân bổ. Đây phải là nguồn ưu tiên để WAC đích và tổng giá trị chứng
+        // từ khớp nhau; averageCost nguồn chỉ là fallback cho dữ liệu legacy.
+        if (transactionUnitCost != null) {
+            receiptUnitCost = transactionUnitCost;
+        } else if (sourceSiteDTO != null
                 && sourceSiteDTO.getAverageCost() != null
                 && sourceSiteDTO.getAverageCost().compareTo(BigDecimal.ZERO) > 0) {
             receiptUnitCost = sourceSiteDTO.getAverageCost();
-        } else if (transactionUnitCost != null) {
-            receiptUnitCost = transactionUnitCost;
         }
 
         BigDecimal transferredQty = totalAvailableByMap.getOrDefault(targetKeyStr, BigDecimal.ZERO);

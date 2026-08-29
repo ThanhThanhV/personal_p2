@@ -112,6 +112,53 @@ quả ổn định khi thêm, xóa hoặc sắp xếp dòng.
 API này chỉ là snapshot hỗ trợ nhập liệu. Khi gửi duyệt và phê duyệt, backend
 vẫn khóa Redis và kiểm tra lại tồn kho/tồn lô để chống hai người xử lý đồng thời.
 
+## Phân bổ và phê duyệt một dòng qua nhiều lô
+
+Với item quản lý lô và pricing method `LOT` hoặc `MANUAL_SPECIFIC_COST`, người
+dùng chọn đích danh một lô nguồn. Ví dụ chọn LOT-1, điều chuyển 12 đơn vị với
+đơn giá lô 125: `inv_transaction.lotId = LOT-1`, `unitCost = 125`,
+`totalAmount = 1.500`; hệ thống sinh đúng một cặp SOURCE/TARGET có lượng 12.
+TARGET giữ `lotId = 0` trước duyệt và nhận ID lô đích sau duyệt. Toàn bộ bước
+tính tồn và history bên dưới vẫn dùng chung, chỉ khác số phần phân bổ là một.
+
+Một `inv_transaction` không chỉ định lô có thể được tự động phân bổ qua nhiều
+lô nguồn theo pricing method. Mỗi phần phân bổ sinh đúng một cặp
+`lot_transaction` SOURCE/TARGET có cùng `refCode`; TARGET giữ `lotId = 0` trước
+khi duyệt và được cập nhật bằng ID lô đích thực tế trong lúc phê duyệt.
+Số cặp phụ thuộc số lớp lô thực tế, không bị giới hạn ở ba cặp: 20 lớp tạo 40
+dòng, 100 lớp tạo 200 dòng. Invariant trước persistence yêu cầu mỗi `refCode`
+có đúng một SOURCE và một TARGET cùng số lượng; thiếu hoặc lệch một vế thì toàn
+bộ thao tác bị từ chối, không lưu dở dang.
+
+Ví dụ điều chuyển 50 đơn vị theo FIFO:
+
+| Lớp lô nguồn | Số lượng lấy | Đơn giá lô | Giá trị |
+|---|---:|---:|---:|
+| LOT-1 | 10 | 100 | 1.000 |
+| LOT-2 | 15 | 200 | 3.000 |
+| LOT-3 | 25 | 300 | 7.500 |
+| Tổng | 50 | 230 (bình quân gia quyền) | 11.500 |
+
+Kết quả lưu là một `inv_transaction` và ba cặp, tức sáu
+`lot_transaction`. Khi duyệt:
+
+- Mỗi lô nguồn giảm đúng phần đã phân bổ; mỗi lớp tạo/cộng đúng lô đích và sinh
+  một `lot_history` nguồn cùng một `lot_history` đích.
+- `item_warehouse` được cập nhật theo từng lớp để giữ trace lot; tương ứng có
+  ba history nguồn và ba history đích trong ví dụ.
+- `item_site` được gom theo `source item_site + target item_site +
+  inv_transaction`, sau đó mới cập nhật một lần mỗi vế cho tổng 50. Nguồn chỉ
+  giảm số lượng và giữ nguyên average cost; đích tính lại WAC bằng
+  `(giá trị tồn đích cũ + 11.500) / (số lượng đích cũ + 50)`.
+- `inv_transaction.totalAmount = 11.500` và `unitCost = 11.500 / 50 = 230`,
+  khớp với giá trị dùng để tính WAC đích. Các cặp lot vẫn giữ đơn giá từng lớp
+  để truy vết.
+
+Việc gom `item_site` là bắt buộc: không được cập nhật riêng ba lần theo từng
+lô, vì cách đó vừa sinh history lặp vừa có thể làm WAC đích phụ thuộc thứ tự
+xử lý. Nếu nguồn và đích cùng pricing bucket, hai vế giảm/tăng cân nhau và
+không làm thay đổi số lượng hay giá bình quân của bucket đó.
+
 ### Chọn nguồn từng bước
 
 `POST /inv-header/transfer/source-options` phục vụ lúc UI chưa chọn đủ nguồn và
