@@ -364,13 +364,20 @@ public class WacMigrationService {
                 }
             }
 
-            // A transfer has two lot movements but may have only one inv_transaction. The target
-            // pricing bucket must receive the source cost carried by the TARGET lot_transaction.
+            // TRANSFER target receives the immutable inventory-cost snapshot carried by each
+            // inv_transaction's TARGET lots. Keep both per-transaction and header/site rollups:
+            // runtime history is per transaction, while legacy/rebuilt history may aggregate rows.
             String transferSiteJoin = companyPricing ? "transfer_site.site_id = 0" : "transfer_site.site_id = lt.site_id";
-            List<Map<String, Object>> transferCosts = jdbcTemplate.queryForList("""
-                    SELECT lt.inv_header_id, transfer_site.id AS item_site_id,
-                           SUM(COALESCE(lt.quantity,0) * COALESCE(lt.unit_cost,0))
-                             / NULLIF(SUM(COALESCE(lt.quantity,0)),0) AS unit_cost
+            StringBuilder transferCostSql = new StringBuilder("""
+                    SELECT lt.inv_header_id, lt.inv_transaction_id,
+                           transfer_site.id AS item_site_id,
+                           SUM(COALESCE(lt.quantity,0)) AS total_qty,
+                           SUM(COALESCE(lt.quantity,0)
+                               * COALESCE(lt.unit_cost_at_time,lt.unit_cost)) AS total_amount,
+                           COUNT(*) FILTER (WHERE COALESCE(lt.unit_cost_at_time,lt.unit_cost) IS NULL)
+                               AS missing_cost_count,
+                           COUNT(*) FILTER (WHERE COALESCE(lt.unit_cost_at_time,lt.unit_cost)<0)
+                               AS negative_cost_count
                     FROM scm_inv_service.lot_transaction lt
                     JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=lt.company_id AND ih.id=lt.inv_header_id
@@ -379,16 +386,62 @@ public class WacMigrationService {
                     WHERE lt.company_id=:companyId AND lt.status<>0 AND ih.status=1
                       AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
                       AND LOWER(COALESCE(lt.ref_type,''))='target'
-                    GROUP BY lt.inv_header_id, transfer_site.id
-                    """.formatted(siteTable, transferSiteJoin), Map.of("companyId", companyId));
+                    """.formatted(siteTable, transferSiteJoin));
+            Map<String, Object> transferCostParams = new HashMap<>();
+            transferCostParams.put("companyId", companyId);
+            if (!targets.isEmpty()) {
+                appendTargetFilter(transferCostSql, transferCostParams, targets,
+                        "lt.site_id", "lt.item_id", companyPricing);
+            } else if (!companyPricing && !siteIdsFilter.isEmpty()) {
+                transferCostSql.append(" AND lt.site_id IN (:siteIds)");
+                transferCostParams.put("siteIds", siteIdsFilter);
+            }
+            if (targets.isEmpty() && !itemIdsFilter.isEmpty()) {
+                transferCostSql.append(" AND lt.item_id IN (:itemIds)");
+                transferCostParams.put("itemIds", itemIdsFilter);
+            }
+            transferCostSql.append(" GROUP BY lt.inv_header_id, lt.inv_transaction_id, transfer_site.id");
+            List<Map<String, Object>> transferCosts = jdbcTemplate.queryForList(
+                    transferCostSql.toString(), transferCostParams);
+            Map<String, BigDecimal> transferCostByTransactionMap = new HashMap<>();
+            Map<String, BigDecimal> transferQuantityByHeaderSite = new HashMap<>();
+            Map<String, BigDecimal> transferAmountByHeaderSite = new HashMap<>();
             for (Map<String, Object> transferCost : transferCosts) {
                 Long headerId = getLong(transferCost, "inv_header_id");
+                Long transactionId = getLong(transferCost, "inv_transaction_id");
                 Long itemSiteId = getLong(transferCost, "item_site_id");
-                BigDecimal unitCost = getBigDecimal(transferCost, "unit_cost");
-                if (headerId != null && itemSiteId != null && unitCost != null) {
-                    txCostMap.put(headerId + "_" + itemSiteId, unitCost);
+                BigDecimal totalQty = nvl(getBigDecimal(transferCost, "total_qty"));
+                BigDecimal totalAmount = nvl(getBigDecimal(transferCost, "total_amount"));
+                Long missingCostCount = getLong(transferCost, "missing_cost_count");
+                Long negativeCostCount = getLong(transferCost, "negative_cost_count");
+                if (missingCostCount != null && missingCostCount > 0) {
+                    throw new IllegalStateException("Missing inventory cost snapshot for TRANSFER "
+                            + "header/transaction/itemSite " + headerId + "/" + transactionId + "/" + itemSiteId);
                 }
+                if (negativeCostCount != null && negativeCostCount > 0) {
+                    throw new IllegalStateException("Negative inventory cost snapshot for TRANSFER "
+                            + "header/transaction/itemSite " + headerId + "/" + transactionId + "/" + itemSiteId);
+                }
+                if (headerId == null || transactionId == null || itemSiteId == null
+                        || totalQty.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new IllegalStateException("Invalid TARGET lot quantity for TRANSFER "
+                            + "header/transaction/itemSite " + headerId + "/" + transactionId + "/" + itemSiteId);
+                }
+                BigDecimal unitCost = totalAmount.divide(totalQty, MathContext.DECIMAL128);
+                transferCostByTransactionMap.put(
+                        headerId + "_" + itemSiteId + "_" + transactionId, unitCost);
+                String headerSiteKey = headerId + "_" + itemSiteId;
+                transferQuantityByHeaderSite.merge(headerSiteKey, totalQty, BigDecimal::add);
+                transferAmountByHeaderSite.merge(headerSiteKey, totalAmount, BigDecimal::add);
             }
+            transferQuantityByHeaderSite.forEach((key, quantity) -> {
+                if (quantity.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new IllegalStateException(
+                            "Invalid aggregated TARGET lot quantity for TRANSFER " + key);
+                }
+                txCostMap.put(key, transferAmountByHeaderSite.getOrDefault(key, BigDecimal.ZERO)
+                        .divide(quantity, MathContext.DECIMAL128));
+            });
 
             // 1.2 Lập map danh sách inv_transaction.id cho từng (inv_header_id, site_id)
             StringBuilder txListSql = new StringBuilder("""
@@ -601,6 +654,13 @@ public class WacMigrationService {
                     boolean isNeutralTransfer = isTransfer
                             && neutralTransferHeaderIds.contains(headerId);
 
+                    List<Long> movementTransactionIds = parseTransactionIds(
+                            row.get("ish_transaction_ids"));
+                    if (movementTransactionIds.isEmpty()) {
+                        movementTransactionIds = headerSiteTxIdsMap.getOrDefault(
+                                headerId + "_" + siteIdKey, Collections.emptyList());
+                    }
+
                     cmd = resolveMovementCommand(
                             cmd, headerTx, headerTransType,
                             isDocCancel || isHeaderCanceled);
@@ -644,7 +704,16 @@ public class WacMigrationService {
                         targetHeaderId = headerCodeToIdMap.get(headerRefCode);
                     }
                     String costKey = targetHeaderId + "_" + siteIdKey;
-                    BigDecimal itemCost = replayedMovementCostMap.getOrDefault(costKey, txCostMap.get(costKey));
+                    BigDecimal itemCost;
+                    if (isTransfer && movementTransactionIds.size() == 1) {
+                        itemCost = transferCostByTransactionMap.get(
+                                targetHeaderId + "_" + siteIdKey + "_"
+                                        + movementTransactionIds.getFirst());
+                        if (itemCost == null) itemCost = txCostMap.get(costKey);
+                    } else {
+                        itemCost = replayedMovementCostMap.getOrDefault(
+                                costKey, txCostMap.get(costKey));
+                    }
                     BigDecimal c = nvl(itemCost);
                     BigDecimal transactionAmount = txAmountMap.get(costKey);
                     if (isAdjustment && q.compareTo(BigDecimal.ZERO) == 0 && transactionAmount != null) {
@@ -676,8 +745,7 @@ public class WacMigrationService {
                     // Xử lý danh sách transaction_ids cho bản ghi lịch sử
                     String origTxIds = getString(row, "ish_transaction_ids");
                     if (origTxIds == null || origTxIds.isBlank()) {
-                        List<Long> txIds = headerSiteTxIdsMap.getOrDefault(headerId + "_" + siteIdKey, Collections.emptyList());
-                        origTxIds = toJson(txIds);
+                        origTxIds = toJson(movementTransactionIds);
                     }
 
                     // Kiểm tra phiếu bị hủy hoặc phiếu hoàn hủy qua ref_code và ref_type = 'DOCUMENT-CANCEL'
@@ -1569,6 +1637,50 @@ public class WacMigrationService {
         }
     }
 
+    /**
+     * Normalize JSON/JSONB transaction_ids so TRANSFER replay can use the exact
+     * inv_transaction cost instead of a header-level blended cost.
+     */
+    private List<Long> parseTransactionIds(Object rawValue) {
+        if (rawValue == null) return Collections.emptyList();
+        Object value = rawValue;
+        if (!(value instanceof Collection<?>)) {
+            String json = value.toString().trim();
+            if (json.isEmpty() || "null".equalsIgnoreCase(json)) {
+                return Collections.emptyList();
+            }
+            try {
+                value = objectMapper.readValue(json, Object.class);
+            } catch (Exception exception) {
+                throw new IllegalStateException(
+                        "Invalid item_site_history.transaction_ids JSON: " + json, exception);
+            }
+        }
+        if (!(value instanceof Collection<?> collection)) {
+            throw new IllegalStateException(
+                    "item_site_history.transaction_ids must be a JSON array: " + value);
+        }
+        LinkedHashSet<Long> ids = new LinkedHashSet<>();
+        for (Object item : collection) {
+            Long id;
+            if (item instanceof Number number) {
+                id = number.longValue();
+            } else {
+                try {
+                    id = item == null ? null : Long.valueOf(item.toString());
+                } catch (NumberFormatException ignored) {
+                    id = null;
+                }
+            }
+            if (id == null) {
+                throw new IllegalStateException(
+                        "Invalid inv_transaction id in item_site_history.transaction_ids: " + item);
+            }
+            ids.add(id);
+        }
+        return List.copyOf(ids);
+    }
+
     private Long getLong(Map<String, Object> map, String key) {
         if (map == null) return null;
         Object val = map.get(key);
@@ -1997,8 +2109,9 @@ public class WacMigrationService {
 
                         // Rebuild TRANSFER từ lot_transaction thay vì inv_transaction:
                         // inv_transaction chỉ lưu nguồn, còn mỗi lot allocation mang
-                        // đầy đủ SOURCE/TARGET và site thực tế. SUM theo ref_type tạo
-                        // đúng hai movement item_site cho một hay hàng trăm cặp lot.
+                        // đầy đủ SOURCE/TARGET và site thực tế. Gom các lot theo từng
+                        // inv_transaction/ref_type: một transaction có thể có hàng trăm
+                        // cặp lot nhưng vẫn chỉ tạo đúng một movement nguồn và một movement đích.
                         String transferHistoryPricingSiteSql = companyPricing ? "0" : "lt.site_id";
                         String transferHistorySiteJoin = companyPricing
                                 ? "s.site_id = 0" : "s.site_id = lt.site_id";
@@ -2067,6 +2180,7 @@ public class WacMigrationService {
                               AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
                               AND LOWER(COALESCE(lt.ref_type,'')) IN ('source','target')
                             GROUP BY lt.company_id, s.id, %s, lt.item_id, lt.inv_header_id,
+                                     lt.inv_transaction_id,
                                      LOWER(lt.ref_type), ih.transaction, ih.create_by,
                                      ih.trans_date, ih.create_date, ih.update_by,
                                      source_history.source_id, source_history.source_count

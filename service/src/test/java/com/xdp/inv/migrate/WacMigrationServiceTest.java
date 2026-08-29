@@ -300,10 +300,9 @@ class WacMigrationServiceTest {
         when(jdbcTemplate.queryForList(argThat(WacMigrationServiceTest::isReplayCostQuery), anyMap()))
                 .thenReturn(List.of(txCost(1L, "100", "25000")));
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null
-                        && sql.contains("SUM(COALESCE(lt.quantity,0) * COALESCE(lt.unit_cost,0))")), anyMap()))
-                .thenReturn(List.of(Map.of(
-                        "inv_header_id", 2L, "item_site_id", 20L,
-                        "unit_cost", new BigDecimal("100"))));
+                        && sql.contains("SELECT lt.inv_header_id, lt.inv_transaction_id")
+                        && sql.contains("COALESCE(lt.unit_cost_at_time,lt.unit_cost)")), anyMap()))
+                .thenReturn(List.of(transferCost(2L, 12L, 20L, "50", "5000")));
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null
                         && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
                 .thenReturn(List.of(txQuantity(11L, 1L, "100"), txQuantity(12L, 2L, "50")));
@@ -348,10 +347,9 @@ class WacMigrationServiceTest {
                                 "total_qty", new BigDecimal("20"),
                                 "total_amount", new BigDecimal("8000"))));
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null
-                        && sql.contains("SUM(COALESCE(lt.quantity,0) * COALESCE(lt.unit_cost,0))")), anyMap()))
-                .thenReturn(List.of(Map.of(
-                        "inv_header_id", 2L, "item_site_id", 21L,
-                        "unit_cost", new BigDecimal("230"))));
+                        && sql.contains("SELECT lt.inv_header_id, lt.inv_transaction_id")
+                        && sql.contains("COALESCE(lt.unit_cost_at_time,lt.unit_cost)")), anyMap()))
+                .thenReturn(List.of(transferCost(2L, 12L, 21L, "50", "11500")));
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null
                         && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
                 .thenReturn(List.of(
@@ -372,6 +370,7 @@ class WacMigrationServiceTest {
                 "278.5714285714285714285714285714286");
         targetTransfer.put("item_site_id", 21L);
         targetTransfer.put("site_id", 41L);
+        targetTransfer.put("ish_transaction_ids", "[12]");
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null
                         && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")), anyMap()))
                 .thenReturn(List.of(sourceReceipt, sourceTransfer, targetReceipt, targetTransfer));
@@ -391,6 +390,105 @@ class WacMigrationServiceTest {
                 .isEqualByComparingTo("278.5714285714285714285714285714286");
         assertThat(previews.get(21L).get("onHandAfterReplay"))
                 .isEqualTo(new BigDecimal("70"));
+    }
+
+    @Test
+    @DisplayName("TRANSFER nhiều transaction cùng phiếu dùng đúng giá từng transaction ở từng history")
+    void recalculateWac_usesExactTransferCostPerTransaction() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(true).differenceTolerance(new BigDecimal("0.000001")).build();
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForList(argThat(WacMigrationServiceTest::isReplayCostQuery), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "inv_header_id", 1L, "item_site_id", 21L,
+                        "total_qty", new BigDecimal("10"),
+                        "total_amount", new BigDecimal("2000"))));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT lt.inv_header_id, lt.inv_transaction_id")
+                        && sql.contains("COALESCE(lt.unit_cost_at_time,lt.unit_cost)")), anyMap()))
+                .thenReturn(List.of(
+                        transferCost(2L, 12L, 21L, "1", "100"),
+                        transferCost(2L, 13L, 21L, "1", "300")));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT it.id, it.inv_header_id, item_site.id AS item_site_id")), anyMap()))
+                .thenReturn(List.of(
+                        Map.of("id", 11L, "inv_header_id", 1L, "item_site_id", 21L,
+                                "converted_quantity", new BigDecimal("10")),
+                        Map.of("id", 12L, "inv_header_id", 2L, "item_site_id", 20L,
+                                "converted_quantity", BigDecimal.ONE),
+                        Map.of("id", 13L, "inv_header_id", 2L, "item_site_id", 20L,
+                                "converted_quantity", BigDecimal.ONE)));
+
+        Map<String, Object> opening = wacHistory(101L, 1L, "GR", null,
+                "INCREASE", "10", "200");
+        opening.put("item_site_id", 21L);
+        Map<String, Object> firstTarget = wacHistory(102L, 2L, "TRANSFER", null,
+                "INCREASE", "1", "190.9090909090909090909090909090909");
+        firstTarget.put("item_site_id", 21L);
+        firstTarget.put("ish_transaction_ids", "[12]");
+        Map<String, Object> secondTarget = wacHistory(103L, 2L, "TRANSFER", null,
+                "INCREASE", "1", "200");
+        secondTarget.put("item_site_id", 21L);
+        secondTarget.put("ish_transaction_ids", "[13]");
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")), anyMap()))
+                .thenReturn(List.of(opening, firstTarget, secondTarget));
+
+        Map<String, Object> result = wacMigrationService.recalculateWacHistory(context, request);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> preview = ((List<Map<String, Object>>) result.get("previews")).getFirst();
+        assertThat(preview.get("onHandAfterReplay")).isEqualTo(new BigDecimal("12"));
+        assertThat((BigDecimal) preview.get("inventoryAmountAfterReplay")).isEqualByComparingTo("2400");
+        assertThat((BigDecimal) preview.get("averageCostAfter")).isEqualByComparingTo("200");
+        assertThat(preview.get("historyDifferenceCount")).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("WAC chặn TRANSFER thiếu snapshot giá vốn")
+    void recalculateWac_rejectsTransferWithoutInventoryCostSnapshot() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(true).build();
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT lt.inv_header_id, lt.inv_transaction_id")
+                        && sql.contains("COALESCE(lt.unit_cost_at_time,lt.unit_cost)")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "inv_header_id", 2L, "inv_transaction_id", 12L, "item_site_id", 21L,
+                        "total_qty", BigDecimal.ONE, "total_amount", BigDecimal.ZERO,
+                        "missing_cost_count", 1L, "negative_cost_count", 0L)));
+
+        assertThatThrownBy(() -> wacMigrationService.recalculateWacHistory(context, request))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Missing inventory cost snapshot for TRANSFER");
+    }
+
+    @Test
+    @DisplayName("WAC chặn TRANSFER có snapshot giá vốn âm")
+    void recalculateWac_rejectsNegativeTransferInventoryCostSnapshot() {
+        RequestContext context = RequestContext.of(10L, "test-user");
+        MigrateRequest.RecalculateWacRequest request = MigrateRequest.RecalculateWacRequest.builder()
+                .check(true).build();
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.startsWith("SELECT 1 FROM ") && sql.contains("LIMIT 1")), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+        when(jdbcTemplate.queryForList(argThat(sql -> sql != null
+                        && sql.contains("SELECT lt.inv_header_id, lt.inv_transaction_id")
+                        && sql.contains("COALESCE(lt.unit_cost_at_time,lt.unit_cost)")), anyMap()))
+                .thenReturn(List.of(Map.of(
+                        "inv_header_id", 2L, "inv_transaction_id", 12L, "item_site_id", 21L,
+                        "total_qty", BigDecimal.ONE, "total_amount", BigDecimal.ONE.negate(),
+                        "missing_cost_count", 0L, "negative_cost_count", 1L)));
+
+        assertThatThrownBy(() -> wacMigrationService.recalculateWacHistory(context, request))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Negative inventory cost snapshot for TRANSFER");
     }
 
     @Test
@@ -563,7 +661,9 @@ class WacMigrationServiceTest {
                         && sql.contains("WHEN ih.transaction LIKE 'TRANSFER%' THEN lt.quantity")
                         && sql.contains("ih.transaction NOT LIKE 'TRANSFER%'")
                         && sql.contains("THEN 'DECREASE' ELSE 'INCREASE'")
-                && sql.contains("JSONB_AGG(DISTINCT lt.inv_transaction_id)")), anyMap());
+                        && sql.contains("JSONB_AGG(DISTINCT lt.inv_transaction_id)")
+                        && sql.contains("lt.inv_transaction_id,")
+                        && sql.contains("LOWER(lt.ref_type)")), anyMap());
     }
 
     @Test
@@ -713,6 +813,18 @@ class WacMigrationServiceTest {
     private Map<String, Object> txCost(Long headerId, String quantity, String amount) {
         return Map.of("inv_header_id", headerId, "item_site_id", 20L,
                 "total_qty", new BigDecimal(quantity), "total_amount", new BigDecimal(amount));
+    }
+
+    private Map<String, Object> transferCost(Long headerId, Long transactionId,
+                                             Long itemSiteId, String quantity, String amount) {
+        return Map.of(
+                "inv_header_id", headerId,
+                "inv_transaction_id", transactionId,
+                "item_site_id", itemSiteId,
+                "total_qty", new BigDecimal(quantity),
+                "total_amount", new BigDecimal(amount),
+                "missing_cost_count", 0L,
+                "negative_cost_count", 0L);
     }
 
     private static boolean isReplayCostQuery(String sql) {

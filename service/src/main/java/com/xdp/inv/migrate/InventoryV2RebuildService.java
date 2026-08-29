@@ -569,18 +569,32 @@ public class InventoryV2RebuildService {
                 WITH normalized AS (
                   SELECT lt.*, item.unit AS base_unit,
                          CASE
-                           WHEN UPPER(COALESCE(lt.action,''))='TRANSFER' THEN COALESCE(lt.quantity,0)
+                           WHEN normalized_header.transaction LIKE 'TRN%%'
+                             OR normalized_header.transaction LIKE 'TRANSFER%%'
+                             OR UPPER(COALESCE(lt.action,''))='TRANSFER'
+                             THEN COALESCE(lt.quantity,0)
                            WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,'')) THEN COALESCE(lt.quantity,0)
                            WHEN direct_exchange.rate>0 THEN COALESCE(lt.quantity,0)*direct_exchange.rate
                            WHEN reverse_exchange.rate>0 THEN COALESCE(lt.quantity,0)/reverse_exchange.rate
                          END AS normalized_quantity,
                          CASE
-                           WHEN UPPER(COALESCE(lt.action,''))='TRANSFER' THEN COALESCE(lt.unit_cost,0)
-                           WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,'')) THEN COALESCE(lt.unit_cost,0)
-                           WHEN direct_exchange.rate>0 THEN COALESCE(lt.unit_cost,0)/direct_exchange.rate
-                           WHEN reverse_exchange.rate>0 THEN COALESCE(lt.unit_cost,0)*reverse_exchange.rate
+                           -- TRANSFER phải dùng snapshot giá vốn bất biến tại lúc duyệt.
+                           -- unit_cost chỉ là fallback cho dữ liệu lịch sử chưa có snapshot.
+                           WHEN normalized_header.transaction LIKE 'TRN%%'
+                             OR normalized_header.transaction LIKE 'TRANSFER%%'
+                             OR UPPER(COALESCE(lt.action,''))='TRANSFER'
+                             THEN COALESCE(lt.unit_cost_at_time,lt.unit_cost)
+                           WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,''))
+                             THEN COALESCE(lt.unit_cost_at_time,lt.unit_cost,0)
+                           WHEN direct_exchange.rate>0
+                             THEN COALESCE(lt.unit_cost_at_time,lt.unit_cost,0)/direct_exchange.rate
+                           WHEN reverse_exchange.rate>0
+                             THEN COALESCE(lt.unit_cost_at_time,lt.unit_cost,0)*reverse_exchange.rate
                          END AS base_unit_cost
                   FROM scm_inv_service.lot_transaction lt
+                  JOIN scm_inv_service.inv_header normalized_header
+                    ON normalized_header.company_id=lt.company_id
+                   AND normalized_header.id=lt.inv_header_id
                   JOIN scm_inv_service.item item
                     ON item.company_id=lt.company_id AND item.id=lt.item_id
                   LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
@@ -598,6 +612,14 @@ public class InventoryV2RebuildService {
                        SUM(lt.normalized_quantity) AS movement_quantity,
                        SUM(lt.normalized_quantity*lt.base_unit_cost)
                          / NULLIF(SUM(lt.normalized_quantity),0) AS movement_unit_cost,
+                       COUNT(*) FILTER (
+                         WHERE (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                           AND lt.base_unit_cost IS NULL) AS missing_cost_count,
+                       COUNT(*) FILTER (
+                         WHERE (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                           AND lt.base_unit_cost<0) AS negative_cost_count,
+                       BOOL_OR(ih.transaction LIKE 'TRN%%'
+                         OR ih.transaction LIKE 'TRANSFER%%') AS transfer_movement,
                        CASE
                          WHEN (ih.transaction LIKE 'GI%%'
                            OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GI','SI')
@@ -626,6 +648,25 @@ public class InventoryV2RebuildService {
                 """.formatted(lotSelect, filter, lotGroup), params);
         Map<String, Map<String, Object>> byMovement = new HashMap<>();
         for (Map<String, Object> movement : movements) {
+            Long missingCostCount = longValue(movement.get("missing_cost_count"));
+            Long negativeCostCount = longValue(movement.get("negative_cost_count"));
+            java.math.BigDecimal movementQuantity = decimalValue(movement.get("movement_quantity"));
+            boolean transferMovement = Boolean.TRUE.equals(movement.get("transfer_movement"));
+            if (transferMovement && missingCostCount != null && missingCostCount > 0) {
+                throw new IllegalStateException("Cannot rebuild TRANSFER inventory: missing inventory-cost "
+                        + "snapshot for header/transaction " + movement.get("inv_header_id") + "/"
+                        + movement.get("inv_transaction_id"));
+            }
+            if (transferMovement && negativeCostCount != null && negativeCostCount > 0) {
+                throw new IllegalStateException("Cannot rebuild TRANSFER inventory: negative inventory-cost "
+                        + "snapshot for header/transaction " + movement.get("inv_header_id") + "/"
+                        + movement.get("inv_transaction_id"));
+            }
+            if (transferMovement && movementQuantity.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+                throw new IllegalStateException("Cannot rebuild TRANSFER inventory: non-positive quantity "
+                        + "for header/transaction " + movement.get("inv_header_id") + "/"
+                        + movement.get("inv_transaction_id"));
+            }
             byMovement.put(movementKey(movement, lotHistory), movement);
         }
         Map<String, Long> matchingHistoryCounts = histories.stream()

@@ -107,16 +107,23 @@ có đủ site SOURCE/TARGET và vẫn đúng khi một transaction phân bổ q
 
 - SOURCE là movement xuất: giảm số lượng và giá trị theo WAC đang chạy; không
   tính lại `average_cost` nguồn, kể cả khi chuyển hết tồn.
-- TARGET là movement nhập: tổng hợp `quantity * unit_cost` của toàn bộ TARGET
-  lot trong header/item-site, sau đó tính lại WAC đích.
+- TARGET là movement nhập: mỗi `inv_transaction` tổng hợp
+  `quantity * COALESCE(unit_cost_at_time, unit_cost)` của toàn bộ TARGET lot,
+  sau đó tính lại WAC đích. Snapshot `unit_cost_at_time` được ưu tiên vì đây là
+  giá vốn bất biến tại thời điểm phê duyệt.
 - Một transaction qua 3, 20 hoặc 100 lô vẫn chỉ đóng góp đúng tổng quantity và
   amount của các cặp TARGET; không nhân quantity theo số history hoặc số lot.
+- Phiếu có nhiều transaction cùng item/site vẫn replay từng transaction theo
+  đúng giá riêng và đúng thứ tự history; giá bình quân header/item-site chỉ là
+  fallback cho history legacy không còn transaction ID.
 - Nếu SOURCE và TARGET cùng pricing bucket (cùng site theo scope SITE, hoặc mọi
   điều chuyển theo scope COMPANY), hai movement phải cân nhau và dùng WAC hiện
   tại để giữ nguyên số lượng, giá trị và WAC của bucket. Chỉ tồn kho/vị trí/lô
   thay đổi, không tạo một lần nhập WAC giả.
 - History rebuild giữ hai chiều `DECREASE`/`INCREASE` và `transaction_ids` lấy
   từ `lot_transaction.inv_transaction_id`.
+- Thiếu snapshot lẫn `unit_cost`, giá âm hoặc tổng lượng TARGET không dương sẽ
+  dừng toàn bộ migration; không mặc định giá TRANSFER về 0.
 
 ### 5.4. Ma trận chiều và giá trị WAC
 

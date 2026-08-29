@@ -94,6 +94,9 @@ class InventoryV2RebuildServiceTest {
         verify(jdbc).queryForList(argThat(sql -> sql != null
                         && sql.contains("WITH normalized AS")
                         && sql.contains("UPPER(COALESCE(lt.action,''))='TRANSFER'")
+                        && sql.contains("COALESCE(lt.unit_cost_at_time,lt.unit_cost)")
+                        && sql.contains("missing_cost_count")
+                        && sql.contains("negative_cost_count")
                         && sql.contains("'INV-GI','SI','GI-RET'")
                         && sql.contains("ih.trans_type='ADJ-IN'")
                         && sql.contains("ih.trans_type='ADJ-OUT'")), anyMap());
@@ -116,6 +119,48 @@ class InventoryV2RebuildServiceTest {
                 Set.of(InventoryV2RebuildService.ITEM_WAREHOUSE)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("SOURCE/TARGET");
+    }
+
+    @Test
+    void rebuildFromHeaderRejectsTransferWithoutImmutableOrLegacyCost() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        InventoryV2RebuildService service = new InventoryV2RebuildService(jdbc);
+        when(jdbc.queryForList(startsWith("SELECT 1 FROM"), anyMap()))
+                .thenReturn(List.of(Map.of("1", 1)));
+
+        Map<String, Object> master = new LinkedHashMap<>();
+        master.put("id", 100L); master.put("company_id", 10L); master.put("item_id", 20L);
+        master.put("site_id", 30L); master.put("warehouse_id", 40L);
+        master.put("available", BigDecimal.ONE); master.put("unit", "EA");
+        when(jdbc.queryForList(contains("SELECT m.* FROM scm_inv_service.item_warehouse m"), anyMap()))
+                .thenReturn(List.of(master), Collections.emptyList());
+
+        Map<String, Object> history = new LinkedHashMap<>();
+        history.put("id", 200L); history.put("company_id", 10L);
+        history.put("item_warehouse_id", 100L); history.put("inv_header_id", 300L);
+        history.put("inv_transaction_id", 400L); history.put("item_id", 20L);
+        history.put("site_id", 30L); history.put("warehouse_id", 40L);
+        history.put("location_id", null); history.put("unit", "EA");
+        history.put("quantity", BigDecimal.ONE);
+        when(jdbc.queryForList(contains("SELECT h.* FROM scm_inv_service.item_warehouse_history h"), anyMap()))
+                .thenReturn(List.of(history), Collections.emptyList());
+        when(jdbc.queryForList(contains("SELECT item.id item_id,item.unit base_unit"), anyMap()))
+                .thenReturn(List.of(Map.of("item_id", 20L, "base_unit", "EA")));
+        when(jdbc.queryForList(argThat(sql -> sql != null && sql.contains("WITH normalized AS")), anyMap()))
+                .thenReturn(List.of(Map.ofEntries(
+                        Map.entry("inv_header_id", 300L), Map.entry("inv_transaction_id", 400L),
+                        Map.entry("item_id", 20L), Map.entry("site_id", 30L),
+                        Map.entry("warehouse_id", 40L), Map.entry("lot_transaction_id", 500L),
+                        Map.entry("movement_quantity", BigDecimal.ONE),
+                        Map.entry("movement_command", "INCREASE"),
+                        Map.entry("missing_cost_count", 1L), Map.entry("negative_cost_count", 0L),
+                        Map.entry("transfer_movement", true))));
+
+        assertThatThrownBy(() -> service.rebuildPhysicalPairs(10L, "tester",
+                MigrateRequest.RecalculateWacRequest.builder().rebuildFromHeader(true).build(),
+                Set.of(InventoryV2RebuildService.ITEM_WAREHOUSE)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("missing inventory-cost snapshot");
     }
 
     @Test
