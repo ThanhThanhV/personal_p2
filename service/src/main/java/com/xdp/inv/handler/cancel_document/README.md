@@ -17,9 +17,10 @@ Luồng mới xử lý:
 - Tính lại các lịch sử phía sau theo đúng timeline, bao gồm giá bình quân di động
   (WAC) của `item_site`.
 
-Luồng mới không xử lý trực tiếp nghiệp vụ tạo/hủy ADJ hoặc TRN. Tuy nhiên,
-`lot_transaction` do ADJ/TRN tạo vẫn được xem là bằng chứng lot đã được sử dụng
-và sẽ chặn hủy GR.
+Luồng mới không xử lý trực tiếp nghiệp vụ tạo/hủy ADJ hoặc TRANSFER. Tuy nhiên,
+`lot_transaction` do ADJ/TRANSFER tạo vẫn được xem là bằng chứng lot đã được sử
+dụng và sẽ chặn hủy GR. Với hủy GI, TRANSFER/ADJ được ghi phía sau trên cùng
+chuỗi item-site phải được rollback trước.
 
 Các class cũ vẫn được giữ để tham khảo hoặc xóa sau, nhưng đã đánh
 `@Deprecated` và không còn đăng ký `@Component`:
@@ -42,6 +43,7 @@ Production factory chỉ nhận hai bean mới là `GRDocumentHandlerV2` và
 | `gi/GIDocumentHandlerV2` | Điều kiện và phép đảo riêng của xuất kho. |
 | `process/CancellationSourceLoader` | Nạp dữ liệu theo ID, gom theo batch trước khi tính. |
 | `process/CancellationSourceData` | Snapshot bất biến dùng chung cho một lần hủy. |
+| `process/CancellationDownstreamGuard` | Chặn TRANSFER/ADJ phía sau khiến hủy GI không còn an toàn. |
 | `process/CancellationLockManager` | Advisory lock và row lock của riêng luồng cancel. |
 | `process/InventoryCancellationPlanner` | Trộn movement hủy vào timeline và tính lại toàn bộ history phía sau trong bộ nhớ. |
 | `process/CancellationHistoryCreateDateWriter` | Cấp `create_date` riêng, tăng dần cho history mới của cancel. |
@@ -223,6 +225,15 @@ lot theo code và không giả định một transaction chỉ có một lot.
 - Warehouse/site master phải tồn tại theo đúng ID và unit của movement.
 - Với `GI-RET`, giao dịch GR gốc được tham chiếu không được có AP invoice/credit
   note liên quan.
+- Không có TRANSFER V2, ADJ-IN hoặc ADJ-OUT được ghi phía sau trên cùng
+  `item_site`. Biên phụ thuộc dùng `create_date` và ID, do đó giao dịch backdate
+  nhưng được ghi sau vẫn bị chặn.
+
+Hàng rào phụ thuộc chạy hai lần: lúc tạo phiếu hủy và lúc phê duyệt. Nếu có phiếu
+chặn, lỗi `8403` trả về code, transaction/transType, ngày giao dịch, item và site.
+Người dùng phải rollback phiếu TRANSFER/điều chỉnh phía sau trước rồi mới hủy GI.
+Các GR/GI thông thường phía sau vẫn được planner replay; chúng không bị chặn chỉ
+vì được ghi sau.
 
 AP key của GI-RET được lần ngược hai cấp khi cần:
 
@@ -268,6 +279,12 @@ Planner xử lý ba chuỗi:
   `total_amount`.
 - Site: dựng lại quantity, `average_cost`, `last_cost`, `standard_cost` và
   `old_data` cho mọi history phía sau.
+
+Giá movement của TRANSFER không được gom qua `inv_transaction.site_id` nguồn.
+Planner đọc trực tiếp từng `lot_transaction` SOURCE/TARGET, nhóm theo site thực
+tế của từng phía và dùng giá trị cố định `quantity × unit_cost_at_time/unit_cost`.
+Nhờ vậy một transaction tự phân bổ nhiều cặp lot không bị nhân đôi giá ở nguồn
+hoặc bỏ thiếu giá ở đích.
 
 Nếu bất kỳ warehouse, lot hoặc site quantity nào âm, planner dừng trước lần ghi
 repository đầu tiên.
@@ -610,6 +627,12 @@ Các test chính:
 - `GRDocumentHandlerV2Test`: lot đã dùng, balance thay đổi, AP, quantity và query
   không phụ thuộc inv transaction/ref type/status.
 - `GIDocumentHandlerV2Test`: hoàn đúng movement, một GI nhiều lot và GI-RET có AP.
+- `GIDocumentHandlerV2LifecycleGuardTest`: chứng minh create và approved đều chạy
+  lại hàng rào phụ thuộc trước khi tạo/tính/ghi dữ liệu.
+- `CancellationDownstreamGuardTest`: chặn TRANSFER/ADJ phía sau, kiểm tra lại khi
+  approve và bảo vệ hợp đồng SQL theo thứ tự ghi.
+- `InventoryCancellationPlannerTransferQueryTest`: SOURCE/TARGET được định giá
+  theo site của từng phía, không gom qua site nguồn của inv_transaction.
 - `CancellationPlanWriterTest`: planner chạy trước write, save theo nhóm và chia
   batch 3.500.
 - `CancellationHistoryCreateDateWriterTest`: timestamp mới tăng dần và rewrite batch.
