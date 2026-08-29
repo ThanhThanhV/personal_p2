@@ -471,7 +471,9 @@ public class InventoryV2RebuildService {
                       ORDER BY exchange.modified_date DESC NULLS LAST,exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                     WHERE lm.company_id=:companyId AND lm.status IN (0,1) AND it.status<>0
                       AND lm.inv_header_id IN (:headerIds) AND ih.status=1
-                      AND (ih.transaction LIKE 'GR%%' OR ih.transaction='GR')
+                      AND (ih.transaction LIKE 'GR%%'
+                        OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GR','SR')
+                        OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GR','SR'))
                       AND COALESCE(ih.ref_type,'')<>'DOCUMENT-CANCEL'
                       AND EXISTS (
                           SELECT 1 FROM scm_inv_service.lot_history source_history
@@ -482,14 +484,14 @@ public class InventoryV2RebuildService {
                     """, params);
             for (Map<String, Object> row : rows) {
                 if (row.get("transaction_quantity") == null) {
-                    throw new IllegalStateException("Missing unit conversion for GR inv_transaction_id="
+                    throw new IllegalStateException("Missing unit conversion for inbound inv_transaction_id="
                             + row.get("inv_transaction_id"));
                 }
                 BigDecimal transactionQuantity = decimalValue(row.get("transaction_quantity")).abs();
                 BigDecimal allocatedQuantity = decimalValue(row.get("allocated_quantity")).abs();
                 long lotCount = Optional.ofNullable(longValue(row.get("lot_count"))).orElse(0L);
                 if (lotCount > 1 && transactionQuantity.compareTo(allocatedQuantity) != 0) {
-                    throw new IllegalStateException("Cannot rebuild GR lot allocation: inv_transaction_id="
+                    throw new IllegalStateException("Cannot rebuild inbound lot allocation: inv_transaction_id="
                             + row.get("inv_transaction_id") + " quantity=" + transactionQuantity
                             + " but " + lotCount + " lots allocate " + allocatedQuantity
                             + ". Explicit per-lot quantities are required.");
@@ -522,11 +524,13 @@ public class InventoryV2RebuildService {
                       ORDER BY exchange.modified_date DESC NULLS LAST,exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                     WHERE it.company_id=:companyId AND it.status<>0 AND ih.status=1
                       AND it.inv_header_id IN (:headerIds)
-                      AND (ih.transaction LIKE 'GR%%' OR ih.transaction='GR')
+                      AND (ih.transaction LIKE 'GR%%'
+                        OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GR','SR')
+                        OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GR','SR'))
                     """, params);
             for (Map<String, Object> row : rows) {
                 if (row.get("movement_quantity") == null) {
-                    throw new IllegalStateException("Missing unit conversion for GR inv_transaction_id="
+                    throw new IllegalStateException("Missing unit conversion for inbound inv_transaction_id="
                             + row.get("inv_transaction_id"));
                 }
                 receipts.put(movementKey(row, false), row);
@@ -565,11 +569,13 @@ public class InventoryV2RebuildService {
                 WITH normalized AS (
                   SELECT lt.*, item.unit AS base_unit,
                          CASE
+                           WHEN UPPER(COALESCE(lt.action,''))='TRANSFER' THEN COALESCE(lt.quantity,0)
                            WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,'')) THEN COALESCE(lt.quantity,0)
                            WHEN direct_exchange.rate>0 THEN COALESCE(lt.quantity,0)*direct_exchange.rate
                            WHEN reverse_exchange.rate>0 THEN COALESCE(lt.quantity,0)/reverse_exchange.rate
                          END AS normalized_quantity,
                          CASE
+                           WHEN UPPER(COALESCE(lt.action,''))='TRANSFER' THEN COALESCE(lt.unit_cost,0)
                            WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,'')) THEN COALESCE(lt.unit_cost,0)
                            WHEN direct_exchange.rate>0 THEN COALESCE(lt.unit_cost,0)/direct_exchange.rate
                            WHEN reverse_exchange.rate>0 THEN COALESCE(lt.unit_cost,0)*reverse_exchange.rate
@@ -593,10 +599,12 @@ public class InventoryV2RebuildService {
                        SUM(lt.normalized_quantity*lt.base_unit_cost)
                          / NULLIF(SUM(lt.normalized_quantity),0) AS movement_unit_cost,
                        CASE
-                         WHEN (ih.transaction LIKE 'GI%%' OR ih.transaction='GI')
+                         WHEN (ih.transaction LIKE 'GI%%'
+                           OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GI','SI')
+                           OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GI','SI','GI-RET'))
                            THEN CASE WHEN ih.ref_type='DOCUMENT-CANCEL' THEN 'INCREASE' ELSE 'DECREASE' END
-                         WHEN ih.transaction LIKE 'ADJ-IN%%' THEN 'INCREASE'
-                         WHEN ih.transaction LIKE 'ADJ-OUT%%' THEN 'DECREASE'
+                         WHEN (ih.transaction LIKE 'ADJ-IN%%' OR ih.trans_type='ADJ-IN') THEN 'INCREASE'
+                         WHEN (ih.transaction LIKE 'ADJ-OUT%%' OR ih.trans_type='ADJ-OUT') THEN 'DECREASE'
                          WHEN (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
                            THEN CASE WHEN LOWER(COALESCE(lt.ref_type,''))='source' THEN 'DECREASE'
                                      WHEN LOWER(COALESCE(lt.ref_type,''))='target' THEN 'INCREASE' END
@@ -606,12 +614,15 @@ public class InventoryV2RebuildService {
                   ON ih.company_id=lt.company_id AND ih.id=lt.inv_header_id
                 WHERE ih.status=1
                   AND lt.inv_header_id IN (:headerIds)
-                  AND ((ih.transaction LIKE 'GI%%' OR ih.transaction='GI')
+                  AND ((ih.transaction LIKE 'GI%%'
+                        OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GI','SI')
+                        OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GI','SI','GI-RET'))
                     OR ih.transaction LIKE 'ADJ%%'
+                    OR ih.trans_type IN ('ADJ-IN','ADJ-OUT')
                     OR ih.transaction LIKE 'TRN%%'
                     OR ih.transaction LIKE 'TRANSFER%%')%s
                 GROUP BY lt.inv_header_id, lt.inv_transaction_id, lt.item_id, lt.site_id,
-                         lt.warehouse_id, lt.location_id%s, ih.transaction, ih.ref_type, lt.ref_type
+                         lt.warehouse_id, lt.location_id%s, ih.transaction, ih.trans_type, ih.ref_type, lt.ref_type
                 """.formatted(lotSelect, filter, lotGroup), params);
         Map<String, Map<String, Object>> byMovement = new HashMap<>();
         for (Map<String, Object> movement : movements) {
@@ -1178,7 +1189,9 @@ public class InventoryV2RebuildService {
                     JOIN scm_inv_service.inv_header ih ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1 AND h.command='INCREASE'
                       AND ih.status=1
-                      AND (ih.transaction LIKE 'GR%%' OR ih.transaction='GR')
+                      AND (ih.transaction LIKE 'GR%%'
+                        OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GR','SR','ADJ-IN')
+                        OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GR','SR','ADJ-IN'))
                       AND COALESCE(ih.ref_type,'')<>'DOCUMENT-CANCEL'
                     GROUP BY h.lot_id)
                 UPDATE scm_inv_service.lot_master_v2 l

@@ -98,6 +98,51 @@ Giá GI đã duyệt được đồng bộ từ dòng history tương ứng, kh�
 
 Nếu replay làm `available < 0`, hệ thống dừng và rollback để không ghi dữ liệu WAC sai.
 
+### 5.3. Điều chuyển TRANSFER
+
+Migration nhận cả `TRN` lịch sử và `TRANSFER` V2. Khi
+`rebuildFromHeader = true`, movement điều chuyển được dựng từ
+`lot_transaction`, không dựng từ riêng `inv_transaction`, vì chỉ các cặp lot mới
+có đủ site SOURCE/TARGET và vẫn đúng khi một transaction phân bổ qua nhiều lô.
+
+- SOURCE là movement xuất: giảm số lượng và giá trị theo WAC đang chạy; không
+  tính lại `average_cost` nguồn, kể cả khi chuyển hết tồn.
+- TARGET là movement nhập: tổng hợp `quantity * unit_cost` của toàn bộ TARGET
+  lot trong header/item-site, sau đó tính lại WAC đích.
+- Một transaction qua 3, 20 hoặc 100 lô vẫn chỉ đóng góp đúng tổng quantity và
+  amount của các cặp TARGET; không nhân quantity theo số history hoặc số lot.
+- Nếu SOURCE và TARGET cùng pricing bucket (cùng site theo scope SITE, hoặc mọi
+  điều chuyển theo scope COMPANY), hai movement phải cân nhau và dùng WAC hiện
+  tại để giữ nguyên số lượng, giá trị và WAC của bucket. Chỉ tồn kho/vị trí/lô
+  thay đổi, không tạo một lần nhập WAC giả.
+- History rebuild giữ hai chiều `DECREASE`/`INCREASE` và `transaction_ids` lấy
+  từ `lot_transaction.inv_transaction_id`.
+
+### 5.4. Ma trận chiều và giá trị WAC
+
+| Nhóm | Giá trị nhận diện ở `transaction` hoặc `trans_type` | Command | Cách xử lý giá trị tồn |
+|---|---|---|---|
+| Nhập | `GR`, `GR-*`, `INV-GR`, `SR` | `INCREASE` | Cộng `total_amount`, tính lại WAC |
+| Xuất | `GI`, `GI-*`, `INV-GI`, `SI` | `DECREASE` | Trừ theo WAC tại thời điểm xuất, giữ WAC nếu còn tồn |
+| Điều chỉnh tăng | `ADJ-IN` | `INCREASE` | Cộng đúng giá trị điều chỉnh, tính lại WAC |
+| Điều chỉnh giảm | `ADJ-OUT` | `DECREASE` | Trừ đúng giá trị điều chỉnh, tính lại WAC phần còn lại |
+| Trả nhà cung cấp | `GI-RET` | `DECREASE` | Trừ giá gốc lô trả và tính lại WAC phần còn lại |
+| Điều chuyển | `TRN`, `TRANSFER` | Theo `lot_transaction.ref_type` | SOURCE trừ theo WAC; TARGET cộng giá trị mang sang |
+
+`DOCUMENT-CANCEL` đảo chiều command của chứng từ gốc. Riêng `GI-RET` được giữ
+theo hành vi nghiệp vụ/runtime hiện tại là xuất trả nhà cung cấp, dù danh sách
+constant legacy từng xếp loại này vào inbound.
+
+`GI-RET` và `ADJ-OUT` theo `MANUAL_SPECIFIC_COST` lấy giá trị giảm tồn từ
+`SUM(lot_transaction.quantity * COALESCE(unit_cost_at_time, unit_cost))`. Migration
+dừng và rollback nếu thiếu cặp lot hoặc thiếu snapshot giá, vì dùng
+`inv_transaction.total_amount` trong hai trường hợp này có thể làm sai giá trị tồn.
+
+Kết quả dry-run trả thêm `inventoryAmountAfterReplay` để đối chiếu đồng thời ba
+bất biến: số lượng cuối kỳ, giá trị tồn cuối kỳ và `average_cost`. Phép chia WAC
+dùng `DECIMAL128`; khi đối chiếu tiền/WAC phải dùng `differenceTolerance` thay vì
+so chuỗi thập phân tuyệt đối.
+
 ## 6. Phiếu hủy
 
 - Chỉ header đã duyệt `status = 1` được replay. Header `status = 4` là phiếu nháp
@@ -301,17 +346,14 @@ Cả hai nên trả về `UTF8`. Chuỗi hiển thị dạng `Tá»“n` trong t
 
 ## 11. Các case cần bổ sung khi có dữ liệu thực tế
 
-Phạm vi replay hiện đã xử lý và được kiểm tra chủ yếu trên dữ liệu GR/GI. Các nghiệp vụ
-dưới đây mới được xác định về nguyên tắc, chưa được coi là hoàn tất cho tới khi có đủ
-dữ liệu thực tế để đối chiếu toàn bộ quan hệ chứng từ và history:
+Phạm vi replay hiện đã xử lý toàn bộ ma trận GR/SR/GI/SI/ADJ và TRANSFER V2 ở
+mức code cùng unit test. Các nghiệp vụ dưới đây vẫn cần thêm dữ liệu thực tế để
+đối chiếu toàn bộ quan hệ chứng từ và history:
 
 - `ADJ IN`: điều chỉnh tăng tồn và tính lại WAC.
 - `ADJ OUT`: điều chỉnh giảm tồn theo WAC tại đúng thời điểm.
-- `TRN SOURCE`: giảm tồn tại site/kho nguồn.
-- `TRN TARGET`: tăng tồn tại site/kho đích, kế thừa đúng giá vốn từ chiều nguồn.
-- Hủy ADJ/TRN: đảo đúng chiều và sử dụng giá vốn của giao dịch gốc.
-- Điều chuyển cùng site, khác site, cùng kho và khác kho.
-- ADJ/TRN có đơn vị giao dịch khác đơn vị cơ sở.
+- Hủy ADJ/TRN: chưa thuộc phạm vi hiện tại; TRANSFER chưa hỗ trợ nghiệp vụ hủy.
+- ADJ có đơn vị giao dịch khác đơn vị cơ sở.
 - Nhiều giao dịch có cùng `create_date`, cần khóa sắp xếp ổn định để replay xác định.
 - Giao dịch có allocated: `onHand` luôn là tồn thực tế; `available` là tồn khả dụng và
   phải thỏa `available = onHand - allocated`. Không dùng `available` thay `onHand` khi

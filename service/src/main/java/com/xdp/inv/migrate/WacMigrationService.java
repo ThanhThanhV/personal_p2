@@ -26,15 +26,16 @@ import java.util.concurrent.TimeUnit;
  * Dịch vụ tổng hợp xử lý kiểm tra, quét và tính toán lại giá vốn trung bình di động (WAC - Weighted Average Cost)
  * cho toàn bộ danh mục sản phẩm theo Nhà máy (item_site & item_site_history).
  *
- * Hỗ trợ tất cả các loại giao dịch Nhập (GR%) và Xuất (GI%):
+ * Hỗ trợ giao dịch Nhập (GR%), Xuất (GI%) và Điều chuyển (TRN/TRANSFER):
  * 1. Quét dữ liệu nhập cho tất cả các loại chứng từ GR (GR, GR-PO, GR-RETURN, ...).
  * 2. Quét dữ liệu xuất và đồng bộ giá vốn WAC cho tất cả các loại chứng từ GI (GI, GI-SO, ...).
- * 3. Chỉ replay phiếu đã duyệt status=1, gồm phiếu đảo ref_type=DOCUMENT-CANCEL;
+ * 3. Replay TRANSFER theo cặp lot SOURCE/TARGET: nguồn giữ WAC, đích tính lại WAC.
+ * 4. Chỉ replay phiếu đã duyệt status=1, gồm phiếu đảo ref_type=DOCUMENT-CANCEL;
  *    header status=4 là bản nháp đã hủy và chưa tác động kho.
- * 4. Kế thừa và bảo tồn 100% dữ liệu thuộc tính Audit:
+ * 5. Kế thừa và bảo tồn 100% dữ liệu thuộc tính Audit:
  *    - create_by, create_date (ngày tạo, người tạo)
  *    - update_by, modified_date (ngày cập nhật, người cập nhật)
- * 5. Chạy lũy kế tuần tự theo mốc thời gian (create_date ASC, id ASC) đảm bảo tính toàn vẹn dữ liệu.
+ * 6. Chạy lũy kế tuần tự theo mốc thời gian (create_date ASC, id ASC) đảm bảo tính toàn vẹn dữ liệu.
  */
 @Slf4j
 @Service
@@ -256,9 +257,45 @@ public class WacMigrationService {
                        SUM(CASE WHEN COALESCE(LOWER(it.unit), '') <> COALESCE(LOWER(item_site.unit), '')
                                     AND direct_exchange.rate IS NULL AND reverse_exchange.rate IS NULL
                                 THEN 1 ELSE 0 END) AS missing_conversion_count,
-                       SUM(COALESCE(it.total_amount, 0)) AS total_amount
+                       SUM(CASE
+                           -- GI-RET và ADJ-OUT đích danh phải giảm giá trị tồn
+                           -- theo snapshot giá gốc của các lớp lô, không theo giá
+                           -- trình bày/giá thủ công trên inv_transaction.
+                           WHEN UPPER(COALESCE(ih.transaction,'')) = 'GI-RET'
+                             OR UPPER(COALESCE(ih.trans_type,'')) = 'GI-RET'
+                             OR ((UPPER(COALESCE(ih.transaction,'')) = 'ADJ-OUT'
+                                  OR UPPER(COALESCE(ih.trans_type,'')) = 'ADJ-OUT')
+                                 AND UPPER(COALESCE(it.pricing_method,item.pricing_method,''))
+                                     = 'MANUAL_SPECIFIC_COST')
+                           THEN (SELECT SUM(COALESCE(lt.quantity,0)
+                                                   * COALESCE(lt.unit_cost_at_time,lt.unit_cost))
+                                 FROM scm_inv_service.lot_transaction lt
+                                 WHERE lt.company_id=it.company_id
+                                   AND lt.inv_transaction_id=it.id AND lt.status<>0)
+                           ELSE COALESCE(it.total_amount,0)
+                       END) AS total_amount,
+                       SUM(CASE
+                           WHEN (UPPER(COALESCE(ih.transaction,'')) = 'GI-RET'
+                              OR UPPER(COALESCE(ih.trans_type,'')) = 'GI-RET'
+                              OR ((UPPER(COALESCE(ih.transaction,'')) = 'ADJ-OUT'
+                                   OR UPPER(COALESCE(ih.trans_type,'')) = 'ADJ-OUT')
+                                  AND UPPER(COALESCE(it.pricing_method,item.pricing_method,''))
+                                      = 'MANUAL_SPECIFIC_COST'))
+                            AND (NOT EXISTS (
+                                    SELECT 1 FROM scm_inv_service.lot_transaction lt
+                                    WHERE lt.company_id=it.company_id
+                                      AND lt.inv_transaction_id=it.id AND lt.status<>0)
+                              OR EXISTS (
+                                    SELECT 1 FROM scm_inv_service.lot_transaction lt
+                                    WHERE lt.company_id=it.company_id
+                                      AND lt.inv_transaction_id=it.id AND lt.status<>0
+                                      AND COALESCE(lt.unit_cost_at_time,lt.unit_cost) IS NULL))
+                           THEN 1 ELSE 0
+                       END) AS missing_inventory_cost_count
                 FROM scm_inv_service.inv_transaction it
                 JOIN scm_inv_service.inv_header ih ON it.inv_header_id = ih.id
+                JOIN scm_inv_service.item item
+                  ON item.company_id=it.company_id AND item.id=it.item_id
                 JOIN %s item_site ON item_site.company_id = it.company_id
                     AND %s AND item_site.item_id = it.item_id
                 LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
@@ -270,9 +307,11 @@ public class WacMigrationService {
                       AND LOWER(exchange.from_unit) = LOWER(item_site.unit) AND LOWER(exchange.to_unit) = LOWER(it.unit)
                     ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                 WHERE it.company_id = :companyId
-                  AND ((ih.transaction LIKE 'GR%%' OR ih.transaction = 'GR')
-                    OR ih.transaction LIKE 'ADJ%%'
-                    OR ih.trans_type = 'GI-RET')
+                  AND (
+                       ih.transaction LIKE 'GR%%'
+                    OR UPPER(COALESCE(ih.transaction, '')) IN ('INV-GR', 'SR', 'ADJ-IN', 'ADJ-OUT', 'GI-RET')
+                    OR UPPER(COALESCE(ih.trans_type, '')) IN ('INV-GR', 'SR', 'ADJ-IN', 'ADJ-OUT', 'GI-RET')
+                  )
                   AND ih.status = 1
                   AND it.status <> 0
                 """.formatted(siteTable, itemSiteJoin));
@@ -303,9 +342,14 @@ public class WacMigrationService {
                 BigDecimal totalQty = getBigDecimal(tc, "total_qty");
                 BigDecimal totalAmount = getBigDecimal(tc, "total_amount");
                 Long missingConversionCount = getLong(tc, "missing_conversion_count");
+                Long missingInventoryCostCount = getLong(tc, "missing_inventory_cost_count");
 
                 if (missingConversionCount != null && missingConversionCount > 0) {
                     throw new IllegalStateException("Missing unit conversion for header/itemSite " + headerId + "/" + itemSiteId);
+                }
+                if (missingInventoryCostCount != null && missingInventoryCostCount > 0) {
+                    throw new IllegalStateException("Missing original lot cost for GI-RET/MANUAL_SPECIFIC_COST "
+                            + "ADJ-OUT header/itemSite " + headerId + "/" + itemSiteId);
                 }
 
                 BigDecimal weightedCost = BigDecimal.ZERO;
@@ -444,9 +488,13 @@ public class WacMigrationService {
                     + "CASE WHEN ih.trans_date IS NOT NULL AND ish.create_date > ih.trans_date + INTERVAL '1 day' "
                     + "THEN ish.create_date ELSE CAST(COALESCE(ih.trans_date, ish.create_date) AS date) END ASC, "
                     + "CASE "
-                    + "WHEN (ih.transaction LIKE 'GR%' OR ih.transaction = 'GR') "
+                    + "WHEN (ih.transaction LIKE 'GR%' "
+                    + "   OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GR','SR','ADJ-IN') "
+                    + "   OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GR','SR','ADJ-IN')) "
                     + "  THEN CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 1 ELSE 0 END "
-                    + "WHEN (ih.transaction LIKE 'GI%' OR ih.transaction = 'GI') "
+                    + "WHEN (ih.transaction LIKE 'GI%' "
+                    + "   OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GI','SI','ADJ-OUT') "
+                    + "   OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GI','SI','ADJ-OUT','GI-RET')) "
                     + "  THEN CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 0 ELSE 1 END "
                     + "WHEN UPPER(COALESCE(ish.command,'')) = 'INCREASE' THEN 0 ELSE 1 END ASC, "
                     + "CASE WHEN ih.trans_date IS NOT NULL AND ish.create_date > ih.trans_date + INTERVAL '1 day' "
@@ -508,6 +556,7 @@ public class WacMigrationService {
             for (Map.Entry<Long, List<Map<String, Object>>> entry : siteHistoryMap.entrySet()) {
                 Long siteIdKey = entry.getKey();
                 List<Map<String, Object>> rows = entry.getValue();
+                Set<Long> neutralTransferHeaderIds = findNeutralTransferHeaderIds(rows);
 
                 BigDecimal onHand = BigDecimal.ZERO;
                 BigDecimal runningTotalAmount = BigDecimal.ZERO;
@@ -546,20 +595,15 @@ public class WacMigrationService {
                     Boolean headerCanceled = getBoolean(row, "header_canceled");
                     boolean isHeaderCanceled = Boolean.TRUE.equals(headerCanceled);
                     boolean isDocCancel = REF_TYPE_DOC_CANCEL.equalsIgnoreCase(headerRefType);
-                    boolean isAdjustment = headerTx != null && headerTx.startsWith("ADJ");
-                    boolean isGiReturn = ApplicationConstants.TransactionType.GI_RET.getValue()
-                            .equalsIgnoreCase(headerTransType);
+                    boolean isAdjustment = isAdjustmentTransaction(headerTx, headerTransType);
+                    boolean isGiReturn = isGiReturnTransaction(headerTx, headerTransType);
+                    boolean isTransfer = isTransferTransaction(headerTx);
+                    boolean isNeutralTransfer = isTransfer
+                            && neutralTransferHeaderIds.contains(headerId);
 
-                    // Chuẩn hóa command nếu chưa có
-                    if (cmd == null || cmd.isBlank()) {
-                        if (headerTx != null && headerTx.startsWith("GR")) {
-                            cmd = (isDocCancel || isHeaderCanceled) ? CMD_DECREASE : CMD_INCREASE;
-                        } else if (headerTx != null && headerTx.startsWith("GI")) {
-                            cmd = (isDocCancel || isHeaderCanceled) ? CMD_INCREASE : CMD_DECREASE;
-                        } else {
-                            cmd = CMD_INCREASE;
-                        }
-                    }
+                    cmd = resolveMovementCommand(
+                            cmd, headerTx, headerTransType,
+                            isDocCancel || isHeaderCanceled);
 
                     // Xử lý kế thừa dữ liệu Audit
                     String origCreateBy = getString(row, "header_create_by");
@@ -584,7 +628,12 @@ public class WacMigrationService {
 
                     lastUpdateBy = origUpdateBy;
 
-                    BigDecimal q = txQuantityMap.getOrDefault(headerId + "_" + siteIdKey, nvl(qty));
+                    // TRANSFER V2 đã ghi một history theo từng inv_transaction. Không
+                    // dùng tổng quantity của cả header cho từng dòng, nếu không phiếu
+                    // có nhiều transaction cùng item/site sẽ bị nhân số lượng khi replay.
+                    BigDecimal q = isTransfer
+                            ? nvl(qty)
+                            : txQuantityMap.getOrDefault(headerId + "_" + siteIdKey, nvl(qty));
                     if (isAdjustment) {
                         q = q.abs();
                     }
@@ -602,9 +651,15 @@ public class WacMigrationService {
                         c = transactionAmount.abs();
                     }
 
-                    // Nếu giao dịch xuất kho GI thông thường, đơn giá xuất là giá vốn trung bình di động tại thời điểm đó
-                    if ("DECREASE".equalsIgnoreCase(cmd) && !isDocCancel && !isHeaderCanceled
-                            && !isAdjustment && !isGiReturn) {
+                    // Nguồn TRANSFER là một movement xuất: chỉ giảm số lượng/giá trị
+                    // theo WAC hiện tại, tuyệt đối không tính lại averageCost nguồn.
+                    // Khi hai vế nằm cùng pricing bucket, cả INCREASE và DECREASE dùng
+                    // chính WAC đang chạy để movement trung hòa hoàn toàn.
+                    boolean isTransferDecrease = isTransfer
+                            && CMD_DECREASE.equalsIgnoreCase(cmd);
+                    if (isNeutralTransfer || isTransferDecrease
+                            || (CMD_DECREASE.equalsIgnoreCase(cmd) && !isDocCancel
+                            && !isHeaderCanceled && !isAdjustment && !isGiReturn)) {
                         c = averageCost;
                     }
                     replayedMovementCostMap.put(headerId + "_" + siteIdKey, c);
@@ -655,19 +710,28 @@ public class WacMigrationService {
                     BigDecimal deltaAmount = isAdjustment && transactionAmount != null
                             ? transactionAmount.abs()
                             : q.multiply(c);
-                    boolean isGiDecrease = CMD_DECREASE.equalsIgnoreCase(cmd)
-                            && headerTx != null && headerTx.startsWith("GI")
-                            && !isDocCancel && !isHeaderCanceled && !isGiReturn;
+                    boolean isIssueDecrease = CMD_DECREASE.equalsIgnoreCase(cmd)
+                            && isOutboundTransaction(headerTx, headerTransType)
+                            && !isDocCancel && !isHeaderCanceled
+                            && !isGiReturn && !isAdjustment;
 
                     WacCalculator.State replayState = new WacCalculator.State(
                             onHand, runningTotalAmount, averageCost);
                     try {
                         if (CMD_INCREASE.equalsIgnoreCase(cmd)) {
                             replayState = WacCalculator.increaseAmount(replayState, q, deltaAmount);
-                        } else if (isGiDecrease) {
+                        } else if (isIssueDecrease || isTransferDecrease) {
                             replayState = WacCalculator.decrease(replayState, q, averageCost);
                         } else {
                             replayState = WacCalculator.decreaseAmount(replayState, q, deltaAmount);
+                        }
+                        // Runtime TRANSFER giữ nguyên averageCost nguồn kể cả khi đã
+                        // chuyển hết số lượng. WacCalculator mặc định đóng bucket về 0,
+                        // nên migrate phải phục hồi snapshot giá của vế xuất tại đây.
+                        if (isTransferDecrease
+                                && replayState.quantity().compareTo(BigDecimal.ZERO) == 0) {
+                            replayState = new WacCalculator.State(
+                                    BigDecimal.ZERO, BigDecimal.ZERO, averageCostBefore);
                         }
                     } catch (IllegalArgumentException e) {
                         String errorMessage = "Invalid WAC movement: itemSiteId=" + siteIdKey
@@ -689,7 +753,7 @@ public class WacMigrationService {
                     runningTotalAmount = replayState.amount();
                     averageCost = replayState.averageCost();
 
-                    if (CMD_INCREASE.equalsIgnoreCase(cmd)) { // GR nhập hoặc hủy GI
+                    if (CMD_INCREASE.equalsIgnoreCase(cmd) && !isTransfer) { // GR nhập hoặc hủy GI
                         if (c.compareTo(BigDecimal.ZERO) > 0) {
                             lastCost = c;
                             standardCost = c;
@@ -717,8 +781,9 @@ public class WacMigrationService {
                     // Tính toán lại giá vốn trung bình WAC dựa trên tổng tiền tồn kho lũy kế và tổng tồn khả dụng còn lại
                     // A GI history row must retain the WAC used for that outbound movement.
                     // The master may reset to zero after the movement when physical stock is exhausted.
-                    BigDecimal historyAverageCost = isGiDecrease ? c : averageCost;
-                    if (isGiDecrease) {
+                    BigDecimal historyAverageCost = isIssueDecrease || isTransferDecrease
+                            ? averageCostBefore : averageCost;
+                    if (isIssueDecrease) {
                         lastOutboundCost = c;
                     }
 
@@ -833,6 +898,7 @@ public class WacMigrationService {
                 preview.put("siteCode", rows.isEmpty() ? null : getString(rows.get(rows.size() - 1), "site_code"));
                 preview.put("siteName", rows.isEmpty() ? null : getString(rows.get(rows.size() - 1), "site_name"));
                 preview.put("onHandAfterReplay", onHand);
+                preview.put("inventoryAmountAfterReplay", runningTotalAmount);
                 preview.put("availablePreserved", recordedFinalAvailable);
                 preview.put("averageCostBefore", recordedFinalAverageCost);
                 preview.put("averageCostAfter", averageCost);
@@ -1081,7 +1147,8 @@ public class WacMigrationService {
                     }
                 }
 
-                // 2. Lấy danh sách inv_transaction của tất cả các loại phiếu Xuất kho GI đã duyệt (status = 1) hoặc chờ duyệt (status = 2)
+                // 2. Lấy các phiếu xuất thông thường đã duyệt/chờ duyệt. GI-RET
+                // phải giữ giá gốc lô trả nên không được đồng bộ lại theo WAC ở đây.
                 StringBuilder giTxSql = new StringBuilder("""
                     SELECT it.id, it.inv_header_id, it.site_id, it.item_id,
                            it.quantity AS transaction_quantity,
@@ -1131,7 +1198,11 @@ public class WacMigrationService {
                         ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                     WHERE it.company_id = :companyId
                       AND it.status <> 0
-                      AND (ih.transaction LIKE 'GI%%' OR ih.transaction = 'GI')
+                      AND (ih.transaction LIKE 'GI%%'
+                        OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GI','SI')
+                        OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GI','SI'))
+                      AND UPPER(COALESCE(ih.transaction,'')) <> 'GI-RET'
+                      AND UPPER(COALESCE(ih.trans_type,'')) <> 'GI-RET'
                       AND ih.status IN (1, 2)
                     """.formatted(siteTable, itemSiteJoin));
 
@@ -1545,6 +1616,137 @@ public class WacMigrationService {
         return val != null ? val : BigDecimal.ZERO;
     }
 
+    static boolean isTransferTransaction(String transaction) {
+        if (transaction == null) return false;
+        String normalized = transaction.trim().toUpperCase(Locale.ROOT);
+        return normalized.equals(ApplicationConstants.TransactionType.TRN.getValue())
+                || normalized.startsWith(ApplicationConstants.TransactionType.TRN.getValue() + "-")
+                || normalized.equals(ApplicationConstants.TransactionType.TRANSFER.getValue())
+                || normalized.startsWith(ApplicationConstants.TransactionType.TRANSFER.getValue() + "-");
+    }
+
+    static boolean isInboundTransaction(String transaction, String transType) {
+        String normalizedTransaction = normalizeTransactionType(transaction);
+        String normalizedTransType = normalizeTransactionType(transType);
+        // GI-RET là trả hàng nhà cung cấp trong luồng hiện tại: xuất khỏi kho theo
+        // giá gốc lô. Không dùng danh sách INBOUND_TYPES vì enum cũ xếp GI-RET vào nhập.
+        if (isGiReturnTransaction(transaction, transType)) return false;
+        return normalizedTransaction.equals("GR")
+                || normalizedTransaction.startsWith("GR-")
+                || normalizedTransaction.equals("INV-GR")
+                || normalizedTransaction.equals("SR")
+                || normalizedTransaction.equals("ADJ-IN")
+                || normalizedTransType.equals("GR")
+                || normalizedTransType.startsWith("GR-")
+                || normalizedTransType.equals("INV-GR")
+                || normalizedTransType.equals("SR")
+                || normalizedTransType.equals("ADJ-IN");
+    }
+
+    static boolean isOutboundTransaction(String transaction, String transType) {
+        String normalizedTransaction = normalizeTransactionType(transaction);
+        String normalizedTransType = normalizeTransactionType(transType);
+        return isGiReturnTransaction(transaction, transType)
+                || normalizedTransaction.equals("GI")
+                || normalizedTransaction.startsWith("GI-")
+                || normalizedTransaction.equals("INV-GI")
+                || normalizedTransaction.equals("SI")
+                || normalizedTransaction.equals("ADJ-OUT")
+                || normalizedTransType.equals("GI")
+                || normalizedTransType.startsWith("GI-")
+                || normalizedTransType.equals("INV-GI")
+                || normalizedTransType.equals("SI")
+                || normalizedTransType.equals("ADJ-OUT");
+    }
+
+    static boolean isAdjustmentTransaction(String transaction, String transType) {
+        String normalizedTransaction = normalizeTransactionType(transaction);
+        String normalizedTransType = normalizeTransactionType(transType);
+        return normalizedTransaction.equals("ADJ")
+                || normalizedTransaction.startsWith("ADJ-")
+                || normalizedTransType.equals("ADJ")
+                || normalizedTransType.startsWith("ADJ-");
+    }
+
+    static boolean isGiReturnTransaction(String transaction, String transType) {
+        return "GI-RET".equals(normalizeTransactionType(transaction))
+                || "GI-RET".equals(normalizeTransactionType(transType));
+    }
+
+    static String resolveMovementCommand(
+            String storedCommand,
+            String transaction,
+            String transType,
+            boolean reversed
+    ) {
+        String normalizedStoredCommand = normalizeTransactionType(storedCommand);
+        if (CMD_INCREASE.equals(normalizedStoredCommand)
+                || CMD_DECREASE.equals(normalizedStoredCommand)) {
+            return normalizedStoredCommand;
+        }
+
+        String command;
+        if (isInboundTransaction(transaction, transType)) {
+            command = CMD_INCREASE;
+        } else if (isOutboundTransaction(transaction, transType)) {
+            command = CMD_DECREASE;
+        } else {
+            // Không đoán chiều của TRANSFER hoặc loại legacy chưa nhận diện khi
+            // history không có command. Giữ fallback INCREASE tương thích dữ liệu cũ;
+            // rebuild TRANSFER luôn tạo command từ lot SOURCE/TARGET.
+            command = CMD_INCREASE;
+        }
+        if (!reversed) return command;
+        return CMD_INCREASE.equals(command) ? CMD_DECREASE : CMD_INCREASE;
+    }
+
+    private static String normalizeTransactionType(String value) {
+        return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Một TRANSFER có cả INCREASE và DECREASE cân nhau trong cùng item_site là
+     * điều chuyển nội bộ cùng pricing bucket. Replay phải giữ nguyên WAC bucket.
+     */
+    static Set<Long> findNeutralTransferHeaderIds(List<Map<String, Object>> rows) {
+        Map<Long, TransferMovementBalance> balances = new HashMap<>();
+        for (Map<String, Object> row : Optional.ofNullable(rows).orElse(List.of())) {
+            Object headerIdValue = row.get("inv_header_id");
+            if (!(headerIdValue instanceof Number number)
+                    || !isTransferTransaction(Objects.toString(
+                    row.get("header_transaction"), null))) {
+                continue;
+            }
+            String command = Objects.toString(row.get("command"), "");
+            BigDecimal quantity;
+            try {
+                quantity = row.get("quantity") == null
+                        ? BigDecimal.ZERO
+                        : new BigDecimal(row.get("quantity").toString()).abs();
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            TransferMovementBalance balance = balances.computeIfAbsent(
+                    number.longValue(), ignored -> new TransferMovementBalance());
+            if (CMD_INCREASE.equalsIgnoreCase(command)) {
+                balance.increase = balance.increase.add(quantity);
+            } else if (CMD_DECREASE.equalsIgnoreCase(command)) {
+                balance.decrease = balance.decrease.add(quantity);
+            }
+        }
+        return balances.entrySet().stream()
+                .filter(entry -> entry.getValue().increase.compareTo(BigDecimal.ZERO) > 0)
+                .filter(entry -> entry.getValue().decrease.compareTo(BigDecimal.ZERO) > 0)
+                .filter(entry -> entry.getValue().increase.compareTo(entry.getValue().decrease) == 0)
+                .map(Map.Entry::getKey)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    private static final class TransferMovementBalance {
+        private BigDecimal increase = BigDecimal.ZERO;
+        private BigDecimal decrease = BigDecimal.ZERO;
+    }
+
     private List<MigrateRequest.ItemSiteTarget> validateTargets(List<MigrateRequest.ItemSiteTarget> targets) {
         if (targets == null || targets.isEmpty()) {
             return Collections.emptyList();
@@ -1653,8 +1855,35 @@ public class WacMigrationService {
                               AND it.site_id IS NOT NULL AND it.item_id IS NOT NULL
                             ORDER BY it.company_id, %s, it.item_id, it.create_date, it.id
                             """.formatted(pricingSiteSql, pricingSiteSql, pricingSiteSql, pricingSiteSql);
-                        List<Map<String, Object>> siteCandidates = jdbcTemplate.queryForList(
-                                seedSiteCandidateSql, Map.of("companyId", companyId));
+                        List<Map<String, Object>> siteCandidates = new ArrayList<>(
+                                jdbcTemplate.queryForList(
+                                        seedSiteCandidateSql, Map.of("companyId", companyId)));
+                        // TRANSFER V2 chỉ có site nguồn trên inv_transaction; site
+                        // đích nằm ở lot_transaction TARGET. Nạp cả hai vế để rebuild
+                        // không bỏ sót item_site đích khi master production chưa có.
+                        String transferPricingSiteSql = companyPricing ? "0" : "lt.site_id";
+                        siteCandidates.addAll(jdbcTemplate.queryForList("""
+                            SELECT DISTINCT ON (lt.company_id, %s, lt.item_id)
+                                   source_site.id AS source_id, lt.company_id,
+                                   %s AS site_id, lt.item_id, item.unit
+                            FROM scm_inv_service.lot_transaction lt
+                            JOIN scm_inv_service.inv_header ih
+                              ON ih.company_id = lt.company_id AND ih.id = lt.inv_header_id
+                            JOIN scm_inv_service.item item
+                              ON item.id = lt.item_id AND item.company_id = lt.company_id
+                            LEFT JOIN scm_inv_service.item_site source_site
+                              ON source_site.company_id = lt.company_id
+                             AND source_site.site_id = %s AND source_site.item_id = lt.item_id
+                            WHERE ih.status = 1 AND lt.status <> 0
+                              AND lt.company_id = :companyId
+                              AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                              AND LOWER(COALESCE(lt.ref_type,'')) IN ('source','target')
+                              AND lt.site_id IS NOT NULL AND lt.item_id IS NOT NULL
+                            ORDER BY lt.company_id, %s, lt.item_id, lt.create_date, lt.id
+                            """.formatted(
+                                transferPricingSiteSql, transferPricingSiteSql,
+                                transferPricingSiteSql, transferPricingSiteSql),
+                                Map.of("companyId", companyId)));
                         String insertSiteSql = """
                             INSERT INTO scm_inv_service.item_site_v2
                                 (id, company_id, site_id, item_id, unit, available, average_cost,
@@ -1718,10 +1947,16 @@ public class WacMigrationService {
                                     ELSE NULL
                                 END) AS quantity,
                                 CASE
-                                    WHEN ih.transaction LIKE 'GR%%' OR ih.transaction = 'GR' THEN
-                                        CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 'DECREASE' ELSE 'INCREASE' END
-                                    WHEN ih.transaction LIKE 'GI%%' OR ih.transaction = 'GI' THEN
-                                        CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL' THEN 'INCREASE' ELSE 'DECREASE' END
+                                    WHEN ih.transaction LIKE 'GR%%'
+                                      OR UPPER(COALESCE(ih.transaction, '')) IN ('INV-GR', 'SR', 'ADJ-IN')
+                                      OR UPPER(COALESCE(ih.trans_type, '')) IN ('INV-GR', 'SR', 'ADJ-IN')
+                                    THEN CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                                              THEN 'DECREASE' ELSE 'INCREASE' END
+                                    WHEN ih.transaction LIKE 'GI%%'
+                                      OR UPPER(COALESCE(ih.transaction, '')) IN ('INV-GI', 'SI', 'ADJ-OUT')
+                                      OR UPPER(COALESCE(ih.trans_type, '')) IN ('INV-GI', 'SI', 'ADJ-OUT', 'GI-RET')
+                                    THEN CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
+                                              THEN 'INCREASE' ELSE 'DECREASE' END
                                     ELSE 'INCREASE'
                                 END AS command,
                                 ih.transaction AS action,
@@ -1749,14 +1984,107 @@ public class WacMigrationService {
                                   AND LOWER(exchange.from_unit) = LOWER(s.unit) AND LOWER(exchange.to_unit) = LOWER(it.unit)
                                 ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                             WHERE ih.status = 1 AND it.status <> 0 AND it.company_id = :companyId
+                              AND NOT (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
                               AND (COALESCE(LOWER(it.unit), '') = COALESCE(LOWER(s.unit), '')
                                    OR direct_exchange.rate > 0 OR reverse_exchange.rate > 0)
                             GROUP BY it.company_id, s.id, %s, it.item_id, it.inv_header_id,
-                                     ih.transaction, ih.ref_type, ih.create_by, ih.trans_date, ih.create_date, ih.update_by,
+                                     ih.transaction, ih.trans_type, ih.ref_type, ih.create_by, ih.trans_date, ih.create_date, ih.update_by,
                                      source_history.source_id, source_history.source_count
                             """.formatted(pricingSiteSql, seedSiteJoin, pricingSiteSql);
-                        List<Map<String, Object>> historyCandidates = jdbcTemplate.queryForList(
-                                historyCandidateSql, Map.of("companyId", companyId));
+                        List<Map<String, Object>> historyCandidates = new ArrayList<>(
+                                jdbcTemplate.queryForList(
+                                        historyCandidateSql, Map.of("companyId", companyId)));
+
+                        // Rebuild TRANSFER từ lot_transaction thay vì inv_transaction:
+                        // inv_transaction chỉ lưu nguồn, còn mỗi lot allocation mang
+                        // đầy đủ SOURCE/TARGET và site thực tế. SUM theo ref_type tạo
+                        // đúng hai movement item_site cho một hay hàng trăm cặp lot.
+                        String transferHistoryPricingSiteSql = companyPricing ? "0" : "lt.site_id";
+                        String transferHistorySiteJoin = companyPricing
+                                ? "s.site_id = 0" : "s.site_id = lt.site_id";
+                        List<Map<String, Object>> transferHistoryCandidates = jdbcTemplate.queryForList("""
+                            SELECT
+                                CASE WHEN source_history.source_count = 1
+                                     THEN source_history.source_id END AS source_id,
+                                lt.company_id,
+                                s.id AS item_site_id,
+                                %s AS site_id,
+                                lt.item_id,
+                                lt.inv_header_id,
+                                SUM(CASE
+                                    -- TRANSFER V2 phân bổ lot bằng baseQuantity; unit trên
+                                    -- lot_transaction có thể vẫn là unit người dùng chọn.
+                                    -- Không được quy đổi lần hai khi rebuild.
+                                    WHEN ih.transaction LIKE 'TRANSFER%%' THEN lt.quantity
+                                    WHEN COALESCE(LOWER(lt.unit), '') = COALESCE(LOWER(s.unit), '') THEN lt.quantity
+                                    WHEN direct_exchange.rate > 0 THEN lt.quantity * direct_exchange.rate
+                                    WHEN reverse_exchange.rate > 0 THEN lt.quantity / reverse_exchange.rate
+                                    ELSE NULL
+                                END) AS quantity,
+                                SUM(CASE WHEN ih.transaction NOT LIKE 'TRANSFER%%'
+                                             AND COALESCE(LOWER(lt.unit), '') <> COALESCE(LOWER(s.unit), '')
+                                             AND direct_exchange.rate IS NULL AND reverse_exchange.rate IS NULL
+                                         THEN 1 ELSE 0 END) AS missing_conversion_count,
+                                CASE WHEN LOWER(lt.ref_type) = 'source'
+                                     THEN 'DECREASE' ELSE 'INCREASE' END AS command,
+                                ih.transaction AS action,
+                                COALESCE(ih.create_by, MIN(lt.create_by), 'system') AS create_by,
+                                COALESCE(ih.trans_date, ih.create_date, MIN(lt.create_date), NOW()) AS create_date,
+                                COALESCE(ih.update_by, ih.create_by, MIN(lt.update_by), MIN(lt.create_by), 'system') AS update_by,
+                                (JSONB_AGG(DISTINCT lt.inv_transaction_id) FILTER
+                                    (WHERE lt.inv_transaction_id IS NOT NULL))::text AS transaction_ids
+                            FROM scm_inv_service.lot_transaction lt
+                            JOIN scm_inv_service.inv_header ih
+                              ON ih.company_id = lt.company_id AND ih.id = lt.inv_header_id
+                            JOIN scm_inv_service.item_site_v2 s
+                              ON s.company_id = lt.company_id AND %s AND s.item_id = lt.item_id
+                            LEFT JOIN LATERAL (
+                                SELECT MIN(source.id) AS source_id, COUNT(*) AS source_count
+                                FROM scm_inv_service.item_site_history source
+                                WHERE source.company_id = lt.company_id
+                                  AND source.item_site_id = s.id
+                                  AND source.inv_header_id = lt.inv_header_id
+                                  AND source.status = 1
+                                  AND UPPER(COALESCE(source.command,'')) =
+                                      CASE WHEN LOWER(lt.ref_type) = 'source'
+                                           THEN 'DECREASE' ELSE 'INCREASE' END
+                            ) source_history ON TRUE
+                            LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
+                                WHERE exchange.company_id = lt.company_id AND exchange.item_id = lt.item_id
+                                  AND exchange.status = 1
+                                  AND LOWER(exchange.from_unit) = LOWER(lt.unit)
+                                  AND LOWER(exchange.to_unit) = LOWER(s.unit)
+                                ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1
+                            ) direct_exchange ON TRUE
+                            LEFT JOIN LATERAL (SELECT rate FROM scm_inv_service.item_exchange exchange
+                                WHERE exchange.company_id = lt.company_id AND exchange.item_id = lt.item_id
+                                  AND exchange.status = 1
+                                  AND LOWER(exchange.from_unit) = LOWER(s.unit)
+                                  AND LOWER(exchange.to_unit) = LOWER(lt.unit)
+                                ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1
+                            ) reverse_exchange ON TRUE
+                            WHERE ih.status = 1 AND lt.status <> 0 AND lt.company_id = :companyId
+                              AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                              AND LOWER(COALESCE(lt.ref_type,'')) IN ('source','target')
+                            GROUP BY lt.company_id, s.id, %s, lt.item_id, lt.inv_header_id,
+                                     LOWER(lt.ref_type), ih.transaction, ih.create_by,
+                                     ih.trans_date, ih.create_date, ih.update_by,
+                                     source_history.source_id, source_history.source_count
+                            """.formatted(
+                                transferHistoryPricingSiteSql, transferHistorySiteJoin,
+                                transferHistoryPricingSiteSql),
+                                Map.of("companyId", companyId));
+                        for (Map<String, Object> transferCandidate : transferHistoryCandidates) {
+                            Long missingConversionCount = getLong(
+                                    transferCandidate, "missing_conversion_count");
+                            if (missingConversionCount != null && missingConversionCount > 0) {
+                                throw new IllegalStateException(
+                                        "Missing unit conversion for TRANSFER header/itemSite "
+                                                + getLong(transferCandidate, "inv_header_id") + "/"
+                                                + getLong(transferCandidate, "item_site_id"));
+                            }
+                        }
+                        historyCandidates.addAll(transferHistoryCandidates);
                         String insertHistorySql = """
                             INSERT INTO scm_inv_service.item_site_history_v2 (
                                 id, company_id, item_site_id, site_id, item_id, inv_header_id,

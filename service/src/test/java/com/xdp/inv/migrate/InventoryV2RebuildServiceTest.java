@@ -87,6 +87,16 @@ class InventoryV2RebuildServiceTest {
                         && Objects.equals(batch[0].getValue("create_date"), transDate)
                         && Objects.equals(batch[0].getValue("create_by"), "tester")
                         && Objects.equals(batch[0].getValue("update_by"), "tester")));
+        verify(jdbc).queryForList(argThat(sql -> sql != null
+                        && sql.contains("FROM scm_inv_service.inv_transaction it")
+                        && sql.contains("'INV-GR','SR'")
+                        && sql.contains("ih.trans_type")), anyMap());
+        verify(jdbc).queryForList(argThat(sql -> sql != null
+                        && sql.contains("WITH normalized AS")
+                        && sql.contains("UPPER(COALESCE(lt.action,''))='TRANSFER'")
+                        && sql.contains("'INV-GI','SI','GI-RET'")
+                        && sql.contains("ih.trans_type='ADJ-IN'")
+                        && sql.contains("ih.trans_type='ADJ-OUT'")), anyMap());
     }
 
     @Test
