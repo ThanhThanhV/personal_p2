@@ -32,7 +32,7 @@ class InventoryBalanceRealtimeReportServiceTest {
         InventoryBalanceReportRow dimensions = new InventoryBalanceReportRow(
                 10L, "S1", "Site", 20L, "W1", "Warehouse", null,
                 null, null, null, null, 30L, "I1", "Item", null, null, null,
-                null, null, null, "AVERAGE", "EA", null,
+                null, null, null, "MOVING_AVERAGE", "EA", null,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
                 BigDecimal.ZERO, BigDecimal.ZERO);
@@ -67,7 +67,7 @@ class InventoryBalanceRealtimeReportServiceTest {
         InventoryBalanceReportRow dimensions = new InventoryBalanceReportRow(
                 10L, "S1", "Site", 20L, "W1", "Warehouse", null,
                 null, null, null, null, 30L, "I1", "Item", null, null, null,
-                null, null, null, "AVERAGE", "EA", null,
+                null, null, null, "MOVING_AVERAGE", "EA", null,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
                 BigDecimal.ZERO, BigDecimal.ZERO);

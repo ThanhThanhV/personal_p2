@@ -93,8 +93,7 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
     }
 
     protected void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
+        JdbcParameterBinder.bind(ps, context.getCompanyId(), id);
     }
 
     protected String toJson(Object value) throws SQLException {

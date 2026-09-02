@@ -84,65 +84,67 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
-        preparedStatement.setObject(1, context.getCompanyId());
-        preparedStatement.setObject(2, Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
-        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
-        preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(7, 0);
-        preparedStatement.setObject(8, dto.getId());
-        preparedStatement.setObject(9, DbSanitizer.clean(dto.getCode()));
-        preparedStatement.setObject(10, DbSanitizer.clean(dto.getTransCode()));
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getTransType()));
-        preparedStatement.setObject(12, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(13, dto.getInvHeaderId());
-        preparedStatement.setObject(14, dto.getInvTransactionId());
-        preparedStatement.setObject(15, dto.getIndex());
-        preparedStatement.setObject(16, dto.getItemId());
-        preparedStatement.setObject(17, dto.getSiteId());
-        preparedStatement.setObject(18, dto.getWarehouseId());
-        preparedStatement.setObject(19, DateUtils.toTimestamp(dto.getReceiverDate()));
-        preparedStatement.setObject(20, DateUtils.toTimestamp(dto.getExpiredDate()));
-        preparedStatement.setObject(21, dto.getLocationId());
-        preparedStatement.setObject(22, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(23, dto.getQuantity());
-        preparedStatement.setObject(24, dto.getAvailable());
-        preparedStatement.setObject(25, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(26, dto.getUnitCost());
-        preparedStatement.setObject(27, dto.getTotalAmount());
-        preparedStatement.setObject(28, DbSanitizer.clean(dto.getDescription()));
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getCompanyId(),
+                Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()),
+                JdbcParameterBinder.typed(createdAt, Types.TIMESTAMP),
+                JdbcParameterBinder.typed(updatedAt, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE),
+                Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()),
+                0,
+                dto.getId(),
+                DbSanitizer.clean(dto.getCode()),
+                DbSanitizer.clean(dto.getTransCode()),
+                DbSanitizer.clean(dto.getTransType()),
+                DbSanitizer.clean(dto.getType()),
+                dto.getInvHeaderId(),
+                dto.getInvTransactionId(),
+                dto.getIndex(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                DateUtils.toTimestamp(dto.getReceiverDate()),
+                DateUtils.toTimestamp(dto.getExpiredDate()),
+                dto.getLocationId(),
+                DbSanitizer.clean(dto.getLocationType()),
+                dto.getQuantity(),
+                dto.getAvailable(),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getUnitCost(),
+                dto.getTotalAmount(),
+                DbSanitizer.clean(dto.getDescription()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
-        preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, now, Types.TIMESTAMP);
-        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
-        preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, DbSanitizer.clean(dto.getCode()));
-        preparedStatement.setObject(6, DbSanitizer.clean(dto.getTransCode()));
-        preparedStatement.setObject(7, DbSanitizer.clean(dto.getTransType()));
-        preparedStatement.setObject(8, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(9, dto.getInvHeaderId());
-        preparedStatement.setObject(10, dto.getInvTransactionId());
-        preparedStatement.setObject(11, dto.getIndex());
-        preparedStatement.setObject(12, dto.getItemId());
-        preparedStatement.setObject(13, dto.getSiteId());
-        preparedStatement.setObject(14, dto.getWarehouseId());
-        preparedStatement.setObject(15, DateUtils.toTimestamp(dto.getReceiverDate()));
-        preparedStatement.setObject(16, DateUtils.toTimestamp(dto.getExpiredDate()));
-        preparedStatement.setObject(17, dto.getLocationId());
-        preparedStatement.setObject(18, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(19, dto.getQuantity());
-        preparedStatement.setObject(20, dto.getAvailable());
-        preparedStatement.setObject(21, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(22, dto.getUnitCost());
-        preparedStatement.setObject(23, dto.getTotalAmount());
-        preparedStatement.setObject(24, DbSanitizer.clean(dto.getDescription()));
-        preparedStatement.setObject(25, context.getCompanyId());
-        preparedStatement.setObject(26, dto.getId());
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getRequester(),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
+                dto.getStatus(),
+                DbSanitizer.clean(dto.getCode()),
+                DbSanitizer.clean(dto.getTransCode()),
+                DbSanitizer.clean(dto.getTransType()),
+                DbSanitizer.clean(dto.getType()),
+                dto.getInvHeaderId(),
+                dto.getInvTransactionId(),
+                dto.getIndex(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                DateUtils.toTimestamp(dto.getReceiverDate()),
+                DateUtils.toTimestamp(dto.getExpiredDate()),
+                dto.getLocationId(),
+                DbSanitizer.clean(dto.getLocationType()),
+                dto.getQuantity(),
+                dto.getAvailable(),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getUnitCost(),
+                dto.getTotalAmount(),
+                DbSanitizer.clean(dto.getDescription()),
+                context.getCompanyId(),
+                dto.getId());
     }
 
 }

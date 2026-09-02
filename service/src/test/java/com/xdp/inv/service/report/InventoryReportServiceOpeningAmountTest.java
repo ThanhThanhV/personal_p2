@@ -25,7 +25,7 @@ class InventoryReportServiceOpeningAmountTest {
     @Test
     void averageItemUsesOnHandSnapshotAtPeriodStart() {
         BigDecimal quantity = InventoryReportService.calculateOpeningQuantity(
-                "AVERAGE",
+                "MOVING_AVERAGE",
                 new BigDecimal("28"),
                 new BigDecimal("38")
         );
@@ -36,7 +36,7 @@ class InventoryReportServiceOpeningAmountTest {
     @Test
     void averageItemUsesCostSnapshotAtPeriodStart() {
         BigDecimal amount = InventoryReportService.calculateOpeningAmount(
-                "AVERAGE",
+                "MOVING_AVERAGE",
                 new BigDecimal("28"),
                 new BigDecimal("924000"),
                 new BigDecimal("34458.32142857142857142857142857143")

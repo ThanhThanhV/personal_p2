@@ -17,7 +17,6 @@ import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -27,21 +26,17 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Transaction - Transfer - Inventory: Dieu chuyen Giao dich cung nha may khac kho
- * Type: INV-TRN
- * Khi phe duyet ---> Tinh toan lai So luong So tien vao LotMaster va LotHistory
+ * Calculation engine dùng chung cho điều chuyển nguyên tử.
+ *
+ * <p>Class này chỉ là calculation engine dùng lại bởi
+ * {@link TransferV2CalculationHandler}. Luồng TRN V1 đã ngừng hỗ trợ và không
+ * còn adapter đăng ký runtime.</p>
  */
-@Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class TransferCalculationHandler
+public abstract class TransferCalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
-
-    @Override
-    public String getType() {
-        return ApplicationConstants.TransactionType.TRN.name();
-    }
 
     @Override
     @Transactional
@@ -99,7 +94,7 @@ public class TransferCalculationHandler
         return validate;
     }
 
-    private void processCalculation(
+    void processCalculation(
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult result,
@@ -130,8 +125,7 @@ public class TransferCalculationHandler
         Set<Long> locationIds = new HashSet<>();
         //
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
-        Map<String, BigDecimal> totalSourceAvailableByMap = new HashMap<>();
-        Map<String, BigDecimal> totalTargetAvailableByMap = new HashMap<>();
+        Map<SiteTransferKey, SiteTransferAccumulator> siteTransfers = new LinkedHashMap<>();
         //
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
@@ -356,22 +350,16 @@ public class TransferCalculationHandler
             );
             itemWareHouseDTOByMap.put(targetItemWarehouseKey, targetItemWarehouseDTO);
 
-            // Update totalAvailableByMap
-            totalSourceAvailableByMap.put(sourceItemSiteKey, transferQty);
-            totalTargetAvailableByMap.put(targetItemSiteKey, transferQty);
-
-            // Cap nhap Item Site va Item Site History
-            CalculationBusiness.processItemSiteForTransfer(
-                    context,
-                    sourceItemSiteKey,
-                    targetItemSiteKey,
-                    header,
-                    totalSourceAvailableByMap,
-                    totalTargetAvailableByMap,
-                    itemSiteDTOByMap,
-                    processItemSiteHistories,
-                    sourceUnitCost
-            );
+            // Một inv_transaction AUTO có thể được tách thành nhiều cặp lot.
+            // Gom toàn bộ lượng và giá trị theo transaction trước khi cập nhật
+            // item_site để chỉ sinh một history nguồn/đích và tính đúng WAC đích.
+            SiteTransferKey siteTransferKey = new SiteTransferKey(
+                    sourceItemSiteKey, targetItemSiteKey, dto.getInvTransactionId());
+            siteTransfers.computeIfAbsent(siteTransferKey, ignored ->
+                    new SiteTransferAccumulator(
+                            targetTransactionDTO.getPricingMethod(),
+                            targetTransactionDTO.getStandardCost()))
+                    .add(transferQty, sourceUnitCost);
         });
 
         boolean isError = validate.get("status").equals("error");
@@ -379,6 +367,10 @@ public class TransferCalculationHandler
             result.setValidate(validate);
             return;
         }
+
+        processItemSiteTransfers(
+                context, header, siteTransfers, itemSiteDTOByMap,
+                processItemSiteHistories);
 
         // Du lieu ItemWarehouse can xu ly
         List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWareHouseDTOByMap.values());
@@ -438,6 +430,73 @@ public class TransferCalculationHandler
         target.setUnitCost(newCost);
         target.setTotalAmount(newValue);
         target.setStatus(ApplicationConstants.STATUS_ACTIVE);
+    }
+
+    static void processItemSiteTransfers(
+            RequestContext context,
+            InvHeaderDTO header,
+            Map<SiteTransferKey, SiteTransferAccumulator> transfers,
+            Map<String, ItemSiteDTO> itemSites,
+            List<ItemSiteHistoryDTO> histories
+    ) {
+        transfers.forEach((key, transfer) -> CalculationBusiness.processItemSiteForTransfer(
+                context,
+                key.sourceItemSiteKey(),
+                key.targetItemSiteKey(),
+                header,
+                Map.of(key.sourceItemSiteKey(), transfer.quantity()),
+                Map.of(key.targetItemSiteKey(), transfer.quantity()),
+                itemSites,
+                histories,
+                transfer.weightedUnitCost(),
+                transfer.pricingMethod(),
+                transfer.standardCost(),
+                key.invTransactionId()
+        ));
+    }
+
+    record SiteTransferKey(
+            String sourceItemSiteKey,
+            String targetItemSiteKey,
+            Long invTransactionId
+    ) {
+    }
+
+    static final class SiteTransferAccumulator {
+        private BigDecimal quantity = BigDecimal.ZERO;
+        private BigDecimal amount = BigDecimal.ZERO;
+        private final String pricingMethod;
+        private final BigDecimal standardCost;
+
+        SiteTransferAccumulator(String pricingMethod, BigDecimal standardCost) {
+            this.pricingMethod = pricingMethod;
+            this.standardCost = standardCost;
+        }
+
+        void add(BigDecimal addedQuantity, BigDecimal unitCost) {
+            BigDecimal safeQuantity = Optional.ofNullable(addedQuantity).orElse(BigDecimal.ZERO);
+            BigDecimal safeCost = Optional.ofNullable(unitCost).orElse(BigDecimal.ZERO);
+            quantity = quantity.add(safeQuantity);
+            amount = amount.add(safeQuantity.multiply(safeCost));
+        }
+
+        BigDecimal quantity() {
+            return quantity;
+        }
+
+        BigDecimal weightedUnitCost() {
+            return quantity.compareTo(BigDecimal.ZERO) == 0
+                    ? BigDecimal.ZERO
+                    : amount.divide(quantity, MathContext.DECIMAL128);
+        }
+
+        String pricingMethod() {
+            return pricingMethod;
+        }
+
+        BigDecimal standardCost() {
+            return standardCost;
+        }
     }
 
     private String buildTransferDescription(

@@ -14,11 +14,14 @@ Việc tổng hợp tài khoản và lô được thực hiện độc lập tr�
 
 ## Phạm vi nghiệp vụ
 
-- Mặc định lấy `GI`, `ADJ-OUT`.
+- Mặc định lấy `GI`, `ADJ-OUT`, `TRANSFER`.
 - Mặc định loại `GI-RET` vì đây là luồng trả lại làm tăng tồn; truyền `includeReturns=true` khi cần đối soát.
-- `TRN` chưa ghép vào báo cáo này vì dữ liệu điều chuyển có thể không có cùng cấu trúc `inv_header -> inv_transaction`; nên triển khai thành luồng nghiệp vụ riêng sau khi chốt quy tắc nguồn/đích.
+- `TRANSFER` chỉ đọc các `lot_transaction` vế `SOURCE`. Bộ lọc mã lô và từ khóa cũng chỉ xét lô nguồn,
+  nên một lô chỉ tồn tại ở đích không thể làm xuất hiện sai phiếu trong bảng kê xuất.
 - Phiếu `DOCUMENT-CANCEL` đảo dấu số lượng và thành tiền xuất.
 
-Các trạng thái đối soát hạch toán: `BALANCED`, `MULTIPLE_ACCOUNTS`, `UNBALANCED`, `MISSING`.
+Các trạng thái đối soát hạch toán: `BALANCED`, `MULTIPLE_ACCOUNTS`, `UNBALANCED`, `MISSING`,
+`NOT_APPLICABLE`. Điều chuyển cùng nhà máy không phát sinh Nợ/Có nên trả `NOT_APPLICABLE`;
+điều chuyển khác nhà máy vẫn bắt buộc đủ và cân bằng hai vế.
 
 Endpoint export không phân trang; với khoảng ngày rộng, client nên truyền bộ lọc ngày để tránh response quá lớn.

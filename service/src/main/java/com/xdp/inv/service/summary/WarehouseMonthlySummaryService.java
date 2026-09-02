@@ -86,7 +86,7 @@ public class WarehouseMonthlySummaryService {
             RequestContext context, WarehouseMonthlySummaryRequest request, JobProgressReporter progressReporter
     ) {
         YearMonth requestedMonth = YearMonth.of(request.getYear(), request.getMonth());
-        YearMonth rebuildFrom = resolveEarliestCancelledGrMonth(
+        YearMonth rebuildFrom = resolveEarliestCancelledDocumentMonth(
                 context.getCompanyId(), requestedMonth, requestedMonth)
                 .filter(month -> month.isBefore(requestedMonth))
                 .orElse(requestedMonth);
@@ -122,7 +122,7 @@ public class WarehouseMonthlySummaryService {
     ) {
         YearMonth requestedFrom = YearMonth.from(request.getFromDate());
         YearMonth last = YearMonth.from(request.getToDate());
-        YearMonth rebuildFrom = resolveEarliestCancelledGrMonth(context.getCompanyId(), requestedFrom, last)
+        YearMonth rebuildFrom = resolveEarliestCancelledDocumentMonth(context.getCompanyId(), requestedFrom, last)
                 .filter(month -> month.isBefore(requestedFrom))
                 .orElse(requestedFrom);
         ensureSummaryPartitions(rebuildFrom, last, progressReporter);
@@ -209,7 +209,7 @@ public class WarehouseMonthlySummaryService {
         }
     }
 
-    private Optional<YearMonth> resolveEarliestCancelledGrMonth(
+    Optional<YearMonth> resolveEarliestCancelledDocumentMonth(
             Long companyId,
             YearMonth firstCancelMonth,
             YearMonth lastCancelMonth
@@ -224,10 +224,10 @@ public class WarehouseMonthlySummaryService {
                 JOIN scm_inv_service.inv_header original
                   ON original.company_id = cancel_header.company_id
                  AND original.code = cancel_header.ref_code
-                 AND original.transaction = 'GR'
+                 AND original.transaction = cancel_header.transaction
                 WHERE cancel_header.company_id = :companyId
                   AND cancel_header.status = 1
-                  AND cancel_header.transaction = 'GR'
+                  AND cancel_header.transaction IN ('GR', 'GI')
                   AND cancel_header.ref_type = 'DOCUMENT-CANCEL'
                   AND cancel_header.trans_date >= :fromDate
                   AND cancel_header.trans_date < :toDate
@@ -860,7 +860,7 @@ public class WarehouseMonthlySummaryService {
                   AND it.company_id = lt.company_id AND it.id = lt.inv_transaction_id AND it.status <> 0
                   AND ih.company_id = lt.company_id AND ih.id = it.inv_header_id AND ih.status = 1
                   AND item.company_id = lt.company_id AND item.id = lt.item_id
-                  AND UPPER(item.pricing_method) IN ('AVERAGE', 'MOVING_AVERAGE')
+                  AND UPPER(item.pricing_method) = 'MOVING_AVERAGE'
                   AND ih.transaction = 'GI'
                   AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
                   AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
@@ -892,7 +892,7 @@ public class WarehouseMonthlySummaryService {
                   AND it.company_id = lt.company_id AND it.id = lt.inv_transaction_id
                   AND ih.company_id = it.company_id AND ih.id = it.inv_header_id
                   AND item.company_id = lt.company_id AND item.id = lt.item_id
-                  AND UPPER(item.pricing_method) IN ('AVERAGE', 'MOVING_AVERAGE')
+                  AND UPPER(item.pricing_method) = 'MOVING_AVERAGE'
                   AND ih.status = 1 AND ih.transaction = 'GI'
                   AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
                   AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
@@ -915,7 +915,7 @@ public class WarehouseMonthlySummaryService {
                     JOIN scm_inv_service.item item ON item.company_id = lt.company_id AND item.id = lt.item_id
                     WHERE lt.company_id = :companyId AND lt.status <> 0 AND tx.status <> 0
                       AND ih.status = 1 AND ih.transaction = 'GI'
-                      AND UPPER(item.pricing_method) IN ('AVERAGE', 'MOVING_AVERAGE')
+                      AND UPPER(item.pricing_method) = 'MOVING_AVERAGE'
                       AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
                       AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
                       AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
@@ -936,7 +936,7 @@ public class WarehouseMonthlySummaryService {
                 WHERE ia.company_id = :companyId AND ia.status <> 0
                   AND ia.inv_transaction_id = it.id
                   AND ih.status = 1 AND ih.transaction = 'GI'
-                  AND UPPER(item.pricing_method) IN ('AVERAGE', 'MOVING_AVERAGE')
+                  AND UPPER(item.pricing_method) = 'MOVING_AVERAGE'
                   AND COALESCE(UPPER(ih.trans_type), '') <> 'GI-RET'
                   AND COALESCE(ih.ref_type, '') <> 'DOCUMENT-CANCEL'
                   AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate

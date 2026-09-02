@@ -4,7 +4,7 @@ WITH candidate_headers AS (
     SELECT ih.*
     FROM {schema}.inv_header ih
     WHERE ih.company_id = :companyId AND ih.status = 1
-      AND ih.transaction IN ('GR', 'ADJ-IN', 'TRN')
+      AND ih.transaction IN ('GR', 'ADJ-IN', 'TRN', 'TRANSFER')
       AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
       AND ('#' IN (:transactionTypeCodes) OR ih.trans_code IN (:transactionTypeCodes))
       AND (CAST(:fromDocumentDate AS timestamp) IS NULL
@@ -27,7 +27,7 @@ filter_lines AS NOT MATERIALIZED (
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0))
                 ELSE COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0)) END amount,
-           it.description
+           TRUE requires_accounting, it.description
     FROM candidate_headers ih
     JOIN {schema}.inv_transaction it
       ON it.inv_header_id = ih.id AND it.company_id = :companyId AND it.status = 1
@@ -35,7 +35,7 @@ filter_lines AS NOT MATERIALIZED (
 
     UNION ALL
 
-    SELECT ih.id, ih.transaction, target.id, NULL::bigint, target.item_id, target.site_id,
+    SELECT ih.id, ih.transaction, target.id, target.inv_transaction_id, target.item_id, target.site_id,
            target.warehouse_id, target.location_id, source.warehouse_id, target.lot_id, target.unit,
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -COALESCE(target.quantity, 0) ELSE target.quantity END,
@@ -43,13 +43,13 @@ filter_lines AS NOT MATERIALIZED (
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -(COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0))
                 ELSE COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0) END,
-           target.reason
+           (source.site_id IS DISTINCT FROM target.site_id) requires_accounting, target.reason
     FROM candidate_headers ih
     JOIN {schema}.lot_transaction target
       ON target.inv_header_id = ih.id AND target.company_id = :companyId
      AND target.status IN (1, 5) AND target.ref_type = 'target'
     LEFT JOIN LATERAL (
-        SELECT candidate.warehouse_id
+        SELECT candidate.site_id, candidate.warehouse_id
         FROM {schema}.lot_transaction candidate
         WHERE candidate.inv_header_id = target.inv_header_id AND candidate.company_id = :companyId
           AND candidate.status IN (1, 5) AND candidate.ref_code = target.ref_code
@@ -57,7 +57,7 @@ filter_lines AS NOT MATERIALIZED (
         ORDER BY candidate.id
         LIMIT 1
     ) source ON TRUE
-    WHERE ih.transaction = 'TRN'
+    WHERE ih.transaction IN ('TRN', 'TRANSFER')
 ),
 matching_headers AS (
     SELECT DISTINCT ih.id, ih.document_date, ih.code
@@ -117,7 +117,7 @@ receipt_lines AS MATERIALIZED (
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0))
                 ELSE COALESCE(it.total_amount, COALESCE(it.quantity, 0) * COALESCE(it.unit_cost, 0)) END amount,
-           it.description
+           TRUE requires_accounting, it.description
     FROM page_header_ids page
     JOIN candidate_headers ih ON ih.id = page.header_id AND ih.transaction IN ('GR', 'ADJ-IN')
     JOIN {schema}.inv_transaction it
@@ -125,7 +125,7 @@ receipt_lines AS MATERIALIZED (
 
     UNION ALL
 
-    SELECT ih.id, ih.transaction, target.id, NULL::bigint, target.item_id, target.site_id,
+    SELECT ih.id, ih.transaction, target.id, target.inv_transaction_id, target.item_id, target.site_id,
            target.warehouse_id, target.location_id, source.warehouse_id, target.lot_id, target.unit,
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -COALESCE(target.quantity, 0) ELSE target.quantity END,
@@ -133,14 +133,15 @@ receipt_lines AS MATERIALIZED (
            CASE WHEN ih.ref_type = 'DOCUMENT-CANCEL'
                 THEN -(COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0))
                 ELSE COALESCE(target.quantity, 0) * COALESCE(target.unit_cost, 0) END,
-           target.reason
+           (source.site_id IS DISTINCT FROM target.site_id) requires_accounting, target.reason
     FROM page_header_ids page
-    JOIN candidate_headers ih ON ih.id = page.header_id AND ih.transaction = 'TRN'
+    JOIN candidate_headers ih ON ih.id = page.header_id
+      AND ih.transaction IN ('TRN', 'TRANSFER')
     JOIN {schema}.lot_transaction target
       ON target.inv_header_id = ih.id AND target.company_id = :companyId
      AND target.status IN (1, 5) AND target.ref_type = 'target'
     LEFT JOIN LATERAL (
-        SELECT candidate.warehouse_id
+        SELECT candidate.site_id, candidate.warehouse_id
         FROM {schema}.lot_transaction candidate
         WHERE candidate.inv_header_id = target.inv_header_id AND candidate.company_id = :companyId
           AND candidate.status IN (1, 5) AND candidate.ref_code = target.ref_code
@@ -170,11 +171,18 @@ page_headers AS (
     JOIN candidate_headers ih ON ih.id = page.header_id
     JOIN header_totals totals ON totals.header_id = ih.id
 ),
+account_transaction_ids AS (
+    -- TRANSFER có thể có nhiều TARGET lot cho cùng một inv_transaction. Khử trùng
+    -- ID trước khi join accounting để một cặp Nợ/Có không bị nhân theo số cặp lô.
+    SELECT DISTINCT inv_transaction_id
+    FROM receipt_lines
+    WHERE inv_transaction_id IS NOT NULL
+),
 account_by_code AS (
     SELECT accounting.inv_transaction_id, accounting.accounting account_code,
            accounting.type account_type, SUM(COALESCE(accounting.amount, 0)) amount
     FROM {schema}.inv_accounting accounting
-    JOIN receipt_lines line ON line.inv_transaction_id = accounting.inv_transaction_id
+    JOIN account_transaction_ids line ON line.inv_transaction_id = accounting.inv_transaction_id
     WHERE accounting.company_id = :companyId AND accounting.status = 1
       AND accounting.ref_type IS NULL AND accounting.type IN ('DEBIT', 'CREDIT')
     GROUP BY accounting.inv_transaction_id, accounting.accounting, accounting.type
@@ -211,13 +219,13 @@ SELECT header.*,
        COALESCE(account.material_accounts, '[]') material_accounts,
        COALESCE(account.counterpart_accounts, '[]') counterpart_accounts,
        CASE
-           WHEN line.inv_transaction_id IS NULL THEN 'NOT_APPLICABLE'
+           WHEN NOT line.requires_accounting OR line.inv_transaction_id IS NULL THEN 'NOT_APPLICABLE'
            WHEN COALESCE(account.debit_count, 0) = 0 OR COALESCE(account.credit_count, 0) = 0 THEN 'MISSING'
            WHEN account.debit_total <> account.credit_total THEN 'UNBALANCED'
            WHEN account.debit_count > 1 OR account.credit_count > 1 THEN 'MULTIPLE_ACCOUNTS'
            ELSE 'BALANCED'
        END accounting_status,
-       CASE WHEN line.inv_transaction_id IS NOT NULL
+       CASE WHEN line.requires_accounting AND line.inv_transaction_id IS NOT NULL
                   AND COALESCE(account.debit_count, 0) > 0 AND COALESCE(account.credit_count, 0) > 0
                   AND account.debit_total = account.credit_total
             THEN TRUE ELSE FALSE END accounting_balanced

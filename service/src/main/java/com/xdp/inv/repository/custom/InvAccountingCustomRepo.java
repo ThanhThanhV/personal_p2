@@ -79,47 +79,43 @@ public class InvAccountingCustomRepo extends AbstractSqlProvider {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
-        preparedStatement.setObject(1, context.getCompanyId());
-        preparedStatement.setObject(2, Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
-        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
-        preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(7, 0);
-        preparedStatement.setObject(8, dto.getId());
-        preparedStatement.setObject(9, dto.getInvTransactionId());
-        preparedStatement.setObject(10, dto.getAccounting());
-        preparedStatement.setObject(11, dto.getSegmentId());
-        preparedStatement.setObject(12, dto.getType());
-        preparedStatement.setObject(13, dto.getRefType());
-        preparedStatement.setObject(14, dto.getAmount());
-        preparedStatement.setObject(15, dto.getCoaId());
-        preparedStatement.setObject(16, dto.getSobId());
-        preparedStatement.setObject(17, dto.getDescription());
-        preparedStatement.setObject(18, dto.getHash());
-        preparedStatement.setObject(19, dto.getSecondaryCostElementId() );
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getCompanyId(),
+                Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()),
+                JdbcParameterBinder.typed(createdAt, Types.TIMESTAMP),
+                JdbcParameterBinder.typed(updatedAt, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE),
+                Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()),
+                0,
+                dto.getId(),
+                dto.getInvTransactionId(),
+                dto.getAccounting(),
+                dto.getSegmentId(),
+                dto.getType(),
+                dto.getRefType(),
+                dto.getAmount(),
+                dto.getCoaId(),
+                dto.getSobId(),
+                dto.getDescription(),
+                dto.getHash(),
+                dto.getSecondaryCostElementId() );
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvAccountingDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
-
-        preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, now, Types.TIMESTAMP);
-        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
-        preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, dto.getInvTransactionId());
-        preparedStatement.setObject(6, dto.getAccounting());
-        preparedStatement.setObject(7, dto.getSegmentId());
-        preparedStatement.setObject(8, dto.getType());
-        preparedStatement.setObject(9, dto.getRefType());
-        preparedStatement.setObject(10, dto.getAmount());
-        preparedStatement.setObject(11, dto.getCoaId());
-        preparedStatement.setObject(12, dto.getSobId());
-        preparedStatement.setObject(13, dto.getDescription());
-        preparedStatement.setObject(14, dto.getHash());
-        preparedStatement.setObject(15, context.getCompanyId());
-        preparedStatement.setObject(16, dto.getId());
-        preparedStatement.setObject(17, dto.getSecondaryCostElementId());
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getRequester(),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
+                dto.getStatus(),
+                dto.getAmount(),
+                dto.getCoaId(),
+                dto.getSobId(),
+                dto.getDescription(),
+                dto.getHash(),
+                dto.getSecondaryCostElementId(),
+                context.getCompanyId(),
+                dto.getId());
     }
 
 }

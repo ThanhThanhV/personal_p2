@@ -106,6 +106,33 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Tên kho hàng")
     String warehouseName;
 
+    @Schema(description = "Mã nhà máy / chi nhánh đích của điều chuyển")
+    String toSiteCode;
+
+    @Schema(description = "Tên nhà máy / chi nhánh đích của điều chuyển")
+    String toSiteName;
+
+    @Schema(description = "Mã kho đích của điều chuyển")
+    String toWarehouseCode;
+
+    @Schema(description = "Tên kho đích của điều chuyển")
+    String toWarehouseName;
+
+    @Schema(description = "Mã vị trí kho đích của điều chuyển")
+    String toLocationCode;
+
+    @Schema(description = "Tên vị trí kho đích của điều chuyển")
+    String toLocationName;
+
+    @Schema(description = "ID nhà máy / chi nhánh đích của điều chuyển")
+    Long toSiteId;
+
+    @Schema(description = "ID kho đích của điều chuyển")
+    Long toWarehouseId;
+
+    @Schema(description = "ID vị trí kho đích của điều chuyển")
+    Long toLocationId;
+
     @Schema(description = "Tên nhà máy / chi nhánh")
     String siteName;
 
@@ -144,6 +171,15 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     // Total Amount = unitCost * quantity
     @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount;
+
+    /**
+     * MANUAL_SPECIFIC_COST:
+     * SUM(lot.quantity * lot.unitCost) - SUM(lot.quantity * lot.unitCostAtTime).
+     * Chi tiết chênh lệch từng lô được tính trực tiếp từ hai giá trên lot_transaction,
+     * không lưu thêm một cột chênh lệch tại cấp lô.
+     */
+    @Schema(description = "Chênh lệch giá vốn thủ công so với giá trị xuất kho theo giá gốc của lô")
+    BigDecimal costVarianceAmount;
 
     // Gia tri chenh lech dung cho Dieu chinh
     @Schema(description = "Giá trị chênh lệch điều chỉnh")
@@ -203,12 +239,59 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         return quantity.multiply(unitCost);
     }
 
+    /**
+     * Projection nhẹ dùng chung cho GR/GI/ADJ và các luồng legacy không cần
+     * storage đích. Không thêm join TRANSFER vào các query dùng chung.
+     */
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
                              Long invHeaderId, Long lotId, String lotCode, Long itemId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
                              Instant transDate, Long siteId, String siteCode, Long warehouseId, String warehouseCode,
                              String credit, String debit, Long coaId, Long sobId,
                              Long locationId, String locationCode, String locationPath, String locationType,
+                             BigDecimal quantity, String unit,
+                             Long itemPackagingId, String packagingCode, String packagingBarcode,
+                             String packagingSelectionSource,
+                             BigDecimal standardCost, BigDecimal unitCost, BigDecimal totalAmount, String state,
+                             String description, Integer headerStatus,
+                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
+                             String updateBy, Long version, Integer status) {
+        this(
+                id, code, type, refId, refCode, refHeaderCode,
+                invHeaderId, lotId, lotCode,
+                itemId, itemCode, null, unitBase,
+                shelfLife, pricingMethod, transCode, transType, transaction, transDate,
+                siteId, siteCode, null,
+                warehouseId, warehouseCode, null,
+                credit, debit, coaId, sobId,
+                locationId, locationCode, null,
+                null, null, null,
+                null, null, null,
+                null, null, null,
+                locationPath, locationType, quantity, unit,
+                itemPackagingId, packagingCode, packagingBarcode, packagingSelectionSource,
+                standardCost, unitCost, totalAmount, state, description, headerStatus,
+                companyId, createDate, createBy, modifiedDate, updateBy, version, status
+        );
+    }
+
+    /**
+     * Projection đầy đủ dành riêng cho TRANSFER. Thứ tự tham số phải được cập nhật
+     * đồng bộ với SELECT NEW của query Transfer trong InvTransactionRepo.
+     */
+    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
+                             Long invHeaderId, Long lotId, String lotCode,
+                             Long itemId, String itemCode, String itemName, String unitBase,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Instant transDate,
+                             Long siteId, String siteCode, String siteName,
+                             Long warehouseId, String warehouseCode, String warehouseName,
+                             String credit, String debit, Long coaId, Long sobId,
+                             Long locationId, String locationCode, String locationName,
+                             Long toSiteId, String toSiteCode, String toSiteName,
+                             Long toWarehouseId, String toWarehouseCode, String toWarehouseName,
+                             Long toLocationId, String toLocationCode, String toLocationName,
+                             String locationPath, String locationType,
                              BigDecimal quantity, String unit,
                              Long itemPackagingId, String packagingCode, String packagingBarcode,
                              String packagingSelectionSource,
@@ -226,6 +309,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.lotCode = lotCode;
         setItemId(itemId);
         this.itemCode = itemCode;
+        this.itemName = itemName;
         this.unitBase = unitBase;
         this.shelfLife = shelfLife;
         this.pricingMethod = pricingMethod;
@@ -235,14 +319,26 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.transDate = transDate;
         setSiteId(siteId);
         this.siteCode = siteCode;
+        this.siteName = siteName;
         setWarehouseId(warehouseId);
         this.warehouseCode = warehouseCode;
+        this.warehouseName = warehouseName;
         this.credit = credit;
         this.debit = debit;
         this.coaId = coaId;
         this.sobId = sobId;
         setLocationId(locationId);
         this.locationCode = locationCode;
+        this.locationName = locationName;
+        this.toSiteId = toSiteId;
+        this.toSiteCode = toSiteCode;
+        this.toSiteName = toSiteName;
+        this.toWarehouseId = toWarehouseId;
+        this.toWarehouseCode = toWarehouseCode;
+        this.toWarehouseName = toWarehouseName;
+        this.toLocationId = toLocationId;
+        this.toLocationCode = toLocationCode;
+        this.toLocationName = toLocationName;
         this.locationPath = locationPath;
         this.locationType = locationType;
         this.quantity = quantity;
@@ -284,11 +380,17 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .lotId(dto.getLotId())
                 .itemCode(dto.getItemCode())
                 .itemId(dto.getItemId())
-                .pricingMethod(dto.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod()))
                 .siteCode(dto.getSiteCode())
                 .siteId(dto.getSiteId())
                 .warehouseCode(dto.getWarehouseCode())
                 .warehouseId(dto.getWarehouseId())
+                .toSiteCode(dto.getToSiteCode())
+                .toSiteId(dto.getToSiteId())
+                .toWarehouseCode(dto.getToWarehouseCode())
+                .toWarehouseId(dto.getToWarehouseId())
+                .toLocationCode(dto.getToLocationCode())
+                .toLocationId(dto.getToLocationId())
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
@@ -303,8 +405,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .packagingCode(dto.getPackagingCode())
                 .packagingBarcode(dto.getPackagingBarcode())
                 .packagingSelectionSource(dto.getPackagingSelectionSource())
+                .standardCost(dto.getStandardCost())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(getTotalAmount(transaction, dto))
+                .costVarianceAmount(dto.getCostVarianceAmount())
                 .adjustDiffAmount(dto.getAdjustDiffAmount())
                 .state(dto.getState())
                 .description(dto.getDescription())
@@ -320,12 +424,18 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.itemId = dto.getItemId();
         // Snapshot chỉ được lấy lại khi đổi sang Item khác hoặc dữ liệu cũ đang thiếu.
         if (itemChanged || this.pricingMethod == null) {
-            this.pricingMethod = dto.getPricingMethod();
+            this.pricingMethod = ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod());
         }
         this.siteCode = dto.getSiteCode();
         this.siteId = dto.getSiteId();
         this.warehouseCode = dto.getWarehouseCode();
         this.warehouseId = dto.getWarehouseId();
+        this.toSiteCode = dto.getToSiteCode();
+        this.toSiteId = dto.getToSiteId();
+        this.toWarehouseCode = dto.getToWarehouseCode();
+        this.toWarehouseId = dto.getToWarehouseId();
+        this.toLocationCode = dto.getToLocationCode();
+        this.toLocationId = dto.getToLocationId();
         this.locationCode = dto.getLocationCode();
         this.locationId = dto.getLocationId();
         this.lotCode = dto.getLotCode();
@@ -338,12 +448,16 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
         this.unit = dto.getUnit();
+        if (itemChanged || this.standardCost == null) {
+            this.standardCost = dto.getStandardCost();
+        }
         this.itemPackagingId = dto.getItemPackagingId();
         this.packagingCode = dto.getPackagingCode();
         this.packagingBarcode = dto.getPackagingBarcode();
         this.packagingSelectionSource = dto.getPackagingSelectionSource();
         this.unitCost = dto.getUnitCost();
         this.totalAmount = getTotalAmount(transaction, dto);
+        this.costVarianceAmount = dto.getCostVarianceAmount();
         this.adjustDiffAmount = dto.getAdjustDiffAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();

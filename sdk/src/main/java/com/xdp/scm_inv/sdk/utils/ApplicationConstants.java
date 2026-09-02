@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.utils;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -131,11 +132,11 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum PricingMethod {
         NO_COST("NO_COST"), // Khong tinh gia
-        SC("SC"), // Gia tieu chuan
+        STANDARD_COST("STANDARD_COST"), // Gia tieu chuan
         LOT("LOT"), // Dich danh
-        AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen
-        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan, xu ly nhu AVERAGE
-        PERIODIC_AVERAGE("PERIODIC_AVERAGE"), // Trung binh, Binh quan gia quyen theo thang
+        MANUAL_SPECIFIC_COST("MANUAL_SPECIFIC_COST"), // Dich danh - gia von thu cong
+        MOVING_AVERAGE("MOVING_AVERAGE"), // Binh quan gia quyen lien hoan
+        AVERAGE_PERIOD("AVERAGE_PERIOD"), // Trung binh, Binh quan gia quyen theo thang
         FIFO("FIFO"), // Nhap truoc xuat truoc
         LIFO("LIFO"), // Nhap sau xuat truoc
         FEFO("FEFO"); // Het han truoc xuat truoc
@@ -147,19 +148,63 @@ public class ApplicationConstants extends Constants {
         }
 
         public static PricingMethod fromValue(String value) {
+            String normalized = normalize(value);
             for (PricingMethod pricingMethod : PricingMethod.values()) {
-                if (pricingMethod.getValue().equals(value)) {
+                if (pricingMethod.getValue().equals(normalized)) {
                     return pricingMethod;
                 }
             }
             throw new BusinessException("Không tìm thấy Pricing Method cho giá trị: " + value);
         }
 
-        /** AVERAGE cũ và MOVING_AVERAGE dùng chung toàn bộ luồng WAC realtime. */
+        /** Chỉ chuẩn hóa định dạng; không ánh xạ hoặc chấp nhận mã phương pháp cũ. */
+        public static String canonicalValue(String value) {
+            String normalized = normalize(value);
+            if (normalized == null || normalized.isEmpty()) {
+                return normalized;
+            }
+            for (PricingMethod pricingMethod : PricingMethod.values()) {
+                if (pricingMethod.value.equals(normalized)) {
+                    return pricingMethod.value;
+                }
+            }
+            return normalized;
+        }
+
+        public static boolean isSupported(String value) {
+            String canonical = canonicalValue(value);
+            for (PricingMethod pricingMethod : PricingMethod.values()) {
+                if (pricingMethod.value.equals(canonical)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public static boolean isAverage(String value) {
-            return value != null
-                    && (AVERAGE.value.equalsIgnoreCase(value)
-                    || MOVING_AVERAGE.value.equalsIgnoreCase(value));
+            return MOVING_AVERAGE.value.equals(canonicalValue(value));
+        }
+
+        public static boolean isStandardCost(String value) {
+            return STANDARD_COST.value.equals(canonicalValue(value));
+        }
+
+        public static boolean isAveragePeriod(String value) {
+            return AVERAGE_PERIOD.value.equals(canonicalValue(value));
+        }
+
+        public static boolean isManualSpecificCost(String value) {
+            return MANUAL_SPECIFIC_COST.value.equals(canonicalValue(value));
+        }
+
+        /** Các phương pháp bắt buộc người dùng chỉ định chính xác lô xuất. */
+        public static boolean isSpecificLotSelection(String value) {
+            String canonical = canonicalValue(value);
+            return LOT.value.equals(canonical) || MANUAL_SPECIFIC_COST.value.equals(canonical);
+        }
+
+        private static String normalize(String value) {
+            return value == null ? null : value.trim().toUpperCase(Locale.ROOT);
         }
     }
 
@@ -664,7 +709,8 @@ public class ApplicationConstants extends Constants {
         GR("GR"),
         GI("GI"),
         ADJ("ADJ"),
-        TRN("TRN");
+        TRN("TRN"),
+        TRANSFER("TRANSFER");
 
         private final String value;
 
@@ -1164,6 +1210,7 @@ public class ApplicationConstants extends Constants {
         not_support_state("1302", "common.validate.not_support.state", "common.validate.not_support.state"),
         not_support_state_alike("1303", "common.validate.not_support.state_alike", "common.validate.not_support.state_alike"),
         unsupported_pricing_method("1304", "common.validate.unsupported.pricing_method", "common.validate.unsupported.pricing_method"),
+        unsupported_type("1305", "common.validate.unsupported.type.title", "common.validate.unsupported.type"),
         // Exists
         exists_code("1601", "common.validate.exists.code", "common.validate.exists.code"),
         exists_data("1602", "common.validate.exists.data", "common.validate.exists.data"),
@@ -1224,6 +1271,8 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_invalid_transfer_pair("4202", "lot_transaction.validate.invalid_transfer_pair", "lot_transaction.validate.invalid_transfer_pair"),
         lot_transaction_validate_duplicate_transfer_ref_code("4203", "lot_transaction.validate.duplicate_transfer_ref_code", "lot_transaction.validate.duplicate_transfer_ref_code"),
         lot_transaction_validate_not_equals_transfer_quantity("4204", "lot_transaction.validate.not_equals_transfer_quantity", "lot_transaction.validate.not_equals_transfer_quantity"),
+        lot_transaction_validate_not_found_inv_transaction("4205", "lot_transaction.validate.not_found.inv_transaction", "lot_transaction.validate.not_found.inv_transaction"),
+        lot_transaction_validate_not_found_transfer_pair("4206", "lot_transaction.validate.not_found.transfer_pair", "lot_transaction.validate.not_found.transfer_pair"),
 
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
@@ -1281,6 +1330,9 @@ public class ApplicationConstants extends Constants {
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
         item_validate_check_with_stock("6502", "item.validate.check_with.stock", "item.validate.check_with.stock"),
+        item_validate_lock_timeout("6503", "item.validate.lock.timeout", "item.validate.lock.timeout"),
+        item_validate_lock_interrupted("6504", "item.validate.lock.interrupted", "item.validate.lock.interrupted"),
+        item_validate_lock_key_required("6505", "item.validate.lock_key.required", "item.validate.lock_key.required"),
         item_validate_not_found_id("11200", "item.validate.not_found.id", "item.validate.not_found.id"),
 
         // Item Material
@@ -1307,6 +1359,8 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_not_same_merge_status("7303", "lot_master.validate.not_same.merge.status", "lot_master.validate.not_same.merge.status"),
         lot_master_validate_transfer_location_mismatch("7304", "lot_master.validate.transfer_location_mismatch", "lot_master.validate.transfer_location_mismatch"),
         lot_master_validate_transfer_same_storage("7305", "lot_master.validate.transfer_same_storage", "lot_master.validate.transfer_same_storage"),
+        lot_master_validate_reference_mismatch("7306", "lot_master.validate.reference_mismatch", "lot_master.validate.reference_mismatch"),
+        lot_master_validate_source_mismatch("7307", "lot_master.validate.source_mismatch", "lot_master.validate.source_mismatch"),
         lot_master_validate_not_transfer_quantity_all("7400", "lot_master.validate.not_transfer.quantity.all", "lot_master.validate.not_transfer.quantity.all"),
         lot_master_validate_not_split_quantity_all("7500", "lot_master.validate.not_split.quantity.all", "lot_master.validate.not_split.quantity.all"),
 
@@ -1358,9 +1412,11 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_change_site_with_trans_type("8205", "inv_header.validate.not_change.site.with.trans_type", "inv_header.validate.not_change.site.with.trans_type"),
         inv_header_validate_not_change_site_with_cancel_document("8206", "inv_header.validate.not_change.site.with.cancel_document", "inv_header.validate.not_change.site.with.cancel_document"),
         inv_header_validate_not_equals_transaction("8300", "inv_header.validate.not_equals.transaction", "inv_header.validate.not_equals.transaction"),
+        inv_header_validate_legacy_transfer_not_supported("8301", "inv_header.validate.legacy_transfer_not_supported", "inv_header.validate.legacy_transfer_not_supported"),
         inv_header_validate_not_action_transaction_cancel_document("8400", "inv_header.validate.not_action.transaction.cancel_document", "inv_header.validate.not_action.transaction.cancel_document"),
         inv_header_validate_not_action_transaction_only_warehouse("8401", "inv_header.validate.not_action.transaction.only_warehouse", "inv_header.validate.not_action.transaction.only_warehouse"),
         inv_header_validate_not_action_transaction_canceled("8402", "inv_header.validate.not_action.transaction.canceled", "inv_header.validate.not_action.transaction.canceled"),
+        inv_header_validate_cancel_document_downstream_inventory_movement("8403", "inv_header.validate.cancel_document.downstream_inventory_movement", "inv_header.validate.cancel_document.downstream_inventory_movement"),
         inv_header_validate_max_length_invoice_no("8500", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
         inv_header_validate_exists_code("8600", "inv_header.validate.exists.code", "inv_header.validate.exists.code"),
         inv_header_validate_exists_ref_code("8601", "inv_header.validate.exists.ref_code", "inv_header.validate.exists.ref_code"),
@@ -1384,6 +1440,9 @@ public class ApplicationConstants extends Constants {
         inv_transaction_validate_not_blank_site_id("9011", "inv_transaction.validate.not_blank.site_id", "inv_transaction.validate.not_blank.site_id"),
         inv_transaction_validate_not_blank_warehouse_id("9012", "inv_transaction.validate.not_blank.warehouse_id", "inv_transaction.validate.not_blank.warehouse_id"),
         inv_transaction_validate_invalid_avg_cost_negative("9100", "inv_transaction.validate.invalid.avg_cost.negative", "inv_transaction.validate.invalid.avg_cost.negative"),
+        inv_transaction_validate_not_found_detail("9101", "inv_transaction.validate.not_found_detail", "inv_transaction.validate.not_found_detail"),
+        inv_transaction_validate_not_equals_transfer_lot_quantity("9102", "inv_transaction.validate.not_equals.transfer_lot_quantity", "inv_transaction.validate.not_equals.transfer_lot_quantity"),
+        inv_transaction_validate_required_transfer_storage("9103", "inv_transaction.validate.required.transfer_storage", "inv_transaction.validate.required.transfer_storage"),
 
         // Inv Accounting
         inv_accounting_item_transaction_required("4087", "inv_accounting_item_transaction_required", "inv_accounting_item_transaction_required"),
@@ -1399,7 +1458,9 @@ public class ApplicationConstants extends Constants {
         inv_accounting_validate_not_found_account_credit("9201", "inv_accounting.validate.not_found.account.credit", "inv_accounting.validate.not_found.account.credit"),
         inv_accounting_validate_not_found_account_debit("9202", "inv_accounting.validate.not_found.account.debit", "inv_accounting.validate.not_found.account.debit"),
         inv_accounting_import_validate_not_found_account("9203", "inv_accounting.import.validate.not_found.account", "inv_accounting.import.validate.not_found.account"),
-        inv_accounting_account_not_postable("9204", "inv_accounting.account.not_postable", "inv_accounting.account.not_postable"),
+        inv_accounting_validate_invalid_transfer_pair("9204", "inv_accounting.validate.invalid.transfer_pair", "inv_accounting.validate.invalid.transfer_pair"),
+        inv_accounting_validate_not_found_account_code("9205", "inv_accounting.validate.not_found.account.code", "inv_accounting.validate.not_found.account.code"),
+        inv_accounting_account_not_postable("9206", "inv_accounting.account.not_postable", "inv_accounting.account.not_postable"),
 
         // Inv Audit
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),

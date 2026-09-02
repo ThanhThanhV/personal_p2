@@ -47,7 +47,7 @@ public class MaterialCostingIntegrationService {
         YearMonth period = toPeriod(search.getFromDate());
         String avgMethod = resolveAvgMethod(context, period);
 
-        if (!ApplicationConstants.PricingMethod.PERIODIC_AVERAGE.getValue().equals(avgMethod)) {
+        if (!ApplicationConstants.PricingMethod.AVERAGE_PERIOD.getValue().equals(avgMethod)) {
             // Phuong phap khac binh quan gia quyen thang -> gate B3.1 tu dat, khong can xet tiep.
             return MaterialCostingStatusDTO.builder()
                     .pricingMethod(avgMethod)

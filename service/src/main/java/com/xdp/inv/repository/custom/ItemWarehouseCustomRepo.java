@@ -82,51 +82,53 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
-        preparedStatement.setObject(1, context.getCompanyId());
-        preparedStatement.setObject(2, Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
-        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
-        preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(7, 0);
-        preparedStatement.setObject(8, dto.getId());
-        preparedStatement.setObject(9, dto.getWarehouseId());
-        preparedStatement.setObject(10, dto.getLocationId());
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(12, dto.getSiteId());
-        preparedStatement.setObject(13, dto.getItemId());
-        preparedStatement.setObject(14, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(15, dto.getAvailable());
-        preparedStatement.setObject(16, dto.getOnHand());
-        preparedStatement.setObject(17, dto.getAllocated());
-        preparedStatement.setObject(18, dto.getAllocatedSo());
-        preparedStatement.setObject(19, dto.getAllocatedGi());
-        preparedStatement.setObject(20, dto.getQuantityPo());
-        preparedStatement.setObject(21, dto.getQuantityPp());
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getCompanyId(),
+                Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()),
+                JdbcParameterBinder.typed(createdAt, Types.TIMESTAMP),
+                JdbcParameterBinder.typed(updatedAt, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE),
+                Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()),
+                0,
+                dto.getId(),
+                dto.getWarehouseId(),
+                dto.getLocationId(),
+                DbSanitizer.clean(dto.getLocationType()),
+                dto.getSiteId(),
+                dto.getItemId(),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getAvailable(),
+                dto.getOnHand(),
+                dto.getAllocated(),
+                dto.getAllocatedSo(),
+                dto.getAllocatedGi(),
+                dto.getQuantityPo(),
+                dto.getQuantityPp());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
-        preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, now, Types.TIMESTAMP);
-        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
-        preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, dto.getWarehouseId());
-        preparedStatement.setObject(6, dto.getLocationId());
-        preparedStatement.setObject(7, DbSanitizer.clean(dto.getLocationType()));
-        preparedStatement.setObject(8, dto.getSiteId());
-        preparedStatement.setObject(9, dto.getItemId());
-        preparedStatement.setObject(10, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(11, dto.getAvailable());
-        preparedStatement.setObject(12, dto.getOnHand());
-        preparedStatement.setObject(13, dto.getAllocated());
-        preparedStatement.setObject(14, dto.getAllocatedSo());
-        preparedStatement.setObject(15, dto.getAllocatedGi());
-        preparedStatement.setObject(16, dto.getQuantityPo());
-        preparedStatement.setObject(17, dto.getQuantityPp());
-        preparedStatement.setObject(18, context.getCompanyId());
-        preparedStatement.setObject(19, dto.getId());
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getRequester(),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
+                dto.getStatus(),
+                dto.getWarehouseId(),
+                dto.getLocationId(),
+                DbSanitizer.clean(dto.getLocationType()),
+                dto.getSiteId(),
+                dto.getItemId(),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getAvailable(),
+                dto.getOnHand(),
+                dto.getAllocated(),
+                dto.getAllocatedSo(),
+                dto.getAllocatedGi(),
+                dto.getQuantityPo(),
+                dto.getQuantityPp(),
+                context.getCompanyId(),
+                dto.getId());
     }
 
 }

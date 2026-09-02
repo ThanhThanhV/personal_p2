@@ -41,12 +41,24 @@ class CodeValidatorUnitTest {
     void shouldTrimUppercaseAndAcceptSupportedPricingMethod() {
         assertThat(CodeValidator.validateAndNormalizePricingMethod("  fifo  ")).isEqualTo("FIFO");
         assertThat(CodeValidator.validateAndNormalizePricingMethod("no_cost")).isEqualTo("NO_COST");
-        assertThat(CodeValidator.validateAndNormalizePricingMethod("periodic_average"))
-                .isEqualTo("PERIODIC_AVERAGE");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod(" average_period "))
+                .isEqualTo("AVERAGE_PERIOD");
         assertThat(CodeValidator.validateAndNormalizePricingMethod(" moving_average "))
                 .isEqualTo("MOVING_AVERAGE");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod(" standard_cost "))
+                .isEqualTo("STANDARD_COST");
+        assertThat(CodeValidator.validateAndNormalizePricingMethod(" manual_specific_cost "))
+                .isEqualTo("MANUAL_SPECIFIC_COST");
         assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod
                 .isAverage("MOVING_AVERAGE")).isTrue();
+        assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod
+                .isStandardCost("STANDARD_COST")).isTrue();
+        assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod
+                .isStandardCost("standard_cost")).isTrue();
+        assertThat(com.xdp.scm_inv.sdk.utils.ApplicationConstants.PricingMethod.values())
+                .extracting(Enum::name)
+                .doesNotContain("SC", "AVERAGE", "AVG")
+                .contains("STANDARD_COST", "MOVING_AVERAGE", "MANUAL_SPECIFIC_COST");
     }
 
     @Test
@@ -65,8 +77,17 @@ class CodeValidatorUnitTest {
     void shouldRejectUnknownPricingMethodAndReturnRowMessage() {
         assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("UNKNOWN_METHOD"))
                 .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("AVERAGE"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("AVG"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("SC"))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> CodeValidator.validateAndNormalizePricingMethod("MONTHLY_AVERAGE"))
+                .isInstanceOf(BusinessException.class);
 
-        assertThat(CodeValidator.checkValidatePricingMethod(" average ")).isNull();
+        assertThat(CodeValidator.checkValidatePricingMethod(" moving_average ")).isNull();
+        assertThat(CodeValidator.checkValidatePricingMethod(" average ")).isNotBlank();
         assertThat(CodeValidator.checkValidatePricingMethod("A B")).isNotBlank();
         assertThat(CodeValidator.checkValidatePricingMethod("UNKNOWN_METHOD")).isNotBlank();
         assertThat(CodeValidator.checkValidatePricingMethod("   ")).isNotBlank();
@@ -75,9 +96,9 @@ class CodeValidatorUnitTest {
     @Test
     void shouldBlockPricingMethodChangeForDirectAndRowValidation() {
         assertThatThrownBy(() ->
-                CodeValidator.validatePricingMethodNotChanged("FIFO", "AVERAGE"))
+                CodeValidator.validatePricingMethodNotChanged("FIFO", "MOVING_AVERAGE"))
                 .isInstanceOf(BusinessException.class);
-        assertThat(CodeValidator.checkPricingMethodNotChanged("FIFO", "AVERAGE"))
+        assertThat(CodeValidator.checkPricingMethodNotChanged("FIFO", "MOVING_AVERAGE"))
                 .isNotBlank();
     }
 
@@ -88,22 +109,25 @@ class CodeValidatorUnitTest {
                 .doesNotThrowAnyException();
         assertThat(CodeValidator.checkPricingMethodNotChanged("FIFO", " fifo "))
                 .isNull();
-        assertThat(CodeValidator.checkPricingMethodNotChanged(null, "AVERAGE"))
+        assertThat(CodeValidator.checkPricingMethodNotChanged(null, "MOVING_AVERAGE"))
                 .isNull();
     }
 
     @Test
-    void shouldAllowAverageAndMovingAverageToChangeBothWays() {
+    void shouldAllowSameMovingAverageMethod() {
         assertThatCode(() ->
-                CodeValidator.validatePricingMethodNotChanged("AVERAGE", " moving_average "))
+                CodeValidator.validatePricingMethodNotChanged("MOVING_AVERAGE", " moving_average "))
                 .doesNotThrowAnyException();
-        assertThatCode(() ->
-                CodeValidator.validatePricingMethodNotChanged("MOVING_AVERAGE", " average "))
-                .doesNotThrowAnyException();
-
-        assertThat(CodeValidator.checkPricingMethodNotChanged("AVERAGE", "MOVING_AVERAGE"))
+        assertThat(CodeValidator.checkPricingMethodNotChanged("MOVING_AVERAGE", "MOVING_AVERAGE"))
                 .isNull();
-        assertThat(CodeValidator.checkPricingMethodNotChanged("MOVING_AVERAGE", "AVERAGE"))
+    }
+
+    @Test
+    void shouldAllowSameStandardCostMethod() {
+        assertThatCode(() ->
+                CodeValidator.validatePricingMethodNotChanged("STANDARD_COST", " standard_cost "))
+                .doesNotThrowAnyException();
+        assertThat(CodeValidator.checkPricingMethodNotChanged("STANDARD_COST", "STANDARD_COST"))
                 .isNull();
     }
 }

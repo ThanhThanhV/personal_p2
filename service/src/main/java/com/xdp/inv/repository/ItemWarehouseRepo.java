@@ -1,5 +1,8 @@
 package com.xdp.inv.repository;
 
+import java.math.BigDecimal;
+import com.xdp.inv.dto.response.TransferWarehouseBalanceResponse;
+import com.xdp.inv.dto.response.TransferSourceCandidateResponse;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.lib.repo.BaseRepo;
@@ -17,6 +20,143 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
+
+    @Query(value = """
+            SELECT DISTINCT
+                source.item_id AS "itemId",
+                source.warehouse_id AS "warehouseId",
+                CASE
+                    WHEN site.is_location = TRUE THEN NULLIF(source.location_id, 0)
+                    ELSE NULL
+                END AS "locationId"
+            FROM (
+                SELECT
+                    iw.item_id,
+                    iw.site_id,
+                    iw.warehouse_id,
+                    COALESCE(iw.location_id, 0) AS location_id
+                FROM {h-schema}item_warehouse iw
+                WHERE iw.company_id = :companyId
+                  AND iw.status = :status
+                  AND (
+                        COALESCE(iw.on_hand, 0) > 0
+                        OR COALESCE(iw.available, 0) > 0
+                        OR COALESCE(iw.allocated, 0) > 0
+                  )
+
+                UNION
+
+                SELECT
+                    lot.item_id,
+                    lot.site_id,
+                    lot.warehouse_id,
+                    COALESCE(lot.location_id, 0) AS location_id
+                FROM {h-schema}lot_master lot
+                WHERE lot.company_id = :companyId
+                  AND lot.status = :status
+                  AND COALESCE(lot.available, 0) > 0
+            ) source
+            JOIN {h-schema}item item
+              ON item.id = source.item_id
+             AND item.company_id = :companyId
+             AND item.status = :status
+             AND item.stock = TRUE
+            JOIN {h-schema}warehouse warehouse
+              ON warehouse.id = source.warehouse_id
+             AND warehouse.company_id = :companyId
+             AND warehouse.status = :status
+            JOIN {h-schema}site site
+              ON site.id = source.site_id
+             AND site.id = warehouse.site_id
+             AND site.company_id = :companyId
+             AND site.status = :status
+            LEFT JOIN {h-schema}warehouse_location location
+              ON location.id = NULLIF(source.location_id, 0)
+             AND location.company_id = :companyId
+            WHERE (:itemId IS NULL OR source.item_id = :itemId)
+              AND (:siteId IS NULL OR source.site_id = :siteId)
+              AND (:warehouseId IS NULL OR source.warehouse_id = :warehouseId)
+              AND (
+                    :locationId IS NULL
+                    OR (site.is_location = TRUE AND NULLIF(source.location_id, 0) = :locationId)
+              )
+              AND (
+                    (COALESCE(site.is_location, FALSE) = FALSE
+                        AND source.location_id = 0)
+                    OR (site.is_location = TRUE
+                        AND source.location_id <> 0
+                        AND location.status = :status
+                        AND location.is_leaf = TRUE)
+              )
+            ORDER BY 1, 2, 3
+            """, nativeQuery = true)
+    List<TransferSourceCandidateResponse> findTransferSourceCandidates(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT
+                COALESCE(SUM(iw.onHand), 0) AS onHand,
+                COALESCE(SUM(iw.allocated), 0) AS allocated,
+                COALESCE(SUM(iw.allocatedSo), 0) AS allocatedSo,
+                COALESCE(SUM(iw.allocatedGi), 0) AS allocatedGi,
+                COALESCE(SUM(iw.available), 0) AS available
+            FROM ItemWarehouse iw
+            WHERE iw.companyId = :companyId
+              AND iw.itemId = :itemId
+              AND iw.siteId = :siteId
+              AND iw.warehouseId = :warehouseId
+              AND iw.unit = :unit
+              AND iw.status = :status
+              AND (
+                    (:locationId IS NULL AND (iw.locationId IS NULL OR iw.locationId = 0))
+                    OR (:locationId IS NOT NULL AND iw.locationId = :locationId)
+              )
+            """)
+    TransferWarehouseBalanceResponse getBalanceForTransfer(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("unit") String unit,
+            @Param("status") Integer status
+    );
+
+    /**
+     * Đọc tồn cho nhiều nguồn TRANSFER trong một query. Các tập ID chỉ là miền
+     * ứng viên; service ghép lại đúng tuple item/site/warehouse/location để
+     * tránh Cartesian input và hỗ trợ site quản lý theo kho có dữ liệu vị trí cũ.
+     */
+    @Query("""
+            SELECT iw
+            FROM ItemWarehouse iw
+            JOIN Site site ON site.id = iw.siteId
+            WHERE iw.companyId = :companyId
+              AND iw.itemId IN :itemIds
+              AND iw.siteId IN :siteIds
+              AND iw.warehouseId IN :warehouseIds
+              AND iw.status = :status
+              AND (
+                    (COALESCE(site.isLocation, FALSE) = FALSE
+                        AND (iw.locationId IS NULL OR iw.locationId = 0))
+                    OR (site.isLocation = TRUE
+                        AND iw.locationId IS NOT NULL AND iw.locationId <> 0)
+              )
+            """)
+    List<ItemWarehouse> findTransferBalancesBulk(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
 
     @Query("SELECT iw FROM ItemWarehouse iw JOIN Item i ON i.id = iw.itemId JOIN Warehouse w ON w.id = iw.warehouseId JOIN Site s ON s.id = iw.siteId WHERE iw.companyId = :cid AND i.code IN :itemCodes AND w.code IN :warehouseCodes AND s.code IN :siteCodes")
     Stream<ItemWarehouse> findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(

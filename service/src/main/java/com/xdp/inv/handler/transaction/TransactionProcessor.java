@@ -6,11 +6,14 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import org.apache.commons.lang3.ObjectUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
 
@@ -28,8 +31,19 @@ public class TransactionProcessor {
             InvHeader invHeader,
             TransactionRequest<H> request
     ) {
+        if (ObjectUtils.isEmpty(type) || invHeader == null || request == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
         String upperType = type.toUpperCase(Locale.ROOT);
-
+        if (request.getTransactions() == null) {
+            request.setTransactions(Collections.emptyList());
+        }
+        if (request.getTransactions().stream().anyMatch(java.util.Objects::isNull)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
+        if (handlers == null || handlers.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
         BaseTransactionHandler<H> handler = (BaseTransactionHandler<H>) handlers.stream()
                 .filter(h -> h.getTypes().stream().anyMatch(t -> {
                     if (t.endsWith("*")) {
@@ -38,7 +52,9 @@ public class TransactionProcessor {
                     return upperType.equals(t);
                 }))
                 .findFirst()
-                .orElseThrow(() -> new BusinessException("---> No handler for type: " + type));
+                .orElseThrow(() -> new BusinessException(
+                        ApplicationConstants.ValidationCode.unsupported_type,
+                        type));
 
         // 3, Log thong tin bat dau
         log.info("---> Start processing [{}] with {} records", type, request.getTransactions().size());

@@ -18,7 +18,7 @@ class CalculationBusinessSpecifiedLotTest {
         LotTransactionDTO movement = LotTransactionDTO.builder().lotId(2L).build();
 
         assertThat(CalculationBusiness.resolveCandidateLots(
-                movement, List.of(first, selected), "FIFO"))
+                movement, List.of(first, selected), "FIFO", false))
                 .extracting(LotMasterDTO::getId)
                 .containsExactly(2L);
     }
@@ -28,7 +28,16 @@ class CalculationBusinessSpecifiedLotTest {
         LotTransactionDTO movement = new LotTransactionDTO();
 
         assertThat(CalculationBusiness.resolveCandidateLots(
-                movement, List.of(lot(1L, "2026-08-01T00:00:00Z")), "LOT"))
+                movement, List.of(lot(1L, "2026-08-01T00:00:00Z")), "LOT", false))
+                .isEmpty();
+    }
+
+    @Test
+    void manualSpecificCostNeverFallsBackToAutomaticAllocationWithoutStoredLotId() {
+        LotTransactionDTO movement = new LotTransactionDTO();
+
+        assertThat(CalculationBusiness.resolveCandidateLots(
+                movement, List.of(lot(1L, "2026-08-01T00:00:00Z")), "MANUAL_SPECIFIC_COST", false))
                 .isEmpty();
     }
 

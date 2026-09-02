@@ -61,6 +61,33 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Tên kho hàng")
     String warehouseName;
 
+    @Schema(description = "ID nhà máy / chi nhánh đích; chỉ có trên giao dịch điều chuyển")
+    Long toSiteId;
+
+    @Schema(description = "Mã nhà máy / chi nhánh đích; chỉ có trên giao dịch điều chuyển")
+    String toSiteCode;
+
+    @Schema(description = "Tên nhà máy / chi nhánh đích được làm giàu để hiển thị; chỉ có trên giao dịch điều chuyển")
+    String toSiteName;
+
+    @Schema(description = "ID kho đích; chỉ có trên giao dịch điều chuyển")
+    Long toWarehouseId;
+
+    @Schema(description = "Mã kho đích; chỉ có trên giao dịch điều chuyển")
+    String toWarehouseCode;
+
+    @Schema(description = "Tên kho đích được làm giàu để hiển thị; chỉ có trên giao dịch điều chuyển")
+    String toWarehouseName;
+
+    @Schema(description = "ID vị trí kho đích; null khi giao dịch điều chuyển được ghi nhận ở cấp kho")
+    Long toLocationId;
+
+    @Schema(description = "Mã vị trí kho đích; null khi giao dịch điều chuyển được ghi nhận ở cấp kho")
+    String toLocationCode;
+
+    @Schema(description = "Tên vị trí kho đích được làm giàu để hiển thị; null khi giao dịch điều chuyển được ghi nhận ở cấp kho")
+    String toLocationName;
+
     @Schema(description = "Internal warehouse-location ID; null when the transaction is recorded directly at warehouse level")
     Long locationId;
 
@@ -115,6 +142,9 @@ public class ItemTransactionResponseDTO {
     @Schema(description = "Tổng giá trị giao dịch (quantity * unitCost)")
     BigDecimal totalAmount;
 
+    @Schema(description = "Chênh lệch giá vốn thủ công so với giá trị xuất kho theo giá gốc của lô")
+    BigDecimal costVarianceAmount;
+
     @Schema(description = "Giá trị chênh lệch điều chỉnh (dành cho kiểm kê)")
     BigDecimal adjustDiffAmount;
 
@@ -166,6 +196,12 @@ public class ItemTransactionResponseDTO {
                 .siteCode(source.getSiteCode())
                 .warehouseId(source.getWarehouseId())
                 .warehouseCode(source.getWarehouseCode())
+                .toSiteId(source.getToSiteId())
+                .toSiteCode(source.getToSiteCode())
+                .toWarehouseId(source.getToWarehouseId())
+                .toWarehouseCode(source.getToWarehouseCode())
+                .toLocationId(source.getToLocationId())
+                .toLocationCode(source.getToLocationCode())
                 .locationId(source.getLocationId())
                 .locationCode(source.getLocationCode())
                 .locationType(source.getLocationType())
@@ -183,6 +219,7 @@ public class ItemTransactionResponseDTO {
                 .packagingSelectionSource(source.getPackagingSelectionSource())
                 .unitCost(source.getUnitCost())
                 .totalAmount(source.getTotalAmount())
+                .costVarianceAmount(source.getCostVarianceAmount())
                 .adjustDiffAmount(source.getAdjustDiffAmount())
                 .state(source.getState())
                 .description(source.getDescription())

@@ -9,6 +9,7 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
@@ -56,7 +57,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                     "stock",
                     "goodsTypeId",
                     "goodsGroupId",
+                    "lotManaged",
                     "pricingMethod",
+                    "standardCost",
                     "unit",
                     "netWeight",
                     "tagType",
@@ -91,6 +94,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     // Phuong thuc tinh gia
     String pricingMethod;
+
+    @Column(name = "lot_managed", nullable = false)
+    @Builder.Default
+    Boolean lotManaged = false;
 
     // So ngay mua toi thieu cua Hang hoa (Don vi tinh theo Ngay)
     Integer leadTime;
@@ -165,7 +172,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .id(request.getId())
                 .companyId(context.getCompanyId()).name(request.getName()).description(request.getDescription())
                 .stock(request.getStock())
-                .pricingMethod(request.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(request.getPricingMethod()))
+                .lotManaged(Boolean.TRUE.equals(request.getLotManaged()))
+                .standardCost(request.getStandardCost())
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .netWeight(request.getNetWeight())
@@ -197,7 +206,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsGroupId(dto.getGoodsGroupId())
                 .goodsPropertyId(dto.getGoodsPropertyId())
                 .goodsOriginId(dto.getGoodsOriginId())
-                .pricingMethod(dto.getPricingMethod())
+                .pricingMethod(ApplicationConstants.PricingMethod.canonicalValue(dto.getPricingMethod()))
+                .lotManaged(Boolean.TRUE.equals(dto.getLotManaged()))
                 //
                 .grossWeight(dto.getGrossWeight())
                 .weightUnit(dto.getWeightUnit())
@@ -253,6 +263,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 ? request.getGoodsGroupId() : goodsGroupId;
         String nextPricingMethod = mdFields.contains("pricingMethod")
                 ? request.getPricingMethod() : pricingMethod;
+        Boolean nextLotManaged = mdFields.contains("lotManaged")
+                ? Boolean.TRUE.equals(request.getLotManaged()) : lotManaged;
+        BigDecimal nextStandardCost = mdFields.contains("standardCost")
+                ? request.getStandardCost() : standardCost;
         String nextUnit = mdFields.contains("unit") ? request.getUnit() : unit;
         Double nextNetWeight = mdFields.contains("netWeight") ? request.getNetWeight() : netWeight;
         String nextTagType = mdFields.contains("tagType") ? request.getTagType() : tagType;
@@ -265,6 +279,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 && Objects.equals(goodsTypeId, nextGoodsTypeId)
                 && Objects.equals(goodsGroupId, nextGoodsGroupId)
                 && Objects.equals(pricingMethod, nextPricingMethod)
+                && Objects.equals(lotManaged, nextLotManaged)
+                && Objects.equals(standardCost, nextStandardCost)
                 && Objects.equals(unit, nextUnit)
                 && Objects.equals(netWeight, nextNetWeight)
                 && Objects.equals(tagType, nextTagType)
@@ -279,6 +295,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setGoodsTypeId(nextGoodsTypeId);
         this.setGoodsGroupId(nextGoodsGroupId);
         this.setPricingMethod(nextPricingMethod);
+        this.setLotManaged(nextLotManaged);
+        this.setStandardCost(nextStandardCost);
         this.setUnit(nextUnit);
         this.setNetWeight(nextNetWeight);
         this.setTagType(nextTagType);
@@ -308,6 +326,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setSafetyStock(request.getSafetyStock());
         this.setLeadTime(request.getLeadTime());
         this.setPricingMethod(request.getPricingMethod());
+        this.setLotManaged(Boolean.TRUE.equals(request.getLotManaged()));
         //
         this.setGrossWeight(request.getGrossWeight());
         this.setWeightUnit(request.getWeightUnit());
@@ -351,6 +370,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsGroupId(getGoodsGroupId())
                 .goodsPropertyId(getGoodsPropertyId())
                 .pricingMethod(getPricingMethod())
+                .lotManaged(getLotManaged())
                 .standardCost(getStandardCost())
                 .leadTime(getLeadTime())
                 .safetyStock(getSafetyStock())

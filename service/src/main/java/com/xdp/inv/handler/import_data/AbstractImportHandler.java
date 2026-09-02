@@ -208,13 +208,32 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Override
     public ImportResult importData(RequestContext context, List<InvHeaderDTO> headers) {
+        if (ObjectUtils.isEmpty(headers) || headers.stream().anyMatch(Objects::isNull)) {
+            throw new BusinessException(ValidationCode.request_required);
+        }
+        boolean hasNullRecord = headers.stream()
+                .map(this::getImportRecords)
+                .anyMatch(records -> records.stream().anyMatch(Objects::isNull));
+        if (hasNullRecord) {
+            throw new BusinessException(ValidationCode.invalid_request);
+        }
         ImportErrors errors = new ImportErrors();
         int successCount = 0;
+
+        prepareImportCorrelations(headers);
+        preprocessImportRecords(context, headers, errors);
 
         // Khoi tao va lay du lieu
         RefTransactionResponse response = initData(context, headers);
 
         for (InvHeaderDTO header : headers) {
+            // Header-only import duoc phep. Tung handler chi chan khi payload co
+            // detail nhung lai dung sai contract (vi du TRN nhan transactions V2).
+            validateImportStructure(header, errors);
+            if (errors.getHeaders().containsKey(header.getCheckId())) {
+                continue;
+            }
+
             // Validate header
             try {
                 validateHeader(header, response, errors);
@@ -272,12 +291,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
     }
 
     public void initHeader(RequestContext context, InvHeaderDTO header) {
-        String transType = header.getTransType().toUpperCase();
-        String transaction =
-                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
-                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
-                        ? transType
-                        : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+        if (header == null || ObjectUtils.isEmpty(header.getTransType())) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction_type);
+        }
+        String transType = header.getTransType().toUpperCase(Locale.ROOT);
+        String transaction = resolveImportTransaction(transType);
 
         header.setId(SnowflakeId.getInstance().nextId());
         header.setTransaction(transaction);
@@ -300,7 +318,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 .orElse(BigDecimal.ZERO);
 
         transaction.setTotalAmount(quantity.multiply(unitCost));
-        transaction.setCheckId(transaction.getId());
+        Long checkId = transaction.getCheckId() != null
+                ? transaction.getCheckId()
+                : transaction.getId() != null
+                ? transaction.getId()
+                : SnowflakeId.getInstance().nextId();
+        transaction.setCheckId(checkId);
         transaction.setId(SnowflakeId.getInstance().nextId());
         transaction.setSiteCode(transaction.getSiteCode());
         transaction.setInvHeaderId(header.getId());
@@ -315,6 +338,40 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     protected List<? extends BaseTransactionDTO> getImportRecords(InvHeaderDTO header) {
         return Optional.ofNullable(header.getTransactions()).orElseGet(List::of);
+    }
+
+    /** Validate cấu trúc detail đặc thù; mặc định cho phép import chỉ có header. */
+    protected void validateImportStructure(InvHeaderDTO header, ImportErrors errors) {
+        // No-op.
+    }
+
+    /** Chuẩn hóa record đặc thù trước collect reference; mặc định không xử lý. */
+    protected void preprocessImportRecords(
+            RequestContext context, List<InvHeaderDTO> headers, ImportErrors errors
+    ) {
+        // No-op.
+    }
+
+    private void prepareImportCorrelations(List<InvHeaderDTO> headers) {
+        headers.forEach(header -> getImportRecords(header).forEach(record -> {
+            if (record.getCheckId() == null) {
+                record.setCheckId(record.getId() != null
+                        ? record.getId() : SnowflakeId.getInstance().nextId());
+            }
+        }));
+    }
+
+    /** Resolve transaction routing từ snapshot type của Master Data. */
+    protected String resolveImportTransaction(String transType) {
+        return (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue())
+                || transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                ? transType
+                : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+    }
+
+    /** Cho phép handler chuyên biệt khai báo alias type tương thích. */
+    protected boolean supportsImportTransaction(String transactionType) {
+        return getType().name().equalsIgnoreCase(transactionType);
     }
 
     protected void initImportRecord(
@@ -388,7 +445,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     }
                     header.setCheckId(header.getId());
                     idCollector.addTransCode(header.getTransCode());
-                    idCollector.addDate(header.getTransDate());
+                    idCollector.addDate(header.getNullableTransDate());
 
                     for (BaseTransactionDTO transaction : getImportRecords(header)) {
                         if (transaction.getId() == null) {
@@ -645,7 +702,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             return;
         }
 
-        TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(transCode);
+        TransactionTypeDTO transactionTypeDTO = Optional.ofNullable(response.getTransactionTypeDTOMap())
+                .orElseGet(Map::of)
+                .get(transCode);
         if (ObjectUtils.isEmpty(transactionTypeDTO)) {
             errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_found_trans_code);
             return;
@@ -665,7 +724,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                                   ? transType
                                   : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
 
-        if (!getType().name().equalsIgnoreCase(transactionType)) {
+        if (!supportsImportTransaction(transactionType)) {
             errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_not_equals_transaction);
             return;
         }
@@ -712,7 +771,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
                                          RefTransactionResponse response,
                                          ImportErrors errors
     ) {
-        Instant transDate = header.getTransDate();
+        // getTransDate() cua DTO co fallback Instant.now(); import phai doc gia
+        // tri raw de khong bien input null thanh ngay hien tai va bo qua validate.
+        Instant transDate = header.getNullableTransDate();
 
         if (ObjectUtils.isEmpty(transDate)) {
             errors.addHeader(checkId, "transDate", ValidationCode.inv_header_validate_required_trans_date);
@@ -722,7 +783,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         String formatDate = DateUtils.formatDate(transDate, DateUtils.PATTERN_DATE_FORMAT_DMY);
 
         // 1. Gan ky hach toan
-        PeriodDTO periodDTO = response.getPeriodDTOMap().get(formatDate);
+        PeriodDTO periodDTO = Optional.ofNullable(response.getPeriodDTOMap())
+                .orElseGet(Map::of)
+                .get(formatDate);
         if (ObjectUtils.isEmpty(periodDTO) || ObjectUtils.isEmpty(periodDTO.getCode())) {
             errors.addHeader(checkId, "period", ValidationCode.inv_header_validate_not_found_period);
         } else {
@@ -730,7 +793,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
 
         // 2. Check dong / mo ky
-        CheckPeriodDTO checkPeriodDTO = response.getCheckPeriodDTOMap().get(formatDate);
+        CheckPeriodDTO checkPeriodDTO = Optional.ofNullable(response.getCheckPeriodDTOMap())
+                .orElseGet(Map::of)
+                .get(formatDate);
         if (ObjectUtils.isEmpty(checkPeriodDTO)) {
             errors.addHeader(checkId, "period", ValidationCode.inv_header_validate_not_found_check_period);
         } else if (!checkPeriodDTO.isOpen()) {
@@ -779,7 +844,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "unitCost", ValidationCode.transaction_validate_not_blank_unit_cost);
         }
 
-        ItemDTO itemDTO = response.getItemDTOMap().get(itemId);
+        ItemDTO itemDTO = Optional.ofNullable(response.getItemDTOMap())
+                .orElseGet(Map::of)
+                .get(itemId);
         if (itemDTO == null || ObjectUtils.isEmpty(itemDTO.getId())) {
             errors.addTransaction(checkId, "item", ValidationCode.item_validate_not_found);
             return;
@@ -792,18 +859,33 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setItemId(itemDTO.getId());
         transaction.setItemCode(itemDTO.getCode());
         transaction.setPricingMethod(itemDTO.getPricingMethod());
+        transaction.setStandardCost(itemDTO.getStandardCost());
         transaction.setUnitBase(itemDTO.getUnit());
+
+        if (ObjectUtils.isEmpty(itemDTO.getUnit())) {
+            errors.addTransaction(checkId, "unit",
+                    ValidationCode.item_validate_not_found_unit_base);
+            return;
+        }
 
         // Don vi tinh
         Set<String> units = new HashSet<>();
-        units.add(itemDTO.getUnit());
+        units.add(CodeValidator.normalizeUnit(itemDTO.getUnit()));
 
         List<ItemExchangeDTO> exchanges = itemDTO.getExchanges();
         if (ObjectUtils.isNotEmpty(exchanges)) {
-            exchanges.forEach(e -> {
-                units.add(e.getFromUnit());
-                units.add(e.getToUnit());
-            });
+            exchanges.stream()
+                    .filter(Objects::nonNull)
+                    .filter(exchange -> !Objects.equals(
+                            exchange.getStatus(), ApplicationConstants.STATUS_INACTIVE))
+                    .forEach(exchange -> {
+                        if (ObjectUtils.isNotEmpty(exchange.getFromUnit())) {
+                            units.add(CodeValidator.normalizeUnit(exchange.getFromUnit()));
+                        }
+                        if (ObjectUtils.isNotEmpty(exchange.getToUnit())) {
+                            units.add(CodeValidator.normalizeUnit(exchange.getToUnit()));
+                        }
+                    });
         }
         if (!units.contains(transaction.getUnit())) {
             errors.addTransaction(checkId, "unit", ValidationCode.transaction_validate_not_found_unit);
@@ -857,7 +939,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             Connection connection, RequestContext context, RefTransactionResponse response
     ) {
         List<InvTransactionDTO> records = new ArrayList<>(response.getInvTransactionDTOMap().values());
-        invTransactionCustomRepo.processSaveAll(connection, context, records);
+        if (ObjectUtils.isNotEmpty(records)) {
+            invTransactionCustomRepo.processSaveAll(connection, context, records);
+        }
     }
 
     protected abstract void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response);

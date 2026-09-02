@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.report.goods_receipt.dto.GoodsReceiptReportRequest;
 import com.xdp.inv.report.goods_receipt.repository.GoodsReceiptReportRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -36,6 +37,26 @@ class GoodsReceiptReportRepositoryTest {
         assertThat(result.rows()).isEmpty();
         assertThat(result.totalElements()).isZero();
         verify(jdbc, times(1)).query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class));
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void transferV2UsesTargetLotsWithoutDuplicatingAccountingPairs() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(RowMapper.class)))
+                .thenReturn(List.of());
+        GoodsReceiptReportRepository repository = new GoodsReceiptReportRepository(jdbc, new ObjectMapper());
+        ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
+
+        repository.searchHeaders(100L, new GoodsReceiptReportRequest(), 0, 50);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).query(sql.capture(), any(MapSqlParameterSource.class), any(RowMapper.class));
+        assertThat(sql.getValue())
+                .contains("ih.transaction IN ('TRN', 'TRANSFER')")
+                .contains("target.inv_transaction_id")
+                .contains("SELECT DISTINCT inv_transaction_id")
+                .contains("JOIN account_transaction_ids line");
     }
 
     @SuppressWarnings("unchecked")

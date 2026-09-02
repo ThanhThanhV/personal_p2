@@ -180,6 +180,12 @@ WAC cuối kỳ:         10.000
 | Điều chuyển TARGET | Tăng đích | Bằng chính xác giá trị SOURCE |
 | SPLIT/MERGE | Theo command | Giữ giá trị thực tế của lô |
 
+Điều chuyển luôn là movement giữ giá trị cố định ở cả hai vế, kể cả item dùng
+`MOVING_AVERAGE`. SOURCE không được định giá lại bằng WAC tháng vì như vậy giá trị
+rời nguồn có thể khác giá trị vào TARGET. Giá trị cặp được lấy từ snapshot
+`lot_transaction` mà TRANSFER V2 đã chốt; nhiều cặp lot được cộng đúng một lần
+theo `ref_type=SOURCE/TARGET`.
+
 Đối với điều chuyển:
 
 ```text
@@ -397,7 +403,10 @@ Content-Type: application/json
 }
 ```
 
-Nếu tháng 06 có phiếu hủy GR tham chiếu GR tháng 03, service tự lùi về tháng 03 và rebuild liên tục đến tháng 06.
+Nếu tháng 06 có phiếu hủy GR/GI tham chiếu chứng từ gốc tháng 03, service tự lùi
+về tháng 03 và rebuild liên tục đến tháng 06. Việc lùi tháng áp dụng cho cả
+`transaction=GR` và `transaction=GI`, đồng thời bắt buộc loại chứng từ hủy phải
+khớp loại chứng từ gốc.
 
 Ví dụ response:
 
@@ -421,6 +430,17 @@ Ví dụ response:
 ```
 
 Nên bắt đầu từ tháng có giao dịch kho đầu tiên. Mỗi tháng commit độc lập; nếu một tháng lỗi, chạy lại từ tháng lỗi sau khi sửa nguồn.
+
+### 6.2.1. Quy tắc sau migration dữ liệu tháng cũ
+
+- Rollback giữ chứng từ hoặc sync lại TRANSFER vẫn còn đủ header/history để đối
+  soát, nhưng quản trị vẫn phải rebuild từ tháng hiệu lực của phiếu đến tháng
+  hiện tại sau khi hoàn tất chuỗi migration.
+- Rollback xóa hẳn chứng từ không để lại `DOCUMENT-CANCEL`; job không thể suy ra
+  tự động tháng của dữ liệu đã bị xóa. Bắt buộc gọi `REBUILD_RANGE` với
+  `fromDate` thuộc tháng chứng từ trước migration.
+- Không chỉ rebuild tháng hiện tại vì opening của tháng đó đang kế thừa checkpoint
+  cũ. Các tháng phải được chạy liên tục để bảo toàn quan hệ opening/closing.
 
 ### 6.3. Xem báo cáo một tháng
 

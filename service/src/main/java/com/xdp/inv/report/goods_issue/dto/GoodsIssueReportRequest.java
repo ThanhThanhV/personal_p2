@@ -21,7 +21,8 @@ public class GoodsIssueReportRequest {
     private List<String> documentNumbers;
     @Schema(description = "Danh sách mã chứng từ, đối chiếu inv_header.code")
     private List<String> documentCodes;
-    @Schema(description = "Nhóm nghiệp vụ xuất; mặc định GI và ADJ-OUT", example = "[\"GI\",\"ADJ-OUT\"]")
+    @Schema(description = "Nhóm nghiệp vụ xuất; mặc định GI, ADJ-OUT và TRANSFER",
+            example = "[\"GI\",\"ADJ-OUT\",\"TRANSFER\"]")
     private List<String> transactions;
     @Schema(description = "Danh sách inv_header.trans_code")
     private List<String> transactionTypeCodes;

@@ -54,7 +54,7 @@ raw_transactions AS (
     JOIN {schema}.inv_transaction it ON it.inv_header_id = ih.id AND it.company_id = :companyId
     LEFT JOIN {schema}.lot_transaction lt ON lt.inv_transaction_id = it.id AND lt.company_id = :companyId
     JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId
-        AND item.pricing_method IN ('AVERAGE', 'MOVING_AVERAGE')
+        AND item.pricing_method = 'MOVING_AVERAGE'
     JOIN {schema}.lot_history lth ON lth.inv_transaction_id = it.id AND lth.lot_id = lt.lot_id
         AND lth.action = 'GI' AND lth.company_id = :companyId
     LEFT JOIN {schema}.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = :companyId
@@ -75,7 +75,7 @@ raw_transactions AS (
     JOIN {schema}.inv_transaction it ON it.inv_header_id = ih.id AND it.company_id = :companyId
     LEFT JOIN {schema}.lot_transaction lt ON lt.inv_transaction_id = it.id AND lt.company_id = :companyId
     JOIN {schema}.item item ON item.id = it.item_id AND item.company_id = :companyId
-        AND item.pricing_method NOT IN ('AVERAGE', 'MOVING_AVERAGE')
+        AND item.pricing_method <> 'MOVING_AVERAGE'
     JOIN {schema}.lot_history lth ON lth.inv_transaction_id = it.id AND lth.lot_id = lt.lot_id
         AND lth.action = 'GI' AND lth.company_id = :companyId
     LEFT JOIN {schema}.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = :companyId
@@ -121,10 +121,10 @@ raw_transactions AS (
 
     -- 6. Warehouse transfer
     SELECT item.id, ih.code, ih.document_no, ih.trans_date, lot.id, site.id, warehouse.id,
-           CASE WHEN lt.ref_type = 'source' THEN -lt.quantity ELSE lt.quantity END,
+           CASE WHEN UPPER(lt.ref_type) = 'SOURCE' THEN -lt.quantity ELSE lt.quantity END,
            COALESCE(lt.unit_cost, 0),
-           CASE WHEN lt.ref_type = 'source' THEN -(lt.quantity * lt.unit_cost) ELSE lt.quantity * lt.unit_cost END,
-           CASE WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ' ELSE 'Điều chuyển đến' END,
+           CASE WHEN UPPER(lt.ref_type) = 'SOURCE' THEN -(lt.quantity * lt.unit_cost) ELSE lt.quantity * lt.unit_cost END,
+           CASE WHEN UPPER(lt.ref_type) = 'SOURCE' THEN 'Điều chuyển từ' ELSE 'Điều chuyển đến' END,
            ih.canceled, ih.ref_code, ih.ref_type, NULL::varchar
     FROM {schema}.inv_header ih
     JOIN {schema}.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
@@ -132,7 +132,8 @@ raw_transactions AS (
     LEFT JOIN {schema}.lot_master lot ON lot.id = lt.lot_id AND lot.company_id = :companyId
     JOIN {schema}.site site ON site.id = lt.site_id AND site.company_id = :companyId
     JOIN {schema}.warehouse warehouse ON warehouse.id = lt.warehouse_id AND warehouse.company_id = :companyId
-    WHERE ih.company_id = :companyId AND ih.status = 1 AND ih.transaction = 'TRN'
+    WHERE ih.company_id = :companyId AND ih.status = 1 AND lt.status <> 0
+      AND ih.transaction IN ('TRN', 'TRANSFER')
 
     UNION
 
@@ -159,7 +160,10 @@ grouped AS (
     SELECT item_id, transaction_code, document_no, transaction_date, lot_id, site_id, warehouse_id,
            transaction_type, canceled, ref_code, ref_type, exchange_unit,
            SUM(COALESCE(quantity, 0)) quantity,
-           SUM(COALESCE(unit_cost, 0)) unit_cost,
+           CASE
+               WHEN SUM(COALESCE(quantity, 0)) = 0 THEN NULL
+               ELSE SUM(COALESCE(amount, 0)) / SUM(COALESCE(quantity, 0))
+           END unit_cost,
            SUM(COALESCE(amount, 0)) amount
     FROM raw_transactions
     GROUP BY item_id, transaction_code, document_no, transaction_date, lot_id, site_id, warehouse_id,

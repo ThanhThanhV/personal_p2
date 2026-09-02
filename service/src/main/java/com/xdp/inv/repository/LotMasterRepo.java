@@ -624,6 +624,59 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                          @Param("siteId") Long siteId,
                                                          @Param("status") Integer status);
 
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.itemId = :itemId
+              AND lot.warehouseId = :warehouseId
+              AND lot.siteId = :siteId
+              AND (
+                    ((:locationId IS NULL OR :locationId = 0)
+                        AND (lot.locationId IS NULL OR lot.locationId = 0))
+                    OR ((:locationId IS NOT NULL AND :locationId <> 0)
+                        AND lot.locationId = :locationId)
+              )
+              AND lot.unit = :unit
+              AND lot.status = :status
+              AND lot.available > 0
+            """)
+    List<LotMaster> findAvailableLotsForTransferV2(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("unit") String unit,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("status") Integer status
+    );
+
+    /** Đọc các lô khả dụng cho một chunk nguồn TRANSFER, không khóa repository. */
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            JOIN Site site ON site.id = lot.siteId
+            WHERE lot.companyId = :companyId
+              AND lot.itemId IN :itemIds
+              AND lot.siteId IN :siteIds
+              AND lot.warehouseId IN :warehouseIds
+              AND lot.status = :status
+              AND lot.available > 0
+              AND (
+                    (COALESCE(site.isLocation, FALSE) = FALSE
+                        AND (lot.locationId IS NULL OR lot.locationId = 0))
+                    OR (site.isLocation = TRUE
+                        AND lot.locationId IS NOT NULL AND lot.locationId <> 0)
+              )
+            """)
+    List<LotMaster> findTransferLotsBulk(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
+
     /**
      * Tìm tất cả lot khả dụng cho phân bổ theo FEFO (expiredDate ASC)
      */
@@ -963,8 +1016,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     SUM(CASE WHEN lh.action = 'ADJ-IN' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS adjust_in,
                     SUM(CASE WHEN lh.action = 'ADJ-OUT' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS adjust_out,
                     -- TRANSFER
-                    SUM(CASE WHEN lh.action = 'TRN' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS transfer_in,
-                    SUM(CASE WHEN lh.action = 'TRN' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS transfer_out
+                    SUM(CASE WHEN lh.action IN ('TRN', 'TRANSFER') AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS transfer_in,
+                    SUM(CASE WHEN lh.action IN ('TRN', 'TRANSFER') AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS transfer_out
             
                 FROM scm_inv_service.lot_history lh
                 JOIN lot_ids li
