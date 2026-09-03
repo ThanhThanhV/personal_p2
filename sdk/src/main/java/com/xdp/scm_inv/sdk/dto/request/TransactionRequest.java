@@ -38,4 +38,7 @@ public class TransactionRequest<H> {
     @Builder.Default
     List<H> transactions = Collections.emptyList();
 
+    /** Snapshot tai khoan cap la ACTIVE cua request cha (neu da preload). */
+    Set<String> postableAccountCodes;
+
 }

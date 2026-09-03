@@ -55,6 +55,18 @@ public interface ItemTransactionResponse {
 
     String getWarehouseCode();
 
+    Long getToSiteId();
+
+    String getToSiteCode();
+
+    Long getToWarehouseId();
+
+    String getToWarehouseCode();
+
+    Long getToLocationId();
+
+    String getToLocationCode();
+
     /**
      * Lấy ID của site nguồn
      */
@@ -131,6 +143,8 @@ public interface ItemTransactionResponse {
      * Lấy tổng tiền (unitCost * quantity)
      */
     BigDecimal getTotalAmount();
+
+    BigDecimal getCostVarianceAmount();
 
     // Gia tri chenh lech dung cho Dieu chinh
     BigDecimal getAdjustDiffAmount();

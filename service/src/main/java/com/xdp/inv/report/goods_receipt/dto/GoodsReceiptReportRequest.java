@@ -22,7 +22,8 @@ public class GoodsReceiptReportRequest {
     private List<String> documentNumbers;
     @Schema(description = "Danh sách mã chứng từ, đối chiếu inv_header.code")
     private List<String> documentCodes;
-    @Schema(description = "Nghiệp vụ nhận kho; mặc định GR, ADJ-IN và TRN", example = "[\"GR\",\"ADJ-IN\",\"TRN\"]")
+    @Schema(description = "Nghiệp vụ nhận kho; mặc định GR, ADJ-IN, TRN và TRANSFER",
+            example = "[\"GR\",\"ADJ-IN\",\"TRN\",\"TRANSFER\"]")
     private List<String> transactions;
     @Schema(description = "Danh sách mã loại giao dịch, đối chiếu inv_header.trans_code")
     private List<String> transactionTypeCodes;

@@ -104,6 +104,9 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected ItemService itemService;
 
     @Autowired
+    protected AccountUsageValidator accountUsageValidator;
+
+    @Autowired
     protected TenantManager tenantManager;
 
     @Autowired
@@ -156,6 +159,19 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         // 2, Load du lieu tham chieu tu nhieu nguon (Song song)
         RefTransactionResponse refResponse = loadReferences(context, invHeader, idCollector, deleteIds);
+        boolean isTransfer = ApplicationConstants.TransactionType.TRN.getValue()
+                .equalsIgnoreCase(invHeader.getTransaction())
+                || Optional.ofNullable(invHeader.getTransType())
+                .map(type -> type.toUpperCase().contains(
+                        ApplicationConstants.TransactionType.TRN.getValue()))
+                .orElse(false);
+        refResponse.setPostableAccountCodes(
+                isTransfer
+                        ? Set.of()
+                        : request.getPostableAccountCodes() != null
+                        ? request.getPostableAccountCodes()
+                        : accountUsageValidator.loadPostableAccountCodes(
+                                context, getClass().getSimpleName() + ".processSave"));
 
         // 3.1, Bo dung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
         enrichReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
@@ -183,7 +199,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         return infoMessages;
     }
-
 
     // Gom du lieu CODES
     protected IdCollector collectAllCodes(List<H> records) {

@@ -30,7 +30,8 @@ public class BomGLSyncService {
 
         for (Long headerId : event.getHeaderIds()) {
             try {
-                integrationService.syncErpGL(context, headerId);
+                integrationService.syncErpGL(
+                        context, headerId, event.getPostableAccountCodes());
                 log.info("---> BomGLSyncService.onBomGLSync() ---> GL sync OK headerId={}", headerId);
             } catch (Exception e) {
                 log.error("---> BomGLSyncService.onBomGLSync() ---> GL sync FAILED headerId={}: {}", headerId, e.getMessage(), e);

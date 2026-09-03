@@ -14,6 +14,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -63,6 +64,10 @@ public class InvHeader extends PersistableEntity<Long> {
     String refType;
 
     String refCode;
+
+    Long productionOrderId;
+
+    String productionOrderCode;
 
     // Ma giao dich
     @Column(nullable = false, length = 30)
@@ -239,11 +244,7 @@ public class InvHeader extends PersistableEntity<Long> {
 
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
-        String transaction =
-                (transType.equals(TransactionType.ADJ_IN.getValue()) ||
-                        transType.equals(TransactionType.ADJ_OUT.getValue()))
-                        ? transType
-                        : transType.split("-")[0];
+        String transaction = resolveTransaction(transType, dto.getTransaction());
         dto.setTransaction(transaction);
 
         return InvHeader.builder()
@@ -257,6 +258,8 @@ public class InvHeader extends PersistableEntity<Long> {
                 .application(Optional.ofNullable(dto.getApplication()).orElse(ApplicationConstants.Application.scm_inv_service.getValue()))
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
+                .productionOrderId(dto.getProductionOrderId())
+                .productionOrderCode(dto.getProductionOrderCode())
                 .code(dto.getCode())
                 .transCode(dto.getTransCode())
                 .transType(dto.getTransType())
@@ -346,15 +349,15 @@ public class InvHeader extends PersistableEntity<Long> {
 
     public void update(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
-        String transaction =
-                (transType.equals(TransactionType.ADJ_IN.getValue()) ||
-                        transType.equals(TransactionType.ADJ_OUT.getValue()))
-                        ? transType
-                        : transType.split("-")[0];
+        String requestedTransaction = ObjectUtils.isNotEmpty(dto.getTransaction())
+                ? dto.getTransaction() : this.transaction;
+        String transaction = resolveTransaction(transType, requestedTransaction);
 
         this.application = dto.getApplication();
         this.refType = dto.getRefType();
         this.refCode = dto.getRefCode();
+        this.productionOrderId = dto.getProductionOrderId();
+        this.productionOrderCode = dto.getProductionOrderCode();
         this.transCode = dto.getTransCode();
         this.transType = dto.getTransType();
         this.transaction = transaction;
@@ -380,6 +383,21 @@ public class InvHeader extends PersistableEntity<Long> {
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
+    }
+
+    /**
+     * TRANSFER V2 tạm thời dùng chung cấu hình transaction type TRN trong Master
+     * Data. TRN chỉ là snapshot cấu hình; mọi phiếu mới phải lưu route TRANSFER.
+     */
+    static String resolveTransaction(String transType, String requestedTransaction) {
+        String normalizedType = transType.toUpperCase();
+        String derived = (normalizedType.equals(TransactionType.ADJ_IN.getValue())
+                || normalizedType.equals(TransactionType.ADJ_OUT.getValue()))
+                ? normalizedType
+                : normalizedType.split("-")[0];
+        return TransactionType.TRN.getValue().equalsIgnoreCase(derived)
+                ? TransactionType.TRANSFER.getValue()
+                : derived;
     }
 
     public void changeStatus(RequestContext context, Integer status) {

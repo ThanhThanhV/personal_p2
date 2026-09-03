@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync.adjust;
 
 import com.xdp.inv.handler.sync.BaseSyncHandler;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
@@ -109,6 +110,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
         // Lay thong tin tai khoan tu ERP
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
+        Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                context, "InvoiceAdjustSyncHandler.processSync");
 
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
@@ -116,6 +119,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
             }
             transaction.setItemCode(itemDTO.getCode());
+            transaction.setPricingMethod(itemDTO.getPricingMethod());
+            transaction.setStandardCost(itemDTO.getStandardCost());
 
             BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity())
                     .orElse(BigDecimal.ZERO);
@@ -141,8 +146,13 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                     lotMasterDTOByMap, lotTransactionDTOByMap
             );
 
+            // Luôn tạo biến động lô bằng giá thực tế trước, sau đó mới định giá chứng từ theo giá chuẩn.
+            CalculationBusiness.validateStandardCostSnapshot(transaction);
+
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
+            invAccountingService.validateTransactionPostingAccounts(
+                    context, transaction, postableAccountCodes, "InvoiceAdjustSyncHandler.transaction");
         });
 
         headerDTO.setTransactions(invTransactionDTOs);
@@ -151,6 +161,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)
                 .invAccountings(invAccountingDTOs)
+                .postableAccountCodes(postableAccountCodes)
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
                 .build();
 
@@ -168,7 +179,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         elements = coElementService.getByInvAccountIds(context, invAccountIds);
         List<InvAccounting> invAccountingS = invAccountingService.getByIds(context, invAccountIds);
         // Day du lieu tai khoan sang GL
-        syncErpGL(context, headerDTO, invAccountingDTOs, elements);
+        syncErpGL(context, headerDTO, invAccountingDTOs, elements, postableAccountCodes);
 
         return result;
     }

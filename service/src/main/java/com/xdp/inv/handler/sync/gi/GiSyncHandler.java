@@ -148,6 +148,8 @@ public class GiSyncHandler extends BaseSyncHandler {
 
         log.info("---> [B3-GI] [B3d] getTransByCode() → transCode={}", headerDTO.getTransCode());
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
+        Set<String> postableAccountCodes = accountUsageValidator.loadPostableAccountCodes(
+                context, "GiSyncHandler.processSync");
         log.info("---> [B3-GI] [B3d] → transCoa getGetAllAccount={}",
                 transCoaDTO != null ? transCoaDTO.getGetAllAccount() : "null");
 
@@ -160,6 +162,8 @@ public class GiSyncHandler extends BaseSyncHandler {
             }
             transaction.setItemCode(itemDTO.getCode());
             String pricingMethod = itemDTO.getPricingMethod();
+            transaction.setPricingMethod(pricingMethod);
+            transaction.setStandardCost(itemDTO.getStandardCost());
 
             BigDecimal baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(BigDecimal.ZERO);
             String baseUnit = transaction.getUnit();
@@ -187,6 +191,8 @@ public class GiSyncHandler extends BaseSyncHandler {
 
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
+            invAccountingService.validateTransactionPostingAccounts(
+                    context, transaction, postableAccountCodes, "GiSyncHandler.transaction");
 
             // Build du lieu Ton kho
             if (!syncAuto) {
@@ -202,6 +208,7 @@ public class GiSyncHandler extends BaseSyncHandler {
                 .header(headerDTO)
                 .invTransactions(invTransactionDTOs)
                 .invAccountings(invAccountingDTOs)
+                .postableAccountCodes(postableAccountCodes)
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
                 .itemWarehouses(itemWarehouseDTOByMap.values().stream().toList())
                 .build();
@@ -225,7 +232,7 @@ public class GiSyncHandler extends BaseSyncHandler {
         }
         elements = coElementService.getByInvAccountIds(context, invAccountIds);
         log.info("---> [B3-GI] [B3g] syncErpGL() → {} accounting | {} coElements", invAccountingDTOs.size(), elements.size());
-        syncErpGL(context, headerDTO, invAccountingDTOs, elements);
+        syncErpGL(context, headerDTO, invAccountingDTOs, elements, postableAccountCodes);
 
         log.info("---> [B3-GI] GiSyncHandler.processSync() | DONE | invCode={}", headerDTO.getCode());
         log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");

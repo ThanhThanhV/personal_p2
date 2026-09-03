@@ -1,6 +1,9 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.AttributeDTO;
+import com.xdp.kafka.dto.EventRequest;
+import com.xdp.kafka.service.EventPublish;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants;
 import com.xdp.inv.dto.request.AttributeRequest;
 import com.xdp.inv.dto.request.ItemAttributeRequest;
@@ -167,6 +170,118 @@ public class ItemAttributeService {
 
         if (!request.getDeleteIds().isEmpty())
             itemAttributeRepo.deleteByCompanyIdAndItemIdAndIdIn(context.getCompanyId(), itemId, request.getDeleteIds());
+
+        sendItemAttributeEvent(context, itemId);
+    }
+
+    /**
+     * Thay toàn bộ thuộc tính của item bằng dữ liệu từ md-service.
+     * KHÔNG publish ngược lại md-service — sẽ tạo vòng lặp.
+     */
+    @Transactional
+    public void replaceAllFromMd(RequestContext context, Long itemId, String itemCode, List<AttributeDTO> attributes) {
+        Long cid = context.getCompanyId();
+        Long resolvedId = resolveItemId(cid, itemId, itemCode);
+        if (resolvedId == null) {
+            log.warn("Bỏ qua sync thuộc tính từ MD: không tìm thấy item id={} code={}", itemId, itemCode);
+            return;
+        }
+
+        Map<String, ItemAttribute> existing;
+        try (Stream<ItemAttribute> stream = itemAttributeRepo.findByCompanyIdAndItemId(cid, resolvedId)) {
+            existing = stream.collect(Collectors.toMap(ItemAttribute::getCode, Function.identity()));
+        }
+
+        List<ItemAttribute> toSave = new ArrayList<>();
+        Set<String> keptCodes = new HashSet<>();
+        for (AttributeDTO dto : attributes) {
+            if (dto.getCode() == null) {
+                continue;
+            }
+            keptCodes.add(dto.getCode());
+            ItemAttribute entity = existing.get(dto.getCode());
+            if (entity == null) {
+                toSave.add(ItemAttribute.create(context, resolvedId, dto));
+            } else {
+                entity.update(context, dto);
+                toSave.add(entity);
+            }
+        }
+
+        List<Long> staleIds = existing.values().stream()
+                .filter(row -> !keptCodes.contains(row.getCode()))
+                .map(ItemAttribute::getId)
+                .toList();
+        if (!staleIds.isEmpty()) {
+            itemAttributeRepo.deleteByCompanyIdAndItemIdAndIdIn(cid, resolvedId, staleIds);
+        }
+        if (!toSave.isEmpty()) {
+            itemAttributeRepo.saveAll(toSave);
+        }
+    }
+
+    public static Map<String, Object> buildMdSyncPayload(Long companyId, Long itemId, String itemCode,
+                                                         List<ItemAttribute> rows) {
+        List<Map<String, Object>> attributes = new ArrayList<>();
+        for (ItemAttribute row : rows) {
+            Map<String, Object> attribute = new LinkedHashMap<>();
+            attribute.put("code", row.getCode());
+            attribute.put("name", row.getName());
+            attribute.put("dataType", row.getDataType() == null ? "STRING" : row.getDataType().name());
+            attribute.put("values", row.getValues() == null ? List.of() : row.getValues());
+            attribute.put("status", row.getStatus());
+            attributes.add(attribute);
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("companyId", companyId);
+        data.put("itemId", itemId);
+        data.put("itemCode", itemCode);
+        data.put("attributes", attributes);
+        return data;
+    }
+
+    /**
+     * Phát nguyên bộ thuộc tính của item sang md-service, ngữ nghĩa replace-all.
+     */
+    private void sendItemAttributeEvent(RequestContext context, Long itemId) {
+        try {
+            String itemCode = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemId)
+                    .map(Item::getCode).orElse(null);
+            List<ItemAttribute> rows;
+            try (Stream<ItemAttribute> stream =
+                         itemAttributeRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId)) {
+                rows = stream.toList();
+            }
+
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("entity", "scm_item_attribute");
+            payload.put("action", "update");
+            payload.put("uid", context.getRequester());
+            payload.putAll(buildMdSyncPayload(context.getCompanyId(), itemId, itemCode, rows));
+
+            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+            eventRequest.setPayload(payload);
+            eventRequest.setCompanyId(context.getCompanyId());
+            eventRequest.setEvent("sync-entity");
+            StaticContextAccessor.getBean(EventPublish.class)
+                    .publish("md-service", context.getCompanyId(), eventRequest);
+        } catch (Exception ex) {
+            log.error("Không publish được thuộc tính item {} sang md-service", itemId, ex);
+        }
+    }
+
+    /** Ưu tiên code: id hai bên chỉ trùng với item sinh từ luồng sync MD → inv. */
+    private Long resolveItemId(Long companyId, Long itemId, String itemCode) {
+        if (itemCode != null) {
+            Optional<Item> byCode = itemRepo.findByCompanyIdAndCode(companyId, itemCode);
+            if (byCode.isPresent()) {
+                return byCode.get().getId();
+            }
+        }
+        if (itemId == null) {
+            return null;
+        }
+        return itemRepo.findByCompanyIdAndId(companyId, itemId).map(Item::getId).orElse(null);
     }
 
     private String getDataType(CategoryDTO category) {

@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.dto;
 // import com.fasterxml.jackson.annotation.JsonFormat;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -47,6 +48,12 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     @Schema(description = "Tham chiếu liên quan")
     String relatedRef;
+
+    @Schema(description = "Id lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho thành phẩm/BTP từ sản xuất)")
+    Long productionOrderId;
+
+    @Schema(description = "Mã lệnh sản xuất (mrp-service) đã sinh ra phiếu này - chỉ có ở phiếu GR-PROD (nhập kho thành phẩm/BTP từ sản xuất)")
+    String productionOrderCode;
 
     // Ma giao dich
     @Schema(description = "Mã đối tượng / Mã giao dịch")
@@ -195,6 +202,15 @@ public class InvHeaderDTO extends XDPBaseDTO {
                 : transDate;
     }
 
+    /**
+     * Trả đúng giá trị client truyền để các biên import/validation phân biệt
+     * được ngày giao dịch bị thiếu với fallback hiện hữu của getTransDate().
+     */
+    @JsonIgnore
+    public Instant getNullableTransDate() {
+        return transDate;
+    }
+
     public void buildConfigWorkflow() {
         if (workflowConfig == null) {
             workflowConfig = new HashMap<>();
@@ -212,7 +228,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         Map<String, Object> data,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status, Boolean cancelable,
-                        String requestSourceType
+                        String requestSourceType,  Long productionOrderId, String productionOrderCode
     ) {
         this.id = id;
         this.code = code;
@@ -240,6 +256,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.requestSourceType = requestSourceType != null
                 ? requestSourceType
                 : ApplicationConstants.InventoryRequestSource.DIRECT.getCode();
+        this.productionOrderId = productionOrderId;
+        this.productionOrderCode = productionOrderCode;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

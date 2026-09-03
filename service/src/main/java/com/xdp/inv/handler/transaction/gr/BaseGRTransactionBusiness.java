@@ -92,6 +92,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         record.setItemId(itemDTO.getId());
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
+        record.setStandardCost(itemDTO.getStandardCost());
 
         ApplicationConstants.ValidationCode packagingError =
                 packagingResolverService().resolve(context, header.getTransaction(), record);

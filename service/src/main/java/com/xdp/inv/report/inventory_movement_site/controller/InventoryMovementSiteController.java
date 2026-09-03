@@ -24,14 +24,14 @@ public class InventoryMovementSiteController {
 
     @PostMapping("/inventory-movement-site")
     @ActionMapping(action = Permission.VIEW)
-    @Operation(summary = "Báo cáo xuất nhập tồn theo site: kết hợp WarehouseMonthlySummary (tháng chốt) + history (gap + period)")
-    public ResponseEntity<?> search(
+    @Operation(summary = "Báo cáo xuất nhập tồn theo site")
+    public ResponseEntity<?> inventoryMovementSite(
             @RequestHeader(name = "cid") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Valid @RequestBody(required = false) InventoryMovementSiteRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.search(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(service.inventoryMovementSite(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -3,6 +3,7 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -30,6 +31,7 @@ import java.util.Optional;
         @Index(name = "lot_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
         @Index(name = "lot_transaction_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
         @Index(name = "lot_transaction_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
+        @Index(name = "lot_transaction_idx_standard_layer", columnList = "companyId, lotId, createDate"),
         @Index(name = "lot_transaction_idx_item_warehouse_status_id", columnList = "companyId, itemId, warehouseId, status"),
         @Index(name = "lot_transaction_idx_pick_status", columnList = "companyId, status"),
         @Index(name = "lot_transaction_idx_pick_expired", columnList = "companyId, expiredDate"),
@@ -76,10 +78,15 @@ public class LotTransaction extends PersistableEntity<Long> {
     @Column(precision = 38, scale = 6)
     BigDecimal quantity;
 
+    /** Giá xuất của lớp lô; với MANUAL_SPECIFIC_COST đây là giá người dùng nhập. */
     @Column(precision = 38, scale = 6)
     BigDecimal unitCost;
 
-    // Don gia tai thoi diem
+    /** Giá tiêu chuẩn của lớp giá nhập; không thay đổi khi Item đổi giá chuẩn. */
+    @Column(precision = 38, scale = 6)
+    BigDecimal standardCost;
+
+    /** Giá gốc của lô tại thời điểm xuất, dùng giảm giá trị tồn kho. */
     @Column(precision = 38, scale = 6)
     BigDecimal unitCostAtTime;
 
@@ -174,6 +181,20 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
+    @PrePersist
+    @PreUpdate
+    void validateRequiredReferences() {
+        if (itemId == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_id);
+        }
+        if (siteId == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_transaction_not_blank_site_code);
+        }
+        if (warehouseId == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_transaction_not_blank_warehouse_code);
+        }
+    }
+
     public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, BigDecimal quantity, BigDecimal unitCost) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -193,6 +214,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(item.getUnit())
                 .quantity(quantity)
                 .unitCost(unitCost)
+                .standardCost(invTransaction.getStandardCost())
                 .build();
     }
 
@@ -214,6 +236,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unitCost(entity.getUnitCost())
                 .credit(entity.getCredit())
                 .debit(entity.getDebit())
+                .standardCost(entity.getStandardCost())
+                .unitCostAtTime(entity.getUnitCostAtTime())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -245,6 +269,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unitCost(dto.getUnitCost())
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
+                .standardCost(dto.getStandardCost())
+                .unitCostAtTime(dto.getUnitCostAtTime())
                 .status(ApplicationConstants.STATUS_NEW)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -272,6 +298,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unitCost(dto.getUnitCost())
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
+                .standardCost(dto.getStandardCost())
+                .unitCostAtTime(dto.getUnitCostAtTime())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -303,6 +331,8 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .lotId(lotMasterDTO.getId())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(lotMasterDTO.getUnitCost())
+                .standardCost(invTransaction.getStandardCost())
+                .unitCostAtTime(lotMasterDTO.getUnitCost())
                 .quantity(quantity)
                 .status(ApplicationConstants.STATUS_NEW)
                 .build();

@@ -3,7 +3,7 @@ WITH candidate_headers AS MATERIALIZED (
     SELECT ih.*
     FROM {schema}.inv_header ih
     WHERE ih.company_id=:companyId AND ih.status=1
-      AND ih.transaction IN ('GI','ADJ-OUT')
+      AND ih.transaction IN ('GI','ADJ-OUT','TRANSFER')
       AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
       AND ('#' IN (:transactionTypeCodes) OR UPPER(ih.trans_code) IN (:transactionTypeCodes))
       AND ('#' IN (:transactionTypes) OR UPPER(ih.trans_type) IN (:transactionTypes))
@@ -39,6 +39,7 @@ matching_headers AS MATERIALIZED (
           JOIN {schema}.lot_master lot ON lot.company_id=:companyId AND lot.id=lt.lot_id
           WHERE lt.company_id=:companyId AND lt.inv_transaction_id=it.id
             AND lt.status IN (1,5) AND lot.code IN (:lotCodes)
+            AND (ih.transaction<>'TRANSFER' OR UPPER(lt.ref_type)='SOURCE')
       ))
       AND ('#' IN (:materialAccounts) OR EXISTS (
           SELECT 1 FROM {schema}.inv_accounting account
@@ -60,6 +61,7 @@ matching_headers AS MATERIALIZED (
                JOIN {schema}.lot_master lot ON lot.company_id=:companyId AND lot.id=lt.lot_id
                WHERE lt.company_id=:companyId AND lt.inv_transaction_id=it.id
                  AND lt.status IN (1,5) AND LOWER(lot.code) LIKE :keyword
+                 AND (ih.transaction<>'TRANSFER' OR UPPER(lt.ref_type)='SOURCE')
            ))
 ),
 report_totals AS (
@@ -75,8 +77,9 @@ page_transactions AS MATERIALIZED (
     SELECT ih.id header_id,ih.transaction,ih.trans_type,ih.code document_code,
            ih.document_no,ih.invoice_no,ih.document_date,ih.description header_description,
            ih.ref_type,ih.ref_code,COALESCE(ih.canceled,FALSE) canceled,
-           it.id inv_transaction_id,it.code transaction_code,it.item_id,it.site_id,it.warehouse_id,
-           it.location_id,it.unit,it.quantity requested_quantity,it.unit_cost transaction_unit_cost,
+           it.id inv_transaction_id,it.code transaction_code,it.item_id,it.site_id,it.to_site_id,it.warehouse_id,
+           it.location_id,it.unit,it.pricing_method,it.quantity requested_quantity,
+           it.unit_cost transaction_unit_cost,it.cost_variance_amount stored_cost_variance_amount,
            COALESCE(it.total_amount,COALESCE(it.quantity,0)*COALESCE(it.unit_cost,0)) stored_amount,
            it.description transaction_description,
            item.code item_code,item.name item_name,item.goods_type_id,item.goods_group_id,
@@ -108,11 +111,15 @@ lot_rows AS MATERIALIZED (
            COALESCE(lt.unit,tx.unit,lot.unit) unit,
            CASE WHEN tx.ref_type='DOCUMENT-CANCEL' THEN -COALESCE(lt.quantity,0)
                 ELSE COALESCE(lt.quantity,0) END quantity,
-           COALESCE(lt.unit_cost,tx.transaction_unit_cost,lot.unit_cost,0) unit_cost
+           COALESCE(lt.unit_cost,tx.transaction_unit_cost,lot.unit_cost,0) unit_cost,
+           COALESCE(lt.unit_cost_at_time,lt.unit_cost,lot.unit_cost,0) original_unit_cost
     FROM page_transactions tx
     JOIN {schema}.lot_transaction lt
       ON lt.company_id=:companyId AND lt.inv_transaction_id=tx.inv_transaction_id
      AND lt.status IN (1,5)
+     -- TRANSFER có cả SOURCE/TARGET trên cùng inv_transaction; bảng kê xuất chỉ
+     -- lấy SOURCE để không nhân đôi số lượng và giá trị theo các cặp lô.
+     AND (tx.transaction<>'TRANSFER' OR UPPER(lt.ref_type)='SOURCE')
     LEFT JOIN {schema}.lot_master lot ON lot.company_id=:companyId AND lot.id=lt.lot_id
     LEFT JOIN {schema}.site site ON site.company_id=:companyId AND site.id=lt.site_id
     LEFT JOIN {schema}.warehouse warehouse
@@ -124,6 +131,8 @@ lot_summary AS MATERIALIZED (
     SELECT inv_transaction_id,
            SUM(quantity) quantity,
            SUM(quantity*unit_cost) amount,
+           SUM(quantity*original_unit_cost) inventory_amount,
+           SUM(quantity*(unit_cost-original_unit_cost)) cost_variance_amount,
            CASE WHEN COUNT(DISTINCT unit_cost)=1 THEN MAX(unit_cost) ELSE NULL END unit_cost,
            COUNT(DISTINCT unit_cost)>1 mixed_lot_costs,
            JSONB_AGG(JSONB_BUILD_OBJECT(
@@ -131,7 +140,11 @@ lot_summary AS MATERIALIZED (
                'siteId',site_id,'siteCode',site_code,'siteName',site_name,
                'warehouseId',warehouse_id,'warehouseCode',warehouse_code,'warehouseName',warehouse_name,
                'locationId',location_id,'locationCode',location_code,'locationName',location_name,
-               'unit',unit,'quantity',quantity,'unitCost',unit_cost,'amount',quantity*unit_cost
+               'unit',unit,'quantity',quantity,'unitCost',unit_cost,
+               'originalUnitCost',original_unit_cost,
+               'amount',quantity*unit_cost,
+               'inventoryAmount',quantity*original_unit_cost,
+               'costVarianceAmount',quantity*(unit_cost-original_unit_cost)
            ) ORDER BY lot_transaction_id)::text lots
     FROM lot_rows
     GROUP BY inv_transaction_id
@@ -164,6 +177,12 @@ transaction_rows AS MATERIALIZED (
            COALESCE(lot.amount,
                CASE WHEN tx.ref_type='DOCUMENT-CANCEL' THEN -COALESCE(tx.stored_amount,0)
                     ELSE COALESCE(tx.stored_amount,0) END) amount,
+           COALESCE(lot.inventory_amount,
+               COALESCE(lot.amount,
+                   CASE WHEN tx.ref_type='DOCUMENT-CANCEL' THEN -COALESCE(tx.stored_amount,0)
+                        ELSE COALESCE(tx.stored_amount,0) END)
+               - COALESCE(tx.stored_cost_variance_amount,0)) inventory_amount,
+           COALESCE(lot.cost_variance_amount,tx.stored_cost_variance_amount,0) cost_variance_amount,
            COALESCE(lot.unit_cost,tx.transaction_unit_cost,0) unit_cost,
            COALESCE(lot.mixed_lot_costs,FALSE) mixed_lot_costs,
            COALESCE(lot.lots,'[]') lots,
@@ -194,11 +213,16 @@ result_rows AS (
 SELECT result.*,
        ABS(ABS(COALESCE(result.requested_quantity,0))-ABS(result.quantity))<0.000001 quantity_matched,
        ABS(ABS(COALESCE(result.stored_amount,0))-ABS(result.amount))<0.000001 amount_matched,
-       CASE WHEN result.debit_count=0 OR result.credit_count=0 THEN 'MISSING'
+       CASE WHEN result.transaction='TRANSFER'
+                     AND COALESCE(result.to_site_id,result.site_id)=result.site_id
+                THEN 'NOT_APPLICABLE'
+            WHEN result.debit_count=0 OR result.credit_count=0 THEN 'MISSING'
             WHEN ABS(result.debit_total-result.credit_total)>=0.000001 THEN 'UNBALANCED'
             WHEN result.debit_count>1 OR result.credit_count>1 THEN 'MULTIPLE_ACCOUNTS'
             ELSE 'BALANCED' END accounting_status,
-       result.debit_count>0 AND result.credit_count>0
+       NOT (result.transaction='TRANSFER'
+                AND COALESCE(result.to_site_id,result.site_id)=result.site_id)
+           AND result.debit_count>0 AND result.credit_count>0
            AND ABS(result.debit_total-result.credit_total)<0.000001 accounting_balanced,
        totals.total_elements
 FROM report_totals totals

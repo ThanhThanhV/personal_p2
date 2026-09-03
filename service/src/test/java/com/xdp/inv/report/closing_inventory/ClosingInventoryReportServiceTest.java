@@ -57,6 +57,19 @@ class ClosingInventoryReportServiceTest {
     }
 
     @Test
+    void movingAverageUsesTheSameSiteWideAllocationAsAverage() {
+        Fixture fixture = fixture(List.of(
+                row(10L, "WH-A", "1", "40", "3", "100", "MOVING_AVERAGE"),
+                row(20L, "WH-B", "2", "60", "3", "100", "MOVING_AVERAGE")));
+
+        var result = fixture.service.search(fixture.context, request(), 0, 50);
+
+        assertThat(result.content()).extracting(value -> value.closingAmount())
+                .containsExactly(new BigDecimal("33"), new BigDecimal("67"));
+        assertThat(result.total().closingAmount()).isEqualByComparingTo("100");
+    }
+
+    @Test
     void rejectsReversedDateRange() {
         Fixture fixture = fixture(List.of());
         ClosingInventoryReportRequest request = new ClosingInventoryReportRequest();
@@ -98,9 +111,14 @@ class ClosingInventoryReportServiceTest {
 
     private Row row(Long warehouseId, String warehouseCode, String qty, String amount,
                     String siteQty, String siteAmount) {
+        return row(warehouseId, warehouseCode, qty, amount, siteQty, siteAmount, "MOVING_AVERAGE");
+    }
+
+    private Row row(Long warehouseId, String warehouseCode, String qty, String amount,
+                    String siteQty, String siteAmount, String pricingMethod) {
         return new Row(1L, "SITE", "Nhà máy", warehouseId, warehouseCode, warehouseCode, "warehouse",
                 1000L, "ITEM", "Hàng hóa", null, null, null, null, null, null,
-                "AVERAGE", true, "EA", new BigDecimal(qty), new BigDecimal(amount),
+                pricingMethod, true, "EA", new BigDecimal(qty), new BigDecimal(amount),
                 new BigDecimal(siteQty), new BigDecimal(siteAmount));
     }
 

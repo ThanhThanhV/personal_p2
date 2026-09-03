@@ -10,7 +10,7 @@ import java.util.List;
 public record GoodsReceiptReportHeader(
         @Schema(description = "ID phiếu kho")
         Long headerId,
-        @Schema(description = "Nhóm nghiệp vụ", allowableValues = {"GR", "ADJ-IN", "TRN"})
+        @Schema(description = "Nhóm nghiệp vụ", allowableValues = {"GR", "ADJ-IN", "TRN", "TRANSFER"})
         String transaction,
         @Schema(description = "Mã chứng từ, lấy từ inv_header.code", example = "GR_20260821_0001")
         String documentCode,

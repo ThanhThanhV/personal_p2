@@ -19,6 +19,10 @@ import java.util.List;
 @NoArgsConstructor
 @Builder
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+@Schema(
+        name = "InvTransactionResponse",
+        description = "Chi tiết một giao dịch kho, gồm nguồn/đích điều chuyển, hạch toán và các lớp lô liên quan"
+)
 public class InvTransactionResponse {
 
     @Schema(description = "Mã định danh (ID)")
@@ -39,6 +43,9 @@ public class InvTransactionResponse {
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
+    @Schema(description = "Phương pháp tính giá được snapshot tại thời điểm tạo giao dịch")
+    String pricingMethod;
+
     @Schema(description = "Internal site or branch ID of the inventory transaction")
     Long siteId;
 
@@ -56,6 +63,24 @@ public class InvTransactionResponse {
 
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;
+
+    @Schema(description = "ID nhà máy / chi nhánh đích; chỉ có trên giao dịch điều chuyển")
+    Long toSiteId;
+
+    @Schema(description = "Mã nhà máy / chi nhánh đích; chỉ có trên giao dịch điều chuyển")
+    String toSiteCode;
+
+    @Schema(description = "ID kho đích; chỉ có trên giao dịch điều chuyển")
+    Long toWarehouseId;
+
+    @Schema(description = "Mã kho đích; chỉ có trên giao dịch điều chuyển")
+    String toWarehouseCode;
+
+    @Schema(description = "ID vị trí kho đích; null khi điều chuyển ở cấp kho")
+    Long toLocationId;
+
+    @Schema(description = "Mã vị trí kho đích; trả mã kho khi site không quản lý vị trí")
+    String toLocationCode;
 
     // Duong dan cua Vi tri trong Kho
     @Schema(description = "Đường dẫn vị trí kho")
@@ -110,10 +135,10 @@ public class InvTransactionResponse {
     @Schema(description = "Người cập nhật bản ghi")
     String updateBy;
 
-    @Schema(description = "Tài khoản")
+    @Schema(description = "Các dòng hạch toán của giao dịch; Transfer V2 có đúng một dòng Nợ và một dòng Có")
     List<InvAccounting> account;
 
-    @Schema(description = "Lô hàng")
+    @Schema(description = "Các lớp lô được phân bổ cho giao dịch; một giao dịch Transfer V2 có thể dùng nhiều lô nguồn")
     List<PickItem> lot;
 
     public static InvTransactionResponse of(
@@ -131,12 +156,16 @@ public class InvTransactionResponse {
                 .invHeaderId(invTransaction.getInvHeaderId())
                 .itemId(invTransaction.getItemId())
                 .itemCode(itemCode)
+                .pricingMethod(invTransaction.getPricingMethod())
                 .siteId(invTransaction.getSiteId())
                 .siteCode(siteCode)
                 .warehouseId(invTransaction.getWarehouseId())
                 .warehouseCode(warehouseCode)
                 .locationId(invTransaction.getLocationId())
                 .locationCode(locationCode)
+                .toSiteId(invTransaction.getToSiteId())
+                .toWarehouseId(invTransaction.getToWarehouseId())
+                .toLocationId(invTransaction.getToLocationId())
                 .locationPath(invTransaction.getLocationPath())
                 .locationType(invTransaction.getLocationType())
                 .quantity(invTransaction.getQuantity())

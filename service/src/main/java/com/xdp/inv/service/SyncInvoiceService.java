@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.custom.*;
@@ -68,6 +69,7 @@ public class SyncInvoiceService {
     final ItemSiteService itemSiteService;
     final ConfigService configService;
     final RedisLockService redisLockService;
+    final AccountUsageValidator accountUsageValidator;
 
     final SiteClient siteClient;
     final WarehouseClient warehouseClient;
@@ -185,6 +187,8 @@ public class SyncInvoiceService {
                 .itemWarehouseMap(itemWarehouseMap)
                 .itemSiteMap(itemSiteMap)
                 .transCoaMap(transCoaMap)
+                .postableAccountCodes(accountUsageValidator.loadPostableAccountCodes(
+                        context, "SyncInvoiceService.prepareData"))
                 .isCompany(isCompany)
                 // errors
                 .errors(new HashMap<>())
@@ -250,6 +254,8 @@ public class SyncInvoiceService {
             if (item != null) {
                 tran.setItemId(item.getId());
                 tran.setItemCode(item.getCode());
+                // Snapshot theo Item tại thời điểm phát sinh giao dịch.
+                tran.setPricingMethod(item.getPricingMethod());
             }
             if (site != null) {
                 tran.setSiteId(site.getId());
@@ -315,6 +321,9 @@ public class SyncInvoiceService {
                                 context, request, header, tran, itemDTO, transCoa,
                                 invAccountings, isThrow
                         );
+                        invAccountingService.validateTransactionPostingAccounts(
+                                context, tran, request.getPostableAccountCodes(),
+                                "SyncInvoiceService.transaction");
 
                         invTransactions.add(tran);
 
@@ -680,10 +689,14 @@ public class SyncInvoiceService {
         // CALC TOTAL
         BigDecimal totalAdjustAmount = BigDecimal.ZERO;
         BigDecimal totalAdjustQty = BigDecimal.ZERO;
+        boolean standardCostMethod = ApplicationConstants.PricingMethod.isStandardCost(
+                pricingMethodByMap.get(key));
 
         for (LotTransactionDTO r : transactions) {
             BigDecimal qty = ObjectUtils.getIfNull(r.getQuantity(), BigDecimal.ZERO);
-            BigDecimal cost = ObjectUtils.getIfNull(r.getUnitCost(), BigDecimal.ZERO);
+            BigDecimal cost = !increase && standardCostMethod
+                    ? ObjectUtils.getIfNull(r.getUnitCostAtTime(), BigDecimal.ZERO)
+                    : ObjectUtils.getIfNull(r.getUnitCost(), BigDecimal.ZERO);
 
             if (Set.of(ApplicationConstants.AdjustType.IN.getValue(),
                             ApplicationConstants.AdjustType.AUDIT.getValue())
@@ -738,7 +751,6 @@ public class SyncInvoiceService {
                 : newAmount.divide(newQty, MathContext.DECIMAL128);
 
         itemSiteDTO.setAverageCost(avgCost);
-        itemSiteDTO.setStandardCost(avgCost);
         itemSiteDTO.setAvailable(newQty);
 
         // COST METHOD
@@ -750,13 +762,16 @@ public class SyncInvoiceService {
                 itemSiteDTO.setLastCost(lastTran.getUnitCost());
             }
 
-            if (increase && ApplicationConstants.PricingMethod.SC.name().equals(pricingMethod)) {
-                itemSiteDTO.setStandardCost(lastTran.getStandardCost());
-            }
+        }
+
+        if (standardCostMethod) {
+            itemSiteDTO.setStandardCost(CalculationBusiness.requireStandardCost(
+                    lastTran == null ? null : lastTran.getStandardCost()));
+        } else {
+            itemSiteDTO.setStandardCost(avgCost);
         }
 
         if (isNoCost(pricingMethodByMap, itemKey)) {
-            itemSiteDTO.setAverageCost(BigDecimal.ZERO);
             itemSiteDTO.setStandardCost(BigDecimal.ZERO);
         }
 
@@ -949,7 +964,12 @@ public class SyncInvoiceService {
                     header.setLotTransactions(req.getLotTransactions());
                 }
             }
-            syncGL(context, header, req.getInvAccountings());
+            syncGL(
+                    context,
+                    header,
+                    req.getInvAccountings(),
+                    req.getPostableAccountCodes()
+            );
 
             conn.commit();
         } catch (Exception e) {
@@ -965,7 +985,10 @@ public class SyncInvoiceService {
         }
     }
 
-    public void syncGL(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> invAccountings) {
+    public void syncGL(
+            RequestContext context, InvHeaderDTO header,
+            List<InvAccountingDTO> invAccountings, Set<String> postableAccountCodes
+    ) {
         Map<Boolean, List<InvAccountingDTO>> partitioned = invAccountings.stream()
                 .collect(Collectors.partitioningBy(acc ->
                         Objects.equals(ApplicationConstants.ItemAccountType.COGS.getValue(), acc.getRefType())
@@ -974,11 +997,14 @@ public class SyncInvoiceService {
         List<InvAccountingDTO> cogsAccounts = partitioned.get(true);
         List<InvAccountingDTO> normalAccounts = partitioned.get(false);
 
-        syncByType(context, header, normalAccounts);
-        syncByType(context, header, cogsAccounts);
+        syncByType(context, header, normalAccounts, postableAccountCodes);
+        syncByType(context, header, cogsAccounts, postableAccountCodes);
     }
 
-    private void syncByType(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> accounts) {
+    private void syncByType(
+            RequestContext context, InvHeaderDTO header,
+            List<InvAccountingDTO> accounts, Set<String> postableAccountCodes
+    ) {
         if (accounts == null || accounts.isEmpty()) return;
 
         List<Long> ids = accounts.stream()
@@ -987,7 +1013,7 @@ public class SyncInvoiceService {
 
         List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
 
-        integrationService.syncErpGL(context, header, accounts, elements);
+        integrationService.syncErpGL(context, header, accounts, elements, postableAccountCodes);
     }
 
     public DataSource getDataSource(RequestContext context) {

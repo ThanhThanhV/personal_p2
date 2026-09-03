@@ -1,25 +1,25 @@
 package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
-import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CodeValidator;
-import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import com.xdp.scm_so.sdk.api.SharedRefUsageSoAPI;
 import lombok.AccessLevel;
@@ -300,7 +300,7 @@ public abstract class AbstractCalculationHandler {
             itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
 
             // Luu Lo
-            log.info("---> [SAVE][4] lot_master: save {} records", rs.getLots() != null ? rs.getLots().size(): 0);
+            log.info("---> [SAVE][4] lot_master: save {} records", rs.getLots() != null ? rs.getLots().size() : 0);
             lotMasterCustomRepo.processSaveAll(connection, context, rs.getLots());
 
             // Luu lich su Lo

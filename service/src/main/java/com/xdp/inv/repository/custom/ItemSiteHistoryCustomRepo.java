@@ -82,56 +82,58 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
-        preparedStatement.setObject(1, context.getCompanyId());
-        preparedStatement.setObject(2, Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
-        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
-        preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
-        preparedStatement.setObject(7, 0);
-        preparedStatement.setObject(8, dto.getId());
-        preparedStatement.setObject(9, dto.getItemSiteId());
-        preparedStatement.setObject(10, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(11, dto.getSiteId());
-        preparedStatement.setObject(12, dto.getItemId());
-        preparedStatement.setObject(13, dto.getInvHeaderId());
-        preparedStatement.setObject(14, toJson(dto.getTransactionIds()));
-        preparedStatement.setObject(15, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(16, dto.getQuantity());
-        preparedStatement.setObject(17, dto.getAvailable());
-        preparedStatement.setObject(18, dto.getLastCost());
-        preparedStatement.setObject(19, dto.getAverageCost());
-        preparedStatement.setObject(20, dto.getStandardCost());
-        preparedStatement.setObject(21, Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()));
-        preparedStatement.setObject(22, DbSanitizer.clean(dto.getAction()));
-        preparedStatement.setObject(23, DbSanitizer.clean(dto.getCommand()));
-        preparedStatement.setObject(24, toJson(dto.getOldData()));
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getCompanyId(),
+                Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()),
+                JdbcParameterBinder.typed(createdAt, Types.TIMESTAMP),
+                JdbcParameterBinder.typed(updatedAt, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE),
+                Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()),
+                0,
+                dto.getId(),
+                dto.getItemSiteId(),
+                DbSanitizer.clean(dto.getType()),
+                dto.getSiteId(),
+                dto.getItemId(),
+                dto.getInvHeaderId(),
+                toJson(dto.getTransactionIds()),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getQuantity(),
+                dto.getAvailable(),
+                dto.getLastCost(),
+                dto.getAverageCost(),
+                dto.getStandardCost(),
+                Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()),
+                DbSanitizer.clean(dto.getAction()),
+                DbSanitizer.clean(dto.getCommand()),
+                toJson(dto.getOldData()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteHistoryDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
-        preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, now, Types.TIMESTAMP);
-        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
-        preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, dto.getItemSiteId());
-        preparedStatement.setObject(6, DbSanitizer.clean(dto.getType()));
-        preparedStatement.setObject(7, dto.getSiteId());
-        preparedStatement.setObject(8, dto.getItemId());
-        preparedStatement.setObject(9, dto.getInvHeaderId());
-        preparedStatement.setObject(10, toJson(dto.getTransactionIds()));
-        preparedStatement.setObject(11, DbSanitizer.clean(dto.getUnit()));
-        preparedStatement.setObject(12, dto.getQuantity());
-        preparedStatement.setObject(13, dto.getAvailable());
-        preparedStatement.setObject(14, dto.getLastCost());
-        preparedStatement.setObject(15, dto.getAverageCost());
-        preparedStatement.setObject(16, dto.getStandardCost());
-        preparedStatement.setObject(17, DbSanitizer.clean(dto.getAction()));
-        preparedStatement.setObject(18, DbSanitizer.clean(dto.getCommand()));
-        preparedStatement.setObject(19, toJson(dto.getOldData()));
-        preparedStatement.setObject(20, context.getCompanyId());
-        preparedStatement.setObject(21, dto.getId());
+        JdbcParameterBinder.bind(preparedStatement,
+                context.getRequester(),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
+                dto.getStatus(),
+                dto.getItemSiteId(),
+                DbSanitizer.clean(dto.getType()),
+                dto.getSiteId(),
+                dto.getItemId(),
+                dto.getInvHeaderId(),
+                toJson(dto.getTransactionIds()),
+                DbSanitizer.clean(dto.getUnit()),
+                dto.getQuantity(),
+                dto.getAvailable(),
+                dto.getLastCost(),
+                dto.getAverageCost(),
+                dto.getStandardCost(),
+                DbSanitizer.clean(dto.getAction()),
+                DbSanitizer.clean(dto.getCommand()),
+                toJson(dto.getOldData()),
+                context.getCompanyId(),
+                dto.getId());
     }
 
 }

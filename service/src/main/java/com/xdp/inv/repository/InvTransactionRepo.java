@@ -120,7 +120,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.itemId AS itemId,
                     i.name AS itemName,
                     i.code AS itemCode,
-                    i.pricingMethod AS itemPricingMethod,
+                    COALESCE(trans.pricingMethod, i.pricingMethod) AS itemPricingMethod,
                     trans.siteId AS siteId,
                     site.code AS siteCode,
                     trans.warehouseId AS warehouseId,
@@ -128,6 +128,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.locationId AS locationId,
                     location.code AS locationCode,
                     trans.lotId AS lotId,
+                    lot.code AS lotCode,
                     trans.locationPath AS locationPath,
                     trans.locationType AS locationType,
                     trans.quantity AS quantity,
@@ -144,6 +145,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     INNER JOIN Site site ON site.id = trans.siteId
                     INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
                     LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                    LEFT JOIN LotMaster lot ON lot.id = trans.lotId
                 WHERE i.companyId = :companyId
                   AND trans.invHeaderId = :invHeaderId
                 ORDER BY trans.createDate DESC
@@ -163,7 +165,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.itemId AS itemId,
                     i.name AS itemName,
                     i.code AS itemCode,
-                    i.pricingMethod AS itemPricingMethod,
+                    COALESCE(trans.pricingMethod, i.pricingMethod) AS itemPricingMethod,
                     trans.siteId AS siteId,
                     site.code AS siteCode,
                     trans.warehouseId AS warehouseId,
@@ -171,6 +173,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.locationId AS locationId,
                     location.code AS locationCode,
                     trans.lotId AS lotId,
+                    lot.code AS lotCode,
                     trans.locationPath AS locationPath,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
@@ -190,6 +193,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 INNER JOIN Site site ON site.id = trans.siteId
                 INNER JOIN Warehouse warehouse ON warehouse.id = trans.warehouseId
                 LEFT JOIN WarehouseLocation location ON location.id = trans.locationId
+                LEFT JOIN LotMaster lot ON lot.id = trans.lotId
                 WHERE i.companyId = :companyId
                   AND trans.invHeaderId IN :headerIds
                 ORDER BY trans.createDate DESC
@@ -212,7 +216,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                         i.name AS itemName,
                         i.code AS itemCode,
                         i.unit AS baseUnit,
-                        i.pricing_method AS itemPricingMethod,
+                        COALESCE(trans.pricing_method, i.pricing_method) AS itemPricingMethod,
                     
                         trans.site_id AS siteId,
                         site.code AS siteCode,
@@ -234,6 +238,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.quantity AS quantity,
                         trans.total_amount AS totalAmount,
+                        trans.cost_variance_amount AS costVarianceAmount,
                         trans.adjust_diff_amount AS adjustDiffAmount,
                         trans.unit_cost AS unitCost,
                         trans.unit AS unit,
@@ -503,7 +508,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                         i.name AS itemName,
                         i.code AS itemCode,
                         i.unit AS baseUnit,
-                        i.pricing_method AS itemPricingMethod,
+                        COALESCE(trans.pricing_method, i.pricing_method) AS itemPricingMethod,
                     
                         trans.site_id AS siteId,
                         site.code AS siteCode,
@@ -525,6 +530,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     
                         trans.quantity AS quantity,
                         trans.total_amount AS totalAmount,
+                        trans.cost_variance_amount AS costVarianceAmount,
                         trans.adjust_diff_amount AS adjustDiffAmount,
                         trans.unit_cost AS unitCost,
                         trans.unit AS unit,
@@ -795,12 +801,12 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
-                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
@@ -827,12 +833,12 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
-                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
@@ -856,13 +862,67 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
+                trans.invHeaderId, trans.lotId, lot.code,
+                trans.itemId, item.code, item.name, item.unit, item.shelfLife,
+                COALESCE(trans.pricingMethod, item.pricingMethod),
+                header.transCode, header.transType, header.transaction, header.transDate,
+                trans.siteId, site.code, site.name,
+                trans.warehouseId, warehouse.code, warehouse.name,
+                trans.credit, trans.debit, trans.coaId, trans.sobId,
+                trans.locationId, location.code, location.name,
+                trans.toSiteId, toSite.code, toSite.name,
+                trans.toWarehouseId, toWarehouse.code, toWarehouse.name,
+                trans.toLocationId, toLocation.code, toLocation.name,
+                trans.locationPath, trans.locationType, trans.quantity,
+                trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
+                trans.packagingSelectionSource,
+                COALESCE(trans.standardCost, item.standardCost),
+                trans.unitCost, trans.totalAmount,
+                trans.state, trans.description, header.status,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status
+            )
+            FROM InvTransaction trans
+            INNER JOIN InvHeader header
+                ON header.id = trans.invHeaderId
+               AND header.companyId = trans.companyId
+            INNER JOIN Item item
+                ON item.id = trans.itemId AND item.companyId = trans.companyId
+            INNER JOIN Site site
+                ON site.id = trans.siteId AND site.companyId = trans.companyId
+            INNER JOIN Warehouse warehouse
+                ON warehouse.id = trans.warehouseId AND warehouse.companyId = trans.companyId
+            LEFT JOIN WarehouseLocation location
+                ON location.id = trans.locationId AND location.companyId = trans.companyId
+            LEFT JOIN Site toSite
+                ON toSite.id = trans.toSiteId AND toSite.companyId = trans.companyId
+            LEFT JOIN Warehouse toWarehouse
+                ON toWarehouse.id = trans.toWarehouseId AND toWarehouse.companyId = trans.companyId
+            LEFT JOIN WarehouseLocation toLocation
+                ON toLocation.id = trans.toLocationId AND toLocation.companyId = trans.companyId
+            LEFT JOIN LotMaster lot
+                ON lot.id = trans.lotId AND lot.companyId = trans.companyId
+            WHERE trans.companyId = :cid
+              AND trans.invHeaderId IN :invHeaderIds
+              AND UPPER(header.transaction) = UPPER(:transactionType)
+            ORDER BY trans.createDate ASC, trans.id ASC
+            """)
+    Stream<InvTransactionDTO> findTransferByHeaderIds(
+            @Param("cid") Long cid,
+            @Param("invHeaderIds") Set<Long> invHeaderIds,
+            @Param("transactionType") String transactionType
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
-                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
@@ -890,12 +950,12 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, lot.code, trans.itemId, it.code, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                COALESCE(trans.pricingMethod, it.pricingMethod), header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, site.code, trans.warehouseId, warehouse.code,
                 trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, location.code, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, trans.itemPackagingId, trans.packagingCode, trans.packagingBarcode,
-                trans.packagingSelectionSource, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.packagingSelectionSource, COALESCE(trans.standardCost, it.standardCost), trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
@@ -949,6 +1009,170 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             Long cid,
             Set<String> codes
     );
+
+    /**
+     * Lấy inbound/outbound SL+GT từ inv_transaction cho báo cáo xuất nhập tồn theo site.
+     *
+     * CHÚ Ý QUAN TRỌNG: inv_transaction chỉ được tạo khi phiếu đến từ service ngoài
+     * (scm-po-service, scm-so-service) qua luồng calculateSync (isSourceOther=true).
+     * Phiếu tạo thủ công trực tiếp trên UI INV (GR, GI, ADJ tự tạo) KHÔNG có inv_transaction.
+     * Điều này ảnh hưởng đến độ đầy đủ của dữ liệu — cần monitor và bổ sung nếu cần.
+     *
+     * Loại trừ TRN/TRANSFER vì:
+     * - TRN không tạo inv_transaction (chỉ ghi lot_history + item_warehouse_history)
+     * - TRN cùng site: xử lý riêng (bỏ qua, net SL/GT = 0)
+     * - TRN khác site: xử lý riêng qua lot_transaction SOURCE/TARGET
+     *
+     * SPLIT/MERGE tự nhiên bị loại vì không tạo inv_transaction.
+     *
+     * Direction (inbound/outbound) xác định theo inv_header.transaction:
+     *   INBOUND : GR, GR-PO, GI-RET, SR, ADJ-IN
+     *   OUTBOUND: GI, GI-SO, SI, ADJ-OUT
+     *
+     * Kết quả: [item_id, site_id, inbound_qty, inbound_amt, outbound_qty, outbound_amt]
+     */
+    @Query(value = """
+            SELECT
+                it.item_id,
+                it.site_id,
+                SUM(CASE WHEN ih.transaction IN (:inboundTypes)
+                         THEN COALESCE(it.quantity, 0) ELSE 0 END) AS inbound_qty,
+                SUM(CASE WHEN ih.transaction IN (:inboundTypes)
+                         THEN COALESCE(it.total_amount, 0) ELSE 0 END) AS inbound_amt,
+                SUM(CASE WHEN ih.transaction IN (:outboundTypes)
+                         THEN COALESCE(it.quantity, 0) ELSE 0 END) AS outbound_qty,
+                SUM(CASE WHEN ih.transaction IN (:outboundTypes)
+                         THEN COALESCE(it.total_amount, 0) ELSE 0 END) AS outbound_amt
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                AND ih.transaction NOT IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE it.company_id = :companyId
+              AND (:itemIdsEmpty = true OR it.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR it.site_id IN (:siteIds))
+            GROUP BY it.item_id, it.site_id
+            """, nativeQuery = true)
+    List<Object[]> findInboundOutboundBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("inboundTypes") List<String> inboundTypes,
+            @Param("outboundTypes") List<String> outboundTypes,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+    /**
+     * Gộp gap [gapStart, fromDate) và period [fromDate, toDate) vào 1 query duy nhất.
+     * Tránh 2 roundtrips riêng biệt cho gap và period.
+     *
+     * Kết quả: [item_id, site_id,
+     *           gap_net_qty, gap_net_amt,
+     *           period_inbound_qty, period_inbound_amt,
+     *           period_outbound_qty, period_outbound_amt]
+     */
+    @Query(value = """
+            SELECT
+                it.item_id,
+                it.site_id,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.quantity, 0) ELSE 0 END)
+              - SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.quantity, 0) ELSE 0 END)
+                AS gap_net_qty,
+                SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+              - SUM(CASE WHEN ih.trans_date >= :gapStart AND ih.trans_date < :fromDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+                AS gap_net_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.quantity, 0) ELSE 0 END)
+                AS period_inbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:inboundTypes)  THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+                AS period_inbound_amt,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.quantity, 0) ELSE 0 END)
+                AS period_outbound_qty,
+                SUM(CASE WHEN ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                              AND ih.transaction IN (:outboundTypes) THEN COALESCE(it.total_amount, 0) ELSE 0 END)
+                AS period_outbound_amt
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :gapStart AND ih.trans_date < :toDate
+                AND ih.transaction NOT IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE it.company_id = :companyId
+              AND (:itemIdsEmpty = true OR it.item_id IN (:itemIds))
+              AND (:siteIdsEmpty = true OR it.site_id IN (:siteIds))
+            GROUP BY it.item_id, it.site_id
+            """, nativeQuery = true)
+    List<Object[]> findGapAndPeriodBySiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("gapStart") Instant gapStart,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("itemIdsEmpty") boolean itemIdsEmpty,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("inboundTypes") List<String> inboundTypes,
+            @Param("outboundTypes") List<String> outboundTypes,
+            @Param("transferTypes") List<String> transferTypes
+    );
+
+    /**
+     * Trả về từng dòng giao dịch chi tiết trong khoảng [fromDate, toDate) cho stock card.
+     * Loại trừ TRN, chứng từ hủy.
+     *
+     * Kết quả: [item_id(0), site_id(1), action(2), command(3=INCREASE/DECREASE),
+     *           qty(4), amount(5), header_id(6), header_code(7), description(8), trans_date(9)]
+     */
+    @Query(value = """
+            SELECT
+                it.item_id,
+                it.site_id,
+                ih.transaction                                                       AS action,
+                CASE WHEN ih.transaction IN (:inboundTypes) THEN 'INCREASE'
+                     ELSE 'DECREASE' END                                             AS command,
+                it.quantity,
+                it.total_amount,
+                ih.id,
+                ih.code,
+                it.description,
+                ih.trans_date
+            FROM scm_inv_service.inv_transaction it
+            JOIN scm_inv_service.inv_header ih ON ih.id = it.inv_header_id
+                AND ih.company_id = :companyId AND ih.status = 1
+                AND ih.trans_date >= :fromDate AND ih.trans_date < :toDate
+                AND ih.transaction NOT IN (:transferTypes)
+                AND (ih.canceled IS NULL OR ih.canceled = FALSE)
+                AND (ih.ref_type IS NULL OR ih.ref_type != 'DOCUMENT-CANCEL')
+            WHERE it.company_id = :companyId
+              AND it.item_id IN (:itemIds)
+              AND (:siteIdsEmpty = true OR it.site_id IN (:siteIds))
+            ORDER BY it.item_id, it.site_id, ih.trans_date
+            """, nativeQuery = true)
+    List<Object[]> findDetailRowsByItemSiteInRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("itemIds") List<Long> itemIds,
+            @Param("siteIds") List<Long> siteIds,
+            @Param("siteIdsEmpty") boolean siteIdsEmpty,
+            @Param("inboundTypes") List<String> inboundTypes,
+            @Param("outboundTypes") List<String> outboundTypes,
+            @Param("transferTypes") List<String> transferTypes
+    );
+    // itemIds luôn có giá trị (itemCodes bắt buộc trong stock card) — không cần itemIdsEmpty
 
     @Query("""
                 SELECT new com.xdp.inv.dto.PeriodicCostTransaction(

@@ -1,11 +1,21 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.InvRequest;
+import com.xdp.inv.dto.request.TransferSourceAvailabilityRequest;
+import com.xdp.inv.dto.request.TransferSourceBulkAvailabilityRequest;
+import com.xdp.inv.dto.request.TransferSourceOptionsRequest;
+import com.xdp.inv.dto.response.TransferSourceAvailabilityResponse;
+import com.xdp.inv.dto.response.TransferSourceBulkAvailabilityResponse;
+import com.xdp.inv.dto.response.TransferV2DetailResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
 import com.xdp.inv.handler.export.ExportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
+import com.xdp.inv.handler.transaction.transfer.TransferSourceAvailabilityService;
+import com.xdp.inv.service.GiProdIssueQueryService;
+import com.xdp.inv.service.GrProdReceiptQueryService;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.SoldQuantityQueryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -14,8 +24,14 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
+import com.xdp.scm_inv.sdk.dto.search.GiProdIssueSearch;
+import com.xdp.scm_inv.sdk.dto.search.GrProdReceiptSearch;
+import com.xdp.scm_inv.sdk.dto.search.SoldQuantitySearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
@@ -26,6 +42,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Set;
 
 @Slf4j
@@ -37,6 +54,10 @@ import java.util.Set;
 public class InvHeaderController {
 
     final InvHeaderService invHeaderService;
+    final GrProdReceiptQueryService grProdReceiptQueryService;
+    final GiProdIssueQueryService giProdIssueQueryService;
+    final SoldQuantityQueryService soldQuantityQueryService;
+    final TransferSourceAvailabilityService transferSourceAvailabilityService;
 
     private ExportHandlerFactory getExportHandlerFactory() {
         return StaticContextAccessor.getBean(ExportHandlerFactory.class);
@@ -180,6 +201,136 @@ public class InvHeaderController {
         }
     }
 
+    @GetMapping("/transfer/{id}")
+    @Operation(
+            summary = "Get TRANSFER detail by header ID",
+            description = "Returns the TRANSFER header and transaction lines with source/target storage, accounting and lot pairs",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "TRANSFER detail",
+                    content = @Content(schema = @Schema(implementation = TransferV2DetailResponse.class)))
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findTransferDetail(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "InvHeader ID of a TRANSFER document") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    invHeaderService.findTransferDetail(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/transfer/source-availability")
+    @Operation(
+            summary = "Get TRANSFER source availability for UI",
+            description = "Supports progressive selection. With warehouse/location it returns one exact snapshot; "
+                    + "with only item/site it returns the matching source list. Both forms include warehouse and lot "
+                    + "availability, transferable quantity and unit conversions.",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "Exact TRANSFER source snapshot or progressive source list")
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getTransferSourceAvailability(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody TransferSourceAvailabilityRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getAvailabilityForUi(
+                    RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/transfer/source-availabilities")
+    @Operation(
+            summary = "Get multiple TRANSFER source availabilities for UI",
+            description = "Accepts up to 200 source rows, preserves input order and returns detailed lots for every row",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "TRANSFER source availability list",
+                    content = @Content(array = @io.swagger.v3.oas.annotations.media.ArraySchema(
+                            schema = @Schema(implementation = TransferSourceAvailabilityResponse.class))))
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getTransferSourceAvailabilities(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody List<@Valid TransferSourceAvailabilityRequest> requests
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getAvailabilities(
+                    RequestContext.of(cid, uid), requests));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/transfer/source-availabilities/bulk")
+    @Operation(
+            summary = "Get TRANSFER source availability summaries for a large document",
+            description = "Accepts up to 10,000 exact source rows, resolves references in bulk, "
+                    + "deduplicates storage sources and returns summary values without detailed lots. "
+                    + "Invalid references are reported per row in infoMessages.",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "TRANSFER bulk source availability",
+                    content = @Content(schema = @Schema(
+                            implementation = TransferSourceBulkAvailabilityResponse.class)))
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getTransferSourceAvailabilitiesBulk(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody TransferSourceBulkAvailabilityRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getBulkAvailabilities(
+                    RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/transfer/source-options")
+    @Operation(
+            summary = "Find TRANSFER source options while UI selects item/warehouse/location",
+            description = "Supports item only, warehouse only, item and warehouse without location, or location only. "
+                    + "Returns exact storage combinations with warehouse balance, conversions and detailed lots.",
+            responses = @ApiResponse(
+                    responseCode = "200",
+                    description = "TRANSFER source options",
+                    content = @Content(array = @io.swagger.v3.oas.annotations.media.ArraySchema(
+                            schema = @Schema(implementation = TransferSourceAvailabilityResponse.class))))
+    )
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getTransferSourceOptions(
+            @Parameter(description = "Id of Company")
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User")
+            @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Valid @RequestBody TransferSourceOptionsRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(transferSourceAvailabilityService.getSourceOptions(
+                    RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/list/search")
     @Operation(summary = "Get all invoice headers with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -191,6 +342,51 @@ public class InvHeaderController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invHeaderService.search(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/gr-prod-receipts")
+    @Operation(summary = "Danh sach dong phieu nhap kho thanh pham/BTP tu san xuat (GR-PROD) trong ky - dung cho cum Gia thanh mrp-service")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getGrProdReceipts(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @Valid @RequestBody GrProdReceiptSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(grProdReceiptQueryService.search(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/gi-prod-issues")
+    @Operation(summary = "Danh sach dong xuat kho NVL cho san xuat (GI-PROD) trong ky - dung cho cum Gia thanh mrp-service (RPT-04)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getGiProdIssues(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @Valid @RequestBody GiProdIssueSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(giProdIssueQueryService.search(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/sold-quantities")
+    @Operation(summary = "SL da xuat ban (GI-SO) trong ky, gom theo item - dung cho cum Gia thanh mrp-service (B11a)")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getSoldQuantities(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @Valid @RequestBody SoldQuantitySearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(soldQuantityQueryService.search(RequestContext.of(cid, uid), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

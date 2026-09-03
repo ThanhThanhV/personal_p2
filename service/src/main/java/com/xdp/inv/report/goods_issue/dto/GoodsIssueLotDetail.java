@@ -36,6 +36,12 @@ public record GoodsIssueLotDetail(
         BigDecimal quantity,
         @Schema(description = "Đơn giá của đúng lot_transaction")
         BigDecimal unitCost,
+        @Schema(description = "Giá gốc của lô tại thời điểm xuất")
+        BigDecimal originalUnitCost,
         @Schema(description = "Thành tiền của lô; quantity nhân unitCost")
-        BigDecimal amount
+        BigDecimal amount,
+        @Schema(description = "Giá trị giảm tồn của lô; quantity nhân originalUnitCost")
+        BigDecimal inventoryAmount,
+        @Schema(description = "Chênh lệch của lô; quantity nhân (unitCost - originalUnitCost)")
+        BigDecimal costVarianceAmount
 ) { }

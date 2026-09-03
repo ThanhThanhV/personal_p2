@@ -23,8 +23,8 @@ public class StockCardController {
 
     @PostMapping("/stock-card")
     @ActionMapping(action = Permission.VIEW)
-    @Operation(summary = "Thẻ kho: header tổng hợp (tồn đầu/PS nhập/PS xuất/tồn cuối) + chi tiết từng giao dịch")
-    public ResponseEntity<?> search(
+    @Operation(summary = "Thẻ kho: tồn đầu từ closingAmount tháng liền trước + chi tiết từng giao dịch")
+    public ResponseEntity<?> stockCard(
             @RequestHeader(name = "cid") Long cid,
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Valid @RequestBody(required = false) StockCardRequest request

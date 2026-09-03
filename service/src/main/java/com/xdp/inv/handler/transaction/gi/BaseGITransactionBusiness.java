@@ -109,6 +109,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         String pricingMethod = itemDTO.getPricingMethod();
         record.setPricingMethod(pricingMethod);
+        record.setStandardCost(itemDTO.getStandardCost());
 
         ApplicationConstants.ValidationCode packagingError =
                 packagingResolverService().resolve(context, header.getTransaction(), record);
@@ -130,7 +131,8 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             }
         }
 
-        boolean isMethodLot = Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name());
+        boolean isMethodLot = ApplicationConstants.PricingMethod.isSpecificLotSelection(pricingMethod);
+        boolean isManualSpecificCost = ApplicationConstants.PricingMethod.isManualSpecificCost(pricingMethod);
         boolean ignoreUpdateLot = false;
 
         ValidateUtils.resolveWarehouseOrLocation(context, record, refResponse, showError, infoMessages, checkId, "location", null);
@@ -155,7 +157,8 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         transaction.setCheckId(checkId);
 
         // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
-        if (Objects.equals(record.getQuantity(), transaction.getQuantity())
+        if (!isManualSpecificCost
+                && Objects.equals(record.getQuantity(), transaction.getQuantity())
                 && !Objects.equals(record.getUnitCost(), transaction.getUnitCost())) {
             return;
         }

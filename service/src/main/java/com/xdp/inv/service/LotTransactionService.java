@@ -122,6 +122,11 @@ public class LotTransactionService {
     @Transactional
     public Map<String, Object> testCalculate(RequestContext context, Long invHeaderId) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+        invHeaderService.validateApprovalPostingAccounts(
+                context,
+                MapperUtils.copy(invHeader, new InvHeaderDTO()),
+                "LotTransactionService.testCalculate"
+        );
         return calculationHandlerFactory.calculate(context, invHeader.getTransaction(), invHeader.getStatus(), invHeader, true);
     }
 
@@ -664,6 +669,10 @@ public class LotTransactionService {
                             showError, infoMessages, id, "item",
                             ValidationCode.item_not_found_or_inactive
                     );
+                } else {
+                    // Payload kiểm kê có thể chỉ gửi itemCode; luôn ghi ID chuẩn vào lot_transaction.
+                    dto.setItemId(item.getId());
+                    dto.setItemCode(item.getCode());
                 }
 
                 LotMaster lotMaster = lotByMap.get(dto.getLotCode());
@@ -768,6 +777,12 @@ public class LotTransactionService {
             boolean showError, Map<Long, List<InfoMessageDTO>> infoMessages,
             Long id, LotTransaction entity
     ) {
+        if (ObjectUtils.isEmpty(entity.getItemId())) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "item",
+                    ValidationCode.item_not_found_or_inactive
+            );
+        }
         if (ObjectUtils.isEmpty(entity.getSiteId())) {
             handleInfoMessages(
                     showError, infoMessages, id, "site",

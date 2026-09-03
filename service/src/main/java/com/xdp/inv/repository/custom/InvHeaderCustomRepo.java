@@ -137,56 +137,58 @@ public class InvHeaderCustomRepo {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
-        ps.setObject(1, context.getCompanyId());
-        ps.setObject(2, DbSanitizer.clean(Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester())));
-        ps.setObject(3, createdAt, Types.TIMESTAMP);
-        ps.setObject(4, updatedAt, Types.TIMESTAMP);
-        ps.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        ps.setObject(6, DbSanitizer.clean(Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester())));
-        ps.setObject(7, 0);
-        ps.setObject(8, dto.getId());
-        ps.setObject(9, DbSanitizer.clean(dto.getCode()));
-        ps.setObject(10, DbSanitizer.clean(dto.getApplication()));
-        ps.setObject(11, DbSanitizer.clean(dto.getRefType()));
-        ps.setObject(12, DbSanitizer.clean(dto.getRefCode()));
-        ps.setObject(13, DbSanitizer.clean(dto.getTransCode()));
-        ps.setObject(14, DbSanitizer.clean(dto.getTransType()));
-        ps.setObject(15, DateUtils.toTimestamp(dto.getTransDate()));
-        ps.setObject(16, DbSanitizer.clean(dto.getTransaction()));
-        ps.setObject(17, DbSanitizer.clean(dto.getType()));
-        ps.setObject(18, DbSanitizer.clean(dto.getPeriod()));
-        ps.setObject(19, DbSanitizer.clean(dto.getCurrency()));
-        ps.setObject(20, dto.getExchangeRate());
-        ps.setObject(21, DbSanitizer.clean(dto.getExchangeType()));
-        ps.setObject(22, DateUtils.toTimestamp(dto.getExchangeEffectDate()));
-        ps.setObject(23, DbSanitizer.clean(dto.getDocumentNo()));
-        ps.setObject(24, DateUtils.toTimestamp(dto.getDocumentDate()));
-        ps.setObject(25, DateUtils.toTimestamp(dto.getExpiredDate()));
-        ps.setObject(26, dto.getTotalAmount());
-        ps.setObject(27, DbSanitizer.clean(dto.getDescription()));
-        ps.setString(28, DbSanitizer.toSafeJson(dto.getData()));
+        JdbcParameterBinder.bind(ps,
+                context.getCompanyId(),
+                DbSanitizer.clean(Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester())),
+                JdbcParameterBinder.typed(createdAt, Types.TIMESTAMP),
+                JdbcParameterBinder.typed(updatedAt, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE),
+                DbSanitizer.clean(Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester())),
+                0,
+                dto.getId(),
+                DbSanitizer.clean(dto.getCode()),
+                DbSanitizer.clean(dto.getApplication()),
+                DbSanitizer.clean(dto.getRefType()),
+                DbSanitizer.clean(dto.getRefCode()),
+                DbSanitizer.clean(dto.getTransCode()),
+                DbSanitizer.clean(dto.getTransType()),
+                DateUtils.toTimestamp(dto.getTransDate()),
+                DbSanitizer.clean(dto.getTransaction()),
+                DbSanitizer.clean(dto.getType()),
+                DbSanitizer.clean(dto.getPeriod()),
+                DbSanitizer.clean(dto.getCurrency()),
+                dto.getExchangeRate(),
+                DbSanitizer.clean(dto.getExchangeType()),
+                DateUtils.toTimestamp(dto.getExchangeEffectDate()),
+                DbSanitizer.clean(dto.getDocumentNo()),
+                DateUtils.toTimestamp(dto.getDocumentDate()),
+                DateUtils.toTimestamp(dto.getExpiredDate()),
+                dto.getTotalAmount(),
+                DbSanitizer.clean(dto.getDescription()),
+                DbSanitizer.toSafeJson(dto.getData()));
     }
 
     private void updatePrePared(PreparedStatement ps, RequestContext context, InvHeaderDTO dto) throws SQLException {
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
-        ps.setObject(1, DbSanitizer.clean(context.getRequester()));
-        ps.setObject(2, now, Types.TIMESTAMP);
-        ps.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
-        ps.setObject(4, dto.getStatus());
-        ps.setObject(5, DateUtils.toTimestamp(dto.getTransDate()));
-        ps.setObject(6, DbSanitizer.clean(dto.getPeriod()));
-        ps.setObject(7, DbSanitizer.clean(dto.getCurrency()));
-        ps.setObject(8, dto.getExchangeRate());
-        ps.setObject(9, DbSanitizer.clean(dto.getExchangeType()));
-        ps.setObject(10, DateUtils.toTimestamp(dto.getExchangeEffectDate()));
-        ps.setObject(11, DateUtils.toTimestamp(dto.getDocumentDate()));
-        ps.setObject(12, DateUtils.toTimestamp(dto.getExpiredDate()));
-        ps.setObject(13, dto.getTotalAmount());
-        ps.setObject(14, DbSanitizer.clean(dto.getDescription()));
-        ps.setString(15, DbSanitizer.toSafeJson(dto.getData()));
-        ps.setObject(16, context.getCompanyId());
-        ps.setObject(17, dto.getId());
+        JdbcParameterBinder.bind(ps,
+                DbSanitizer.clean(context.getRequester()),
+                JdbcParameterBinder.typed(now, Types.TIMESTAMP),
+                Optional.ofNullable(dto.getVersion()).orElse(0L) + 1,
+                dto.getStatus(),
+                DateUtils.toTimestamp(dto.getTransDate()),
+                DbSanitizer.clean(dto.getPeriod()),
+                DbSanitizer.clean(dto.getCurrency()),
+                dto.getExchangeRate(),
+                DbSanitizer.clean(dto.getExchangeType()),
+                DateUtils.toTimestamp(dto.getExchangeEffectDate()),
+                DateUtils.toTimestamp(dto.getDocumentDate()),
+                DateUtils.toTimestamp(dto.getExpiredDate()),
+                dto.getTotalAmount(),
+                DbSanitizer.clean(dto.getDescription()),
+                DbSanitizer.toSafeJson(dto.getData()),
+                context.getCompanyId(),
+                dto.getId());
     }
 
     public void updateTotalAmount(Connection connection,
@@ -221,24 +223,23 @@ public class InvHeaderCustomRepo {
 
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
 
-            ps.setLong(1, invHeaderId);
-            ps.setLong(2, context.getCompanyId());
+            JdbcParameterBinder.Cursor parameters = JdbcParameterBinder.cursor(ps)
+                    .bind(invHeaderId)
+                    .bind(context.getCompanyId());
 
             // transactionIds array
             if (ObjectUtils.isEmpty(transactionIds)) {
-                ps.setNull(3, Types.ARRAY);
-                ps.setNull(4, Types.ARRAY);
+                parameters.bindNull(Types.ARRAY).bindNull(Types.ARRAY);
             } else {
                 Array arr = connection.createArrayOf("bigint",
                         transactionIds.toArray(new Long[0]));
-                ps.setArray(3, arr);
-                ps.setArray(4, arr);
+                parameters.bind(arr).bind(arr);
             }
 
-            ps.setDouble(5, newTotalAmount.doubleValue());
-            ps.setString(6, context.getRequester());
-            ps.setLong(7, invHeaderId);
-            ps.setLong(8, context.getCompanyId());
+            parameters.bind(newTotalAmount.doubleValue())
+                    .bind(context.getRequester())
+                    .bind(invHeaderId)
+                    .bind(context.getCompanyId());
 
             ps.executeUpdate();
         }
