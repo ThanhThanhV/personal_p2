@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Persistence boundary riêng của TRANSFER V2; không nhận bất kỳ type TRN nào. */
+/** Persistence boundary riêng của nghiệp vụ TRANSFER. */
 @Component
 public class TransferV2TransactionHandler extends BaseGRTransactionHandler {
 

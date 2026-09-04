@@ -121,8 +121,8 @@ public class InventoryMovementSiteService {
         // không có inv_transaction → những phiếu này sẽ không xuất hiện trong slNhap/slXuat.
         //
         // SPLIT/MERGE tự nhiên bị loại (không tạo inv_transaction) → không phồng slNhap/slXuat.
-        // TRN cùng site: bỏ qua (net SL/GT = 0, hàng không rời site).
-        // TRN khác site: xử lý riêng qua lot_transaction SOURCE/TARGET.
+        // TRANSFER cùng site: bỏ qua (net SL/GT = 0, hàng không rời site).
+        // TRANSFER khác site: xử lý riêng qua lot_transaction SOURCE/TARGET.
         Map<SiteKey, BigDecimal> gapQtyMap = new HashMap<>();
         Map<SiteKey, BigDecimal> gapAmtMap = new HashMap<>();
         Map<SiteKey, BigDecimal> inboundSLMap = new HashMap<>();
@@ -148,11 +148,11 @@ public class InventoryMovementSiteService {
             outboundGTMap.merge(key, row[7] != null ? (BigDecimal) row[7] : ZERO, BigDecimal::add);
         }
 
-        // Query 2: TRN khác site — gap + period + header detection trong 1 roundtrip (CTE)
+        // Query 2: TRANSFER khác site — gap + period + header detection trong 1 roundtrip (CTE)
         // row: [item_id, site_id,
         //       gap_in_qty, gap_in_amt, gap_out_qty, gap_out_amt,
         //       period_in_qty, period_in_amt, period_out_qty, period_out_amt]
-        for (Object[] row : lotTransactionRepo.findTrnDiffSiteGapAndPeriod(
+        for (Object[] row : lotTransactionRepo.findTransferDiffSiteGapAndPeriod(
                 companyId, gapStart, fromInstant, toInstant,
                 safeItemIds, itemIdsEmpty, safeSiteIds, siteIdsEmpty,
                 TransactionType.TRANSFER_TYPES)) {

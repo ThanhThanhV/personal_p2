@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
  * Calculation engine dùng chung cho điều chuyển nguyên tử.
  *
  * <p>Class này chỉ là calculation engine dùng lại bởi
- * {@link TransferV2CalculationHandler}. Luồng TRN V1 đã ngừng hỗ trợ và không
+ * {@link TransferV2CalculationHandler}. Luồng điều chuyển V1 đã ngừng hỗ trợ và không
  * còn adapter đăng ký runtime.</p>
  */
 @Slf4j

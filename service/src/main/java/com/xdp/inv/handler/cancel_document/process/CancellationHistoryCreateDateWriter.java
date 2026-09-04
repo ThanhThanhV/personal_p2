@@ -17,7 +17,7 @@ import java.util.Objects;
 
 /**
  * Cấp và ghi {@code create_date} riêng cho history do cancel_document tạo.
- * Repository dùng chung và các luồng tạo GR/GI/ADJ/TRN không bị thay đổi.
+ * Repository dùng chung và các luồng tạo GR/GI/ADJ/TRANSFER không bị thay đổi.
  */
 @Service
 public class CancellationHistoryCreateDateWriter {

@@ -17,8 +17,8 @@ class InventoryCancellationPlannerTransferQueryTest {
                 "src/main/java/com/xdp/inv/handler/cancel_document/process/InventoryCancellationPlanner.java"));
 
         assertThat(source)
-                .contains("ih.transaction NOT IN ('TRN','TRANSFER')")
-                .contains("ih.transaction IN ('TRN','TRANSFER')")
+                .contains("ih.transaction <> 'TRANSFER'")
+                .contains("ih.transaction = 'TRANSFER'")
                 .contains("UPPER(COALESCE(lt.ref_type,'')) IN ('SOURCE','TARGET')")
                 .contains("s.site_id=lt.site_id")
                 .contains("SUM(COALESCE(lt.quantity,0)")

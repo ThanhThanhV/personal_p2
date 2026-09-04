@@ -26,7 +26,7 @@ class InvHeaderTransferReportQueryTest {
 
     private void assertTransferContract(String sql) {
         assertThat(sql)
-                .contains("ih.transaction IN ('TRN', 'TRANSFER')")
+                .contains("ih.transaction = 'TRANSFER'")
                 .contains("lt.inv_header_id = ih.id")
                 .contains("it.id = lt.inv_transaction_id")
                 .contains("it.company_id = lt.company_id")

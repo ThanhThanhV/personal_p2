@@ -358,7 +358,6 @@ public class InvHeaderService {
     @Transactional
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
         InvHeader entity = findById(context, id);
-        rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
 
         // Cap nhap Site
@@ -387,7 +386,6 @@ public class InvHeaderService {
         }
         InvHeaderDTO dto = request.getHeader();
         InvHeader entity = findById(context, id);
-        rejectLegacyTransfer(entity.getTransaction());
         validate(context, dto, entity, true);
         validateAndBindTransactionType(context, dto);
         // Validate from processSave
@@ -471,7 +469,7 @@ public class InvHeaderService {
         switch (transactionType) {
             case GR -> handleGR(context, entity, siteId);
             case GI -> handleGI(context, entity, siteId);
-            case TRN -> handleTRN(context, entity, siteId, toSiteId);
+            case TRANSFER -> handleTransfer(context, entity, siteId, toSiteId);
             case ADJ_IN, ADJ_OUT -> handleADJ(context, entity, siteId);
             default -> {
             }
@@ -548,7 +546,7 @@ public class InvHeaderService {
         entity.setTotalAmount(0d);
     }*/
 
-    /*private void handleTRN(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
+    /*private void handleTransfer(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
         if (!Objects.equals(entity.getSiteCode(), siteId) || !Objects.equals(entity.getToSiteId(), toSiteId)) {
             deleteLotTransactions(context, entity);
         }
@@ -689,7 +687,6 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public TransferV2DetailResponse findTransferDetail(RequestContext context, Long id) {
         InvHeaderDTO header = getById(context, id);
-        rejectLegacyTransfer(header.getTransaction());
         if (!TransactionType.TRANSFER.getValue().equalsIgnoreCase(header.getTransaction())) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_equals_transaction);
         }
@@ -860,7 +857,6 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.invalid_request);
         }
         InvHeader invHeader = findById(context, id);
-        rejectLegacyTransfer(invHeader.getTransaction());
         if (TransactionType.TRANSFER.getValue().equals(invHeader.getTransaction())) {
             acquireTransferDocumentLock(context, id);
             entityManager.clear();
@@ -996,7 +992,6 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.invalid_request);
         }
         InvHeaderDTO headerDTO = getById(context, id);
-        rejectLegacyTransfer(headerDTO.getTransaction());
         if (TransactionType.TRANSFER.getValue().equals(headerDTO.getTransaction())) {
             acquireTransferDocumentLock(context, id);
             headerDTO = getById(context, id);
@@ -1497,20 +1492,9 @@ public class InvHeaderService {
         dto.setTransType(type);
         // Contract điều chuyển V1 đã ngừng hỗ trợ. lotTransactions vẫn tồn tại
         // trên DTO để đọc lịch sử, nhưng không được dùng làm command tạo/cập nhật.
-        boolean legacyTransaction = TransactionType.TRN.getValue()
-                .equalsIgnoreCase(dto.getTransaction());
-        boolean legacyDetails = type.toUpperCase(Locale.ROOT)
-                .startsWith(TransactionType.TRN.getValue())
+        boolean legacyDetails = TransactionType.TRANSFER.getValue().equalsIgnoreCase(dto.getTransaction())
                 && ObjectUtils.isNotEmpty(dto.getLotTransactions());
-        if (legacyTransaction || legacyDetails) {
-            throw new BusinessException(
-                    ValidationCode.inv_header_validate_legacy_transfer_not_supported);
-        }
-    }
-
-    /** TRN chỉ còn được đọc cho lịch sử; mọi command mới phải dùng TRANSFER V2. */
-    private void rejectLegacyTransfer(String transaction) {
-        if (TransactionType.TRN.getValue().equalsIgnoreCase(transaction)) {
+        if (legacyDetails) {
             throw new BusinessException(
                     ValidationCode.inv_header_validate_legacy_transfer_not_supported);
         }

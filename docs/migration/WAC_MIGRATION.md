@@ -100,7 +100,7 @@ Nếu replay làm `available < 0`, hệ thống dừng và rollback để không
 
 ### 5.3. Điều chuyển TRANSFER
 
-Migration nhận cả `TRN` lịch sử và `TRANSFER` V2. Khi
+Migration chỉ nhận nghiệp vụ `TRANSFER`. Khi
 `rebuildFromHeader = true`, movement điều chuyển được dựng từ
 `lot_transaction`, không dựng từ riêng `inv_transaction`, vì chỉ các cặp lot mới
 có đủ site SOURCE/TARGET và vẫn đúng khi một transaction phân bổ qua nhiều lô.
@@ -134,7 +134,7 @@ có đủ site SOURCE/TARGET và vẫn đúng khi một transaction phân bổ q
 | Điều chỉnh tăng | `ADJ-IN` | `INCREASE` | Cộng đúng giá trị điều chỉnh, tính lại WAC |
 | Điều chỉnh giảm | `ADJ-OUT` | `DECREASE` | Trừ đúng giá trị điều chỉnh, tính lại WAC phần còn lại |
 | Trả nhà cung cấp | `GI-RET` | `DECREASE` | Trừ giá gốc lô trả và tính lại WAC phần còn lại |
-| Điều chuyển | `TRN`, `TRANSFER` | Theo `lot_transaction.ref_type` | SOURCE trừ theo WAC; TARGET cộng giá trị mang sang |
+| Điều chuyển | `TRANSFER` | Theo `lot_transaction.ref_type` | SOURCE trừ theo WAC; TARGET cộng giá trị mang sang |
 
 `DOCUMENT-CANCEL` đảo chiều command của chứng từ gốc. Riêng `GI-RET` được giữ
 theo hành vi nghiệp vụ/runtime hiện tại là xuất trả nhà cung cấp, dù danh sách
@@ -359,14 +359,14 @@ mức code cùng unit test. Các nghiệp vụ dưới đây vẫn cần thêm d
 
 - `ADJ IN`: điều chỉnh tăng tồn và tính lại WAC.
 - `ADJ OUT`: điều chỉnh giảm tồn theo WAC tại đúng thời điểm.
-- Hủy ADJ/TRN: chưa thuộc phạm vi hiện tại; TRANSFER chưa hỗ trợ nghiệp vụ hủy.
+- Hủy ADJ: chưa thuộc phạm vi hiện tại; TRANSFER chưa hỗ trợ nghiệp vụ hủy.
 - ADJ có đơn vị giao dịch khác đơn vị cơ sở.
 - Nhiều giao dịch có cùng `create_date`, cần khóa sắp xếp ổn định để replay xác định.
 - Giao dịch có allocated: `onHand` luôn là tồn thực tế; `available` là tồn khả dụng và
   phải thỏa `available = onHand - allocated`. Không dùng `available` thay `onHand` khi
   tính tồn thực tế.
 
-Khi có dữ liệu mẫu ADJ/TRN, trước khi sửa thuật toán phải tự đọc và đối chiếu tối thiểu:
+Khi có dữ liệu mẫu ADJ/TRANSFER, trước khi sửa thuật toán phải tự đọc và đối chiếu tối thiểu:
 
 1. `inv_header` và `inv_transaction` của cả chứng từ nguồn/đích hoặc chứng từ gốc/hủy.
 2. `item_site_history`, `item_warehouse_history`, `lot_history` và `lot_transaction`.
@@ -375,7 +375,7 @@ Khi có dữ liệu mẫu ADJ/TRN, trước khi sửa thuật toán phải tự 
 4. `inv_accounting` và tổng `inv_header.total_amount` trước/sau nghiệp vụ.
 5. Ảnh hưởng độc lập lên `onHand`, `allocated`, `available`, WAC và giá trị tồn kho.
 
-Không suy diễn cấu trúc ADJ/TRN từ GR/GI và không cập nhật production khi chưa chạy
+Không suy diễn cấu trúc ADJ/TRANSFER từ GR/GI và không cập nhật production khi chưa chạy
 dry-run, replay V2 và đối soát được chuỗi dữ liệu thực tế. Khi bổ sung xử lý, phải thêm
 test riêng cho từng chiều tăng/giảm, source/target, phiếu hủy và quy đổi đơn vị.
 

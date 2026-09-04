@@ -242,7 +242,7 @@ public class InventoryCancellationPlanner {
                         GROUP BY company_id,inv_transaction_id
                     ) lta ON lta.company_id=tx.company_id AND lta.inv_transaction_id=tx.id
                     WHERE tx.company_id=:companyId AND s.id IN (:ids)
-                      AND ih.transaction NOT IN ('TRN','TRANSFER')
+                      AND ih.transaction <> 'TRANSFER'
                     GROUP BY tx.inv_header_id,s.id
 
                     UNION ALL
@@ -261,7 +261,7 @@ public class InventoryCancellationPlanner {
                      AND s.site_id=lt.site_id
                      AND LOWER(s.unit)=LOWER(lt.unit)
                     WHERE lt.company_id=:companyId AND s.id IN (:ids)
-                      AND ih.transaction IN ('TRN','TRANSFER')
+                      AND ih.transaction = 'TRANSFER'
                       AND UPPER(COALESCE(lt.ref_type,'')) IN ('SOURCE','TARGET')
                     GROUP BY lt.inv_header_id,s.id
                 )

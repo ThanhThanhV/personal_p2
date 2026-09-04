@@ -65,19 +65,8 @@ class IntegrationServiceTransferV2Test {
     void recognizesOnlyTransferV2TransactionType() {
         assertThat(service.isTransferV2Header("TRANSFER")).isTrue();
         assertThat(service.isTransferV2Header("transfer")).isTrue();
-        assertThat(service.isTransferV2Header("TRN")).isFalse();
+        assertThat(service.isTransferV2Header("UNKNOWN")).isFalse();
         assertThat(service.isTransferV2Header("GI")).isFalse();
-    }
-
-    @Test
-    void transferV2IsNotSkippedWhenTransTypeContainsLegacyTrn() {
-        InvHeader transfer = InvHeader.builder()
-                .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
-                .transType("INV_TRN_INTERNAL")
-                .build();
-
-        assertThat(service.isLegacyTransferHeader(
-                transfer.getTransaction(), transfer.getTransType())).isFalse();
     }
 
     @Test

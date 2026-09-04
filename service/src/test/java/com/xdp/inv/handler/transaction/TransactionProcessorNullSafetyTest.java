@@ -28,10 +28,10 @@ class TransactionProcessorNullSafetyTest {
     @Test
     void rejectsUnsupportedRoutingBeforeBusinessProcessing() {
         assertThrows(BusinessException.class, () -> processor.process(
-                RequestContext.of(1L, "test"), "TRN",
+                RequestContext.of(1L, "test"), "UNKNOWN",
                 InvHeader.builder().build(), new TransactionRequest<InvTransactionDTO>()));
         assertThrows(BusinessException.class, () -> processor.process(
-                RequestContext.of(1L, "test"), "TRN-INTERNAL",
+                RequestContext.of(1L, "test"), "UNKNOWN-INTERNAL",
                 InvHeader.builder().build(), new TransactionRequest<InvTransactionDTO>()));
     }
 

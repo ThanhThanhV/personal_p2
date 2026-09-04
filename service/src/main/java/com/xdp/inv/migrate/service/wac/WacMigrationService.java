@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit;
  * Dịch vụ tổng hợp xử lý kiểm tra, quét và tính toán lại giá vốn trung bình di động (WAC - Weighted Average Cost)
  * cho toàn bộ danh mục sản phẩm theo Nhà máy (item_site & item_site_history).
  *
- * Hỗ trợ giao dịch Nhập (GR%), Xuất (GI%) và Điều chuyển (TRN/TRANSFER):
+ * Hỗ trợ giao dịch Nhập (GR%), Xuất (GI%) và Điều chuyển (TRANSFER):
  * 1. Quét dữ liệu nhập cho tất cả các loại chứng từ GR (GR, GR-PO, GR-RETURN, ...).
  * 2. Quét dữ liệu xuất và đồng bộ giá vốn WAC cho tất cả các loại chứng từ GI (GI, GI-SO, ...).
  * 3. Replay TRANSFER theo cặp lot SOURCE/TARGET: nguồn giữ WAC, đích tính lại WAC.
@@ -389,7 +389,7 @@ public class WacMigrationService {
                     JOIN %s transfer_site ON transfer_site.company_id=lt.company_id
                       AND %s AND transfer_site.item_id=lt.item_id
                     WHERE lt.company_id=:companyId AND lt.status<>0 AND ih.status=1
-                      AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                      AND ih.transaction LIKE 'TRANSFER%%'
                       AND LOWER(COALESCE(lt.ref_type,''))='target'
                     """.formatted(siteTable, transferSiteJoin));
             Map<String, Object> transferCostParams = new HashMap<>();
@@ -1736,9 +1736,7 @@ public class WacMigrationService {
     static boolean isTransferTransaction(String transaction) {
         if (transaction == null) return false;
         String normalized = transaction.trim().toUpperCase(Locale.ROOT);
-        return normalized.equals(ApplicationConstants.TransactionType.TRN.getValue())
-                || normalized.startsWith(ApplicationConstants.TransactionType.TRN.getValue() + "-")
-                || normalized.equals(ApplicationConstants.TransactionType.TRANSFER.getValue())
+        return normalized.equals(ApplicationConstants.TransactionType.TRANSFER.getValue())
                 || normalized.startsWith(ApplicationConstants.TransactionType.TRANSFER.getValue() + "-");
     }
 
@@ -1993,7 +1991,7 @@ public class WacMigrationService {
                              AND source_site.site_id = %s AND source_site.item_id = lt.item_id
                             WHERE ih.status = 1 AND lt.status <> 0
                               AND lt.company_id = :companyId
-                              AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                              AND ih.transaction LIKE 'TRANSFER%%'
                               AND LOWER(COALESCE(lt.ref_type,'')) IN ('source','target')
                               AND lt.site_id IS NOT NULL AND lt.item_id IS NOT NULL
                             ORDER BY lt.company_id, %s, lt.item_id, lt.create_date, lt.id
@@ -2101,7 +2099,7 @@ public class WacMigrationService {
                                   AND LOWER(exchange.from_unit) = LOWER(s.unit) AND LOWER(exchange.to_unit) = LOWER(it.unit)
                                 ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1) reverse_exchange ON TRUE
                             WHERE ih.status = 1 AND it.status <> 0 AND it.company_id = :companyId
-                              AND NOT (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                              AND ih.transaction NOT LIKE 'TRANSFER%%'
                               AND (COALESCE(LOWER(it.unit), '') = COALESCE(LOWER(s.unit), '')
                                    OR direct_exchange.rate > 0 OR reverse_exchange.rate > 0)
                             GROUP BY it.company_id, s.id, %s, it.item_id, it.inv_header_id,
@@ -2182,7 +2180,7 @@ public class WacMigrationService {
                                 ORDER BY exchange.modified_date DESC NULLS LAST, exchange.id DESC LIMIT 1
                             ) reverse_exchange ON TRUE
                             WHERE ih.status = 1 AND lt.status <> 0 AND lt.company_id = :companyId
-                              AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                              AND ih.transaction LIKE 'TRANSFER%%'
                               AND LOWER(COALESCE(lt.ref_type,'')) IN ('source','target')
                             GROUP BY lt.company_id, s.id, %s, lt.item_id, lt.inv_header_id,
                                      lt.inv_transaction_id,

@@ -12,9 +12,9 @@ Báo cáo **không dùng** `item_warehouse_history` / `lot_history` cho SL/GT tr
 
 | Loại chứng từ | Nguồn dữ liệu |
 |--------------|--------------|
-| Non-TRN (GR, GI, SR, SI, ADJ, v.v.) | `inv_transaction` |
-| TRN khác site (điều chuyển 2 site khác nhau) | `lot_transaction` với `ref_type = 'source'` / `'target'` |
-| TRN cùng site (điều chuyển inter-warehouse) | Bỏ qua — net SL/GT = 0 theo nghiệp vụ |
+| Non-TRANSFER (GR, GI, SR, SI, ADJ, v.v.) | `inv_transaction` |
+| TRANSFER khác site (điều chuyển 2 site khác nhau) | `lot_transaction` với `ref_type = 'source'` / `'target'` |
+| TRANSFER cùng site (điều chuyển inter-warehouse) | Bỏ qua — net SL/GT = 0 theo nghiệp vụ |
 | SPLIT / MERGE lô | Bỏ qua — không tạo `inv_transaction` |
 | Chứng từ đã hủy | Bỏ qua — loại cả chứng từ gốc (`canceled=TRUE`) lẫn phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
 
@@ -138,7 +138,7 @@ gapStart = 2026-07-01 00:00 VN  (luôn = đầu tháng fromDate)
 Nguồn: inv_transaction JOIN inv_header
 Điều kiện:
   - ih.trans_date IN [2026-07-01, 2026-07-15)
-  - ih.transaction NOT IN (TRANSFER_TYPES)     ← loại TRN/TRANSFER
+  - ih.transaction NOT IN (TRANSFER_TYPES)     ← loại TRANSFER
   - ih.canceled IS NULL OR canceled = FALSE    ← loại chứng từ gốc bị hủy
   - ih.ref_type IS NULL OR ref_type != 'DOCUMENT-CANCEL'  ← loại phiếu hủy
 
@@ -151,8 +151,8 @@ SP002 gap:
   nhập GR (08/07): qty=40, amount=600,000đ
   net: qty=+40, amount=+600,000đ
 
-Gap TRN khác site (lot_transaction, ref_type SOURCE/TARGET):
-  (nếu có TRN khác site trong [01/07, 15/07))
+Gap TRANSFER khác site (lot_transaction, ref_type SOURCE/TARGET):
+  (nếu có TRANSFER khác site trong [01/07, 15/07))
 
 openingSL:
   SP001: 80 + 10  = 90 cái
@@ -185,10 +185,10 @@ SP002:
   inboundSL=30 (28/07, GR), inboundGT=540,000đ
   outboundSL=20 (22/07, GI), outboundGT=300,000đ
 
-Period TRN khác site (lot_transaction, ref_type SOURCE/TARGET):
-  Bước 1: findTrnDiffSiteHeaderIds → lấy inv_header_id có COUNT(DISTINCT site_id) > 1
-  Bước 2: findTrnDiffSiteInboundOutbound → ref_type='target' → inbound, 'source' → outbound
-  GT TRN = lot_transaction.unit_cost × lot_transaction.quantity
+Period TRANSFER khác site (lot_transaction, ref_type SOURCE/TARGET):
+  Bước 1: findTransferDiffSiteHeaderIds → lấy inv_header_id có COUNT(DISTINCT site_id) > 1
+  Bước 2: findTransferDiffSiteInboundOutbound → ref_type='target' → inbound, 'source' → outbound
+  GT TRANSFER = lot_transaction.unit_cost × lot_transaction.quantity
 ```
 
 ### Bước 7 — Build result
@@ -207,10 +207,10 @@ SP002: closingSL=110, closingGT=1,140,000+540,000-300,000=1,380,000đ
 openingSL  = summaryQtyMap[item,site] + gapQtyMap[item,site]
 openingGT  = summaryAmtMap[item,site] + gapAmtMap[item,site]
 
-slNhapTk   = SUM inv_transaction.quantity  (INBOUND_TYPES) + TRN target qty
-gtNhapTk   = SUM inv_transaction.total_amount (INBOUND_TYPES) + TRN target (unit_cost×qty)
-slXuatTk   = SUM inv_transaction.quantity  (OUTBOUND_TYPES) + TRN source qty
-gtXuatTk   = SUM inv_transaction.total_amount (OUTBOUND_TYPES) + TRN source (unit_cost×qty)
+slNhapTk   = SUM inv_transaction.quantity  (INBOUND_TYPES) + TRANSFER target qty
+gtNhapTk   = SUM inv_transaction.total_amount (INBOUND_TYPES) + TRANSFER target (unit_cost×qty)
+slXuatTk   = SUM inv_transaction.quantity  (OUTBOUND_TYPES) + TRANSFER source qty
+gtXuatTk   = SUM inv_transaction.total_amount (OUTBOUND_TYPES) + TRANSFER source (unit_cost×qty)
 
 closingSL  = openingSL + slNhapTk - slXuatTk
 closingGT  = openingGT + gtNhapTk - gtXuatTk
@@ -228,9 +228,9 @@ closingGT  = openingGT + gtNhapTk - gtXuatTk
 | Bảng | Dùng để |
 |------|---------|
 | `warehouse_monthly_summary` | `closingQty` + `closingAmount` tháng liền trước |
-| `inv_transaction` | SL + GT gap/period cho non-TRN |
+| `inv_transaction` | SL + GT gap/period cho non-TRANSFER |
 | `inv_header` | Filter trans_date, transaction type, canceled, ref_type |
-| `lot_transaction` | SL + GT cho TRN khác site (ref_type SOURCE/TARGET) |
+| `lot_transaction` | SL + GT cho TRANSFER khác site (ref_type SOURCE/TARGET) |
 | `item`, `site` | Master data |
 
 ---
@@ -244,8 +244,8 @@ closingGT  = openingGT + gtNhapTk - gtXuatTk
 | `fromDate` = đầu tháng | Không có gap |
 | Item chưa chốt kỳ nào | Chỉ có trong periodMap |
 | SPLIT/MERGE trong kỳ | Bỏ qua — không tạo `inv_transaction` |
-| TRN cùng site | Bỏ qua — net = 0 theo nghiệp vụ |
-| TRN khác site | Dùng `lot_transaction` SOURCE/TARGET |
+| TRANSFER cùng site | Bỏ qua — net = 0 theo nghiệp vụ |
+| TRANSFER khác site | Dùng `lot_transaction` SOURCE/TARGET |
 | Chứng từ hủy | Loại cả 2: gốc (`canceled=TRUE`) + phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
 | Phiếu INV tạo thủ công | Không có `inv_transaction` → bị bỏ sót |
 | `inv_transaction.total_amount` null | `COALESCE(0)` |

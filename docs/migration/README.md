@@ -129,7 +129,7 @@ sequenceDiagram
     
     GrService->>DB: 2. Kiểm tra Header: application == 'scm-inv-service', trans != 'GR-PO', canceled == false
     GrService->>DB: 3. Kiểm tra Tham chiếu: ref_code / ref_header_code
-    GrService->>DB: 4. Kiểm tra Lot Usage: Lô đã bị tiêu thụ ở GI, TRN, ADJ chưa?
+    GrService->>DB: 4. Kiểm tra Lot Usage: Lô đã bị tiêu thụ ở GI, TRANSFER, ADJ chưa?
     
     alt Vi phạm 1 trong các ràng buộc trên
         GrService-->>Client: Throw Exception (Ngắt Transaction, hủy thao tác)
@@ -163,7 +163,7 @@ sequenceDiagram
 | 2 | `POST` | `/migrate-data/gr-po/sync` | Đồng bộ GR-PO | Đồng bộ chứng từ nhập kho từ PO sang Kho (Hỗ trợ Async) | ✅ |
 | 3 | `POST` | `/migrate-data/gr-po/rollback` | Rollback GR-PO | Thu hồi chứng từ GR-PO đã đồng bộ | ✅ |
 | 4 | `POST` | `/migrate-data/gr-po/adjust` | Điều chỉnh GR-PO | PO phải sửa trước; đối chiếu toàn bộ row, hoàn tồn và reconcile phiếu INV nháp/cặp Nợ-Có để phê duyệt lại, không sửa PO/đẩy GL | ✅ |
-| 4 | `POST` | `/migrate-data/gr/scan-used-lots` | Quét lô hàng đã dùng | Kiểm tra các phiếu GI/TRN/ADJ đã tiêu thụ lô hàng | ❌ |
+| 4 | `POST` | `/migrate-data/gr/scan-used-lots` | Quét lô hàng đã dùng | Kiểm tra các phiếu GI/TRANSFER/ADJ đã tiêu thụ lô hàng | ❌ |
 | 5 | `POST` | `/migrate-data/gr/adjust` | Điều chỉnh phiếu GR | Điều chỉnh số lượng, đơn giá, hoặc xóa dòng GR đã duyệt | ✅ |
 | 6 | `POST` | `/migrate-data/gr/rollback` | Rollback phiếu GR | Rollback phiếu GR nội tại kho & quét tính lại lịch sử | ✅ |
 | 7 | `POST` | `/migrate-data/wac/check-differences` | Quét chênh lệch WAC | Replay read-only và trả item/site, giá cũ/mới, history, phiếu và transaction gây lệch | ✅ |
@@ -253,7 +253,7 @@ sequenceDiagram
 Khi quét tuần tự `item_site_history` (`ORDER BY item_site_id, id ASC`):
 
 1. **Khi gặp giao dịch Tăng tồn kho (Command = `INCREASE`)**:
-   - Áp dụng cho: `GR`, `ADJ-IN`, và Nhận điều chuyển liên Site (`TRN` tại site đích / `ref_type = 'TARGET'`).
+   - Áp dụng cho: `GR`, `ADJ-IN`, và Nhận điều chuyển liên Site (`TRANSFER` tại site đích / `ref_type = 'TARGET'`).
    - Đơn giá nhập quy đổi: $c = \frac{\text{total\_amount}}{\text{total\_base\_qty}}$.
    - Số tiền tồn cũ: $\text{oldAmount} = \text{availableOld} \times \text{averageCostOld}$.
    - Tồn khả dụng mới: $\text{availableNew} = \text{availableOld} + \text{baseQty}$.
@@ -262,7 +262,7 @@ Khi quét tuần tự `item_site_history` (`ORDER BY item_site_id, id ASC`):
    - Cập nhật `lastCost = c`, `standardCost = c`.
 
 2. **Khi gặp giao dịch Giảm tồn kho (Command = `DECREASE`)**:
-   - Áp dụng cho: `GI`, `ADJ-OUT`, và Xuất điều chuyển (`TRN` tại site nguồn / `ref_type = 'SOURCE'`).
+   - Áp dụng cho: `GI`, `ADJ-OUT`, và Xuất điều chuyển (`TRANSFER` tại site nguồn / `ref_type = 'SOURCE'`).
    - Tồn khả dụng mới: $\text{availableNew} = \text{availableOld} - \text{baseQty}$.
    - **GIỮ NGUYÊN ĐƠN GIÁ TRUNG BÌNH**: $\text{averageCostNew} = \text{averageCostOld}$.
 

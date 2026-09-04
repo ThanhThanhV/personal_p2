@@ -45,7 +45,6 @@ import java.util.stream.Stream;
 public class IntegrationService {
 
     static final String REASON_NOT_APPROVED = "INV_HEADER_NOT_APPROVED";
-    static final String REASON_LEGACY_TRN = "LEGACY_TRN";
     static final String REASON_NO_ELIGIBLE_ACCOUNTING = "NO_ELIGIBLE_ACCOUNTING";
 
     @Autowired
@@ -92,14 +91,6 @@ public class IntegrationService {
                 log.error("---> IntegrationService.syncErpGL() ---> (I) ---> hasPrice: false");
                 return;
             }*/
-
-            if (isLegacyTransferHeader(
-                    invHeader.getTransaction(),
-                    invHeader.getTransType())) {
-                log.info("---> IntegrationService.syncErpGL() ---> Skip legacy transfer: {}",
-                        invHeader.getTransaction());
-                return GlSyncResult.skipped(header, REASON_LEGACY_TRN);
-            }
 
             List<AccountResponse> responseStream = isTransferV2Header(invHeader.getTransaction())
                     ? loadTransferV2AccountsForHeader(context, invHeader.getId())
@@ -283,12 +274,6 @@ public class IntegrationService {
     boolean isTransferV2Header(String transaction) {
         return ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equalsIgnoreCase(transaction);
-    }
-
-    boolean isLegacyTransferHeader(String transaction, String transType) {
-        // TRANSFER V2 có thể dùng transType chứa "TRN" nhưng vẫn phải đẩy GL.
-        // Chỉ transaction TRN thực sự mới thuộc luồng legacy bị skip ở nhánh beta.
-        return ApplicationConstants.TransactionType.TRN.getValue().equalsIgnoreCase(transaction);
     }
 
     List<AccountResponse> loadTransferV2AccountsForHeader(

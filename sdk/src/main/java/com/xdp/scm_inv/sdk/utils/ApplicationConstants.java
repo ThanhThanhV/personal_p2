@@ -250,14 +250,6 @@ public class ApplicationConstants extends Constants {
         DIRECT, PO, PROD, RETURN, SUB, ICR
     }
 
-    /**
-     * TRN      - Điều chuyển
-     * TRN-IN   - Điều chuyển kho trong nhà máy
-     */
-    public enum TRN {
-        IN
-    }
-
     @Getter
     public enum AdjustType {
         IN("IN"), // Kiem ke
@@ -356,7 +348,6 @@ public class ApplicationConstants extends Constants {
         ADJ("ADJ"),
         ADJ_IN("ADJ-IN"),
         ADJ_OUT("ADJ-OUT"),
-        TRN("TRN"),
         INV_TRN("INV-TRN"),
         TRANSFER("TRANSFER"),
         // Mua hang
@@ -394,7 +385,7 @@ public class ApplicationConstants extends Constants {
 
         // Điều chuyển kho (xử lý riêng)
         public static final List<String> TRANSFER_TYPES = List.of(
-                TRN.getValue(), TRANSFER.getValue()
+                TRANSFER.getValue()
         );
     }
 
@@ -686,7 +677,7 @@ public class ApplicationConstants extends Constants {
         GR("INV_GR"), // Nhap kho
         GI("INV_GI"), // Xuat kho
         ADJ("INV_ADJ"), // Dieu chinh
-        TRN("INV_TRN"); // Dieu chuyen
+        TRANSFER("INV_TRN"); // Dieu chuyen; giu ma template tu Master Data
 
         private final String value;
 
@@ -709,7 +700,6 @@ public class ApplicationConstants extends Constants {
         GR("GR"),
         GI("GI"),
         ADJ("ADJ"),
-        TRN("TRN"),
         TRANSFER("TRANSFER");
 
         private final String value;
@@ -729,7 +719,7 @@ public class ApplicationConstants extends Constants {
     }
 
     public enum WorkflowRootType {
-        GR, GI, ADJ, TRN;
+        GR, GI, ADJ, TRANSFER;
 
         public static String resolveFromTransType(String transType, String transaction) {
             String transactionType = transaction;
@@ -745,10 +735,11 @@ public class ApplicationConstants extends Constants {
             if (transactionType.equalsIgnoreCase("GI")) {
                 return GI.name();
             }
-            if (transactionType.equalsIgnoreCase("TRN")
-                    || transactionType.equalsIgnoreCase("TRANSFER")
-                    || transactionType.equalsIgnoreCase("INV_TRN")) {
-                return TRN.name();
+            String normalizedTransactionType = transactionType.toUpperCase();
+            if (normalizedTransactionType.equals("TRANSFER")
+                    || normalizedTransactionType.startsWith("INV-TRN")
+                    || normalizedTransactionType.startsWith("INV_TRN")) {
+                return TRANSFER.name();
             }
             if (transactionType.equalsIgnoreCase("ADJ")
                     || transactionType.equalsIgnoreCase("ADJ-IN")
@@ -851,9 +842,9 @@ public class ApplicationConstants extends Constants {
         SO("SO"),
         DO("DO"),
         GI("GI"),
-        TRN("TRN"),
+        TRANSFER("TRANSFER"),
         REQ_GI("REQ_GI"),
-        REQ_TRN("REQ_TRN");
+        REQ_TRANSFER("REQ_TRANSFER");
 
         private final String value;
 
@@ -1833,7 +1824,7 @@ public class ApplicationConstants extends Constants {
     public enum WmsRequestType {
         REQ_GR("REQ-GR", "Yêu cầu Nhập kho"),
         REQ_GI("REQ-GI", "Yêu cầu Xuất kho"),
-        REQ_TRN("REQ-TRN", "Yêu cầu Điều chuyển"),
+        REQ_TRANSFER("REQ-TRANSFER", "Yêu cầu Điều chuyển"),
         REQ_ADJ("REQ-ADJ", "Yêu cầu Điều chỉnh"),
         REQ_AUD("REQ-AUD", "Yêu cầu Kiểm kê");
 
@@ -1864,7 +1855,6 @@ public class ApplicationConstants extends Constants {
         GR("GR"),
         GI("GI"),
         REQ_GI("REQ-GI"),
-        TRN("TRN"),
         ADJ("ADJ");
 
         private final String code;
@@ -1945,7 +1935,7 @@ public class ApplicationConstants extends Constants {
                     
                     - AUTO_CREATE: backend tự sinh task khi chứng từ nguồn đã đủ điều kiện nghiệp vụ.
                       Với Put-away, task được sinh từ GR; với Picking, task được sinh sau khi REQ-GI
-                      được duyệt; với Transfer, task được sinh khi TRN được release.
+                      được duyệt; với Transfer, task được sinh khi TRANSFER được release.
                     - MANUAL_CREATE (enum MANUAL): backend không tự sinh task. Người dùng vào màn hình Put-away/Picking,
                       chọn một hoặc nhiều nguồn còn số lượng khả dụng rồi tự tạo task.
                     

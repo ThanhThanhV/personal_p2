@@ -42,10 +42,10 @@ class InventoryBalanceRealtimeSingleQueryTest {
                 .contains("WITH report_params AS", "month_series AS", "qty_raw AS",
                         "amount_raw AS", "checkpoint AS")
                 .contains("item_warehouse_history", "lot_history", "warehouse_monthly_summary")
-                .contains("ih.transaction IN ('TRN', 'TRANSFER')")
+                .contains("ih.transaction = 'TRANSFER'")
                 .contains("COALESCE(it.pricing_method, item.pricing_method)")
                 .contains("lt.unit_cost_at_time", "lt.standard_cost")
-                .contains("NOT IN ('SPLIT', 'MERGE', 'TRN', 'TRANSFER')")
+                .contains("NOT IN ('SPLIT', 'MERGE', 'TRANSFER')")
                 .contains("cancel_pair.transaction = 'GI'")
                 .contains("siteCodes", "warehouseCodes", "locationCodes", "itemCodes")
                 .contains("goodsTypeCodes", "goodsGroupCodes", "pricingMethods", "keywordPattern")
