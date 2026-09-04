@@ -228,7 +228,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         for (InvHeaderDTO header : headers) {
             // Header-only import duoc phep. Tung handler chi chan khi payload co
-            // detail nhung lai dung sai contract (vi du TRN nhan transactions V2).
+            // detail nhung lai dung sai contract (vi du dieu chuyen nhan transactions V2).
             validateImportStructure(header, errors);
             if (errors.getHeaders().containsKey(header.getCheckId())) {
                 continue;

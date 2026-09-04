@@ -52,7 +52,7 @@ class ItemHistoryReportCustomRepositoryTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).query(sql.capture(), any(MapSqlParameterSource.class), any(RowMapper.class));
         assertThat(sql.getValue())
-                .contains("ih.transaction IN ('TRN', 'TRANSFER')")
+                .contains("ih.transaction = 'TRANSFER'")
                 .contains("UPPER(lt.ref_type) = 'SOURCE'")
                 .contains("lt.status <> 0");
     }

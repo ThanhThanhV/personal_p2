@@ -416,10 +416,10 @@ class TransferMigrationServiceTest {
     }
 
     @Test
-    @DisplayName("TRN legacy và phiếu chưa duyệt không được đi vào rollback TRANSFER V2")
+    @DisplayName("Loại giao dịch khác và phiếu chưa duyệt không được đi vào rollback TRANSFER")
     void wrongHeaderTypeOrStatusIsRejected() {
         when(jdbcTemplate.queryForList(contains("WHERE company_id=:companyId AND code IN"), anyMap()))
-                .thenReturn(List.of(header("TRN", 1)));
+                .thenReturn(List.of(header("GI", 1)));
         assertThatThrownBy(() -> service.rollback(
                 RequestContext.of(137L, "tester"), request(true, true)))
                 .hasMessageContaining("Chỉ hỗ trợ rollback TRANSFER V2");

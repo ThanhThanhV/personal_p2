@@ -50,8 +50,7 @@ public class TransferV2ExportHandler extends AbstractExportHandler<InvHeaderDTO,
 
     @Override
     public ApplicationConstants.TemplateType getTemplate() {
-        // V1 và V2 dùng chung mẫu trình bày điều chuyển; chỉ nguồn dữ liệu khác nhau.
-        return ApplicationConstants.TemplateType.TRN;
+        return ApplicationConstants.TemplateType.TRANSFER;
     }
 
     @Override
@@ -76,8 +75,7 @@ public class TransferV2ExportHandler extends AbstractExportHandler<InvHeaderDTO,
 
     @Override
     protected String getRootType() {
-        // Workflow hiện quy hoạch TRANSFER dùng chung root nghiệp vụ TRN.
-        return ApplicationConstants.WorkflowRootType.TRN.name();
+        return ApplicationConstants.WorkflowRootType.TRANSFER.name();
     }
 
     @Override

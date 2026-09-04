@@ -129,8 +129,7 @@ public class SlowMovingItemsService {
     }
 
     private boolean isTransfer(SlowMovingItemsRepository.Movement movement) {
-        return ApplicationConstants.TransactionType.TRN.getValue().equalsIgnoreCase(movement.transaction())
-                || ApplicationConstants.TransactionType.TRANSFER.getValue().equalsIgnoreCase(movement.transaction());
+        return ApplicationConstants.TransactionType.TRANSFER.getValue().equalsIgnoreCase(movement.transaction());
     }
 
     private List<SlowMovingItemsRow> toRows(Map<ItemUnitKey, InventoryState> states,

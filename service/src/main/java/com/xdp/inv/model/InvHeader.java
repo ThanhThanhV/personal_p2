@@ -393,19 +393,18 @@ public class InvHeader extends PersistableEntity<Long> {
         this.setModifiedDate(context.getRequestTime());
     }
 
-    /**
-     * TRANSFER V2 tạm thời dùng chung cấu hình transaction type TRN trong Master
-     * Data. TRN chỉ là snapshot cấu hình; mọi phiếu mới phải lưu route TRANSFER.
-     */
+    /** Mã Master Data INV_TRN/INV-TRN chỉ là cấu hình; phiếu kho luôn lưu TRANSFER. */
     static String resolveTransaction(String transType, String requestedTransaction) {
         String normalizedType = transType.toUpperCase();
+        if (normalizedType.startsWith(TransactionType.INV_TRN.name())
+                || normalizedType.startsWith(TransactionType.INV_TRN.getValue())) {
+            return TransactionType.TRANSFER.getValue();
+        }
         String derived = (normalizedType.equals(TransactionType.ADJ_IN.getValue())
                 || normalizedType.equals(TransactionType.ADJ_OUT.getValue()))
                 ? normalizedType
                 : normalizedType.split("-")[0];
-        return TransactionType.TRN.getValue().equalsIgnoreCase(derived)
-                ? TransactionType.TRANSFER.getValue()
-                : derived;
+        return derived;
     }
 
     public void changeStatus(RequestContext context, Integer status) {

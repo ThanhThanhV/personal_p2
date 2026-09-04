@@ -85,8 +85,8 @@ Kho C trả nhà cung cấp dùng đúng giá gốc của lô, không dùng WAC 
 | ADJ-IN | Lượng điều chỉnh | 0 | Giá trị điều chỉnh tăng |
 | ADJ-OUT | 0 | Lượng điều chỉnh | WAC hoặc giá lô theo phương pháp giá |
 | Hủy điều chỉnh | Đảo chiều chứng từ gốc | Đảo chiều chứng từ gốc | Đảo đúng giá trị gốc |
-| TRN SOURCE | 0 | Lượng rời nguồn | Giá trị mang khỏi nguồn |
-| TRN TARGET | Lượng vào đích | 0 | Bằng giá trị SOURCE |
+| TRANSFER SOURCE | 0 | Lượng rời nguồn | Giá trị mang khỏi nguồn |
+| TRANSFER TARGET | Lượng vào đích | 0 | Bằng giá trị SOURCE |
 | SPLIT/MERGE | Theo command | Theo command | Giữ giá trị thực tế của lô |
 
 ## 5. Công thức kiểm soát

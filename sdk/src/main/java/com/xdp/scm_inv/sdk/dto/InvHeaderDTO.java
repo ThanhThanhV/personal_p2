@@ -163,7 +163,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
     Boolean syncAuto = true;
 
     @Builder.Default
-    @Schema(description = "Tự động tìm và ánh xạ lô phù hợp ở kho đích khi điều chuyển (TRN)")
+    @Schema(description = "Tự động tìm và ánh xạ lô phù hợp ở kho đích khi điều chuyển (TRANSFER)")
     Boolean autoFindTargetLot = false;
 
     // Nguoi phu trach

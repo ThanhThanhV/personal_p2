@@ -38,8 +38,8 @@ public class GrMigrationController {
     final GrMigrationService grMigrationService;
     @PostMapping("/gr/scan-used-lots")
     @ActionMapping(action = ApplicationPermission.CREATE)
-    @Operation(summary = "Quét các phiếu đang sử dụng lô (GI, ADJ, TRN, TRANSFER)",
-            description = "Quét inv_header GI/ADJ/ADJ-IN/ADJ-OUT/TRN/TRANSFER có lot_transaction đang hiệu lực và phiếu ở trạng thái 1 hoặc 2. Cho phép lọc theo lotCode, itemCode, headerCode.")
+    @Operation(summary = "Quét các phiếu đang sử dụng lô (GI, ADJ, TRANSFER)",
+            description = "Quét inv_header GI/ADJ/ADJ-IN/ADJ-OUT/TRANSFER có lot_transaction đang hiệu lực và phiếu ở trạng thái 1 hoặc 2. Cho phép lọc theo lotCode, itemCode, headerCode.")
     public ResponseEntity<?> scanUsedLots(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
