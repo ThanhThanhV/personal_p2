@@ -4,7 +4,7 @@ WITH candidate_headers AS (
     SELECT ih.*
     FROM {schema}.inv_header ih
     WHERE ih.company_id = :companyId AND ih.status = 1
-      AND ih.transaction IN ('GR', 'ADJ-IN', 'TRN', 'TRANSFER')
+      AND ih.transaction IN ('GR', 'ADJ-IN', 'TRANSFER')
       AND ('#' IN (:transactions) OR ih.transaction IN (:transactions))
       AND ('#' IN (:transactionTypeCodes) OR ih.trans_code IN (:transactionTypeCodes))
       AND (CAST(:fromDocumentDate AS timestamp) IS NULL
@@ -57,7 +57,7 @@ filter_lines AS NOT MATERIALIZED (
         ORDER BY candidate.id
         LIMIT 1
     ) source ON TRUE
-    WHERE ih.transaction IN ('TRN', 'TRANSFER')
+    WHERE ih.transaction = 'TRANSFER'
 ),
 matching_headers AS (
     SELECT DISTINCT ih.id, ih.document_date, ih.code
@@ -136,7 +136,7 @@ receipt_lines AS MATERIALIZED (
            (source.site_id IS DISTINCT FROM target.site_id) requires_accounting, target.reason
     FROM page_header_ids page
     JOIN candidate_headers ih ON ih.id = page.header_id
-      AND ih.transaction IN ('TRN', 'TRANSFER')
+      AND ih.transaction = 'TRANSFER'
     JOIN {schema}.lot_transaction target
       ON target.inv_header_id = ih.id AND target.company_id = :companyId
      AND target.status IN (1, 5) AND target.ref_type = 'target'

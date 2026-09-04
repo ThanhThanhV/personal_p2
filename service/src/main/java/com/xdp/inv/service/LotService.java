@@ -99,7 +99,7 @@ public class LotService {
 
     @Transactional
     public void createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
-        if (Set.of(ApplicationConstants.TransactionType.TRN.name(), ApplicationConstants.TransactionType.ADJ.name())
+        if (Set.of(ApplicationConstants.TransactionType.TRANSFER.name(), ApplicationConstants.TransactionType.ADJ.name())
                 .contains(invHeader.getTransaction())) {
             return;
         }

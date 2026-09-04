@@ -9,11 +9,11 @@
 | Phần | Nguồn |
 |------|-------|
 | Opening (tồn đầu) | `warehouse_monthly_summary` — tháng chốt liền trước |
-| Gap SL + GT [đầu tháng, fromDate) | `inv_transaction` (non-TRN) + `lot_transaction` SOURCE/TARGET (TRN khác site) |
-| Period detail rows [fromDate, toDate) | `inv_transaction` rows + `lot_transaction` rows (TRN khác site) |
+| Gap SL + GT [đầu tháng, fromDate) | `inv_transaction` (non-TRANSFER) + `lot_transaction` SOURCE/TARGET (TRANSFER khác site) |
+| Period detail rows [fromDate, toDate) | `inv_transaction` rows + `lot_transaction` rows (TRANSFER khác site) |
 | Cancel document | Loại cả phiếu gốc (`canceled=TRUE`) lẫn phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
 | SPLIT / MERGE | Bỏ qua — không tạo `inv_transaction` |
-| TRN cùng site | Bỏ qua — net = 0, không rời site |
+| TRANSFER cùng site | Bỏ qua — net = 0, không rời site |
 
 > **Giới hạn:** `inv_transaction` chỉ có cho phiếu qua luồng `calculateSync` (isSourceOther=true). Phiếu tạo thủ công trực tiếp trên UI INV sẽ không xuất hiện trong thẻ kho.
 
@@ -32,15 +32,15 @@ Chỉ phiếu có `inv_transaction` (từ service ngoài: scm-po, scm-so...) m�
 
 Cả hai đều bị loại, tránh trừ double.
 
-### 3. TRN khác site — lấy từ `lot_transaction`
+### 3. TRANSFER khác site — lấy từ `lot_transaction`
 
-`inv_transaction` không ghi TRN. TRN khác site được detect bằng CTE `COUNT(DISTINCT site_id) > 1` trên `lot_transaction`, rồi lấy theo `ref_type`:
+TRANSFER khác site được detect bằng CTE `COUNT(DISTINCT site_id) > 1` trên `lot_transaction`, rồi lấy theo `ref_type`:
 - `ref_type='target'` → INCREASE (nhập vào site đích)
 - `ref_type='source'` → DECREASE (xuất khỏi site nguồn)
 
 Amount = `unit_cost × quantity`. Nếu `unit_cost` null → amount = 0.
 
-### 4. TRN cùng site — bỏ qua hoàn toàn
+### 4. TRANSFER cùng site — bỏ qua hoàn toàn
 
 `COUNT(DISTINCT site_id) = 1` → không lọt vào CTE → bỏ qua.
 
@@ -131,7 +131,7 @@ Sum closingQty + closingAmount theo (itemId, siteId)
 
 ### Bước 4 — Gap [gapStart, fromDate): net SL + GT
 
-**`inv_transaction` (non-TRN, non-canceled) — `findGapAndPeriodBySiteInRange` với toDate=fromDate:**
+**`inv_transaction` (non-TRANSFER, non-canceled) — `findGapAndPeriodBySiteInRange` với toDate=fromDate:**
 ```
 → col[2]=gap_net_qty, col[3]=gap_net_amt
 
@@ -139,10 +139,10 @@ BEV00032: +20(05/07) - 10(10/07) → net_qty=+10, net_amt=+136,000đ
 BEV00599: +40(08/07)             → net_qty=+40, net_amt=+600,000đ
 ```
 
-**`lot_transaction` TRN khác site — `findTrnDiffSiteGapAndPeriod` với toDate=fromDate:**
+**`lot_transaction` TRANSFER khác site — `findTransferDiffSiteGapAndPeriod` với toDate=fromDate:**
 ```
 → col[2]-col[4]=gap_net_qty, col[3]-col[5]=gap_net_amt
-(Cộng thêm nếu có TRN điều chuyển giữa các site trong khoảng gap)
+(Cộng thêm nếu có TRANSFER điều chuyển giữa các site trong khoảng gap)
 ```
 
 ```
@@ -152,7 +152,7 @@ openingGT: BEV00032=968,000đ, BEV00599=1,140,000đ
 
 ### Bước 5 — Period detail rows [fromDate, toDate)
 
-**Query 1 — `findDetailRowsByItemSiteInRange` (inv_transaction, non-TRN, non-canceled):**
+**Query 1 — `findDetailRowsByItemSiteInRange` (inv_transaction, non-TRANSFER, non-canceled):**
 ```
 Kết quả: [item_id, site_id, action, command(INCREASE/DECREASE), qty, amount,
           header_id, header_code, description, trans_date]
@@ -161,7 +161,7 @@ command = 'INCREASE' nếu transaction IN (INBOUND_TYPES)
 command = 'DECREASE' nếu transaction IN (OUTBOUND_TYPES)
 ```
 
-**Query 2 — `findTrnDiffSiteDetailRows` (lot_transaction, TRN khác site):**
+**Query 2 — `findTransferDiffSiteDetailRows` (lot_transaction, TRANSFER khác site):**
 ```
 CTE: SELECT inv_header_id WHERE COUNT(DISTINCT site_id) > 1
 ref_type='target' → command='INCREASE'
@@ -197,9 +197,9 @@ BEV00599:
 openingSL  = summaryQtyMap[item,site] + gapQtyMap[item,site]
 openingGT  = summaryAmtMap[item,site] + gapAmtMap[item,site]
 
-slPsNhap   = SUM INCREASE qty  (inv_transaction INBOUND + TRN target)
+slPsNhap   = SUM INCREASE qty  (inv_transaction INBOUND + TRANSFER target)
 gtPsNhap   = SUM INCREASE amount
-slPsXuat   = SUM DECREASE qty  (inv_transaction OUTBOUND + TRN source)
+slPsXuat   = SUM DECREASE qty  (inv_transaction OUTBOUND + TRANSFER source)
 gtPsXuat   = SUM DECREASE amount
 
 slTonCuoi  = runningQty sau giao dịch cuối
@@ -259,9 +259,9 @@ gtTonCuoi  = runningAmount sau giao dịch cuối
 | Bảng | Dùng để |
 |------|---------|
 | `warehouse_monthly_summary` | `closingQty` + `closingAmount` tháng liền trước |
-| `inv_transaction` | Gap net SL+GT + period detail rows (non-TRN) |
+| `inv_transaction` | Gap net SL+GT + period detail rows (non-TRANSFER) |
 | `inv_header` | Filter trans_date, transaction type, canceled, ref_type; lấy code |
-| `lot_transaction` | Gap + period detail rows cho TRN khác site (SOURCE/TARGET) |
+| `lot_transaction` | Gap + period detail rows cho TRANSFER khác site (SOURCE/TARGET) |
 | `item`, `site` | Master data |
 
 ---
@@ -273,7 +273,7 @@ gtTonCuoi  = runningAmount sau giao dịch cuối
 | **Granularity** | 1 row per (item, site) — aggregate | 1 row per giao dịch — có running balance |
 | **Mục đích** | Tổng hợp xuất nhập tồn | Thẻ kho chi tiết từng phiếu |
 | **Nguồn period** | `inv_transaction` aggregate | `inv_transaction` individual rows |
-| **TRN khác site** | `lot_transaction` aggregate | `lot_transaction` individual rows |
+| **TRANSFER khác site** | `lot_transaction` aggregate | `lot_transaction` individual rows |
 | **Filter bắt buộc** | itemCodes hoặc siteCodes | itemCodes (bắt buộc) |
 | **rows chi tiết** | Không | Có (`List<StockCardRow>`) |
 
@@ -288,8 +288,8 @@ gtTonCuoi  = runningAmount sau giao dịch cuối
 | `fromDate` = đầu tháng | Không có gap |
 | Item có opening nhưng không có GD trong kỳ | Xuất hiện, `rows` chỉ có `OPENING` |
 | SPLIT / MERGE | Bỏ qua — không tạo `inv_transaction` |
-| TRN cùng site | Bỏ qua — net = 0 |
-| TRN khác site | Dùng `lot_transaction` SOURCE/TARGET |
+| TRANSFER cùng site | Bỏ qua — net = 0 |
+| TRANSFER khác site | Dùng `lot_transaction` SOURCE/TARGET |
 | `unit_cost` null trong `lot_transaction` | amount = 0 |
 | Chứng từ hủy | Loại cả phiếu gốc (`canceled=TRUE`) và phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
 | Phiếu thủ công INV | Không có `inv_transaction` → không xuất hiện trong thẻ kho |

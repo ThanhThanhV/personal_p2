@@ -142,7 +142,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                     ON targetLocation.id = target.location_id AND targetLocation.company_id = target.company_id
                                 JOIN {db_schema}.inv_header ih
                                     ON ih.id = main.inv_header_id AND ih.company_id = main.company_id
-                                   AND ih.transaction IN ('TRN', 'TRANSFER')
+                                   AND ih.transaction = 'TRANSFER'
                             WHERE main.company_id = :cid
                                 AND main.status <> 0
                                 AND (-1 IN (:ids) OR main.id IN (:ids))
@@ -286,7 +286,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                     ON targetLocation.id = target.location_id AND targetLocation.company_id = target.company_id
                                 JOIN {db_schema}.inv_header ih
                                     ON ih.id = main.inv_header_id AND ih.company_id = main.company_id
-                                   AND ih.transaction IN ('TRN', 'TRANSFER')
+                                   AND ih.transaction = 'TRANSFER'
                             WHERE main.company_id = :cid
                                 AND main.status <> 0
                                 AND (
@@ -369,7 +369,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 AND target.id != main.id
                             JOIN {db_schema}.inv_header ih
                                 ON ih.id = main.inv_header_id AND ih.company_id = main.company_id
-                               AND ih.transaction IN ('TRN', 'TRANSFER')
+                               AND ih.transaction = 'TRANSFER'
                         WHERE main.company_id = :cid
                             AND main.status <> 0
                             AND (

@@ -34,7 +34,7 @@ class GoodsReceiptReportServiceTest {
                 ArgumentCaptor.forClass(GoodsReceiptReportRequest.class);
         verify(repository).searchHeaders(eq(100L), criteria.capture(), eq(0), eq(10));
         assertThat(criteria.getValue().getTransactions())
-                .containsExactly("GR", "ADJ-IN", "TRN", "TRANSFER");
+                .containsExactly("GR", "ADJ-IN", "TRANSFER");
         assertThat(response.totalElements()).isEqualTo(51);
         assertThat(response.totalPages()).isEqualTo(6);
     }
@@ -72,6 +72,6 @@ class GoodsReceiptReportServiceTest {
                 ArgumentCaptor.forClass(GoodsReceiptReportRequest.class);
         verify(repository).searchHeaders(eq(100L), criteria.capture(), eq(0), eq(Integer.MAX_VALUE));
         assertThat(criteria.getValue().getTransactions())
-                .containsExactly("GR", "ADJ-IN", "TRN", "TRANSFER");
+                .containsExactly("GR", "ADJ-IN", "TRANSFER");
     }
 }

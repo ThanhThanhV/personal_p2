@@ -39,7 +39,7 @@ public class CancellationLockManager {
     public void lockHeaders(RequestContext context, List<InvHeaderDTO> headers) {
         requireTransaction();
         withJdbc(context, jdbc -> {
-            // Khóa này chỉ thuộc luồng cancel_document; không can thiệp handler tạo GR/GI/ADJ/TRN.
+            // Khóa này chỉ thuộc luồng cancel_document; không can thiệp handler tạo GR/GI/ADJ/TRANSFER.
             jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))",
                     Map.of("key", "cancel-document:" + context.getCompanyId()));
             Set<Long> ids = headers.stream().map(InvHeaderDTO::getId)

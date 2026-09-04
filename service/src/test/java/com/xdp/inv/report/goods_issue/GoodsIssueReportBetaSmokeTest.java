@@ -126,7 +126,7 @@ class GoodsIssueReportBetaSmokeTest {
                     SELECT transaction, trans_type, COALESCE(ref_type,'<NULL>') ref_type,
                            COUNT(*) header_count, COUNT(DISTINCT company_id) company_count
                     FROM scm_inv_service.inv_header
-                    WHERE status=1 AND transaction IN ('GI','ADJ-OUT','TRN')
+                    WHERE status=1 AND transaction IN ('GI','ADJ-OUT','TRANSFER')
                     GROUP BY transaction, trans_type, COALESCE(ref_type,'<NULL>')
                     ORDER BY transaction, trans_type, ref_type
                     """, Map.of());

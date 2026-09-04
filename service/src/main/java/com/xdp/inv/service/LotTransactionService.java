@@ -728,7 +728,7 @@ public class LotTransactionService {
         InvHeader invHeader = invHeaderService.findById(context, request.getInvHeaderId());
 
         String refType =
-                (Objects.equals(ApplicationConstants.TransactionType.TRN.getValue(), invHeader.getTransaction()))
+                (Objects.equals(ApplicationConstants.TransactionType.TRANSFER.getValue(), invHeader.getTransaction()))
                         ? ApplicationConstants.LotAction.TRANSFER.name()
                         : Symbol.HASHTAG.getValue();
 

@@ -14,11 +14,11 @@ Từ ngày 2026-08-28, runtime chỉ hỗ trợ luồng điều chuyển V2 vớ
 - Khác nhà máy: bắt buộc đúng một cặp `inv_accounting` DEBIT/CREDIT cân nhau và
   chỉ các dòng này được post GL. Một phiếu hỗn hợp chỉ gửi các dòng khác nhà máy.
 
-Luồng V1 `TRN` dựa trên payload `lotItem` đã bị gỡ khỏi đăng ký runtime, không
+Luồng V1 dựa trên payload `lotItem` đã bị gỡ khỏi đăng ký runtime, không
 được dùng để tạo, import, cập nhật hay phê duyệt phiếu mới. Các query có chứa
-`TRN` vẫn được giữ để đọc dữ liệu lịch sử và phục vụ báo cáo/chuyển đổi dữ liệu.
+Mọi dữ liệu nghiệp vụ điều chuyển mới và dữ liệu được báo cáo đều dùng `TRANSFER`.
 
-Master Data hiện có thể vẫn trả `TransactionTypeDTO.type = TRN` cho mã nghiệp
+Master Data có thể trả `TransactionTypeDTO.type = INV_TRN` hoặc `INV-TRN` cho mã nghiệp
 vụ điều chuyển. Đây chỉ là snapshot tương thích; request phải chỉ định
 `transaction = TRANSFER`, và dữ liệu lưu phải route theo `TRANSFER`.
 

@@ -40,17 +40,15 @@ class TransferV2ExportHandlerTest {
                 mock(InvHeaderRepo.class), mock(InvTransactionRepo.class));
 
         assertEquals(ApplicationConstants.BusinessType.TRANSFER, handler.getType());
-        assertEquals(ApplicationConstants.TemplateType.TRN, handler.getTemplate());
+        assertEquals(ApplicationConstants.TemplateType.TRANSFER, handler.getTemplate());
     }
 
     @Test
-    void factoryRoutesTransferWithoutUsingLegacyTrnHandler() {
-        ExportHandler legacy = mock(ExportHandler.class);
+    void factoryRoutesTransferHandler() {
         ExportHandler transferV2 = mock(ExportHandler.class);
-        when(legacy.getType()).thenReturn(ApplicationConstants.BusinessType.TRN);
         when(transferV2.getType()).thenReturn(ApplicationConstants.BusinessType.TRANSFER);
 
-        ExportHandlerFactory factory = new ExportHandlerFactory(List.of(legacy, transferV2));
+        ExportHandlerFactory factory = new ExportHandlerFactory(List.of(transferV2));
         ExportRequest request = ExportRequest.builder()
                 .type(ApplicationConstants.TransactionType.TRANSFER.getValue())
                 .ids(Set.of(10L))
@@ -84,25 +82,25 @@ class TransferV2ExportHandlerTest {
                 .toWarehouseCode("WH-B")
                 .toLocationCode("B-01")
                 .build();
-        InvTransactionDTO legacyLine = InvTransactionDTO.builder()
+        InvTransactionDTO unrelatedLine = InvTransactionDTO.builder()
                 .id(201L)
                 .invHeaderId(20L)
-                .transaction(ApplicationConstants.TransactionType.TRN.getValue())
+                .transaction(ApplicationConstants.TransactionType.GI.getValue())
                 .build();
         InvHeaderDTO transferHeader = InvHeaderDTO.builder()
                 .id(10L)
                 .transaction(ApplicationConstants.TransactionType.TRANSFER.getValue())
                 .build();
-        InvHeaderDTO legacyHeader = InvHeaderDTO.builder()
+        InvHeaderDTO unrelatedHeader = InvHeaderDTO.builder()
                 .id(20L)
-                .transaction(ApplicationConstants.TransactionType.TRN.getValue())
+                .transaction(ApplicationConstants.TransactionType.GI.getValue())
                 .build();
 
         when(transactionRepo.findTransferByHeaderIds(
                 context.getCompanyId(), ids, ApplicationConstants.TransactionType.TRANSFER.getValue()))
-                .thenReturn(Stream.of(transferLine, legacyLine));
+                .thenReturn(Stream.of(transferLine, unrelatedLine));
         when(headerRepo.getByIds(context.getCompanyId(), ids))
-                .thenReturn(Stream.of(transferHeader, legacyHeader));
+                .thenReturn(Stream.of(transferHeader, unrelatedHeader));
 
         List<InvHeaderDTO> result = handler.getHeaders(context, ids);
 

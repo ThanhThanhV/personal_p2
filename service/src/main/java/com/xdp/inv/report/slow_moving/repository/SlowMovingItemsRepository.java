@@ -93,7 +93,7 @@ public class SlowMovingItemsRepository {
                   ORDER BY e.modified_date DESC NULLS LAST,e.id DESC LIMIT 1) reverse_rate ON TRUE
                 WHERE it.company_id=:companyId AND it.status<>0 AND h.status=1
                   AND h.trans_date>=:fromInclusive AND h.trans_date<:toExclusive
-                  AND h.transaction IN ('GR','GR-PO','GI','GI-SO','GI-RET','ADJ-IN','ADJ-OUT','TRN','TRANSFER')
+                  AND h.transaction IN ('GR','GR-PO','GI','GI-SO','GI-RET','ADJ-IN','ADJ-OUT','TRANSFER')
                   AND (:allItems OR it.item_id IN (:itemIds))
                   AND (:allUnits OR UPPER(i.unit) IN (:units))
                 ORDER BY h.trans_date,it.id

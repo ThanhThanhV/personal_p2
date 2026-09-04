@@ -55,9 +55,7 @@ public class TransferV2ImportHandler extends AbstractImportHandler {
 
     @Override
     protected void validateImportStructure(InvHeaderDTO header, ImportErrors errors) {
-        if (ApplicationConstants.TransactionType.TRN.getValue()
-                .equalsIgnoreCase(header.getTransaction())
-                || ObjectUtils.isNotEmpty(header.getLotTransactions())) {
+        if (ObjectUtils.isNotEmpty(header.getLotTransactions())) {
             errors.addHeader(
                     header.getCheckId(),
                     "lotTransactions",
@@ -68,16 +66,16 @@ public class TransferV2ImportHandler extends AbstractImportHandler {
 
     @Override
     protected boolean supportsImportTransaction(String transactionType) {
-        return ApplicationConstants.TransactionType.TRANSFER.getValue()
-                .equalsIgnoreCase(transactionType)
-                || ApplicationConstants.TransactionType.TRN.getValue()
-                .equalsIgnoreCase(transactionType);
+        if (transactionType == null) return false;
+        String normalized = transactionType.toUpperCase();
+        return ApplicationConstants.TransactionType.TRANSFER.getValue().equals(normalized)
+                || normalized.startsWith(ApplicationConstants.TransactionType.INV_TRN.name())
+                || normalized.startsWith(ApplicationConstants.TransactionType.INV_TRN.getValue());
     }
 
     @Override
     protected String resolveImportTransaction(String transType) {
-        // Handler da duoc factory chon bang type=TRANSFER; transType TRN chi la
-        // snapshot legacy cua Master Data, khong duoc dung de route ve V1.
+        // INV_TRN/INV-TRN chỉ là mã cấu hình Master Data, route nghiệp vụ luôn là TRANSFER.
         return ApplicationConstants.TransactionType.TRANSFER.getValue();
     }
 

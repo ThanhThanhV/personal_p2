@@ -174,7 +174,7 @@ Query cố ý không lọc theo `inv_transaction_id`, `inv_header_id`, `ref_type
 
 - GI: một `inv_transaction` có một hoặc nhiều `lot_transaction`.
 - ADJ: có `lot_transaction` sử dụng lot.
-- TRN: không có `inv_transaction`; hai dòng SOURCE/TARGET có cùng `ref_code` và
+- TRANSFER: hai dòng SOURCE/TARGET có cùng `ref_code` và
   đều có `lot_id`. Chỉ cần SOURCE hoặc TARGET trỏ đến lot là lot đã được dùng.
 
 Đây là nguyên tắc bảo thủ: `available == quantity` vẫn chưa đủ. Nếu từng tồn tại
@@ -298,7 +298,7 @@ sau đó được gán trực tiếp. Scale cuối cùng khi lưu vẫn chịu �
 
 Các báo cáo có thể lấy lệch nếu nhiều history có cùng `create_date`. Phần xử lý
 này chỉ áp dụng trong `cancel_document`, không sửa repository dùng chung và không
-đụng luồng GR/GI/ADJ/TRN bình thường.
+đụng luồng GR/GI/ADJ/TRANSFER bình thường.
 
 Trước khi planner chạy, `CancellationHistoryCreateDateWriter.prepare(...)`:
 
@@ -341,7 +341,7 @@ Vì vậy:
 - Cancel với cancel cùng company được tuần tự hóa.
 - Các row mà cancel đã khóa được database bảo vệ khỏi update đồng thời trong lúc
   transaction cancel đang giữ khóa.
-- Không được hiểu advisory lock này là một protocol chung mà mọi GR/GI/ADJ/TRN
+- Không được hiểu advisory lock này là một protocol chung mà mọi GR/GI/ADJ/TRANSFER
   đều chủ động lấy trước khi đọc. Muốn bảo đảm thứ tự từ thời điểm đọc cho toàn bộ
   luồng tạo kho và cancel cần một thay đổi riêng trong `sync_calculation`; việc đó
   nằm ngoài phạm vi triển khai này.
@@ -414,7 +414,7 @@ Lot nhập 10, sau đó xảy ra một trong các trường hợp:
 
 - GI xuất 4 từ lot.
 - ADJ tạo một `lot_transaction` cho lot.
-- TRN tạo SOURCE/TARGET cùng `ref_code`, trong đó có dòng mang `lot_id` này.
+- TRANSFER tạo SOURCE/TARGET cùng `ref_code`, trong đó có dòng mang `lot_id` này.
 
 Dù sau đó `available` có được hoàn về 10, query vẫn tìm thấy lot trong
 `lot_transaction`, nên GR bị chặn. Việc cùng `ref_code`, không có

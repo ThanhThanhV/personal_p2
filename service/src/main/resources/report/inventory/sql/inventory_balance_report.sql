@@ -33,7 +33,7 @@
                                                       = 'MOVING_AVERAGE'
                                                   AND UPPER(COALESCE(movement_header.trans_type, '')) <> 'GI-RET'
                                                   AND UPPER(COALESCE(movement_header.transaction, ''))
-                                                      NOT IN ('SPLIT', 'MERGE', 'TRN', 'TRANSFER')
+                                                      NOT IN ('SPLIT', 'MERGE', 'TRANSFER')
                                              THEN ABS(COALESCE(h.quantity, 0))
                                              ELSE 0
                                         END
@@ -46,7 +46,7 @@
                                                            <> 'MOVING_AVERAGE'
                                                     OR UPPER(COALESCE(movement_header.trans_type, '')) = 'GI-RET'
                                                     OR UPPER(COALESCE(movement_header.transaction, ''))
-                                                       IN ('SPLIT', 'MERGE', 'TRN', 'TRANSFER')
+                                                       IN ('SPLIT', 'MERGE', 'TRANSFER')
                                                   )
                                              THEN ABS(COALESCE(h.quantity, 0))
                                              ELSE 0
@@ -394,7 +394,7 @@
                                     WHERE ih.company_id = :companyId
                                       AND ih.status = 1
                                       AND lt.status <> 0
-                                      AND ih.transaction IN ('TRN', 'TRANSFER')
+                                      AND ih.transaction = 'TRANSFER'
                                       AND ih.trans_date >= ms.month_start
                                       AND ih.trans_date < LEAST(ms.month_start + interval '1 month', :asOf)
                                 

@@ -91,7 +91,7 @@ class GoodsReceiptReportBetaSmokeTest {
             Map<String, Object> sample = jdbc.queryForMap("""
                     SELECT company_id, MAX(document_date) max_document_date
                     FROM scm_inv_service.inv_header
-                    WHERE status=1 AND transaction='TRN' AND document_date IS NOT NULL
+                    WHERE status=1 AND transaction='TRANSFER' AND document_date IS NOT NULL
                     GROUP BY company_id ORDER BY COUNT(*) DESC LIMIT 1
                     """, Map.of());
             long companyId = ((Number) sample.get("company_id")).longValue();
@@ -99,19 +99,19 @@ class GoodsReceiptReportBetaSmokeTest {
             GoodsReceiptReportRequest request = new GoodsReceiptReportRequest();
             request.setFromDocumentDate(maxDate.minus(3650, ChronoUnit.DAYS));
             request.setToDocumentDate(maxDate);
-            request.setTransactions(List.of("TRN"));
+            request.setTransactions(List.of("TRANSFER"));
 
-            var trnShapes = jdbc.queryForList("""
+            var transferShapes = jdbc.queryForList("""
                     SELECT lt.status, COALESCE(lt.ref_type,'<NULL>') ref_type,
                            COUNT(*) row_count, COUNT(DISTINCT ih.id) header_count
                     FROM scm_inv_service.inv_header ih
                     LEFT JOIN scm_inv_service.lot_transaction lt
                       ON lt.company_id=ih.company_id AND lt.inv_header_id=ih.id
-                    WHERE ih.company_id=:companyId AND ih.status=1 AND ih.transaction='TRN'
+                    WHERE ih.company_id=:companyId AND ih.status=1 AND ih.transaction='TRANSFER'
                     GROUP BY lt.status, COALESCE(lt.ref_type,'<NULL>')
                     ORDER BY lt.status, ref_type
                     """, Map.of("companyId", companyId));
-            System.out.println("GOODS_RECEIPT_BETA_TRN_SHAPES=" + trnShapes);
+            System.out.println("GOODS_RECEIPT_BETA_TRANSFER_SHAPES=" + transferShapes);
 
             GoodsReceiptReportRepository repository = new GoodsReceiptReportRepository(jdbc, new ObjectMapper());
             ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");
@@ -119,13 +119,13 @@ class GoodsReceiptReportBetaSmokeTest {
 
             assertThat(result.totalElements()).isPositive();
             assertThat(result.rows()).isNotEmpty().allSatisfy(header -> {
-                assertThat(header.transaction()).isEqualTo("TRN");
+                assertThat(header.transaction()).isEqualTo("TRANSFER");
                 assertThat(header.details()).allSatisfy(detail -> {
                     assertThat(detail.invTransactionId()).isNull();
                     assertThat(detail.transferWarehouseId()).isNotNull();
                 });
             });
-            System.out.println("GOODS_RECEIPT_BETA_TRN companyId=" + companyId
+            System.out.println("GOODS_RECEIPT_BETA_TRANSFER companyId=" + companyId
                     + ", totalElements=" + result.totalElements() + ", pageRows=" + result.rows().size());
         }
     }
@@ -139,7 +139,7 @@ class GoodsReceiptReportBetaSmokeTest {
                     new SingleConnectionDataSource(connection, true));
             long companyId = ((Number) jdbc.queryForObject("""
                     SELECT company_id FROM scm_inv_service.inv_header
-                    WHERE status=1 AND transaction IN ('GR','ADJ-IN','TRN')
+                    WHERE status=1 AND transaction IN ('GR','ADJ-IN','TRANSFER')
                     GROUP BY company_id ORDER BY COUNT(*) DESC LIMIT 1
                     """, Map.of(), Long.class)).longValue();
             Map<String, Object> params = Map.of("companyId", companyId);
@@ -149,7 +149,7 @@ class GoodsReceiptReportBetaSmokeTest {
                            COUNT(*) header_count,
                            COUNT(*) FILTER (WHERE canceled=TRUE) canceled_count
                     FROM scm_inv_service.inv_header
-                    WHERE company_id=:companyId AND status=1 AND transaction IN ('GR','ADJ-IN','TRN')
+                    WHERE company_id=:companyId AND status=1 AND transaction IN ('GR','ADJ-IN','TRANSFER')
                     GROUP BY transaction, COALESCE(ref_type,'<NULL>')
                     ORDER BY transaction, ref_type
                     """, params);
@@ -219,7 +219,7 @@ class GoodsReceiptReportBetaSmokeTest {
         Map<String, Object> sample = jdbc.queryForMap("""
                 SELECT company_id, MAX(document_date) max_document_date
                 FROM scm_inv_service.inv_header
-                WHERE status=1 AND transaction IN ('GR','ADJ-IN','TRN') AND document_date IS NOT NULL
+                WHERE status=1 AND transaction IN ('GR','ADJ-IN','TRANSFER') AND document_date IS NOT NULL
                 GROUP BY company_id
                 ORDER BY COUNT(*) DESC
                 LIMIT 1
@@ -231,7 +231,7 @@ class GoodsReceiptReportBetaSmokeTest {
         GoodsReceiptReportRequest request = new GoodsReceiptReportRequest();
         request.setFromDocumentDate(maxDate.minus(auditDays, ChronoUnit.DAYS));
         request.setToDocumentDate(maxDate);
-        request.setTransactions(List.of("GR", "ADJ-IN", "TRN"));
+        request.setTransactions(List.of("GR", "ADJ-IN", "TRANSFER"));
 
         GoodsReceiptReportRepository repository = new GoodsReceiptReportRepository(jdbc, new ObjectMapper());
         ReflectionTestUtils.setField(repository, "dbSchema", "scm_inv_service");

@@ -109,12 +109,12 @@ public class StockCardService {
             }
         }
 
-        // Bước 4: Gap [gapStart, fromDate) — inv_transaction net + TRN lot_transaction net
+        // Bước 4: Gap [gapStart, fromDate) — inv_transaction net + TRANSFER lot_transaction net
         Map<SiteKey, BigDecimal> gapQtyMap = new HashMap<>();
         Map<SiteKey, BigDecimal> gapAmtMap = new HashMap<>();
 
         if (gapStart.isBefore(fromInstant)) {
-            // non-TRN gap từ inv_transaction
+            // non-TRANSFER gap từ inv_transaction
             for (Object[] row : invTransactionRepo.findGapAndPeriodBySiteInRange(
                     companyId, gapStart, fromInstant, fromInstant,
                     itemIds, false, safeSiteIds, siteIdsEmpty,
@@ -123,8 +123,8 @@ public class StockCardService {
                 gapQtyMap.merge(key, row[2] != null ? (BigDecimal) row[2] : ZERO, BigDecimal::add);
                 gapAmtMap.merge(key, row[3] != null ? (BigDecimal) row[3] : ZERO, BigDecimal::add);
             }
-            // TRN khác site gap từ lot_transaction
-            for (Object[] row : lotTransactionRepo.findTrnDiffSiteGapAndPeriod(
+            // TRANSFER khác site gap từ lot_transaction
+            for (Object[] row : lotTransactionRepo.findTransferDiffSiteGapAndPeriod(
                     companyId, gapStart, fromInstant, fromInstant,
                     itemIds, false, safeSiteIds, siteIdsEmpty,
                     TransactionType.TRANSFER_TYPES)) {
@@ -139,13 +139,13 @@ public class StockCardService {
         }
 
         // Bước 5: Period detail rows [fromDate, toDate) — từng dòng giao dịch theo thứ tự thời gian
-        // non-TRN: inv_transaction rows
+        // non-TRANSFER: inv_transaction rows
         List<Object[]> txRows = new ArrayList<>(invTransactionRepo.findDetailRowsByItemSiteInRange(
                 companyId, fromInstant, toInstant, itemIds, safeSiteIds, siteIdsEmpty,
                 TransactionType.INBOUND_TYPES, TransactionType.OUTBOUND_TYPES, TransactionType.TRANSFER_TYPES));
 
-        // TRN khác site: lot_transaction rows
-        txRows.addAll(lotTransactionRepo.findTrnDiffSiteDetailRows(
+        // TRANSFER khác site: lot_transaction rows
+        txRows.addAll(lotTransactionRepo.findTransferDiffSiteDetailRows(
                 companyId, fromInstant, toInstant, itemIds, safeSiteIds, siteIdsEmpty,
                 TransactionType.TRANSFER_TYPES));
 
