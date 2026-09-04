@@ -1,7 +1,6 @@
 package com.xdp.inv.job.service.business;
 
 import com.xdp.inv.dto.PeriodicCostTransaction;
-import com.xdp.inv.dto.config.PricingConfigData;
 import com.xdp.inv.dto.config.PricingValidationError;
 import com.xdp.inv.dto.config.TransferEdge;
 import com.xdp.inv.dto.response.RevaluationResult;
@@ -55,7 +54,9 @@ public class PeriodicPricingService {
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final int SCALE = 3;
     private static final RoundingMode RM = RoundingMode.HALF_UP;
+    private static final String configType = "item_site";
     private final PricingPeriodBalanceRepo pricingPeriodBalanceRepo;
+    private final ConfigRepo configRepo;
 
     public record ItemSiteKey(Long itemId, Long siteId) {
 
@@ -288,8 +289,12 @@ public class PeriodicPricingService {
                                                      List<PricingPeriodBalance> balances,
                                                      YearMonth period) {
 
-        PricingConfigData config = getConfig(context, period);
-        String level = config.getConfig().getConfigType();
+        Config config = configRepo.findTopByCompanyIdAndStatusAndTypeOrderByCreateDateDesc(
+                        context.getCompanyId(), ApplicationConstants.STATUS_ACTIVE, configType)
+                .orElseThrow(() -> new BusinessException("Config not found"));
+
+        Map<String, Object> configDetail = config.getConfig();
+        String level = configDetail.get("type").toString();
 
         List<InvHeader> headersToSave = new ArrayList<>();
         List<InvTransaction> transactionsToSave = new ArrayList<>();
@@ -555,34 +560,7 @@ public class PeriodicPricingService {
         }
     }
 
-    private PricingConfigData getConfig(RequestContext context, YearMonth period) {
-        // Chi 1 config hieu luc tại 1 thời điểm
 
-        String configPeriod = String.valueOf(period.getYear());
-
-        List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, configPeriod);
-
-        if (configs.isEmpty()) {
-            throw new BusinessException("No configs found");
-        }
-
-        if (configs.size() > 1) {
-            throw new BusinessException("Multiple pricing configs are effective at the same time");
-        }
-
-        PricingConfigData result = configs.getFirst();
-
-        if (result == null) {
-            throw new BusinessException("No config found");
-        }
-
-        // Chi tinh khi config co pp AVERAGE_PERIOD
-        if (!result.getPricingMethods().contains("AVERAGE_PERIOD")){
-            throw new BusinessException("Method requires MONTH AVERAGE");
-        }
-
-        return result;
-    }
 
     private PricingPeriodBalance createBalance(
             RequestContext context,
