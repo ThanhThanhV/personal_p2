@@ -14,7 +14,7 @@ public class PricingRunResponse {
 
     private String code;
 
-    private Long pricingConfigId;
+    //private Long pricingConfigId;
 
     private String period;
 

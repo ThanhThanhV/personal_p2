@@ -38,6 +38,7 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
     @Query("""
     SELECT NEW com.xdp.inv.dto.response.PricingBalanceResponse(
         pb.id,
+        pb.level,
         pb.pricingConfigId,
         pb.pricingMethod,
         pb.period,
@@ -75,4 +76,6 @@ public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance,
             @Param("companyId") Long companyId,
             @Param("filter") PricingBalanceFilter filter,
             Pageable pageable);
+
+    void deleteByPricingRunIdAndCompanyId(Long pricingRunId, Long companyId);
 }

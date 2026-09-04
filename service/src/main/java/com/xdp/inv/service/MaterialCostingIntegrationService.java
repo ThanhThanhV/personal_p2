@@ -85,12 +85,14 @@ public class MaterialCostingIntegrationService {
     }
 
     private String resolveAvgMethod(RequestContext context, YearMonth period) {
-        List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, period.toString());
+       /* List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, period.toString());
         return configs.stream()
                 .map(PricingConfigData::getAvgMethod)
                 .filter(Objects::nonNull)
                 .findFirst()
-                .orElse(null);
+                .orElse(null);*/
+        // Phương pháp tính giá đang đi theo item, không config trên toàn bộ item
+        return null;
     }
 
     private YearMonth toPeriod(Instant fromDate) {
