@@ -55,6 +55,7 @@ public class PeriodicPricingService {
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final int SCALE = 3;
     private static final RoundingMode RM = RoundingMode.HALF_UP;
+    private final PricingPeriodBalanceRepo pricingPeriodBalanceRepo;
 
     public record ItemSiteKey(Long itemId, Long siteId) {
 
@@ -71,11 +72,12 @@ public class PeriodicPricingService {
     public void calculate(RequestContext context, YearMonth period, String triggerType) {
 
         long totalTransactions = 0;
-        PricingConfigData config = getConfig(context, period);
-        //String level = config.getConfig().getConfigType();
+
         List<String> levels = List.of("COMPANY", "SITE", "WAREHOUSE");
 
-        PricingRun run = pricingRunService.getRun(context, config.getConfig().getId(), period, triggerType);
+        PricingRun run = pricingRunService.getRun(context, period, triggerType);
+        // delete old balance
+        pricingPeriodBalanceRepo.deleteByPricingRunIdAndCompanyId(run.getId(), run.getCompanyId());
 
         try {
             Instant fromDate = period
@@ -101,23 +103,22 @@ public class PeriodicPricingService {
                 validateTransactions(receiptTransactions, issueTransactions, adjustOutTransactions, level);
                 // Load số dư cuối kỳ trước → làm opening balance cho kỳ này
                 Map<String, PricingPeriodBalance> previousBalanceByKey = loadPreviousBalance(context,
-                        null,
                         period.minusMonths(1), level);
 
                 // Load EXISTING + làm base cho UPDATE
-                Map<String, PricingPeriodBalance> balanceByKey = loadCurrentBalance(context, config, period, level);
+                Map<String, PricingPeriodBalance> balanceByKey = loadCurrentBalance(context, period, level);
                 // Load balance không phát sinh kỳ này
-                carryForwardBalances(context, config, balanceByKey, previousBalanceByKey, period);
+                carryForwardBalances(context, balanceByKey, previousBalanceByKey, period);
                 // reset số liệu kỳ này (KHÔNG reset opening)
                 resetBalances(balanceByKey.values());
                 // Tổng hợp nhập
-                processReceipt(context, config, level, balanceByKey, previousBalanceByKey, period, receiptTransactions);
+                processReceipt(context, level, balanceByKey, previousBalanceByKey, period, receiptTransactions);
                 // Tổng hợp xuất
-                processIssue(context, config, level, balanceByKey, previousBalanceByKey, period, issueTransactions);
+                processIssue(context, level, balanceByKey, previousBalanceByKey, period, issueTransactions);
                 // Tổng hợp điều chỉnh giảm
-                processAdjustOut(context, config, level, balanceByKey, previousBalanceByKey, period, adjustOutTransactions);
+                processAdjustOut(context, level, balanceByKey, previousBalanceByKey, period, adjustOutTransactions);
                 //Tổng hợp điều chuyển
-                processTransfer(context, config, level, balanceByKey, previousBalanceByKey, period, transferTransactions);
+                processTransfer(context, level, balanceByKey, previousBalanceByKey, period, transferTransactions);
                 // Xác định giá bình quân
                 // Xử lý phụ thuộc giá vốn phát sinh từ các giao dịch điều chuyển
                 Map<String, BigDecimal> avgCostByKey = determineAverageCost(balanceByKey, transferTransactions);
@@ -401,7 +402,6 @@ public class PeriodicPricingService {
 
     private void processReceipt(
             RequestContext context,
-            PricingConfigData config,
             String level,
             Map<String, PricingPeriodBalance> balanceByKey,
             Map<String, PricingPeriodBalance> previousBalanceByKey,
@@ -416,7 +416,7 @@ public class PeriodicPricingService {
 
             PricingPeriodBalance balance = balanceByKey.computeIfAbsent(key, k -> {
                 PricingPeriodBalance prev = previousBalanceByKey.get(k);
-                return createBalance(context, config, tx, period, prev, level);
+                return createBalance(context, tx, period, prev, level);
             });
 
             balance.setReceiptQty(Optional.ofNullable(balance.getReceiptQty()).orElse(ZERO).add(tx.getQuantity()));
@@ -427,7 +427,6 @@ public class PeriodicPricingService {
 
     private void processIssue(
             RequestContext context,
-            PricingConfigData config,
             String level,
             Map<String, PricingPeriodBalance> balanceByKey,
             Map<String, PricingPeriodBalance> previousBalanceByKey,
@@ -443,7 +442,7 @@ public class PeriodicPricingService {
 
             PricingPeriodBalance balance = balanceByKey.computeIfAbsent(key, k -> {
                 PricingPeriodBalance prev = previousBalanceByKey.get(k);
-                return createBalance(context, config, tx, period, prev, level);
+                return createBalance(context, tx, period, prev, level);
             });
 
             balance.setIssueQty(Optional.ofNullable(balance.getIssueQty()).orElse(ZERO).add(tx.getQuantity()));
@@ -453,7 +452,6 @@ public class PeriodicPricingService {
 
     private void processAdjustOut(
             RequestContext context,
-            PricingConfigData config,
             String level,
             Map<String, PricingPeriodBalance> balanceByKey,
             Map<String, PricingPeriodBalance> previousBalanceByKey,
@@ -468,7 +466,7 @@ public class PeriodicPricingService {
 
             PricingPeriodBalance balance = balanceByKey.computeIfAbsent(key, k -> {
                 PricingPeriodBalance prev = previousBalanceByKey.get(k);
-                return createBalance(context, config, tx, period, prev, level);
+                return createBalance(context, tx, period, prev, level);
             });
 
             balance.setIssueQty(Optional.ofNullable(balance.getIssueQty()).orElse(ZERO).add(tx.getQuantity()));
@@ -588,7 +586,6 @@ public class PeriodicPricingService {
 
     private PricingPeriodBalance createBalance(
             RequestContext context,
-            PricingConfigData config,
             PeriodicCostTransaction tx,
             YearMonth period,
             PricingPeriodBalance previous,
@@ -597,7 +594,6 @@ public class PeriodicPricingService {
 
         PricingPeriodBalance balance = new PricingPeriodBalance();
 
-        balance.setPricingConfigId(config.getConfig().getId());
         balance.setPricingMethod(ApplicationConstants.PricingMethod.MOVING_AVERAGE.name());
         balance.setPeriod(period.toString());
 
@@ -653,36 +649,21 @@ public class PeriodicPricingService {
 
     private Map<String, PricingPeriodBalance> loadPreviousBalance(
             RequestContext context,
-            PricingConfigData config,
             YearMonth previousPeriod,
             String level) {
-        return loadBalanceMap(context, config, previousPeriod, level);
+        return loadBalanceMap(context, previousPeriod, level);
     }
 
     private Map<String, PricingPeriodBalance> loadBalanceMap(
             RequestContext context,
-            PricingConfigData config,
             YearMonth period,
             String level
     ) {
 
-        List<PricingPeriodBalance> balances;
-
-
-        if (config == null){
-            balances = balanceRepo.findByPeriodAndCompanyIdAndLevel(
-                    period.toString(),
-                    context.getCompanyId(),
-                    level
-            );
-        }else {
-            balances = balanceRepo.findByPricingConfigIdAndPeriodAndCompanyIdAndLevel(
-                    config.getConfig().getId(),
-                    period.toString(),
-                    context.getCompanyId(),
-                    level
-            );
-        }
+        List<PricingPeriodBalance> balances = balanceRepo.findByPeriodAndCompanyIdAndLevel(
+                period.toString(),
+                context.getCompanyId(),
+                level);
 
         if (balances == null || balances.isEmpty()) {
             return new HashMap<>();
@@ -717,7 +698,8 @@ public class PeriodicPricingService {
                 context.getCompanyId(),
                 fromDate,
                 toDate,
-                "GR"
+                "GR",
+                ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
         );
     }
 
@@ -730,7 +712,8 @@ public class PeriodicPricingService {
                 context.getCompanyId(),
                 fromDate,
                 toDate,
-                "GI"
+                "GI",
+                ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
         );
     }
 
@@ -743,7 +726,8 @@ public class PeriodicPricingService {
                 context.getCompanyId(),
                 fromDate,
                 toDate,
-                "ADJ-OUT"
+                "ADJ-OUT",
+                ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name()
         );
     }
 
@@ -772,10 +756,9 @@ public class PeriodicPricingService {
 
     private Map<String, PricingPeriodBalance> loadCurrentBalance(
             RequestContext context,
-            PricingConfigData config,
             YearMonth period,
             String level) {
-        return loadBalanceMap(context, config, period, level);
+        return loadBalanceMap(context, period, level);
     }
 
     private void validateTransactions(
@@ -859,25 +842,13 @@ public class PeriodicPricingService {
         }
     }
 
-    private String resolveLevel(PricingConfigData config) {
-        String level = config.getConfig().getConfigType();
-
-        if (level == null || level.isBlank()) {
-            throw new BusinessException("config_type is required");
-        }
-
-        return switch (level) {
-            case "COMPANY", "SITE", "WAREHOUSE", "LOT" -> level;
-            default -> throw new BusinessException("Invalid costing level: " + level);
-        };
-    }
-
     private List<TransferEdge> loadTransferTransactions(RequestContext context,
                                                         Instant fromDate,
                                                         Instant toDate,
                                                         String level) {
 
-        List<LotTransaction> txs = lotTransactionRepo.findAllByPeriod(context.getCompanyId(), fromDate, toDate);
+        List<LotTransaction> txs = lotTransactionRepo.findAllByPeriod(context.getCompanyId(),
+                fromDate, toDate, ApplicationConstants.PricingMethod.AVERAGE_PERIOD.name());
 
         if (txs.isEmpty()) {
             return Collections.emptyList();
@@ -997,7 +968,6 @@ public class PeriodicPricingService {
 
     private void processTransfer(
             RequestContext context,
-            PricingConfigData config,
             String level,
             Map<String, PricingPeriodBalance> balanceByKey,
             Map<String, PricingPeriodBalance> previousBalanceByKey,
@@ -1011,12 +981,12 @@ public class PeriodicPricingService {
             // Duyệt từng giao dịch điều chuyển từ source → target
             PricingPeriodBalance source = balanceByKey.computeIfAbsent(
                     edge.getSourceKey(),
-                    k -> createBalance(context, config, edge.getSourceNode(),
+                    k -> createBalance(context, edge.getSourceNode(),
                             period, previousBalanceByKey.get(k), level));
 
             PricingPeriodBalance target = balanceByKey.computeIfAbsent(
                     edge.getTargetKey(),
-                    k -> createBalance(context, config, edge.getTargetNode(),
+                    k -> createBalance(context, edge.getTargetNode(),
                             period, previousBalanceByKey.get(k), level));
             //Cộng dồn số lượng điều chuyển
             source.setTransferOutQty(nz(source.getTransferOutQty()).add(edge.getQuantity()));
@@ -1286,7 +1256,6 @@ public class PeriodicPricingService {
 
     private void carryForwardBalances(
             RequestContext context,
-            PricingConfigData config,
             Map<String, PricingPeriodBalance> balanceByKey,
             Map<String, PricingPeriodBalance> previousBalanceByKey,
             YearMonth period
@@ -1307,7 +1276,6 @@ public class PeriodicPricingService {
 
             PricingPeriodBalance balance = new PricingPeriodBalance();
 
-            balance.setPricingConfigId(config.getConfig().getId());
             balance.setPricingMethod(
                     ApplicationConstants.PricingMethod.MOVING_AVERAGE.name()
             );
