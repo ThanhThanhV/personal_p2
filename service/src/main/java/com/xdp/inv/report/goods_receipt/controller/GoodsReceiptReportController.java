@@ -61,7 +61,7 @@ public class GoodsReceiptReportController {
                     example = "10")
             @RequestParam(name = "size", defaultValue = "10") @Min(1) @Max(50) Integer size,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false,
-                    description = "Bộ lọc chứng từ, vật tư, kho, lô và tài khoản; để trống lấy GR/ADJ-IN/TRN/TRANSFER")
+                    description = "Bộ lọc chứng từ, vật tư, kho, lô và tài khoản; để trống lấy GR/ADJ-IN/TRANSFER")
             @Valid @RequestBody(required = false) GoodsReceiptReportRequest request) {
         try {
             return ResponseUtils.handlerSuccess(service.search(RequestContext.of(cid, uid), request, page, size));
@@ -87,7 +87,7 @@ public class GoodsReceiptReportController {
             @Parameter(description = "Người thực hiện", example = "system")
             @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = false,
-                    description = "Bộ lọc giống API tìm kiếm; để trống lấy GR/ADJ-IN/TRN/TRANSFER")
+                    description = "Bộ lọc giống API tìm kiếm; để trống lấy GR/ADJ-IN/TRANSFER")
             @Valid @RequestBody(required = false) GoodsReceiptReportRequest request) {
         try {
             return ResponseUtils.handlerSuccess(service.export(RequestContext.of(cid, uid), request));

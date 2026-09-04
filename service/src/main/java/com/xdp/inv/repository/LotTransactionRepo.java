@@ -581,9 +581,9 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
 
     /**
-     * Lấy inbound/outbound SL+GT từ lot_transaction cho phiếu TRN khác site.
+     * Lấy inbound/outbound SL+GT từ lot_transaction cho phiếu TRANSFER khác site.
      * <p>
-     * Chỉ gọi với các inv_header_id của phiếu TRN đã xác định là khác site
+     * Chỉ gọi với các inv_header_id của phiếu TRANSFER đã xác định là khác site
      * (COUNT(DISTINCT site_id) > 1 trong cùng 1 phiếu).
      * <p>
      * ref_type = 'source' → hàng xuất khỏi site đó (outbound)
@@ -609,13 +609,13 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
               AND lt.inv_header_id IN (:headerIds)
             GROUP BY lt.item_id, lt.site_id
             """, nativeQuery = true)
-    List<Object[]> findTrnDiffSiteInboundOutbound(
+    List<Object[]> findTransferDiffSiteInboundOutbound(
             @Param("companyId") Long companyId,
             @Param("headerIds") List<Long> headerIds
     );
 
     /**
-     * Gộp gap [gapStart, fromDate) và period [fromDate, toDate) TRN khác site vào 1 query.
+     * Gộp gap [gapStart, fromDate) và period [fromDate, toDate) TRANSFER khác site vào 1 query.
      * CTE phát hiện header có COUNT(DISTINCT site_id) > 1, sau đó aggregate gap+period cùng lúc.
      * <p>
      * Kết quả: [item_id, site_id,
@@ -662,7 +662,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
               AND lt.inv_header_id IN (SELECT inv_header_id FROM diff_site_headers)
             GROUP BY lt.item_id, lt.site_id
             """, nativeQuery = true)
-    List<Object[]> findTrnDiffSiteGapAndPeriod(
+    List<Object[]> findTransferDiffSiteGapAndPeriod(
             @Param("companyId") Long companyId,
             @Param("gapStart") Instant gapStart,
             @Param("fromDate") Instant fromDate,
@@ -675,10 +675,10 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     );
 
     /**
-     * Tìm các inv_header_id của phiếu TRN khác site trong khoảng thời gian.
+     * Tìm các inv_header_id của phiếu TRANSFER khác site trong khoảng thời gian.
      * Khác site = phiếu có COUNT(DISTINCT site_id) > 1 trong lot_transaction.
      * <p>
-     * Kết quả: danh sách inv_header_id cần xử lý TRN khác site.
+     * Kết quả: danh sách inv_header_id cần xử lý TRANSFER khác site.
      */
     @Query(value = """
             SELECT lt.inv_header_id
@@ -693,7 +693,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             GROUP BY lt.inv_header_id
             HAVING COUNT(DISTINCT lt.site_id) > 1
             """, nativeQuery = true)
-    List<Long> findTrnDiffSiteHeaderIds(
+    List<Long> findTransferDiffSiteHeaderIds(
             @Param("companyId") Long companyId,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
@@ -705,7 +705,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     );
 
     /**
-     * Trả về từng dòng TRN khác site trong khoảng [fromDate, toDate) cho stock card.
+     * Trả về từng dòng TRANSFER khác site trong khoảng [fromDate, toDate) cho stock card.
      * CTE phát hiện header có COUNT(DISTINCT site_id) > 1.
      * <p>
      * Kết quả: [item_id(0), site_id(1), action(2), command(3=INCREASE/DECREASE),
@@ -745,7 +745,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
               AND (:siteIdsEmpty = true OR lt.site_id IN (:siteIds))
             ORDER BY lt.item_id, lt.site_id, ih.trans_date
             """, nativeQuery = true)
-    List<Object[]> findTrnDiffSiteDetailRows(
+    List<Object[]> findTransferDiffSiteDetailRows(
             @Param("companyId") Long companyId,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,

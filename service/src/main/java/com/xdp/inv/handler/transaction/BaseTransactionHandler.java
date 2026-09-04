@@ -159,11 +159,12 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         // 2, Load du lieu tham chieu tu nhieu nguon (Song song)
         RefTransactionResponse refResponse = loadReferences(context, invHeader, idCollector, deleteIds);
-        boolean isTransfer = ApplicationConstants.TransactionType.TRN.getValue()
+        boolean isTransfer = ApplicationConstants.TransactionType.TRANSFER.getValue()
                 .equalsIgnoreCase(invHeader.getTransaction())
                 || Optional.ofNullable(invHeader.getTransType())
-                .map(type -> type.toUpperCase().contains(
-                        ApplicationConstants.TransactionType.TRN.getValue()))
+                .map(String::toUpperCase)
+                .map(type -> type.startsWith(ApplicationConstants.TransactionType.INV_TRN.name())
+                        || type.startsWith(ApplicationConstants.TransactionType.INV_TRN.getValue()))
                 .orElse(false);
         refResponse.setPostableAccountCodes(
                 isTransfer

@@ -78,7 +78,7 @@ class LotTransactionCustomRepoQueryTest {
                 .contains("target.inv_transaction_id IS NOT DISTINCT FROM main.inv_transaction_id")
                 .contains("target.status <> 0")
                 .contains("ih.company_id = main.company_id")
-                .contains("ih.transaction IN ('TRN', 'TRANSFER')")
+                .contains("ih.transaction = 'TRANSFER'")
                 .contains("it.company_id = main.company_id")
                 .contains("lm.company_id = main.company_id");
     }

@@ -573,8 +573,7 @@ public class InventoryV2RebuildService {
                 WITH normalized AS (
                   SELECT lt.*, item.unit AS base_unit,
                          CASE
-                           WHEN normalized_header.transaction LIKE 'TRN%%'
-                             OR normalized_header.transaction LIKE 'TRANSFER%%'
+                           WHEN normalized_header.transaction LIKE 'TRANSFER%%'
                              OR UPPER(COALESCE(lt.action,''))='TRANSFER'
                              THEN COALESCE(lt.quantity,0)
                            WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,'')) THEN COALESCE(lt.quantity,0)
@@ -584,8 +583,7 @@ public class InventoryV2RebuildService {
                          CASE
                            -- TRANSFER phải dùng snapshot giá vốn bất biến tại lúc duyệt.
                            -- unit_cost chỉ là fallback cho dữ liệu lịch sử chưa có snapshot.
-                           WHEN normalized_header.transaction LIKE 'TRN%%'
-                             OR normalized_header.transaction LIKE 'TRANSFER%%'
+                           WHEN normalized_header.transaction LIKE 'TRANSFER%%'
                              OR UPPER(COALESCE(lt.action,''))='TRANSFER'
                              THEN COALESCE(lt.unit_cost_at_time,lt.unit_cost)
                            WHEN LOWER(COALESCE(lt.unit,''))=LOWER(COALESCE(item.unit,''))
@@ -617,13 +615,12 @@ public class InventoryV2RebuildService {
                        SUM(lt.normalized_quantity*lt.base_unit_cost)
                          / NULLIF(SUM(lt.normalized_quantity),0) AS movement_unit_cost,
                        COUNT(*) FILTER (
-                         WHERE (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                         WHERE ih.transaction LIKE 'TRANSFER%%'
                            AND lt.base_unit_cost IS NULL) AS missing_cost_count,
                        COUNT(*) FILTER (
-                         WHERE (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                         WHERE ih.transaction LIKE 'TRANSFER%%'
                            AND lt.base_unit_cost<0) AS negative_cost_count,
-                       BOOL_OR(ih.transaction LIKE 'TRN%%'
-                         OR ih.transaction LIKE 'TRANSFER%%') AS transfer_movement,
+                       BOOL_OR(ih.transaction LIKE 'TRANSFER%%') AS transfer_movement,
                        CASE
                          WHEN (ih.transaction LIKE 'GI%%'
                            OR UPPER(COALESCE(ih.transaction,'')) IN ('INV-GI','SI')
@@ -631,7 +628,7 @@ public class InventoryV2RebuildService {
                            THEN CASE WHEN ih.ref_type='DOCUMENT-CANCEL' THEN 'INCREASE' ELSE 'DECREASE' END
                          WHEN (ih.transaction LIKE 'ADJ-IN%%' OR ih.trans_type='ADJ-IN') THEN 'INCREASE'
                          WHEN (ih.transaction LIKE 'ADJ-OUT%%' OR ih.trans_type='ADJ-OUT') THEN 'DECREASE'
-                         WHEN (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                         WHEN ih.transaction LIKE 'TRANSFER%%'
                            THEN CASE WHEN LOWER(COALESCE(lt.ref_type,''))='source' THEN 'DECREASE'
                                      WHEN LOWER(COALESCE(lt.ref_type,''))='target' THEN 'INCREASE' END
                        END AS movement_command
@@ -645,7 +642,6 @@ public class InventoryV2RebuildService {
                         OR UPPER(COALESCE(ih.trans_type,'')) IN ('INV-GI','SI','GI-RET'))
                     OR ih.transaction LIKE 'ADJ%%'
                     OR ih.trans_type IN ('ADJ-IN','ADJ-OUT')
-                    OR ih.transaction LIKE 'TRN%%'
                     OR ih.transaction LIKE 'TRANSFER%%')%s
                 GROUP BY lt.inv_header_id, lt.inv_transaction_id, lt.item_id, lt.site_id,
                          lt.warehouse_id, lt.location_id%s, ih.transaction, ih.trans_type, ih.ref_type, lt.ref_type
@@ -1349,7 +1345,7 @@ public class InventoryV2RebuildService {
                     JOIN scm_inv_service.inv_header ih
                       ON ih.company_id=h.company_id AND ih.id=h.inv_header_id
                     WHERE h.company_id=:companyId AND h.status=1 AND ih.status=1
-                      AND (ih.transaction LIKE 'TRN%%' OR ih.transaction LIKE 'TRANSFER%%')
+                      AND ih.transaction LIKE 'TRANSFER%%'
                     GROUP BY h.inv_header_id,h.item_id,LOWER(COALESCE(h.unit,''))
                 ) transfer_pair
                 WHERE net_quantity<>0 OR increase_rows=0 OR decrease_rows=0
@@ -1373,8 +1369,7 @@ public class InventoryV2RebuildService {
                      AND selected_header.id=candidate.inv_header_id
                     WHERE candidate.company_id=:companyId AND candidate.status=1
                       AND selected_header.status=1
-                      AND (selected_header.transaction LIKE 'TRN%%'
-                        OR selected_header.transaction LIKE 'TRANSFER%%')%s
+                      AND selected_header.transaction LIKE 'TRANSFER%%'%s
                 ), transfer_pairs AS (
                     SELECT lt.inv_header_id,lt.ref_code,
                            COUNT(*) FILTER (WHERE LOWER(COALESCE(lt.ref_type,''))='source') source_rows,

@@ -357,7 +357,7 @@ Theo item hoặc phiếu nguồn:
 }
 ```
 
-API chỉ đọc và trả các phiếu GI/TRN/ADJ đang tham chiếu lot.
+API chỉ đọc và trả các phiếu GI/TRANSFER/ADJ đang tham chiếu lot.
 
 ### 2.2 Điều chỉnh phiếu GR
 
@@ -964,7 +964,7 @@ Luôn chạy dry-run trước:
 - Migration TRANSFER chỉ xử lý chứng từ và tồn kho; không publish, hủy, cập nhật
   metadata hoặc can thiệp GL. GL do luồng chuyên trách khác xử lý.
 
-Sau khi dry-run hợp lệ, đổi `check=false`. Không dùng endpoint này cho `TRN`
+Sau khi dry-run hợp lệ, đổi `check=false`. Không dùng endpoint này cho `TRANSFER`
 legacy hoặc phiếu chưa duyệt.
 
 Ma trận quyết định an toàn:

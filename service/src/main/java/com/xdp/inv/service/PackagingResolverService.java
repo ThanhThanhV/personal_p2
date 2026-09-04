@@ -110,7 +110,7 @@ public class PackagingResolverService {
         return switch (type) {
             case GR, GR_PO, INV_GR, SR, ADJ_IN ->
                     Boolean.TRUE.equals(packaging.getDefaultReceiving());
-            case GI, GI_SO, INV_GI, SI, GI_RET, ADJ_OUT, TRN, INV_TRN, TRANSFER ->
+            case GI, GI_SO, INV_GI, SI, GI_RET, ADJ_OUT, INV_TRN, TRANSFER ->
                     Boolean.TRUE.equals(packaging.getDefaultPicking());
             default -> false;
         };

@@ -148,7 +148,7 @@ class GrMigrationServiceTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbcTemplate).queryForList(sql.capture(), anyMap());
         assertThat(sql.getValue())
-                .contains("'TRN', 'TRANSFER'")
+                .contains("'TRANSFER'")
                 .contains("lt.company_id = ih.company_id")
                 .contains("lt.inv_header_id = ih.id")
                 .contains("LEFT JOIN scm_inv_service.inv_transaction it")
@@ -202,7 +202,7 @@ class GrMigrationServiceTest {
     }
 
     @Test
-    @DisplayName("Rollback GR bị chặn và throw Exception khi lô hàng đã bị xuất kho ở phiếu GI/TRN")
+    @DisplayName("Rollback GR bị chặn khi lô đã bị xuất kho ở phiếu GI/TRANSFER")
     void rollbackInternalGr_lotUsed_throwsException() {
         RequestContext context = RequestContext.of(10L, "test-user");
         GrRollbackRequest request = GrRollbackRequest.builder()
@@ -245,7 +245,7 @@ class GrMigrationServiceTest {
         verify(jdbcTemplate).queryForList(argThat(sql -> sql != null
                 && sql.contains("ih.id = lt.inv_header_id")
                 && sql.contains("LEFT JOIN scm_inv_service.inv_transaction it")
-                && sql.contains("'TRN', 'TRANSFER'")), anyMap());
+                && sql.contains("'TRANSFER'")), anyMap());
         verify(jdbcTemplate, never()).update(contains("DELETE FROM"), anyMap());
     }
 

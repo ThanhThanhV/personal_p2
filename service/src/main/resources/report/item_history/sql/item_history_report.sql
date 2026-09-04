@@ -133,7 +133,7 @@ raw_transactions AS (
     JOIN {schema}.site site ON site.id = lt.site_id AND site.company_id = :companyId
     JOIN {schema}.warehouse warehouse ON warehouse.id = lt.warehouse_id AND warehouse.company_id = :companyId
     WHERE ih.company_id = :companyId AND ih.status = 1 AND lt.status <> 0
-      AND ih.transaction IN ('TRN', 'TRANSFER')
+      AND ih.transaction = 'TRANSFER'
 
     UNION
 

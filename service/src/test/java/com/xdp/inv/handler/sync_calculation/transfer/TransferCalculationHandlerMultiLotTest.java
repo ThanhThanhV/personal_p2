@@ -45,7 +45,7 @@ class TransferCalculationHandlerMultiLotTest {
 
         InvHeaderDTO header = InvHeaderDTO.builder()
                 .id(500L).code("TRF-500").transCode("INV-21")
-                .transaction("TRANSFER").transType("TRN")
+                .transaction("TRANSFER").transType("INV_TRN")
                 .transDate(Instant.parse("2026-08-29T00:00:00Z"))
                 .build();
         List<LotTransactionDTO> rows = List.of(

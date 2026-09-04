@@ -40,7 +40,7 @@ public class TransactionTypeMapping extends PersistableEntity<Long> {
 
     String refType;
 
-    // Type GR, GI, ADJ, TRN,...
+    // Type GR, GI, ADJ, TRANSFER,...
     String type;
 
     public static TransactionTypeMapping of(RequestContext context, TransactionTypeMappingDTO dto) {

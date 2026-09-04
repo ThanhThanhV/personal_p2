@@ -20,7 +20,7 @@ public class StockCardRow {
     private String invHeaderCode;
     @Schema(description = "Diễn giải")
     private String description;
-    @Schema(description = "Loại giao dịch: OPENING / GR / GI / ADJ-IN / ADJ-OUT / TRN / ...")
+    @Schema(description = "Loại giao dịch: OPENING / GR / GI / ADJ-IN / ADJ-OUT / TRANSFER / ...")
     private String transactionType;
 
     @Schema(description = "Số lượng nhập")
