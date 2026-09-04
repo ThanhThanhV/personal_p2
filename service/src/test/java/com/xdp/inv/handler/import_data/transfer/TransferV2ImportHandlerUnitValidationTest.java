@@ -28,12 +28,12 @@ import static org.mockito.Mockito.when;
 class TransferV2ImportHandlerUnitValidationTest {
 
     @Test
-    void acceptsLegacyTrnMasterTypeButRoutesImportToTransferV2() {
+    void acceptsInvTransferMasterTypeButRoutesImportToTransferV2() {
         ExposedHandler handler = new ExposedHandler();
 
-        assertThat(handler.supports("TRN")).isTrue();
+        assertThat(handler.supports("UNKNOWN")).isFalse();
         assertThat(handler.supports("TRANSFER")).isTrue();
-        assertThat(handler.route("TRN")).isEqualTo("TRANSFER");
+        assertThat(handler.route("INV_TRN")).isEqualTo("TRANSFER");
     }
 
     @Test
@@ -206,7 +206,7 @@ class TransferV2ImportHandlerUnitValidationTest {
                 List<InvHeaderDTO> headers
         ) {
             TransactionTypeDTO type = mock(TransactionTypeDTO.class);
-            when(type.getType()).thenReturn("TRN");
+            when(type.getType()).thenReturn("INV_TRN");
             RefTransactionResponse response = new RefTransactionResponse();
             response.getTransactionTypeDTOMap().put("TRANSFER-INTERNAL", type);
             response.getPeriodDTOMap().put("27-08-2026",

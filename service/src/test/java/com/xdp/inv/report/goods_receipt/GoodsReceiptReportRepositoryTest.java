@@ -53,7 +53,7 @@ class GoodsReceiptReportRepositoryTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).query(sql.capture(), any(MapSqlParameterSource.class), any(RowMapper.class));
         assertThat(sql.getValue())
-                .contains("ih.transaction IN ('TRN', 'TRANSFER')")
+                .contains("ih.transaction = 'TRANSFER'")
                 .contains("target.inv_transaction_id")
                 .contains("SELECT DISTINCT inv_transaction_id")
                 .contains("JOIN account_transaction_ids line");

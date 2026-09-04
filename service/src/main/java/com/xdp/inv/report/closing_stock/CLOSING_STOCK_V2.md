@@ -9,7 +9,7 @@
 
 | | `/closing-stock` (mới) | `/closing-stock-test` (cũ) |
 |---|---|---|
-| **SL nguồn** | `inv_transaction` + `lot_transaction` (TRN khác site) | `item_warehouse_history` |
+| **SL nguồn** | `inv_transaction` + `lot_transaction` (TRANSFER khác site) | `item_warehouse_history` |
 | **Granularity key** | `(itemId, siteId)` — không có warehouse | `(itemId, siteId, warehouseId)` |
 | **avgCost** | `pricing_period_balance` level=`SITE` | `closingGT / closingSL` |
 | **gtTonCuoi** | `closingSL × avgCost` | `closingGT` cộng dồn từ history |
@@ -23,8 +23,8 @@
 | Phần | Nguồn |
 |------|-------|
 | Opening SL | `warehouse_monthly_summary` — tháng chốt liền trước, sum theo `(itemId, siteId)` |
-| Gap SL [đầu tháng, fromDate) | `inv_transaction` net qty + `lot_transaction` TRN khác site net qty |
-| Period SL [fromDate, toDate) | `inv_transaction` net qty + `lot_transaction` TRN khác site net qty |
+| Gap SL [đầu tháng, fromDate) | `inv_transaction` net qty + `lot_transaction` TRANSFER khác site net qty |
+| Period SL [fromDate, toDate) | `inv_transaction` net qty + `lot_transaction` TRANSFER khác site net qty |
 | avgCost | `pricing_period_balance` — level=`SITE`, tháng của `toDate` |
 | gtTonCuoi | `closingSL × avgCost` |
 
@@ -45,9 +45,9 @@
 
 Cả hai đều bị loại, tránh trừ double.
 
-### 3. TRN cùng site — bỏ qua hoàn toàn
+### 3. TRANSFER cùng site — bỏ qua hoàn toàn
 
-Điều chuyển trong cùng site không tạo `inv_transaction` net khác 0 → không ảnh hưởng tồn. TRN khác site xử lý qua `lot_transaction` SOURCE/TARGET.
+Điều chuyển trong cùng site không tạo `inv_transaction` net khác 0 → không ảnh hưởng tồn. TRANSFER khác site xử lý qua `lot_transaction` SOURCE/TARGET.
 
 ### 4. SPLIT / MERGE — bỏ qua hoàn toàn
 
@@ -155,14 +155,14 @@ SP001: gap_net=+10, period_net=+50-30=+20
 SP002: gap_net=+40, period_net=+30-20=+10
 ```
 
-**`lot_transaction` TRN khác site — `findTrnDiffSiteGapAndPeriod`:**
+**`lot_transaction` TRANSFER khác site — `findTransferDiffSiteGapAndPeriod`:**
 ```
 → [item_id(0), site_id(1), gap_in(2), gap_in_amt(3), gap_out(4), gap_out_amt(5),
    period_in(6), period_in_amt(7), period_out(8), period_out_amt(9)]
 
-gap_net_TRN    = col[2] - col[4]
-period_net_TRN = col[6] - col[8]
-(Cộng thêm nếu có TRN điều chuyển giữa các site)
+gap_net_TRANSFER    = col[2] - col[4]
+period_net_TRANSFER = col[6] - col[8]
+(Cộng thêm nếu có TRANSFER điều chuyển giữa các site)
 ```
 
 ### Bước 5 — Tổng hợp SL
@@ -223,9 +223,9 @@ gtTonCuoi  = closingSL × avgCost
 | Bảng | Dùng để |
 |------|---------|
 | `warehouse_monthly_summary` | `closingQty` tháng liền trước, sum theo site |
-| `inv_transaction` | Gap + period net SL (non-TRN, non-canceled) |
+| `inv_transaction` | Gap + period net SL (non-TRANSFER, non-canceled) |
 | `inv_header` | Filter trans_date, transaction type, canceled, ref_type |
-| `lot_transaction` | Gap + period net SL cho TRN khác site |
+| `lot_transaction` | Gap + period net SL cho TRANSFER khác site |
 | `pricing_period_balance` | `averageCost` theo (item, site, tháng, level=SITE) |
 | `item`, `site` | Master data |
 
@@ -240,8 +240,8 @@ gtTonCuoi  = closingSL × avgCost
 | `fromDate` = đầu tháng | Không có gap |
 | Phiếu thủ công INV | Không xuất hiện — không có `inv_transaction` |
 | SPLIT / MERGE | Bỏ qua — không tạo `inv_transaction` |
-| TRN cùng site | Bỏ qua — net = 0 |
-| TRN khác site | Dùng `lot_transaction` SOURCE/TARGET |
+| TRANSFER cùng site | Bỏ qua — net = 0 |
+| TRANSFER khác site | Dùng `lot_transaction` SOURCE/TARGET |
 | Chứng từ hủy | Loại cả phiếu gốc (`canceled=TRUE`) và phiếu hủy (`ref_type='DOCUMENT-CANCEL'`) |
 | Chưa chạy tính giá tháng toDate | `avgCost = 0` → `gtTonCuoi = 0`, SL vẫn đúng |
 | `closingSL = 0` | `gtTonCuoi = 0` |

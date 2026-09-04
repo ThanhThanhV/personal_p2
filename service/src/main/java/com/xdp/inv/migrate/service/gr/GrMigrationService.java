@@ -41,7 +41,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * Nghiệp vụ chính:
  * 1. Nhận yêu cầu điều chỉnh các dòng giao dịch của phiếu GR (inv_header, status = 1 hoặc 2).
  * 2. Xác thực lô hàng (nếu có) xem đã được tiêu thụ bởi các phiếu xuất/điều chuyển khác chưa
- *    (GI, TRN, TRANSFER, ADJ).
+ *    (GI, TRANSFER, ADJ).
  *    Nếu lô đã bị dùng, hệ thống sẽ chặn đứng và trả về danh sách phiếu đang tiêu thụ lô đó.
  * 3. Thực hiện cập nhật trực tiếp dữ liệu mới vào các bảng giao dịch, hạch toán và lịch sử trực tiếp:
  *    - inv_transaction, lot_history, lot_transaction, item_warehouse_history, inv_accounting, inv_header.
@@ -205,7 +205,7 @@ public class GrMigrationService {
                 LEFT JOIN scm_inv_service.item item
                   ON item.company_id = lm.company_id AND item.id = lm.item_id
                 WHERE ih.company_id = :companyId
-                  AND ih.transaction IN ('GI', 'ADJ', 'ADJ-IN', 'ADJ-OUT', 'TRN', 'TRANSFER')
+                  AND ih.transaction IN ('GI', 'ADJ', 'ADJ-IN', 'ADJ-OUT', 'TRANSFER')
                   AND ih.status IN (1, 2)
                   AND (it.id IS NULL OR it.status <> 0)
                   AND lt.status <> 0
@@ -395,7 +395,7 @@ public class GrMigrationService {
                           AND lt.status <> 0
                           AND (it.id IS NULL OR it.status <> 0)
                           AND ih.status IN (1, 2)
-                          AND ih.transaction IN ('GI', 'TRN', 'TRANSFER', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
+                          AND ih.transaction IN ('GI', 'TRANSFER', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
                           AND ih.id NOT IN (:rollbackHeaderIds)
                         """;
 
@@ -1001,7 +1001,7 @@ public class GrMigrationService {
                               AND lt.status <> 0
                               AND (it.id IS NULL OR it.status <> 0)
                               AND ih.status IN (1, 2)
-                              AND ih.transaction IN ('GI', 'TRN', 'TRANSFER', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
+                              AND ih.transaction IN ('GI', 'TRANSFER', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
                               AND ih.id != :currentHeaderId
                             """;
 

@@ -1020,10 +1020,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
      * Phiếu tạo thủ công trực tiếp trên UI INV (GR, GI, ADJ tự tạo) KHÔNG có inv_transaction.
      * Điều này ảnh hưởng đến độ đầy đủ của dữ liệu — cần monitor và bổ sung nếu cần.
      *
-     * Loại trừ TRN/TRANSFER vì:
-     * - TRN không tạo inv_transaction (chỉ ghi lot_history + item_warehouse_history)
-     * - TRN cùng site: xử lý riêng (bỏ qua, net SL/GT = 0)
-     * - TRN khác site: xử lý riêng qua lot_transaction SOURCE/TARGET
+     * Loại trừ TRANSFER vì:
+     * - TRANSFER cùng site: xử lý riêng (bỏ qua, net SL/GT = 0)
+     * - TRANSFER khác site: xử lý riêng qua lot_transaction SOURCE/TARGET
      *
      * SPLIT/MERGE tự nhiên bị loại vì không tạo inv_transaction.
      *
@@ -1133,7 +1132,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     /**
      * Trả về từng dòng giao dịch chi tiết trong khoảng [fromDate, toDate) cho stock card.
-     * Loại trừ TRN, chứng từ hủy.
+     * Loại trừ TRANSFER và chứng từ hủy.
      *
      * Kết quả: [item_id(0), site_id(1), action(2), command(3=INCREASE/DECREASE),
      *           qty(4), amount(5), header_id(6), header_code(7), description(8), trans_date(9)]

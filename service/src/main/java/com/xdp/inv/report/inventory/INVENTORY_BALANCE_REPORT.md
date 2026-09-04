@@ -195,7 +195,7 @@ closing = opening + import - export
 ```
 
 Cặp GI–DOCUMENT-CANCEL và GR–DOCUMENT-CANCEL được loại cả hai phía, kể cả khi hai chứng từ nằm ở
-hai tháng khác nhau; chúng không tạo nhập/xuất giả trong báo cáo. Điều chuyển `TRN`/`TRANSFER` luôn nằm ở
+hai tháng khác nhau; chúng không tạo nhập/xuất giả trong báo cáo. Điều chuyển `TRANSFER` luôn nằm ở
 nhóm giá trị xuất cố định: SOURCE giảm, TARGET tăng và hai vế giữ cùng giá trị. Vì vậy cơ cấu cột
 nhập/xuất theo từng tháng có thể khác query cũ, nhưng tồn cuối và giá trị cuối phải đúng diễn biến kho.
 

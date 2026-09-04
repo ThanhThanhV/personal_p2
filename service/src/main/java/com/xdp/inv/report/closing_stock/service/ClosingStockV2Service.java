@@ -122,7 +122,7 @@ public class ClosingStockV2Service {
             periodQtyMap.merge(key, periodIn.subtract(periodOut), BigDecimal::add);
         }
 
-        for (Object[] row : lotTransactionRepo.findTrnDiffSiteGapAndPeriod(
+        for (Object[] row : lotTransactionRepo.findTransferDiffSiteGapAndPeriod(
                 companyId, gapStart, fromInstant, toInstant,
                 safeItemIds, itemIdsEmpty, safeSiteIds, siteIdsEmpty,
                 TransactionType.TRANSFER_TYPES)) {

@@ -22,7 +22,6 @@ public final class MigrationConstants {
         public static final String GI = "GI";
         public static final String GI_RETURN = "GI-RET";
         public static final String TRANSFER = "TRANSFER";
-        public static final String LEGACY_TRANSFER = "TRN";
 
         private TransactionType() {
         }

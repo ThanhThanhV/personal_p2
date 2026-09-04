@@ -316,10 +316,10 @@ class WacMigrationServiceTest {
                 101L, 1L, "GR", null, "INCREASE", "100", "250");
         receipt.put("recorded_available", new BigDecimal("100"));
         Map<String, Object> target = wacHistory(
-                102L, 2L, "TRANSFER", "TRN", "INCREASE", "50", "250");
+                102L, 2L, "TRANSFER", "TRANSFER", "INCREASE", "50", "250");
         target.put("recorded_available", new BigDecimal("150"));
         Map<String, Object> source = wacHistory(
-                103L, 2L, "TRANSFER", "TRN", "DECREASE", "50", "250");
+                103L, 2L, "TRANSFER", "TRANSFER", "DECREASE", "50", "250");
         source.put("recorded_available", new BigDecimal("100"));
         when(jdbcTemplate.queryForList(argThat(sql -> sql != null
                         && sql.contains("FROM scm_inv_service.item_site_history_v2 ish")), anyMap()))
@@ -365,13 +365,13 @@ class WacMigrationServiceTest {
         Map<String, Object> sourceReceipt = wacHistory(
                 101L, 1L, "GR", null, "INCREASE", "50", "250");
         Map<String, Object> sourceTransfer = wacHistory(
-                102L, 2L, "TRANSFER", "TRN", "DECREASE", "50", "250");
+                102L, 2L, "TRANSFER", "TRANSFER", "DECREASE", "50", "250");
         Map<String, Object> targetReceipt = wacHistory(
                 103L, 3L, "GR", null, "INCREASE", "20", "400");
         targetReceipt.put("item_site_id", 21L);
         targetReceipt.put("site_id", 41L);
         Map<String, Object> targetTransfer = wacHistory(
-                104L, 2L, "TRANSFER", "TRN", "INCREASE", "50",
+                104L, 2L, "TRANSFER", "TRANSFER", "INCREASE", "50",
                 "278.5714285714285714285714285714286");
         targetTransfer.put("item_site_id", 21L);
         targetTransfer.put("site_id", 41L);
@@ -655,8 +655,7 @@ class WacMigrationServiceTest {
 
         verify(jdbcTemplate).queryForList(argThat(sql -> sql != null
                         && sql.contains("FROM scm_inv_service.inv_transaction it")
-                        && sql.contains("NOT (ih.transaction LIKE 'TRN%'")
-                        && sql.contains("ih.transaction LIKE 'TRANSFER%'")
+                        && sql.contains("ih.transaction NOT LIKE 'TRANSFER%'")
                         && sql.contains("'INV-GR', 'SR', 'ADJ-IN'")
                         && sql.contains("'INV-GI', 'SI', 'ADJ-OUT'")
                         && sql.contains("ih.trans_type")), anyMap());

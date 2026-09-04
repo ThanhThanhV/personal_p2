@@ -101,7 +101,7 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
                 .value();
 
         assertThat(amountSql)
-                .contains("ih.transaction IN ('TRN', 'TRANSFER')")
+                .contains("ih.transaction = 'TRANSFER'")
                 .contains("WHEN UPPER(lt.ref_type) = 'SOURCE'")
                 .contains("WHEN UPPER(lt.ref_type) = 'TARGET'")
                 .contains("JOIN scm_inv_service.lot_transaction lt")
@@ -118,8 +118,8 @@ class WarehouseMonthlySummaryMovingAverageQueryTest {
                 .getAnnotation(Query.class).value();
 
         assertThat(quantitySql)
-                .contains("NOT IN ('SPLIT', 'MERGE', 'TRN', 'TRANSFER')")
-                .contains("IN ('SPLIT', 'MERGE', 'TRN', 'TRANSFER')");
+                .contains("NOT IN ('SPLIT', 'MERGE', 'TRANSFER')")
+                .contains("IN ('SPLIT', 'MERGE', 'TRANSFER')");
         assertThat(amountSql)
                 .contains("-- 5. Điều chuyển: SOURCE giảm, TARGET tăng và phải mang cùng giá trị.")
                 .contains("TRUE AS fixed_export");

@@ -891,7 +891,7 @@ public class GrPoMigrationService {
                           AND lt.status <> 0
                           AND (it.id IS NULL OR it.status <> 0)
                           AND ih.status IN (1, 2)
-                          AND ih.transaction IN ('GI', 'TRN', 'TRANSFER', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
+                          AND ih.transaction IN ('GI', 'TRANSFER', 'ADJ', 'ADJ-IN', 'ADJ-OUT')
                           AND ih.id NOT IN (:rollbackHeaderIds)
                         """;
 
