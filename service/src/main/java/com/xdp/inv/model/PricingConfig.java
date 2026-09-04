@@ -47,10 +47,4 @@ public class PricingConfig extends PersistableEntity<Long> {
                 .build();
     }
 
-    public void updateFrom(PricingConfigData request){
-        this.setStatus(request.getConfig().getStatus());
-        this.setEffectiveFrom(request.getConfig().getEffectiveFrom());
-        this.setEffectiveTo(request.getConfig().getEffectiveTo());
-        this.setPeriod(request.getConfig().getPeriod());
-    }
 }

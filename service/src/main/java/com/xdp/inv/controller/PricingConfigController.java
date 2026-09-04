@@ -25,31 +25,16 @@ public class PricingConfigController {
 
     private final PricingConfigService pricingConfigService;
 
-    @PostMapping
-    @ActionMapping(action = ApplicationPermission.CREATE)
-    public ResponseEntity<?> create(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload DTO") @RequestBody PricingConfigData dto
-    ) {
-        try {
-            var response = pricingConfigService.create(RequestContext.of(cid, uid), dto);
-            return ResponseUtils.handlerSuccess(response);
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
 
     @PostMapping("/config-main")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> createMain(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestParam() String config,
-            @RequestParam() String type
+            @Parameter(description = "Payload DTO") @RequestBody PricingConfigData dto
     ) {
         try {
-            var response = pricingConfigService.createMain(RequestContext.of(cid, uid), config, type);
+            var response = pricingConfigService.createMain(RequestContext.of(cid, uid), dto);
             return ResponseUtils.handlerSuccess(response);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -86,37 +71,4 @@ public class PricingConfigController {
         }
     }
 
-    @PostMapping("/search")
-    @Operation(summary = "Get page config by filter")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getPage(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Search") @RequestBody PricingConfigFilter search,
-            @Parameter(description = "Pageable") Pageable pageable
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(pricingConfigService.getPricingConfigs(
-                    RequestContext.of(cid, uid),
-                    search,
-                    pageable));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @GetMapping("/{id}")
-    @Operation(summary = "Get config by ID")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findById(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
-        try {
-            return ResponseUtils.handlerSuccess(pricingConfigService
-                    .getDetails(RequestContext.of(companyId, requester), id));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
 }
