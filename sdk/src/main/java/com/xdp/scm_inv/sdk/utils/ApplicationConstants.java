@@ -362,7 +362,11 @@ public class ApplicationConstants extends Constants {
         // Ban hang
         GI_SO("GI-SO"), // Xuat ban hang
         SI("SI"), // Xuat kho ban hang
-        SR("SR"); // Nhap hang ban tra lai
+        SR("SR"), // Nhap hang ban tra lai
+        // bán hàng POS có dùng thêm cá loại sau
+        GI_MATERIAL("GI-MATERIAL"), //Xuất NVL theo BOM
+        GI_SEMI("GI-SEMI"), //Xuất thành phẩm sau sản xuất
+        GR_PROD("GR-PROD"); // nhập kho TP/BTP san xuat
 
         private final String value;
 
@@ -379,14 +383,14 @@ public class ApplicationConstants extends Constants {
             throw new IllegalArgumentException("Không tìm thấy Transfer Type cho giá trị: " + value);
         }
 
-        // Nhập kho thực sự (tăng tồn site): GR thuần, GR từ PO, trả hàng GI, hàng bán trả lại, điều chỉnh tăng
+        // Nhập kho thực sự (tăng tồn site): GR thuần, GR từ PO, trả hàng GI, hàng bán trả lại, điều chỉnh tăng, nhập TP/BTP sản xuất
         public static final List<String> INBOUND_TYPES = List.of(
-                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue()
+                GR.getValue(), GR_PO.getValue(), GI_RET.getValue(), SR.getValue(), ADJ_IN.getValue(), GR_PROD.getValue()
         );
 
-        // Xuất kho thực sự (giảm tồn site): GI thuần, GI từ SO, SI, điều chỉnh giảm
+        // Xuất kho thực sự (giảm tồn site): GI thuần, GI từ SO, SI, điều chỉnh giảm, xuất NVL BOM, xuất TP sau sản xuất
         public static final List<String> OUTBOUND_TYPES = List.of(
-                GI.getValue(), GI_SO.getValue(), SI.getValue(), ADJ_OUT.getValue()
+                GI.getValue(), GI_SO.getValue(), SI.getValue(), ADJ_OUT.getValue(), GI_MATERIAL.getValue(), GI_SEMI.getValue()
         );
 
         // Điều chuyển kho (xử lý riêng)

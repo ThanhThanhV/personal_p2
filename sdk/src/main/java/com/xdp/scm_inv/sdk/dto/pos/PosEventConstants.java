@@ -25,8 +25,7 @@ public final class PosEventConstants {
      * Loại giao dịch phiếu xuất kho từ POS.
      * transaction = "GI", transType = "GI-POS"
      */
-    public static final String GI_POS_TRANS_TYPE = "GI-POS";
-    public static final String GI_POS_TRANS_CODE = "IN004";
+    public static final String GI_POS_TRANS_CODE = "IN030";
 
     /** transaction field trên InvHeader */
     public static final String GI_TRANSACTION = "GI";
@@ -56,17 +55,15 @@ public final class PosEventConstants {
     /** Mã loại hàng hóa "Thành phẩm" — xác định item cần xử lý qua luồng BOM */
     public static final java.util.Set<String> FB_GOODS_TYPE_CODE = java.util.Set.of("FG001", "FG002", "TPDU001");
 
-    /** B1: Phiếu xuất NVL cho BOM */
-    public static final String GI_BOM_NVL_TRANS_TYPE = "GI-BOM-NVL";
+    /** B1: Phiếu xuất NVL theo BOM */
+    public static final String GI_BOM_NVL_TRANS_CODE = "IN018";
 
-    /** B2: Phiếu nhập kho thành phẩm BOM */
-    public static final String GR_BOM_FG_TRANS_TYPE  = "GR-BOM-FG";
-    public static final String GR_BOM_FG_TRANS_CODE  = "INV-03";
+    /** B2: Phiếu nhập kho thành phẩm sản xuất */
+    public static final String GR_BOM_FG_TRANS_CODE  = "IN019";
     public static final String GR_TRANSACTION        = "GR";
 
-    /** B3: Phiếu xuất kho thành phẩm BOM */
-    public static final String GI_BOM_FG_TRANS_TYPE  = "GI-BOM-FG";
-    public static final String GI_BOM_FG_TRANS_CODE  = "IN005"; // transCode riêng cho B3, cấu hình Nợ 632
+    /** B3: Phiếu xuất thành phẩm sau sản xuất */
+    public static final String GI_BOM_FG_TRANS_CODE  = "IN020";
 
     // ===================== Cross-service status update =====================
     /**
