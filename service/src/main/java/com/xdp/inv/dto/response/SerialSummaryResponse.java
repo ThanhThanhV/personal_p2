@@ -12,7 +12,7 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @AllArgsConstructor
-public class SerialDetailResponse extends XDPBaseDTO {
+public class SerialSummaryResponse extends XDPBaseDTO {
 
     private Long id;
 

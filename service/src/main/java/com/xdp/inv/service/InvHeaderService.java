@@ -22,7 +22,6 @@ import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.handler.transaction.transfer.TransferPairValidator;
 import com.xdp.inv.handler.transaction.transfer.TransferV2InvariantValidator;
 import com.xdp.inv.integration.IntegrationService;
-// import com.xdp.inv.integration.TransferSerialDispatcher;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
@@ -111,8 +110,7 @@ public class InvHeaderService {
     final WmsTaskLineRepo wmsTaskLineRepo;
     final RedisLockService redisLockService;
     final TransactionTemplate transactionTemplate;
-    // private final SerialService serialService;
-    // final TransferSerialDispatcher transferSerialDispatcher;
+    final SerialService serialService;
     final AccountUsageValidator accountUsageValidator;
 
     private ImportHandlerFactory getImportHandlerFactory() {
@@ -306,7 +304,7 @@ public class InvHeaderService {
 
         dto.setId(header.getId());
 
-        // createSerial(context, header);
+        createSerial(context, header);
 
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
@@ -449,7 +447,7 @@ public class InvHeaderService {
         Map<Long, List<InfoMessageDTO>> infoMessages = processV2Details(context, entity, transType, request);
 
         lotTransactionRepo.flush();
-        // updateSerial(context, entity);
+        updateSerial(context, entity);
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -2737,16 +2735,24 @@ public class InvHeaderService {
         }
     }
 
-//    private void createSerial(RequestContext context, InvHeader invHeader) {
-//        if (TransactionType.TRANSFER.getValue().equals(invHeader.getTransaction())) {
-//            transferSerialDispatcher.createDraft(context, invHeader.getId());
-//        }
-//    }
+    private void createSerial(RequestContext context, InvHeader invHeader) {
+        switch (invHeader.getTransaction()) {
+            case "GI" -> serialService.createIssueSerialDraft(context, invHeader.getId());
+            case "GR" -> serialService.createReceiptSerialDraft(context, invHeader.getId());
+            case "TRN", "TRANSFER" ->
+                    serialService.createTransferSerialDraft(context, invHeader.getId());
+            default -> log.debug("Skip serial draft for transaction {}", invHeader.getTransaction());
+        }
+    }
 
-//    private void updateSerial(RequestContext context, InvHeader invHeader) {
-//        if (TransactionType.TRANSFER.getValue().equals(invHeader.getTransaction())) {
-//            transferSerialDispatcher.updateDraft(context, invHeader.getId());
-//        }
-//    }
+    private void updateSerial(RequestContext context, InvHeader invHeader) {
+        switch (invHeader.getTransaction()) {
+            case "GI" -> serialService.updateIssueSerialDraft(context, invHeader.getId());
+            case "GR" -> serialService.updateReceiptSerialDraft(context, invHeader.getId());
+            case "TRN", "TRANSFER" ->
+                    serialService.updateTransferSerialDraft(context, invHeader.getId());
+            default -> log.debug("Skip serial update for transaction {}", invHeader.getTransaction());
+        }
+    }
 
 }

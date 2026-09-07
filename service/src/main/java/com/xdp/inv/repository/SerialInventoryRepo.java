@@ -10,16 +10,9 @@ import java.util.Optional;
 
 @Repository
 public interface SerialInventoryRepo extends BaseRepo<SerialInventory, Long> {
-    Optional<SerialInventory> findBySerialId(Long serialId);
 
-    List<SerialInventory> findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndState(
-            Long companyId,
-            Long itemId,
-            Long lotId,
-            Long siteId,
-            Long warehouseId,
-            String state
-    );
+    Optional<SerialInventory> findByCompanyIdAndSerialId(Long companyId, Long serialId);
+
 
     List<SerialInventory> findByCompanyIdAndItemIdAndLotIdAndSiteIdAndWarehouseIdAndStateOrderByIdAsc(
             Long companyId,

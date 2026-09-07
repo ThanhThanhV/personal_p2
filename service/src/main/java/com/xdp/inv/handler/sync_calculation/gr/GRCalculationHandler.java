@@ -95,7 +95,7 @@ public class GRCalculationHandler
         super.saveBatchAll(context, header, result, false);
 
         // Xu ly serial
-        serialService.processConfirmReceipt(context, header.getId());
+        serialService.confirmReceiptSerialApproved(context, header.getId());
 
         processWarehouseLogisticsAfterApproval(context, header, transactions);
 
